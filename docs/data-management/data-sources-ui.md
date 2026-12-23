@@ -29,6 +29,7 @@ one, and shows whether each is actually alive. Everything lives under
 | `DataSourceDialog.tsx` | Add/edit form driven entirely by the installed `DataDriver`s. Writes `name`, `provider`, `account_key`, `config`, `status`, `poll_interval_seconds`, `window_days`; never `kind` or `channel` (the driver sets those on first poll). |
 | `SourceMenu.tsx` | The "more" menu: pause/resume, edit, replay, open a spec-shipped editor app, Events, Runs, delete. |
 | `ReplayDialog.tsx` | Optional `since` date, then `source.replay(since)`. |
+| `use-owned-sources.ts` | `useOwnedSources(owner, accepts)`: one owner's sources of one sort, by name. The stream inbox's channel line and the Calendar page both read it. Call it once per screen (one subscription per mount), with a stable `accepts`. |
 | `use-source-specs.ts` | `sourcesQuery` (shared with the stream inbox) and `useSourceSpecs()` → `{ specs, specFor(provider) }`. |
 | `source-form.ts` | Pure draft/validation helpers (`emptyDraft`, `specFields`, `validateDraft`, `buildConfig`, `accountKeyFor`); unit-tested in `ui/tests/unit/data-source-form.test.ts`. |
 | `status-style.ts`, `health-style.ts` | Chip label/colour tables keyed by `SourceStatus` and `SourceHealth`. |
@@ -62,6 +63,7 @@ each `this.post('<action>')` → `dataManager.callAction(ActionInfo)` →
 | `verify()` | `verify` | card **Verify** (setup panel) |
 | `replay(since?)` | `replay` | `ReplayDialog` |
 | `requestPoll()` | `request_poll` | `useAttentionPolling` |
+| `answerItem(itemId, answer)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`) |
 | `reset()`, `purgeItems()` | `reset`, `purge_items` | not wired to this screen |
 
 Pause/resume is not an action: the card sets `status` to `'disabled'` or back to
@@ -69,7 +71,14 @@ Pause/resume is not an action: the card sets `status` to `'disabled'` or back to
 spec's `config` map (`specFields(spec)` → `Object.entries(spec.config)`). There is no reflect verb in the UI — `reflect` is a
 field on the source ROW (`DataSource.reflect`, one of its driver's manifest modes; `ReflectMode`,
 `flow_sdk/ingest/reflect.py`) consumed by the ingest pipeline, not something the user triggers here.
-The drivers page shows each driver's **Family** (`DataDriver.family`: files, records or messages).
+The drivers page shows each driver's **Family** (`DataDriver.family`: files, records, calendar or messages).
+
+Calendar sources have a page of their own, **Calendar** (`/dock/calendar`, an open entry at
+`/dock/calendar/<entry id>`, the past at `?view=past`): every entry of the person's calendar sources by day. Its add
+dialog is the same `DataSourceDialog` with `variant="calendar"`, offering calendar drivers only; a `featured` one is
+also the empty page's Connect button. "Saved for" is asked only when the driver `supports_projects`.
+An open invitation has Yes / No / Maybe when its driver is `EntryAnswering` (`DataDriver.answers_entries`) and the
+source is not read-only. The rail's Calendar counts today's entries the person has not answered.
 
 ## URL-first navigation
 

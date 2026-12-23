@@ -8,13 +8,18 @@ exception: a missing tool is a warning in the footer, not a broken screen.
 from __future__ import annotations
 
 import asyncio
+import difflib
+import itertools
 import json
 import logging
 import os
 import shutil
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 from flow_sdk.schema.data_spec.md_sync_spec import (
+    MdSyncProjectSpec,
+    MdSyncProjectsSpec,
     MdSyncStaleSpec,
     MdSyncState,
     MdSyncStatusSpec,
@@ -23,13 +28,16 @@ from flow_sdk.schema.data_spec.md_sync_spec import (
 from flow_sdk.utils.git import find_project_root
 from flow_sdk.utils.semver import Semver, compare_semver, string2semver
 
+if TYPE_CHECKING:
+    from flow_sdk.builtin.project import Project
+
 logger = logging.getLogger(__name__)
 
 EXECUTABLE = "syncmd"
-#: The first version with sources and the ``unconfigured`` report.
-MIN_VERSION = Semver(0, 2, 0, "")
-#: Installs from the GitHub release: the package is not on the npm registry yet.
-INSTALL_HINT = "npm install -g https://github.com/langware-labs/syncmd/releases/download/v0.2.0/syncmd-0.2.0.tgz"
+#: The first version with ``sync --group`` and the synced ``sources`` in its report.
+MIN_VERSION = Semver(0, 4, 0, "")
+#: Scoped: npm refuses the bare name "syncmd" as too close to "syncso".
+INSTALL_HINT = "npm install -g @langware/syncmd"
 
 _STALE = {"propagated", "diverged_resolved", "conflict"}
 _WRITES = {"write", "create", "delete"}
@@ -97,30 +105,55 @@ async def _report(exe: str, *args: str) -> dict | MdSyncStatusSpec:
     return report
 
 
-def _status(report: dict) -> MdSyncStatusSpec:
+#: How many changed lines a stale group's preview shows.
+_PREVIEW_LINES = 6
+
+
+def _preview(root: Path, source: str, target: str) -> list[str]:
+    """The first changed lines between ``target`` (as it is) and ``source`` (what it becomes)."""
+    def lines(path: str) -> list[str]:
+        try:
+            return (root / path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+
+    if not source or not target:
+        return []
+    diff = difflib.unified_diff(lines(target), lines(source), lineterm="", n=0)
+    changed = (line for line in diff if line[:1] in "+-" and not line.startswith(("+++", "---")))
+    return list(itertools.islice(changed, _PREVIEW_LINES))
+
+
+def _status(report: dict, root: str) -> MdSyncStatusSpec:
     stale = []
     for group in report.get("groups") or []:
         if group.get("status") not in _STALE:
             continue
         targets = [m.get("path", "") for m in group.get("mounts") or [] if m.get("action") in _WRITES]
+        source = str(group.get("winner_path") or "")
         stale.append(
             MdSyncStaleSpec(
                 name=str(group.get("name") or ""),
                 kind=str(group.get("type") or ""),
-                source=str(group.get("winner_path") or ""),
+                source=source,
                 targets=targets,
+                preview=_preview(Path(root), source, targets[0] if targets else ""),
             )
         )
     unsynced = [
-        MdSyncUnsyncedSpec(source=str(u.get("source") or ""), paths=list(u.get("paths") or []))
+        MdSyncUnsyncedSpec(
+            source=str(u.get("source") or ""), kind=str(u.get("kind") or ""), paths=list(u.get("paths") or [])
+        )
         for u in report.get("unconfigured") or []
     ]
-    return MdSyncStatusSpec(state=MdSyncState.OK, stale=stale, unsynced=unsynced)
+    active = [str(s) for s in report.get("sources") or []]
+    return MdSyncStatusSpec(state=MdSyncState.OK, stale=stale, unsynced=unsynced, active=active)
 
 
 async def _plan(exe: str, root: str) -> MdSyncStatusSpec:
     report = await _report(exe, "plan", root)
-    return _status(report) if isinstance(report, dict) else report
+    # The preview reads the repository's files: off the loop.
+    return await asyncio.to_thread(_status, report, root) if isinstance(report, dict) else report
 
 
 async def status(root: str | None) -> MdSyncStatusSpec:
@@ -129,23 +162,93 @@ async def status(root: str | None) -> MdSyncStatusSpec:
     return refused or await _plan(exe, str(root))
 
 
-async def sync(root: str | None) -> MdSyncStatusSpec:
-    """Bring the stale files together, then answer with the status as it is now."""
+class Repo(NamedTuple):
+    """One repository to ask about: the open project's, or a package's it uses."""
+
+    name: str
+    root: str
+    package: bool = False
+
+
+#: How many repositories are asked about at once.
+_AT_ONCE = 4
+
+
+async def repos_of(project: "Project | None") -> list[Repo]:
+    """The project's own repository, then one per package it uses, each repository once.
+
+    syncmd always works on a whole repository, so a package is its repository: two packages in one
+    show once, and one inside the project's own adds nothing.
+    """
+    from flow_sdk.builtin.project_dependencies import package_folders  # noqa: PLC0415
+
+    if project is None:
+        return [Repo("", "")]
+    mount = project.fs_storage_mount_path or ""
+    try:
+        packages = await package_folders(project)
+    except Exception:  # noqa: BLE001 — the project's own repository is still answered for
+        logger.warning("md sync: reading the packages of %s failed", project.id, exc_info=True)
+        packages = []
+    # Walking up to each ``.git`` reads the disk: off the loop, in one go.
+    own, *roots = await asyncio.to_thread(lambda: [find_project_root(p) if p else None for p in [mount, *(f for _, f in packages)]])
+    repos = [Repo(project.name, own or mount)]
+    seen = {repos[0].root}
+    for (name, _folder), root in zip(packages, roots):
+        if root and root not in seen:
+            seen.add(root)
+            repos.append(Repo(name, root, package=True))
+    return repos
+
+
+async def projects_status(project: "Project | None") -> MdSyncProjectsSpec:
+    """What a sync would do in the project (always first) and in each package it uses. Writes nothing.
+    A repository that fails is its own ``error``, never the others'."""
+    gate = asyncio.Semaphore(_AT_ONCE)
+
+    async def one(repo: Repo) -> MdSyncProjectSpec:
+        async with gate:
+            try:
+                answer = await status(repo.root)
+            except Exception as e:  # noqa: BLE001 — one repository never hides the rest
+                logger.warning("md sync status of %s failed", repo.root, exc_info=True)
+                answer = MdSyncStatusSpec(state=MdSyncState.ERROR, detail=str(e))
+        return MdSyncProjectSpec(name=repo.name, root=repo.root, package=repo.package, status=answer)
+
+    return MdSyncProjectsSpec(projects=list(await asyncio.gather(*(one(repo) for repo in await repos_of(project)))))
+
+
+async def root_to_write(project: "Project | None", asked: str) -> str | None:
+    """The repository a sync or an added source goes to: the project's own when none is ``asked`` for,
+    else ``asked`` when it is one of the project's. ``None`` for any other folder."""
+    repos = await repos_of(project)
+    if not asked:
+        return repos[0].root
+    return asked if any(repo.root == asked for repo in repos) else None
+
+
+async def sync(root: str | None, group: str = "") -> MdSyncStatusSpec:
+    """Bring the stale files together — only ``group``'s when one is named — then answer with the
+    status as it is now."""
     exe, refused = await _tool(root)
     if refused:
         return refused
     # No ``.syncmd.bak`` files: the project is a git repository, which is the backup.
-    report = await _report(exe, "sync", str(root), "--backup=false")
+    report = await _report(exe, "sync", str(root), "--backup=false", *(["--group", group] if group else []))
     if not isinstance(report, dict):
         return report
     after = await _plan(exe, str(root))
     return after.model_copy(update={"written": int((report.get("summary") or {}).get("written") or 0)})
 
 
-async def add_source(root: str | None, name: str) -> MdSyncStatusSpec:
-    """Start syncing source ``name`` (saved in the project's ``syncmd.toml``), then the status."""
+async def edit_source(root: str | None, verb: str, name: str) -> MdSyncStatusSpec:
+    """Run ``syncmd source <verb> <name>`` on the repository, then answer with its status.
+
+    ``add`` starts syncing the source (saved in the project's ``syncmd.toml``). ``delete`` deletes its
+    files; syncmd refuses a file git cannot bring back (untracked or uncommitted). A refusal is the
+    ``error`` state, in syncmd's words."""
     exe, refused = await _tool(root)
     if refused:
         return refused
-    code, out, err = await _run(exe, "source", "add", name, "--path", str(root))
+    code, out, err = await _run(exe, "source", verb, name, "--path", str(root))
     return await _plan(exe, str(root)) if code == 0 else _error(code, out, err)

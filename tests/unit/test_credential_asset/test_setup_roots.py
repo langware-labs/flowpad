@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin import project_setup
-from flow_sdk.builtin.credential_service import declare_oauth, save_credential
+from flow_sdk.builtin.credential_service import declare_credential, save_credential
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -99,16 +99,11 @@ async def test_a_driver_or_template_alone_needs_nothing(project, templates, monk
     assert await project_setup.collect_requirements(project) == []
 
 
-async def test_a_derived_credential_stops_being_needed_with_its_source(project, catalogue, monkeypatch):
+async def test_a_connection_stops_being_needed_with_its_source(project, monkeypatch):
     from flow_sdk.builtin.data_source import DataSource
 
-    catalogue("google")
     source = DataSource(name="drive", provider="gdrive", project_id=str(project.id), read_only=True, config={})
-    await source.save()  # its create declares the connection, installed by the source
-    from flow_sdk.builtin.credential import Credential
-
-    google = await Credential.get("google", project)
-    assert google.derived, "a root installed it"
+    await source.save()  # declares no Credential: the need is derived from the source each time
 
     _only(monkeypatch, source)
     assert "google" in [r.name for r in await project_setup.collect_requirements(project)]
@@ -136,9 +131,13 @@ async def test_a_credential_the_project_authored_is_its_own_root(project, templa
 async def test_always_takes_the_credentials_a_root_installed(project, catalogue, monkeypatch):
     from flow_sdk.builtin.credential import Credential
 
-    catalogue("google")
+    catalogue("gmail")
     source = await _gmail_source(project)
-    spec, _ = await declare_oauth(project, "google", ["s"])
+    # The Credential the source needs, installed for it: derived, so it goes with its root.
+    spec = await declare_credential(
+        {"name": "gmail", "vars": {"GMAIL_APP_PASSWORD": {}}, "derived": True},
+        project_id=str(project.id), require_setup=False,
+    )
     _only(monkeypatch, source)
     _no_running(monkeypatch)
     _commit_all(Path(project.fs_storage_mount_path))
@@ -170,33 +169,13 @@ async def test_a_root_outside_the_project_is_refused_with_a_reason(project, temp
 async def test_collecting_writes_nothing(project, catalogue, monkeypatch):
     from flow_sdk.builtin.data_source import DataSource
 
-    catalogue("google", "gmail")
+    catalogue("gmail")
     _only(monkeypatch, DataSource(name="drive", provider="gdrive", read_only=True, config={}),
           DataSource(name="Gmail", provider="gmail", config={}))
     before = await _snapshot(project)
     reqs = await project_setup.collect_requirements(project)
     assert {r.name for r in reqs} >= {"google", "gmail"}
     assert await _snapshot(project) == before
-
-
-async def test_a_held_connection_short_of_scopes_is_widened_by_the_setup_step_not_by_collect(project, catalogue,
-                                                                                            monkeypatch):
-    from flow_sdk.builtin.credential import Credential
-    from flow_sdk.builtin.data_source import DataSource
-
-    catalogue("google")
-    source = DataSource(name="drive", provider="gdrive", project_id=str(project.id), read_only=True, config={})
-    await declare_oauth(project, "google", [])  # declared before it needed Drive
-    _only(monkeypatch, source)
-
-    (google,) = [r for r in await project_setup.collect_requirements(project) if r.name == "google"]
-    assert google.declared and google.satisfied is False and "drive.readonly" in google.note
-    assert "drive.readonly" not in " ".join((await Credential.get("google", project)).scopes), "collect wrote nothing"
-
-    scopes = ",".join(google.scopes)
-    assert (await project_setup.requirement_step(str(project.id), f"credential:google:{project.id}:{scopes}", check=True))[0] is False
-    assert (await project_setup.requirement_step(str(project.id), f"credential:google:{project.id}:{scopes}", check=False))[0]
-    assert set(google.scopes) <= set((await Credential.get("google", project)).scopes)
 
 
 async def test_readiness_lists_what_is_set_up_and_each_step_names_its_node(project, templates, monkeypatch):
@@ -266,3 +245,54 @@ async def test_a_credential_the_setup_check_refused_is_asked_again(project, cata
     assert await after(Verdict(ready=False, detail="Invite the bot.")) == (True, "")
     assert await after(refused) == (False, why)
     assert await after(Verdict(ready=True)) == (True, "")
+
+
+async def test_an_optional_scope_group_is_its_own_suggestion_never_counted(project, monkeypatch):
+    from flow_sdk.builtin import source_requirements
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+
+    source = DataSource(name="mail", provider="gmail", project_id=str(project.id), config={})
+    _only(monkeypatch, source)
+
+    async def needs(_source, *_a, **_k):
+        return [
+            RequirementSpec(kind="connection", name="google", scopes=["drive.readonly"]),
+            RequirementSpec(kind="connection", name="google", group="gmail", scopes=["gmail.readonly"], optional=True),
+        ]
+
+    monkeypatch.setattr(source_requirements, "requirements_of_source", needs)
+    rows = {r.requirement.group: r for r in await project_setup.collect_requirements(project) if r.requirement}
+    assert rows[""].required and not rows["gmail"].required, "Gmail is its own row, suggested, beside Drive"
+    assert rows["gmail"].requirement.scopes == ["gmail.readonly"]
+
+
+async def test_two_credentials_with_one_variable_name_are_told_to_rename_one(project):
+    def manifest(name: str) -> dict:
+        return {"name": name, "vars": {"SHARED_TOKEN": {}}, "setup": "`flow credentials set --stdin`."}
+
+    await save_credential(scope="user", manifest=manifest("mine-api"))
+    await save_credential(scope="project", project_id=str(project.id), manifest=manifest("project-api"))
+
+    (own,) = [r for r in await project_setup.collect_requirements(project) if r.name == "project-api"]
+    assert "shares a variable name with mine-api" in own.note
+
+
+async def test_a_connection_the_projects_flow_json_names_is_its_need_and_always_drops_the_entry(
+    project, templates, monkeypatch
+):
+    """A project says what it needs itself in ``flow.json``, in the one dependency shape — no Credential stands
+    in for a connection."""
+    _only(monkeypatch)
+    root = Path(project.fs_storage_mount_path)
+    (root / "flow.json").write_text('{"dependencies": {"chat": {"connection": {"provider": "slack", "scopes": ["chat:write"]}}}}')
+    _commit_all(root)
+
+    (slack,) = [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
+    assert (slack.requirement.name, slack.requirement.scopes, slack.used_by) == ("slack", ["chat:write"], ["project"])
+    assert slack.required and slack.can_skip_always, slack.why_not_always
+    assert slack.help_url == "https://slack.com/apps/manage", "the provider's own manage-access page"
+
+    await project_setup._uninstall(project, slack.roots)
+    assert not [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
+    assert "flow.json" in _staged(root)

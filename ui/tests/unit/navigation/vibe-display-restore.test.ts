@@ -67,6 +67,15 @@ describe('vibe display restore redirect', () => {
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).not.toBeNull();
   });
 
+  it('never restores into another session shown as a dock', () => {
+    // A worker that `flow show`s a chat it launched pins that session's shell dock;
+    // restoring it opened the OTHER session in place of this one.
+    seed({
+      lastShown: { kind: 'dock', view_type: 'shell', page: 'desk', pointer: 'agentic_process-d0bd50b5-027c-4436-ad3b-547c55d09302' },
+    });
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
   it('stays put outside explicit vibe', () => {
     seed({ lastShown: { kind: 'vfs', path: DOC_PATH } });
     // The effective mode is not settled at loader time (a project's own last_mode
@@ -82,6 +91,13 @@ describe('vibe display restore redirect', () => {
     // never fired on exactly this case.
     seed({ lastShown: { kind: 'vfs', path: DOC_PATH }, withDisplayTab: false });
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).not.toBeNull();
+  });
+
+  it('a closed child stays closed when the workspace still exists', () => {
+    seed({ lastShown: { kind: 'vfs', path: DOC_PATH }, withDisplayTab: false });
+    vi.spyOn(tabManager, 'sessionTab').mockReturnValue({ id: 'process-tab' } as Tab);
+    vi.spyOn(tabManager, 'findByDockKey').mockReturnValue(null);
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
   });
 
   it('never restores a terminal', () => {

@@ -287,7 +287,7 @@ def _hub_table(monkeypatch, values):
 async def test_hub_holds_credential_reads_the_provider_row(monkeypatch):
     """The regression: matching on `name == credentials_name` never matched.
 
-    `GOOGLEDRIVE_OAUTH_USER_TOKEN` is not a row name in this table and never
+    `GOOGLE_OAUTH_USER_TOKEN` is not a row name in this table and never
     will be — the rows are named for the PROVIDER. The old predicate therefore
     returned False for every hub provider forever, so `poll_hub_credential`
     burned its whole timeout and `_adopt_hub_credential` was never reached: no
@@ -299,15 +299,15 @@ async def test_hub_holds_credential_reads_the_provider_row(monkeypatch):
         monkeypatch,
         [
             {
-                "name": "googledrive",
+                "name": "google",
                 "var_type": "oauth_provider",
-                "ref_name": "GOOGLEDRIVE_OAUTH_USER_TOKEN",
+                "ref_name": "GOOGLE_OAUTH_USER_TOKEN",
                 "var_status": "AVAILABLE",
             }
         ],
     )
 
-    assert await hub_holds_credential("GOOGLEDRIVE_OAUTH_USER_TOKEN") is True
+    assert await hub_holds_credential("GOOGLE_OAUTH_USER_TOKEN") is True
 
 
 @pytest.mark.asyncio
@@ -324,15 +324,15 @@ async def test_hub_holds_credential_is_false_until_the_token_lands(monkeypatch):
         monkeypatch,
         [
             {
-                "name": "googledrive",
+                "name": "google",
                 "var_type": "oauth_provider",
-                "ref_name": "GOOGLEDRIVE_OAUTH_USER_TOKEN",
+                "ref_name": "GOOGLE_OAUTH_USER_TOKEN",
                 "var_status": "MISSING",
             }
         ],
     )
 
-    assert await hub_holds_credential("GOOGLEDRIVE_OAUTH_USER_TOKEN") is False
+    assert await hub_holds_credential("GOOGLE_OAUTH_USER_TOKEN") is False
 
 
 @pytest.mark.asyncio
@@ -344,9 +344,9 @@ async def test_hub_holds_credential_does_not_confuse_providers(monkeypatch):
         monkeypatch,
         [
             {
-                "name": "googledrive",
+                "name": "google",
                 "var_type": "oauth_provider",
-                "ref_name": "GOOGLEDRIVE_OAUTH_USER_TOKEN",
+                "ref_name": "GOOGLE_OAUTH_USER_TOKEN",
                 "var_status": "AVAILABLE",
             },
             {
@@ -358,5 +358,55 @@ async def test_hub_holds_credential_does_not_confuse_providers(monkeypatch):
         ],
     )
 
-    assert await hub_holds_credential("GOOGLEDRIVE_OAUTH_USER_TOKEN") is True
+    assert await hub_holds_credential("GOOGLE_OAUTH_USER_TOKEN") is True
     assert await hub_holds_credential("GITHUB_OAUTH_USER_TOKEN") is False
+
+
+@pytest.mark.asyncio
+async def test_extra_scopes_the_held_sign_in_already_carries_run_no_consent(monkeypatch):
+    """A Drive sign-in recorded with the write scope: a source that writes connects with no new consent."""
+    from flow_sdk.app.actions import oauth_action
+    from flow_sdk.core.connections import specs
+    from flow_sdk.core.oauth import hub_oauth, provider_registry
+    from flow_sdk.core.setup import wanted_scopes
+
+    write = "https://www.googleapis.com/auth/drive"
+    consents, held = [], [write]
+
+    async def use_point(_provider, _source):
+        return "", [write]
+
+    async def group(_provider, _group, _account=""):
+        return hub_oauth.ScopeGroup(name="drive", local_name="google_credentials", hub_name="GOOGLE_OAUTH_USER_TOKEN")
+
+    async def granted(_provider, _user, *, name=None):
+        return tuple(held)
+
+    async def user():
+        return object()
+
+    async def probe(_provider, _group="", _account=""):
+        return {"ok": True}
+
+    async def adopt(*_args):
+        return None
+
+    async def consent(provider, **_kwargs):
+        consents.append(provider)
+        return {"auth_url": "https://accounts.google.com/o/oauth2/v2/auth?x=1", "oauth_request_id": "sess-1"}
+
+    monkeypatch.setattr(oauth_action, "prefers_hub_flow", lambda _p: True)
+    monkeypatch.setattr(wanted_scopes, "use_point", use_point)
+    monkeypatch.setattr(hub_oauth, "resolve_group", group)
+    monkeypatch.setattr(provider_registry, "granted_scopes", granted)
+    monkeypatch.setattr(specs, "_connection_user", user)
+    monkeypatch.setattr(hub_oauth, "hub_test_provider", probe)
+    monkeypatch.setattr(oauth_action, "_adopt_hub_credential", adopt)
+    monkeypatch.setattr(oauth_action, "hub_start_auth", consent)
+
+    covered = await oauth_action._handle_auth("google", None)
+    held.clear()
+    short = await oauth_action._handle_auth("google", None)
+
+    assert covered.data["status"] == "success" and consents == ["google"]
+    assert "auth_url" in short.data

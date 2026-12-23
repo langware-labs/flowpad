@@ -4,6 +4,7 @@ is the cursor, a send reports a draft and hands its copy to the engine, and a st
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import functools
 import json
 from datetime import datetime, timezone
@@ -20,8 +21,8 @@ from flow_sdk.ingest.testing import position
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.protocols import Messaging
-from flow_sdk.sources.values.items import EmailMessageData, MessageItem
 from flow_sdk.sources.testing import Subject, checks_for
+from flow_sdk.sources.values.items import EmailMessageData, MessageItem
 
 AgentSource = asset_module("agent").AgentSource
 
@@ -165,7 +166,8 @@ def selected(monkeypatch):
 
 
 @pytest.mark.parametrize("connector,mailbox", [("linkedin", "inbox"), ("whatsapp", "chats"), ("telegram", "chats")])
-async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(worker, selected, connector, mailbox):
+async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(worker, selected, stamps, connector, mailbox):
+    worker.receipt = {**worker.receipt, "account": NUMBER}  # a phone channel's read names its number
     await DataDriver.loaded("agent").traverse(_row(connector=connector, browser="chrome:Work"), _view())
     assert worker.fetches[0]["mailbox"] == mailbox and worker.fetches[0]["config"]["browser"] == "chrome:Work"
     of = asset_module("agent").browser_of
@@ -230,7 +232,10 @@ async def test_a_read_signed_in_as_another_account_is_refused(worker, selected):
     assert classify(caught.value)[1] == "account_changed"
 
 
-async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker):
+async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker, monkeypatch):
+    """A connector whose profile names no send persona; every shipped one now sends, so one is made read only here."""
+    profiles = asset_module("agent").CONNECTOR_PROFILES
+    monkeypatch.setitem(profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_agent="", send_subagent=""))
     with pytest.raises(ValueError, match="read only"):
         await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi")
     assert worker.sends == []
@@ -373,3 +378,209 @@ async def test_a_stopped_run_ends_its_worker(harness):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert harness.made[0].exited
+
+
+# ── a channel whose account is a phone number ────────────────────────────────
+
+NUMBER = "972508426401"
+
+
+@pytest.fixture
+def stamps(monkeypatch):
+    """The row's identity, stamped in memory; no other source exists unless a test names one."""
+    others: list = []
+
+    async def stamp(row, *, account_key, identities):
+        row.account_key, row.account_identities = account_key, identities
+
+    async def get_all(_cls, _where=None):
+        return others
+
+    async def owner(_row):
+        return "user-1"
+
+    monkeypatch.setattr("flow_sdk.ingest.driver_runtime.stamp_identity", stamp)
+    monkeypatch.setattr("flow_sdk.builtin.data_source.DataSource.get_all", classmethod(get_all))
+    monkeypatch.setattr("flow_sdk.stream_inbox.projection.owner_of", owner)
+    return others
+
+
+async def _read(row):
+    """One read as the engine runs it: who the row reads as is checked from its start (``identify``)."""
+    await DataDriver.loaded("agent").identify(row)
+    return await DataDriver.loaded("agent").traverse(row, _view())
+
+
+def _whatsapp(identities=(), **more):
+    row = _row(connector="whatsapp", browser=BROWSER)
+    row.account_key, row.account_identities, row.name, row.status, row.created_date = "whatsapp", list(identities), "WhatsApp Web", "active", "2026-12-13"
+    for key, value in more.items():
+        setattr(row, key, value)
+    return row
+
+
+async def test_a_phone_channel_is_stamped_with_its_number_however_the_page_prints_it(worker, selected, stamps):
+    row = _whatsapp()
+    stamps.append(row)
+    worker.receipt = {"high_water": "", "account": "+972 50-842-6401", "items": []}
+    await _read(row)
+    assert (row.account_key, row.account_identities) == ("whatsapp", [NUMBER]), "the key scopes ingested ids: it stays"
+    assert worker.fetches[0]["reads"] == "", "the connector's name is nobody's account"
+
+    worker.receipt = {"high_water": "", "account": NUMBER, "items": []}
+    await _read(row)  # the same account, printed another way
+    assert worker.fetches[1]["reads"] == NUMBER and worker.fetches[1]["account"] == "whatsapp"
+
+
+@pytest.mark.parametrize("named", ["Eran", "You", "", "12345"])
+async def test_a_phone_channel_named_by_anything_but_its_number_is_retried_never_parked(worker, selected, stamps, named):
+    """What parked prod: the same account named "Eran" on one read and by its number on the next."""
+    row = _whatsapp([NUMBER])
+    stamps.append(row)
+    for receipt in ({"high_water": "", "account": named, "items": []}, {"error": "account_changed", "account": named}, {"error": "no_account"}):
+        worker.receipt = receipt
+        with pytest.raises(Exception) as caught:
+            await _read(row)
+        assert classify(caught.value)[0] is SourceHealth.TRANSIENT_ERROR, receipt
+    assert row.account_identities == [NUMBER]
+
+
+async def test_a_phone_channel_signed_in_to_another_number_is_refused(worker, selected, stamps):
+    row = _whatsapp([NUMBER])
+    stamps.append(row)
+    for receipt in ({"high_water": "", "account": "972541234567", "items": []}, {"error": "account_changed", "account": "+972 54-123-4567"}):
+        worker.receipt = receipt
+        with pytest.raises(Exception) as caught:
+            await _read(row)
+        assert classify(caught.value)[1] == "account_changed" and "972541234567" in str(caught.value) and NUMBER in str(caught.value)
+
+
+async def test_a_second_channel_on_the_same_number_is_refused(worker, selected, stamps):
+    first = _whatsapp([NUMBER])
+    second = _whatsapp(id="ds-second", name="WhatsApp again", created_date="2026-12-20")
+    stamps.extend([first, second])
+    worker.receipt = {"high_water": "", "account": NUMBER, "items": []}
+
+    with pytest.raises(Exception) as caught:
+        await _read(second)
+    assert classify(caught.value)[1] == "account_shared" and "WhatsApp Web" in str(caught.value)
+    assert second.account_identities == [], "refused before the number is its own"
+
+    await _read(first)  # the first keeps reading
+    second.account_identities = [NUMBER]  # two channels stamped before the rule existed: the oldest keeps it
+    await _read(first)
+    with pytest.raises(Exception) as caught:
+        await _read(second)
+    assert classify(caught.value)[1] == "account_shared"
+
+    first.status = "disabled"  # a paused channel reads nothing: the number is free
+    await _read(second)
+
+
+async def test_a_channel_named_by_its_page_keeps_the_name(worker, selected, stamps):
+    row = _row(connector="linkedin", browser=BROWSER)
+    stamps.append(row)
+    worker.receipt = {"high_water": "", "account": "Dana Levi", "items": []}
+    await _read(row)
+    assert (row.account_key, row.account_identities) == ("Dana Levi", ["Dana Levi"])
+    await _read(row)
+    assert worker.fetches[1]["reads"] == "Dana Levi"
+
+
+def test_the_reader_is_told_the_number_the_channel_reads():
+    transport = asset_module("agent", "transport")
+    told = "\n".join(transport.account_lines(SimpleNamespace(account="whatsapp", reads=NUMBER)))
+    assert f"this channel reads `{NUMBER}`" in told and "`whatsapp`" not in told
+    assert "this channel reads" not in "\n".join(transport.account_lines(SimpleNamespace(account="whatsapp", reads="")))
+    assert "this channel reads `me@x.io`" in "\n".join(transport.account_lines(SimpleNamespace(account="me@x.io")))
+
+
+def test_our_own_messages_are_addressed_to_the_chats_contact():
+    """What hid a chat from a search by name: every message in the window was ours, so no row said who it was with."""
+    page_batch = asset_module("agent", "page_batch")
+    build = functools.partial(page_batch.items, source="ds", provider="whatsapp", kind="content.message.chat", account="whatsapp")
+    ours = {"conversation": "972508876298", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
+    theirs = {**ours, "sender": "בן חור", "mine": False, "title": "בן חור"}
+    named, bare, his = build([{**ours, "title": "בן חור"}])[0], build([ours])[0], build([theirs])[0]
+    assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"בן חור" <972508876298>'], [], [])
+    assert named["external_id"] == bare["external_id"], "who it is to is not part of a message's identity: no second copy"
+
+
+async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_message(worker, selected, tmp_path):
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.builtin.source_item import SourceItem
+    from flow_sdk.ingest.sync import sync_source
+
+    src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
+                     config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
+    await src.save()
+    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "sender_id": "972541234567",
+            "date": "2026-12-21", "time": "09:43", "text": "deployed",
+            "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
+    page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")
+
+    async def read(observed):
+        batch = tmp_path / "batch.json"
+        batch.write_text(json.dumps(page_batch.items(observed, source=str(src.id), provider="whatsapp",
+                                                     kind="content.message.chat", account=NUMBER)), encoding="utf-8")
+        worker.receipt = {"high_water": "", "account": NUMBER, "items": await transport.read_batch(batch, str(src.id))}
+        await sync_source(src)
+        return await SourceItem.get_all({"data_source_id": str(src.id)})
+
+    await read([said])
+    rows = await read([said])  # the next read sees the same page: nothing moves
+    assert len(rows) == 1, "a reaction is state on a message, never a row of its own"
+    assert sorted((r.emoji, r.ours) for r in rows[0].reactions) == [("❤️", False), ("👍", True)]
+
+
+# ── files: the connector's sender attaches them, the text as their caption ────────
+
+
+def _files(tmp_path, name="report.html", size=200):
+    from flow_sdk.builtin.source_item import MessageFile  # noqa: PLC0415
+
+    path = tmp_path / name
+    path.write_bytes(b"x" * size)
+    return (MessageFile.model_validate(str(path)).to_item(),)
+
+
+async def test_whatsapp_web_hands_its_sender_the_file_and_the_caption(worker, tmp_path):
+    files = _files(tmp_path)
+    out = await DataDriver.loaded("agent").send(
+        _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="the summary", files=files)
+    run = worker.sends[0]
+    assert (run["files"], run["text"]) == ((files[0].data.path,), "the summary")
+    assert out.status == SendStatus.SENT
+
+
+async def test_a_file_alone_is_a_send(worker, tmp_path):
+    files = _files(tmp_path)
+    await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="", files=files)
+    assert worker.sends[0]["files"] == (files[0].data.path,)
+
+
+async def test_a_connector_whose_sender_attaches_nothing_refuses_a_file_before_any_worker(worker, tmp_path):
+    with pytest.raises(ValueError, match="does not send files"):
+        await DataDriver.loaded("agent").send(
+            _row(connector="telegram", browser=BROWSER), thread_key="123456789", to="", text="hi", files=_files(tmp_path))
+    assert worker.sends == []
+
+
+async def test_a_file_past_the_connectors_limit_is_refused_before_any_worker(worker, tmp_path, monkeypatch):
+    profiles = asset_module("agent").CONNECTOR_PROFILES
+    small = profiles["whatsapp"].send_files.model_copy(update={"max_bytes": {k: 100 for k in profiles["whatsapp"].send_files.kinds}})
+    monkeypatch.setitem(profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_files=small))
+    with pytest.raises(ValueError, match="at most"):
+        await DataDriver.loaded("agent").send(
+            _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi", files=_files(tmp_path))
+    assert worker.sends == []
+
+
+def test_the_transport_takes_what_any_connector_sender_attaches():
+    module = asset_module("agent")
+    assert module.AgentSource.files.kinds >= module.CONNECTOR_PROFILES["whatsapp"].send_files.kinds
+
+
+def test_a_connector_with_no_profile_is_refused_when_the_source_is_configured():
+    with pytest.raises(ValueError, match="has no profile"):
+        AgentSource.Config(connector="fax")

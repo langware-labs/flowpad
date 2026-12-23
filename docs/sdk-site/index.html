@@ -1043,8 +1043,9 @@ flow<span class="w"> </span>connections<span class="w"> </span><span class="nb">
 </span><span class="n">drive</span> <span class="o">=</span> <span class="k">await</span> <span class="n">DataDriver</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;gdrive&quot;</span><span class="p">)</span>
 <span class="n">jira</span> <span class="o">=</span> <span class="k">await</span> <span class="n">DataDriver</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;jira&quot;</span><span class="p">)</span>
 <span class="n">slack</span> <span class="o">=</span> <span class="k">await</span> <span class="n">DataDriver</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;slack&quot;</span><span class="p">)</span>
+<span class="n">calendar</span> <span class="o">=</span> <span class="k">await</span> <span class="n">DataDriver</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;google_calendar&quot;</span><span class="p">)</span>
 
-<span class="n">families</span> <span class="o">=</span> <span class="p">(</span><span class="n">drive</span><span class="o">.</span><span class="n">family</span><span class="p">,</span> <span class="n">jira</span><span class="o">.</span><span class="n">family</span><span class="p">,</span> <span class="n">slack</span><span class="o">.</span><span class="n">family</span><span class="p">)</span>   <span class="c1"># (&quot;object&quot;, &quot;record&quot;, &quot;message&quot;)</span>
+<span class="n">families</span> <span class="o">=</span> <span class="p">(</span><span class="n">drive</span><span class="o">.</span><span class="n">family</span><span class="p">,</span> <span class="n">jira</span><span class="o">.</span><span class="n">family</span><span class="p">,</span> <span class="n">slack</span><span class="o">.</span><span class="n">family</span><span class="p">,</span> <span class="n">calendar</span><span class="o">.</span><span class="n">family</span><span class="p">)</span>   <span class="c1"># (&quot;object&quot;, &quot;record&quot;, &quot;message&quot;, &quot;calendar&quot;)</span>
 <span class="n">answers</span> <span class="o">=</span> <span class="p">(</span><span class="n">drive</span><span class="o">.</span><span class="n">sends</span><span class="p">,</span> <span class="n">jira</span><span class="o">.</span><span class="n">sends</span><span class="p">,</span> <span class="n">slack</span><span class="o">.</span><span class="n">sends</span><span class="p">)</span>       <span class="c1"># (False, False, True)</span></code></pre><figcaption><span class="proof">✓ runs in CI</span><button type="button" class="copy" data-copy-pre="cn-families" aria-label="Copy code">Copy</button></figcaption></figure></div>
     </div>
     <div class="ps-group" id="sourceitem"><h3><code class="lg lg-big"><i>flow</i>.<b>SourceItem</b></code></h3>
@@ -1333,7 +1334,7 @@ Op.load(root) == op                 # True — content is equal
 <span class="w">  </span><span class="nx">scope</span><span class="o">:</span><span class="w"> </span><span class="p">[],</span>
 <span class="w">  </span><span class="nx">callback</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">rows</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">render</span><span class="p">(</span><span class="nx">rows</span><span class="p">),</span><span class="w">       </span><span class="c1">// fires whenever the rows change</span>
 <span class="p">});</span>
-<span class="k">await</span><span class="w"> </span><span class="nx">sdk</span><span class="p">.</span><span class="nx">dataManager</span><span class="p">.</span><span class="nx">watchQuery</span><span class="p">(</span><span class="nx">request</span><span class="p">);</span></code></pre><figcaption><span class="excerpt">illustrative · from the shipped web-app template, not run in CI</span><button type="button" class="copy" data-copy-pre="c2-files-3" aria-label="Copy code">Copy</button></figcaption></figure></div>
+<span class="k">await</span><span class="w"> </span><span class="nx">sdk</span><span class="p">.</span><span class="nx">dataManager</span><span class="p">.</span><span class="nx">watchQuery</span><span class="p">(</span><span class="nx">request</span><span class="p">);</span></code></pre><figcaption><span class="proof">✓ runs in CI</span><button type="button" class="copy" data-copy-pre="c2-files-3" aria-label="Copy code">Copy</button></figcaption></figure></div>
   <div class="c2-foot"><button type="button" class="btn-ghost" data-copy-md="md-files">Copy chapter as Markdown</button></div>
   <script type="text/markdown" id="md-files">## Chapter 2: Files are the database
 
@@ -1941,7 +1942,9 @@ async with workflow(&quot;triage&quot;):
 <span class="k">try</span><span class="p">:</span>
     <span class="n">token</span> <span class="o">=</span> <span class="k">await</span> <span class="n">slack</span><span class="o">.</span><span class="n">token</span><span class="p">()</span>
 <span class="k">except</span> <span class="n">TokenUnavailable</span><span class="p">:</span>
-    <span class="n">token</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Use the SDK driver/block; this provider keeps its token on the Hub.</span></code></pre><figcaption><span class="proof">✓ runs in CI</span><button type="button" class="copy" data-copy-pre="c2-connections-1" aria-label="Copy code">Copy</button></figcaption></figure></div><div class="ps-row"><div class="ps-point"><b>A driver asks for an account</b><span>Scopes in the manifest; no token in config.</span></div><figure class="snip" id="c2-connections-2"><pre class="code lang-json" tabindex="0"><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;auth&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;connector&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;google&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;scopes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;https://www.googleapis.com/auth/drive.readonly&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span></code></pre><figcaption><span class="proof">✓ validated as AuthSpec at every build</span><button type="button" class="copy" data-copy-pre="c2-connections-2" aria-label="Copy code">Copy</button></figcaption></figure></div>
+    <span class="n">token</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Use the SDK driver/block; this provider keeps its token on the Hub.</span></code></pre><figcaption><span class="proof">✓ runs in CI</span><button type="button" class="copy" data-copy-pre="c2-connections-1" aria-label="Copy code">Copy</button></figcaption></figure></div><div class="ps-row"><div class="ps-point"><b>A driver asks for an account</b><span>Scopes in the manifest; no token in config.</span></div><figure class="snip" id="c2-connections-2"><pre class="code lang-json" tabindex="0"><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;dependencies&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;connection.google.drive&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;connection&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;provider&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;google&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;drive&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;scopes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;https://www.googleapis.com/auth/drive.readonly&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span></code></pre><figcaption><span class="proof">✓ validated as DataDriverSpec at every build</span><button type="button" class="copy" data-copy-pre="c2-connections-2" aria-label="Copy code">Copy</button></figcaption></figure></div>
   <div class="c2-foot"><button type="button" class="btn-ghost" data-copy-md="md-connections">Copy chapter as Markdown</button></div>
   <script type="text/markdown" id="md-connections">## Chapter 7: Accounts, not tokens
 
@@ -1990,7 +1993,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ &quot;auth&quot;: { &quot;connector&quot;: &quot;google&quot;, &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } }
+{ &quot;dependencies&quot;: { &quot;connection.google.drive&quot;: { &quot;connection&quot;: {
+    &quot;provider&quot;: &quot;google&quot;, &quot;group&quot;: &quot;drive&quot;,
+    &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } } } }
 ```</script>
 </section>
 <section class="chapter c2" id="credentials" data-num="8" aria-labelledby="credentials-h">
@@ -2526,8 +2531,9 @@ from flow_sdk.builtin.data_driver import DataDriver
 drive = await DataDriver.get(&quot;gdrive&quot;)
 jira = await DataDriver.get(&quot;jira&quot;)
 slack = await DataDriver.get(&quot;slack&quot;)
+calendar = await DataDriver.get(&quot;google_calendar&quot;)
 
-families = (drive.family, jira.family, slack.family)   # (&quot;object&quot;, &quot;record&quot;, &quot;message&quot;)
+families = (drive.family, jira.family, slack.family, calendar.family)   # (&quot;object&quot;, &quot;record&quot;, &quot;message&quot;, &quot;calendar&quot;)
 answers = (drive.sends, jira.sends, slack.sends)       # (False, False, True)
 ```
 
@@ -3168,7 +3174,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ &quot;auth&quot;: { &quot;connector&quot;: &quot;google&quot;, &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } }
+{ &quot;dependencies&quot;: { &quot;connection.google.drive&quot;: { &quot;connection&quot;: {
+    &quot;provider&quot;: &quot;google&quot;, &quot;group&quot;: &quot;drive&quot;,
+    &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } } } }
 ```
 
 ## Chapter 8: Secrets, declared

@@ -1,205 +1,136 @@
-"""Startup catch-up through a child process — the server never parses a
-transcript nobody owns.
+"""The full scan: once a minute, every transcript under the watched folders that is ahead of its cursor.
 
-On a fresh instance "pending" is every transcript on the machine, and parsing
-them in the server's worker threads held the GIL back to back: the backend
-sat near 100% CPU and a status call took up to a second for the whole walk.
-The work is kept (the cursor store must learn every file) but moved out of the
-process: ``catch_up_child`` parses one file at a time and streams back only
-what the parent needs to decide — the session id, whether the file carries a
-``session_meta`` header, its vendor and the pre-parse stat.
+The fast scan (``agentic_process/transcript_scan.py``) follows the main transcript of each session that
+has a worker. This one is the only look at the rest: a sub-agent's file (it carries its parent's session
+id), a session whose worker is gone, and whatever was written while the server was down.
 
-The parent resolves claims in batches (one ``session_id IN (...)`` query per
-``BATCH_SIZE`` records instead of one lookup per file), then:
+Most transcripts on a machine belong to no process of this instance, so a pass reads only what it needs:
 
-* a file no process owns, and that no id-less running process could adopt,
-  only gets its cursor row (``registry.mark_consumed``) — the same row the
-  in-process path writes, at the same pre-parse stat;
-* anything else goes through ``registry.catch_up`` in-process, exactly as
-  before: the owner needs the live streamer object, and the subscriber's
-  adoption step needs the entries. That is the rare case.
-
-Entries never cross the boundary — they are ~3x the file's bytes and have no
-``from_dict`` — and the child never opens the instance DB (the rule stated at
-``graph_workflow_manager/function_runner.py``).
-
-Failure is **fail-open**, mirroring ``fs_store.indexer.subprocess_scan``: a
-child that cannot be spawned latches ``_CHILD_UNAVAILABLE`` so later walks do
-not pay a doomed spawn; a stream that dies part-way is not retried — the
-files the child did not get to are handed back to the caller, which runs
-today's in-process loop over them.
+* a folder is listed again only after it changed. Every file is stat-ed on every pass, because a file
+  that grows leaves its folder as it was (``_transcripts``);
+* a file that moved is read as far as the line that names its session (``_whose``). When no process owns
+  that session, and no id-less running process could adopt it, the file only gets its cursor row
+  (``registry.mark_consumed``). Any other goes through ``registry.catch_up``: the owner needs the live
+  streamer object, and the subscriber's adoption step needs the entries.
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
-import sys
+import time
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-from flow_sdk.fs_store.indexer.ndjson_stream import stream_ndjson
+from flow_sdk.flowpad_types.vendors import vendor_for_path
 from flow_sdk.server.system_heartbeat import register_heartbeat_task
 
 _log = logging.getLogger(__name__)
 
-CHILD_MODULE = "flow_sdk.transcript_streamer.catch_up_child"
-
-# Records resolved per DB round-trip. One ``IN`` query per batch replaces one
-# lookup per file; the batch is also the unit of cursor writes, so a child
-# that dies mid-stream still leaves everything before it consumed.
+# Files whose owners are looked up in one DB round-trip: one ``IN`` query per batch
+# instead of one lookup per file.
 BATCH_SIZE = 200
 
-# Latched when the child cannot run in this deployment at all — a frozen build
-# whose sys.executable isn't a Python, a sandbox that forbids spawning. Per-run
-# data failures do NOT latch.
-_CHILD_UNAVAILABLE = False
+# A folder as last listed: its stamp, its subfolders, its transcripts.
+_Listing = tuple[tuple[int, ...], tuple[str, ...], tuple[str, ...]]
+_listings: dict[str, _Listing] = {}
+
+# A folder's times are only as fine as its filesystem's clock (1s on HFS+, 2s on FAT). One that changed
+# this recently can change again and keep its stamp, so its listing is not reused.
+_COARSE_MTIME_NS = 2_000_000_000
 
 
-def reset_child_availability() -> None:
-    """Re-enable child probing (tests)."""
-    global _CHILD_UNAVAILABLE
-    _CHILD_UNAVAILABLE = False
+def _list(folder: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The subfolders and the transcripts in one folder. A linked folder is not followed."""
+    with os.scandir(folder) as entries:
+        found = [(entry.path, entry.is_dir(follow_symlinks=False)) for entry in entries]
+    return (
+        tuple(path for path, is_dir in found if is_dir),
+        tuple(path for path, is_dir in found if not is_dir and path.endswith(".jsonl")),
+    )
 
 
-def child_env() -> dict[str, str]:
-    """The environment the child is spawned with.
+def _transcripts(roots: list[Path]) -> Iterator[tuple[str, os.stat_result]]:
+    """Every ``*.jsonl`` under ``roots`` with its stat, as if every folder were listed.
 
-    ``FLOW_INSTANCE`` is re-stamped hard rather than setdefault-ed: an empty or
-    absent value resolves the child to the ``prod`` instance, and anything in
-    it that consults instance settings would then read the wrong instance.
+    Adding, removing or renaming an entry moves its folder's own times, so a folder whose stamp stands
+    still has the entries it had. Listing is most of the cost of a pass that asks for all of them.
     """
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+    global _listings
+    started, folders = time.time_ns(), [str(root) for root in roots]
+    kept: dict[str, _Listing] = {}
+    while folders:
+        folder = folders.pop()
+        try:
+            st = os.stat(folder)
+            stamp = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns)
+            listing = _listings.get(folder)
+            if listing is None or listing[0] != stamp:
+                listing = (stamp, *_list(folder))
+        except OSError:
+            continue
+        if started - max(st.st_mtime_ns, st.st_ctime_ns) > _COARSE_MTIME_NS:
+            kept[folder] = listing
+        folders.extend(listing[1])
+        for path in listing[2]:
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            yield path, st
+    _listings = kept
 
-    env = dict(os.environ)
-    env["FLOW_INSTANCE"] = get_instance_settings().instance_name
-    return env
 
+def _whose(path: Path, homes: Mapping[str, Path]) -> tuple[str, str | None, os.stat_result] | None:
+    """Whose transcript this is: its session id, the worker type of a process that could adopt it (its
+    ``session_meta`` header offers it), and its stat. None when its head cannot be read."""
+    from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile  # noqa: PLC0415
 
-async def catch_up_via_child(pending: list[Path]) -> list[Path]:
-    """Catch up ``pending`` through the child. Returns the files it did NOT
-    finish — empty on success — for the caller to catch up in-process."""
-    global _CHILD_UNAVAILABLE
-    if _CHILD_UNAVAILABLE or not pending:
-        return list(pending)
-
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-
-    settings = get_instance_settings()
-    request = {
-        "files": [str(p) for p in pending],
-        "vendor_homes": {k: str(v) for k, v in settings.vendor_homes.items()},
-    }
+    vendor = vendor_for_path(path, homes)
+    if vendor is None:
+        return None
     try:
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            CHILD_MODULE,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=child_env(),
-        )
-    except (OSError, ValueError) as e:
-        _CHILD_UNAVAILABLE = True
-        _log.warning(
-            "Transcript streamer catch-up: child cannot be spawned (%s); "
-            "parsing in-process for the rest of this process", e,
-        )
-        return list(pending)
-
-    assert proc.stdin is not None
-    proc.stdin.write(json.dumps(request).encode())
-    await proc.stdin.drain()
-    proc.stdin.close()
-
-    # Files not yet resolved, in discovery order. A record pops its file once
-    # handled; whatever is left when the stream ends goes back to the caller.
-    remaining: dict[Path, None] = {p: None for p in pending}
-    batch: list[dict] = []
-
-    async def on_record(rec: dict) -> None:
-        if "path" not in rec:
-            return
-        batch.append(rec)
-        if len(batch) >= BATCH_SIZE:
-            await _resolve(batch, remaining)
-            batch.clear()
-
-    try:
-        result, _ = await stream_ndjson(
-            proc, None, collect_candidates=False, label="catch_up_child", on_record=on_record,
-        )
-        if result is None:
-            raise RuntimeError("catch_up_child emitted no result line — treating as a truncated stream")
-        reported = result.get("files")
-        if reported is not None and int(reported) != len(pending):
-            raise RuntimeError(
-                f"catch_up_child file count mismatch: reported {reported}, sent {len(pending)}"
-            )
+        # Stat BEFORE reading, as in ``registry.notify_change``: a file that grows meanwhile stays pending.
+        st = path.stat()
+        head = AgentTranscriptFile(worker_type=vendor.key, path=path, head_only=True)
     except Exception:
-        _log.warning(
-            "Transcript streamer catch-up: child stream failed; "
-            "catching up the remaining files in-process", exc_info=True,
-        )
-    # Records already received are complete facts whichever way the stream
-    # ended; resolving them is work the fallback loop does not have to redo.
-    await _resolve(batch, remaining)
-    return list(remaining)
+        return None
+    offered = any(getattr(entry, "meta_kind", None) == "session_meta" for entry in head.entries)
+    # The path stem stands in for a missing id, also as in ``registry.notify_change``.
+    return head.session_id or path.stem, vendor.worker_type if offered else None, st
 
 
-async def _resolve(records: list[dict], remaining: dict[Path, None]) -> None:
-    """Act on one batch of child records: cursor-only for the unowned, the
-    live path for anything a process owns or could adopt. A record the child
-    could not parse stays in ``remaining`` so the in-process loop reports it
-    the way it always has."""
-    if not records:
-        return
-    from flow_sdk.flowpad_types.vendors import vendor_by  # noqa: PLC0415
+async def _consume(batch: list[Path], homes: Mapping[str, Path]) -> int:
+    """Bring a batch of files up to their cursors: the live path for one that a process owns or could
+    adopt, and for one whose head cannot be read (that path reports it); only the cursor row for the
+    rest. Returns how many took the live path."""
     from flow_sdk.transcript_streamer import transcript_streamer_registry as registry  # noqa: PLC0415
 
-    parsed = [r for r in records if "error" not in r]
-    for rec in records:
-        if "error" in rec:
-            _log.debug("Transcript streamer catch-up: child could not parse %s: %s", rec["path"], rec["error"])
-    # Session-id parity with ``notify_change``: the parser-resolved id, else
-    # the path stem.
-    sid_of = {rec["path"]: (rec.get("session_id") or Path(rec["path"]).stem) for rec in parsed}
-    owned = await _owned_session_ids(sorted(set(sid_of.values())))
-    adoptable = await _adoptable_worker_types() if any(r.get("has_session_meta") for r in parsed) else set()
-
-    for rec in parsed:
-        path = Path(rec["path"])
-        remaining.pop(path, None)
-        vendor = vendor_by("key", rec.get("worker_type"))
-        live = bool(rec.get("entries")) and (
-            sid_of[rec["path"]] in owned
-            or (bool(rec.get("has_session_meta")) and vendor is not None and vendor.worker_type in adoptable)
-        )
-        if live:
-            try:
-                await registry.catch_up(path)
-            except Exception:
-                _log.exception("Transcript streamer catch-up failed for %s", path)
-        else:
-            registry.mark_consumed(path, size=int(rec["size"]), mtime_ns=int(rec["mtime_ns"]))
+    whose = await asyncio.to_thread(lambda: [_whose(path, homes) for path in batch])
+    owned = await _owned_session_ids(sorted({who[0] for who in whose if who}))
+    adoptable = await _adoptable_worker_types() if any(who and who[1] for who in whose) else set()
+    live = 0
+    for path, who in zip(batch, whose):
+        if who and who[0] not in owned and who[1] not in adoptable:
+            registry.mark_consumed(path, size=who[2].st_size, mtime_ns=who[2].st_mtime_ns)
+            continue
+        live += 1
+        try:
+            await registry.catch_up(path)
+        except Exception:
+            _log.exception("Transcript streamer catch-up failed for %s", path)
+    return live
 
 
 async def _owned_session_ids(session_ids: list[str]) -> set[str]:
     """The subset of ``session_ids`` some local process row owns — one query
     for the whole batch. The same lookup ``_route_to_ap`` makes per file."""
-    if not session_ids:
-        return set()
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-    try:
-        rows = await AgenticProcess.local_rows(entities_filter=QueryFilter(
-            match=ExpressionNode(op=QueryOp.IN, operands=["session_id", session_ids]),
-        ))
-    except Exception:
-        _log.exception("Transcript streamer catch-up: owner lookup failed")
-        return set()
+    rows = await AgenticProcess.local_rows(entities_filter=QueryFilter(
+        match=ExpressionNode(op=QueryOp.IN, operands=["session_id", session_ids]),
+    ))
     return {row.session_id for row in rows if row.session_id}
 
 
@@ -211,34 +142,20 @@ async def _adoptable_worker_types() -> set[str]:
     from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-    try:
-        rows = await AgenticProcess.local_rows(entities_filter=QueryFilter(
-            match=ExpressionNode(op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)]),
-        ))
-    except Exception:
-        _log.exception("Transcript streamer catch-up: adoption lookup failed")
-        return set()
-    return {
-        str(getattr(row.worker_type, "value", row.worker_type))
-        for row in rows if not row.session_id and row.worker_type
-    }
+    # Asked in SQL: nearly every running row has its id, and each row built costs the event loop.
+    unstamped = [ExpressionNode(op=QueryOp.IS_NULL, operands=["session_id"]), ExpressionNode(session_id="")]
+    rows = await AgenticProcess.local_rows(entities_filter=QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[
+        ExpressionNode(op=QueryOp.IN, operands=["status", list(LIVE_STATUSES)]),
+        ExpressionNode(op=QueryOp.OR, operands=unstamped),
+    ])))
+    return {str(getattr(row.worker_type, "value", row.worker_type)) for row in rows if row.worker_type}
 
-
-# -- the full scan ------------------------------------------------------------
 
 _FULL_SCAN_TASK: "asyncio.Task | None" = None
 
 
 async def full_scan() -> None:
-    """Every transcript under the watched folders that is ahead of its cursor, consumed.
-
-    Discovery (rglob + stat) runs in a worker thread, and the persisted cursor
-    store filters out every file whose size/mtime is unchanged since it was
-    last consumed -- so a scan parses only what actually changed. The parse
-    runs in the child (``catch_up_via_child``); only files a process owns (or
-    could adopt) come back through ``registry.catch_up`` here. Whatever the
-    child did not finish -- or all of it, where a child cannot be spawned --
-    takes the in-process loop.
+    """Consume every transcript under the watched folders that is ahead of its cursor.
 
     Runs once a minute (``_full_scan_tick``). Live sessions do not wait for it:
     ``agentic_process.transcript_scan`` looks at theirs every few seconds.
@@ -250,33 +167,25 @@ async def full_scan() -> None:
     roots = [settings.claude_projects_dir, settings.codex_sessions_dir]
 
     def _discover() -> tuple[list[Path], int]:
-        pending: list[Path] = []
-        total = 0
-        for root in roots:
-            if not root.exists():
-                continue
-            for jsonl in root.rglob("*.jsonl"):
-                total += 1
-                if registry.needs_catch_up(jsonl):
-                    pending.append(jsonl)
+        pending, total = [], 0
+        for path, st in _transcripts(roots):
+            total += 1
+            if registry.needs_catch_up(path, st):
+                pending.append(Path(path))
         return pending, total
 
     pending, total = await asyncio.to_thread(_discover)
     if not pending:
         return
-    remaining = await catch_up_via_child(pending)
-    scanned = len(pending) - len(remaining)
-    for jsonl in remaining:
+    live = 0
+    for start in range(0, len(pending), BATCH_SIZE):
         try:
-            await registry.catch_up(jsonl)
-            scanned += 1
+            live += await _consume(pending[start : start + BATCH_SIZE], settings.vendor_homes)
         except Exception:
-            _log.exception("Transcript streamer catch-up failed for %s", jsonl)
+            # Owners unknown, so no cursor moved: the next scan meets this batch again.
+            _log.exception("Transcript streamer catch-up: owner lookup failed")
     await registry.flush_cursors()
-    _log.info(
-        "Transcript streamer catch-up: parsed %d of %d JSONL(s) (%d fresh, skipped)",
-        scanned, total, total - len(pending),
-    )
+    _log.info("Transcript streamer catch-up: %d of %d JSONL(s) changed, %d delivered", len(pending), total, live)
 
 
 def start_full_scan() -> "asyncio.Task | None":
@@ -289,7 +198,7 @@ def start_full_scan() -> "asyncio.Task | None":
 
 
 async def stop_full_scan() -> None:
-    """Cancel a running scan: the cancellation kills its child (``stream_ndjson``)."""
+    """Cancel a running scan."""
     global _FULL_SCAN_TASK
     task, _FULL_SCAN_TASK = _FULL_SCAN_TASK, None
     if task is None:
@@ -305,8 +214,8 @@ async def stop_full_scan() -> None:
 async def _full_scan_tick() -> None:
     """Once a minute: start the scan and return (it outlives the heartbeat's per-task budget).
 
-    Not before the first bootstrap has been served: on a fresh instance the first scan parses the
-    whole CLI history, and that work would ~3x the wall time of the concurrent cold-start bootstrap.
+    Not before the first bootstrap has been served: on a fresh instance the first scan meets the
+    whole CLI history, and it must not compete with the cold-start bootstrap.
     """
     from flow_sdk.server.routes.bootstrap import first_bootstrap_served  # noqa: PLC0415
 

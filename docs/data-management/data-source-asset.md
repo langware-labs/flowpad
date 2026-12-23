@@ -28,7 +28,9 @@ agentic-assets/data_source/work_gmail/
                    #  "data_driver_name": "gmail", "data_driver_config": {...}, "owner": ...}
 ```
 
-**Where it is saved is asked, not inferred.** The add form offers **Me** (the user scope:
+**Where it is saved is asked, not inferred.** A driver that does not support projects
+([`supports_projects`](data-sources.md#traits) is `False`: a calendar) settles it first: its source is always saved
+for Me, whatever agent or project it was created for. For every other driver the add form offers **Me** (the user scope:
 `~/agentic-assets/data_source/` on prod, `<instance>/home/agentic-assets/data_source/` elsewhere —
 in no project, never in git) or **Project** (the open project's folder). A message channel starts on
 Me: whose LinkedIn or WhatsApp it is is not the project's business. Any other data source starts on
@@ -40,8 +42,8 @@ never a person's message channel. A source saved for Me is no part of any projec
 The file (`DataSourceSpec`) is what a person authors and nothing the engine writes: status,
 health, the cursor, the next poll, discovered identities and inbound access (`allowed_senders`, `open_to_all`,
 PRIVATE: who may drive the source is this machine's business) are row-only (`Persist.FALSE`), and the
-engine saves them with `save_runtime()`, which never touches the file — a re-read of the file leaves
-them as they are. The config is value-free —
+engine saves them with `save_runtime()`, which never touches the file and writes only what differs from
+the row (nothing, when nothing does) — a re-read of the file leaves them as they are. The config is value-free —
 a secret is a credential the driver declares. A folder that arrives by copy, clone or share
 indexes in `setup` ("Received — connect your own account, then press Verify."). One authored here
 is settled by its driver: `setup` when the driver has a check of its own (`verify()`), else `active`
@@ -97,7 +99,7 @@ call, recorded with its date and reason in `EXCEPTIONS` in
 runtime cannot work out for itself. Two rules keep it that way:
 
 * **The class is authoritative for what it is.** Its family is the base it extends
-  (`ObjectSource` / `RecordSource` / `MessageSource`), and traits (`durable_cursor`,
+  (`ObjectSource` / `RecordSource` / `CalendarSource` / `MessageSource`), and traits (`durable_cursor`,
   `stamps_identity`, `open_inbound`, …) are ClassVars on the source class or its family; a manifest copy would be "authoritative-looking, owned by nobody, and
   silently corrected later". A `traits` key in a manifest is a **load error**.
 * **Presence beats declaration.** A capability is a protocol the class implements,
@@ -220,6 +222,16 @@ hub places the deployment's own value on its machine. The WhatsApp Cloud API's `
 `FLOW_WHATSAPP_WEBHOOK_URL`; a row that still carries such a key in its config is moved at boot
 (`migration_2026_09_place_settings`: the value into the credential at this computer, the key out
 of the file).
+
+**`auth` is the older form of `dependencies`,** and every reader sees it as that: `declared_dependencies`
+(`flow_sdk/dependencies/declared.py`)
+reads `auth`, `permissions` and a source's `required_capabilities` into the one dependency shape
+(`DependencySpec`, the same entries a `flow.json` holds — [asset dependencies](../snippets/asset-dependencies.md)):
+`connector` → a connection (its permissions' read scopes, and their write scopes asked only by a source that
+writes), `credential` → that credential with its `vars`, `env` / `secrets` → an inline credential. Its first
+entry is the one the source signs in with (`sign_in_of`). Setup, readiness, Verify, `DataSource.connections`
+and the scopes a connect asks for (`wanted_scopes`) all read that shape; a driver, a source or an agent may
+also declare `dependencies` itself, and a name it declares wins over one read from `auth`.
 
 One resolver reads all four (`flow_sdk/ingest/credentials.py`) and hands the result to
 the source as `self.credentials` — a source never reads the environment, the secret
@@ -347,7 +359,7 @@ never a frontend table.
 | `provider` | `name` is the registry key |
 | `runtime` | the folder answers it (below) |
 | `traits` | ClassVars on the source class |
-| `payload` / `family` | the base the class extends (`ObjectSource` / `RecordSource` / `MessageSource`); the row computes `family` |
+| `payload` / `family` | the base the class extends (`ObjectSource` / `RecordSource` / `CalendarSource` / `MessageSource`); the row computes `family` |
 | `sends` | the class is a `MessageSource` implementing `Messaging` and `message_for`; the row computes it |
 | `needs_setup` | the class is `Verifiable` |
 | `account_key` VALUE | lives on the `DataSource` row; the manifest only marks WHICH form field supplies it |

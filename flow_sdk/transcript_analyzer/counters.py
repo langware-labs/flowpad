@@ -91,9 +91,10 @@ class ProcessCounters(BaseModel):
         Sums the **post-dedup** ``t.usage`` list (whole file, source order),
         NOT a delta: Claude's keep-last dedup zeroes superseded snapshots in
         place, so re-summing the full list each call is idempotent and immune
-        to a ``message.id`` spanning two streamer deltas.
+        to a ``message.id`` spanning two streamer deltas. A resumed transcript
+        holds only its last lines; ``t.before`` has the sum of the others.
         """
-        c = cls()
+        c = t.before.counters.model_copy()
         for e in t.usage:
             if e.unit != "token":  # request-unit server-tool-use rows aren't tokens
                 continue
@@ -105,10 +106,10 @@ class ProcessCounters(BaseModel):
                 c.cache_write_tokens += e.count
             elif e.io == "input":
                 c.input_tokens += e.count
-        c.assistant_messages = sum(
+        c.assistant_messages += sum(
             1 for e in t.entries if e.kind is EntryKind.ASSISTANT_MESSAGE
         )
-        c.tool_calls = sum(1 for e in t.entries if e.kind in _TOOL_KINDS)
+        c.tool_calls += sum(1 for e in t.entries if e.kind in _TOOL_KINDS)
         return c
 
 

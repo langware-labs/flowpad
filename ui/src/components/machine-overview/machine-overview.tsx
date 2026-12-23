@@ -1,3 +1,4 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { useAgentContext } from '@src/contexts/agent-context';
 import {
   ActionInfo,
@@ -28,7 +29,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  Copy,
   FileText,
   KeyRound,
   Network,
@@ -154,26 +154,6 @@ export const MachineOverview: React.FC = () => {
     isHoveringTooltipRef.current = false;
     setShowSandboxTooltip(false);
   }, []);
-
-  const handleCopyComputeNodeId = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      if (computeNode?.id) {
-        void navigator.clipboard.writeText(computeNode.id);
-      }
-    },
-    [computeNode?.id],
-  );
-
-  const handleCopyProviderId = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      if (computeNode?.node_provider_id) {
-        void navigator.clipboard.writeText(computeNode.node_provider_id);
-      }
-    },
-    [computeNode?.node_provider_id],
-  );
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -383,13 +363,12 @@ export const MachineOverview: React.FC = () => {
                     </span>{' '}
                     <span className="font-mono">{computeNode?.id || 'N/A'}</span>
                     {computeNode?.id && (
-                      <button
-                        onClick={handleCopyComputeNodeId}
+                      <CopyButton
+                        value={computeNode.id}
                         className="ms-1 rounded p-0.5 hover:bg-muted"
                         title={t`Copy Compute Node ID`}
-                      >
-                        <Copy className="h-3 w-3" />
-                      </button>
+                        stopPropagation
+                      />
                     )}
                   </div>
                   <div>
@@ -404,13 +383,12 @@ export const MachineOverview: React.FC = () => {
                     </span>{' '}
                     <span className="font-mono">{computeNode?.node_provider_id || 'N/A'}</span>
                     {computeNode?.node_provider_id && (
-                      <button
-                        onClick={handleCopyProviderId}
+                      <CopyButton
+                        value={computeNode.node_provider_id}
                         className="ms-1 rounded p-0.5 hover:bg-muted"
                         title={t`Copy Provider ID`}
-                      >
-                        <Copy className="h-3 w-3" />
-                      </button>
+                        stopPropagation
+                      />
                     )}
                   </div>
                   {machineStatus && (

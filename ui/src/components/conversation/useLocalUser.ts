@@ -1,6 +1,6 @@
 import { cloudManager, dataContext, dataManager, QueryRequest, User } from '@sdk';
 import { ActionInfo } from '@sdk/models/ActionInfo';
-import { useState, useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 export interface LocalUser {
   id: string;
@@ -11,10 +11,10 @@ export interface LocalUser {
 // in other parts of the UI.
 let _current: LocalUser | null = null;
 let _loading: Promise<LocalUser | null> | null = null;
-const _listeners = new Set<(u: LocalUser | null) => void>();
+const _listeners = new Set<() => void>();
 
 function notify() {
-  _listeners.forEach((cb) => cb(_current));
+  _listeners.forEach((cb) => cb());
 }
 
 function cloudLocalUser(): LocalUser | null {
@@ -85,16 +85,19 @@ function ensureLoaded(): Promise<LocalUser | null> {
   return _loading;
 }
 
+function subscribe(onChange: () => void): () => void {
+  _listeners.add(onChange);
+  return () => _listeners.delete(onChange);
+}
+
 export function useLocalUser(): { localUser: LocalUser | null; updateName: (name: string) => Promise<void> } {
-  const [localUser, setLocalUser] = useState<LocalUser | null>(_current);
+  // Read as an external store: a value that lands between a hook's first render and its
+  // subscription (a sibling mounted in the same commit loaded it) is re-read on subscribe.
+  const localUser = useSyncExternalStore(subscribe, () => _current);
 
   useEffect(() => {
     ensureAuthSubscription();
-    _listeners.add(setLocalUser);
     void ensureLoaded();
-    return () => {
-      _listeners.delete(setLocalUser);
-    };
   }, []);
 
   const updateName = async (name: string) => {

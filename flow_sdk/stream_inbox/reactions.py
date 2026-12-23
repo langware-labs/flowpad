@@ -163,7 +163,7 @@ async def react(message: SourceItem | FlowMessage | str, emoji: str) -> list[Mes
 async def _put_reaction(channel_message: ChannelMessage, emoji: str) -> list[MessageReaction]:
     source, driver, item = channel_message.source, channel_message.driver, channel_message.item
     await driver.react(source, item.origin, emoji)
-    one = getattr(driver.cls, "reactions_per_actor", 0) == 1
+    one = driver.cls.capabilities.reactions_per_actor == 1
     folded = fold(item.reactions or [], OURS, (emoji,), ReactionMode.SET if one else ReactionMode.ADD, ours=True)
     await _store(item, folded)
     return folded

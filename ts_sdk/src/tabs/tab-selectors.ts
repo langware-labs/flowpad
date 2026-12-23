@@ -143,11 +143,14 @@ export function tabForTargetId(tabs: readonly Tab[], targetId: string): Tab | nu
   return tabs.find((tab) => tabOwnsTarget(tab, targetId)) ?? null;
 }
 
+/** The dock keys an open tab answers to — the two `tabForDockKey` matches: its content key, and the hash it was minted with. */
 export function openTabHashes(tabs: readonly Tab[]): Set<string> {
-  const hashes = tabs
-    .map((tab) => tab.dockPointer?.tabHash)
-    .filter((hash): hash is string => Boolean(hash));
-  return new Set(hashes);
+  const hashes = new Set<string>();
+  for (const tab of tabs) {
+    const hash = tab.dockPointer?.tabHash;
+    if (hash) hashes.add(hash).add(contentKey(tab, hash));
+  }
+  return hashes;
 }
 
 export function openTabTargetIds(tabs: readonly Tab[]): Set<string> {

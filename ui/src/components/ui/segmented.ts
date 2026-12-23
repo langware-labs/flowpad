@@ -13,7 +13,7 @@ export const SEGMENTED_GROUP = 'flex h-6 items-center gap-0.5 rounded-md border 
 export const SEGMENTED_BUTTON = 'flex h-5 w-6 items-center justify-center rounded-sm transition-colors';
 
 /** Selected segment. */
-export const SEGMENTED_ACTIVE = 'bg-accent text-primary ring-1 ring-primary/40';
+export const SEGMENTED_ACTIVE = 'bg-background font-medium text-brand-text shadow-sm ring-1 ring-brand/40';
 
 /** Unselected segment. */
 export const SEGMENTED_IDLE = 'text-muted-foreground hover:bg-accent/50 hover:text-foreground';

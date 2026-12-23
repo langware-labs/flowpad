@@ -372,7 +372,13 @@ def value_attachment(kind: str, value_id: str, payload: dict) -> dict:
 #: ``prompt_preview``. A new message type is a schema registered here plus a renderer — never
 #: an endpoint. A schema may add ``check_in(value, find) -> list[str]`` for rules that need the
 #: conversation (answers must fit their form).
-VALUE_KINDS: dict[str, str] = {"message_form": "message.form", "form_answers": "message.form_answers"}
+VALUE_KINDS: dict[str, str] = {
+    "message_form": "message.form",
+    "form_answers": "message.form_answers",
+    "event_invite": "message.event_invite",
+    "event_answer": "message.event_answer",
+    "task_outcome": "task.outcome",
+}
 
 
 def check_values(attachments, *, find) -> list[str]:
@@ -1215,7 +1221,7 @@ class FlowMessage(Entity):
     #: The body held across a reference row's write — see ``save``.
     _hydrated_text: Optional[str] = None
     _api_visible: ClassVar[bool] = True
-    #: A message is a chat bubble; ``.sent`` / ``.received`` badge the direction (icon_pack.json).
+    #: A message is an envelope; ``.sent`` / ``.received`` badge the direction (icon_pack.json).
     _icon: ClassVar[str | None] = "flowpad.message"
 
     @classmethod

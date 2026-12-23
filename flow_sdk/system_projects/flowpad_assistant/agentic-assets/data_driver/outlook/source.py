@@ -11,6 +11,10 @@ Four facts about Graph decide the shape:
   is a lookup away and is kept in ``raw``; mail without a Message-ID falls back to ``graph:<id>``.
 * **A conversation is ``conversationId``.** Sending into one replies to its newest message, because
   email continues a thread by replying.
+* **Mail that leaves the inbox arrives somewhere.** Deleted mail lands in ``deleteditems`` and
+  archived mail in ``archive``, and each folder has the same change feed. One page of each is read per
+  pass: mail new to the first is reported deleted, mail new to the second archived. A mailbox without
+  one of the folders is not asked about it again in that pass.
 * **Sending goes draft → send,** so the sent message's Message-ID and conversation are known: Graph's
   ``sendMail`` answers 202 with no body.
 
@@ -27,8 +31,9 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Option
 
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
-from flow_sdk.sources.email import EmailAddressing
+from flow_sdk.sources.email import EmailAddressing, addresses
 from flow_sdk.sources.errors import (
     AccessDenied,
     InvalidCursor,
@@ -64,6 +69,11 @@ INLINE_ATTACHMENT_BYTES = 3_000_000
 _FIELDS = "id,internetMessageId,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,hasAttachments,body,webLink"
 _NEXT = "next:"
 _DELTA = "delta:"
+#: Where mail that leaves the inbox goes, by Graph's own folder names: deleted, and put away. Each has
+#: a change feed of its own; its position rides the cursor on a line after the inbox's.
+_DELETED, _ARCHIVE = "deleteditems", "archive"
+#: Mail in those folders is only named, so a page of it is large.
+_DEPARTED_PAGE = 200
 #: Ask Graph for bodies as text, not the HTML a client composed.
 _TEXT_BODY = {"Prefer": 'outlook.body-content-type="text"'}
 
@@ -92,11 +102,32 @@ class OutlookSource(EmailAddressing, MessageSource):
     durable_cursor = True
     page_size = PAGE_LIMIT
     pages_per_pass = 1
-    pages_backward = True
-    identity_config_key = "address"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=0,
+        people=People.RECIPIENTS,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset(FileKind), per_message=20, max_message_bytes=INLINE_ATTACHMENT_BYTES),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=True,
+        edits=Seen.NEVER,
+        deletes=Seen.POLL,
+        echoes_sends=False,
+        permalink=Link.FORMULA,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="address",
+    )
     connection = "microsoft"
-    #: Outlook's own ceiling is 25 MB a message; one inline attachment is at most 3 MB.
-    files = FileSupport(kinds=frozenset(FileKind), per_message=20, max_message_bytes=INLINE_ATTACHMENT_BYTES)
     _client: Optional[Any] = None
 
     async def _open(self) -> None:
@@ -144,21 +175,47 @@ class OutlookSource(EmailAddressing, MessageSource):
         if query.before is not None:
             return await self._older(query.before, limit)
         page_header = {"Prefer": f'{_TEXT_BODY["Prefer"]}, odata.maxpagesize={limit}'}
-        if cursor is None:
+        inbox, at_deleted, at_archived = (cursor.split("\n") + ["", ""])[:3] if isinstance(cursor, str) else (None, "", "")
+        if inbox is None:
             params = {"$select": _FIELDS}
             if query.since is not None:
                 params["$filter"] = f"receivedDateTime ge {_iso(query.since)}"
             body = await self._graph("GET", f"me/mailFolders/{INBOX}/messages/delta", params=params, headers=page_header)
         else:
-            body = await self._graph("GET", _link(cursor), headers=page_header)
+            body = await self._graph("GET", _link(inbox), headers=page_header)
         items = [self._item(m) for m in await self._with_attachments(body.get("value") or [])]
         items.sort(key=lambda item: item.data.sent_at or datetime.min.replace(tzinfo=timezone.utc))
-        more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
-        return ChangePage(
-            items=tuple(items),
-            next_cursor=_NEXT + more if more else None,
-            resume_cursor=_NEXT + more if more else (_DELTA + done if done else None),
+        token = _position(body)
+        # The two folders are independent of each other: asked together.
+        (deleted, at_deleted), (archived, at_archived) = await asyncio.gather(
+            self._departed(_DELETED, at_deleted), self._departed(_ARCHIVE, at_archived)
         )
+        resume = f"{token}\n{at_deleted}\n{at_archived}" if token and (at_deleted or at_archived) else token or None
+        return ChangePage(
+            items=(*items, *(self.archive_report(key, archived=True) for key in archived)),
+            removed=tuple(self.origin(key) for key in deleted),
+            next_cursor=resume if token.startswith(_NEXT) else None,
+            resume_cursor=resume,
+        )
+
+    async def _departed(self, folder: str, position: str) -> tuple[list[str], str]:
+        """One page of ``folder``'s change feed from ``position``: the Message-IDs of the mail that
+        arrived in it, and where the next read of it starts. A mailbox with no such folder, or a feed
+        position Graph has dropped, starts that folder over on a later pass — it never fails the inbox."""
+        prefer = {"Prefer": f"odata.maxpagesize={_DEPARTED_PAGE}"}
+        try:
+            if position:
+                body = await self._graph("GET", _link(position), headers=prefer)
+            else:
+                params = {"$select": "internetMessageId"}
+                body = await self._graph("GET", f"me/mailFolders/{folder}/messages/delta", params=params, headers=prefer)
+        except (NotFound, InvalidCursor):
+            return [], ""
+        arrived = [
+            key for m in body.get("value") or []
+            if not m.get("@removed") and (key := str(m.get("internetMessageId") or "").strip())
+        ]
+        return arrived, _position(body) or position
 
     async def _older(self, before: datetime, limit: int) -> ChangePage:
         """One page of inbox messages received strictly before ``before``, newest first. Neither reads
@@ -303,10 +360,10 @@ class OutlookSource(EmailAddressing, MessageSource):
             if latest is None:
                 raise NotFound("no message in that Outlook conversation to continue")
             return await self._reply_to(latest, data, None)
-        to = [{"emailAddress": {"address": r.address or r.origin.key}} for r in data.recipients]
         draft = await self._graph("POST", "me/messages", json={
             "subject": getattr(data, "subject", None) or "",
-            "toRecipients": to,
+            "toRecipients": _recipients(data.recipients),
+            **_copied(data),
             **_content(data),
         })
         return await self._send_draft(draft, data, None)
@@ -322,7 +379,7 @@ class OutlookSource(EmailAddressing, MessageSource):
         return await self._reply_to(graph_id, data, origin)
 
     async def _reply_to(self, graph_id: str, data: MessageData, answered: Optional[CloudOrigin]) -> MessageItem:
-        draft = await self._graph("POST", f"me/messages/{graph_id}/createReply", json={"message": _content(data)})
+        draft = await self._graph("POST", f"me/messages/{graph_id}/createReply", json={"message": {**_copied(data), **_content(data)}})
         return await self._send_draft(draft, data, answered)
 
     async def _send_draft(self, draft: dict, data: MessageData, answered: Optional[CloudOrigin]) -> MessageItem:
@@ -402,6 +459,12 @@ def _key(message: dict) -> str:
     return str(message.get("internetMessageId") or "").strip() or f"graph:{message.get('id') or ''}"
 
 
+def _position(body: dict) -> str:
+    """Where a change feed's answer says its next read starts: the rest of this sync, else the next one."""
+    more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
+    return _NEXT + more if more else (_DELTA + done if done else "")
+
+
 def _link(cursor: object) -> str:
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
@@ -453,6 +516,16 @@ def _when(value: Any) -> Optional[datetime]:
 
 
 __all__ = ["GRAPH_API_BASE", "INBOX", "OutlookConfig", "OutlookMessageData", "OutlookSource"]
+
+
+def _recipients(people) -> list[dict[str, Any]]:
+    """``people`` as Graph takes a To or Cc line."""
+    return [{"emailAddress": {"address": a}} for a in addresses(people)]
+
+
+def _copied(data: MessageData) -> dict[str, Any]:
+    """The Cc line of an outgoing message; nothing when nobody is copied."""
+    return {"ccRecipients": cc} if (cc := _recipients(getattr(data, "cc", ()) or ())) else {}
 
 
 def _content(data: MessageData) -> dict[str, Any]:

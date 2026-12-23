@@ -223,12 +223,8 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
         initialProcessId={process?.id ?? null}
         promptContext={promptContext ? { label: t`Working on ${promptContext.label}`, text: promptContext.text } : null}
         onPromptContextConsumed={promptContext ? () => consume(promptContext.key) : undefined}
-        // New and Recent open a Vibe tab beside this one (`openVibeTabBeside`) —
-        // or, for a vibe-only agent, replace this session in place.
-        onProcessSelected={(processId) => {
-          if (vibeOnlyAgent) void navigation.enterVibe({ processId });
-          else void navigation.openVibeTabBeside(processId);
-        }}
+        // History resumes the saved layout and position. Only New creates a Vibe tab beside this one.
+        onProcessSelected={(processId) => void navigation.openShellProcess(processId)}
         onProcessCreated={async (newProcess) => {
           await newProcess.enableAssistant();
           await embedVibeSubagent(newProcess);

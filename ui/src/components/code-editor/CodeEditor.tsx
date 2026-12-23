@@ -1,13 +1,14 @@
 import { dataContext, detectLanguage, EditorLanguage, isImagePath, Shell, TypeId, VFSPath } from '@sdk';
 import { TabbedTerminal } from '@src/components/terminal';
 import { Button } from '@src/components/ui/button';
+import { FileNotFound } from '@src/components/ui/file-not-found';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@src/components/ui/resizable';
 import { ScrollArea, ScrollBar } from '@src/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { useFS } from '@src/hooks/useFS';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openInPreview, TabInfo, useEditorStore } from '@src/store/use-editor-store';
-import { ChevronDown, ChevronUp, FileX, FolderTree, Pin, TerminalIcon, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, FolderTree, Pin, TerminalIcon, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DiffViewer from './DiffViewer';
@@ -415,16 +416,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ readOnly, activePath }) => {
             return (
               <TabsContent key={tab.path} value={tab.path} className="m-0 h-full p-0">
                 {!file && missingFiles.has(tab.path) ? (
-                  <div
-                    className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground"
-                    data-testid="editor-file-not-found"
-                  >
-                    <FileX className="h-8 w-8" />
-                    <p className="text-sm font-medium text-foreground">
-                      <Trans>File not found</Trans>
-                    </p>
-                    <p className="max-w-md break-all text-xs">{tab.path}</p>
-                  </div>
+                  <FileNotFound path={tab.path} testId="editor-file-not-found" />
                 ) : (
                   <EditorPane
                     readOnly={readOnly}

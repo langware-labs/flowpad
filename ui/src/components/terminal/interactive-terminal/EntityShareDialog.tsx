@@ -11,6 +11,7 @@
  * "export / link" half. All entity-specific behavior lives in ``useEntityShare``.
  */
 
+import { useCopied } from '@src/components/ui/copy-button';
 import { useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { TypeId } from '@sdk';
@@ -52,7 +53,7 @@ export function EntityShareDialog({ open, onClose, typeId, defaultTitle, allowCo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const { copied: linkCopied, flash: flashCopied } = useCopied();
 
   const initialTitle = useMemo(() => defaultTitle ?? '', [defaultTitle]);
 
@@ -62,7 +63,6 @@ export function EntityShareDialog({ open, onClose, typeId, defaultTitle, allowCo
       setError(null);
       setBusy(false);
       setShareUrl(null);
-      setLinkCopied(false);
     }
   }, [open, initialTitle, allowCopyLink]);
 
@@ -78,8 +78,7 @@ export function EntityShareDialog({ open, onClose, typeId, defaultTitle, allowCo
     try {
       const url = await entityShare.copyLink();
       setShareUrl(url);
-      setLinkCopied(true);
-      notify.success({ title: t`Link copied to clipboard` });
+      flashCopied();
     } catch (err: unknown) {
       const fallbackMsg = err instanceof Error ? err.message : 'Could not copy link.';
       setError(fallbackMsg);

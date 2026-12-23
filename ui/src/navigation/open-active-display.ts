@@ -20,8 +20,9 @@ import type { NavigationActions } from './NavigationActions';
  * it has a workspace of its own, so restoring it would replace the host on every entry and
  * lock the user out of the host's tab.
  *
- * Null for a SHELL target (an address, not content — it is hosted as its own child
- * tab, the same way a journey's `open_terminal` act reaches the workspace), and for
+ * Null for a session — a shell or another process, as any target kind (an
+ * address, not content — it is hosted as its own child tab, the same way a
+ * journey's `open_terminal` act reaches the workspace), and for
  * a target that addresses nothing openable (an entity type with no editor and no path — a real answer; the
  * target still lives in the display history).
  */
@@ -29,9 +30,9 @@ export function activeDisplayDock(
   target: ShowTarget | null | undefined,
   { host, projectId }: { host: string | null; projectId: string | null },
 ): DockPointer | null {
-  if (!target || shellIdFromShowTarget(target)) return null;
+  if (!target) return null;
   const dock = dockForDisplayTarget(target);
-  if (!dock || opensOutsideWorkspace(dock)) return null;
+  if (!dock || DockPointer.isSessionView(dock.viewType) || opensOutsideWorkspace(dock)) return null;
 
   // Rebase onto the host's project before anything else. A bare ASSETS dock is
   // SCOPE-KEYED — `tabHash` folds every sub-pointer of a scope into one tab — so an

@@ -20,6 +20,7 @@ EXPECTED = {
     # Launchable agent (identity + launch bundle) — additive member; the
     # subagent rename freed the noun, no existing value changed.
     "AGENT": "agent",
+    "BROWSER_TAB": "browser_tab",
     "LOG": "log",
     "AGENTIC_PROCESS": "agentic_process",
     "ARTIFACT": "artifact",

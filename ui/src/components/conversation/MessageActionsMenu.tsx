@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Forward, MoreVertical, Pencil, SmilePlus, Star, Trash2, Zap, type LucideIcon } from 'lucide-react';
+import { Download, Forward, MoreVertical, Pencil, SmilePlus, Star, Trash2, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AgenticProcess, Conversation, TypeId, type ICloudOrigin } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
@@ -7,6 +7,7 @@ import { workerIcon } from '@src/components/lens-viewer/shared/transcript-featur
 import { useFavorites } from '@src/hooks/use-favorites';
 import { messageFavoriteRef } from '@src/components/favorites/favorite-target';
 import { useIsAdvanced } from '@src/components/view-mode';
+import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import { InputDialog } from '@src/components/ui/input-dialog';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
 import {
@@ -236,7 +237,7 @@ function MessageMenuItems({
       )}
       {onAutomate && (
         <DropdownMenuItem onSelect={onAutomate} data-testid="message-automate">
-          <Zap className={ITEM_ICON} />
+          <MODE_ICONS.vibe className={ITEM_ICON} />
           <Trans>Automate messages like this…</Trans>
         </DropdownMenuItem>
       )}

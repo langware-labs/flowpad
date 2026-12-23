@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canCloseTicket,
   replyPickedUp,
   ticketAffordances,
   ticketStatusSteps,
@@ -28,6 +29,17 @@ describe('ticketAffordances', () => {
 
   it('logged out of the hub there is no one to pick it up as', () => {
     expect(ticketAffordances({ ...base, cloudUserId: null })).toEqual({ canPickup: false, canSettle: false });
+  });
+});
+
+describe('canCloseTicket', () => {
+  it('a ticket nobody else holds is closed by whoever has it open: its holder, or staff on an unpicked one', () => {
+    expect(canCloseTicket({ pickedByOther: false, deskOwner: false })).toBe(true);
+  });
+
+  it('a ticket another staffer holds is taken over first; only the desk owner closes it as it is', () => {
+    expect(canCloseTicket({ pickedByOther: true, deskOwner: false })).toBe(false);
+    expect(canCloseTicket({ pickedByOther: true, deskOwner: true })).toBe(true);
   });
 });
 

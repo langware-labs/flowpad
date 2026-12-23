@@ -31,22 +31,19 @@ export function DiagnosisAvailabilityLine({ availability }: { availability: Diag
 }
 
 /**
- * A help request's diagnosis — the issue as the person wrote it, in full, and the root cause; the rest
+ * A help request's diagnosis — the issue as the person wrote it, in full, the root cause and the fix; the rest
  * folded under Details. The one rendering of it: the card on the request's message adds its status and buttons
- * around it, the help task's page shows it as the task's context (with the fix in a line too).
+ * around it, the help task's page shows it as the task's context.
  */
 export function DiagnosisSummary({
   state,
   lead,
-  fix = false,
   beside,
   moreRows = [],
 }: {
   state: HelpRequestDiagnosis;
   /** A line above the issue (the card's status). */
   lead?: ReactNode;
-  /** Say the fix in a line of its own, not only under Details. */
-  fix?: boolean;
   /** Sits beside the Details toggle. */
   beside?: ReactNode;
   /** Rows only this host has, after the diagnosis' own. */
@@ -60,11 +57,10 @@ export function DiagnosisSummary({
     ? [d.bug.package, d.bug.version].filter(Boolean).join(' ') + (d.bug.suspected ? `\n${d.bug.suspected}` : '')
     : '';
   const env = d?.environment;
-  // What Details opens: what happened, why, the fix, whose it is.
+  // What Details opens: what happened, why in full, whose it is.
   const rows: [string, ReactNode][] = [
     [t`What happened`, d?.symptoms || d?.summary],
     [t`Root cause`, d?.rca],
-    [d?.status === 'fixed' ? t`What was done` : t`Suggested fix`, d?.fix],
     [t`Whose it is`, d ? (d.cause_asset ? `${d.cause} — ${d.cause_asset}` : d.cause) : ''],
     [t`Suspected bug`, bug],
     [t`Also noticed`, (d?.findings ?? []).map((f) => f.title).join('\n')],
@@ -85,7 +81,7 @@ export function DiagnosisSummary({
         </CardLine>
         <DiagnosisAvailabilityLine availability={state.availability} />
         {rootCause && <CardLine name={t`Root cause`}>{rootCause}</CardLine>}
-        {fix && d?.fix && <CardLine name={t`Fix`}>{d.fix}</CardLine>}
+        {d?.fix && <CardLine name={d.status === 'fixed' ? t`What was done` : t`Suggested fix`}>{d.fix}</CardLine>}
       </div>
       <div className="flex items-center gap-2">
         <DetailsToggle open={open} onToggle={() => setOpen((v) => !v)} testId="diagnosis-details-toggle" />

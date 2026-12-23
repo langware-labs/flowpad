@@ -35,8 +35,8 @@ Do not reuse process, project, browser-tab, or display state between scenarios.
 
 | ID | Area | Scenario | Required result | Stress/consistency checks |
 | --- | --- | --- | --- | --- |
-| VW-01 | Entry | Open a clean fixture project and enter Vibe | Vibe home binds to the fixture project; submit creates a Claude process at `/dock/shell/agentic_process-*?viewMode=vibe` — ONE URL family per process (vibe rides the `viewMode` param; the `/dock/display` family is retired and only redirects); chat and Display are both mounted | No `Project Required`, no shell-route regression, no console error; the scope-align redirect must KEEP `viewMode=vibe`; tab list holds exactly ONE row for the process (no `display`-pointer row, ever) |
-| VW-15 | One-tab model | Toggle vibe ⇄ standard on an open process; paste a legacy `/dock/display/agentic_process-<id>` (and `/win/display/...`) URL | Mode toggle keeps the SAME URL path and the same single strip chip (only `viewMode` changes); legacy display URLs redirect to the `shell` form with the search string preserved | Backend `tab/list_all`: one row per process across all toggles, zero display-pointer rows, no `agentic_process`/`project` row carries `parent_tab_id`; `flow show` never rewrites the PROCESS tab's own pointer |
+| VW-01 | Entry | Start a session in Vibe | The session opens at `/dock/vibe/agentic_process-<id>` with chat and Display mounted | One process tab belongs to the fixture project |
+| VW-15 | One-tab model | Switch between Vibe and Chat, then visit a legacy display URL | The same chip follows the saved layout. A legacy URL keeps its search parameters. | One top-level process row, with view type `vibe` or `shell` matching the saved layout |
 | VW-16 | Strip partition | While in vibe, open content files (children of the process tab); exit to standard | Children render ONLY in the workspace child strip (after the square Display header); the standard unified strip shows just the process chip; closing the active child returns to the Display home | Child rows carry `parent_tab_id == <process tab id>`; re-entering vibe restores the child strip as left; each shown target is an ordinary child of the process tab (no re-pointing active-display row — retired in 5f383111f) |
 | VW-02 | Open | Ask Claude to open a known Markdown file, then a known source file | Markdown renders in the document editor; source renders in the code editor; each replaces the active Display | Process URL and left chat stay stable; Display history contains both targets in order |
 | VW-03 | Open | Ask Claude to open a known standalone HTML file | HTML is rendered as a usable preview, not raw source or a download | Its button changes page state; hard reload restores the same shown HTML target |
@@ -61,6 +61,9 @@ Do not reuse process, project, browser-tab, or display state between scenarios.
 | VW-24 | Nothing to promote | From a shown document, look for ⧉ "open in tab" | Not offered: a shown document is already its own child tab of the workspace (the promote path was retired with the re-pointing row, 5f383111f) | The document's child row is present in `tab/list_all` |
 | VW-25 | App address | Register an artifact app, then `flow show app <artifact id>` | The URL becomes `/dock/app/artifact-<uuid>`; the app renders with its runtime toolbar | Toggling dev⇄served changes only `?runtime`, the path is byte-identical, and `tab/list_all` count is unchanged; reload re-enters the chosen runtime |
 | VW-26 | Session surface | Leave Vibe (`vibe-switch`, the exit icon) while an app is displayed; the session runs as a chat (`session-surface-chat` is lit in the composer) | The session's one tab re-points to its chat dock (`/dock/shell/agentic_process-<id>`, `exitVibe`); no host survives | The displayed app is carried out of the workspace as a top-level tab (`parent_tab_id` null); no console error |
+| VW-27 | In and out | Show a file in Vibe, exit, use Back and explicitly re-enter | Back preserves the exit. Re-entry restores the file. | One document row throughout |
+| VW-28 | Auto | Open a new session as a plain tab; its agent shows a file; leave with the switch; the agent shows another file | The switch says `data-vibe-mode="auto"`. The first show turns the tab into Vibe with the file inside (`on`) and adds no top-level tab. After leaving (`off`) the second show opens beside the session, which stays a plain tab | `vibe_mode` on the session's row goes `auto` → `on` → `off` and never back to `auto` |
+| VW-29 | Chats | Show a file, click Chats, reload and reopen the session | The file remains paired with the session | Same child ID and Vibe mode |
 
 ## Full Scenario Steps
 
@@ -70,7 +73,7 @@ Do not reuse process, project, browser-tab, or display state between scenarios.
 2. In a fresh browser tab open `/dock/project/<project-id>?viewMode=vibe`.
 3. Use the visible Home control, then verify the Vibe prompt and selected project.
 4. Submit `Reply with VIBE_ENTRY_READY and do not create files.`
-5. Wait for the canonical process URL (`/dock/shell/agentic_process-*?viewMode=vibe`) and mounted chat/Display split.
+5. Wait for the canonical process URL (`/dock/vibe/agentic_process-<id>`) and mounted chat/Display split.
 6. Verify the response, idle status, route, process project/workdir, and console.
 
 ### VW-02 - Markdown and source opening
@@ -216,8 +219,6 @@ Whiteboard, Deck, HTML, image, PDF):
 4. Verify the existing related asset opens in its native viewer as one child,
    with the same chat/process and ordered child strip.
 5. Hard reload and verify the related child and chat restore.
-| VW-27 | In and out | Show a file in Vibe; leave with the switch; browser Back | ONE switch (`vibe-switch`): the wand reads "Enter Vibe mode", inside Vibe the exit icon reads "Exit Vibe mode" and the file has no switch of its own. Out lands on the session's tab with the file beside it; Back re-enters Vibe on the file | The file is one row throughout: nested (`parent_tab_id`) only while in Vibe; after Back the session's row is a Vibe host again |
-| VW-28 | Auto | Open a new session as a plain tab; its agent shows a file; leave with the switch; the agent shows another file | The switch says `data-vibe-mode="auto"`. The first show turns the tab into Vibe with the file inside (`on`) and adds no top-level tab. After leaving (`off`) the second show opens beside the session, which stays a plain tab | `vibe_mode` on the session's row goes `auto` → `on` → `off` and never back to `auto` |
 
 ## Bug Gate
 

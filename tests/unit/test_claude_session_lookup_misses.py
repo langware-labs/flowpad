@@ -55,6 +55,27 @@ def test_missing_sessions_list_each_folder_once_and_a_new_one_is_still_found(mon
     assert claude_sessions.find_claude_session_path(sid2, "/Users/me/my_repo.v2") == hinted
 
 
+async def test_sessions_read_together_look_over_the_folders_once(monkeypatch):
+    """Prod 2026-12-22: 1,780 of 6,192 processes had no transcript, and the warm-up after every boot
+    looked over all 3,078 project folders for each of them."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_cache
+    from flow_sdk.flowpad_types.enums import WorkerType
+
+    projects = get_instance_settings().claude_projects_dir
+    projects.mkdir(parents=True, exist_ok=True)
+    looks: list[str] = []
+    real = os.scandir
+    monkeypatch.setattr(claude_sessions.os, "scandir", lambda path=".": looks.append(str(path)) or real(path))
+
+    gone = [
+        AgenticProcess(id=str(uuid.uuid4()), worker_type=WorkerType.CLAUDE_CODE.value, workdir="/repo",
+                       status="closed", session_id=str(uuid.uuid4()))
+        for _ in range(20)
+    ]
+    await transcript_cache.warm_for(gone)
+    assert looks.count(str(projects)) == 1
+
+
 async def test_a_live_session_that_has_not_written_is_searched_for_once_on_the_event_loop(monkeypatch, tmp_path):
     """Every serialization asks where a session's transcript is. One that has not written yet
     (or wrote where its workdir does not say) is searched for once; after that the event loop

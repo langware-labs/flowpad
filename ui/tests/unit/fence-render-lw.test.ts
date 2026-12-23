@@ -1,6 +1,7 @@
 // The lw (langware) cards: ```statements and ```test_debug fences (docs/lw.md).
 import { describe, expect, it, vi } from 'vitest';
 import { getFenceRenderer } from '@src/components/milkdown-editor/plugins/fence-render/registry';
+import { keepFocus } from '@src/components/milkdown-editor/plugins/fence-render/renderers/dom';
 import { lwChrome, renderLwCard, renderTestDebugCard } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw';
 import { parseLwBlock, type LwBlockKind } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
 
@@ -47,7 +48,10 @@ function render(
       documentProjectRoot: () => ('root' in overrides ? overrides.root! : '/repo'),
       projectRootById: () => null,
     },
-    commit: overrides.commit ?? (() => {}),
+    commit: (next) => {
+      overrides.commit?.(next);
+      return true;
+    },
     view: overrides.view,
   });
   return host;
@@ -180,6 +184,17 @@ statements:
     host.remove();
   });
 
+  it('changes a statement\'s basis from its badge, only in an editable card', () => {
+    const commit = vi.fn();
+    const host = render('statements', STATEMENTS, { editable: true, commit });
+    const pick = () => host.querySelectorAll<HTMLSelectElement>('[data-testid="lw-basis"]')[1];
+    pick().value = 'proposed';
+    pick().dispatchEvent(new Event('change'));
+    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.basis)).toEqual(['stated', 'proposed']);
+    expect(pick().dataset.basis).toBe('proposed');
+    expect(render('statements', STATEMENTS).querySelector('select')).toBeNull();
+  });
+
   it('adds a statement from the row at the end, ready to be typed over', () => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
@@ -195,6 +210,22 @@ statements:
     host.remove();
   });
 
+  it('adds a statement between two others, ready to be typed over', () => {
+    const commit = vi.fn();
+    const host = render('statements', STATEMENTS, { editable: true, commit });
+    document.body.appendChild(host);
+    // One line per gap: none above the first statement.
+    expect(host.querySelectorAll('[data-testid^="lw-statement-insert-"]')).toHaveLength(1);
+    host.querySelector<HTMLButtonElement>('[data-testid="lw-statement-insert-1"]')!.click();
+    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.text)).toEqual([
+      'Remote control is flow connect with a node created locked.',
+      'New statement',
+      'A machine may protect its privileged access with a device passkey.',
+    ]);
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="lw-statement-text-1"]'));
+    host.remove();
+  });
+
   it('deletes a statement from its row, but never the last one', () => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
@@ -206,10 +237,20 @@ statements:
     expect(host.querySelector('[data-testid^="lw-statement-delete-"]')).toBeNull();
   });
 
+  it('refuses an edit that would leave the block unreadable', () => {
+    const commit = vi.fn();
+    const anchored = 'tag: a\nstatements:\n  - text: &words One.\n  - text: *words\n';
+    const host = render('statements', anchored, { editable: true, commit });
+    host.querySelector<HTMLButtonElement>('[data-testid="lw-statement-delete-0"]')!.click();
+    expect(commit).not.toHaveBeenCalled();
+    expect(texts(host, 'lw-statement')).toHaveLength(2);
+  });
+
   it('offers neither in a read-only doc', () => {
     const host = render('statements', STATEMENTS);
     expect(host.querySelector('[data-testid="lw-statement-add"]')).toBeNull();
     expect(host.querySelector('[data-testid^="lw-statement-delete-"]')).toBeNull();
+    expect(host.querySelector('[data-testid^="lw-statement-insert-"]')).toBeNull();
   });
 
   it('draws the sentence as plain text in a read-only doc', () => {
@@ -266,6 +307,139 @@ statements:
   - text: It renders nothing when the process is idle.
 `;
 
+describe('the exceptions of a statement', () => {
+  const SOURCE = `tag: a
+statements:
+  - text: One.
+    exceptions:
+      - text: A may.
+        why: Because.
+        about: ["src/x.py:3"]
+      - text: B may.
+  - text: Two.
+`;
+  const find = <T extends HTMLElement>(host: HTMLElement, testId: string) => host.querySelector<T>(`[data-testid="${testId}"]`);
+  const click = (host: HTMLElement, testId: string) => find(host, testId)!.click();
+  const type = (host: HTMLElement, testId: string, value: string) => {
+    const field = find<HTMLTextAreaElement>(host, testId)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  };
+  /** A card with the host's part played: what it writes becomes its source, `redraw` draws a source someone else wrote. */
+  function card(source = SOURCE, editable = true) {
+    const memory = new Map<string, unknown>();
+    const state = { host: document.createElement('div'), source };
+    const redraw = (next = state.source) => {
+      state.source = next;
+      state.host = document.createElement('div');
+      renderLwCard('statements', next, state.host, {
+        theme: 'dark',
+        blockId: 'b1',
+        editable,
+        host: { openFile: () => {}, previewFile: () => {}, documentProjectRoot: () => '/repo', projectRootById: () => null },
+        commit: (written) => {
+          state.source = written;
+          return true;
+        },
+        memory,
+      });
+    };
+    redraw();
+    return { state, redraw };
+  }
+  const exceptions = (source: string, at = 0) => parseLwBlock('statements', source).statements[at].exceptions;
+
+  it('counts them on the row, and lists them under the sentence', () => {
+    const { state } = card();
+    expect(find(state.host, 'lw-exceptions-0')!.dataset.count).toBe('2');
+    expect(find(state.host, 'lw-exceptions-1')!.dataset.count).toBeUndefined();
+    click(state.host, 'lw-exceptions-0');
+    expect(texts(state.host, 'lw-exception')).toEqual(['A may.Because.x.py:3', 'B may.']);
+    click(state.host, 'lw-exceptions-0');
+    expect(texts(state.host, 'lw-exception')).toEqual([]);
+  });
+
+  it('adds the first one from an empty form, edits it and deletes it', () => {
+    const { state } = card();
+    click(state.host, 'lw-exceptions-1');
+    expect(find<HTMLButtonElement>(state.host, 'lw-exception-save-1-new')!.disabled).toBe(true);
+    type(state.host, 'lw-exception-text-1-new', 'C may.\n');
+    click(state.host, 'lw-exception-save-1-new');
+    expect(exceptions(state.source, 1)).toEqual([{ text: 'C may.', about: [] }]);
+    click(state.host, 'lw-exception-edit-1-0');
+    type(state.host, 'lw-exception-about-1-0', '../out.py');
+    click(state.host, 'lw-exception-save-1-0');
+    expect(exceptions(state.source, 1)[0].about).toEqual([]);
+    type(state.host, 'lw-exception-about-1-0', 'a.py\n b.py:2 ');
+    click(state.host, 'lw-exception-save-1-0');
+    expect(exceptions(state.source, 1)[0].about).toEqual(['a.py', 'b.py:2']);
+    click(state.host, 'lw-exception-delete-1-0');
+    expect(state.source).toBe(SOURCE);
+  });
+
+  it('keeps the list open and the typed text when the card is drawn again, on the statement it belongs to', () => {
+    const { state, redraw } = card();
+    click(state.host, 'lw-exceptions-0');
+    click(state.host, 'lw-exception-edit-0-1');
+    type(state.host, 'lw-exception-text-0-1', 'B may, at night.');
+    // Someone else added a statement above, and an exception before this one.
+    redraw(SOURCE.replace('  - text: One.', '  - text: Zero.\n  - text: One.').replace('      - text: B', '      - text: New.\n      - text: B'));
+    expect(find<HTMLTextAreaElement>(state.host, 'lw-exception-text-1-2')!.value).toBe('B may, at night.');
+    click(state.host, 'lw-exception-save-1-2');
+    expect(exceptions(state.source, 1).map((e) => e.text)).toEqual(['A may.', 'New.', 'B may, at night.']);
+  });
+
+  it('keeps the caret and a half-typed sentence through a redraw, when rows moved', () => {
+    const { state, redraw } = card();
+    const pane = document.body.appendChild(document.createElement('div'));
+    const swap = (source: string) => {
+      const old = [...pane.children];
+      redraw(source);
+      keepFocus(pane, () => pane.replaceChildren(state.host));
+      old.forEach((node) => node.remove());
+    };
+    swap(SOURCE);
+    const field = find(state.host, 'lw-statement-text-1')!;
+    field.focus();
+    field.textContent = 'Two, and mo';
+    document.getSelection()!.collapse(field.firstChild, 3);
+    swap(SOURCE.replace('  - text: One.', '  - text: Zero.\n  - text: One.'));
+    const moved = find(state.host, 'lw-statement-text-2')!;
+    expect([document.activeElement, moved.textContent, document.getSelection()!.anchorOffset]).toEqual([moved, 'Two, and mo', 3]);
+    expect(state.source).not.toContain('mo\n');
+
+    // A press on a button ends the typing first: the sentence is written, and the button is still there to be clicked.
+    const add = find(state.host, 'lw-exceptions-2')!;
+    moved.blur();
+    expect(state.source).toContain('  - text: Two, and mo\n');
+    expect(add.isConnected).toBe(true);
+    add.click();
+    expect(document.activeElement).toBe(find(state.host, 'lw-exception-text-2-new'));
+    swap(state.source.replace('  - text: Zero.\n', ''));
+    expect(document.activeElement).toBe(find(state.host, 'lw-exception-text-1-new'));
+    pane.remove();
+  });
+
+  it('says so when the exception being edited changed elsewhere, and adds it back when it is gone', () => {
+    const { state, redraw } = card();
+    click(state.host, 'lw-exceptions-0');
+    click(state.host, 'lw-exception-edit-0-1');
+    type(state.host, 'lw-exception-why-0-1', 'Mine.');
+    redraw(SOURCE.replace('      - text: B may.\n', ''));
+    expect(state.host.textContent).toContain('This changed elsewhere');
+    click(state.host, 'lw-exception-save-0-new');
+    expect(exceptions(state.source).map((e) => [e.text, e.why])).toEqual([['A may.', 'Because.'], ['B may.', 'Mine.']]);
+  });
+
+  it('only shows them in a read-only doc', () => {
+    const { state } = card(SOURCE, false);
+    expect(find(state.host, 'lw-exceptions-1')!.style.visibility).toBe('hidden');
+    click(state.host, 'lw-exceptions-0');
+    expect(texts(state.host, 'lw-exception')).toHaveLength(2);
+    expect(state.host.querySelector('.lw-exc-btn, [data-testid^="lw-exception-add"]')).toBeNull();
+  });
+});
+
 describe('a test-debug card', () => {
   const draw = (previewFile: (path: string, options?: { line?: number }) => void = () => {}) => {
     const host = document.createElement('div');
@@ -275,7 +449,7 @@ describe('a test-debug card', () => {
       editable: false,
       // No project root: the card draws what the block says and asks no index.
       host: { openFile: () => {}, previewFile, documentProjectRoot: () => null, projectRootById: () => null },
-      commit: () => {},
+      commit: () => true,
     });
     return host;
   };

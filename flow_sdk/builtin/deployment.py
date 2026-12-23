@@ -139,15 +139,16 @@ async def _hub_made_variable(agent: Optional["Agent"]) -> str:
     name -- when that is not one variable: never a guess among several."""
     if agent is None:
         return ""
-    req = next((r for r in agent.requirements or [] if r.hub_made), None)  # an authored mark, never derived
-    if req is None:
+    dep = next((d for d in (agent.dependencies or {}).values() if d.hub_made), None)
+    if dep is None or not isinstance(dep.credential, str):
         return ""
-    if req.vars:
-        return req.vars[0] if len(req.vars) == 1 else ""
+    if dep.vars:
+        held = list(dep.vars.values())
+        return held[0] if len(held) == 1 else ""
     from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
     from flow_sdk.builtin.credential_service import credential_named  # noqa: PLC0415
 
-    spec = await credential_named(req.name, await owning_project(agent))
+    spec = await credential_named(dep.credential, await owning_project(agent))
     held = spec.stored_var_names() if spec is not None else []
     return held[0] if len(held) == 1 else ""
 
@@ -219,7 +220,7 @@ class Deployment(Entity):
     person_key: Optional[str] = APIField(default=None)
     #: On a machine that adopted a hub placement: what kind of machine the hub says it is.
     machine_provider: str = APIField(default="", sharing=Sharing.PRIVATE)
-    #: Declared command-line tools this machine lacks, by tool name: why, and what to do (``readiness.prepare_tools``).
+    #: Declared command-line tools this machine lacks, by tool name: why, and what to do (``project_setup.prepare_tools``).
     #: The machine's own to write; the hub reads it there (``tool_problems`` action) so every other computer sees it.
     tool_problems: dict[str, str] = APIField(default_factory=dict)
     #: The main agent's launch overrides on this box (keys: ``PLACE_OVERRIDABLE_FIELDS``).

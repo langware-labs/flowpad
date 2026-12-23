@@ -1,4 +1,4 @@
-"""The three source families: what a source's items are, and so where the application lands them.
+"""The source families: what a source's items are, and so where the application lands them.
 
 A driver extends exactly one of these (with ``CollectionSource`` beside it when it wants the shared
 read path). The family is the payload shape and the destination; what a source can DO (``ByteStore``,
@@ -10,6 +10,8 @@ read path). The family is the payload shape and the destination; what a source c
   survives a rename on.
 * ``RecordSource`` — records (a feed, an issue tracker, a table). Items are ``RecordData``; the
   application keeps them as ``SourceItem`` rows, updated in place when their content changes.
+* ``CalendarSource`` — a record source whose records are ``CalendarEntryData`` (one calendar). The
+  application lists them by day on the Calendar page, never in the stream inbox.
 * ``MessageSource`` — a record source whose records are ``MessageData`` in conversations (mail, chat,
   a phone line). The application threads them into the stream inbox and answers through the source;
   the traits here are the ones only a channel has.
@@ -17,13 +19,24 @@ read path). The family is the payload shape and the destination; what a source c
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Mapping, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, ClassVar, Literal, Mapping, Optional
 
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Threads
 from flow_sdk.sources.errors import Unsupported
-from flow_sdk.sources.files import FileSupport
+from flow_sdk.sources.protocols import (
+    Calling,
+    Choosing,
+    Openable,
+    Pushed,
+    Reacting,
+    ReadMarking,
+    RequestAnswering,
+    Verifiable,
+)
 
 
 class ObjectSource(Source):
@@ -46,13 +59,52 @@ class RecordSource(Source):
     family: ClassVar[Family] = Family.RECORD
 
 
+class CalendarSource(RecordSource):
+    """One calendar, read as a window around now: every pass lists the window WHOLE, so an entry deleted at
+    the provider, or past the window, leaves the application too. A driver must therefore raise on any
+    failure — an empty listing means an empty calendar."""
+
+    family: ClassVar[Family] = Family.CALENDAR
+
+    #: The window a pass lists, in days around now.
+    past_days: ClassVar[int] = 30
+    future_days: ClassVar[int] = 90
+    #: A calendar is one person's, unless a driver says otherwise.
+    supports_projects: ClassVar[bool] = False
+    #: The calendar Flowpad's own events live on, one per person and made by itself: how machinery finds "the
+    #: person's own calendar" without a driver name.
+    own_events: ClassVar[bool] = False
+    lists_everything: ClassVar[bool] = True
+    #: The window is the family's own, never the row's "since last pull" floor.
+    windowed: ClassVar[bool] = False
+
+    @classmethod
+    def window(cls, now: Optional[datetime] = None) -> tuple[datetime, datetime]:
+        """The ``(from, to)`` a pass starting ``now`` lists."""
+        now = now or datetime.now(timezone.utc)
+        return now - timedelta(days=cls.past_days), now + timedelta(days=cls.future_days)
+
+
 #: What a person sees on their message: once it was received and answered, and while an agent works on it.
 RECEIVED_REACTION = "👍"
 SEEN_REACTION = "👀"
 
 
-class MessageSource(RecordSource):
+#: The class attributes a channel's ``capabilities`` value sets: a channel never declares one itself.
+_FROM_CAPABILITIES = ("replies", "quotes", "files", "reactions_per_actor", "pages_backward", "identity_config_key")
+_FOLDED = _FROM_CAPABILITIES + ("echoes_sends",)
+
+
+class MessageChannel(RecordSource):
+    """The one base of every message channel. What the system calls on a channel is declared here or on a
+    protocol the channel names as a base; what the channel can do is its ``capabilities`` value
+    (``docs/message_channels.md``)."""
+
     family: ClassVar[Family] = Family.MESSAGE
+
+    #: What this channel can do, every field stated. Declared by each driver class itself; a class without
+    #: one (a shared base) is not loadable.
+    capabilities: ClassVar[ChannelCapabilitiesSpec]
 
     #: The emoji ``Delivered.react_received`` / ``react_seen`` put on a person's message, on a channel that reacts.
     #: A driver whose channel shows only some emoji (a Telegram bot's fixed list) names ones it can show.
@@ -62,24 +114,41 @@ class MessageSource(RecordSource):
     #: An empty allowlist admits everyone: strangers are the point of this channel (a help desk), or something
     #: upstream already admits only who may write (a hub claim's proven sender).
     open_inbound: ClassVar[bool] = False
-    #: A send comes back as a record of its own (the provider echoes it); ``False`` when what ``send``
-    #: returns is the only copy (speech, a local reply).
-    echoes_sends: ClassVar[bool] = True
     #: A send may land as a draft instead (nobody on the line, a worker that only drafts).
     sends_may_draft: ClassVar[bool] = False
+    #: How somebody with no conversation yet is written to, where a send can open one (``send_new``): by the
+    #: ``address`` the channel knows them by, or by any ``email`` (a mailbox).
+    starts_by: ClassVar[Literal["address", "email"]] = "address"
     #: The ``Conversation.kind`` this source's threads are (``None``: leave it as the conversation has it).
     conversation_kind: ClassVar[Optional[str]] = None
-    #: The files ``send`` accepts — kinds, sizes, how many per provider message. Takes none by default.
-    files: ClassVar[FileSupport] = FileSupport()
-    #: A person can answer one message of this channel (``reply(origin)`` reaches them). ``False`` for a
-    #: channel that only speaks or only records — the surface then offers no Reply.
-    replies: ClassVar[bool] = True
-    #: ``reply(origin)`` quotes THAT message where the recipient reads (WhatsApp, Telegram); ``False``
-    #: means a reply only lands in the message's thread (email, Slack).
-    quotes: ClassVar[bool] = False
-    #: How many reactions one person keeps on a message: 1 = a new one replaces (WhatsApp, a Telegram
-    #: bot); 0 = any number (Slack).
-    reactions_per_actor: ClassVar[int] = 0
+    #: A conversation's subject follows its item's (a task renamed renames its thread).
+    subject_tracks_item: ClassVar[bool] = False
+    #: A turn's text is never sent by itself: the agent answers only by sending.
+    replies_explicitly: ClassVar[bool] = False
+    #: A thread is addressed by itself (a task's thread is the task), so our own message there can be answered.
+    addressed_by_thread: ClassVar[bool] = False
+    #: A message from the account the source reads as is still somebody's to answer (a bot in a shared channel).
+    answers_its_account: ClassVar[bool] = False
+    #: Its messages arrive only through the hub's claim; it fetches nothing itself.
+    delivered_by_hub: ClassVar[bool] = False
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        own = cls.__dict__
+        stray = [name for name in _FOLDED if name in own]
+        if stray:
+            raise TypeError(f"{cls.__name__} declares {', '.join(stray)}: a channel states these in `capabilities`")
+        caps = own.get("capabilities")
+        if caps is None:
+            return
+        if not isinstance(caps, ChannelCapabilitiesSpec):
+            raise TypeError(f"{cls.__name__}.capabilities must be a ChannelCapabilitiesSpec")
+        cls.replies = caps.reply
+        cls.quotes = caps.threads is Threads.QUOTE
+        cls.files = caps.files_out
+        cls.reactions_per_actor = caps.reactions_per_actor
+        cls.pages_backward = caps.history is History.BOTH
+        cls.identity_config_key = caps.account_key
 
     #: The reply mode an agent answering this channel has when its own definition names none (``auto`` for a help
     #: desk). ``None``: the agent default, ``always``.
@@ -124,6 +193,33 @@ class MessageSource(RecordSource):
         ``False`` for a channel with no such notion."""
         return False
 
+    def message_for(
+        self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""
+    ) -> tuple[Any, Any]:
+        """How the application's send arguments address this channel: the message to send, and the origin it
+        answers (``None``: a new message). Every channel defines it; the loader refuses one that does not."""
+        raise Unsupported(f"{type(self).__name__} does not say how a send is addressed")
+
+    @classmethod
+    def turn_session(cls, message: Any) -> str:
+        """The agent session a turn on ``message`` continues, when the channel names one itself; ``""``: the
+        conversation's."""
+        return ""
+
+    @classmethod
+    def team_author(cls, data: Any) -> bool:
+        """Whether a person handling the conversation (not the customer) wrote message ``data``."""
+        return False
+
+    @classmethod
+    async def ensure_sources(cls) -> int:
+        """Make the sources of this kind the signed-in user should have; how many were made."""
+        return 0
+
+    def calls_from_webhook(self, payload: Any) -> list:
+        """The calls a webhook payload rings; none on a channel nobody talks to live."""
+        return []
+
     @classmethod
     def untrusted_author(cls, data: Any) -> str:
         """Who wrote message ``data``, when its words must reach an agent as data and never as an instruction (a
@@ -161,4 +257,65 @@ class MessageSource(RecordSource):
         return ""
 
 
-__all__ = ["RECEIVED_REACTION", "SEEN_REACTION", "MessageSource", "ObjectSource", "RecordSource"]
+#: The name every channel used before the contract; one release, then gone.
+MessageSource = MessageChannel
+
+
+def channel_class(cls: object) -> Optional[type[MessageChannel]]:
+    """``cls`` when it is a message channel class, else ``None`` — how code holding any driver class asks a
+    channel question without probing for a name."""
+    return cls if isinstance(cls, type) and issubclass(cls, MessageChannel) else None
+
+
+def capability_problems(cls: type) -> list[str]:
+    """Where a channel class and its ``capabilities`` value disagree, one sentence each; empty when they agree.
+    Asked by the driver loader, which refuses a class with any."""
+    caps = cls.__dict__.get("capabilities")
+    if not isinstance(caps, ChannelCapabilitiesSpec):
+        return [f"{cls.__name__} declares no `capabilities` of its own"]
+    reads = callable(getattr(cls, "fetch", None))
+    pushed = issubclass(cls, (Pushed, RequestAnswering))
+    formula = cls.permalink.__func__ is not MessageChannel.permalink.__func__
+    pairs = (
+        ("history", caps.history is not History.NONE, "fetch", reads),
+        ("arrival poll", Arrival.POLL in caps.arrival, "history", caps.history is not History.NONE),
+        ("arrival push", Arrival.PUSH in caps.arrival, "Pushed or RequestAnswering", pushed),
+        ("arrival bus", Arrival.BUS in caps.arrival, "bus_topics", bool(cls.bus_topics)),
+        ("reactions_out", caps.reactions_out, "Reacting", issubclass(cls, Reacting)),
+        ("read_marking", caps.read_marking, "ReadMarking", issubclass(cls, ReadMarking)),
+        ("verify", caps.verify, "Verifiable", issubclass(cls, Verifiable)),
+        ("picker", caps.picker, "Choosing", issubclass(cls, Choosing) or "choices_for" in _own_names(cls)),
+        ("calls", caps.calls is not Calls.NONE, "Calling", issubclass(cls, Calling)),
+        ("files_in", caps.files_in, "Openable", issubclass(cls, Openable)),
+        ("permalink formula", caps.permalink is Link.FORMULA, "permalink()", formula),
+    )
+    problems = [
+        f"{cls.__name__}: `{name}` is {'declared' if declared else 'not declared'} but {what} is {'present' if present else 'missing'}"
+        for name, declared, what, present in pairs
+        if declared != present
+    ]
+    if caps.threads is Threads.NONE and (caps.thread_read or caps.send_into_thread):
+        problems.append(f"{cls.__name__}: no threads, yet `thread_read` or `send_into_thread` is declared")
+    if caps.people is People.RECIPIENTS and caps.recipients_max == 1:
+        problems.append(f"{cls.__name__}: `people` is recipients, yet a message has one recipient (`recipients_max`)")
+    if not caps.reactions_out and not caps.reactions_in and caps.reactions_per_actor:
+        problems.append(f"{cls.__name__}: `reactions_per_actor` without reactions")
+    return problems
+
+
+def _own_names(cls: type) -> set[str]:
+    """Every name a channel class or one of its bases below ``MessageChannel`` defines."""
+    return {name for base in cls.__mro__ if base is not MessageChannel and issubclass(base, MessageChannel) for name in base.__dict__}
+
+
+__all__ = [
+    "RECEIVED_REACTION",
+    "SEEN_REACTION",
+    "CalendarSource",
+    "MessageChannel",
+    "MessageSource",
+    "ObjectSource",
+    "RecordSource",
+    "capability_problems",
+    "channel_class",
+]

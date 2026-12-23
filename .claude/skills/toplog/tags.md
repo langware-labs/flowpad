@@ -103,11 +103,18 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 - **Verified 2026-09-22** by `tests/unit/test_toplog_http_request_timing.py` (one line per request with the real status and body size; none when off).
 
 ### loop_stall
-- **Traces:** a backend event-loop freeze. While the tag is on, a daemon thread asks the loop to stamp the time every 0.5s; when the stamp is more than 2s late it logs `loop stalled Ns, loop thread is in:` plus the loop thread's stack (25 frames), again every 5s while the stall lasts, then `loop resumed after Ns stall`. Silent when the loop is healthy. Off, the loop does no work for it.
+- **Traces:** a backend event-loop freeze. A daemon thread asks the loop to stamp the time every 0.5s; when the stamp is more than 2s late it logs `loop stalled Ns, loop thread is in:` plus the loop thread's stack and where the other threads are, again every 5s while the stall lasts, then `loop resumed after Ns stall:` plus where the time went, the largest part first. Silent when the loop is healthy. It always watches: with the tag off the lines are WARNINGs in the server log.
+- **Reading the resumed line:** the stack alone misleads, the same code stands there in every case below.
+  - `the loop's own work` — the code after `in` computed for that long. With `no other thread could run for Ns` it was one C call that kept the interpreter lock.
+  - `garbage collection (N full, Ns CPU)` — a pass over the heap; the code in the stack only happened to allocate. Much longer than its CPU time, with tens of thousands of page faults: the heap was in swap.
+  - `no free core` — the machine was too busy to run the server (macOS only; elsewhere it reads `blocked, or no free core`).
+  - `other threads' work` — another thread computed; the stalled line shows where the threads were.
+  - `blocked in a call` — the loop waited in the call after `in`: a file, a pipe, a lock.
+  - `the whole process stood still` — nothing ran at all: stopped, or waiting for memory.
 - **Where:** `flow_sdk/server/loop_stall_watchdog.py`, started first thing in the `FlowServer` lifespan (`flow_sdk/server/flow_server.py`).
 - **Use for:** the log going silent for seconds and then several replies landing in the same millisecond — the loop was blocked, and without this line nothing names the blocker (py-spy cannot attach to the framework Python on macOS: `Operation timed out`, even with `--nonblocking`). The innermost frames are the blocking call; the outer frames name the request or task that ran it. Pair with `hub` to see which hops queued behind it.
 - **Opened by:** 2026-11-03, a message to Tzahi (conv b84d6bd4) took 21s: the prod backend logged nothing from 22:44:19.59 to 22:44:35.62, then three hub replies at once, while the hub's LB log shows it had answered each in 0.34s. Cause still unknown — this tag exists to catch the next one.
-- **Verified 2026-11-03** by `tests/unit/test_toplog_loop_stall.py` (a real blocking sleep on the loop: the stall line names the blocking function and the resume line gives its length; nothing with the tag off).
+- **Verified 2026-11-03** by `tests/unit/test_toplog_loop_stall.py` (a real blocking sleep on the loop: the stall line names the blocking function, the resume line its length and cause).
 
 ### navigation
 - **Traces:** every frontend navigation transition — `openDock` entry/dedup-no-op/target, the `window.history.pushState` + synthetic `popstate` pair in `commitBrowserNavigation`, `navigateToBaseUrl`, `goBack`/`goForward` (`navigate(±1)`), the mouse X1/X2 → `history.back/forward` bridge, the global `popstate` listener, the zustand history store (`pushHistory`/`goBack`/`goForward` with `currentIndex`), and `currentDock` changes. Each line carries the current browser URL, the target URL, and (where relevant) the dock pointer and history index.

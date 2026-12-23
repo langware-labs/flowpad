@@ -12,7 +12,7 @@
  * status VALUES, this file owns how they read to a user.
  */
 import { WorkerStatus } from './agentic-types';
-import { errorReason, isTurnError, statusFamily } from './session-status';
+import { forStatus, statusFamily } from './session-status';
 
 /**
  * The label a worker status should READ AS, preferring the CLI's own sentence.
@@ -51,7 +51,7 @@ export const WORKER_STATUS_LABEL: Record<WorkerStatus, string> = {
   [WorkerStatus.UNKNOWN]: 'Unknown',
 };
 
-/** Session status → user label. A status not listed reads as its family's label. */
+/** Session status → user label. A status not listed reads as the one above it. */
 const SESSION_STATUS_LABEL: Record<string, string> = {
   starting: 'Starting',
   working: 'Working',
@@ -62,6 +62,9 @@ const SESSION_STATUS_LABEL: Record<string, string> = {
   'ready.done': 'Done',
   'ready.goal': 'Goal met',
   'ready.interrupted': 'Interrupted',
+  'ready.interrupted.user': 'Stopped',
+  'ready.interrupted.app_closed': 'Cut off: Flowpad closed',
+  'ready.interrupted.process_closed': 'Cut off: worker ended',
   'ready.background': 'Working in background',
   'error.turn': 'Turn failed',
   'error.turn.signed_out': 'Signed out',
@@ -79,15 +82,14 @@ const SESSION_STATUS_LABEL: Record<string, string> = {
   closed: 'Closed',
 };
 
-/** The label a session status reads as; ``dismissed`` turns a finished result into "Reviewed". */
-export function sessionStatusLabel(status: string | null | undefined, opts: { dismissed?: boolean | null } = {}): string {
+/** The saved flags that change how a status reads. A process carries them: pass it whole. */
+export type StatusFlags = { dismissed?: boolean | null; turn_cut?: boolean | null };
+
+/** The label a session status reads as; ``dismissed`` turns a finished result into "Reviewed",
+ *  ``turn_cut`` says a closed session never finished its last turn. */
+export function sessionStatusLabel(status: string | null | undefined, opts: StatusFlags = {}): string {
   const s = status || 'closed';
   if (opts.dismissed && statusFamily(s) === 'ready' && s !== 'ready') return 'Reviewed';
-  return (
-    SESSION_STATUS_LABEL[s] ??
-    (isTurnError(s) ? SESSION_STATUS_LABEL['error.turn'] : undefined) ??
-    (statusFamily(s) === 'error' && errorReason(s) ? SESSION_STATUS_LABEL.error : undefined) ??
-    SESSION_STATUS_LABEL[statusFamily(s)] ??
-    s
-  );
+  if (opts.turn_cut && s === 'closed') return 'Closed mid-turn';
+  return forStatus(SESSION_STATUS_LABEL, s) ?? s;
 }

@@ -49,6 +49,9 @@ export interface IChannelSpec {
   reacts?: boolean;
   /** A calendar invite that arrives here can be answered Yes / No / Maybe. */
   answers_invites?: boolean;
+  /** Whether a person can be added to a conversation here: `recipients` copies them on the next
+   *  reply (email), `none` (or absent) cannot. */
+  people?: 'none' | 'recipients';
   needs_cloud_login: boolean;
   hosts_sessions: boolean;
   /** Verbs on the whole conversation this channel offers. */

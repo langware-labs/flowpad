@@ -168,11 +168,11 @@ describe('ancestor-active highlight in the global strip', () => {
     const { processRow, childRow } = setupStrip();
     render(<UnifiedTabStrip />);
 
-    // The child has no chip here at all; its ancestor carries the highlight and
-    // shows the document.
+    // The active chip's name must identify the target of close and rename.
     expect(chipFor(childRow)).toBeNull();
     expect(chipFor(processRow)?.getAttribute('data-active')).toBe('true');
-    expect(chipFor(processRow)?.textContent).toContain('design-doc.md');
+    expect(chipFor(processRow)?.textContent).toContain('my agent');
+    expect(chipFor(processRow)?.textContent).not.toContain('design-doc.md');
     expect(activeChips()).toHaveLength(1);
   });
 
@@ -192,8 +192,9 @@ describe('ancestor-active highlight in the global strip', () => {
     expect(activeChips()).toHaveLength(1);
   });
 
-  it('lands on a SURVIVING chip when the lit ancestor is closed', () => {
+  it('lands on a SURVIVING chip when the lit ancestor is closed', async () => {
     const { processRow, siblingRow } = setupStrip();
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([]);
     vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
     vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
     render(<UnifiedTabStrip />);
@@ -206,11 +207,11 @@ describe('ancestor-active highlight in the global strip', () => {
     // Asserting only "navigated" is not enough: resolved over the wrong list this
     // lands on the very CHILD being orphaned, which is a no-op that leaves the
     // strip with nothing lit — the exact state this feature exists to avoid.
-    expect(h.openDock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(h.openDock).toHaveBeenCalledTimes(1));
     expect((h.openDock.mock.calls[0][0] as DockPointer).tabHash).toBe(siblingRow.pointer);
   });
 
-  it("closing a project's LAST tab lands on the project's home (home agent or tabless home)", () => {
+  it("closing a project's LAST tab lands on the project's home (home agent or tabless home)", async () => {
     h.tabsProjectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const only = row({
       id: SIBLING_TAB_ID,
@@ -220,6 +221,7 @@ describe('ancestor-active highlight in the global strip', () => {
     });
     tabManager.adoptGlobal([only]);
     h.currentDock = DockPointer.fromTabHash(only.pointer);
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([]);
     vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
     vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
     render(<UnifiedTabStrip />);
@@ -227,7 +229,7 @@ describe('ancestor-active highlight in the global strip', () => {
     fireEvent.click(chipFor(only)!.querySelector('[aria-label="Close tab"]')!);
 
     // Never a project-page chip: Home's own path, which resolves the home agent.
-    expect(h.goHome).toHaveBeenCalledWith({ homePage: true });
+    await waitFor(() => expect(h.goHome).toHaveBeenCalledWith({ homePage: true }));
     expect(h.openDock).not.toHaveBeenCalled();
   });
 

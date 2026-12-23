@@ -1,8 +1,10 @@
 ---
-title: "A deployment's Settings on the hub page never ask for readiness"
+id: 6d760ced-6858-465f-b678-a348428c4036
+title: A deployment's Settings on the hub page never ask for readiness
 tags:
 - breadcrumb.test.deployment_settings_on_hub_page.rules
-description: "The hub has no project readiness; there the required credentials come from the agent, and actions that need a computer are left out."
+description: The hub has no project readiness; there the required credentials come
+  from the agent, and actions that need a computer are left out.
 ---
 # A deployment's Settings on the hub page never ask for readiness
 

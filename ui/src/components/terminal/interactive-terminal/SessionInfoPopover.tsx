@@ -5,10 +5,11 @@
  * opens it and marks the element it hangs from with a `PopoverAnchor`.
  */
 
-import { AgenticProcess, copyToClipboard, dataContext, NATIVE_MODEL, openTerminalFromComputeNode, Shell } from '@sdk';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { AgenticProcess, dataContext, NATIVE_MODEL, openTerminalFromComputeNode, Shell } from '@sdk';
 import { ClaudeSessionRecord } from '@sdk/resource_management/fs_records/claude/claude-session.js';
 import { Popover, PopoverContent } from '@src/components/ui/popover';
-import { Check, Copy, SquareTerminal } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { buildSessionResumeCommand, getWorkerCliCapabilities, workerCliVendor } from './process-cli-presentation';
@@ -20,26 +21,17 @@ const ROW_ICON_BUTTON_CLASS = 'rounded p-0.5 text-muted-foreground hover:bg-acce
 
 function CopyRow({ label, value, extraAction }: { label: string; value: string; extraAction?: ReactNode }) {
   const { t } = useLingui();
-  const [copied, setCopied] = useState(false);
-  const handleCopy = () => {
-    void copyToClipboard(value).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
   return (
     <div className="group flex gap-2 text-xs">
       <span className="w-24 shrink-0 font-medium text-muted-foreground">{label}</span>
       <span className="min-w-0 flex-1 select-text break-all font-mono text-[11px]">{value}</span>
       <span className="flex shrink-0 items-start gap-0.5">
-        <button
-          className={`${ROW_ICON_BUTTON_CLASS} transition-opacity ${copied ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'}`}
-          onClick={handleCopy}
+        <CopyButton
+          value={value}
+          className={`${ROW_ICON_BUTTON_CLASS} opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100`}
           title={t`Copy to clipboard`}
           aria-label={t`Copy ${label}`}
-        >
-          {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
-        </button>
+        />
         {extraAction}
       </span>
     </div>

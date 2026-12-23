@@ -46,7 +46,7 @@ def _make_store(path):
     con.close()
 
 
-def _add_turn(path, session_id, n):
+def _add_turn(path, session_id, n, message='{"role":"user"}', parts=None):
     con = sqlite3.connect(path)
     con.execute(
         "INSERT OR IGNORE INTO session VALUES (?,?,?,?)",
@@ -54,18 +54,13 @@ def _add_turn(path, session_id, n):
     )
     con.execute(
         "INSERT INTO message VALUES (?,?,?)",
-        (f"{session_id}-m{n}", session_id, '{"role":"user"}'),
+        (f"{session_id}-m{n}", session_id, message),
     )
-    con.execute(
-        "INSERT INTO part VALUES (?,?,?,?,?)",
-        (
-            f"{session_id}-p{n}",
-            f"{session_id}-m{n}",
-            session_id,
-            '{"type":"text","text":"hello %d"}' % n,
-            1_700_000_000_000 + n,
-        ),
-    )
+    for i, part in enumerate(parts or ['{"type":"text","text":"hello %d"}' % n]):
+        con.execute(
+            "INSERT INTO part VALUES (?,?,?,?,?)",
+            (f"{session_id}-p{n}-{i}", f"{session_id}-m{n}", session_id, part, 1_700_000_000_000 + n + i),
+        )
     con.commit()
     con.close()
 
@@ -298,3 +293,24 @@ def test_descriptor_is_none_when_no_worker_ever_started(db, tmp_path, monkeypatc
     _set_session_created(db, "ses_any", _BEFORE_MS)
     never_started = _process("2f1c9a4e-0000-4000-8000-000000000001", started_ms=None)
     assert drv.OpenCodeDriver()._session_descriptor(never_started) is None
+
+
+def test_a_turn_the_person_stopped_reads_as_interrupted(db):
+    """OpenCode marks a stopped turn on its message row, not in a part."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode import session_history
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_tail_status
+    from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+
+    _add_turn(db, "ses_x", 1)
+    _add_turn(
+        db,
+        "ses_x",
+        10,
+        message='{"role":"assistant","error":{"name":"MessageAbortedError","data":{}}}',
+        parts=['{"type":"step-start"}', '{"type":"tool","tool":"bash","state":{"status":"error"}}'],
+    )
+    assert opencode_tail_status(session_history.assemble_session_jsonl("ses_x", "p1")) is WorkerStatus.INTERRUPTED
+
+    _add_turn(db, "ses_x", 90)  # the person writes again: the stop belongs to the turn before
+    os.utime(db, (2**31, 2**31))
+    assert opencode_tail_status(session_history.assemble_session_jsonl("ses_x", "p1")) is WorkerStatus.WORKING

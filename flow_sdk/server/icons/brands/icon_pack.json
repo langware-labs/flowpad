@@ -112,6 +112,14 @@
       ]
     },
     {
+      "kind": "googlecalendar",
+      "asset": "googlecalendar.svg",
+      "tintable": false,
+      "aliases": [
+        "GoogleCalendar"
+      ]
+    },
+    {
       "kind": "claude",
       "asset": "claude.svg",
       "sub": {

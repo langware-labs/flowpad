@@ -1,8 +1,8 @@
 import { Conversation, isHelpdeskKind } from '@sdk';
-import { useAuth } from '@sdk/react/hooks';
+import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { CategoryChips } from './CategoryChips';
 import { SourceChip, useChannelAttribution } from './channel-attribution';
-import { conversationFacets, isDeskTicket } from './conversation-category';
+import { conversationSenderId, conversationFacets, isDeskTicket } from './conversation-category';
 
 /**
  * A help desk ticket's header chip, beside its title: the desk (staff — the source the ticket
@@ -12,6 +12,7 @@ import { conversationFacets, isDeskTicket } from './conversation-category';
  */
 export function TicketHeaderChips({ conv }: { conv: Conversation | null }) {
   const { cloudUser, currentUser, currentPrincipal } = useAuth();
+  const { login } = useCloudStatus();
   const { attributionForConversation } = useChannelAttribution();
   const deskSource = isDeskTicket(conv);
   if (!conv || (!isHelpdeskKind(conv.kind) && !deskSource)) return null;
@@ -20,7 +21,7 @@ export function TicketHeaderChips({ conv }: { conv: Conversation | null }) {
     conv,
     viewer: {
       email: (cloudUser?.email || currentUser?.email || '').trim().toLowerCase(),
-      cloudUserId: cloudUser?.id ?? null,
+      cloudUserId: conversationSenderId(cloudUser?.id, login.user),
       localUserId: currentPrincipal?.id ?? null,
     },
     staffView: deskSource || undefined,

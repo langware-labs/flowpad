@@ -38,12 +38,16 @@ flow channels find <channel> ["<text>"] [--since 1h|1d|7d|1w|1m|all] [--limit 20
 ```
 
 It pulls new messages first, then returns the ones whose text, title or sender contains the text,
-newest first: `author_display`, `occurred_at`, `name`, `body` (a 500-character preview),
-`thread_key`, `id`. Answer with who, when and what, in a few lines. Nothing found → say so and
+newest first: `author_display`, `recipients` (who our own message was written to), `occurred_at`, `name`,
+`body` (a 500-character preview), `thread_key`, `id`. Answer with who, when and what, in a few lines. Nothing found → say so and
 offer a wider `--since`; don't guess.
 
 - "Check my LinkedIn", "what's new on Gmail" → leave the text out: the newest messages.
 - "Check my messages" names no channel → those are Flowpad messages (`flowpad-assistance`), not a channel.
+- A name that finds nothing may be saved on the channel in another script (the contact is "בן חור", the
+  request says "Ben Hor"): list the newest with no text and read `author_display` and `recipients` for the
+  same name in its other spelling, then search by that spelling or by its `thread_key`. Say which spelling
+  matched; never pick a different person.
 - "Find Dana" → the name. "What did Dana say about the contract" → the name, then read her hits
   for the subject.
 
@@ -80,12 +84,29 @@ offer a wider `--since`; don't guess.
 4. **Send once:**
 
    ```bash
-   flow channels send <channel> --thread <thread_key> --text "<text>" [--source <id>]
+   flow channels send <channel> --thread <thread_key> --text "<text>" [--file <path>] [--source <id>]
    flow channels send <channel> --to <who> --text "<text>" [--subject "<subject>"] [--source <id>]
    ```
 
-Report what came back: sent, drafted (the channel could only draft), or the error. Never send a
-second time to make up for an unclear result.
+   A `--thread` send goes out through the same conversation path as `flow conversation reply`, so it
+   can carry files (`--file`, repeat for several) on channels that take them. A `--to` send to a
+   recipient with no conversation here yet is text only; attach a file by replying to a thread you
+   already have.
+
+Report what came back: sent, drafted (the channel could only draft), or the error. `send` waits
+for the channel's answer; `accepted` alone is not "sent". Never send a second time to make up for
+an unclear result.
+
+## Check
+
+```bash
+flow channels check <channel> [--source <id>]
+```
+
+Proves the channel works: reads it, sends one note to the channel's own account (WhatsApp's
+"message yourself" chat; it reaches no one else), and reads that note back. Each step says ok or
+why not, and it stops at the first that fails. Use it when a channel is set up or repaired, or when
+a send looked wrong — never as a way to resend a message.
 
 ## When it stops
 
@@ -94,7 +115,7 @@ second time to make up for an unclear result.
 | `AMBIGUOUS_SOURCE` | The channel has several accounts (LinkedIn personal / company). Ask which, then pass `--source`. A send asks even when one of them is broken. |
 | `NO_CHANNEL` | Not set up here. Say so; setting it up is connect-data-source. |
 | `CHANNEL_BROKEN` | Every source on it needs fixing. Give its `error_detail`. |
-| "read only" | The channel can only be read here — WhatsApp from a personal number is read only on purpose. Say so. Don't send it another way. |
+| "read only" | The channel can only be read here (its connector profile names no sender). Say so. Don't send it another way. |
 | `signed_out` | Hand over the sign-in page: `! open "<the channel's site>"`, and stop. |
 | `no_browser` | The browser is not connected. Say so; the user reconnects it from the footer's browser menu. |
 | `unconfirmed` | It may or may not have gone out. Say exactly that, and **don't resend**. |

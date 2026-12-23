@@ -29,15 +29,19 @@ Use this session's browser (your system prompt names its tools).
 - A sign-in page, checkpoint or verification challenge → receipt
   `{"sent": false, "error": "signed_out"}` and stop. Never type a credential.
 
+This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `www.linkedin.com`,
+and open one only when there is none. Everything below happens in it.
+
 Where the message goes, from your run details:
 
-- **A `thread_key`** — a LinkedIn conversation id. Open a tab of your own on
+- **A `thread_key`** — a LinkedIn conversation id. Go to
   `https://www.linkedin.com/messaging/thread/<thread_key>/`. If `send to` names
   a person, check the conversation is with them; if it is not, or it does not
   open → receipt `{"sent": false, "error": "wrong_conversation"}` and stop.
 - **No `thread_key`, and `send to` is a LinkedIn profile address**
-  (`https://www.linkedin.com/in/…`) — open that profile in a tab of your own
-  and use its **Message** button. If the profile offers no Message button (not
+  (`https://www.linkedin.com/in/…`) — open that profile and use its **Message** button. If the profile offers no Message button (not
   connected) → `{"sent": false, "error": "not_connected"}` and stop. Never send
   a connection request.
 - **Neither** → `{"sent": false, "error": "no_thread"}` and stop.
@@ -91,5 +95,5 @@ but keep `sent: true`. A failed batch is not a failed send.
 {"sent": true, "drafted": false, "external_id": "<the id the script printed>", "thread_key": "<the conversation id>", "error": null}
 ```
 
-`sent` is `true` only if you saw the message in the thread. Close the tab you
-opened.
+`sent` is `true` only if you saw the message in the thread. Leave the tab open:
+the next run uses it.

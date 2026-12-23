@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { t } from '@lingui/core/macro';
+import { useCopied } from '@src/components/ui/copy-button';
 import type { TypeId } from '@sdk';
 import { EntityChip } from '@src/components/conversation/EntityChip';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -18,21 +19,17 @@ function carried(preview: string | null | undefined): { name?: string; clone_url
  * `git clone <address>` line: a repository is not a place in the app to open.
  */
 export function GitRepoChip({ typeId, preview }: { typeId: TypeId; preview?: string | null }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopied();
   const { name, clone_url: cloneUrl } = carried(preview);
   const command = cloneUrl ? `git clone ${cloneUrl}` : null;
   const label = name || labelForType(typeId.type);
   return (
     <EntityChip
-      entity={{ type: typeId.type, id: String(typeId.id), name: copied ? `✓ ${label}` : label }}
+      entity={{ type: typeId.type, id: String(typeId.id), name: copied ? `✓ ${t`Copied`}` : label }}
       muted={!command}
       title={command ?? undefined}
       onClick={() => {
-        if (!command) return;
-        void navigator.clipboard
-          .writeText(command)
-          .then(() => setCopied(true))
-          .catch(() => undefined); // the clipboard may be blocked outside a secure context
+        if (command) void copy(command);
       }}
     />
   );

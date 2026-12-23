@@ -67,15 +67,15 @@ describe('NavigationActions.openShellProcess', () => {
 });
 
 // Entering or leaving Vibe rearranges the whole screen, so that switch (and only
-// that one) asks the router for a view transition — the two screens cross-fade.
+// that one) asks the router for a view transition.
 describe('NavigationActions.switchSessionSurface', () => {
   afterEach(() => {
     NavigationActions.resetPendingNavigationForTests();
-    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    Reflect.deleteProperty(document, 'startViewTransition');
   });
 
   function switchFrom(from: string, to: ViewMode) {
-    (document as { startViewTransition?: unknown }).startViewTransition = vi.fn();
+    Object.assign(document, { startViewTransition: vi.fn() });
     window.history.pushState({}, '', `/dock/shell/agentic_process-p1?viewMode=${from}`);
     const navigate = vi.fn();
     new NavigationActions(navigate, null).switchSessionSurface('p1', to);

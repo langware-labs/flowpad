@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from functools import cache
 from pathlib import Path
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
 from pydantic import PrivateAttr, computed_field
 
@@ -37,7 +37,9 @@ from flow_sdk.schema.data_spec.data_driver_spec import (
     DriverOfferSpec,
     FieldHints,
     Runtime,
+    auth_of,
 )
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
 from flow_sdk.schema.data_spec.webhook_spec import DriverWebhookSpec
@@ -88,8 +90,9 @@ class DataDriver(DriverRuntime, Entity):
     setup_wiki: str = APIField(default="")
     manifest_schema: int = APIField(default=CURRENT_SCHEMA)
     requires: dict[str, str] = APIField(default_factory=dict)
-    auth: Optional[AuthSpec] = APIField(default=None)
     permissions: dict[str, PermissionMappingSpec] = APIField(default_factory=dict)
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
     webhook: Optional[DriverWebhookSpec] = APIField(default=None)
     hub_desk: Optional[str] = APIField(default=None)
     setup_wizards: list[SetupStageSpec] = APIField(default_factory=list)
@@ -122,6 +125,11 @@ class DataDriver(DriverRuntime, Entity):
     _content_hash: str = PrivateAttr(default="")
     _shipped: bool = PrivateAttr(default=False)
 
+    @property
+    def auth(self) -> Optional[AuthSpec]:
+        """What the runtime reads its values with, computed from the first of its ``dependencies``."""
+        return auth_of(self.dependencies)
+
     def __setattr__(self, name: str, value) -> None:
         """A loaded driver's verb may be replaced on the one instance (a test double's ``send``, a
         stubbed ``credentials_for``); everything else is a model field."""
@@ -144,6 +152,8 @@ class DataDriver(DriverRuntime, Entity):
     ) -> "DataDriver":
         """A driver for ``source_cls``: the loader builds one per folder, a test one per double. Not
         registered — ``DataDriver.register`` does that."""
+        if "auth" in fields:
+            raise TypeError("a driver declares `dependencies`, not `auth` (dependencies_of_auth converts one)")
         header = manifest.model_dump(exclude={"name"}, exclude_unset=True) if manifest is not None else {}
         header = {k: v for k, v in header.items() if k in cls.model_fields}
         kind = kind or (
@@ -227,10 +237,35 @@ class DataDriver(DriverRuntime, Entity):
     @computed_field
     @property
     def family(self) -> Optional[str]:
-        """``object`` / ``record`` / ``message`` — the base the driver's class extends (files, records,
-        messages); None for a driver nothing has loaded. Computed at serialization for ``sends``'s reason."""
+        """``object`` / ``record`` / ``message`` / ``calendar`` — the base the driver's class extends (files, records,
+        messages, calendar entries); None for a driver nothing has loaded. Computed at serialization for ``sends``'s reason."""
         driver = self._loaded()
         return driver.cls.family.value if driver is not None else None
+
+    @computed_field
+    @property
+    def supports_projects(self) -> bool:
+        """Whether a source of this driver may be saved in a project; a calendar is its person's alone unless
+        its driver says otherwise (``CalendarSource.supports_projects``)."""
+        driver = self._loaded()
+        return driver.cls.supports_projects if driver is not None else True
+
+    @computed_field
+    @property
+    def own_events(self) -> bool:
+        """Whether this calendar is the one Flowpad's own events live on: made here, and made by itself
+        for each person (the driver's ``own_events``)."""
+        driver = self._loaded()
+        return driver is not None and bool(getattr(driver.cls, "own_events", False))
+
+    @computed_field
+    @property
+    def answers_entries(self) -> bool:
+        """Whether an invitation on this calendar can be answered Yes / No / Maybe from here (``EntryAnswering``)."""
+        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
+
+        driver = self._loaded()
+        return driver is not None and issubclass(driver.cls, EntryAnswering)
 
     @computed_field
     @property
@@ -268,6 +303,17 @@ class DataDriver(DriverRuntime, Entity):
         """
         driver = self._loaded()
         return bool(driver is not None and driver.can_send)
+
+    @computed_field
+    @property
+    def starts_with(self) -> Literal["", "address", "email"]:
+        """Who a source of this driver can write to first, opening a conversation: somebody by the ``address`` the
+        channel knows them by; anybody with an ``email`` (a mailbox); ``""``: nobody."""
+        from flow_sdk.sources.families import channel_class  # noqa: PLC0415
+
+        driver = self._loaded()
+        cls = channel_class(driver.cls) if driver is not None else None
+        return cls.starts_by if cls is not None and cls.capabilities.send_new else ""
 
     @computed_field
     @property

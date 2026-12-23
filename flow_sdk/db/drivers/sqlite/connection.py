@@ -5,15 +5,21 @@ import logging
 import sqlite3
 import threading
 import time
+from collections import deque
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote as _urlquote
 
+import aiosqlite
 from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, Text, event, text
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 from sqlalchemy.types import TypeDecorator
+from sqlalchemy.util import await_only
 
 from flow_sdk import toplog
 
@@ -225,14 +231,31 @@ def _release_parked(fut: asyncio.Future) -> None:
         fut.set_result(None)
 
 
-def _begin_immediate(conn) -> None:
+#: What a checked-out connection does with the write lock, for ``SQLitePool``. Unset: a reader.
+_WRITER_STATE = "flow_writer_state"
+
+
+@contextmanager
+def waits_for_writer_lock():
+    """Around the statement that takes the writer lock: counted in ``writers_waiting`` until it has it or gives up."""
     global _writers_waiting
+    asked_at = time.monotonic()
     with _handoff_lock:
         _writers_waiting += 1
     try:
-        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        yield
     finally:
         _writer_served()
+    wait_ms = (time.monotonic() - asked_at) * 1000
+    if wait_ms > 200:
+        toplog.log("agentic_process.load", "db writer lock waited ms=%.0f by=%s", wait_ms, _writer_label())
+
+
+def _begin_immediate(conn) -> None:
+    with waits_for_writer_lock():
+        conn.info[_WRITER_STATE] = "waits for the write lock"
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        conn.info[_WRITER_STATE] = "holds the write lock"
 
 
 def _release_handle(handle: sqlite3.Connection) -> None:
@@ -429,14 +452,16 @@ def _release_connections_whose_loop_closed() -> None:
     core.Connection.__init__ = _init
 
 
-def _patch_aiosqlite() -> None:
-    """The patches reach into aiosqlite internals as of 0.22; on any other
-    version they could silently mis-drive its worker, so they stand down."""
-    import aiosqlite
+#: The patches and ``_connect`` reach into aiosqlite internals as of 0.22; on any other
+#: version they could silently mis-drive its worker, so they stand down.
+_KNOWN_AIOSQLITE = aiosqlite.__version__.startswith("0.22.")
 
-    if not aiosqlite.__version__.startswith("0.22."):
+
+def _patch_aiosqlite() -> None:
+    if not _KNOWN_AIOSQLITE:
         logger.warning(
-            "sqlite: aiosqlite %s is not 0.22.x — the stop/close/closed-loop patches are not installed",
+            "sqlite: aiosqlite %s is not 0.22.x — the stop/close/closed-loop patches and the one-trip "
+            "statements are not installed",
             aiosqlite.__version__,
         )
         return
@@ -446,6 +471,138 @@ def _patch_aiosqlite() -> None:
 
 
 _patch_aiosqlite()
+
+
+def _run_statement(handle: sqlite3.Connection, sql: str, parameters, many: bool) -> tuple:
+    cursor = handle.cursor()
+    try:
+        (cursor.executemany if many else cursor.execute)(sql, parameters)
+        rows = cursor.fetchall() if cursor.description else []
+        return cursor.description, cursor.lastrowid, cursor.rowcount, rows
+    finally:
+        cursor.close()
+
+
+class _OneHopCursor:
+    """A whole statement in one hop to the connection's thread: execute, fetch every row, close.
+
+    A coroutine is back from a hop only after two turns of the event loop, and aiosqlite's own
+    cursor hops for each of those steps. A writer spends the turns holding the write lock and a
+    reader holding a pool connection, so a busy loop multiplies them into seconds.
+    """
+
+    def __init__(self, connection: aiosqlite.Connection) -> None:
+        self._connection = connection
+        self._rows: list = []
+        self.description = self.lastrowid = None
+        self.rowcount = -1
+
+    async def execute(self, sql: str, parameters=(), *, many: bool = False) -> None:
+        self.description, self.lastrowid, self.rowcount, self._rows = await self._connection._execute(
+            _run_statement, self._connection._conn, sql, parameters, many
+        )
+
+    async def executemany(self, sql: str, parameters) -> None:
+        await self.execute(sql, parameters, many=True)
+
+    async def fetchall(self) -> list:
+        return self._rows
+
+    async def close(self) -> None:
+        self._rows = []
+
+
+class _Connection(aiosqlite.Connection):
+    async def cursor(self) -> _OneHopCursor:
+        return _OneHopCursor(self)
+
+
+def _connect(database: str, **kwargs) -> _Connection:
+    """``aiosqlite.connect`` with the pragmas applied in the hop that opens the file: a burst of
+    readers opens an overflow connection each, and every hop of that counts against the pool."""
+
+    def connector() -> sqlite3.Connection:
+        handle = sqlite3.connect(database, **kwargs)
+        try:
+            for pragma in _SYNC_PRAGMAS:
+                handle.execute(pragma)
+        except BaseException:
+            handle.close()
+            raise
+        return handle
+
+    connection = _Connection(connector, iter_chunk_size=64)
+    connection._thread.daemon = True
+    return connection
+
+
+class SQLitePool(AsyncAdaptedQueuePool):
+    """Serves those who wait for a connection in turn, and says who holds them when one gives up.
+
+    SQLAlchemy's own hands a returned connection over through the idle queue, which takes
+    ``pool_size`` of them. The others are closed and their places go to whoever comes next, not to
+    those who wait, so two connections of ten serve a burst on a slow loop.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._holders: dict = {}
+        self._line: deque[asyncio.Future] = deque()
+
+    def _do_get(self):
+        if self._pool.qsize():
+            return self._pool.get(False)
+        if self._overflow < self._max_overflow:
+            return super()._do_get()
+        turn = asyncio.get_running_loop().create_future()
+        self._line.append(turn)
+
+        async def wait():
+            async with asyncio.timeout(self._timeout):
+                return await turn
+
+        try:
+            return await_only(wait())
+        except BaseException as error:
+            if turn.done() and not turn.cancelled():
+                self._do_return_conn(turn.result())  # it came in the moment of giving up
+            if not isinstance(error, asyncio.TimeoutError):
+                raise
+        if self._overflow < self._max_overflow:
+            return super()._do_get()  # a connection that failed to open left its place
+        raise PoolTimeout(
+            f"QueuePool limit of size {self.size()} overflow {self.overflow()} reached, "
+            f"connection timed out, timeout {self._timeout:0.2f}",
+            code="3o7r",
+        )
+
+    def connect(self):
+        try:
+            connection = super().connect()
+        except PoolTimeout:
+            now = time.monotonic()
+            logger.warning(
+                "db pool exhausted for %s, held by: %s",
+                _writer_label(),
+                "; ".join(
+                    f"{_task_label(task, request)} {record.info.get(_WRITER_STATE, 'reads')} {now - since:.1f}s"
+                    for record, (task, request, since) in list(self._holders.items())
+                ),
+            )
+            raise
+        record = connection._connection_record
+        record.info.pop(_WRITER_STATE, None)
+        self._holders[record] = (*_current_task(), time.monotonic())
+        return connection
+
+    def _do_return_conn(self, record) -> None:
+        self._holders.pop(record, None)
+        while self._line:
+            turn = self._line.popleft()
+            if not turn.done():
+                turn.set_result(record)
+                return
+        super()._do_return_conn(record)
 
 
 def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
@@ -477,24 +634,20 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
     endpoint for the duration of its transaction.
     """
 
-    @event.listens_for(engine.sync_engine, "connect")
-    def _on_connect(dbapi_connection, _connection_record):
-        cursor = dbapi_connection.cursor()
-        for stmt in (
-            "PRAGMA journal_mode=WAL",
-            "PRAGMA synchronous=NORMAL",
-            "PRAGMA busy_timeout=15000",
-            "PRAGMA temp_store=MEMORY",
-            "PRAGMA cache_size=-64000",
-            "PRAGMA mmap_size=268435456",
-            # foreign_keys intentionally OFF: existing schema doesn't declare
-            # FK constraints in the SQL DDL; they're enforced at app level.
-            # Set explicitly so the sync ``open_sqlite`` and this async
-            # ``_on_connect`` pragma set are documented-identical.
-            "PRAGMA foreign_keys=OFF",
-        ):
-            cursor.execute(stmt)
-        cursor.close()
+    if _KNOWN_AIOSQLITE:
+
+        @event.listens_for(engine.sync_engine, "do_connect")
+        def _on_do_connect(_dialect, _record, _cargs, cparams):
+            cparams["async_creator_fn"] = _connect
+
+    else:
+
+        @event.listens_for(engine.sync_engine, "connect")
+        def _on_connect(dbapi_connection, _record):
+            cursor = dbapi_connection.cursor()
+            for pragma in _SYNC_PRAGMAS:
+                cursor.execute(pragma)
+            cursor.close()
 
     @event.listens_for(engine.sync_engine, "begin")
     def _on_begin(conn):
@@ -502,15 +655,10 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
         # run in DBAPI autocommit against a WAL snapshot, never touching the
         # writer lock. Everything else keeps the up-front BEGIN IMMEDIATE.
         if conn.get_execution_options().get(FLOW_WRITER_OPT, True):
-            t_begin = time.monotonic()
             _begin_immediate(conn)
             # Timed only while the tag is on: every write in the app passes here.
-            if not toplog.is_on("agentic_process.load"):
-                return
-            locked_at = conn.info["flow_writer_locked_at"] = time.monotonic()
-            wait_ms = (locked_at - t_begin) * 1000
-            if wait_ms > 200:
-                toplog.log("agentic_process.load", "db writer lock waited ms=%.0f by=%s", wait_ms, _writer_label())
+            if toplog.is_on("agentic_process.load"):
+                conn.info["flow_writer_locked_at"] = time.monotonic()
 
     def _on_release(conn):
         # A connection invalidated mid-transaction (a task cancelled inside a write)
@@ -529,42 +677,46 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
     event.listen(engine.sync_engine, "rollback", _on_release)
 
 
-def _writer_label() -> str:
-    """The asyncio task holding a write (name + coroutine) and the request it came from.
+def _current_task() -> tuple:
+    """The running asyncio task and the request it came from; either can be None."""
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:
+        task = None
+    try:
+        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        return task, getattr(request_info, "request", None) if request_info else None
+    except Exception:
+        return task, None
+
+
+def _task_label(task, request) -> str:
+    """A task (name + coroutine) and the request it came from.
 
     Both, because a task detached from a request (``create_task`` in a handler)
     inherits that request's context: the path alone would blame the request for
     work its background task does long after the response.
     """
-    try:
-        task = asyncio.current_task()
-    except RuntimeError:
-        task = None
     if task is None:
-        writer = "no-task"
+        label = "no-task"
     else:
         # An unnamed task ("Task-123") says nothing; its coroutine names the writer.
         coro = task.get_coro()
-        writer = f"{task.get_name()}:{getattr(coro, '__qualname__', type(coro).__name__)}"
-    try:
-        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
-
-        request_info = get_current_request_info()
-        request = getattr(request_info, "request", None) if request_info else None
-        if request is not None:
-            return f"{writer} from {request.method} {request.url.path}"
-    except Exception:
-        pass
-    return writer
+        label = f"{task.get_name()}:{getattr(coro, '__qualname__', type(coro).__name__)}"
+    return f"{label} from {request.method} {request.url.path}" if request is not None else label
 
 
-# Sync-side pragmas applied by ``open_sqlite``. Mirror the async engine's
-# ``_on_connect`` set so a process that touches the same DB through both
-# paths never mixes WAL with rollback-journal — the secondary corruption
-# vector identified during the env-mirror RCA. ``foreign_keys=OFF`` matches
-# the async side's documented choice (see ``_on_connect`` for the rationale);
-# we set it explicitly here so the symmetry is documented in code rather than
-# relying on SQLite's default.
+def _writer_label() -> str:
+    return _task_label(*_current_task())
+
+
+# The pragmas of every connection, the engine's (``_connect``) and ``open_sqlite``'s:
+# a process that touches the same DB through both paths never mixes WAL with
+# rollback-journal — the secondary corruption vector identified during the env-mirror
+# RCA. ``foreign_keys=OFF``: the schema declares no FK constraints in its DDL, they
+# are enforced at app level; set explicitly rather than relying on SQLite's default.
 _SYNC_PRAGMAS: tuple[str, ...] = (
     "PRAGMA journal_mode=WAL",
     "PRAGMA synchronous=NORMAL",

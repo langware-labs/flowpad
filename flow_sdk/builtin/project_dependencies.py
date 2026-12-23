@@ -188,6 +188,37 @@ def _checkout_for(origin: Any, cached: Optional[str]) -> Optional[Path]:
     return None
 
 
+def _clone_slot(origin: Any) -> tuple[Path, bool]:
+    """Where a clone of ``origin`` belongs, and whether it is already there with no project
+    registered on it yet — which :func:`_checkout_for` cannot see."""
+    target = origin.next_clone_target()
+    return target, target.exists() and origin.matches_checkout(target, require_branch=True)
+
+
+def local_folder(dep: FlowDependency, base: Path) -> Optional[Path]:
+    """Where ``dep``, declared in the ``flow.json`` under ``base``, already is on this computer, or
+    ``None``. Reads disk only: nothing is fetched or linked and no database is asked, so an entry
+    named by id (``hub:``, a TypeId) is ``None``."""
+    source = dep.parsed
+    if source.kind == "file":
+        found: Optional[Path] = expand_file_target(source.target, base=base)
+    elif source.kind == "git":
+        from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
+
+        origin = GitOrigin.from_url(source.target, branch=source.branch, rel_path=dep.path)
+        if origin is None:
+            return None
+        found = _checkout_for(origin, None)
+        if found is None:
+            target, here = _clone_slot(origin)
+            found = target if here else None
+    else:
+        return None
+    if found is not None and dep.path != ".":
+        found = safe_join(found, dep.path)
+    return found if found is not None and found.is_dir() else None
+
+
 async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, update: bool, cloned: bool) -> _Found:
     import asyncio  # noqa: PLC0415
 
@@ -208,8 +239,8 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
     made = False
     pull_error = None
     if repo is None:
-        target = await asyncio.to_thread(origin.next_clone_target)
-        if target.exists() and await asyncio.to_thread(origin.matches_checkout, target, require_branch=True):
+        target, here = await asyncio.to_thread(_clone_slot, origin)
+        if here:
             # Already here: the hub delivered it with the project (a deployed machine never clones a
             # dependency itself), or an earlier clone that no project registered yet. Adopting it
             # needs no network, so a status read finds it too.
@@ -749,7 +780,7 @@ def schedule_add(project: "Project", name: str, *, install: Iterable[str] = ()) 
 
 async def _resolve(
     project: "Project", root: Path, *, fetch: bool, install: Iterable[str], update: bool, index: bool,
-    read_only: bool = False, asset: Optional[str] = None, declarations: Optional[AssetFlowJsonSpec] = None,
+    read_only: bool = False, local: bool = False, asset: Optional[str] = None, declarations: Optional[AssetFlowJsonSpec] = None,
     declarers: Optional[list[DependencyDeclarer]] = None,
     own_entries: Optional[list[tuple[str, list[FlowDependency], Optional[str], Path]]] = None,
 ) -> list[DependencyState]:
@@ -759,7 +790,7 @@ async def _resolve(
         # A broken file declares nothing — but it must not tear down what resolved before.
         return [DependencyState(name="flow.json", source="", state="invalid", reason=str(exc))]
     spec = spec or flow_json.FlowJsonSpec()
-    locals_ = [] if asset or read_only else local_packages(str(project.id))
+    locals_ = [] if asset or (read_only and not local) else local_packages(str(project.id))
     wanted_optionals = _installed_optionals(project) | set(install) | {d.name for d in locals_}
     pid, root_canon = str(project.id), canonical_posix_path(str(root))
 
@@ -1148,6 +1179,27 @@ async def inspect_dependencies(
         read_only=True, asset=asset, declarations=declarations,
     )
     return [await describe_dependency(state) for state in states]
+
+
+async def package_folders(project: "Project") -> list[tuple[str, str]]:
+    """``(name, folder)`` of every package ``project`` uses that is on this computer: its own, one reached
+    through another package, one only this device uses. An id that names one asset (a skill, a chart) is
+    not a package. A read: nothing is fetched or linked, and a resolve that is running is not waited for."""
+    from flow_sdk.schema.data_spec.flow_json_spec import parse_id  # noqa: PLC0415
+    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
+
+    root = getattr(project, "fs_storage_mount_path", None)
+    if not root:
+        return []
+    states = await _resolve(
+        project, Path(root), fetch=False, install=(), update=False, index=False, read_only=True, local=True,
+    )
+    folders = []
+    for state in states:
+        ref = parse_id(state.typeid or "")
+        if state.state == "ready" and state.local_path and (ref is None or ref[1] == EntityType.PROJECT):
+            folders.append((state.name, state.local_path))
+    return folders
 
 
 async def source_candidates(project: "Project", *, asset: str) -> list[str]:

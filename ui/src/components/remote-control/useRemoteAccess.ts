@@ -54,9 +54,10 @@ const FOLLOWED: ReadonlySet<RemoteAccessView['state']> = new Set([
 ]);
 
 function viewOf(status: RemoteAccessStatus, why: LockedWhy | null): RemoteAccessView {
-  if (status.devices_count === 0) return { state: 'off' };
-  // What this device may do comes first: a machine another device opened is not open to this one.
+  // What this device may do comes first: the first phone waits for Approve while the machine still counts no device.
   if (status.device === 'pending') return { state: 'pending' };
+  if (status.devices_count === 0) return { state: 'off' };
+  // A machine another device opened is not open to this one.
   if (status.device !== 'approved') return { state: 'not_approved' };
   if (status.open) return { state: 'open', until: status.open_until };
   return { state: 'locked', why, running: status.running };

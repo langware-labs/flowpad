@@ -21,9 +21,12 @@ from flow_sdk.builtin.tab import (
     _build_list,
     _http_close,
     _http_close_many,
+    _http_close_preview,
+    _http_move_out,
     _http_new_tab,
     _http_order,
     _http_set_name,
+    _http_transition,
     drain_pending_teardowns,
     ensure_tab,
     tab_id_for,
@@ -287,7 +290,8 @@ async def test_reopening_a_host_beside_an_opener_brings_back_children_closed_wit
     opener = await ensure_tab("r/opener", project_id=P1)
 
     await _http_close(await Tab.get_one({"id": child_a.id}))
-    await _http_close(await Tab.get_one({"id": host.id}))
+    # Closing a whole project enumerates the children alongside the parent.
+    await _http_close_many(Tab, [host.id, child_b.id])
     assert await _order(P1) == [first.id, opener.id]
 
     await _http_new_tab(Tab, pointer=host_ptr, project_id=P1, after_tab_id=opener.id)
@@ -309,16 +313,22 @@ async def test_reopening_a_host_with_no_opener_keeps_its_slot() -> None:
     assert await _order(P1) == [host.id, child.id, other.id]
 
 
-async def test_switching_a_vibe_tab_to_its_terminal_carries_its_children_out() -> None:
-    # "Open terminal" re-points the session's one row from the Vibe host to the
-    # shell form; a terminal is not a host, so its nested tabs become top-level
-    # tabs right after it.
-    proc = "agentic_process-%s" % uuid.uuid4()
-    host = await ensure_tab('{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc), project_id=P1)
-    child = await ensure_tab('{"viewType":"editor","pointer":"t/c.md"}', project_id=P1, parent_tab_id=host.id)
-    other = await ensure_tab("t/other", project_id=P1)
+async def _vibe_host() -> tuple[Tab, str]:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
 
-    await ensure_tab('{"viewType":"shell","pointer":"%s"}' % proc, project_id=P1)
+    process = AgenticProcess(project_id=P1)
+    await process.save()
+    proc = f"agentic_process-{process.id}"
+    pointer = '{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc)
+    return await ensure_tab(pointer, target_type=process.type, target_id=process.id, project_id=P1), proc
+
+
+async def test_switching_a_vibe_tab_to_its_terminal_carries_its_children_out() -> None:
+    host, proc = await _vibe_host()
+    child = await ensure_tab('{"viewType":"editor","pointer":"t/c.md"}', project_id=P1, parent_tab_id=host.id)
+    await ensure_tab("t/other", project_id=P1)
+
+    await _http_transition(host, "advanced", "switch", 0)
 
     moved = await Tab.get_one({"id": child.id})
     assert moved is not None and moved.parent_tab_id is None and moved.visible is True
@@ -330,21 +340,18 @@ async def test_a_tab_carried_out_of_vibe_is_the_documents_own_tab_and_goes_back_
     # Out of Vibe a nested tab keeps its row (keyed to its host). Opening the same
     # document un-nested lands on that row — no second tab — and when the session
     # goes back into Vibe the row is nested again. One the user closed stays closed.
-    proc = "agentic_process-%s" % uuid.uuid4()
-    vibe = '{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc)
-    shell = '{"viewType":"shell","pointer":"%s"}' % proc
+    host, proc = await _vibe_host()
     doc = "t/%s.md" % uuid.uuid4()
     nested = '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}'
-    host = await ensure_tab(vibe, project_id=P1)
     child = await ensure_tab(nested % (doc, doc, proc), project_id=P1, parent_tab_id=host.id)
     gone = await ensure_tab(nested % ("t/gone.md", "t/gone.md", proc), project_id=P1, parent_tab_id=host.id)
 
-    await ensure_tab(shell, project_id=P1)
+    await _http_transition(host, "advanced", "switch", 0)
     own = await ensure_tab('{"viewType":"editor","pointer":"%s"}' % doc, project_id=P1)
     assert own.id == child.id and own.parent_tab_id is None, "the carried-out row is the document's tab"
     await (await Tab.get_one({"id": gone.id})).close()
 
-    await ensure_tab(vibe, project_id=P1)
+    await _http_transition(host, "vibe", "switch", 1)
     back = await Tab.get_one({"id": child.id})
     closed = await Tab.get_one({"id": gone.id})
     assert back is not None and back.parent_tab_id == host.id and back.visible is True
@@ -352,26 +359,129 @@ async def test_a_tab_carried_out_of_vibe_is_the_documents_own_tab_and_goes_back_
 
 
 async def test_a_child_whose_document_is_already_a_tab_closes_into_it_on_the_way_out() -> None:
-    proc = "agentic_process-%s" % uuid.uuid4()
+    host, proc = await _vibe_host()
     doc = "t/%s.md" % uuid.uuid4()
     own = await ensure_tab('{"viewType":"editor","pointer":"%s"}' % doc, project_id=P1)
-    host = await ensure_tab('{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc), project_id=P1)
     child = await ensure_tab(
         '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}' % (doc, doc, proc), project_id=P1, parent_tab_id=host.id
     )
 
-    await ensure_tab('{"viewType":"shell","pointer":"%s"}' % proc, project_id=P1)
+    await _http_transition(host, "advanced", "switch", 0)
 
     folded = await Tab.get_one({"id": child.id})
     assert folded is not None and folded.visible is False, "one document, one tab"
     assert (await Tab.get_one({"id": own.id})).visible is True
 
 
+async def test_a_nested_tab_moved_out_lands_in_the_drop_gap_and_stays_out() -> None:
+    doc = "t/%s.md" % uuid.uuid4()
+    first = await ensure_tab("m/first", project_id=P1)
+    second = await ensure_tab("m/second", project_id=P1)
+    host, proc = await _vibe_host()
+    nested = '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}' % (doc, doc, proc)
+    child = await ensure_tab(nested, project_id=P1, parent_tab_id=host.id, name="Mine")
+
+    moved_id = (await _http_move_out(child, after_tab_id=first.id, before_tab_id=second.id)).data["tab_id"]
+
+    assert await _order(P1) == [first.id, moved_id, second.id, host.id]
+    # Through the terminal and back into Vibe: the workspace does not take it back.
+    await _http_transition(host, "advanced", "switch", 0)
+    await _http_transition(host, "vibe", "switch", 1)
+    moved = await Tab.get_one({"id": moved_id})
+    assert moved is not None and moved.visible and moved.parent_tab_id is None and moved.name == "Mine"
+
+
+async def test_moving_out_a_document_that_has_its_own_tab_moves_that_tab() -> None:
+    proc = "agentic_process-%s" % uuid.uuid4()
+    doc = "t/%s.md" % uuid.uuid4()
+    own = await ensure_tab('{"viewType":"editor","pointer":"%s"}' % doc, project_id=P1)
+    host = await ensure_tab('{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc), project_id=P1)
+    nested = '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}' % (doc, doc, proc)
+    child = await ensure_tab(nested, project_id=P1, parent_tab_id=host.id)
+
+    moved_id = (await _http_move_out(child, after_tab_id=host.id)).data["tab_id"]
+
+    assert moved_id == own.id
+    assert await _order(P1) == [host.id, own.id]
+
+
+async def _confirmed_stop(tab: Tab) -> None:
+    running = (await _http_close_preview(Tab, [tab.id])).data["running"]
+    assert len(running) == 1
+    await _http_close(tab, disposition="stop", confirmed={tab.id: running[0]["generation"]})
+
+
+async def test_preview_and_unconfirmed_close_never_stop_work() -> None:
+    probe, tab, gate = await _blocking_probe_tab("bg/hide")
+    gate.set()
+    stale = await _http_close(tab, disposition="stop", confirmed={tab.id: "old"})
+    assert stale.status == "FAIL" and (await Tab.get_one({"id": tab.id})).visible
+    await _http_close(tab)
+    await drain_pending_teardowns()
+    assert not (await _BlockingTeardownProbe.get_one({"id": probe.id})).torn_down
+
+
+async def test_stop_preview_is_bound_to_the_runtime_that_was_shown(tmp_path) -> None:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    from ._graph_client import call_local
+
+    proc = AgenticProcess(workdir=str(tmp_path), status="ready.background", pty_mode=False)
+    await proc.save()
+    tab = await ensure_tab(f"shell|agentic_process-{proc.id}", target_type=proc.type, target_id=proc.id)
+    preview = await call_local("POST", "tab/close_preview", json={"tab_ids": [tab.id]})
+    (entry,) = preview.json()["data"]["running"]
+    await Tab._db.update_existing_data_fields(proc.id, proc.type, {"session_id": "replacement"})
+    payload = {"disposition": "stop", "confirmed": {tab.id: entry["generation"]}}
+    result = await call_local("POST", f"tab/{tab.id}/close", json=payload)
+    assert result.status_code == 409, result.text
+    assert (await Tab.get_one({"id": tab.id})).visible
+
+
+@pytest.mark.parametrize(
+    ("status", "working"),
+    [("working", True), ("ready.background", True), ("ready", False), ("waiting.question", False)],
+)
+async def test_close_preview_reports_work_from_the_session_status(tmp_path, status: str, working: bool) -> None:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    proc = AgenticProcess(workdir=str(tmp_path), status=status, pty_mode=True)
+    await proc.save()
+    tab = await ensure_tab(f"shell|agentic_process-{proc.id}", target_type=proc.type, target_id=proc.id)
+    (row,) = (await _http_close_preview(Tab, [tab.id])).data["running"]
+    assert row["working"] is working
+
+
+@pytest.mark.parametrize("action", ["close", "close_many"])
+async def test_closing_the_tab_takes_its_session_off_needs_you_until_the_next_turn(tmp_path, action: str) -> None:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+
+    from ._graph_client import call_local
+
+    proc = AgenticProcess(workdir=str(tmp_path), pty_mode=False, visible=True)
+    await proc.save()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    tab = await ensure_tab(f"shell|agentic_process-{proc.id}", target_type=proc.type, target_id=proc.id)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is True
+
+    path, body = (f"tab/{tab.id}/close", {}) if action == "close" else ("tab/close_many", {"tab_ids": [tab.id]})
+    result = await call_local("POST", path, json=body)
+    assert result.status_code == 200, result.text
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == ("ready.done", False)
+
+    await stored.transition(StatusEvent.TURN_STARTED)
+    await stored.transition(StatusEvent.TURN_ENDED)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is True
+
+
 async def test_http_close_returns_before_teardown() -> None:
     probe, tab, gate = await _blocking_probe_tab("bg/a")
     try:
         # Responds while the gate is still shut: tab hidden, teardown not yet run.
-        await _http_close(tab)
+        await _confirmed_stop(tab)
         reloaded_tab = await Tab.get_one({"id": tab.id})
         assert reloaded_tab.visible is False
         assert (await _BlockingTeardownProbe.get_one({"id": probe.id})).torn_down is False
@@ -388,7 +498,7 @@ async def test_http_close_logs_teardown_failure(caplog: pytest.LogCaptureFixture
         "bg/fail", target_type=probe.get_type(), target_id=probe.id, project_id=P1
     )
     with caplog.at_level(logging.WARNING, logger="flow_sdk.builtin.tab"):
-        await _http_close(tab)  # must not raise despite the failing teardown
+        await _confirmed_stop(tab)  # must not raise despite the failing teardown
         await drain_pending_teardowns()
         await asyncio.sleep(0)  # let the done-callback run
     assert tab.id not in _PENDING_TEARDOWNS
@@ -398,7 +508,7 @@ async def test_http_close_logs_teardown_failure(caplog: pytest.LogCaptureFixture
 async def test_reopen_waits_for_pending_teardown() -> None:
     probe, tab, gate = await _blocking_probe_tab("bg/reopen")
     try:
-        await _http_close(tab)
+        await _confirmed_stop(tab)
         reopen = asyncio.create_task(
             ensure_tab(
                 "bg/reopen", target_type=probe.get_type(), target_id=probe.id, project_id=P1

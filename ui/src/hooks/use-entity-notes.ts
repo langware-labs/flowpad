@@ -93,6 +93,43 @@ export async function setTabMark(target: NoteTarget, color: NoteColorToken, exis
   await newNote(target, '', color, { data: { tab_color: true } }).save([]);
 }
 
+/** The tab's own icon, on the same mark as its colour: a lucide name, drawn in a note colour. */
+export interface TabIcon {
+  icon: string;
+  icon_color: NoteColorToken | null;
+}
+
+/** The icon a mark sets, if any. */
+export function tabMarkIcon(mark: Annotation | undefined): TabIcon | null {
+  const data = mark?.data as { icon?: unknown; icon_color?: unknown } | undefined;
+  if (typeof data?.icon !== 'string' || !data.icon) return null;
+  return { icon: data.icon, icon_color: (data.icon_color as NoteColorToken | undefined) ?? null };
+}
+
+/** The tab colour a mark sets — `null` when the mark carries only an icon. */
+export function tabMarkColor(mark: Annotation | undefined): NoteColorToken | null {
+  return (mark?.data as { color?: NoteColorToken } | undefined)?.color ?? null;
+}
+
+/** Sets (or, with `null`, resets) the tab's icon. The mark is removed once it holds neither colour nor icon. */
+export async function setTabIcon(target: NoteTarget, value: TabIcon | null, existing?: Annotation): Promise<void> {
+  if (existing) {
+    if (!value && !tabMarkColor(existing)) return deleteNote(existing);
+    existing.data = { ...existing.data, icon: value?.icon ?? null, icon_color: value?.icon_color ?? null };
+    return void (await existing.save([]));
+  }
+  if (!value) return;
+  // An icon-only mark: no tab colour (`color: null` overrides the default newNote sets).
+  await newNote(target, '', DEFAULT_NOTE_COLOR, { data: { tab_color: true, color: null, ...value } }).save([]);
+}
+
+/** Clears the tab's colour; a mark that still holds an icon stays. */
+export async function clearTabColor(mark: Annotation): Promise<void> {
+  if (!tabMarkIcon(mark)) return deleteNote(mark);
+  mark.data = { ...mark.data, color: null };
+  await mark.save([]);
+}
+
 export async function saveNote(
   note: Annotation,
   patch: { content?: string; color?: NoteColorToken; data?: Record<string, unknown> },

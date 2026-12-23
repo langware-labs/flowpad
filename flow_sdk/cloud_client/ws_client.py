@@ -314,11 +314,13 @@ async def _catch_up_after_reconnect() -> None:
         logger.warning("hub WS reconnect LLM endpoint catch-up failed (non-fatal): %s", e)
 
     try:
-        from flow_sdk.app.actions.task_receive import catch_up_open_remote_tasks
+        from flow_sdk.app.actions.task_receive import catch_up_desk_tasks, catch_up_open_remote_tasks
         from flow_sdk.builtin.user import User
 
         user = await User.get_local()
-        await catch_up_open_remote_tasks(user.typeid if user else None)
+        someone = user.typeid if user else None
+        await catch_up_open_remote_tasks(someone)
+        await catch_up_desk_tasks(someone)
     except Exception as e:  # noqa: BLE001
         logger.warning("hub WS reconnect task catch-up failed (non-fatal): %s", e)
 

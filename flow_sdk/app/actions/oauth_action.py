@@ -40,6 +40,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 logger = logging.getLogger(__name__)
 
+#: The hub's marker for a sign-in asked for scopes its provider does not offer (``data.scopes`` names them).
+SCOPES_NOT_OFFERED = "scopes_not_offered"
+
 
 def _response_data(response: ApiResponse) -> dict:
     data = response.data
@@ -165,10 +168,13 @@ async def oauth_main() -> ApiResponse:
             return ApiSuccessResponse(data={"values": [spec.model_dump(mode="json") for spec in specs]})
 
         if oauth_action_str == OAuthAction.Token:
-            from flow_sdk.core.connections.specs import (  # noqa: PLC0415
-                _list_connection_specs_local,
-                _token_for_spec_local,
-            )
+            from flow_sdk.server import page_state  # noqa: PLC0415
+
+            if not page_state.machine_only(request_info.request):
+                return ApiFailResponse(message="A page cannot read a connection's token.", status_code=403)
+            from flow_sdk.core.connections.specs import _list_connection_specs_local  # noqa: PLC0415
+            from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
+            from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
 
             wanted = provider.strip().lower()
             spec = next(
@@ -177,7 +183,10 @@ async def oauth_main() -> ApiResponse:
             )
             if spec is None:
                 return ApiFailResponse(message=unresolved_provider_reason(provider))
-            token = await _token_for_spec_local(spec)
+            try:
+                token = await token_for(spec.provider)
+            except SourceUnavailable:  # the hub could not be asked: held or not, there is no token to hand out
+                token = None
             status = "available" if token else ("unavailable" if spec.connected else "not_connected")
             return ApiSuccessResponse(data={"status": status, "token": token})
 
@@ -202,8 +211,8 @@ async def oauth_main() -> ApiResponse:
 
         # Test — prove the stored token still works, by calling the provider.
         if oauth_action_str == OAuthAction.Test:
-            group = str((request_info.request_parameters or {}).get("group") or "")
-            return await _handle_test(provider, group)
+            asked = request_info.request_parameters or {}
+            return await _handle_test(provider, str(asked.get("group") or ""), str(asked.get("account") or ""))
 
         # Cancel — explicit teardown for device-flow sessions (used by UI Cancel button).
         if oauth_action_str == OAuthAction.Cancel:
@@ -291,7 +300,10 @@ async def oauth_main() -> ApiResponse:
                 return await _handle_github_disconnect()
             if provider == "anthropic":
                 return await delete_anthropic_token_for_current_user()
-            return _attachment_response(await disconnect_action(provider))
+            asked = request_info.request_parameters or {}
+            return _attachment_response(
+                await disconnect_action(provider, str(asked.get("group") or ""), str(asked.get("account") or ""))
+            )
 
         return ApiFailResponse(message=f"OAuth action not supported: {oauth_action_str}")
 
@@ -396,7 +408,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
     # What THIS use point needs beyond its group's own scopes — named by the caller (``scopes``), or
     # read off the source it connects for (``source``: a Drive source that writes back). Never what
     # anything else on the machine needs: one use's need must not change another's consent.
-    from flow_sdk.core.oauth.wanted_scopes import use_point  # noqa: PLC0415
+    from flow_sdk.core.setup.wanted_scopes import use_point  # noqa: PLC0415
 
     source_group, source_scopes = await use_point(provider, str(params.get("source") or ""))
     extra = list(dict.fromkeys([*str(params.get("scopes") or "").split(), *source_scopes]))
@@ -421,26 +433,47 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
         from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
         asked_group = str(params.get("group") or "") or source_group
-        scope_group = await resolve_group(provider, asked_group)
+        # ``account``: reconnect that one of the person's accounts. ``add_account``: sign in with another one,
+        # beside those connected — always the provider's consent, which asks which account.
+        add_account = str(params.get("add_account", "")).lower() in {"1", "true", "yes"}
+        scope_group = await resolve_group(provider, asked_group, str(params.get("account") or ""))
         if scope_group.refusal:
             return ApiFailResponse(message=scope_group.refusal, data={"error_code": "unknown_scope_group"})
         group = scope_group.sent
-        # Wanting more than the group's own scopes always runs the consent that adds them.
-        verification = None if reauthorize or extra else await hub_test_provider(provider, group)
+        # Wanting more than the group's own scopes runs the consent that adds them — unless the held sign-in
+        # is recorded as already carrying every one of them.
+        if extra and not (reauthorize or add_account):
+            from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
+            from flow_sdk.core.oauth.provider_registry import granted_scopes  # noqa: PLC0415
+
+            held = await granted_scopes(provider, await _connection_user(), name=scope_group.local_name)
+            if held and set(extra) <= set(held):
+                extra = []
+        verification = (
+            None if reauthorize or extra or add_account
+            else await hub_test_provider(provider, group, scope_group.account)
+        )
         if verification and verification.get("ok") is True:
-            await _adopt_hub_credential(provider, scope_group.local_name, scope_group.hub_name, group)
+            await _adopt_hub_credential(
+                provider, scope_group.local_name, scope_group.hub_name, group, scope_group.account, scope_group.further
+            )
             # No broadcast: this response IS the delivery to the one caller that asked.
             request_id = mint_uuid()
             return ApiSuccessResponse(data={
                 "provider": provider,
                 "oauth_request_id": request_id,
+                "group": scope_group.name,
                 "status": OAuthMessageStatus.SUCCESS.value,
             })
         from flow_sdk.cli.auth.cloud_urls import desktop_oauth_complete_url  # noqa: PLC0415
 
         try:
             hub_payload = await hub_start_auth(
-                provider, return_to=desktop_oauth_complete_url(provider), scopes=extra, group=group
+                provider,
+                return_to=desktop_oauth_complete_url(provider),
+                scopes=extra,
+                group=group,
+                add_account=add_account,
             )
         except Exception as exc:  # noqa: BLE001
             from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -448,6 +481,14 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
             if not isinstance(exc, HubError):
                 raise
             code = "cloud_login_required" if exc.status_code == 401 else (exc.code or "hub_unavailable")
+            refused = list(exc.data.get("scopes") or []) if isinstance(exc.data, dict) else []
+            if code == SCOPES_NOT_OFFERED and refused:
+                # The hub's sign-in cannot serve this use point: signing in again would ask for the same thing.
+                return ApiFailResponse(
+                    message=f"The {provider} sign-in cannot give {', '.join(refused)}. Use another way to connect.",
+                    data={"error_code": code, "scopes": refused, "hub_status": exc.status_code},
+                    status_code=exc.status_code,
+                )
             return ApiFailResponse(
                 message=exc.reason,
                 data={"error_code": code, "hub_status": exc.status_code},
@@ -488,7 +529,9 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                 # Through /auth/gate: the provider returns the browser to this host,
                 # which refuses it without the gate cookie.
                 auth_url = wrap_url_auth_gate_if_desktop(str(hub_payload.get("auth_url") or ""))
-                return ApiSuccessResponse(data={**hub_payload, "auth_url": auth_url, "kind": OAuthFlowKind.CODE.value})
+                return ApiSuccessResponse(data={
+                    **hub_payload, "auth_url": auth_url, "kind": OAuthFlowKind.CODE.value, "group": scope_group.name,
+                })
 
         # The hub cannot carry this flow — unreachable, or its callback host is
         # not serving. Either way it is "hub unavailable": a provider with a
@@ -617,9 +660,19 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
         if status == "success":
             from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
+            from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
+
             known = flows.get_flow(flow_id)
-            names = await resolve_group(provider, known.group if known is not None else "")
-            await _adopt_hub_credential(provider, names.local_name, names.hub_name, names.sent)
+            # The hub says which account signed in; its token is that account's own. The catalogue read
+            # before the sign-in does not list it yet.
+            account = str(hub.get("account_key") or "")
+            invalidate_hub_providers()
+            names = await resolve_group(provider, known.group if known is not None else "", account)
+            if names.refusal:  # a hub that names the account but does not list it yet: the group's own token
+                names = await resolve_group(provider, known.group if known is not None else "")
+            await _adopt_hub_credential(
+                provider, names.local_name, names.hub_name, names.sent, names.account, names.further
+            )
         try:
             flow_status = flows.AuthFlowStatus(status)
         except ValueError:
@@ -627,6 +680,7 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
         return flows.AuthFlowResult(
             status=flow_status,
             provider=provider,
+            identity=str(hub.get("identity") or ""),
             code=str(hub.get("code") or ""),
             detail=str(hub.get("message") or ""),
         )
@@ -634,8 +688,11 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
     return await flows.complete_once(flow_id, produce)
 
 
-async def _adopt_hub_credential(provider: str, local_name: str, hub_name: str, group: str = "") -> None:
-    """Store a completed hub grant locally before reporting it connected.
+async def _adopt_hub_credential(
+    provider: str, local_name: str, hub_name: str, group: str = "", account: str = "", further: bool = False
+) -> None:
+    """Store a completed hub grant locally before reporting it connected. ``account`` / ``further``: the
+    account the token is for, and whether it is a further one, stored under a name of its own.
 
     The hub owns the OAuth exchange and refresh. Every desktop connection also
     holds the resulting access token in encrypted SOD, including dynamically
@@ -660,11 +717,11 @@ async def _adopt_hub_credential(provider: str, local_name: str, hub_name: str, g
     descriptor = get_local_provider(provider)
     # A non-default group's token is not the one its provider row points at, so the row cannot vouch for it:
     # the value route itself answers whether the hub holds it.
-    value = await hub_credential_value(hub_name, verify_held=not group)
+    value = await hub_credential_value(hub_name, verify_held=not group and not further)
     if not value:
         raise RuntimeError(f"OAuth token for {provider} could not be read from the hub")
     # What the provider GRANTED (a person may untick a box), as the hub recorded it — kept with the copy.
-    granted = await hub_granted_scopes(provider, group)
+    granted = await hub_granted_scopes(provider, group, account)
     if not await record_credential(user, provider, hub_mirror(value, hub_name, granted), name=local_name):
         raise RuntimeError(f"OAuth token for {provider} could not be stored locally")
     logger.info("OAuth: adopted the hub's %s token into local %s", provider, local_name)
@@ -684,7 +741,7 @@ async def _adopt_hub_credential(provider: str, local_name: str, hub_name: str, g
             logger.info("OAuth: no %s bot token on the hub (app tokens are optional)", provider)
 
 
-async def _handle_test(provider: str, group: str = "") -> ApiResponse:
+async def _handle_test(provider: str, group: str = "", account: str = "") -> ApiResponse:
     """Call the provider with the stored token and report what came back.
 
     Answers the question the Connected badge cannot: the row says a token exists
@@ -697,6 +754,7 @@ async def _handle_test(provider: str, group: str = "") -> ApiResponse:
     """
     from flow_sdk.core.oauth.provider_probe import (  # noqa: PLC0415
         ProbeResult,
+        connection_answer,
         identity_from_credential,
         run_probe,
         token_from_credential,
@@ -709,8 +767,10 @@ async def _handle_test(provider: str, group: str = "") -> ApiResponse:
     cred_name = await resolve_user_credentials_name(provider)
     if not cred_name:
         return ApiFailResponse(message=unresolved_provider_reason(provider))
-    # A scope group's grant (Gmail beside Drive) is its own token.
-    cred_name = await group_credentials(provider, group) or cred_name
+    # A scope group's grant (a calendar beside Drive) is its own token, tested for what IT may do — the same
+    # answer a source's setup gets.
+    if await group_credentials(provider, group, account):
+        return ApiSuccessResponse(data=await connection_answer(provider, group=group, account=account))
 
     user = await get_current_request_user_fresh()
     if user is None:

@@ -20,7 +20,7 @@ export const TaskStatus = {
   INPUT_REQUIRED: 'input_required',
   FAILED: 'failed',
   CANCELED: 'canceled',
-  // A person's help task that waits for the other side's reply — set by sending one in its conversation.
+  // A person's task that waits for the person who asked — picked on the status control, or an agent's named outcome.
   WAITING_REPLY: 'waiting_reply',
 } as const;
 
@@ -61,6 +61,16 @@ export function taskOwner(task: Pick<Task, 'kind' | 'group_name' | 'assignee' | 
 export function byNewestTask(a: Pick<Task, 'created_date'>, b: Pick<Task, 'created_date'>): number {
   return new Date(b.created_date ?? 0).getTime() - new Date(a.created_date ?? 0).getTime();
 }
+
+/** Every status a person picks on a task, in order. Each control shows the ones that fit it: My tasks all of
+ *  them, a task's own status control without Canceled, and Waiting for reply only when someone else asked. */
+export const PICKABLE_STATUSES = [
+  TaskStatus.TO_DO,
+  TaskStatus.IN_PROGRESS,
+  TaskStatus.WAITING_REPLY,
+  TaskStatus.DONE,
+  TaskStatus.CANCELED,
+] as const;
 
 /** The bucket statuses — what a person sets by hand. */
 export const STATUS_FAMILIES: readonly TaskStatusFamily[] = [TaskStatus.TO_DO, TaskStatus.IN_PROGRESS, TaskStatus.DONE];

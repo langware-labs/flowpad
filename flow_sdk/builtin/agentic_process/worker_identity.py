@@ -1,7 +1,7 @@
 """Who a session's worker is, saved on its row — so any later look at it is certain.
 
-The row keeps ``{pid, sid, started_at, of}`` (``AgenticProcess.worker_proc``; ``of`` is the session's
-process id):
+The row keeps ``{pid, sid, started_at, of, instance}`` (``AgenticProcess.worker_proc``; ``of`` is the
+session's process id, ``instance`` the Flowpad instance whose backend started the worker):
 
 * ``alive`` — the same worker still runs: its pid exists AND started at the saved time. A reused pid
   is some other program, never this worker.
@@ -11,6 +11,8 @@ process id):
   such as ``bash``), and the descendants this backend noted while the worker lived
   (``note_descendants``). Only processes started at or after the worker are touched, so a reused
   number never takes a stranger down; ``terminate_tree`` then ends them and their children.
+* A worker of ANOTHER instance is never ended. An instance started on a copy of this one's data has
+  the same rows, and those rows name this instance's live workers: they are not its leftovers.
 """
 
 from __future__ import annotations
@@ -23,7 +25,10 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import psutil
 
+from flow_sdk.instance_settings import ENV_FLOW_INSTANCE, get_instance_settings
+from flow_sdk.instances.liveness import BACKEND_MARKER
 from flow_sdk.instances.procs import terminate_tree
+from flow_sdk.utils.environment import WORKER_ENV
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -64,10 +69,29 @@ def _sid(pid: int) -> int | None:
     return getsid(pid) if getsid else None
 
 
+def _instance() -> str:
+    """The instance this backend serves — the one every worker it starts carries in ``FLOW_INSTANCE``."""
+    return get_instance_settings().instance_name
+
+
+def _env(p: psutil.Process) -> dict:
+    """*p*'s environment, empty when it cannot be read (macOS hides a system binary's)."""
+    try:
+        return p.environ()
+    except (psutil.Error, OSError):
+        return {}
+
+
 def identify(pid: int, of: str | None = None) -> dict | None:
     """The identity of a running *pid* (the worker of process *of*), or None when it is already gone."""
     try:
-        return {"pid": pid, "sid": _sid(pid), "started_at": psutil.Process(pid).create_time(), "of": of}
+        return {
+            "pid": pid,
+            "sid": _sid(pid),
+            "started_at": psutil.Process(pid).create_time(),
+            "of": of,
+            "instance": _instance(),
+        }
     except (ProcessLookupError, psutil.Error, OSError):
         return None
 
@@ -75,6 +99,29 @@ def identify(pid: int, of: str | None = None) -> dict | None:
 def alive(ident: dict | None) -> bool:
     """The saved worker itself still runs (not a reused pid)."""
     return bool(ident) and _same(ident["pid"], ident["started_at"]) is not None
+
+
+def _is_backend(p: psutil.Process) -> bool:
+    try:
+        return BACKEND_MARKER in " ".join(p.cmdline())
+    except psutil.Error:
+        return False
+
+
+def running(of: str) -> bool:
+    """A worker of session *of* runs, whichever instance started it: a process with the session's marker, under a
+    backend without it. What a closed session left behind has the marker too, but no backend above it."""
+    def of_session(p: psutil.Process) -> bool:
+        env = _env(p)
+        return env.get(WORKER_ENV) == "1" and env.get(MARKER_ENV) == of
+
+    for p in psutil.process_iter():
+        try:
+            if of_session(p) and any(_is_backend(above) and not of_session(above) for above in p.parents()):
+                return True
+        except psutil.Error:
+            continue
+    return False
 
 
 def _get_parent_process_id(p: psutil.Process, start_of: dict[int, float]) -> int:
@@ -119,10 +166,13 @@ def note_descendants() -> None:
 
 def _members(ident: dict) -> list[psutil.Process]:
     """The worker's session, every process carrying its marker, and what was noted under it — all
-    started at or after the worker."""
+    started at or after the worker, none of another instance."""
     sid, since, of = ident.get("sid"), ident.get("started_at"), ident.get("of")
     if since is None or (sid is not None and sid == _sid(0)):
         return []  # never this backend's own session
+    mine = _instance()
+    if ident.get("instance", mine) != mine:
+        return []  # another instance's worker, named by a row copied from it
     seen = _SEEN[of].seen if of in _SEEN else {}
     found = []
     for p in psutil.process_iter():
@@ -130,10 +180,13 @@ def _members(ident: dict) -> list[psutil.Process]:
             started = p.create_time()
             if started < since - _SAME_START:
                 continue
+            env = _env(p)
+            if env.get(ENV_FLOW_INSTANCE, mine) != mine:
+                continue  # a row written before ``instance`` was saved: the process itself says whose it is
             if (
                 (p.pid in seen and abs(seen[p.pid] - started) < _SAME_START)
                 or (sid and _sid(p.pid) == sid)
-                or (of and p.environ().get(MARKER_ENV) == of)
+                or (of and env.get(MARKER_ENV) == of)
             ):
                 found.append(p)
         except (ProcessLookupError, PermissionError, OSError, psutil.Error):

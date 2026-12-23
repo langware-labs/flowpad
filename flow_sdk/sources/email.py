@@ -7,14 +7,22 @@ reply to a known message keeps the exchange one thread on the recipient's side; 
 from __future__ import annotations
 
 from email.message import EmailMessage, Message
-from typing import Optional
+from typing import ClassVar, Iterable, Literal, Optional
 
-from flow_sdk.sources.values.items import EmailMessageData, UserProfile
+from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
+from flow_sdk.sources.values.items import ArchiveData, ArchiveItem, EmailMessageData, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
+
+
+def addresses(people: Iterable[UserProfile]) -> list[str]:
+    """The address of each of ``people``, those with none left out."""
+    return [a for p in people if (a := str(p.address or p.origin.key or "").strip())]
 
 
 class EmailAddressing:
     """Mixed into a mail ``Source``; ``origin`` and ``provider`` are the source's own."""
+
+    starts_by: ClassVar[Literal["address", "email"]] = "email"
 
     def message_for(
         self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""
@@ -29,6 +37,13 @@ class EmailAddressing:
             raise ValueError(f"a {self.provider} send needs a recipient address in `to`")  # type: ignore[attr-defined]
         return EmailMessageData(text=text, subject=subject or None, recipients=recipients), None
 
+    def archive_report(self, key: str, archived: bool) -> ArchiveItem:
+        """The report that the message keyed ``key`` was archived in the mailbox, or is back among its incoming mail."""
+        return ArchiveItem(
+            origin=self.origin(f"{key}#archive"),  # type: ignore[attr-defined]
+            data=ArchiveData(target=self.origin(key), archived=archived),  # type: ignore[attr-defined]
+        )
+
     def people(self, addresses: str) -> tuple[UserProfile, ...]:
         """A comma-separated address line as recipients (the To or Cc line)."""
         return tuple(
@@ -37,8 +52,19 @@ class EmailAddressing:
             if a
         )
 
+    def copies(self, cc: str, *, to: str, own: Iterable[str] = ()) -> tuple[UserProfile, ...]:
+        """The Cc line of a mail to ``to``: each address of ``cc`` once, never one of ``to`` or our own."""
+        ours = getattr(self, "address", "") or self.config.get("address") or ""  # type: ignore[attr-defined]
+        seen = {fold_address(a) for a in (*(p.address for p in self.people(to)), *own, ours)}
+        out = []
+        for person in self.people(cc):
+            if fold_address(person.address) not in seen:
+                seen.add(fold_address(person.address))
+                out.append(person)
+        return tuple(out)
 
-__all__ = ["EmailAddressing"]
+
+__all__ = ["EmailAddressing", "addresses"]
 
 
 def calendar_part(message: Message) -> Optional[bytes]:

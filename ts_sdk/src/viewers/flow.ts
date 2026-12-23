@@ -286,7 +286,11 @@ function mountWire(el: HTMLElement, wire: DecisionWire, ctx: ViewerContext) {
   const { h } = ctx;
   const body = (title: string, value: unknown, testid: string) => {
     const text = JSON.stringify(value ?? null, null, 2);
-    const copy = h('button', { class: 'fv-more', onclick: () => void copyToClipboard(text) }, 'Copy');
+    const copy = h('button', { class: 'fv-more', onclick: () => void copyToClipboard(text).then((ok) => {
+      if (!ok) return;
+      copy.textContent = '✓ Copied';
+      setTimeout(() => (copy.textContent = 'Copy'), 1500);
+    }) }, 'Copy');
     return h('div', { class: 'fv-wire-part' },
       h('div', { class: 'fv-h' }, title, ' ', copy),
       h('pre', { class: 'fv-json dv-mono', 'data-testid': testid }, text));

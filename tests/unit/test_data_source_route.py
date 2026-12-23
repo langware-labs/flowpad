@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from flow_sdk.app.actions.source_route_action import add_route_action, route_action, set_route_action
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 
@@ -62,7 +63,7 @@ async def test_the_route_is_the_claim_that_delivers_here_and_names_this_computer
     source = DataSource(provider="whatsapp", name="bot")
     hub["claims"] = [_claim(DataSource(provider="whatsapp", name="other"), kind="desktop"), _claim(source, kind="desktop", instance_id="inst-1")]
 
-    route = (await source.route_action()).data
+    route = (await route_action(source)).data
 
     assert route["claim"]["id"] == "c-1" and route["current"] == "this"
     assert {k: route["places"][0][k] for k in ("key", "label")} == {"key": "this", "label": "This computer"}
@@ -72,7 +73,7 @@ async def test_moving_a_channel_to_a_cloud_placement_points_the_claim_at_its_nod
     source = DataSource(provider="whatsapp", name="bot", owner=f"agent-{cloud_agent}")
     hub["claims"] = [_claim(source, kind="desktop", instance_id="inst-1")]
 
-    moved = await source.set_route_action()
+    moved = await set_route_action(source)
 
     assert moved.data["current"] == "dep-1"
     ((entity, claim_id, action, body),) = hub["posted"]
@@ -87,7 +88,7 @@ async def test_also_delivering_to_a_cloud_placement_adds_a_second_claim_for_the_
     proven = {**_claim(source, kind="desktop", instance_id="inst-1"), "provider": "telegram", "claim": {"kind": "user", "key": "111222333"}}
     hub["claims"] = [proven]
 
-    added = await source.add_route_action()
+    added = await add_route_action(source)
 
     assert added.data["place"] == "dep-1"
     ((entity, claim_id, action, body),) = hub["posted"]
@@ -99,7 +100,7 @@ async def test_also_delivering_to_a_cloud_placement_adds_a_second_claim_for_the_
     }
 
     hub["claims"] = [proven, {**proven, "id": "c-2", "proven_at": 9e9, "target": body["target"]}]
-    route = (await source.route_action()).data
+    route = (await route_action(source)).data
     assert route["claim"]["id"] == "c-1" and route["current"] == "this", "the first claim is still the one switched"
     assert route["also"] == [{"claim_id": "c-2", "key": "dep-1", "label": "production · e2b", "node_typeid": "compute_node-n-9"}]
 
@@ -111,7 +112,7 @@ async def test_also_delivering_a_number_of_ones_own_adds_an_account_claim(hub, c
     hub["claims"] = [{**_claim(source, kind="desktop", instance_id="inst-1"), "provider": "whatsapp",
                       "claim": {"kind": "account", "key": "972500000000"}}]
 
-    await source.add_route_action()
+    await add_route_action(source)
 
     ((_entity, _claim_id, _action, body),) = hub["posted"]
     assert body["claim"] == {"kind": "account", "key": "972500000000"} and "proof" not in body

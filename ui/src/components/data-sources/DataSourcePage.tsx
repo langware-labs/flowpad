@@ -3,7 +3,8 @@
  *
  * Simple (`/dock/data-sources/<id>`, the default): the source's stream and nothing else — a message source's
  * conversation, messages going back and forth with the composer under them (its list when it has several); a file
- * source's files (`SourceFiles`, browsed at `<id>/files/<rel…>`); any other source's live events. The header's Advanced
+ * source's files (`SourceFiles`, browsed at `<id>/files/<rel…>`); a calendar's upcoming entries; any other source's
+ * live events. The header's Advanced
  * (any tab in the URL) opens the rest, three tabs:
  *
  *   Messages  the conversations that came through it, live — the stream inbox's own list, narrowed by the backend to
@@ -40,7 +41,8 @@ import { SourceFiles } from './SourceFiles';
 import { openDriver, openSource, openSourceFile, type SourceTab } from './data-sources-pointer';
 import { OpenFolderButton } from './OpenFolderButton';
 import { HostedDatasets, useHostedDatasets } from './HostedDatasets';
-import { isMessageDriverSpec, isObjectDriverSpec } from './use-source-specs';
+import { isCalendarDriverSpec, isMessageDriverSpec, isObjectDriverSpec } from './use-source-specs';
+import { SourceCalendar } from '@src/components/calendar-view/SourceCalendar';
 
 interface Props {
   /** The source, from the view's live list (null while it loads, or once it is deleted). */
@@ -105,6 +107,8 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
       </div>
     ) : isObjectDriverSpec(spec) ? (
       <SourceFiles source={source} rel={files ?? null} />
+    ) : isCalendarDriverSpec(spec) ? (
+      <SourceCalendar source={source} spec={spec} />
     ) : (
       <BusStream target={`data_source:${source.id}`} />
     );

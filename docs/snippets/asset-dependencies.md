@@ -30,8 +30,17 @@ setup — are pinned by `tests/unit/test_asset_dependencies.py`.
 | `<type>-<uuid>` | an asset (a TypeId) — a data source, a skill folder, a project, a folder |
 | `<kind>.id.<uuid>` | a kind-id: an asset type's kind is that asset (`data_source.id.<uuid>` ≡ `data_source-<uuid>`); any other kind names a value (a dataset row) |
 | `{ "ref": …, "name": …, "description": … }` | the same id, with a human-friendly name and a description |
+| `{ "kind": …, "match": … }` | any asset of that kind whose fields match (`{"kind": "data_source", "match": {"provider": "…"}}`), or a capability by its kind's prefix (`{"kind": "capability", "match": "mail"}`) |
+| `{ "credential": … }` | a Credential by name, or one declared inline (a `credential.json` body) |
+| `{ "connection": {provider, group, scopes, write_scopes} }` | a provider's connection and what its grant must cover |
 
-The key (`team-kb`) is the handle every verb takes. An asset's file takes ids only; a
+Every entry is one `DependencySpec` (`flow_sdk/schema/data_spec/dependency_spec.py`), and any asset
+document declares the same field (`dependencies` in `data_driver.json`, `data_source.json`, `agent.json`).
+The older fields — a driver's `auth` and `permissions`, a source's `required_capabilities`, an agent's
+`requirements` — read into that shape through `declared_dependencies` (`flow_sdk/dependencies/declared.py`).
+Only ids and locations are walked into context (`entries()`); the other targets are what setup asks for.
+
+The key (`team-kb`) is the handle every verb takes. An asset's file never names a location; a
 project's root file may also name a location (`git+…`, `hub:…`, `file:…`).
 
 ## 2. Three layers, each in its own project

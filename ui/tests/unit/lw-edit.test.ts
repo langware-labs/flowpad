@@ -1,6 +1,9 @@
 // An edit made on a statements card, written into the block's YAML (docs/lw.md).
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { applyCardEdit } from '@src/components/milkdown-editor/plugins/fence-render/renderers/card-edit';
 import { applyLwEdit } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-edit';
 
 const BLOCK = `tag: machine_access.model # the model
@@ -13,10 +16,72 @@ statements:
   - text: A machine has one id.
 `;
 
+const TEXTS = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../../tests/fixtures/lw_text_contract.json'), 'utf-8')) as {
+    cases: { text: string; app: string; flow?: string }[];
+  }
+).cases;
+
+describe('text both readers of a block agree on', () => {
+  it.each(TEXTS)('$text', ({ text, app, flow }) => {
+    expect(applyLwEdit('statements:\n  - text: x\n', { kind: 'text', statement: 0, text })).toBe(app);
+    for (const written of [app, flow]) if (written) expect(parseYaml(written).statements[0].text).toBe(text);
+  });
+
+  it('drops what cannot be seen and keeps one kind of line end', () => {
+    const next = applyLwEdit(BLOCK, { kind: 'text', statement: 1, text: 'A\u0000 machine\u0007\r\nhas\ud800 one id.' });
+    expect(parseYaml(next).statements[1].text).toBe('A machine\nhas one id.');
+  });
+});
+
+describe('a statement\'s exceptions', () => {
+  const WITH = `tag: a # the tag
+statements:
+  - text: One.
+    exceptions:
+      - text: A may. # since March
+        why: 'Because.'
+        about: ["x.py:3", y.py]
+      - text: B may.
+  - text: Two.
+`;
+  const save = (source: string, statement: number, at: number | null, text: string, why?: string, about: string[] = []) =>
+    applyLwEdit(source, { kind: 'exception', statement, at, value: { text, why, about } });
+
+  it('changes only what was changed, comments and quotes included', () => {
+    expect(save(WITH, 0, 0, 'A may.', 'Since it must.', ['x.py:3', 'y.py'])).toBe(WITH.replace('Because.', 'Since it must.'));
+    expect(save(WITH, 0, 0, 'A may.', 'Because.', ['y.py', 'z.py'])).toBe(WITH.replace('["x.py:3", y.py]', '[y.py, z.py]'));
+    expect(save(WITH, 0, 0, 'A may.')).toBe(WITH.replace(/ {8}why.*\n {8}about.*\n/, ''));
+  });
+
+  it('adds the first one and one more, and removes the list with its last one', () => {
+    const first = save(WITH, 1, null, 'C may.', undefined, ['c.py']);
+    expect(first).toBe(`${WITH}    exceptions:\n      - text: C may.\n        about:\n          - c.py\n`);
+    expect(save(first, 1, null, 'D may.')).toBe(`${first}      - text: D may.\n`);
+    expect(applyLwEdit(first, { kind: 'exception-delete', statement: 1, at: 0 })).toBe(WITH);
+  });
+
+  it('does nothing to one that is not there', () => {
+    expect(save(WITH, 0, 5, 'X.')).toBe(WITH);
+    expect(save(WITH, 7, null, 'X.')).toBe(WITH);
+    expect(applyLwEdit(WITH, { kind: 'exception-delete', statement: 1, at: 0 })).toBe(WITH);
+  });
+});
+
 describe('editing a statement on its card', () => {
   it('changes that sentence and leaves the rest of the block as it was, comments included', () => {
     const next = applyLwEdit(BLOCK, { kind: 'text', statement: 1, text: 'A machine has exactly one id.' });
     expect(next).toBe(BLOCK.replace('A machine has one id.', 'A machine has exactly one id.'));
+  });
+
+  it('changes a statement\'s basis and nothing else, comments included', () => {
+    const next = applyLwEdit(BLOCK, { kind: 'basis', statement: 0, basis: 'proposed' });
+    expect(next).toBe(BLOCK.replace('basis: stated #', 'basis: proposed #'));
+  });
+
+  it('changes the tag of the block and nothing else, comments included', () => {
+    const next = applyCardEdit(BLOCK, 'tag', 'machine_access.remote');
+    expect(next).toBe(BLOCK.replace('tag: machine_access.model #', 'tag: machine_access.remote #'));
   });
 
   it('writes a long sentence on one line, as typed', () => {

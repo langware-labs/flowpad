@@ -1,7 +1,12 @@
 import json
 from datetime import datetime, timezone
+from typing import Any
 
 import dpath
+from pydantic_core import from_json
+
+# A transcript's lines are long: the default 4 KB buffer puts each together from many reads.
+TRANSCRIPT_BUFFER = 256 * 1024
 
 
 def type_safe_json(jsonable_object, **kwargs):
@@ -13,6 +18,15 @@ def type_safe_json(jsonable_object, **kwargs):
 
 def type_safe_json_dumps(jsonable_object, indent=0, **kwargs):
     return json.dumps(type_safe_json(jsonable_object, **kwargs), indent=indent)
+
+
+def loads_line(line: bytes) -> Any:
+    """``json.loads``, about four times faster: a first chat list reads hundreds of MB of transcripts.
+    A line the fast parser refuses (a lone surrogate) is left to ``json``, so what counts as valid is unchanged."""
+    try:
+        return from_json(line)
+    except ValueError:
+        return json.loads(line.decode("utf-8"))
 
 
 def iso_to_datetime(iso: datetime | str) -> datetime:

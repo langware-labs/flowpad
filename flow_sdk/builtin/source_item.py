@@ -24,8 +24,8 @@ a hand-kept field map.
 
 from __future__ import annotations
 
-from datetime import datetime
 import os
+from datetime import datetime
 from typing import ClassVar, Optional
 
 from pydantic import ConfigDict, model_validator
@@ -35,13 +35,14 @@ from flow_sdk.builtin import ingest_order
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.source_item_spec import (  # noqa: F401 — re-exported; the row and its snapshot read as one module
     NonBlank,
     SourceItemSpec,
 )
-from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.spec import DataSpec, Tagged
 from flow_sdk.schema.types import EntityType
+from flow_sdk.sources.families import channel_class
 from flow_sdk.sources.values.items import Payload
 from flow_sdk.sources.values.origin import CloudOrigin
 
@@ -94,6 +95,8 @@ class MessageSpec(DataSpec):
     body: str
     thread_key: str = ""
     reply_to_external_id: str = ""
+    #: Who else it goes to, openly — on a channel whose messages carry a Cc line (email); any other refuses it.
+    cc: list[str] = []
     #: Pointers, never bytes — resolved at the send edge. A channel that cannot
     #: take one refuses loudly rather than dropping it.
     files: list[MessageFile] = []
@@ -282,6 +285,8 @@ class SourceItem(ProjectedFields, Entity):
     # ── local state — PRESERVED across re-delivery ─────────────────────────
     read: bool = APIField(default=False, persist=Persist.TRUE)
     starred: bool = APIField(default=False, persist=Persist.TRUE)
+    # Put away at the provider (archived there), as last reported (``stream_inbox.archives``).
+    archived: bool = APIField(default=False, persist=Persist.TRUE)
     # This machine sent it (``DataDriver.send`` records the copy at send time). Outside the spec,
     # so the provider's echo of the same message — same natural key — never clears it, and no
     # ingest caller can claim it.
@@ -345,7 +350,8 @@ class SourceItem(ProjectedFields, Entity):
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
         driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-        return not getattr(driver.cls if driver is not None else None, "answers_its_account", False)
+        channel = channel_class(driver.cls if driver is not None else None)
+        return not (channel is not None and channel.answers_its_account)
 
     @classmethod
     async def newest_for(cls, data_source_id: str, *, at_or_before: Optional[datetime] = None) -> Optional["SourceItem"]:

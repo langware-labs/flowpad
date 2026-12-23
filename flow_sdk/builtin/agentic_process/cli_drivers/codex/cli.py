@@ -104,11 +104,17 @@ class CodexAgentOptions(AgentOptions):
             tail.extend(["-C", self.workdir])
         if self.resolved_model:
             tail.extend(["-m", self.resolved_model])
-        for d in self.add_dirs:
-            tail.extend(["--add-dir", d])
+        resuming = bool(self.resume and self.session_id) and not self.fork_session_id
+        # An interactive resume or fork names no folders: codex 0.178.0 exits with "Cannot
+        # confirm --add-dir in the current workspace before resuming" / "Cannot verify custom
+        # rules or additional directories when forking a saved thread", and the saved session
+        # already records its own.
+        if self.json_stream or not (resuming or self.fork_session_id):
+            for d in self.add_dirs:
+                tail.extend(["--add-dir", d])
         if self.fork_session_id:
             tail.extend(["fork", self.fork_session_id])
-        elif self.resume and self.session_id:
+        elif resuming:
             tail.extend(["resume", self.session_id])  # positional subcommand, not a flag
         return tail
 

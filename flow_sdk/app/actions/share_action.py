@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from flow_sdk.actions import action
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.builtin.project import Project, ProjectInviteRoleError
+from flow_sdk.builtin.project import Project, ProjectInviteRoleError, share_team_ref
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
@@ -99,8 +99,10 @@ async def share_entity() -> ApiResponse:
     teams = list(share_request.teams)
     note = share_request.note
     via = share_request.via
-    if (teams or note or via is not ShareVia.GIT) and not issubclass(entity_model, Project):
-        raise HTTPException(status_code=400, detail="share: 'teams', 'note' and 'via' apply to a project share only")
+    if teams and not issubclass(entity_model, (Project, Conversation)):
+        raise HTTPException(status_code=400, detail="share: 'teams' apply to a project or a conversation share only")
+    if (note or via is not ShareVia.GIT) and not issubclass(entity_model, Project):
+        raise HTTPException(status_code=400, detail="share: 'note' and 'via' apply to a project share only")
 
     # By-email and by-id invitees split back into the two addressing forms
     # ``Conversation.share`` takes; ``Project.share`` takes ``invitees`` as-is
@@ -191,6 +193,9 @@ async def share_entity() -> ApiResponse:
     # ``share()`` below.
     try:
         if isinstance(entity, Conversation):
+            # A team joins as ONE principal: its people follow it, it is never expanded here.
+            if teams:
+                await entity.share(principals=[ref for t in teams if (ref := share_team_ref(t))])
             if any(inv.roles is not None for inv in invitees):
                 for inv in invitees:
                     await entity.share(
@@ -198,7 +203,7 @@ async def share_entity() -> ApiResponse:
                         recipient_user_ids=[inv.user_id] if inv.user_id else None,
                         invitation={"roles": inv.roles} if inv.roles is not None else None,
                     )
-            else:
+            elif recipients or recipient_user_ids or not teams:
                 await entity.share(recipients=recipients, recipient_user_ids=recipient_user_ids)
         elif project_invite_only:
             await entity.invite(invitees=invitees or None, teams=teams or None, note=note)
@@ -594,6 +599,46 @@ async def flow_message_answer_invite() -> ApiResponse:
     except (SourceError, ValueError, LookupError) as exc:
         return channel_refusal(exc)
     return ApiSuccessResponse(data={})
+
+
+@action.post(action_name="people", types=["conversation"])
+async def conversation_people() -> ApiResponse:
+    """``POST /graph/conversation/<id>/people`` ``{add?: [{address, name?}], remove?: [address]}`` — change who
+    the conversation is with, the way its channel does (``ChannelSpec.people``). Answers its people after."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="people: target conversation typeid required")
+    body = await request_info.get_post_data() or {}
+    conversation = await Conversation.get_one({"id": request_info.target_entity_typeid.id})
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    try:
+        if body.get("remove"):
+            await conversation.remove_people([str(a) for a in body["remove"]])
+        if body.get("add"):
+            await conversation.add_people(list(body["add"]))
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={"participants": [p.model_dump() for p in conversation.participants]})
+
+
+@action.post(action_name="reply_people", types=["conversation"])
+async def conversation_reply_people() -> ApiResponse:
+    """``POST /graph/conversation/<id>/reply_people`` ``{reply_to?}`` — who a reply sent now goes to:
+    ``{to, cc}``; ``reply_to`` is the id of the message being answered. Reads only, sends nothing."""
+    from flow_sdk.stream_inbox.conversation_people import reply_people  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="reply_people: target conversation typeid required")
+    body = await request_info.get_post_data() or {}
+    conversation = await request_info.get_target_entity()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    return ApiSuccessResponse(data=await reply_people(conversation, body.get("reply_to")))
 
 
 @action.post(action_name="act", types=["conversation"])

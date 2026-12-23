@@ -444,6 +444,7 @@ describe('Shell / PTY lifecycle stress — integration', () => {
 
     await shell.attachPty({ cols: 80, rows: 24 });
     expect(shell.attached).toBe(true);
+    await waitForChunks(shell); // the replay arrives after attach resolves, as in every test above
 
     const seqs = shell.getPtyChunks().map((c) => c.seq);
     expect(seqs.length).toBeGreaterThan(0);

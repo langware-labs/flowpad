@@ -36,11 +36,16 @@ const HEADLESS_WEBGL = /getParameter|WebGL|webgl/;
 let world: World;
 
 test.beforeAll(async () => {
-  world = await createWorld('every-place');
   await toplogOn(['tab_switch']);
 });
 
-test.afterAll(async () => {
+// A world per mode: an address seeds a session's mode but never switches an existing session, so a session
+// first shown in one mode would keep it for the next.
+test.beforeEach(async () => {
+  world = await createWorld('every-place');
+});
+
+test.afterEach(async () => {
   if (world) await destroyWorld(world);
 });
 

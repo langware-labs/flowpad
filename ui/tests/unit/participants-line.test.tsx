@@ -2,11 +2,13 @@
  * One participants line for every conversation: a channel conversation's people and a Flowpad
  * roster draw the same way, each with the user's trust in them — and Trust goes through the SDK.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Conversation, dataContext, Project, User } from '@sdk';
 
-const state = vi.hoisted(() => ({ contacts: [] as unknown[], members: [] as unknown[], projects: [] as unknown[] }));
+const state = vi.hoisted(() => ({ contacts: [] as unknown[], members: [] as unknown[], projects: [] as unknown[], me: 'me' }));
 vi.mock('@src/components/contact-picker/use-contacts', () => ({ useContacts: () => ({ contacts: state.contacts }) }));
 vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: state.members }) }));
 vi.mock('@src/hooks/use-projects', () => ({ useProjects: () => ({ projects: state.projects }) }));
@@ -15,12 +17,43 @@ vi.mock('@src/components/conversation/channel-attribution', () => ({
   useChannelAttribution: () => ({ attributionForConversation: () => null }),
   SourceChip: ({ room }: { room?: string }) => room ?? null,
 }));
-vi.mock('@sdk/react/hooks', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useAuth: () => ({ cloudUser: { id: 'me' } }),
+const AGENT_POINTER = { viewType: 'agent', pointer: 'qa-cycle-manager' };
+const DEPLOYMENT_ID = '77777777-7777-4777-8777-777777777777';
+vi.mock('@sdk/react/hooks', async (importOriginal) => {
+  const { Deployment } = await import('@sdk');
+  // A deployment names its main agent; the deployment's own page is not where its name goes.
+  const deployment = Object.assign(Object.create(Deployment.prototype), {
+    main_agent_id: 'agent-55555555-5555-4555-8555-555555555555',
+  });
+  return {
+    ...(await importOriginal<object>()),
+    useAuth: () => ({ cloudUser: { id: state.me } }),
+    // What an agent member acts for: the agent, whose page its name opens.
+    useEntity: (typeId: { toString(): string } | null) => {
+      const id = typeId?.toString() ?? '';
+      return { data: id.startsWith('agent-') ? { dockPointer: AGENT_POINTER } : id.startsWith('deployment-') ? deployment : null };
+    },
+  };
+});
+const openDock = vi.hoisted(() => vi.fn());
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openDock }, currentDock: null }),
+}));
+
+vi.mock('@src/components/contact-picker/ContactsGroupDialog', () => ({
+  ContactsGroupDialog: ({ initialMembers }: { initialMembers?: { address?: string }[] }) => (
+    <div data-testid="group-dialog">{(initialMembers ?? []).map((m) => m.address).join(',')}</div>
+  ),
 }));
 
 import { ParticipantsLine } from '@src/components/conversation/ParticipantsLine';
+
+const render = (ui: ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrap = (el: ReactElement) => <QueryClientProvider client={client}>{el}</QueryClientProvider>;
+  const view = renderBare(wrap(ui));
+  return { ...view, rerender: (el: ReactElement) => view.rerender(wrap(el)) };
+};
 
 const channelConversation = () =>
   new Conversation({
@@ -37,7 +70,7 @@ const people = () => screen.getAllByTestId('participant');
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  Object.assign(state, { contacts: [], members: [], projects: [] });
+  Object.assign(state, { contacts: [], members: [], projects: [], me: 'me' });
 });
 
 describe('ParticipantsLine', () => {
@@ -98,6 +131,44 @@ describe('ParticipantsLine', () => {
     await waitFor(() => expect(setTrusted).toHaveBeenCalledWith(true));
   });
 
+  it('a help desk ticket: no ids on the line, and the user is "you", never untrusted', () => {
+    const mine = '99999999-9999-4999-8999-999999999999';
+    const guest = '88888888-8888-4888-8888-888888888888';
+    state.me = mine;
+    const conversation = channelConversation();
+    conversation.participants = [
+      { channel: 'helpdesk', address: guest, name: 'Shay' },
+      { channel: 'helpdesk', address: mine, name: 'Eran' },
+    ];
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    const [shay, me] = people();
+    expect(shay.textContent).not.toContain(guest);
+    expect(within(shay).getByTestId('untrusted-badge')).toBeTruthy();
+    expect(me.textContent).toBe('Eranyou');
+  });
+
+  it("a Flowpad member's name opens their contact card; our own name is plain text", () => {
+    state.contacts = [
+      new User({ id: '22222222-2222-4222-8222-222222222222', user_id: 'hub-noa', name: 'Noa Levi', trusted: true }),
+    ];
+    state.members = [
+      { user_id: 'me', name: 'Me', email: 'me@local.test' },
+      { user_id: 'hub-noa', name: 'Noa Levi', email: 'noa@local.test' },
+    ];
+    render(
+      <ParticipantsLine
+        conversation={new Conversation({ id: '44444444-4444-4444-8444-444444444444', channel: 'flowpad' })}
+        typeId={null}
+      />,
+    );
+
+    const [me, other] = people();
+    expect(within(me).queryByTestId('participant-name')).toBeNull();
+    fireEvent.click(within(other).getByTestId('participant-name'));
+    expect(within(screen.getByTestId('contact-dialog')).getByTestId('contact-details-tab')).toBeTruthy();
+  });
+
   it('the hub runtime draws the people without trust: it is a fact of the desktop', () => {
     vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ ...dataContext.caps, localFiles: false });
     render(<ParticipantsLine conversation={channelConversation()} typeId={null} />);
@@ -135,5 +206,163 @@ describe('ParticipantsLine', () => {
     expect(screen.getAllByTestId('stakeholder-project-chip')).toHaveLength(2); // the room's, and Yossi's
     expect(within(first).getByTestId('stakeholder-project-chip').textContent).toBe('acme');
     expect(within(second).queryByTestId('stakeholder-project-chip')).toBeNull();
+  });
+
+  it('an agent in the roster: no trust mark, and its name opens the agent', () => {
+    state.members = [
+      {
+        type: 'identity',
+        id: '44444444-4444-4444-8444-444444444444',
+        user_id: null,
+        email: null,
+        name: 'QA Cycle Manager',
+        subject_typeid: 'agent-55555555-5555-4555-8555-555555555555',
+        roles: ['reader', 'runner'],
+      },
+    ];
+    render(<ParticipantsLine conversation={new Conversation({ id: '66666666-6666-4666-8666-666666666666' })} typeId={null} />);
+
+    const [agent] = people();
+    expect(within(agent).queryByTestId('untrusted-badge')).toBeNull();
+    expect(within(agent).queryByTestId('trust-button')).toBeNull();
+    fireEvent.click(within(agent).getByTestId('participant-name'));
+    expect(openDock).toHaveBeenCalledWith(AGENT_POINTER);
+  });
+
+  it("a deployed agent's name opens the agent it runs, not the deployment", () => {
+    state.members = [
+      { type: 'identity', id: '88888888-8888-4888-8888-888888888888', name: 'QA bot', subject_typeid: `deployment-${DEPLOYMENT_ID}`, roles: ['reader'] },
+    ];
+    render(<ParticipantsLine conversation={new Conversation({ id: '66666666-6666-4666-8666-666666666666' })} typeId={null} />);
+
+    fireEvent.click(within(people()[0]).getByTestId('participant-name'));
+    expect(openDock).toHaveBeenLastCalledWith(AGENT_POINTER);
+  });
+
+  it("saves a channel conversation's people as a group", () => {
+    render(<ParticipantsLine conversation={channelConversation()} typeId={null} />);
+
+    fireEvent.click(screen.getByTestId('participants-save-group'));
+
+    expect(screen.getByTestId('group-dialog').textContent).toBe('gadi@openrouter.example,Dana@Acme.example');
+  });
+});
+
+describe('ParticipantsLine: adding people', () => {
+  const emailConversation = (people: 'recipients' | 'none', title = 'Gmail') => {
+    const conversation = channelConversation();
+    conversation.channel_spec = { transport: 'source', people, title } as never;
+    vi.spyOn(conversation, 'replyPeople').mockResolvedValue({ to: 'gadi@openrouter.example', cc: ['dana@acme.example'] });
+    return conversation;
+  };
+  const line = () => screen.getByTestId('participants-line').textContent ?? '';
+
+  it('email: reads as an address line, To who the reply goes to and Cc who it copies; only a Cc can be taken off', async () => {
+    render(<ParticipantsLine conversation={emailConversation('recipients')} typeId={null} />);
+
+    await waitFor(() => expect(line()).toMatch(/^To:.*Gadi Cohen.*Cc:.*Dana Levi/));
+    expect(line()).not.toContain('Participants:');
+    const [to, cc] = people();
+    expect(within(to).queryByTestId('participant-remove')).toBeNull();
+    expect(within(cc).getByTestId('participant-remove')).toBeTruthy();
+  });
+
+  it('email: answering an older message asks again, and To and Cc follow it', async () => {
+    const conversation = emailConversation('recipients');
+    const ask = vi
+      .spyOn(conversation, 'replyPeople')
+      .mockImplementation((id) =>
+        Promise.resolve(
+          id ? { to: 'dana@acme.example', cc: ['gadi@openrouter.example'] } : { to: 'gadi@openrouter.example', cc: ['dana@acme.example'] },
+        ),
+      );
+    const { rerender } = render(<ParticipantsLine conversation={conversation} typeId={null} />);
+    await waitFor(() => expect(line()).toMatch(/^To:.*Gadi Cohen.*Cc:.*Dana Levi/));
+
+    rerender(<ParticipantsLine conversation={conversation} typeId={null} answeringId="older" />);
+    await waitFor(() => expect(line()).toMatch(/^To:.*Dana Levi.*Cc:.*Gadi Cohen/));
+    expect(ask).toHaveBeenLastCalledWith('older');
+  });
+
+  it('email: nobody to copy draws no Cc, and a Reply-To of its own is drawn by its address', async () => {
+    const conversation = emailConversation('recipients');
+    vi.spyOn(conversation, 'replyPeople').mockResolvedValue({ to: 'desk@acme.example', cc: [] });
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    await waitFor(() => expect(line()).toMatch(/^To:.*desk@acme.example/));
+    expect(line()).not.toContain('Cc:');
+  });
+
+  it('email no reply can go out on: the people are its participants, and one can still be taken off', async () => {
+    const conversation = emailConversation('recipients');
+    vi.spyOn(conversation, 'replyPeople').mockResolvedValue({ to: '', cc: [] });
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    await waitFor(() => expect(screen.getAllByTestId('participant-remove')).toHaveLength(2));
+    expect(line()).toMatch(/^Participants:/);
+  });
+
+  it('email: Add is offered beside the people, and one of them can be taken off', async () => {
+    const conversation = emailConversation('recipients');
+    const change = vi.spyOn(conversation, 'changePeople').mockResolvedValue(undefined);
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    const add = screen.getByTestId('conversation-add-people');
+    expect(add.disabled).toBe(false);
+    expect(screen.getByTestId('participants-line').contains(add)).toBe(true);
+
+    fireEvent.click(await screen.findByTestId('participant-remove'));
+    await waitFor(() => expect(change).toHaveBeenCalledWith({ remove: ['Dana@Acme.example'] }));
+  });
+
+  it('a refused removal says why on the line, in the words of the refusal, and runs once per click', async () => {
+    const conversation = emailConversation('recipients');
+    const why = 'your next reply answers Dana Levi, so they stay';
+    // What the action call rejects with: axios' own status line, the reason in the response body.
+    const refusal = Object.assign(new Error('Request failed with status code 422'), {
+      isAxiosError: true,
+      response: { status: 422, data: { message: why } },
+    });
+    let refuse = () => {};
+    const change = vi
+      .spyOn(conversation, 'changePeople')
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = () => reject(refusal))))
+      .mockResolvedValue(undefined);
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    const remove = await screen.findByTestId('participant-remove');
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    refuse();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(why);
+    expect(screen.getByTestId('participants-line').contains(alert)).toBe(true);
+    expect(change).toHaveBeenCalledTimes(1);
+
+    // The next try clears it.
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('a channel that keeps its own people: Add is disabled and says where they are added; nobody is removable', () => {
+    render(<ParticipantsLine conversation={emailConversation('none', 'Slack')} typeId={null} />);
+
+    const add = screen.getByTestId('conversation-add-people');
+    expect(add.disabled).toBe(true);
+    expect(add.title).toBe('People are added in Slack, not here.');
+    expect(line()).toMatch(/^Participants:/);
+    expect(screen.queryByTestId('participant-remove')).toBeNull();
+  });
+
+  it("Flowpad's own chat keeps its members control: no Add on the line", () => {
+    state.members = [{ user_id: 'hub-noa', name: 'Noa Levi', email: 'noa@local.test' }];
+    render(
+      <ParticipantsLine
+        conversation={new Conversation({ id: '44444444-4444-4444-8444-444444444444', channel: 'flowpad' })}
+        typeId={null}
+      />,
+    );
+    expect(screen.queryByTestId('conversation-add-people')).toBeNull();
   });
 });

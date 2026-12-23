@@ -25,6 +25,7 @@ import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { useMarkLatestRead } from '@src/components/conversation/useMarkLatestRead';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { MarkdownView } from '@src/components/markdown-view';
 import { TurnKindTicks, useTurnKindLabels } from './TurnKinds';
@@ -280,7 +281,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   );
 
   return (
-    <div className="flex h-full flex-col" data-testid="live-session-view">
+    <FileDropZone className="flex h-full flex-col" data-testid="live-session-view">
       {approvePicker}
       <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-1.5">
         {conversationId && (
@@ -520,6 +521,6 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
         )}
         {isHost && <LiveSessionActivity session={session} />}
       </LatestScroll>
-    </div>
+    </FileDropZone>
   );
 }

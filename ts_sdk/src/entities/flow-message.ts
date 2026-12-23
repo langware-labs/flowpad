@@ -229,6 +229,14 @@ export function attachmentDataString(a: Pick<Attachment, 'data'>): string {
   return '';
 }
 
+/** `value` as the `<kind>-<id>` TYPE_ID attachment a message carries it in — what `carriedValue` reads back, the
+ *  mirror of `value_attachment` in `flow_message.py`. */
+export const valueAttachment = (kind: string, id: string, value: object) => ({
+  attachment_type: 'type_id' as const,
+  data: `${kind}-${id}`,
+  prompt_preview: JSON.stringify(value),
+});
+
 /** `{id, value}` from the first `<kind>-<id>` TYPE_ID attachment — a JSON object riding its
  *  `prompt_preview` (a value, not an entity), the mirror of `carried_value` in `flow_message.py`.
  *  A carrier whose preview is missing or not a JSON object reads as none. */

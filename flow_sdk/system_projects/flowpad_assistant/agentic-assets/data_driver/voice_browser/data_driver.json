@@ -9,10 +9,33 @@
   "description": "Talk to the agent from this browser: your microphone in, its voice out. Calls run on OpenAI Realtime; the agent answers as itself and every sentence lands in the conversation.",
   "kind": "datasource.api.voice.browser",
   "calls": "webrtc",
-  "auth": {
-    "env": [
-      "OPENAI_API_KEY"
-    ]
+  "dependencies": {
+    "voice_browser-env": {
+      "credential": {
+        "name": "voice_browser-env",
+        "title": "voice_browser-env",
+        "schema": 2,
+        "vars": {
+          "OPENAI_API_KEY": {}
+        }
+      },
+      "vars": {
+        "OPENAI_API_KEY": "OPENAI_API_KEY"
+      }
+    },
+    "voice_browser-keys": {
+      "credential": {
+        "name": "voice_browser-keys",
+        "title": "voice_browser-keys",
+        "schema": 2,
+        "vars": {
+          "OPENAI_API_KEY": {}
+        }
+      },
+      "permissions": [
+        "permission.openai.realtime"
+      ]
+    }
   },
   "permissions": {
     "permission.openai.realtime": {

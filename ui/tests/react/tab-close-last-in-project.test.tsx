@@ -119,6 +119,7 @@ describe('closing the last tab in a project', () => {
     h.currentDock = DockPointer.fromTabHash(tabA.pointer);
 
     // Keep the post-navigation backend calls quiet (fire-and-forget in handleClose).
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([]);
     vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
     vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
 

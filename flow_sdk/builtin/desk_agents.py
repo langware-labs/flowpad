@@ -22,6 +22,7 @@ from typing import Any, Optional
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentSide
+from flow_sdk.sources.families import channel_class
 
 #: The hub's names for the desk's two agents in ``project/<desk>/helpdesk_agents``.
 HUB_FIELD_OF_SIDE = {HelpdeskAgentSide.CUSTOMER: "support_agent", HelpdeskAgentSide.TEAM: "internal_agent"}
@@ -94,7 +95,7 @@ def driver_of(side: HelpdeskAgentSide):
     """The loaded driver whose channel a desk agent of *side* serves (it declares ``desk_agent_side``), or ``None``."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
-    return next((d for _key, d in DRIVERS.items() if getattr(d.cls, "desk_agent_side", None) == side), None)
+    return next((d for _key, d in DRIVERS.items() if (c := channel_class(d.cls)) is not None and c.desk_agent_side == side), None)
 
 
 async def desk_agents(desk_project_id: str) -> list[HelpdeskAgent]:

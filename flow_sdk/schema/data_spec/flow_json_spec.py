@@ -160,56 +160,6 @@ def expand_file_target(target: str, *, base: Optional[Path] = None) -> Path:
     return path
 
 
-class DependencyTarget(DataSpec):
-    """The object form of one entry: ``{"ref": …, "name": …, "description": …}`` for an id, or
-    ``{"source": …, "path": …}`` for a location (project root only). ``name`` is the human-friendly
-    name; the key it sits under stays the handle every verb takes."""
-
-    spec_kind: ClassVar[str] = "flow.dependency.target"
-    model_config = ConfigDict(populate_by_name=True)
-
-    ref: str = ""
-    source: str = ""
-    path: str = "."
-    label: Optional[str] = Field(default=None, alias="name")
-    description: Optional[str] = None
-
-    @field_validator("ref")
-    @classmethod
-    def _an_id(cls, value: str) -> str:
-        value = value.strip()
-        if value and parse_id(value) is None:
-            raise ValueError(f"{value!r}: ref is an id (<type>-<uuid> or <kind>.id.<uuid>)")
-        return value
-
-    @field_validator("source")
-    @classmethod
-    def _parsable(cls, value: str) -> str:
-        if value.strip():
-            parse_source(value)
-        return value.strip()
-
-    @model_validator(mode="after")
-    def _one_target(self) -> "DependencyTarget":
-        if bool(self.ref) == bool(self.source):
-            raise ValueError("an entry names exactly one of ref (an id) or source (a location)")
-        if self.ref and self.path != ".":
-            raise ValueError("path descends into a source; an id names its asset whole")
-        return self
-
-    @property
-    def target(self) -> str:
-        return self.ref or self.source
-
-    @field_validator("path", mode="before")
-    @classmethod
-    def _inside(cls, value: object) -> str:
-        path = _clean_path(value)
-        if path != "." and not is_safe_rel_path(path):
-            raise ValueError(f"path {path!r} must stay inside the source")
-        return path
-
-
 class FlowDependency(DataSpec):
     """One declared dependency, flattened: the name, where it comes from, whether it must be there."""
 
@@ -249,8 +199,8 @@ class AssetFlowJsonSpec(DataSpec):
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
-    dependencies: dict[str, Union[str, DependencyTarget]] = Field(default_factory=dict)
-    optional_dependencies: dict[str, Union[str, DependencyTarget]] = Field(
+    dependencies: dict[str, Union[str, DependencySpec]] = Field(default_factory=dict)
+    optional_dependencies: dict[str, Union[str, DependencySpec]] = Field(
         default_factory=dict, alias="optionalDependencies"
     )
 
@@ -259,8 +209,8 @@ class AssetFlowJsonSpec(DataSpec):
     def _entries(cls, value: dict) -> dict:
         for name, entry in value.items():
             _dependency_name(name)
-            target = entry if isinstance(entry, str) else entry.target
-            if parse_source(target).kind != "ref" and not cls.locations:
+            located = entry.strip() if isinstance(entry, str) else entry.source
+            if located and parse_source(located).kind != "ref" and not cls.locations:
                 raise ValueError(f"{name!r}: an asset depends on an id (<type>-<uuid> or <kind>.id.<uuid>), not a location")
         return value
 
@@ -280,11 +230,20 @@ class AssetFlowJsonSpec(DataSpec):
             for name, entry in table.items():
                 if isinstance(entry, str):
                     out.append(FlowDependency(name=name, source=entry.strip(), required=required))
-                else:
+                elif entry.located:
                     out.append(FlowDependency(
-                        name=name, source=entry.target, path=entry.path, required=required,
+                        name=name, source=entry.located, path=entry.path, required=required,
                         label=entry.label, description=entry.description,
                     ))
+        return out
+
+    def declared(self) -> dict[str, "DependencySpec"]:
+        """Every entry as the one :class:`DependencySpec` shape, optional ones marked — the ids and
+        locations :meth:`entries` walks, and the kinds, credentials and connections it does not."""
+        out: dict[str, DependencySpec] = {}
+        for optional, table in ((False, self.dependencies), (True, self.optional_dependencies)):
+            for name, entry in table.items():
+                out[name] = DependencySpec.of(entry).model_copy(update={"optional": optional})
         return out
 
     def find(self, name: str) -> Optional[FlowDependency]:
@@ -295,14 +254,14 @@ class AssetFlowJsonSpec(DataSpec):
     def with_dependency(self, dep: FlowDependency):
         """Add or replace ``dep`` by name; a re-declaration keeps its slot, and moving
         between required and optional moves it to the end of the other map."""
-        value: Union[str, DependencyTarget]
+        value: Union[str, DependencySpec]
         if dep.label or dep.description:
-            value = DependencyTarget(
+            value = DependencySpec(
                 ref=dep.source if dep.is_ref else "", source="" if dep.is_ref else dep.source,
                 path=dep.path, label=dep.label, description=dep.description,
             )
         elif dep.path != ".":
-            value = DependencyTarget(source=dep.source, path=dep.path)
+            value = DependencySpec(source=dep.source, path=dep.path)
         else:
             value = dep.source
         required = {k: v for k, v in self.dependencies.items() if dep.required or k != dep.name}
@@ -321,12 +280,12 @@ class AssetFlowJsonSpec(DataSpec):
     def to_document(self) -> dict:
         """The on-disk form: camelCase keys, empty sections left out, string entries
         where there is nothing but the target — what a person would have written."""
-        def entry(v: Union[str, DependencyTarget]) -> Union[str, dict]:
+        def entry(v: Union[str, DependencySpec]) -> Union[str, dict]:
             if isinstance(v, str):
                 return v
-            if v.path == "." and not v.label and not v.description:
-                return v.target
-            return v.model_dump(by_alias=True, exclude_defaults=True)
+            if v.located and v.path == "." and not v.label and not v.description and not v.why:
+                return v.located
+            return v.model_dump(by_alias=True, exclude_defaults=True, mode="json")
 
         document: dict = {}
         if self.dependencies:
@@ -462,9 +421,12 @@ __all__ = [
     "parse_id",
     "DependencySource",
     "DependencyState",
-    "DependencyTarget",
+    "DependencySpec",
     "FlowDependency",
     "FlowJsonSpec",
     "expand_file_target",
     "parse_source",
 ]
+
+
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec  # noqa: E402  (it parses with this module)

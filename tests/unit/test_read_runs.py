@@ -188,3 +188,31 @@ async def test_a_send_past_its_limit_is_unknown_not_refused(monkeypatch):
         src = await _source()
         with pytest.raises(ValueError, match="may or may not have been sent"):
             await driver.send(src, thread_key="t1", to="someone@read.test", text="hi")
+
+
+async def test_reads_and_sends_that_share_one_thing_take_turns(monkeypatch):
+    """A driver names what its reads and sends share (a channel's browser tab): a send waits for the
+    read that has it, and a read waits ``queued`` for the one before it."""
+    with scripted_provider(P):
+        driver = DRIVERS.get(P)
+        monkeypatch.setattr(driver._cls, "takes_turns_on", classmethod(lambda cls, config: "the tab"), raising=False)
+        _hang_fetch(monkeypatch)
+        sent: list[str] = []
+
+        async def send(self, data):
+            sent.append(data.text)
+
+        monkeypatch.setattr(driver._cls, "send", send)
+        a, b = await _source(), await _source()
+        reading = asyncio.create_task(sync_source(a))
+        await _until(lambda: _stage(a.id) == "fetching")
+        sending = asyncio.create_task(driver.send(a, thread_key="t1", to="someone@read.test", text="hi"))
+        waiting = asyncio.create_task(sync_source(b))
+        await _until(lambda: _stage(b.id) == "queued")
+        assert sent == [], "the send waits for the read that has the tab"
+
+        read_run.stop(a.id)
+        await reading
+        await _until(lambda: sent == ["hi"])
+        read_run.stop(b.id)
+        await asyncio.gather(sending, waiting, return_exceptions=True)

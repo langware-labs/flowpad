@@ -185,7 +185,7 @@ a new vendor plugs in by implementing the Protocol, with no edits to `agentic_pr
 | `preassign_interactive_session_id` | `bool` | Reserve a session id before the interactive worker starts (claude/copilot = True; codex omits — it mints its own rollout) |
 | `pty_submits_on_paste` | `bool` | True iff the TUI submits a pasted prompt ending in `\r` (claude). False → needs a discrete Enter after the paste settles (codex, copilot) — see `Shell.write_then_submit` |
 | `pty_composer_ready_pattern` | `re.Pattern[str] \| None` | Composer-ready marker in the ANSI-stripped PTY output. When a first prompt must be TYPED (`pty_submits_on_paste` False cold start, or a hot submit), delivery waits for this pattern via `pump_composer_ready` so a boot interstitial (directory trust, login, migration screen) can't eat the prompt. `None` → legacy settle-then-type |
-| `pty_interrupt_sequence` | `bytes` | Bytes that INTERRUPT an in-flight turn in this vendor's TUI, leaving the session alive. Read via `getattr(..., b"\x03")`, so a vendor that omits it keeps Ctrl-C. OpenCode declares `b"\x1b"` (Escape): a single Ctrl-C QUITS its TUI — measured on 1.18.16, the process exits and prints its `opencode -s <id>` resume hint — so the shared cancel path was destroying the session instead of stopping the turn |
+| `pty_interrupt_sequence` | `tuple[bytes, ...]` | Key presses that INTERRUPT an in-flight turn in this vendor's TUI, leaving the session alive, each sent as its own write. Read via `getattr(..., (b"\x03",))`, so a vendor that omits it keeps Ctrl-C. OpenCode declares Escape twice: a single Ctrl-C QUITS its TUI — measured on 1.18.16, the process exits and prints its `opencode -s <id>` resume hint — so the shared cancel path was destroying the session instead of stopping the turn |
 | `pins_resume_cwd` | `bool` | True iff, on resume/fork, the worker's launch cwd (`CLAUDE_PROJECT_DIR` + `workdir`) is pinned to the source session's recorded cwd (claude only) |
 | `device_login_spec` | `DeviceLoginSpec` | How this CLI runs its link(+code) login flow — consumed by the generic engine in `device_login.py`, so no orchestration code branches on vendor |
 
@@ -396,8 +396,10 @@ cannot change a user's launch.
     surfaces that need its glyph must read `PROVIDER_META` (see the Spotlight row builder,
     which used to fall through to `claude_session` and render Claude's mark).
   - **Ctrl-C QUITS its TUI** — measured on 1.18.16: a single `\x03` mid-turn exits the
-    process, which prints its `opencode -s <id>` resume hint. **Escape** interrupts the turn
-    and leaves the composer up. Hence `pty_interrupt_sequence = b"\x1b"`; the shared
+    process, which prints its `opencode -s <id>` resume hint. **Escape, pressed twice,**
+    interrupts the turn and leaves the composer up (1.19.6: the first press only arms it). Hence
+    `pty_interrupt_sequence = (b"\x1b[27u", b"\x1b[27u")`, the keyboard protocol's encoding,
+    because two raw ESC bytes in a row are read as one key; the shared
     `cancel-prompt` PTY branch used to send a hardcoded Ctrl-C and so destroyed the session
     instead of stopping the turn.
   - **Its store is SQLite in WAL mode** (`wal_autocheckpoint=1000`), so `opencode.db`'s own

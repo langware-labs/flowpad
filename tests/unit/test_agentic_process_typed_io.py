@@ -349,6 +349,28 @@ def test_retention_keeps_recent_output_and_prunes_the_rest(tmp_records_root, mon
     assert deleted == 2
 
 
+def test_retention_keeps_a_session_whose_assets_were_just_written(tmp_records_root):
+    """A prod restart deleted a GIF a session had saved in ``execution/assets`` hours earlier (2026-12-15)."""
+    from flow_sdk.fs_store.operations.record_retention import MAX_AGENTIC_RECORDS, run_old_record_cleanup
+
+    root = tmp_records_root / "agentic_process"
+    assets = root / "session" / "execution" / "assets"
+    assets.mkdir(parents=True)
+    launched_only = root / "launched-only" / "execution" / "assets"
+    launched_only.mkdir(parents=True)
+    for i in range(MAX_AGENTIC_RECORDS):
+        (root / f"newer-{i}").mkdir()
+    gif = assets / "demo.gif"
+    gif.write_bytes(b"GIF89a")  # the newest file of all, in the oldest record
+    (launched_only / "CLAUDE.md").write_text("written by every launch")
+    # The oldest record by its own time: folders made in one instant can share a timestamp.
+    os.utime(root / "launched-only", (1, 1))
+
+    run_old_record_cleanup()
+    assert gif.exists(), "the startup cleanup deleted a file the session had just saved"
+    assert not launched_only.exists(), "what a launch writes must not keep a session past the cap"
+
+
 @pytest.mark.asyncio
 async def test_a_run_without_a_workdir_works_in_the_callers_directory(initialize_test_db, mock, tmp_path, monkeypatch):
     """The docs fence passes no workdir; a real driver refuses a process without one ("workdir is not set")."""

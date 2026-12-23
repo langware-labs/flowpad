@@ -7,7 +7,7 @@
  * them off the team (the hub drops their allowance with the membership); a row nobody holds yet
  * deletes the allowance itself.
  */
-import { TypeId, dataManager, type LLMEndpoint, type MemberBudget, type ScopeBudget } from '@sdk';
+import { TypeId, dataManager, type LLMEndpoint, type MemberBudget, type ScopeBudget, isGroupPrincipal, contactFromMember } from '@sdk';
 import { ChevronLeft, Loader2, MoreHorizontal, RotateCcw, Send, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -15,7 +15,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { useLlmEndpoint, useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { formatUsd } from '@src/components/llm-endpoints/usage-math';
-import { isGroupMember } from '@src/components/organization/member-roles';
+
 import { AddPeopleDialog } from '@src/components/organization/budgets/AddPeopleDialog';
 import { AdvancedEndpointDialog } from '@src/components/organization/budgets/AdvancedEndpointDialog';
 import { BudgetHistoryDialog } from '@src/components/organization/budgets/BudgetHistoryDialog';
@@ -77,7 +77,7 @@ export function TeamDetail({
 
   const roleByUser = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of roster) if (!isGroupMember(m as never) && m.user_id && m.roles?.length) map.set(m.user_id, m.roles.join(', '));
+    for (const m of roster) if (!isGroupPrincipal(contactFromMember(m)) && m.user_id && m.roles?.length) map.set(m.user_id, m.roles.join(', '));
     return map;
   }, [roster]);
   // `undefined` until the team's pool has loaded: before that nobody can be called default or custom.

@@ -23,6 +23,7 @@ import {
   openVibe,
   processUrlRe,
   registerWebappArtifact,
+  seedLastVibeChat,
   showApp,
   showPath,
   showPort,
@@ -51,7 +52,7 @@ async function seedMarkedMarkdown(
 }
 
 test.describe('Claude Vibe Workspace browser matrix', () => {
-  test('VW-01/VW-15: legacy display links canonicalize to one shell workspace tab', async ({ page, request }) => {
+  test('VW-01/VW-15: legacy display links canonicalize to one Vibe workspace tab', async ({ page, request }) => {
     const fixture = await createVibeFixture(request, 'vibe-entry');
     try {
       await page.addInitScript(() => {
@@ -69,15 +70,10 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       await expect(page.getByTestId('workspace-display-tab')).toHaveAttribute('aria-current', 'true');
       await expect(page.getByTestId('vibe-switch')).toHaveAttribute('data-state', 'in');
 
-      const tabsResponse = await request.get(`${API}/api/v1/graph/tab/list_all`);
-      expect(tabsResponse.status()).toBe(200);
-      const tabs = (await tabsResponse.json()).data?.tabs ?? [];
-      const processTabs = tabs.filter((tab: { target_id?: string }) => tab.target_id === fixture.processId);
+      const processTabs = (await listTabs(request)).filter((tab) => tab.target_id === fixture.processId);
       expect(processTabs).toHaveLength(1);
       expect(processTabs[0].parent_tab_id ?? null).toBeNull();
-      const processPointer = processTabs[0].pointer ?? processTabs[0].dock_pointer ?? processTabs[0].dockPointer;
-      expect(JSON.stringify(processPointer)).toContain('shell');
-      expect(JSON.stringify(processPointer)).not.toContain('display');
+      expect(JSON.parse(processTabs[0].pointer!)).toMatchObject({ viewType: 'vibe' });
     } finally {
       await destroyVibeFixture(request, fixture);
     }
@@ -545,12 +541,45 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       await expect(sw).toHaveAttribute('aria-label', 'Enter Vibe mode');
       await expect.poll(nested).toEqual([false]);
 
-      // Back lands on the file INSIDE Vibe without loading the session's own address:
-      // the session is in Vibe again and the file is nested again (still one row).
+      // History can revisit the document, but only the switch can undo Exit.
       await page.goBack();
-      await expect(page).toHaveURL(displayUrlRe(fixture.projectId, fixture.processId));
+      await expect(page).not.toHaveURL(displayUrlRe(fixture.projectId, fixture.processId));
+      await expect.poll(nested).toEqual([false]);
+      await page.locator(`[data-terminal-target="shell|agentic_process-${fixture.processId}"]`).click();
+      await expect(sw).toHaveAttribute('data-vibe-mode', 'off');
+      await sw.click();
       await expect(sw).toHaveAttribute('data-state', 'in');
       await expect.poll(nested).toEqual([true]);
+      // Back may have resolved the file by entity ID while it was outside Vibe.
+      // Re-entry must consume that alias, leaving only the session and its child.
+      const rows = await listTabs(request);
+      const documents = rows.filter(
+        (row) => row.pointer?.includes(fixture.projectId) && row.pointer.includes('/editor/markdown/'),
+      );
+      expect(documents).toHaveLength(1);
+      expect(displayChildren(rows, fixture.processId)).toEqual(documents);
+    } finally {
+      await destroyVibeFixture(request, fixture);
+    }
+  });
+
+  test('VW-29: Chats and reload preserve an open document and its session', async ({ page, request }) => {
+    const fixture = await seedLastVibeChat(request, page, 'vibe-chats');
+    try {
+      const doc = path.join(fixture.root, 'review.md');
+      writeFileSync(doc, '# VW29_REVIEW\n', 'utf8');
+      await showPath(request, fixture.processId, doc);
+      await expect(page.getByText('VW29_REVIEW')).toBeVisible();
+      const children = async () => displayChildren(await listTabs(request), fixture.processId).map((t) => t.id);
+      await expect.poll(children).toHaveLength(1);
+      const before = await children();
+      await page.locator('[data-rail-item="chats"]').click();
+      await expect(page.getByTestId('needs-you-recent')).toBeVisible();
+      await page.reload();
+      await page.locator(`[data-terminal-target="shell|agentic_process-${fixture.processId}"]`).click();
+      await expect(page.getByText('VW29_REVIEW')).toBeVisible();
+      await expect(page.locator('[data-testid="vibe-switch"]:visible')).toHaveAttribute('data-state', 'in');
+      expect(await children()).toEqual(before);
     } finally {
       await destroyVibeFixture(request, fixture);
     }

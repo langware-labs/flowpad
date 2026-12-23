@@ -56,3 +56,17 @@ describe('the Data Sources screen and the attention strip say the same thing', (
     expect(screen.queryByTestId(`source-verify-${source.id}`) !== null).toBe(offered);
   });
 });
+
+describe('a source whose sign-in was refused', () => {
+  afterEach(cleanup);
+
+  it('offers Reconnect; a source never signed in offers Set up', async () => {
+    const { SourceSetupButton } = await import('@src/components/data-sources/SourceSetupButton');
+    const need = (state: string) => [{ kind: 'connection', name: 'google', state }];
+    const refused = fake({ status: 'setup', setup_needs: need('refused') });
+    const fresh = fakeSource('t', 'gmail', { status: 'setup', setup_needs: need('unverified') });
+    render(<><SourceSetupButton source={refused} /><SourceSetupButton source={fresh} /></>);
+    expect(screen.getByTestId(`source-setup-${refused.id}`).textContent).toBe('Reconnect');
+    expect(screen.getByTestId(`source-setup-${fresh.id}`).textContent).toBe('Set up');
+  });
+});

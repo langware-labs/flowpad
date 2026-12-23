@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   ArrowUp,
   Check,
-  Copy,
   Eye,
   ExternalLink,
   FileMinus,
@@ -26,9 +25,10 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { CopyButton } from '@src/components/ui/copy-button';
+import { cn } from '@src/lib/utils';
 import { openExternal } from '@src/lib/open-external';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
@@ -86,7 +86,7 @@ function dirname(p: string): string {
 type GitMode = 'standard' | 'advanced';
 
 interface GitAction {
-  key: 'diff' | 'open' | 'discard' | 'stage' | 'unstage' | 'commit' | 'copyPath';
+  key: 'diff' | 'open' | 'discard' | 'stage' | 'unstage' | 'commit';
   label: string;
   tooltip: string;
   icon: LucideIcon;
@@ -185,7 +185,7 @@ function actionsFor(file: GitStatusFile, mode: GitMode, readOnly = false): GitAc
     return [...lead, commit, undo];
   }
 
-  // Advanced — add stage/unstage and copy-path. Staged-ness is computed by the
+  // Advanced — add stage/unstage (the row adds copy-path). Staged-ness is computed by the
   // backend from the porcelain X column (GitStatusFile.staged) — the UI never
   // infers git semantics from the status char.
   const staged = file.staged;
@@ -204,13 +204,7 @@ function actionsFor(file: GitStatusFile, mode: GitMode, readOnly = false): GitAc
         icon: PlusSquare,
         subpath: 'stage-file',
       };
-  const copyPath: GitAction = {
-    key: 'copyPath',
-    label: t`Copy path`,
-    tooltip: t`Copy path: ${file.path}`,
-    icon: Copy,
-  };
-  return [...lead, stageAction, commit, undo, copyPath];
+  return [...lead, stageAction, commit, undo];
 }
 
 /** Busy/error key for the panel-wide "Commit all" (never a real row path). */
@@ -513,10 +507,6 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
         navigation.openFile(`${workdir.replace(/\/+$/, '')}/${rawPath(file.path)}`);
         return;
       }
-      if (action.key === 'copyPath') {
-        void navigator.clipboard?.writeText(rawPath(file.path));
-        return;
-      }
       if (!action.subpath) return;
       if (action.destructive) {
         // First click arms the inline confirm; the confirm button calls runFileOp.
@@ -544,6 +534,24 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
       clearInterval(interval);
     };
   }, [fetchStatus, revision]);
+
+  const handleSetUpstream = async () => {
+    if (!data?.branch) return;
+    setSettingUpstream(true);
+    setUpstreamError(null);
+    try {
+      const result = await git.setUpstream(data.branch);
+      if (result.error) setUpstreamError(result.error);
+      else {
+        onPushed?.();
+        await fetchStatus();
+      }
+    } catch (error) {
+      setUpstreamError(String(error));
+    } finally {
+      setSettingUpstream(false);
+    }
+  };
 
   const handleGitInit = useCallback(async () => {
     if (!workdir) return;
@@ -641,6 +649,23 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                     }
                   />
                 ))}
+                {mode === 'advanced' && !revision && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <CopyButton
+                        value={rawPath(f.path)}
+                        aria-label={t`Copy path`}
+                        className={cn(
+                          buttonVariants({ variant: 'ghost', size: 'icon' }),
+                          'h-5 w-5 text-muted-foreground hover:text-foreground',
+                        )}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="text-xs">
+                      {t`Copy path: ${f.path}`}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
               </div>
             </>
           )}
@@ -705,7 +730,6 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                       title={t`Copy branch name`}
                       testId="git-panel-copy-branch"
                       className="shrink-0 text-muted-foreground hover:text-foreground"
-                      copiedIconClassName="text-green-500"
                     />
                   )}
                   {data && !data.error && data.branch && !data.upstream && (
@@ -723,22 +747,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                           className="h-5 px-1 text-xs"
                           data-testid="git-panel-set-upstream"
                           disabled={settingUpstream}
-                          onClick={async () => {
-                            setSettingUpstream(true);
-                            setUpstreamError(null);
-                            try {
-                              const result = await git.setUpstream(data.branch!);
-                              if (result.error) setUpstreamError(result.error);
-                              else {
-                                await fetchStatus();
-                                onPushed?.();
-                              }
-                            } catch (error) {
-                              setUpstreamError(String(error));
-                            } finally {
-                              setSettingUpstream(false);
-                            }
-                          }}
+                          onClick={() => void handleSetUpstream()}
                         >
                           <Trans>Set it</Trans>
                         </Button>
@@ -790,7 +799,6 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                       testId="git-panel-copy-remote"
                       className="shrink-0 hover:text-foreground"
                       iconClassName="h-2.5 w-2.5"
-                      copiedIconClassName="text-green-500"
                     />
                   </div>
                 )}

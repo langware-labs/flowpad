@@ -87,37 +87,11 @@ class SourceError(Exception):
     def transient(cls, code: str, detail: str = "") -> "SourceError":
         return cls(SourceHealth.TRANSIENT_ERROR, code, detail)
 
-    @classmethod
-    def for_no_status(cls, reason: str, *, not_configured_code: str) -> "SourceError":
-        """A failure with no HTTP status at all: the backend is not configured
-        or the caller is signed out — a person's to fix — else the connection
-        dropped and the next tick is the retry."""
-        if "not configured" in (reason or ""):
-            return cls.config(not_configured_code, reason)
-        return cls.transient("network", reason)
-
-    @classmethod
-    def for_status(cls, status: int, hint: str = "") -> "SourceError":
-        """THE status→health table. One copy, because a second one diverges:
-        a 429 read as permanent parks a source forever over a rate limit."""
-        detail = f"HTTP {status}{f' — {hint}' if hint else ''}"
-        if status in (401, 403):
-            return cls.config("unauthorized", detail)
-        if status == 404:
-            return cls.config("not_found", detail)
-        if status == 429:
-            # Transient by definition: the next due tick IS the retry, which is
-            # why no backoff budget is introduced here.
-            return cls.transient("rate_limited", detail)
-        if 400 <= status < 500:
-            return cls.config("client_error", detail)
-        return cls.transient("server_error", detail)
-
 
 def classify(exc: BaseException) -> tuple[SourceHealth, str, str]:
     """``(health, code, detail)`` for any exception a driver may surface.
 
-    Drivers raise pre-classified ``SourceError``s (see ``ingest/http.py``);
+    A pre-classified ``SourceError`` answers for itself, and the contract's errors by their family;
     anything else reaching here is unrecognised, and an unrecognised failure is
     transient — guessing "permanent" would silently stop a working source.
     """

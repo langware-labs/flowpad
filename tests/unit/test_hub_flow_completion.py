@@ -35,7 +35,7 @@ def hub(monkeypatch):
     async def credentials_name(provider, group=""):
         return f"{provider}_credentials"
 
-    async def adopt(provider, local_name, hub_name, group=""):
+    async def adopt(provider, local_name, hub_name, group="", account="", further=False):
         if state["adopt_error"]:
             raise state["adopt_error"]
         state["adopted"].append(provider)

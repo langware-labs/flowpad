@@ -27,12 +27,18 @@ _WORKER_WITH_TOOL = (
 )
 
 
-def _spawn_worker(of: str = "p1") -> tuple[subprocess.Popen, int]:
-    env = {**os.environ, worker_identity.MARKER_ENV: of}
+def _spawn_worker(of: str = "p1", **extra_env: str) -> tuple[subprocess.Popen, int]:
+    env = {**os.environ, worker_identity.MARKER_ENV: of, **extra_env}
     worker = subprocess.Popen(
         [sys.executable, "-c", _WORKER_WITH_TOOL], stdout=subprocess.PIPE, text=True, start_new_session=True, env=env
     )
     return worker, int(worker.stdout.readline())
+
+
+def _kill_leftovers(*pids: int) -> None:
+    for pid in pids:
+        if not _gone(pid):
+            psutil.Process(pid).kill()
 
 
 def _gone(pid: int) -> bool:
@@ -81,9 +87,7 @@ async def test_another_process_scan_at_the_same_time_hides_no_tool(monkeypatch) 
         assert worker.wait(timeout=5) is not None and _gone(tool)
     finally:
         worker_identity._SEEN.pop("p1", None)
-        for pid in (worker.pid, tool):
-            if not _gone(pid):
-                psutil.Process(pid).kill()
+        _kill_leftovers(worker.pid, tool)
 
 
 @pytest.mark.asyncio
@@ -134,34 +138,77 @@ async def test_boot_ends_a_chat_worker_that_outlived_the_backend(initialize_test
         psutil.wait_procs([psutil.Process(tool)], timeout=2) if not _gone(tool) else None
         assert _gone(tool)
         stored = await AgenticProcess.get_by_id(proc.id)
-        assert (stored.status, stored.worker_proc) == (ss.READY_INTERRUPTED, None)
+        assert (stored.status, stored.worker_proc) == (ss.interrupted("app_closed"), None)
     finally:
         if worker.poll() is None:
             worker.kill()
 
 
-@pytest.mark.asyncio
-async def test_a_killed_terminal_worker_ends_its_turn_and_its_tools(initialize_test_db, monkeypatch) -> None:
+async def _pty_exits(monkeypatch, proc, exit_code: int) -> None:
+    """The terminal reports its worker's exit; returns once the row is written."""
     from flow_sdk.builtin.agentic_process import agentic_process as ap
 
+    coros = []
+    monkeypatch.setattr(ap.asyncio, "run_coroutine_threadsafe", lambda coro, loop: coros.append(coro))
+    proc._make_pty_exit_callback()(exit_code)
+    await coros[0]
+
+
+@pytest.mark.asyncio
+async def test_a_killed_terminal_worker_ends_its_turn_and_its_tools(initialize_test_db, monkeypatch) -> None:
     proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=True, visible=True, shell_id=str(uuid.uuid4()))
     worker, tool = _spawn_worker(proc.id)
     set_status(proc, ss.WORKING)
     await proc.save(notify=False)
     await worker_identity.record(proc, worker.pid)
     worker_identity.note_descendants()  # the recovery watchdog's tick, while the worker lives
-    coros = []
-    monkeypatch.setattr(ap.asyncio, "run_coroutine_threadsafe", lambda coro, loop: coros.append(coro))
 
     os.kill(worker.pid, signal.SIGKILL)
     worker.wait()
-    proc._make_pty_exit_callback()(-signal.SIGKILL)
-    await coros[0]
+    await _pty_exits(monkeypatch, proc, -signal.SIGKILL)
 
     psutil.wait_procs([psutil.Process(tool)], timeout=2) if not _gone(tool) else None
     assert _gone(tool)
     stored = await AgenticProcess.get_by_id(proc.id)
-    assert (stored.status, stored.worker_proc) == (ss.READY_INTERRUPTED, None)
+    assert (stored.status, stored.worker_proc) == (ss.interrupted("process_closed"), None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "before,exit_code,key,after,cut",
+    [
+        (ss.WORKING, 143, b"", ss.interrupted("process_closed"), False),  # Claude answers a kill from outside with 128+15
+        (ss.WORKING, 0, b"/exit\r", ss.CLOSED, True),  # typed in the first seconds of a session
+        (ss.WORKING, 0, b"", ss.interrupted("process_closed"), False),  # Copilot answers a kill from outside with 0
+        (ss.WORKING, 0, b"\x1b[I", ss.interrupted("process_closed"), False),  # the terminal reporting focus is no key
+        (ss.interrupted("user"), 0, b"\x03", ss.CLOSED, True),  # Ctrl-C twice: the turn, then the worker
+        (ss.READY_DONE, 0, b"", ss.CLOSED, False),
+        (ss.WORKING, 1, b"", ss.ERROR_CRASHED, False),
+        (ss.READY, 0, b"", ss.ERROR_CRASHED, False),  # gone before it took any turn: a failed start
+    ],
+)
+async def test_how_a_terminal_worker_that_exits_leaves_its_session(
+    initialize_test_db, monkeypatch, before, exit_code, key, after, cut
+) -> None:
+    """A prompt stream still waiting on the turn holds its lock; the exit must end it, or the session
+    reads ``working`` again with no worker."""
+    import asyncio
+
+    from flow_sdk.builtin.agentic_process import agentic_process as ap
+
+    proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=True, visible=True, shell_id=str(uuid.uuid4()))
+    set_status(proc, before)
+    await proc.save(notify=False)
+    turn = asyncio.create_task(asyncio.Event().wait())
+    monkeypatch.setitem(ap._PTY_PROMPT_TURNS, proc.id, turn)
+    if before == ss.READY_DONE:
+        monkeypatch.setattr(ap, "INSTANT_EXIT_WINDOW_SECONDS", 0.0)
+    ap.turn_cut.note_key(proc.shell_id, key)
+    await _pty_exits(monkeypatch, proc, exit_code)
+
+    assert turn.cancelled()
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.turn_cut) == (after, cut)
 
 
 @pytest.mark.asyncio
@@ -225,3 +272,30 @@ def _spy(real, seen):
         await real(process, pid)
 
     return record
+
+
+@pytest.mark.parametrize(
+    "saved_instance", [{"instance": "the-other-instance"}, {}], ids=["row names the instance", "row from before it did"]
+)
+@pytest.mark.asyncio
+async def test_boot_on_a_copy_of_another_instances_data_leaves_its_live_worker_alone(
+    initialize_test_db, saved_instance
+) -> None:
+    """A copy of prod's data has prod's rows, and those name prod's live workers (2026-12-20: each boot
+    of such a copy ended prod's working sessions)."""
+    proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=False, visible=True)
+    worker, tool = _spawn_worker(proc.id, FLOW_INSTANCE="the-other-instance")
+    try:
+        set_status(proc, ss.WORKING)
+        await proc.save(notify=False)
+        await worker_identity.record(proc, worker.pid)
+        theirs = {k: v for k, v in proc.worker_proc.items() if k != "instance"} | saved_instance
+        await proc._db.update_existing_data_field(proc.id, proc.type, worker_identity.FIELD, theirs)
+
+        worker_identity._SEEN.clear()  # the copy's backend noted nothing
+        await reconcile_orphaned_workers()
+
+        assert worker.poll() is None and not _gone(tool)
+    finally:
+        _kill_leftovers(worker.pid, tool)
+        worker.wait()

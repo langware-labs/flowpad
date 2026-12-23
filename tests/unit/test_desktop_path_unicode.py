@@ -31,6 +31,7 @@ import sys
 
 import pytest
 
+from flow_sdk import log_writer
 from flow_sdk.compute.providers.desktop.provider import _ps_single_quote
 
 HEBREW_DIR = "C:\\Users\\שני\\פרויקט"  # C:\Users\שני\פרויקט
@@ -199,8 +200,7 @@ def dev_logging(tmp_path, monkeypatch):
         yield service_log
     finally:
         _drop_dev_handlers()
-        service_log.log_to_folder = False
-        service_log._log_file = None
+        service_log._log_file = service_log._mirror = None
 
 
 def test_dev_file_handler_is_utf8(dev_logging):
@@ -216,8 +216,7 @@ def test_dev_log_mirror_roundtrips_hebrew(dev_logging):
     assert path is not None
 
     dev_logging.info(HEBREW_DIR)
-    for h in logging.getLogger().handlers:
-        h.flush()
+    log_writer.finish()
 
     content = path.read_text(encoding="utf-8")
     assert HEBREW_DIR in content

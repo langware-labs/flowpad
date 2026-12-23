@@ -12,19 +12,17 @@ import { EventOneLiner } from '@src/components/hooks/event-summaries';
 import { getEventColor, getEventIcon, navigateToTranscript } from '@src/components/hooks/event-utils';
 import { FilterMaskIndicator } from '@src/components/hooks/FilterMaskIndicator';
 import { Badge } from '@src/components/ui/badge';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
-import { useCopied } from '@src/components/ui/copy-button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { usePreference } from '@src/hooks/use-preference';
 import { PrefKey, ViewType } from '@sdk';
 import {
   Braces,
-  Check,
   ChevronDown,
   ChevronRight,
-  Copy,
   Crosshair,
   FileText,
   List,
@@ -167,24 +165,6 @@ export function HeartbeatEventsViewer({ viewMode = 'live', selectedEventId, sele
     }
     return null;
   }, [displayEvents]);
-
-  const { copied, copy: copyJson } = useCopied(2000);
-  const { copied: copiedPath, copy: copyPath } = useCopied();
-  const [copiedEventId, setCopiedEventId] = useState<string | null>(null);
-  const handleCopyJson = useCallback(() => void copyJson(jsonTrace), [copyJson, jsonTrace]);
-
-  const handleCopyPath = useCallback(() => {
-    if (!transcriptPath) return;
-    void copyPath(transcriptPath);
-  }, [copyPath, transcriptPath]);
-
-  const handleCopyEvent = useCallback((e: React.MouseEvent, event: SnifferEvent) => {
-    e.stopPropagation();
-    void navigator.clipboard.writeText(event.raw_line).then(() => {
-      setCopiedEventId(event.id);
-      setTimeout(() => setCopiedEventId(null), 1500);
-    });
-  }, []);
 
   // Resolve initial selection target
   useEffect(() => {
@@ -413,13 +393,11 @@ export function HeartbeatEventsViewer({ viewMode = 'live', selectedEventId, sele
           <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground" title={transcriptPath}>
             {transcriptPath}
           </span>
-          <button
+          <CopyButton
+            value={transcriptPath}
             className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            onClick={handleCopyPath}
             title={t`Copy transcript path`}
-          >
-            {copiedPath ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
-          </button>
+          />
         </div>
       )}
 
@@ -427,10 +405,11 @@ export function HeartbeatEventsViewer({ viewMode = 'live', selectedEventId, sele
       {isJsonMode ? (
         <div className="relative flex-1 overflow-y-auto">
           <div className="sticky top-0 z-10 flex items-center justify-end border-b border-border bg-background/80 px-4 py-1.5 backdrop-blur-sm">
-            <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[10px]" onClick={handleCopyJson}>
-              {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
-              {copied ? t`Copied` : t`Copy`}
-            </Button>
+            <CopyButton
+              value={jsonTrace}
+              label={t`Copy`}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'h-6 gap-1 px-2 text-[10px]')}
+            />
           </div>
           <pre className="whitespace-pre-wrap break-all p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
             {jsonTrace}
@@ -498,17 +477,13 @@ export function HeartbeatEventsViewer({ viewMode = 'live', selectedEventId, sele
                         >
                           <Crosshair className="h-3.5 w-3.5" />
                         </button>
-                        <button
+                        <CopyButton
+                          value={event.raw_line}
                           className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                          onClick={(e) => handleCopyEvent(e, event)}
+                          iconClassName="h-3.5 w-3.5"
                           title={t`Copy event JSON`}
-                        >
-                          {copiedEventId === event.id ? (
-                            <Check className="h-3.5 w-3.5 text-green-500" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                          stopPropagation
+                        />
                         <span className="text-[10px] text-muted-foreground">
                           {new Date(event.timestamp).toLocaleTimeString()}
                         </span>

@@ -1,6 +1,5 @@
 /**
- * Optimistic tab close: the chip leaves the strip on the SAME tick as the close
- * gesture — before the backend `tab/close` round trip resolves — and a FAILED
+ * Optimistic tab close: the chip leaves the strip after the running-session check — before the backend `tab/close` round trip resolves — and a FAILED
  * close resurfaces the chip (CloseFailed) instead of losing the tab.
  *
  * Proven lever (unified-tab-strip.tsx): the strip's working set is
@@ -13,6 +12,7 @@
  * <UnifiedTabStrip> + real handleClose over the real all-tabs-store; stubbed
  * boundaries are useDockNavigation and useTerminalStripController.
  */
+import { CloseRunningTabsDialog } from '@src/tabs/close-running-tabs';
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextEntitiesEnum, dataContext, dataManager, Project, Tab, tabManager, type TabRow, TypeId } from '@sdk';
@@ -34,7 +34,12 @@ const h = vi.hoisted(() => ({
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => h.currentDock,
   useDockNavigation: () => ({
-    navigation: { openDock: h.openDock, openDockInWindow: h.openDockInWindow, closeDock: h.closeDock, goHome: h.goHome },
+    navigation: {
+      openDock: h.openDock,
+      openDockInWindow: h.openDockInWindow,
+      closeDock: h.closeDock,
+      goHome: h.goHome,
+    },
     currentDock: h.currentDock,
   }),
 }));
@@ -82,6 +87,7 @@ function shellTab(shellId: string, name: string): TabRow {
 }
 
 async function setupStrip(): Promise<{ tabA: TabRow; tabB: TabRow }> {
+  vi.spyOn(Tab, 'previewClose').mockResolvedValue([]);
   const tabA = shellTab(SHELL_A, 'Tab A');
   const tabB = shellTab(SHELL_B, 'Tab B');
   tabManager.adoptGlobal([tabA, tabB]);
@@ -100,11 +106,74 @@ afterEach(async () => {
 });
 
 describe('optimistic tab close', () => {
+  it('asks before leaving a live terminal and cancels without navigation or teardown', async () => {
+    const { tabA } = await setupStrip();
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([
+      { tab_id: tabA.id, generation: 'current', name: 'Build', working: true },
+    ]);
+    const close = vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
+    const { findByText, getByText } = render(
+      <>
+        <UnifiedTabStrip />
+        <CloseRunningTabsDialog />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
+    fireEvent.click(await findByText('Cancel'));
+    expect(getByText('Tab A')).toBeTruthy();
+    expect(h.openDock).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('closes an idle session without asking', async () => {
+    const { tabA } = await setupStrip();
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([
+      { tab_id: tabA.id, generation: 'current', name: 'Build', working: false },
+    ]);
+    const close = vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
+    vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
+    const { queryByTestId } = render(
+      <>
+        <UnifiedTabStrip />
+        <CloseRunningTabsDialog />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(queryByTestId('close-running-tabs')).toBeNull();
+  });
+
+  it('keeps the current workspace when a confirmed generation is stale', async () => {
+    const { tabA, tabB } = await setupStrip();
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([
+      { tab_id: tabA.id, generation: 'old', name: 'Build', working: true },
+    ]);
+    const close = vi.spyOn(Tab, 'closeById').mockRejectedValue(new Error('stale generation'));
+    vi.spyOn(Tab, 'listAll').mockResolvedValue([new Tab(tabA as never), new Tab(tabB as never)]);
+    const { findByText, getByText } = render(
+      <>
+        <UnifiedTabStrip />
+        <CloseRunningTabsDialog />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
+    fireEvent.click(await findByText('Terminate'));
+    await findByText("Couldn't close the tabs");
+    fireEvent.click(await findByText('Cancel'));
+    expect(close).toHaveBeenCalledWith(tabA.id, { [tabA.id]: 'old' });
+    expect(getByText('Tab A')).toBeTruthy();
+    expect(h.openDock).not.toHaveBeenCalled();
+  });
+
   it('removes the chip immediately, before the backend close resolves', async () => {
     await setupStrip();
 
-    // Backend close never settles — the chip must not depend on it.
-    vi.spyOn(Tab, 'closeById').mockReturnValue(new Promise<Tab[]>(() => {}));
+    let finish!: (tabs: Tab[]) => void;
+    vi.spyOn(Tab, 'closeById').mockReturnValue(
+      new Promise<Tab[]>((resolve) => {
+        finish = resolve;
+      }),
+    );
     vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
 
     const { queryByText } = render(<UnifiedTabStrip />);
@@ -113,22 +182,21 @@ describe('optimistic tab close', () => {
     // Close the active tab via the strip's mod+W shortcut.
     fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
 
-    // Synchronous assertion — no waitFor: the Closing lifecycle entry is set on
-    // the same tick, so the chip is already gone while closeById is in flight.
-    expect(queryByText('Tab A')).toBeNull();
+    await waitFor(() => expect(queryByText('Tab A')).toBeNull());
+    finish([]);
     expect(queryByText('Tab B')).not.toBeNull();
   });
 
   it('resurfaces the chip when the backend close fails', async () => {
     const { tabA, tabB } = await setupStrip();
 
-    vi.spyOn(Tab, 'closeById').mockRejectedValue(new Error('close failed'));
+    const close = vi.spyOn(Tab, 'closeById').mockRejectedValue(new Error('close failed'));
     // Backend truth after the failed close: both tabs still exist.
     vi.spyOn(Tab, 'listAll').mockResolvedValue([new Tab(tabA as never), new Tab(tabB as never)]);
 
     const { queryByText } = render(<UnifiedTabStrip />);
     fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
-    expect(queryByText('Tab A')).toBeNull(); // optimistically hidden…
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
 
     // …but the rejection flips the entry to CloseFailed, which is NOT filtered,
     // so the chip comes back once the store settles.

@@ -5,6 +5,10 @@ import { Button } from '@src/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@src/components/ui/sheet';
 import { cn } from '@src/lib/utils';
 
+/** A sheet from the bottom, the way a phone asks. */
+export const PHONE_SHEET =
+  'mx-auto max-w-md rounded-t-2xl border-t border-border bg-background px-5 pb-8 pt-5 text-foreground';
+
 export interface UnlockRemoteControlSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,7 +45,7 @@ export function UnlockRemoteControlSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-w-md rounded-t-2xl border-t border-border bg-background px-5 pb-8 pt-5 text-foreground [&>button.absolute]:hidden"
+        className={`${PHONE_SHEET} [&>button.absolute]:hidden`}
         data-testid="unlock-remote-control-sheet"
       >
         <SheetTitle className="text-base font-semibold">

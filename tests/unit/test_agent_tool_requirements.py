@@ -11,11 +11,12 @@ from flow_sdk.builtin.deployment import Deployment
 from flow_sdk.config import system_projects_root
 from flow_sdk.core.compute_op import check_op
 from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.project_setup_spec import SetupRequirementSpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
 SHIPPED = system_projects_root() / "flowpad_assistant" / "agentic-assets" / "compute_op" / "gcloud-on-path"
-AGENT = SimpleNamespace(requirements=[RequirementSpec(kind="tool", name="gcloud")])
+AGENT = SimpleNamespace(dependencies={"gcloud": DependencySpec(kind="tool", match="gcloud")})
 
 
 def fake_tool(monkeypatch, marker: Path) -> None:
@@ -76,7 +77,7 @@ async def test_only_a_machine_the_hub_made_installs(tmp_path: Path, monkeypatch,
     deployment = await deployment_on(provider)
     fake_tool(monkeypatch, marker)
 
-    await readiness.prepare_tools(AGENT, str(deployment.id))
+    await project_setup.prepare_tools(AGENT, str(deployment.id))
 
     assert marker.exists() is installs
     why = "gcloud is not installed: run the project's setup on that machine (`flow project setup`)"
@@ -92,7 +93,7 @@ async def test_a_missing_tool_is_rechecked_and_cleared_once_installed(tmp_path: 
         return AGENT
 
     monkeypatch.setattr(Deployment, "main_agent", main_agent)
-    await readiness.prepare_tools(AGENT, str(deployment.id))
+    await project_setup.prepare_tools(AGENT, str(deployment.id))
     row = await Deployment.get_by_id(deployment.id)
     assert list(await readiness.recheck_tools(row)) == ["gcloud"]
 

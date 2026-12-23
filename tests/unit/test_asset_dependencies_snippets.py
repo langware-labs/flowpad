@@ -63,7 +63,7 @@ def drive(monkeypatch):
         point_driver_at(monkeypatch, "gdrive", "DRIVE_API_BASE", base)
         monkeypatch.setattr(DataDriver.loaded("gdrive"), "credentials_for", fake._credentials(fake.TOKEN))
 
-        async def signed_in(_provider):  # Verify asks the machine's sign-in; the doubled connection has one
+        async def signed_in(_provider, _url=None, **_kw):  # Verify asks the machine's sign-in; the doubled connection has one
             return {"ok": True}
 
         monkeypatch.setattr(provider_probe, "connection_answer", signed_in)

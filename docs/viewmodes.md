@@ -5,22 +5,12 @@ title: View Modes
 
 # View Modes — Vibe / Standard / Advanced / Dev "skin" system
 
-> **2026-10-11 — a mode belongs to a session tab.** The footer selector is gone and
-> there is no app-wide mode. Only a session dock (`/dock/shell/agentic_process-…`,
-> `/dock/vibe/…`) and a child its workspace hosts carry `?viewMode`; every other page
-> drops it (`DockPointer.carriesViewMode`) and has one look. The home is always the
-> tabless Vibe hero. A session's tab remembers the mode it was last shown in
-> (`AgenticProcess.last_mode`, `VIEW_MODE_STORE.tab = TabOpen`); a session with no
-> memory opens in the last mode the user selected with a session's own switch
-> (`lastSelectedViewMode()`). Sections below that describe the footer control or
-> `Project.last_mode` are history.
->
-> Both halves of that memory — the mode, and the address the session's one tab row
-> reopens (`/dock/vibe/…` or `/dock/shell/…`) — are saved in the background, one save
-> at a time, and read the presentation shown LAST at once: an answer or a tab list
-> still on its way never puts an older one back (`stamp` in `view-mode-memory.ts`;
-> `TabManager.repoint` and `Tab.holdPointer`). The hold ends with the save's answer,
-> so another window's change is read as usual.
+> **Session layout belongs to the session.** A new session establishes its initial layout.
+> After that, the tab transition action updates the saved address, workspace membership
+> and `AgenticProcess.last_mode` together. Opening a session, following a link, reloading
+> and using browser history respect that saved choice. When a switch fails, the client
+> refreshes the authoritative state. The Chat / Terminal switch is local to the session.
+> Older descriptions of the global footer control and project mode below are historical.
 
 > **2026-12-05 — Vibe is a layout; it states no transport.** A session's switch has
 > two parts: **Terminal | Chat** is what the session RUNS AS (the pair
@@ -313,8 +303,8 @@ Notes:
   embedded terminal) and on no chat.
 - Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
   segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
-  has no ribbon, in the composer). A pick is also what the next new chat opens in
-  (`newSessionViewMode`); Vibe's own New stays a Vibe chat.
+  has no ribbon, in the composer). New chats use the separate new-session preference.
+  New in Vibe starts a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
 - The restart-required signal is on the session actions **button**, so it is
@@ -371,7 +361,7 @@ Assertions:
 - **No-arg `setDev()` toggles Dev ↔ Advanced.** Developers use `window.setDev()` to toggle dev mode without reaching the console to type true/false. Non-developers never see Dev mode in the UI (normal users don't have access to the 3-state footer pill cycle).
 - **Reserve-by-default (visibility:hidden) over unmount.** A View toggle should feel like flipping a skin, not reflowing the page. Reserving space keeps it shift-free; `reserve={false}` is the opt-out for flow layouts. (The footer trace-heartbeat and UsageBar shipped this way.)
 - **Vibe is a layout, not a transport (2026-12-05).** A workspace shows its session on whichever transport it is on; Terminal | Chat is picked inside it as a request to the session. Considered and rejected: a `pane=` option in the address. A workspace spans its host address and every child address, about ten navigation builders write those addresses from scratch and a tab row stores no options — one builder dropping the option makes the screen ask for the chat, which ends the PTY (the `chatMode` failure, reverted 2026-07-28). The session already stores the one fact needed (`pty_mode`). This is not the one-way latch of FLOWPAD-2105: that drew a chat over a PTY nobody could see; here the pane IS the terminal, and Chat is one click away in every layout. Known and left: a Chat or Terminal TAB address still states a transport, so Back to a Chat-tab address returns the session to chat.
-- **Entering and leaving Vibe cross-fades; every other switch glows (2026-12-15).** The user's own switch across the Vibe boundary (`animatesModeSwitch`) navigates with React Router's `viewTransition`, and `index.css` times the browser's cross-fade. The router replays it on Back/Forward. Chat ⇄ Terminal stays instant and keeps the window-edge glow. The fade moves nothing: scaling the page made the unchanged top bar and rail double up.
+- **Entering Vibe shrinks the session into the side pane, leaving grows it back; every other switch glows (2026-12-16).** The user's own switch across the Vibe boundary (`animatesModeSwitch`) navigates with React Router's `viewTransition`, and `.session-window` (`index.css`) names the full-size session and the workspace's pane as one window, which the browser moves and resizes while the rest cross-fades. The router replays it on Back/Forward. Chat ⇄ Terminal stays instant and keeps the window-edge glow. Only that window moves; scaling the whole page made the unchanged top bar and rail double up.
 - **One global flag, not per-surface toggles.** View mode is a single mental model for the user and a single read path (`useIsAdvanced`, `useIsDev`) for devs. A per-tab/per-surface toggle was rejected as a second concept to manage.
 - **Slots + two layout components over boolean props into one layout.** A single component with `isAdvanced &&` sprinkled through its JSX drifts toward forked logic and accidental conditional hooks. Splitting "build the controls" (stateful container) from "arrange the controls" (presentational layouts) keeps the skin rule enforceable by construction.
 ```

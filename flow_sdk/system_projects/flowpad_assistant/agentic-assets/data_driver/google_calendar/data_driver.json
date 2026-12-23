@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "name": "google_calendar",
+  "title": "Google Calendar",
+  "icon_name": "GoogleCalendar",
+  "featured": true,
+  "description": "The events of one Google calendar: the past 30 days and the next 90. Needs a Google sign-in. Flowpad changes nothing there but your answers to invitations.",
+  "kind": "datasource.calendar.google_calendar",
+  "dependencies": {
+    "connection.google.calendar": {
+      "connection": {
+        "provider": "google",
+        "group": "calendar",
+        "scopes": [
+          "https://www.googleapis.com/auth/calendar"
+        ]
+      }
+    }
+  },
+  "permissions": {
+    "permission.google.calendar.read": {
+      "mechanism": "oauth",
+      "oauth_scopes": [
+        "https://www.googleapis.com/auth/calendar"
+      ],
+      "why": "See the events on your calendar."
+    },
+    "permission.google.calendar.write": {
+      "mechanism": "oauth",
+      "oauth_scopes": [
+        "https://www.googleapis.com/auth/calendar"
+      ],
+      "writes": true,
+      "why": "Answer the invitations you get, when you press Yes, No or Maybe. Nothing else is changed."
+    }
+  },
+  "config": {
+    "calendar": {
+      "type": "text",
+      "choices": true,
+      "label": "Calendar",
+      "placeholder": "Main calendar",
+      "hint": "Leave empty for your main calendar.\nSyncs the past 30 days and the next 90."
+    },
+    "base_url": {
+      "type": "text",
+      "advanced": true,
+      "label": "API base URL"
+    }
+  }
+}

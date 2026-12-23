@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
 from pydantic import PrivateAttr, computed_field
 
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.auth import LoginRequired
 from flow_sdk.builtin.agent_auto_open import (
@@ -356,6 +357,8 @@ class Agent(Entity):
         default=None,
         description="What this agent needs to run anywhere: credentials, permissions, variables. Names only.",
     )
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
     _api_visible: ClassVar[bool] = True
 
@@ -1208,7 +1211,7 @@ class Agent(Entity):
         """One hub webhook per driver among this agent's sources that takes provider pushes (its manifest's
         ``webhook``): named by the driver, its URL stored and placed as the driver's URL variable."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
         from flow_sdk.schema.data_spec.webhook_spec import WEBHOOK_ROUTE, DeploymentWebhookSpec  # noqa: PLC0415
 
         specs: dict[str, DeploymentWebhookSpec] = {}
@@ -1229,7 +1232,7 @@ class Agent(Entity):
     async def hub_desks(self) -> list[str]:
         """The hub help desks this agent's sources read (their driver's ``hub_desk`` config key), by project id."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
         desks: list[str] = []
         for source in await DataSource.find_owned(self.typeid):

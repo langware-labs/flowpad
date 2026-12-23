@@ -259,6 +259,32 @@ async def read_deployment_refs(
     return (await _read_refs(refs))[0]
 
 
+async def read_referenced(project: Any, names: Iterable[str]) -> dict[str, SecretStr]:
+    """Of ``names``, those pointed at one of ``project``'s vaults (the deployment's choice, else the credential's
+    ``secret_ref``), read from it. Never raises: a vault that cannot be read here yields nothing for its names."""
+    refs = await _referenced(list(dict.fromkeys(names)), project)
+    return (await _read_refs(refs))[0] if refs else {}
+
+
+async def referenced_vault_access(project: Any, names: Iterable[str]) -> tuple[set[str], set[str]]:
+    """``(available, sealed)`` among ``names`` pointed at a vault, WITHOUT reading a value: available when its
+    vault is open on this computer, sealed when it is sealed or its tool is missing. Each vault is asked once."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+
+    groups = _by_vault(await _referenced(list(dict.fromkeys(names)), project))
+    states = await asyncio.gather(*(managers.access_of(vault.vault) for vault, _ in groups), return_exceptions=True)
+    available: set[str] = set()
+    sealed: set[str] = set()
+    for (_vault, keys), access in zip(groups, states):
+        if isinstance(access, BaseException):
+            continue
+        blocked = access.state in (managers.VaultAccess.SEALED, managers.VaultAccess.NOT_INSTALLED)
+        (sealed if blocked else available).update(keys)
+    return available, sealed
+
+
 async def vault_problems(project: Any, *, placement: Any = None) -> dict[str, VaultUnread]:
     """``{VAR: why}`` for every variable the deployment at ``placement`` (default: this computer's) points at a vault
     (:data:`VAULT_REFS_VAR`) that this machine cannot read it from — what its health check reports, names and reasons
@@ -419,6 +445,8 @@ __all__ = [
     "parse_vault_refs",
     "project_vaults",
     "read_deployment_refs",
+    "read_referenced",
+    "referenced_vault_access",
     "read_from_vault",
     "set_global_vault",
     "set_vault_pick",

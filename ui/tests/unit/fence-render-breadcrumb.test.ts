@@ -122,7 +122,7 @@ describe('the card', () => {
           'documentProjectRoot' in overrides ? overrides.documentProjectRoot! : '/repo',
         projectRootById: () => null,
       },
-      commit: () => {},
+      commit: () => true,
     });
     return el;
   }

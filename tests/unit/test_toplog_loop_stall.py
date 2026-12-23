@@ -140,3 +140,59 @@ async def test_on_windows_a_gap_that_stopped_the_watcher_too_is_a_wake_and_a_fre
     assert any("wake:" in line for line in slept), slept
     assert not any("loop stalled" in line for line in slept), slept
     assert any("loop stalled" in line for line in _lines(caplog))
+
+
+def _reading(**spent) -> wd._Reading:
+    return wd._Reading(**dict.fromkeys(wd._Reading._fields, 0) | spent)
+
+
+_MOVING = [((("a.py", "work", line),), True) for line in range(8)]
+_ON_ONE_LINE = [((("a.py", "read", 7),), False)] * 8
+_STARVED_ON_ONE_LINE = [(stack, True) for stack, _ in _ON_ONE_LINE]
+_WAITING_HERE_AND_THERE = [(stack, False) for stack, _ in _MOVING]
+
+
+@pytest.mark.parametrize(
+    ("spent", "held", "looks", "first"),
+    [
+        ({"loop_cpu": 4.0, "cpu": 4.2}, 0.1, _MOVING, "the loop's own work 4.0s"),
+        ({"gc": 4.4, "gc_cpu": 0.9, "gc_full": 1}, 4.4, _ON_ONE_LINE, "garbage collection (1 full, 0.9s CPU) 4.4s"),
+        ({"cpu": 0.4, "loop_cpu": 0.2, "no_core": 14.0}, 0.3, _MOVING, "no free core 4.6s"),
+        ({"cpu": 0.4, "loop_cpu": 0.4, "no_core": 14.0}, 0.3, _STARVED_ON_ONE_LINE, "no free core 4.6s"),
+        ({"cpu": 1.0, "loop_cpu": 1.0, "no_core": 14.0}, 0.1, _WAITING_HERE_AND_THERE, "blocked in a call 3.5s"),
+        ({"cpu": 4.8}, 0.1, _MOVING, "other threads' work 4.8s"),
+        ({"cpu": 4.8}, 0.1, _ON_ONE_LINE, "blocked in a call 4.5s"),
+        ({}, 4.6, _ON_ONE_LINE, "the whole process stood still 4.5s"),
+    ],
+)
+def test_the_resumed_line_names_what_took_the_most_time_first(spent, held, looks, first) -> None:
+    assert wd._account(_reading(), _reading(at=5.0, **spent), held, looks).startswith(first)
+
+
+def test_one_look_elsewhere_does_not_hide_the_place() -> None:
+    looks = [((("loop.py", "select", 3),), False), *_MOVING]
+    line = wd._account(_reading(), _reading(at=5.0, loop_cpu=4.0, cpu=4.0), 0.1, looks)
+    assert line.endswith("in work (a.py:7)")
+
+
+@pytest.mark.asyncio
+async def test_a_collection_that_froze_the_loop_is_named(fast_watchdog, caplog) -> None:
+    """The loop's stack shows whatever code was allocating when the collection began."""
+    import gc  # not at the top: the capsule above is found by its line
+
+    toplog.disable()
+
+    def slow(phase: str, info: dict) -> None:
+        if phase == "start":
+            _blocking_call_on_the_loop()
+
+    with caplog.at_level("WARNING", logger=wd.__name__):
+        wd.start()
+        await asyncio.sleep(0.1)
+        gc.callbacks.append(slow)
+        gc.collect(0)
+        gc.callbacks.remove(slow)
+        await asyncio.sleep(0.15)
+
+    resumed = [r.getMessage() for r in caplog.records if "loop resumed after" in r.getMessage()]
+    assert resumed and "stall: garbage collection (" in resumed[0], resumed

@@ -36,6 +36,7 @@ from flow_sdk.builtin.project import Project
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.responses.response import ApiSuccessResponse
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -106,7 +107,7 @@ def _seed(root: Path, tag: str) -> dict[str, Path]:
     drv = assets / "data_driver" / name
     drv.mkdir(parents=True)
     (drv / "data_driver.json").write_text(
-        json.dumps({"schema": 1, "name": name, "ns": "sharetest", "title": "Share driver", "auth": {"credential": name, "vars": {"api_key": "SHARE_KEY"}}}),
+        json.dumps({"schema": 1, "name": name, "ns": "sharetest", "title": "Share driver", "dependencies": dependencies_of_auth({"credential": name, "vars": {"api_key": "SHARE_KEY"}})}),
         encoding="utf-8",
     )
     (drv / "source.py").write_text("# the driver's source\n", encoding="utf-8")
@@ -254,7 +255,7 @@ async def test_an_asset_nested_in_another_asset_lands_once_at_its_nested_place(t
     drv.mkdir(parents=True)
     (drv / "data_driver.json").write_text(
         json.dumps({"schema": 1, "name": name, "ns": "sharetest", "title": "Nested driver",
-                    "auth": {"credential": name, "vars": {"api_key": "NESTED_KEY"}}}),
+                    "dependencies": dependencies_of_auth({"credential": name, "vars": {"api_key": "NESTED_KEY"}})}),
         encoding="utf-8",
     )
     (drv / "source.py").write_text("# the driver's source\n", encoding="utf-8")

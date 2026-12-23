@@ -13,7 +13,7 @@
  * outside a React tree.
  */
 
-import type { LucideIcon } from 'lucide-react';
+import { Plus, type LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -46,6 +46,31 @@ export function tagChipMarkup(name: string, size: 'sm' | 'lg' = 'sm'): string {
 /** Markup for a decorative lucide icon. Call at module scope — it is not cheap. */
 export function iconMarkup(icon: LucideIcon, size = 12): string {
   return renderToStaticMarkup(createElement(icon, { width: size, height: size, 'aria-hidden': true }));
+}
+
+/** A button that is only an icon; `label` is its tooltip and its name. */
+export function iconButton(className: string, testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', className);
+  button.type = 'button';
+  button.setAttribute('data-testid', testId);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = markup;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+export const ADD_ICON = iconMarkup(Plus);
+
+/** The row at the end of a list that adds one more. */
+export function addButton(testId: string, label: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', 'lw-card-add');
+  button.type = 'button';
+  button.setAttribute('data-testid', testId);
+  button.innerHTML = ADD_ICON;
+  button.appendChild(el('span', '', label));
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 /**
@@ -95,6 +120,7 @@ export function editable(
   };
 
   const commit = () => {
+    if (node.dataset.moving != null) return;
     const next = (node.textContent ?? '').trim();
     if (!next) {
       // An emptied field would delete the key from the YAML; treat it as a
@@ -106,6 +132,7 @@ export function editable(
       node.textContent = value; // normalize away stray whitespace
       return;
     }
+    value = next;
     onCommit(next);
   };
 
@@ -128,4 +155,56 @@ export function editable(
   node.addEventListener('blur', commit);
 
   return node;
+}
+
+/** Lay the text out in its own language's direction, whatever the document's is. */
+export function ownDirection<T extends HTMLElement>(node: T): T {
+  node.dir = 'auto';
+  return node;
+}
+
+/** Mark `field` as the one a redraw finds again by `key`: what is being written, not where on the card it is. */
+export function keepAs<T extends HTMLElement>(field: T, key: string): T {
+  field.dataset.keep = key;
+  return field;
+}
+
+/**
+ * Run `swap`, which draws `pane` anew, and put the caret back in the field it was in (`keepAs`).
+ * A sentence being typed comes along with it: it is not in the document yet, only in the field.
+ */
+export function keepFocus(pane: HTMLElement, swap: () => void): void {
+  const active = document.activeElement;
+  const field = active instanceof HTMLElement && active.dataset.keep && pane.contains(active) ? active : null;
+  if (!field) {
+    swap();
+    return;
+  }
+  const input = field instanceof HTMLTextAreaElement ? field : null;
+  const caret = input ? ([input.selectionStart, input.selectionEnd] as const) : textCaret(field);
+  field.dataset.moving = ''; // leaving the page is not leaving the field: nothing is committed
+  swap();
+  const found = [...pane.querySelectorAll<HTMLElement>('[data-keep]')].filter((el) => el.dataset.keep === field.dataset.keep);
+  const again = found.find((el) => el.dataset.testid === field.dataset.testid) ?? found[0];
+  if (!again) return;
+  if (!input) again.textContent = field.textContent;
+  again.focus({ preventScroll: true });
+  if (again instanceof HTMLTextAreaElement) again.setSelectionRange(...caret);
+  else if (again.firstChild) again.ownerDocument.getSelection()?.setBaseAndExtent(again.firstChild, caret[0], again.firstChild, caret[1]);
+}
+
+/** Where the selection starts and ends in the text of `field`. */
+function textCaret(field: HTMLElement): readonly [number, number] {
+  const length = field.textContent?.length ?? 0;
+  const selection = field.ownerDocument.getSelection();
+  if (!selection?.rangeCount) return [length, length];
+  const range = selection.getRangeAt(0);
+  if (!field.contains(range.startContainer) || !field.contains(range.endContainer)) return [length, length];
+  const upTo = (node: Node, offset: number) => {
+    const before = field.ownerDocument.createRange();
+    before.selectNodeContents(field);
+    before.setEnd(node, offset);
+    return before.toString().length;
+  };
+  return [upTo(range.startContainer, range.startOffset), upTo(range.endContainer, range.endOffset)];
 }

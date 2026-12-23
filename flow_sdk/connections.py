@@ -157,6 +157,8 @@ class Connection:
     provider: str
     display_name: str
     connected: bool
+    #: The provider's scope group (Google's ``gmail``), each with its own token; "" for a provider of one group.
+    group: str = ""
     #: ``oauth`` / ``api_key`` / ``flowpad`` / ``harness``.
     kind: str = "oauth"
     #: ``connected`` / ``disconnected`` / ``needs_reauth`` / ``unknown``. Finer
@@ -174,12 +176,12 @@ class Connection:
     _spec: Optional[ConnectionSpec] = field(repr=False, compare=False, hash=False, default=None)
 
     @classmethod
-    async def get(cls, provider: str) -> "Connection":
-        """The held connection for ``provider``, without a live provider call.
+    async def get(cls, provider: str, group: str = "") -> "Connection":
+        """The held connection for ``provider`` (its scope ``group``'s), without a live provider call.
 
         Raises :class:`NotConnected`, carrying the unconnected row when there is one.
         """
-        row = await get_connection(provider)
+        row = await get_connection(provider, group=group)
         if row is None:
             raise NotConnected(provider)
         if not row.connected:
@@ -203,7 +205,9 @@ class Connection:
         when the held grant lacks one of them, and is skipped when it already covers them.
         """
 
-        result = await _connect(self.provider, _SdkPresenter(), reauthorize=reauthorize, scopes=tuple(scopes))
+        result = await _connect(
+            self.provider, _SdkPresenter(), reauthorize=reauthorize, scopes=tuple(scopes), group=self.group
+        )
         # The refreshed row's own state, not a forced ``connected=True`` over a
         # stale one: that produced rows reading connected=True, state="disconnected".
         return _from_spec(result.spec, identity=result.test.identity or result.spec.identity)
@@ -211,7 +215,13 @@ class Connection:
     async def test(self) -> ConnectionTestResult:
         """Ask the provider to validate the held credential right now."""
 
-        return await _test(self.provider)
+        return await _test(self.provider, self.group)
+
+    async def disconnect(self) -> None:
+        """Remove this connection, on this machine and at the hub. A scope group's alone: Google's others stay."""
+        from flow_sdk.core.connections import disconnect as _disconnect  # noqa: PLC0415
+
+        await _disconnect(self.provider, self.group)
 
     async def token(self) -> str:
         """Resolve the access token now, without caching it on this object."""
@@ -236,6 +246,7 @@ def _from_spec(
 ) -> Connection:
     return Connection(
         provider=spec.provider,
+        group=spec.group,
         display_name=spec.display_name,
         connected=spec.connected if connected is None else connected,
         kind=str(spec.kind),
@@ -265,10 +276,10 @@ async def get_connections(project_id: str = "") -> list[Connection]:
     return [_from_spec(spec) for spec in await list_connections(project_id, include_unconnected=True)]
 
 
-async def get_connection(provider: str, project_id: str = "") -> Optional[Connection]:
-    """The :func:`get_connections` row for ``provider``, or ``None`` when there is none."""
+async def get_connection(provider: str, project_id: str = "", *, group: str = "") -> Optional[Connection]:
+    """The :func:`get_connections` row for ``provider`` (its scope ``group``'s), or ``None`` when there is none."""
 
-    return match_provider(await get_connections(project_id), provider)
+    return match_provider(await get_connections(project_id), provider, group)
 
 
 async def require(provider: str) -> Connection:

@@ -334,8 +334,12 @@ def test_an_offer_needs_a_live_device_request_of_this_machine(store):
 
 def test_an_offer_makes_the_device_pending_and_nothing_more(store):
     request = access_keys.new_device_request(now=T0, path=store)
-    made = access_keys.offer_device(request["id"], PHONE_ID, PHONE, "  iPhone ·   Safari ", now=T0, path=store)
-    assert made["state"] == "pending" and made["label"] == "iPhone · Safari"
+    made = access_keys.offer_device(
+        request["id"], PHONE_ID, PHONE, "  Dana's   phone ", " iPhone ·   Safari ", now=T0, path=store
+    )
+    assert made["state"] == "pending" and made["label"] == "Dana's phone" and made["kind"] == "iPhone · Safari"
+    listed = access_keys.status_view(access_keys.read_state(store), reason=None, now=T0)["devices"]
+    assert [(d["label"], d["kind"]) for d in listed] == [("Dana's phone", "iPhone · Safari")]
     assert made["code"] == device_keys.code_of(PHONE) and made["added_at"] is None
     assert device_states(store) == {PHONE_ID: "pending"}
     assert access_keys.approved_devices(access_keys.read_state(store)) == []
@@ -475,7 +479,7 @@ def test_the_status_lists_the_devices_approved_first(store):
         (phone, "approved"),
         (TABLET_ID, "pending"),
     ]
-    assert set(shown["devices"][0]) == {"device_id", "label", "code", "state", "added_at"}
+    assert set(shown["devices"][0]) == {"device_id", "label", "kind", "code", "state", "added_at"}
     assert shown["device_request"] == {"id": request["id"], "expires_at": request["expires_at"]}
 
 

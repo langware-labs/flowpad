@@ -1,6 +1,6 @@
 import * as lucideIcons from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { pascalLeaf, registerBundleRenderer, resolveIcon } from '@sdk/icons';
+import { kebab, registerBundleRenderer, resolveIcon } from '@sdk/icons';
 import { getIconPacks } from '@sdk/icons';
 import { flowIconComponent } from '@sdk/react/FlowIcon';
 
@@ -20,9 +20,16 @@ import { flowIconComponent } from '@sdk/react/FlowIcon';
  * installed before the first icon renders.
  *
  * Lucide exports PascalCase (`BarChart3`) while a tag carries the slug
- * (`bar-chart-3`); `pascalLeaf` is the SDK's inverse of that rule.
+ * (`bar-chart-3`). The lookup is keyed by the SDK's own `kebab` of each export,
+ * because the slug cannot be turned back reliably (`AArrowDown` -> `aarrow-down`).
  */
-registerBundleRenderer((name) => (lucideIcons as unknown as Record<string, LucideIcon>)[pascalLeaf(name)]);
+let lucideBySlug: Map<string, LucideIcon> | null = null;
+registerBundleRenderer((name) => {
+  lucideBySlug ??= new Map(
+    getLucideIconNames().map((n) => [kebab(n), (lucideIcons as unknown as Record<string, LucideIcon>)[n]]),
+  );
+  return lucideBySlug.get(name);
+});
 
 /**
  * Resolve an icon component from the string the backend registry publishes.
@@ -55,4 +62,19 @@ export function lucideByName(iconName: string | null | undefined): LucideIcon {
  */
 export function isCustomIconName(iconName: string | null | undefined): boolean {
   return resolveIcon(iconName, getIconPacks()).kind !== 'none';
+}
+
+let lucideIconNames: readonly string[] | null = null;
+
+/** Every lucide icon's export name, once (the `*Icon` / `Lucide*` aliases left out) — what an icon search covers.
+ *  Built on first use, not at load. */
+export function getLucideIconNames(): readonly string[] {
+  lucideIconNames ??= Object.keys(lucideIcons).filter(
+    (n) =>
+      /^[A-Z]/.test(n) &&
+      !n.endsWith('Icon') &&
+      !n.startsWith('Lucide') &&
+      typeof (lucideIcons as Record<string, unknown>)[n] === 'object',
+  );
+  return lucideIconNames;
 }

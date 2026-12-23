@@ -11,7 +11,14 @@ from typing import Any, AsyncIterator, ClassVar, Mapping, Optional, Protocol, ru
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
-from flow_sdk.sources.values.items import FileItem, MessageData, MessageItem, SourceItemSpec, UserProfile
+from flow_sdk.sources.values.items import (
+    CalendarAnswer,
+    FileItem,
+    MessageData,
+    MessageItem,
+    SourceItemSpec,
+    UserProfile,
+)
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import DataPage
 
@@ -113,6 +120,15 @@ class InviteAnswering(Protocol):
 
 
 @runtime_checkable
+class EntryAnswering(Protocol):
+    """Answer a calendar entry the account owner is invited to, at the provider itself (no reply mail, unlike
+    ``InviteAnswering``). ``target`` is the entry; only the owner's own answer changes. Answers the entry as it
+    now is. One the owner is not invited to is refused (``Rejected``)."""
+
+    async def answer_entry(self, target: CloudOrigin, answer: CalendarAnswer) -> SourceItemSpec: ...
+
+
+@runtime_checkable
 class Acting(Protocol):
     """Act on a whole conversation (approve, close, merge) — the channel's ``actions`` say which.
     ``conversation`` is the conversation's origin on this source (``kind``/``namespace`` of its
@@ -137,6 +153,27 @@ class Drafting(Protocol):
     """Compose without sending: a draft is a resource with its own origin, never a send state."""
 
     async def draft(self, data: MessageData) -> MessageItem: ...
+
+
+@runtime_checkable
+class Pushed(Protocol):
+    """A source the provider delivers to: one webhook payload becomes its events."""
+
+    def events_from_webhook(self, payload: Any) -> list: ...
+
+
+@runtime_checkable
+class RequestAnswering(Protocol):
+    """A channel an HTTP request is a message on, answered in the response."""
+
+    def events_from_request(self, payload: Any) -> list: ...
+
+
+@runtime_checkable
+class ReplyFinding(Protocol):
+    """A transport that can look one response up by what it answers (mail's In-Reply-To)."""
+
+    async def find_reply(self, message_id: str) -> Optional[MessageItem]: ...
 
 
 # ── beyond the contract: what the sync runtime asks ────────────────────────────
@@ -222,6 +259,7 @@ CAPABILITIES: dict[str, type] = {
     "reacting": Reacting,
     "read_marking": ReadMarking,
     "invite_answering": InviteAnswering,
+    "entry_answering": EntryAnswering,
     "acting": Acting,
     "verifiable": Verifiable,
     "choosing": Choosing,
@@ -244,6 +282,7 @@ __all__ = [
     "ByteStore",
     "Choosing",
     "Drafting",
+    "EntryAnswering",
     "Identified",
     "InviteAnswering",
     "Listable",

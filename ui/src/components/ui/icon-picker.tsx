@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { Input } from '@src/components/ui/input';
-import { lucideByName } from '@src/lib/lucide-by-name';
+import { getLucideIconNames, lucideByName } from '@src/lib/lucide-by-name';
 import { cn } from '@src/lib/utils';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -48,6 +48,13 @@ interface GridProps {
   onChange: (value: string | null) => void;
 }
 
+interface IconGridProps extends GridProps {
+  /** Overrides the grid's columns / height (the grid is the one scroller). */
+  gridClassName?: string;
+  /** Colour the glyphs are drawn in. */
+  color?: string;
+}
+
 export interface IconPickerProps extends GridProps {
   className?: string;
 }
@@ -56,13 +63,19 @@ const cell = (selected: boolean) =>
   cn('flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted', selected && 'ring-2 ring-ring bg-muted');
 
 /** The searchable lucide grid — the "Icons" tab, reusable on its own. */
-export const IconGrid: React.FC<GridProps> = ({ value, onChange }) => {
+export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, gridClassName, color }) => {
   const { t } = useLingui();
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    // Empty: the curated set. A query searches every lucide icon, curated hits first.
     if (!q) return ICON_PICKER_LUCIDE_NAMES;
-    return ICON_PICKER_LUCIDE_NAMES.filter((n) => n.toLowerCase().includes(q));
+    const hits = new Set(ICON_PICKER_LUCIDE_NAMES.filter((n) => n.toLowerCase().includes(q)));
+    for (const n of getLucideIconNames()) {
+      if (hits.size >= 200) break;
+      if (n.toLowerCase().includes(q)) hits.add(n);
+    }
+    return [...hits];
   }, [query]);
 
   return (
@@ -70,11 +83,16 @@ export const IconGrid: React.FC<GridProps> = ({ value, onChange }) => {
       <Input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={t`Search icons…`}
+        placeholder={t`Search ${getLucideIconNames().length.toLocaleString()} icons`}
         className="h-7 text-xs"
         aria-label={t`Search icons`}
       />
-      <div role="listbox" aria-label={t`Icon`} className="grid max-h-40 grid-cols-8 gap-1 overflow-y-auto">
+      <div
+        role="listbox"
+        aria-label={t`Icon`}
+        className={cn('grid max-h-40 grid-cols-8 gap-1 overflow-y-auto', gridClassName)}
+        style={color ? { color } : undefined}
+      >
         {filtered.map((name) => {
           const Icon = lucideByName(name);
           return (

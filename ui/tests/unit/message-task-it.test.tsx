@@ -58,6 +58,7 @@ describe('Task it', () => {
   it('titles the task from the first non-empty line', () => {
     expect(taskTitleFromText('\n  Fix the login\nmore detail')).toBe('Fix the login');
     expect(taskTitleFromText('')).toBe('');
+    expect(taskTitleFromText('## **Fix `Set up`** for Chrome')).toBe('Fix Set up for Chrome');
     const long = 'word '.repeat(40).trim();
     const title = taskTitleFromText(long);
     expect(title.length).toBeLessThanOrEqual(80);

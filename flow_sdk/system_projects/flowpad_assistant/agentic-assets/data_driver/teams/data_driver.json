@@ -6,14 +6,23 @@
   "description": "One channel's conversations in Microsoft Teams. Connect Microsoft first, then pick the one channel this source reads. Work or school accounts only — the Teams message APIs do not support personal Microsoft accounts.",
   "kind": "datasource.api.teams",
   "setup_wiki": "Teams channels",
-  "auth": {
-    "connector": "microsoft",
-    "scopes": [
-      "Team.ReadBasic.All",
-      "Channel.ReadBasic.All",
-      "ChannelMessage.Read.All",
-      "ChannelMessage.Send"
-    ]
+  "dependencies": {
+    "connection.microsoft": {
+      "connection": {
+        "provider": "microsoft",
+        "scopes": [
+          "Team.ReadBasic.All",
+          "Channel.ReadBasic.All",
+          "ChannelMessage.Read.All",
+          "ChannelMessage.Send"
+        ]
+      },
+      "permissions": [
+        "permission.microsoft.teams.channels.read",
+        "permission.microsoft.teams.messages.read",
+        "permission.microsoft.teams.messages.send"
+      ]
+    }
   },
   "permissions": {
     "permission.microsoft.teams.channels.read": {

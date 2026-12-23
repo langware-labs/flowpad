@@ -87,11 +87,13 @@ async def run_function_subprocess(
     fe: "RunEvent",
     run: "_Run",
     folders: dict[str, str],
+    secrets: "dict[str, str] | None" = None,
 ) -> CliResult:
     """Manager-side harness: spawn the runner subprocess for one event.
 
     ``folders`` carries the execution-record paths threaded into flow_ctx:
-    ``{"input": ..., "output": ..., "flow_output": ...}``.
+    ``{"input": ..., "output": ..., "flow_output": ...}``. ``secrets``: the project's own Credentials,
+    added to the function's environment.
 
     Answers like any other command: ``returncode`` is the process's own exit
     (``None`` when it never started — a missing script is not a made-up 127),
@@ -119,7 +121,7 @@ async def run_function_subprocess(
             "folders": folders,
         },
     })
-    env = dict(os.environ)
+    env = {**os.environ, **(secrets or {})}
     env.setdefault("FLOW_INSTANCE", os.environ.get("FLOW_INSTANCE", ""))
     command = f"{sys.executable} -m flow_sdk.graph_workflow_manager.function_runner {target}"
     started = time.monotonic()

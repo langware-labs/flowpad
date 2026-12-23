@@ -4,6 +4,7 @@ import {
   FSRef,
   Markdown,
   PageId,
+  splitNamespace,
   TypeId,
   Chart,
   type APIEntity,
@@ -145,17 +146,25 @@ export function WikiResolveView({
   }
 
   if (!result || result.kind === 'missing') {
-    const canCreate = allowLocalAlias && space === DEFAULT_WIKI_SPACE;
+    // `--<ns>--.<page>` is another project's page: creating it here would make a page with that literal name.
+    const [otherProject, page] = splitNamespace(name);
+    const canCreate = allowLocalAlias && space === DEFAULT_WIKI_SPACE && !otherProject;
     return (
       <div className="flex h-full items-center justify-center px-6">
         <div className="flex max-w-md flex-col items-center gap-4 text-center" data-testid="wiki-not-found">
           <FileQuestion className="h-10 w-10 text-muted-foreground/60" />
           <div>
             <div className="text-lg font-semibold">
-              <Trans>[[{name}]] not found</Trans>
+              {otherProject ? <Trans>{page} not found</Trans> : <Trans>[[{name}]] not found</Trans>}
             </div>
             <div className="mt-1 text-sm text-muted-foreground">
-              <Trans>No page exists with this name yet.</Trans>
+              {otherProject ? (
+                <Trans>
+                  The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer.
+                </Trans>
+              ) : (
+                <Trans>No page exists with this name yet.</Trans>
+              )}
             </div>
           </div>
           {canCreate ? (

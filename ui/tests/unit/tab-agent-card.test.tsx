@@ -20,6 +20,8 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 }));
 vi.mock('@src/lib/open-external', () => ({ openExternal }));
 vi.mock('@src/components/agents/AgentAvatar', () => ({ AgentAvatar: () => <span data-testid="avatar" /> }));
+// The session's browser line asks the backend; it has its own test (session-tab-line).
+vi.mock('@src/components/tabs/SessionTabLine', () => ({ SessionTabLine: () => null }));
 vi.mock('@src/contexts/view-mode-context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/contexts/view-mode-context')>()),
   useIsAdvanced: () => false,

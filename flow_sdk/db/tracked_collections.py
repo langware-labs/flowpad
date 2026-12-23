@@ -18,6 +18,8 @@ Example:
     entity.tags.append("new")  # Automatically sets entity._dirty = True
 """
 
+import weakref
+from copy import deepcopy
 from typing import Generic, TypeVar
 
 T = TypeVar("T")
@@ -25,7 +27,23 @@ K = TypeVar("K")
 V = TypeVar("V")
 
 
-class TrackedList(list, Generic[T]):
+class _Tracked:
+    """The link from a collection to its entity. Weak: a strong one makes every entity a reference cycle,
+    which stays in memory until a garbage collection."""
+
+    __slots__ = ()
+
+    def belong_to(self, parent):
+        self._parent = None if parent is None else weakref.ref(parent)
+
+    def _mark_dirty(self):
+        """Mark parent entity as dirty if parent exists and has _dirty attribute."""
+        parent = None if self._parent is None else self._parent()
+        if parent is not None and hasattr(parent, "_dirty"):
+            parent._dirty = True
+
+
+class TrackedList(_Tracked, list, Generic[T]):
     """
     List subclass that automatically marks parent entity as dirty on mutations.
 
@@ -33,7 +51,7 @@ class TrackedList(list, Generic[T]):
     (append, extend, remove, etc.) to set the parent entity's _dirty flag.
 
     Attributes:
-        _parent: Reference to the parent entity (DBEntity instance)
+        _parent: Weak reference to the parent entity (DBEntity instance)
     """
 
     __slots__ = ("_parent",)
@@ -46,16 +64,17 @@ class TrackedList(list, Generic[T]):
             iterable: Optional initial items
             parent: Reference to parent entity (DBEntity instance)
         """
-        self._parent = parent
+        self.belong_to(parent)
         if iterable:
             super().__init__(iterable)
         else:
             super().__init__()
 
-    def _mark_dirty(self):
-        """Mark parent entity as dirty if parent exists and has _dirty attribute."""
-        if self._parent is not None and hasattr(self._parent, "_dirty"):
-            self._parent._dirty = True
+    def __deepcopy__(self, memo):
+        """Without a parent: the copied entity adopts it (``DBEntity.__deepcopy__``)."""
+        copied = memo[id(self)] = type(self)()
+        copied.extend(deepcopy(item, memo) for item in self)
+        return copied
 
     # Mutation methods that modify the list in-place
     def append(self, item: T):
@@ -122,7 +141,7 @@ class TrackedList(list, Generic[T]):
         self._mark_dirty()
 
 
-class TrackedDict(dict, Generic[K, V]):
+class TrackedDict(_Tracked, dict, Generic[K, V]):
     """
     Dict subclass that automatically marks parent entity as dirty on mutations.
 
@@ -130,7 +149,7 @@ class TrackedDict(dict, Generic[K, V]):
     (setitem, update, pop, etc.) to set the parent entity's _dirty flag.
 
     Attributes:
-        _parent: Reference to the parent entity (DBEntity instance)
+        _parent: Weak reference to the parent entity (DBEntity instance)
     """
 
     __slots__ = ("_parent",)
@@ -144,13 +163,14 @@ class TrackedDict(dict, Generic[K, V]):
             parent: Reference to parent entity (DBEntity instance)
             **kwargs: Keyword arguments for dict constructor
         """
-        self._parent = parent
+        self.belong_to(parent)
         super().__init__(*args, **kwargs)
 
-    def _mark_dirty(self):
-        """Mark parent entity as dirty if parent exists and has _dirty attribute."""
-        if self._parent is not None and hasattr(self._parent, "_dirty"):
-            self._parent._dirty = True
+    def __deepcopy__(self, memo):
+        """Without a parent: the copied entity adopts it (``DBEntity.__deepcopy__``)."""
+        copied = memo[id(self)] = type(self)()
+        copied.update((deepcopy(key, memo), deepcopy(value, memo)) for key, value in self.items())
+        return copied
 
     # Mutation methods that modify the dict in-place
     def __setitem__(self, key: K, value: V):
