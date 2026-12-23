@@ -25,7 +25,7 @@ ALWAYS, AUTO, NEVER = AgentReplyMode.ALWAYS, AgentReplyMode.AUTO, AgentReplyMode
     "mode, attended, sent",
     [
         (ALWAYS, False, True),
-        (ALWAYS, True, True),
+        (ALWAYS, True, False),
         (AUTO, False, True),
         (AUTO, True, False),
         (NEVER, False, False),
@@ -189,7 +189,7 @@ def rig(monkeypatch):
     """``answer_one`` with a desk-like channel whose attendance the test sets."""
     import flow_sdk.builtin.agent_mailbox as mailbox
 
-    state = SimpleNamespace(attended=False)
+    state = SimpleNamespace(attended=False, silenced=False)
 
     class Desk(MessageChannel):
         capabilities = no_capabilities()
@@ -199,11 +199,15 @@ def rig(monkeypatch):
     async def attendance(source, conversation):
         return state.attended
 
+    async def silenced(source, conversation):
+        return state.silenced
+
     async def no_refresh(source):
         return None
 
     monkeypatch.setattr(serve, "driver_class", lambda source: Desk)
     monkeypatch.setattr(serve, "attendance_of", attendance)
+    monkeypatch.setattr(serve, "silenced_on", silenced)
     monkeypatch.setattr(serve, "admits", lambda source, author: True)
     monkeypatch.setattr(serve, "is_own_outgoing", lambda source, author: False)
     monkeypatch.setattr(serve, "reply_outbox", lambda source, key: None)
@@ -230,6 +234,32 @@ def test_once_a_person_attends_the_turn_still_runs_but_its_text_is_not_sent(rig)
     engine, sent = _answer(SimpleNamespace(reply_mode=None, name="a"), ap, message)
     assert sent and engine.ran == 1 and message.replies == [] and message.acked == 1
     assert serve.unattended_turns(ap) == 0, "a person on the ticket starts the count over"
+
+
+@pytest.mark.parametrize("mode", [None, "always"])
+def test_an_agent_switched_off_on_the_ticket_runs_no_turn_and_takes_the_message(rig, mode):
+    rig.attended = rig.silenced = True
+    ap, message = _Process(4), _Message()
+    engine, sent = _answer(SimpleNamespace(reply_mode=mode, name="a"), ap, message)
+    assert not sent and engine.ran == 0 and message.replies == [] and message.acked == 1, "never handed to it again"
+    assert serve.unattended_turns(ap) == 0
+
+
+def test_only_a_clear_answer_switches_the_agent_off(monkeypatch):
+    """A hub that cannot be read never drops a customer's message: the turn runs, and its text is not sent."""
+    from flow_sdk.builtin import data_driver
+
+    class Unreachable:
+        async def silenced(self, source, conversation):
+            raise ConnectionError("hub unreachable")
+
+        attended = silenced
+
+    monkeypatch.setattr(serve, "driver_class", lambda source: SimpleNamespace(tracks_attendance=True))
+    monkeypatch.setattr(data_driver.DataDriver, "loaded", classmethod(lambda cls, name: Unreachable()))
+    source = SimpleNamespace(id="s1", provider="desk")
+    assert asyncio.run(serve.silenced_on(source, "ticket-1")) is False
+    assert asyncio.run(serve.attendance_of(source, "ticket-1")) is True
 
 
 def test_the_eleventh_unattended_turn_is_held_not_run_and_flagged_once(rig):

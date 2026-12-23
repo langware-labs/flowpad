@@ -600,10 +600,11 @@ export function FlowMessageBubble({
   //      sender_id at all, etc.)
   const rosterLabel = fm.sender_id ? participantLabelByUserId(participants, fm.sender_id) : null;
   const wireSenderName = fm.sender_name?.trim() || null;
-  // A ticket's side is read as its requester reads it, by everyone: every sender but the requester is the desk.
+  // A ticket's side is read as its requester reads it, by everyone: every sender but the requester is the desk, or its
+  // assistant. The hub signs what it relays as one of the two; only my own line may not have been to the hub yet.
   const deskBrand =
     isHelpdesk && (requesterId ? ticketSenderId(fm) !== requesterId : !isCurrentUser)
-      ? deskName || wireSenderName
+      ? (isCurrentUser ? deskName || wireSenderName : wireSenderName || deskName)
       : null;
   let displayName: string;
   if (overrideName) {

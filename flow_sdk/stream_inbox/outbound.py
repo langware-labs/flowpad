@@ -250,6 +250,27 @@ async def quoting(target: ReplyTarget, reply_to) -> ReplyTarget:
     return replace(target, in_reply_to=item.external_id, to=_mailed_to(target, item) or target.to)
 
 
+async def _from_the_sender(target: ReplyTarget, agent) -> ReplyTarget:
+    """*target* through the source of whoever replies: *agent*, or the person on this machine. A channel whose host
+    tells an agent from a person by who asks (``speaks_as_agent``) may be read here through both sources, the
+    person's and the agent's, and each message is kept by the one that stored it first -- which must not decide who
+    the reply is from. Unchanged when the sender has no source of their own on that account."""
+    from flow_sdk.builtin.agent_serve import driver_class  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import default_owner, owner_of  # noqa: PLC0415
+
+    channel = channel_class(driver_class(target.source))
+    if channel is None or not channel.speaks_as_agent:
+        return target
+    sender = agent.typeid if agent is not None else await default_owner()
+    if sender is None or await owner_of(target.source) == sender:
+        return target
+    account = (target.source.config or {}).get(channel.identity_config_key)
+    account = account.get("id") if isinstance(account, dict) else account
+    own = await DataSource.find_for_account(target.source.provider, channel.identity_config_key, account, owner=sender)
+    return replace(target, source=own) if own is not None else target
+
+
 def _mailed_to(target: ReplyTarget, item) -> str:
     """Whom a mail answering ``item`` goes to: its author, or whom we wrote it to when it is ours.
     Empty on a channel whose people are not its recipients."""
@@ -309,6 +330,8 @@ async def dispatch_channel_reply(
         )
         if reply_to:
             target = await quoting(target, reply_to)
+        if item is None:
+            target = await _from_the_sender(target, agent)
         outgoing = outgoing_files(target, files)
     except (ChannelSendUnavailable, ValueError) as exc:
         from flow_sdk.app.actions.share_action import channel_refusal  # noqa: PLC0415

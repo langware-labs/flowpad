@@ -351,6 +351,11 @@ class Conversation(ProjectedFields, Entity):
     picked_up_by: List[str] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
+    # Whether the desk's assistant answers on this ticket: a pickup disables it, staff switch it (``assistant``).
+    # ``None``: not a ticket, the reader is its requester, or a hub without the switch.
+    assistant_enabled: Optional[bool] = APIField(default=None, sharing=Sharing.HUB_READ)
+    # Since when the requester waits for an answer (ISO time); empty when they do not.
+    waiting_since: str = APIField(default="", sharing=Sharing.HUB_READ)
 
     def check_stream_inbox_parent_unchanged(self, parent_id: str | None) -> None:
         if parent_id != self.parent_conversation_id:

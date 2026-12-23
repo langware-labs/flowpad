@@ -3354,6 +3354,10 @@ msgstr "مثيل سطح مكتب أو جهاز، ومعرّف قناة عليه"
 msgid "A document is saved, a folder gets a new file."
 msgstr "يُحفظ مستند، ويُضاف ملف جديد إلى مجلد."
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "A draft for the customer, not sent because a person handles this ticket"
+msgstr "مسودة للعميل، لم تُرسل لأن شخصًا يتولى هذه التذكرة"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "A dry run: nothing is tagged until you apply, and no automation starts."
 #~ msgstr ""
@@ -6270,6 +6274,14 @@ msgstr "المساعد"
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Assistant default"
 msgstr "افتراضي المساعد"
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "Assistant disabled"
+msgstr "المساعد معطّل"
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "Assistant enabled"
+msgstr "المساعد مفعّل"
 
 #: src/components/entity-execution-panel/execution-message/execution-message.tsx
 msgid "Assistant is responding"
@@ -10497,6 +10509,10 @@ msgstr "تعذّر تغيير الوسوم"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "Could not change the allocation"
 msgstr "تعذّر تغيير التخصيص"
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "Could not change the assistant"
+msgstr "تعذّر تغيير حالة المساعد"
 
 #: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -17975,8 +17991,8 @@ msgid "Guest"
 msgstr "الضيف"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "Guest message · from Support agent"
-msgstr ""
+#~ msgid "Guest message · from Support agent"
+#~ msgstr ""
 
 #: src/components/git/GitRemoteField.tsx
 msgid "Guided setup"
@@ -25793,6 +25809,10 @@ msgstr "ملاحظة"
 msgid "Note (optional)"
 msgstr "ملاحظة (اختيارية)"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Note for you"
+msgstr "ملاحظة لك"
+
 #: src/components/conversation/TicketPage.tsx
 #: src/components/conversation/TicketPage.tsx
 msgid "Note to team"
@@ -33489,12 +33509,12 @@ msgid "Screen recording is not supported"
 msgstr "تسجيل الشاشة غير مدعوم"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "Screened · passed"
-msgstr ""
+#~ msgid "Screened · passed"
+#~ msgstr ""
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
-msgstr "تم الفحص · ناجح · مسودة للعميل، لم تُرسل لأن شخصًا يتولى هذه التذكرة"
+#~ msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+#~ msgstr "تم الفحص · ناجح · مسودة للعميل، لم تُرسل لأن شخصًا يتولى هذه التذكرة"
 
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
@@ -36893,8 +36913,12 @@ msgid "Status: not run, the turn limit for this ticket was reached"
 msgstr ""
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
-msgstr "الحالة: لم يُرسل إلى العميل، شخص يتولى هذه التذكرة. سيصل الرد هنا كمسودة"
+msgid "Status: not sent to the customer, a person handles this ticket"
+msgstr "الحالة: لم يُرسل إلى العميل، شخص يتولى هذه التذكرة"
+
+#: src/components/conversation/SteerLine.tsx
+#~ msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+#~ msgstr "الحالة: لم يُرسل إلى العميل، شخص يتولى هذه التذكرة. سيصل الرد هنا كمسودة"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: ran"
@@ -38111,8 +38135,8 @@ msgid "The agent · a person approves its answers"
 msgstr ""
 
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
-msgid "The agent · no approval"
-msgstr ""
+#~ msgid "The agent · no approval"
+#~ msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "The Agent bundle is not available."
@@ -38216,6 +38240,22 @@ msgstr "الأصل مطابق لـHEAD."
 #: src/components/install/AddAssetDialog.tsx
 msgid "The asset was not added."
 msgstr "لم تتم إضافة الأصل."
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "The assistant answers {asker} until you disable it."
+msgstr "يردّ المساعد على {asker} إلى أن تعطّله."
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "The assistant answers {asker}. Picking the ticket up disables it."
+msgstr "يردّ المساعد على {asker}. استلام التذكرة يعطّله."
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "The assistant does not write to {asker}. Enable it to let it answer again."
+msgstr "لا يكتب المساعد إلى {asker}. فعّله ليعود إلى الرد."
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The assistant, until someone picks the ticket up"
+msgstr "المساعد، إلى أن يستلم شخص ما التذكرة"
 
 #: src/components/harness-login/funding-pill.ts
 msgid "The assistant's CLI is not installed on this computer"
@@ -42476,6 +42516,10 @@ msgstr "في انتظاركم"
 #: src/components/conversation/InviteCard.tsx
 msgid "Waiting for you"
 msgstr "بانتظارك"
+
+#: src/components/conversation/conversation-category.ts
+msgid "Waiting for you · {days} d"
+msgstr "بانتظارك · {days} يوم"
 
 #. placeholder {0}: signIn.title
 #: src/components/setup-wizard/SourceSetupDialog.tsx

@@ -966,6 +966,7 @@ async def _sender_for(item, source, channel: str, *, ours: Optional[bool] = None
     unread mail from a stranger. Our own address is the local user; on an agent's
     own source it is that Agent; anyone else is EXTERNAL on this channel.
     """
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
     address = (item.author_external_id or "").strip()
@@ -978,7 +979,10 @@ async def _sender_for(item, source, channel: str, *, ours: Optional[bool] = None
         # identity rather than the individual who happened to send it.
         agent_sender = await _agent_sender_for(source)
         if agent_sender:
-            return agent_sender[0], agent_sender[1] or display or "Agent"
+            # The host that tells the agent from a person also says what it is called there (a desk's "X's assistant").
+            channel = channel_class(getattr(DataDriver.loaded(str(source.provider or "")), "cls", None))
+            named = display if channel is not None and channel.speaks_as_agent and item.author_display else ""
+            return agent_sender[0], named or agent_sender[1] or display or "Agent"
         local = await User.get_local()
         if local and local.id:
             return MessageSender.user(str(local.id)), display or "You"

@@ -278,26 +278,32 @@ class HelpdeskSource(HubConversationSource):
         return bool(getattr(data, "from_team", False))
 
     # ── is a person on it ────────────────────────────────────────────────────
-    async def attended(self, conversation: str) -> bool:
-        """Whether a person handles the ticket now: someone picked it up (a person writes in a ticket only once they
-        have). The hub's ``picked_up_by`` lists people only -- an agent, signed in as its own Identity, never appears
-        there and its own pickup is no person -- so every entry is one, the desk's owner included. A live read of the
-        desk's queue, so a pickup made while a turn ran is seen. A closed ticket counts as handled: a turn that closed
-        it (its last act) sends nothing after the close."""
-        from flow_sdk.builtin.conversation import ConversationStatus  # noqa: PLC0415
-
+    async def _ticket_row(self, conversation: str) -> dict:
+        """The ticket as the desk's queue shows it now: a live read, so a pickup made while a turn ran is seen."""
         ticket = str(conversation or "").strip()
         if not ticket:
-            return False
+            return {}
         self.require_ready()
         rows = rows_of(
             await self.hub.get("project", self.desk, "helpdesk_conversations", params={"include_closed": "true"})
         )
-        return any(
-            row.get("picked_up_by") or row.get("status") == ConversationStatus.CLOSED
-            for row in rows
-            if str(row.get("conversation_id") or "").strip() == ticket
-        )
+        return next((row for row in rows if str(row.get("conversation_id") or "").strip() == ticket), {})
+
+    async def attended(self, conversation: str) -> bool:
+        """Whether the ticket is out of the agent's hands now: its assistant is disabled -- a person picked it up, or
+        switched it off -- and no one enabled it again (the hub's ``assistant_enabled``; on a hub without it, anyone in
+        ``picked_up_by``, which lists people only). A closed ticket counts as handled: a turn that closed it (its last
+        act) sends nothing after the close."""
+        from flow_sdk.builtin.conversation import ConversationStatus  # noqa: PLC0415
+
+        row = await self._ticket_row(conversation)
+        enabled = row.get("assistant_enabled")
+        handled = bool(row.get("picked_up_by")) if enabled is None else not enabled
+        return handled or row.get("status") == ConversationStatus.CLOSED
+
+    async def silenced(self, conversation: str) -> bool:
+        """The hub says the ticket's assistant is disabled (a hub without that field never says so)."""
+        return (await self._ticket_row(conversation)).get("assistant_enabled") is False
 
     # ── steers, pulled from the hub ─────────────────────────────────────────
     async def queued_steers(self) -> list[dict]:

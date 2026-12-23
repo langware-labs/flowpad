@@ -1046,6 +1046,14 @@ class DriverRuntime:
         async with source:
             return bool(await source.attended(conversation))  # type: ignore[attr-defined]
 
+    async def silenced(self, row: Any, conversation: str) -> bool:
+        """Whether the channel says its agent is switched off on ``conversation`` now (live read)."""
+        if not issubclass(self.cls, MessageSource):
+            return False
+        source = await self.open(row)
+        async with source:
+            return bool(await source.silenced(conversation))  # type: ignore[attr-defined]
+
     async def mark_read(self, row: Any, target: CloudOrigin, read: bool) -> bool:
         """Set the owner's read state of ``target`` at the provider. Answers whether it was written:
         ``False`` for a channel that cannot (not ``ReadMarking``) or a source whose setting says not to

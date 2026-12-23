@@ -1178,17 +1178,16 @@ def sends_turn_text(mode: AgentReplyMode, *, attended: bool) -> bool:
     ============  =============  ======
     mode          person attends  sent
     ============  =============  ======
-    ``always``    any            yes
+    ``always``    no             yes
     ``auto``      no             yes
-    ``auto``      yes            no
+    any           yes            no
     ``never``     any            no
     ============  =============  ======
+
+    A channel that keeps no such notion is never attended, so ``always`` and ``auto`` always send there. They differ
+    on a channel that answers once: ``auto`` speaks on the first turn only (``answer_one``).
     """
-    if mode is AgentReplyMode.ALWAYS:
-        return True
-    if mode is AgentReplyMode.NEVER:
-        return False
-    return not attended
+    return mode is not AgentReplyMode.NEVER and not attended
 
 
 async def attendance_of(source, conversation: str) -> Optional[bool]:
@@ -1211,6 +1210,21 @@ async def attendance_of(source, conversation: str) -> Optional[bool]:
         return True
 
 
+async def silenced_on(source, conversation: str) -> bool:
+    """Whether *source*'s channel says the agent is switched off on *conversation*: no turn runs there. Only a clear
+    answer counts: when the read fails the turn runs, and :func:`attendance_of` keeps its text in."""
+    if not getattr(driver_class(source), "tracks_attendance", False):
+        return False
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+    driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
+    try:
+        return bool(await driver.silenced(source, str(conversation or "")))
+    except Exception:  # noqa: BLE001 — the check must not break the loop
+        logger.warning("agent: could not tell whether it is switched off on %s", source.id, exc_info=True)
+        return False
+
+
 #: What an agent's own send is answered when its reply mode keeps it quiet (a person handles the conversation).
 REPLY_MODE_REFUSAL = (
     "not sent: this agent's reply mode does not let it speak here now -- a person handles this conversation, "
@@ -1220,8 +1234,8 @@ REPLY_MODE_REFUSAL = (
 
 async def may_speak(agent, source, conversation: str) -> bool:
     """Whether *agent* may send its own words into *conversation* on *source* now. One decision for a turn's closing
-    text and for an explicit send (``flow conversation reply``, a driver send): once a person attends, an ``auto`` agent
-    says nothing to the customer on its own, whichever way it tries."""
+    text and for an explicit send (``flow conversation reply``, a driver send): once a person attends, the agent says
+    nothing to the customer on its own, whichever way it tries."""
     attended = await attendance_of(source, conversation)
     return sends_turn_text(reply_mode_of(agent, driver_class(source)), attended=bool(attended))
 
@@ -1434,6 +1448,10 @@ async def answer_one(
     thread = str(getattr(message, "thread_key", "") or "")
     attended = await attendance_of(source, thread)
     ap = process or (await engine.find_process(session) if attended is not None and engine.deployment else None)
+    if attended and await silenced_on(source, thread):
+        await note_attendance(ap, attended)
+        console.info("✗ %s  %s — the agent is switched off on this conversation, not answered", source.channel or source.provider, who)
+        return await skip_message(message)
     if not await before_turn(engine, ap, attended):
         await _hold_failed(
             engine,
@@ -1622,6 +1640,8 @@ async def answer_held(engine: TurnEngine) -> int:
         row = await SourceItem.get_by_id(str(where.get("row") or ""))
         if source is None or row is None:
             continue  # its channel or message is gone: nothing left to answer
+        if await silenced_on(source, str(row.thread_key or "")):
+            continue  # the agent was switched off there meanwhile: a person answers it
         message = Delivered(
             SourceItemSpec.model_validate({k: getattr(row, k) for k in SourceItemSpec.model_fields}),
             position=await ConsumerPosition.ensure_for(consumer_of(engine.deployment), str(source.id)),

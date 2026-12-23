@@ -43,10 +43,12 @@ each poll lists the desk's pool, ingests a ticket's messages onto the hub's own
 ids, projects them into the Agent's stream inbox, and runs the Agent on every inbound
 message it did not write itself. The driver picks the ticket up and answers the
 requester, masked to the desk's brand. Whether a turn's closing text is sent at all is
-the Agent's `reply_mode` (`never | auto | always`): `auto`, which a help desk declares as
-its default, sends it while nobody on the team has picked the ticket up and goes quiet
-once a person has. A help desk also answers once (`answers_once`): only the ticket's first turn has its text sent
-(the thank-you); later turns relay to the team, and the agent writes to the customer only by sending explicitly.
+the Agent's `reply_mode` (`never | auto | always`; a help desk declares `auto`). While the ticket's
+assistant is disabled the Agent runs no turn there, whatever its mode: a pickup disables it, a return
+enables it, and staff switch it on the ticket (`conversation/<id>/assistant {enabled}`). Enabled again, it
+answers from the next message on. A help desk also answers once (`answers_once`): only the ticket's first turn has its text sent
+(the thank-you); later turns relay to the team, and the agent writes to the customer only by sending explicitly
+(an agent whose `reply_mode` is `always` carries the conversation on instead).
 
 A desk can have two agents with a hard boundary between them. The **support agent** is
 the one above: it talks to the customer, and it is untrusted, so it writes to the team
