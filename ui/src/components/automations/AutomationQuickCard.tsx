@@ -1,13 +1,19 @@
 /**
  * One automation at a glance, over the screen it was opened from: what it does, how its runs stand, its switch,
- * Run now — and the way to its page. Mount it only while it is open: the automation is read (and polled) here.
+ * Run now, delete — and the way to its page. Mount it only while it is open: the automation is read (and polled) here.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Trash2 } from 'lucide-react';
+import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { EntityCardRows } from '@src/components/entity-card/EntityCardRows';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
-import { useAutomation, useRunOnce, useSetAutomationEnabled } from '@src/hooks/automations/useAutomations';
+import {
+  useAutomation,
+  useDeleteAutomation,
+  useRunOnce,
+  useSetAutomationEnabled,
+} from '@src/hooks/automations/useAutomations';
 import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -22,6 +28,7 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
   const { automation: a, isLoading, error } = useAutomation(triggerId);
   const setEnabled = useSetAutomationEnabled();
   const runOnce = useRunOnce();
+  const remove = useDeleteAutomation();
 
   if (!a) {
     return (
@@ -68,6 +75,26 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
               aria-label={a.enabled ? t`Turn off` : t`Turn on`}
               data-testid="automation-card-toggle"
             />
+          )}
+          {!a.read_only && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                onClose();
+                showDeleteAssetModal({
+                  name: a.name,
+                  description: words.deleteNote(a),
+                  onConfirm: () => remove.mutateAsync(triggerId),
+                });
+              }}
+              title={t`Delete`}
+              aria-label={t`Delete`}
+              data-testid="automation-card-delete"
+            >
+              <Trash2 className="size-3.5" aria-hidden />
+            </Button>
           )}
         </div>
         <p className="text-[11px] text-muted-foreground" data-testid="automation-card-when">

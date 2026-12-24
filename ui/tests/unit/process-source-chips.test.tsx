@@ -2,7 +2,7 @@
  * A session's toolbar: one chip per KIND of link (messages, tasks, sessions, callbacks), each opening
  * its list. And a message's icon says which way it went.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypeId, dataManager, type AgenticProcess } from '@sdk';
 
@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   automations: {} as Record<string, unknown>,
   setEnabled: vi.fn(),
   runOnce: vi.fn(),
+  remove: vi.fn(),
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({
   useEntity: (tid: unknown) => (state.rows[String(tid)] ? { data: state.rows[String(tid)] } : state.entity),
@@ -31,8 +32,10 @@ vi.mock('@src/hooks/automations/useAutomations', () => ({
   useAutomation: (id: string) => ({ automation: state.automations[id] ?? state.automation, isLoading: false, error: null }),
   useSetAutomationEnabled: () => ({ mutate: state.setEnabled, isPending: false }),
   useRunOnce: () => ({ mutate: state.runOnce, isPending: false }),
+  useDeleteAutomation: () => ({ mutateAsync: state.remove }),
 }));
 
+import { DeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { ProcessSourceChips } from '@src/components/terminal/interactive-terminal/ProcessSourceChips';
 import { messageDirection, messageIconTag } from '@src/components/conversation/message-direction';
 
@@ -270,6 +273,23 @@ describe('the quick card of a session with one automation', () => {
     open();
     fireEvent.click(screen.getByTestId('automation-card-run'));
     expect(state.runOnce.mock.calls[0][0]).toMatchObject({ triggerId: trig(1).id });
+  });
+
+  it('deletes it once confirmed', async () => {
+    open();
+    render(<DeleteAssetModal />);
+    fireEvent.click(screen.getByTestId('automation-card-delete'));
+    expect(screen.queryByTestId('automation-card')).toBeNull();
+    expect(state.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('delete-asset-modal-confirm'));
+    expect(state.remove).toHaveBeenCalledWith(trig(1).id);
+    await waitFor(() => expect(screen.queryByTestId('delete-asset-modal')).toBeNull());
+  });
+
+  it('offers no delete on a built-in one', () => {
+    state.automation = { ...state.automation, read_only: true };
+    open();
+    expect(screen.queryByTestId('automation-card-delete')).toBeNull();
   });
 
   it('keeps the unavailable chip for an automation that is not on this machine', () => {

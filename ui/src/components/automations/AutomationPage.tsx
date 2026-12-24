@@ -569,11 +569,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={t`Delete this automation?`}
-        description={
-          automation?.asset_ref
-            ? t`Its folder is removed too. Past runs stay in the history.`
-            : t`Past runs stay in the history.`
-        }
+        description={words.deleteNote(automation)}
         confirmLabel={t`Delete`}
         variant="destructive"
         onConfirm={() =>
