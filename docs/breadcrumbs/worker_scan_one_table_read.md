@@ -22,7 +22,7 @@ statements:
   - text: '`note_descendants` reads the process table once, through `parent_pids()`.'
   - text: Only processes under a live worker are opened, never every process on the machine.
   - text: '`Process.ppid()` is asked only of a process not noted before.'
-  - text: When the one-read map fails, `parent_pids()` asks each process and leaves out those it cannot read.
+  - text: On Windows `parent_pids()` reads one Toolhelp snapshot; elsewhere it asks each process and leaves out those it cannot read.
 ```
 
 ## Expected behavior
@@ -39,6 +39,6 @@ The start check that keeps the walk out of a circle is described in `reused_pare
 
 ## Failure modes
 
-- **The scan is slow again on Windows.** Something asks every process for its parent. That includes the fallback in
-  `parent_pids()`, which runs when psutil no longer has `_ppid_map`.
+- **The scan is slow again on Windows.** Something asks every process for its parent (`Process.ppid()` or
+  `process_iter(["ppid"])`) instead of using `parent_pids()`.
 - **The tool is not found.** The walk dropped it; check the start check and the parent check in `note_descendants`.
