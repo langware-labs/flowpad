@@ -74,6 +74,13 @@ describe('editing a statement on its card', () => {
     expect(next).toBe(BLOCK.replace('A machine has one id.', 'A machine has exactly one id.'));
   });
 
+  it('makes a proposed statement stated when its sentence is edited, and leaves any other basis', () => {
+    const edit = (basis: string) =>
+      applyLwEdit(BLOCK.replace('basis: stated #', `basis: ${basis} #`), { kind: 'text', statement: 0, text: 'Mine.' });
+    expect(edit('proposed')).toBe(edit('stated'));
+    expect(parseYaml(edit('proven')).statements[0].basis).toBe('proven');
+  });
+
   it('changes a statement\'s basis and nothing else, comments included', () => {
     const next = applyLwEdit(BLOCK, { kind: 'basis', statement: 0, basis: 'proposed' });
     expect(next).toBe(BLOCK.replace('basis: stated #', 'basis: proposed #'));

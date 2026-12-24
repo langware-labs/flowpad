@@ -205,6 +205,18 @@ statements:
     expect(render('statements', STATEMENTS).querySelector('select')).toBeNull();
   });
 
+  it('shows a proposed statement as stated once its sentence is edited', () => {
+    const commit = vi.fn();
+    const host = render('statements', STATEMENTS.replace('basis: stated', 'basis: proposed'), { editable: true, commit });
+    const badge = host.querySelector<HTMLSelectElement>('[data-testid="lw-basis"]')!;
+    const field = host.querySelector<HTMLElement>('[data-testid="lw-statement-text-0"]')!;
+    field.textContent = 'In my words.';
+    field.dispatchEvent(new FocusEvent('blur'));
+    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements[0]).toMatchObject({ text: 'In my words.', basis: 'stated' });
+    expect(host.querySelector('[data-testid="lw-basis"]')).toBe(badge); // the card is not drawn anew
+    expect([badge.value, badge.dataset.basis]).toEqual(['stated', 'stated']);
+  });
+
   it('adds a statement from the row at the end, ready to be typed over', () => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
@@ -220,19 +232,15 @@ statements:
     host.remove();
   });
 
-  it('adds a statement between two others, ready to be typed over', () => {
+  it.each([0, 1, 2])('adds a statement on line %i of the list, ready to be typed over', (at) => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
     document.body.appendChild(host);
-    // One line per gap: none above the first statement.
-    expect(host.querySelectorAll('[data-testid^="lw-statement-insert-"]')).toHaveLength(1);
-    host.querySelector<HTMLButtonElement>('[data-testid="lw-statement-insert-1"]')!.click();
-    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.text)).toEqual([
-      'Remote control is flow connect with a node created locked.',
-      'New statement',
-      'A machine may protect its privileged access with a device passkey.',
-    ]);
-    expect(document.activeElement).toBe(host.querySelector('[data-testid="lw-statement-text-1"]'));
+    expect(host.querySelectorAll('[data-testid^="lw-statement-insert-"]')).toHaveLength(3);
+    host.querySelector<HTMLButtonElement>(`[data-testid="lw-statement-insert-${at}"]`)!.click();
+    const added = parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.text);
+    expect([added.length, added.indexOf('New statement')]).toEqual([3, at]);
+    expect(document.activeElement).toBe(host.querySelector(`[data-testid="lw-statement-text-${at}"]`));
     host.remove();
   });
 

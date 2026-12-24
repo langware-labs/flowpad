@@ -83,6 +83,11 @@ function fileChips(statement: LwStatement, root: string | null, ctx: FenceRender
   return chips;
 }
 
+function showBasis(select: HTMLSelectElement, basis: LwBasis): void {
+  select.value = basis;
+  select.dataset.basis = basis;
+}
+
 /** A statement's basis. With `pick` (an editable card) the badge is a dropdown that changes it. */
 function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HTMLElement | null {
   if (!statement.basis) return null;
@@ -92,9 +97,8 @@ function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HT
     select.setAttribute('data-testid', 'lw-basis');
     select.setAttribute('aria-label', t`Change state`);
     select.title = t`Change state`;
-    select.dataset.basis = statement.basis;
     LW_BASES.forEach((basis) => select.appendChild(new Option(words[basis], basis)));
-    select.value = statement.basis;
+    showBasis(select, statement.basis);
     select.addEventListener('change', () => pick(select.value as LwBasis));
     return select;
   }
@@ -255,7 +259,7 @@ function dragByNumber(node: HTMLElement, index: number, edit: (change: LwEdit) =
   });
 }
 
-/** The line between two statements, shown on hover: a click adds one there. */
+/** The line above a statement, or after the last one, shown on hover: a click adds one there. */
 function insertLine(index: number, edit: (change: LwEdit) => void): HTMLElement {
   return iconButton('lw-card-insert', `lw-statement-insert-${index}`, t`Add statement here`, ADD_ICON, () =>
     edit({ kind: 'add', text: t`New statement`, at: index }),
@@ -265,7 +269,7 @@ function insertLine(index: number, edit: (change: LwEdit) => void): HTMLElement 
 /**
  * The Statements view: each sentence and its basis. In an editable host a
  * sentence is click-to-edit, its basis is picked on its badge, each statement can be deleted (while more than one
- * is left) or dragged to a new place, and one is added between two others or from the row at the end.
+ * is left) or dragged to a new place, and one is added on any line of the list or from the row at the end.
  */
 function statementsView(block: LwBlock, root: string | null, ctx: FenceRenderContext, panels: Panel[], edit: (change: LwEdit) => void): HTMLElement {
   const deletable = ctx.editable && block.statements.length > 1;
@@ -291,7 +295,7 @@ function statementsView(block: LwBlock, root: string | null, ctx: FenceRenderCon
       index + 1,
     );
     if (withExceptions) addExceptions(node, statement, index, { ctx, root, panels, editable: ctx.editable, edit });
-    if (ctx.editable && index > 0) node.appendChild(insertLine(index, edit));
+    if (ctx.editable) node.appendChild(insertLine(index, edit));
     if (deletable) {
       dragByNumber(node, index, edit);
       const remove = el('button', 'lw-card-delete');
@@ -305,7 +309,14 @@ function statementsView(block: LwBlock, root: string | null, ctx: FenceRenderCon
     }
     return node;
   });
-  if (ctx.editable) rows.push(addButton('lw-statement-add', t`Add statement`, () => edit({ kind: 'add', text: t`New statement` })));
+  if (ctx.editable) {
+    const end = el('div', 'lw-card-row');
+    end.append(
+      insertLine(rows.length, edit),
+      addButton('lw-statement-add', t`Add statement`, () => edit({ kind: 'add', text: t`New statement` })),
+    );
+    rows.push(end);
+  }
   return rowsSection(t`Statements`, rows);
 }
 
@@ -463,10 +474,13 @@ function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRe
     if (change.kind === 'text') {
       // The card already shows it. Drawing it anew would take away the button whose press ended the typing, and lose the click.
       const statement = block.statements[change.statement];
-      statement.text = parse(kind, next).statements[change.statement].text;
+      const { text, basis } = parse(kind, next).statements[change.statement];
+      Object.assign(statement, { text, basis });
       source = next;
       const field = host.querySelector<HTMLElement>(`[data-testid="lw-statement-text-${change.statement}"]`);
-      if (field) keepAs(field, sentenceKey(statement.text)).textContent = statement.text;
+      if (field) keepAs(field, sentenceKey(text)).textContent = text;
+      const badge = field?.closest('.lw-card-row')?.querySelector<HTMLSelectElement>('[data-testid="lw-basis"]');
+      if (badge && basis) showBasis(badge, basis);
       return;
     }
     draw(kind, next, host, ctx, panels);

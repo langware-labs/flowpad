@@ -13,7 +13,7 @@ import { cleanText, setText, textNode } from './yaml-text';
 
 /** What a statements card can change in its block. */
 export type LwEdit =
-  /** Replace one statement's sentence. `statement` is its index in the block's `statements` list. */
+  /** Replace one statement's sentence; a proposed one becomes `stated`. `statement` is its index in the block's `statements` list. */
   | { kind: 'text'; statement: number; text: string }
   /** Change one statement's basis (picked on its badge). */
   | { kind: 'basis'; statement: number; basis: LwBasis }
@@ -65,6 +65,9 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
     const node = statements.getIn([edit.statement, 'text'], true);
     if (!isScalar(node) || typeof node.value !== 'string') return source;
     setText(node, edit.text);
+    // A proposal the owner puts in their own words is the owner's.
+    const basis = statements.getIn([edit.statement, 'basis'], true);
+    if (isScalar(basis) && basis.value === 'proposed') basis.value = 'stated';
   }
   // `lineWidth: 0`: a sentence is written on one line, exactly as typed, never folded.
   return doc.toString({ flowCollectionPadding: false, lineWidth: 0 });

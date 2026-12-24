@@ -1075,7 +1075,7 @@
   box-shadow: inset 0 2px 0 hsl(var(--primary));
 }
 
-/* The line between two statements that adds one there. The strip stays inside the rows' padding, so it
+/* The line above, between or after the statements that adds one there. The strip stays inside the rows' padding, so it
    never covers a sentence; the line is inset, to read apart from the full-width line of a drop. */
 .milkdown-editor-wrapper .lw-card-insert {
   position: absolute;
