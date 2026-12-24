@@ -18,6 +18,12 @@ test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('llm
 
 const tab = (page: Page, name: string) => page.getByTestId(`plugin-tab-${name}`).click();
 
+/** In the dialog: a project that has one plugin also shows "Plugin" as a heading, behind it. */
+async function newPlugin(page: Page): Promise<void> {
+  await page.getByTestId('project-home-new').click();
+  await page.getByRole('dialog').getByText('Plugin', { exact: true }).click();
+}
+
 async function openPlugin(page: Page, projectId: string, name = 'support-kit'): Promise<void> {
   await page.goto(`/dock/project/${projectId}`);
   await page.getByTestId(`project-plugin-row-${name}`).click();
@@ -39,8 +45,7 @@ test('make a plugin, fix it and release it', async ({ page }) => {
   ).mcpServers.helpdesk.headers.Authorization.slice(7);
 
   await page.goto(`/dock/project/${id}`);
-  await page.getByTestId('project-home-new').click();
-  await page.getByText('Plugin', { exact: true }).first().click();
+  await newPlugin(page);
   await page.getByTestId('new-plugin-create').click();
 
   // Contents: what each agent gets, and why one does not.
@@ -107,8 +112,7 @@ test('make a plugin, fix it and release it', async ({ page }) => {
 test('two plugins in one project are released apart', async ({ page }) => {
   const { id, root, hub } = await rig.project('two-kits', GITHUB_ONLY);
   await page.goto(`/dock/project/${id}`);
-  await page.getByTestId('project-home-new').click();
-  await page.getByText('Plugin', { exact: true }).first().click();
+  await newPlugin(page);
   await page.getByTestId('new-plugin-name').fill('reply-kit');
   await page.getByTestId('new-plugin-create').click();
   await expect(page.getByTestId('project-plugin')).toContainText('reply-kit');
