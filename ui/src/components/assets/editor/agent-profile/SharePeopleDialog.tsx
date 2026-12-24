@@ -3,10 +3,8 @@
  * person gets a machine of their own, is shared in `ShareDeploymentDialog`.
  */
 import type { Deployment } from '@sdk';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { useState } from 'react';
+import { Trans } from '@lingui/react/macro';
 
-import { Button } from '@src/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -16,11 +14,11 @@ import {
   DialogTitle,
 } from '@src/components/ui/dialog';
 
-import { SharePeople } from './SharePeople';
+import { SharePeople, SharePeopleDone } from './SharePeople';
+import { useSharePeople } from './use-share-people';
 
 export function SharePeopleDialog({ deployment, onClose }: { deployment: Deployment; onClose: () => void }) {
-  const { t } = useLingui();
-  const [picking, setPicking] = useState(false);
+  const people = useSharePeople(deployment);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -36,17 +34,9 @@ export function SharePeopleDialog({ deployment, onClose }: { deployment: Deploym
             </Trans>
           </DialogDescription>
         </DialogHeader>
-        <SharePeople deployment={deployment} onPicking={setPicking} />
+        <SharePeople people={people} />
         <DialogFooter>
-          <Button
-            size="sm"
-            disabled={picking}
-            title={picking ? t`Add the people you picked, or remove them` : undefined}
-            onClick={onClose}
-            data-testid="share-people-done"
-          >
-            <Trans>Done</Trans>
-          </Button>
+          <SharePeopleDone people={people} onClose={onClose} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

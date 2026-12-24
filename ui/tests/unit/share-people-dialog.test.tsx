@@ -12,8 +12,11 @@ vi.mock('@sdk/react/hooks', async (original) => ({
   useAuth: () => ({ currentUser: { id: 'u1', email: 'me@example.com' } }),
 }));
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({
-  ContactPicker: ({ onChange, testId }: { onChange: (v: unknown[]) => void; testId?: string }) => (
-    <button data-testid={testId} onClick={() => onChange([{ email: 'Bob@x.com' }, { email: 'carol@x.com' }])} />
+  ContactPicker: (p: { onChange: (v: unknown[]) => void; testId?: string; trailing?: React.ReactNode }) => (
+    <>
+      <button data-testid={p.testId} onClick={() => p.onChange([{ email: 'Bob@x.com' }, { email: 'carol@x.com' }])} />
+      {p.trailing}
+    </>
   ),
 }));
 vi.mock('@src/components/contact-picker/AddressBookButton', () => ({ AddressBookButton: () => null }));
@@ -59,11 +62,9 @@ const add = () => {
 };
 
 describe('SharePeopleDialog', () => {
-  it('lets each person use this deployment, and nothing on the agent; Done waits until they are added', async () => {
-    fireEvent.click(screen.getByTestId('share-people-input'));
-    expect(screen.getByTestId('share-people-done')).toBeDisabled();
-    fireEvent.click(screen.getByTestId('share-people-submit'));
-    await waitFor(() => expect(screen.getByTestId('share-people-done')).toBeEnabled());
+  it('lets each person use this deployment, and nothing on the agent', async () => {
+    add();
+    await waitFor(() => expect(members.refresh).toHaveBeenCalled());
     expect(sent.map((s) => s.body)).toEqual(
       ['bob@x.com', 'carol@x.com'].map((recipient_email) => ({
         recipient_email,
@@ -71,7 +72,6 @@ describe('SharePeopleDialog', () => {
       })),
     );
     expect(sent[0]).toMatchObject({ url: expect.stringContaining(`deployment/${ID}/members`), reflected: true });
-    expect(members.refresh).toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -79,7 +79,18 @@ describe('SharePeopleDialog', () => {
     refuse = { 'bob@x.com': hubError(400, 'use change_role'), 'carol@x.com': hubError(403, 'Not allowed') };
     add();
     expect(await screen.findByRole('alert')).toHaveTextContent(/^carol@x\.com — Not allowed$/);
-    expect(screen.getByTestId('share-people-done')).toBeDisabled();
+  });
+
+  it('Done invites whoever is still picked, and closes only when everyone is in', async () => {
+    refuse = { 'carol@x.com': hubError(403, 'Not allowed') };
+    fireEvent.click(screen.getByTestId('share-people-input'));
+    fireEvent.click(screen.getByTestId('share-people-done'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('carol@x.com');
+    expect(onClose).not.toHaveBeenCalled();
+    refuse = {};
+    fireEvent.click(screen.getByTestId('share-people-done'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(sent.map((s) => s.body.recipient_email)).toEqual(['bob@x.com', 'carol@x.com', 'carol@x.com']);
   });
 
   it('says it when nobody is picked', () => {

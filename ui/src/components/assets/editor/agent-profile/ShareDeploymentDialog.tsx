@@ -29,7 +29,8 @@ import {
 } from './agent-public-access';
 import { saveCodeNames } from './FreshCodes';
 import { parseOwnCodes } from './InviteCodesDialog';
-import { SharePeople } from './SharePeople';
+import { SharePeople, SharePeopleDone } from './SharePeople';
+import { useSharePeople } from './use-share-people';
 
 enum ShareStep {
   Choose = 'choose',
@@ -54,6 +55,7 @@ export function ShareDeploymentDialog({
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const { copied, copy } = useCopied();
+  const people = useSharePeople(deployment);
   const [step, setStep] = useState(ShareStep.Choose);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
   const [role, setRole, roleKnown] = useVisitorRole(agent, true);
@@ -239,7 +241,7 @@ export function ShareDeploymentDialog({
             <p className="text-sm font-medium">
               <Trans>Who can open it</Trans>
             </p>
-            <SharePeople deployment={deployment} />
+            <SharePeople people={people} />
             {elsewhere ? (
               <p className="text-sm" data-testid="share-elsewhere">
                 <Trans>
@@ -270,6 +272,11 @@ export function ShareDeploymentDialog({
                   onClick={() => setStep(ShareStep.Link)}
                   testId="share-choose-link"
                 />
+              </div>
+            )}
+            {(people.selected.length > 0 || people.sharedWith.length > 0) && (
+              <div className="flex justify-end">
+                <SharePeopleDone people={people} onClose={onClose} />
               </div>
             )}
           </div>

@@ -4368,7 +4368,7 @@ msgstr "إضافة خدمة"
 msgid "Add someone first"
 msgstr "أضيفوا شخصًا أولًا"
 
-#: src/components/assets/editor/agent-profile/SharePeople.tsx
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Add someone to share with."
 msgstr "أضيفوا شخصًا للمشاركة معه."
 
@@ -4400,10 +4400,6 @@ msgstr ""
 #: src/components/tags/TagInput.tsx
 msgid "Add tag…"
 msgstr "إضافة وسم…"
-
-#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
-msgid "Add the people you picked, or remove them"
-msgstr "أضف الأشخاص الذين اخترتهم، أو أزلهم"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Add this key under Connections"
@@ -11410,7 +11406,7 @@ msgstr "تعذّر رفض الرسالة"
 msgid "Could not release the message"
 msgstr "تعذّر تحرير الرسالة"
 
-#: src/components/assets/editor/agent-profile/SharePeople.tsx
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -11763,7 +11759,7 @@ msgstr "تعذر إعداد Git"
 msgid "Could not set up vault {vault}"
 msgstr "تعذّر إعداد الخزنة {vault}"
 
-#: src/components/assets/editor/agent-profile/SharePeople.tsx
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not share"
 msgstr "تعذّرت المشاركة"
@@ -14292,7 +14288,7 @@ msgstr "تم"
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/automations/automation-words.ts
 #: src/components/automations/AutomationsList.tsx
