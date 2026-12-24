@@ -468,9 +468,31 @@ def _own_identities(root: Path, project_id: Optional[str] = None) -> set[str]:
         own = GitOrigin.from_url(url, rel_path=".") if url else None
         if own is not None:
             out.add(f"git:{own.key()}")
+            # A subfolder project is also its repository plus its own path.
+            subfolder = GitOrigin.from_url(url, rel_path=Path(root).resolve().relative_to(repo).as_posix())
+            if subfolder is not None:
+                out.add(f"git:{subfolder.key()}")
     except Exception:  # noqa: BLE001
         pass
     return out
+
+
+def describe_own_match(dep: FlowDependency, root: Path, *, asset: bool) -> str:
+    """Why a dependency that names its own declarer has nothing to link. Reads git, so call it off the loop."""
+    from flow_sdk.utils.git import find_project_root, git_current_branch  # noqa: PLC0415
+
+    source = dep.parsed
+    repo = find_project_root(str(root)) if source.kind == "git" else None
+    if asset:
+        reason = "this is the asset itself"
+    elif repo and dep.path == "." and Path(repo) != Path(root).resolve():
+        reason = "this is the repository the project is in; its content is not in the project's context"
+    else:
+        reason = "this is the project itself"
+    current = git_current_branch(repo) if repo and source.branch else ""
+    if current and current != source.branch:
+        reason += f"; the checkout is on branch {current}, flow.json asks for {source.branch}"
+    return reason
 
 
 def declares(consumer: Path, provider: Path, *, ids: Iterable[str] = (), provider_project_id: Optional[str] = None) -> bool:
@@ -625,9 +647,23 @@ async def resolve(
     return [await describe_dependency(state) for state in states]
 
 
+def declares_project(folder: Path) -> bool:
+    """True when ``folder`` carries what makes a dependency's folder a project of its own."""
+    from flow_sdk.assets.project_manifest import manifest_path  # noqa: PLC0415
+
+    return (folder / flow_json.FLOW_JSON).is_file() or manifest_path(folder).is_file()
+
+
+async def would_nest_projects(folder: str, root: str) -> bool:
+    """True when linking ``folder`` would make it a project around the one at ``root``. A plain folder
+    above the project links like any other, and so does one that already is a project here."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    return is_path_under(root, folder) and declares_project(Path(folder)) and not await Project._mount_owners(folder)
+
+
 async def dependency_project(state: DependencyState, *, create: bool = False) -> Optional["Project"]:
     """Resolve a provider by its natural key, never by the consuming project's context."""
-    from flow_sdk.assets.project_manifest import manifest_path  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.schema.data_spec.flow_json_spec import parse_id  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
@@ -649,7 +685,7 @@ async def dependency_project(state: DependencyState, *, create: bool = False) ->
     # links, it does not make the folder a project. Projects do not nest, so no provider is made here.
     if any(owner._visible() for owner in await Project._enclosing_owners(str(root))):
         return None
-    if create and ((root / flow_json.FLOW_JSON).is_file() or manifest_path(root).is_file()):
+    if create and declares_project(root):
         async with keyed_loop_lock(_PROVIDER_LOCKS, str(root)):
             return await Project.recover_by_path(str(root))
     return None
@@ -797,7 +833,8 @@ async def _resolve(
     states: list[DependencyState] = []
     desired: dict[str, tuple["Folder", dict]] = {}
     # Both read git and the project's files: off the loop, which every other request waits on.
-    seen = {f"ref:{asset}"} if asset else await asyncio.to_thread(_own_identities, root, pid)
+    itself = {f"ref:{asset}"} if asset else await asyncio.to_thread(_own_identities, root, pid)
+    seen: set[str] = set()
     declared_by: dict[str, str] = {}
     rows: dict = {}   # dataset rows, read once for every value id this walk resolves
     # (entry, base, own, via_path): ``own`` = declared by this project — its root file or one of its
@@ -826,20 +863,25 @@ async def _resolve(
         if via is not None and source.kind == "file":
             states.append(state("invalid", reason=f"ignored: a file: source is honoured only in a project's own {flow_json.FLOW_JSON}"))
             continue
+        identity = _identity(dep, base)
+        if identity in itself:
+            # The project naming itself, or the repo it is a subfolder of, is a no-op: it is already
+            # here. That repo is never linked: it contains this project, and projects do not nest.
+            # Asked before "is it installed", which goes by the link: there is none here.
+            if via is None:
+                reason = await asyncio.to_thread(describe_own_match, dep, root, asset=bool(asset))
+                states.append(state("ready", reason=reason))
+            continue
         if not dep.required and dep.name not in wanted_optionals:
             failed = _LAST_FAILURE.get(key)
             # An install that was tried and failed says why; one never tried is just waiting.
             states.append(state(failed[0], reason=failed[1]) if failed else state("not_installed"))
             continue
-        identity = _identity(dep, base)
         if identity in seen:
             # Transitively a repeat is the normal shape of a graph (a diamond, a cycle).
             # Declared twice in THIS project's own file it is a mistake worth naming.
             if via is None:
-                first = declared_by.get(identity)
-                states.append(state("invalid", reason=(
-                    f"the same source as {first!r}" if first else "this is the project itself"
-                )))
+                states.append(state("invalid", reason=f"the same source as {declared_by[identity]!r}"))
             continue
         seen.add(identity)
         declared_by[identity] = dep.name if via is None else f"{via}/{dep.name}"
@@ -883,6 +925,9 @@ async def _resolve(
         # assets is simply already in its context (``_ref`` returns it with nothing to link).
         if found.resolved is None and is_path_under(found.path, root_canon):
             states.append(state("invalid", reason="a dependency cannot be inside the project itself"))
+            continue
+        if found.resolved is None and await would_nest_projects(found.path, root_canon):
+            states.append(state("invalid", reason="this folder is a project that contains this one; projects do not nest"))
             continue
         # Only a checkout Flowpad cloned is Flowpad's to keep current; one the person made is theirs.
         checkout = await _checkout_status(found.path) if source.kind == "git" and found.cloned and found.path else None
