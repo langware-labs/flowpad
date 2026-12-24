@@ -27,12 +27,16 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 DISPLAY_CONTEXT_KEY = "display_context"
+#: What a helper docked at the automation page proposed for its form. A session carries the key from its
+#: start only when it is docked there, so the key is also what says "this session works on an open form".
+AUTOMATION_FORM_KEY = "automation_form"
 
 #: Every ``context_data`` key ``on_show`` owns: the show history, the newest
-#: target, where it is presented, and the page's reported context. A
-#: non-authoritative save mirrors exactly these from the DB — one list, so a
-#: key added to the show cannot be dropped by a stale save.
-DISPLAY_KEYS = ("display_stack", "last_shown", "show_placement", DISPLAY_CONTEXT_KEY)
+#: target, where it is presented, and the page's reported context.
+SHOW_KEYS = ("display_stack", "last_shown", "show_placement", DISPLAY_CONTEXT_KEY)
+#: The keys only their own writer may save. Any other save mirrors exactly these from the
+#: DB — one list, so a key added here cannot be dropped by a stale save.
+DISPLAY_KEYS = (*SHOW_KEYS, AUTOMATION_FORM_KEY)
 
 #: Serialized ``data`` ceiling. The context is re-sent to the model on change,
 #: so it is state, not a document.
@@ -68,6 +72,10 @@ DISPLAY_TARGET_KEYS = (
 
 class NothingShown(ValueError):
     """``set-display-context`` with no ``last_shown`` — there is no page to speak for."""
+
+
+class NoFormOpen(ValueError):
+    """A proposal from a session that is not docked at an automation's form."""
 
 
 class DisplayContextTooLarge(ValueError):
@@ -126,6 +134,24 @@ def with_display_context(context_data: Any, data: dict, *, now: Optional[datetim
         "updated_at": (now or datetime.now(timezone.utc)).isoformat(),
         # Handed to the agent through the prompt hook yet? A write always resets it.
         "delivered": False,
+    }
+    return context
+
+
+def with_proposed_form(context_data: Any, fields: Optional[dict]) -> dict:
+    """``context_data`` with ``fields`` put over what was proposed for the form before; ``None`` drops it all.
+
+    ``{"form", "at", "version"}``: ``at`` is the version each field was last proposed in, so a page applies
+    only what is new and a field the person changed since stays theirs."""
+    context = dict(context_data) if isinstance(context_data, dict) else {}
+    before = context.get(AUTOMATION_FORM_KEY)
+    if not isinstance(before, dict):
+        raise NoFormOpen("no automation form is open beside this session")
+    version = int(before.get("version") or 0) + 1
+    context[AUTOMATION_FORM_KEY] = {"form": {}, "at": {}, "version": version} if fields is None else {
+        "form": {**(before.get("form") or {}), **fields},
+        "at": {**(before.get("at") or {}), **dict.fromkeys(fields, version)},
+        "version": version,
     }
     return context
 

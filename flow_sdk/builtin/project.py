@@ -868,7 +868,7 @@ class Project(SetupSkippable, Entity):
         worker_type = process.worker_type if process is not None else await resolve_default_worker_type()
         data = (process.context_data or {}) if process is not None else {}
 
-        def _probe() -> tuple[Any, dict | None, list, str]:
+        def _probe() -> tuple[Any, ...]:
             scan = browser_choice.machine_scan()
             selected = browser_choice.selected_browser()
             control = browser_choice.browser_control()
@@ -894,9 +894,9 @@ class Project(SetupSkippable, Entity):
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
             # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
             tabs = {b.id: t for b in rows if (t := browser_drivers.open_tabs(b.id)) is not None}
-            return launch, last_use, rows, selected, tabs, control
+            return launch, last_use, rows, selected, tabs, control, browser_choice.choices_for(worker_type, found)
 
-        launch, last_use, rows, selected, tabs, control = await asyncio.to_thread(_probe)
+        launch, last_use, rows, selected, tabs, control, choices = await asyncio.to_thread(_probe)
         return ApiSuccessResponse(
             data={
                 "selected": selected,
@@ -905,6 +905,8 @@ class Project(SetupSkippable, Entity):
                 "session": launch.model_dump(mode="json"),
                 # One per browser profile: what the menu lists and `flow browser list` prints.
                 "browsers": [b.model_dump(mode="json") for b in rows],
+                # Those the session can be moved to: within its worker's reach.
+                "choices": choices,
                 "tabs": tabs,
                 "last_use": last_use,
             }
@@ -921,7 +923,7 @@ class Project(SetupSkippable, Entity):
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
             chosen = await process.choose_browser(browser)
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": chosen, "applies": "next launch"})
 
@@ -1205,39 +1207,15 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="mcp-check")
     async def mcp_check_action(self, name: str = "") -> "ApiResponse":
         """`POST /project/<id>/mcp-check {name}` — resolve the server's credential, then one MCP
-        initialize + tools/list. The values fill an in-memory copy for the probe only."""
-        from flow_sdk.builtin.mcp import probe_mcp  # noqa: PLC0415
-        from flow_sdk.builtin.mcp_credentials import (  # noqa: PLC0415
-            STATE_NEEDS_CREDENTIAL,
-            STATE_UNKNOWN,
-            apply_credential_env,
-            expand_refs,
-            linked_servers,
-            server_state,
-        )
-        from flow_sdk.core.entity.entity_env.env_utils import mask_confidential_value  # noqa: PLC0415
+        initialize + tools/list (``check_server``)."""
+        from flow_sdk.builtin.mcp_credentials import STATE_UNKNOWN, check_server, linked_servers  # noqa: PLC0415
 
         entries, _declared = await linked_servers(self)
         spec = next((e.spec for e in entries if e.spec.name == name), None)
         if spec is None:
             detail = f"no MCP server {name!r} in this project"
             return ApiSuccessResponse(data={"ok": False, "name": name, "state": STATE_UNKNOWN, "detail": detail})
-        # The env a spawn would get (``apply_credential_env``): this backend's environment, the declared
-        # values set-defaulted, the server's credential vars assigned vault first.
-        env = dict(os.environ)
-        states = await apply_credential_env(env, self, specs=[spec])
-        state = states.get(spec.name) or server_state(spec, env)
-        base = {"name": spec.name, "credential": spec.credential, "state": state}
-        if state == STATE_NEEDS_CREDENTIAL:
-            missing = ", ".join(sorted(v for v in spec.referenced_vars if not env.get(v)))
-            detail = f"credential {spec.credential!r} has no value for {missing}"
-            return ApiSuccessResponse(data={**base, "ok": False, "tools": [], "detail": detail})
-        result = await probe_mcp(expand_refs(spec, env))
-        detail = str(result.get("detail") or "")
-        for var in spec.referenced_vars:  # an error that echoes a header must not print the key
-            if (value := env.get(var)) and len(value) >= 4:
-                detail = detail.replace(value, mask_confidential_value(value))
-        return ApiSuccessResponse(data={**base, **result, "detail": detail})
+        return ApiSuccessResponse(data=await check_server(self, spec))
 
     @action.get(action_name="home-page")
     async def home_page_action(self) -> "ApiResponse":

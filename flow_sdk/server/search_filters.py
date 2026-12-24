@@ -542,3 +542,18 @@ def apply_tag_filter(entities: list, tag_list: list[str]) -> list:
 def apply_any_tag_filter(entities: list, tag_list: list[str]) -> list:
     """Keep entities carrying ANY wanted tag — itself or a tag under it. A ticked-tags filter, not a search."""
     return [e for e in entities if any(e.has_tag(want) for want in tag_list)] if tag_list else entities
+
+
+def stored_record_types(names: list[str]) -> list[str]:
+    """The stored types whose rows the named types show: a view (``TypeInfo.view_of``) names another type's rows."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    views = {info.type_name: info.view_of.type for info in SchemaRegistry.views()}
+    return list(dict.fromkeys(views.get(name, name) for name in names))
+
+
+def apply_shown_type_filter(entities: list, names: list[str]) -> list:
+    """Keep the entities shown as one of ``names``."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    return [e for e in entities if SchemaRegistry.shown_type(e.type or e.get_type(), e) in names]

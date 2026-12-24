@@ -17,6 +17,7 @@ import { getDescriptor } from '@src/components/quick-create';
 import { useAssetStats } from '@src/hooks/use-asset-stats';
 import { useAssetTypes } from '@src/hooks/use-asset-types';
 import { useAssetTreeRefresh } from '@src/hooks/useAssetTreeRefresh';
+import { useShownTypes } from '@src/hooks/use-shown-types';
 import { useAddDependency } from '@src/hooks/use-add-dependency';
 import { useProjectAssetMenu } from '@src/hooks/use-project-asset-menu';
 import { useProjectDependencies } from '@src/hooks/use-project-dependencies';
@@ -92,7 +93,7 @@ export function useAssetsModel() {
     isLoading: typesLoading,
     error: typesError,
     reload: reloadTypes,
-  } = useAssetTypes({ allUserTypes: true });
+  } = useAssetTypes({ allUserTypes: true, views: true });
   const { indexType } = useSystemTools();
   const [newTypeTarget, setNewTypeTarget] = useState<string | null>(null);
   const [newTypeDialogOpen, setNewTypeDialogOpen] = useState(false);
@@ -312,6 +313,11 @@ export function useAssetsModel() {
   useEffect(() => {
     refreshNode('asset-type:markdown');
   }, [markdownVaultsKey, dependencyRootsKey]);
+  // A document that gained its first statement, or lost its last, moves between Documents and Statements.
+  const { byPath: shownElsewhere } = useShownTypes();
+  useEffect(() => {
+    refreshNode('asset-type:markdown', true);
+  }, [shownElsewhere]);
   const creatableTypes = useMemo(
     () => new Set(allTypes.filter((t) => t.creatable).map((t) => t.type_name)),
     [allTypes],
@@ -671,6 +677,7 @@ export function useAssetsModel() {
           fileOps: fileOpsHost,
           filter: effectiveFilter,
           dependencyRoots,
+          shownElsewhere,
           onOpenKnowledgeBrowser: (absPath) => navigation.openDock(DockPointer.forKnowledgeBrowser(absPath, 'vfs')),
         });
       }
@@ -754,6 +761,7 @@ export function useAssetsModel() {
     handleExternalDropIntoContextDir,
     menuNodesByPath,
     dependencyRoots,
+    shownElsewhere,
     visibleTypeNameSet,
   ]);
   return {

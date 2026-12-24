@@ -763,8 +763,7 @@ async def test_mail_archived_in_gmail_is_archived_here_and_an_archive_made_here_
 
     # Archived here, then only read in Gmail: its labels did not change, so it stays archived here.
     kept = await _conversation_of(source, "<kept@x>")
-    kept.archived_at = datetime.now(timezone.utc)
-    await kept.save()
+    await kept.set_archived(datetime.now(timezone.utc))
     gmail.flag(2, True)
     await _read_again(source)
     assert (await _conversation_of(source, "<kept@x>")).is_archived() and await _held(source) == ["<kept@x>", "<put-away@x>"]

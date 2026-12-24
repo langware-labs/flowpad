@@ -147,15 +147,16 @@ class Mcp(Entity):
     async def test_action(self) -> "ApiSuccessResponse":
         """Connect to this server and list its tools. ``POST /graph/mcp/<id>/test``
 
-        Probes THE PROJECTION, not a second description of it:
-        ``to_mcp_servers_json`` is the same body claude and copilot are handed at
-        spawn, and ``fastmcp.Client`` accepts it directly — so one call path
-        covers stdio, http and sse, and the test cannot drift from the launch.
+        ``check_server``: with the keys a session of this asset's project would
+        get, over the projection a session is handed (``probe_mcp``), so the
+        test cannot drift from the launch.
 
         Never raises: a broken command is an answer (``ok: false``), not a 500 —
         the rule ``DataSource.verify_action`` states as "a driver must not 500
         the button".
         """
+        from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.builtin.mcp_credentials import check_server  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
         spec = self.to_spec()
@@ -163,7 +164,7 @@ class Mcp(Entity):
             return ApiSuccessResponse(
                 data={"ok": False, "tools": [], "detail": f"{self.entrypoint} is missing from this asset"}
             )
-        return ApiSuccessResponse(data=await probe_mcp(spec))
+        return ApiSuccessResponse(data=await check_server(await owning_project(self), spec))
 
     async def save(self, *args, **kwargs):  # type: ignore[override]
         """Save, then scaffold a bundled server's file if it has none yet.

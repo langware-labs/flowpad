@@ -56,6 +56,7 @@ export interface GraphUrlState {
 export interface SubgraphCodec {
   /** The dock viewType whose URLs this codec owns. */
   viewType: ViewType;
+  defaultPresentation?: GraphPresentation;
   /** Pointer → focused node key (null = no focus / whole graph). */
   parseFocus(pointer: string | undefined): string | null;
   /** Rebuild the DockPointer for a state change, preserving foreign options. */
@@ -151,7 +152,7 @@ export function useGraphUrlState(
           : dependencyFocus(activeDock?.pointer);
     return {
       projection,
-      presentation: parsePresentation(activeDock?.options?.render, surface),
+      presentation: parsePresentation(activeDock?.options?.render ?? codec?.defaultPresentation, surface),
       focus,
       selected: activeDock?.options?.selected ?? null,
       depth: parseDepth(activeDock?.options?.depth, surface),

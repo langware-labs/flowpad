@@ -132,6 +132,12 @@ function useRailItems(): RailEntry[] {
       viewType: ViewType.AUTOMATIONS,
       open: () => navigation.openDock(DockPointer.forAutomations()),
     },
+    tags: {
+      title: t`Tags`,
+      icon: iconForType('tag'),
+      viewType: ViewType.TAG,
+      open: () => navigation.openDock(DockPointer.forTagBrowser()),
+    },
     // `Plug`, not the screen's own `KeyRound` (VIEWER_REGISTRY): a connection is
     // more than a key, and the rail reads better with a glyph per job. A literal is right here —
     // the CLAUDE.md registry rule governs per-ENTITY-TYPE icons, and this slot is
@@ -372,7 +378,7 @@ function ChatsRailItem({
           onMouseLeave={leave}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <NeedsYouMenu sessions={sessions} onDone={() => setMenu(null)} browse={menu === 'click'} />
+          <NeedsYouMenu sessions={sessions} onDone={() => setMenu(null)} clicked={menu === 'click'} />
         </PopoverContent>
       </Popover>
     </SidebarMenuItem>

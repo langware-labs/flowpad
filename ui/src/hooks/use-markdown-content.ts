@@ -53,6 +53,11 @@ function saveOnLeave(target: DocumentRef, draft: DocumentDraft, after: Promise<u
   void saved.finally(() => { if (leaving.get(target.path) === saved) leaving.delete(target.path); });
 }
 
+/** Once the last edits of every document just closed are saved. A save also indexes, so search then knows them. */
+export async function lastEditsSaved(): Promise<void> {
+  while (leaving.size) await Promise.all(leaving.values());
+}
+
 async function readWhenSaved(target: DocumentRef): Promise<AssetDocument> {
   while (leaving.has(target.path)) await leaving.get(target.path);
   return target.readDocument();

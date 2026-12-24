@@ -46,6 +46,20 @@ vi.mock('@src/components/agent-resources/AgentResourcesNavigator', () => {
 
 const { preloadDockModules } = await import('@src/routes/loaders/preload-dock-modules');
 
+it('preloads the tag browser without importing the WebGL graph', async () => {
+  const browser = vi.fn(() => ({ TagBrowserView: () => null }));
+  const graph = vi.fn(() => ({ TagGraphView: () => null }));
+  vi.doMock('@src/components/tags/TagBrowserView', browser);
+  vi.doMock('@src/components/graph-view/TagGraphView', graph);
+  preloadDockModules(new URL('https://example.org/dock/tag/browse/ingest.gmail'));
+  await vi.dynamicImportSettled();
+  expect(browser).toHaveBeenCalledOnce();
+  expect(graph).not.toHaveBeenCalled();
+  preloadDockModules(new URL('https://example.org/win/tag/graph/ingest.gmail'));
+  await vi.dynamicImportSettled();
+  expect(graph).toHaveBeenCalledOnce();
+});
+
 describe('asset browse route preloading', () => {
   it('preloads AssetsNavigatorSwitch, AssetsNavigator and AssetsBrowsePage without agent-resources or ProjectHome', async () => {
     preloadDockModules(new URL('http://localhost:5029/dock/assets/list/subagent'));

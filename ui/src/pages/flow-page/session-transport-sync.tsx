@@ -17,8 +17,8 @@ import { useDockLayout } from './use-dock-layout';
  *
  * A tab states its view mode's transport. A workspace states none: it shows the
  * session on whichever it is on, and Chat / Terminal are picked inside it. The
- * exception is a vibe-only agent's session — it has no switch to come back with,
- * so its workspace still states the chat. Which of the two it is, is known before
+ * exception is a vibe-only agent's session — its workspace has no Terminal | Chat
+ * switch, so it still states the chat. Which of the two it is, is known before
  * the first report: a request is answered once, so a guess could not be corrected.
  */
 export function SessionTransportSync(): null {

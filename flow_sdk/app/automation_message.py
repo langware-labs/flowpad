@@ -195,6 +195,7 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
     is the last step's: what it said (an agent's reply, a script's output), and its value as
     ``card.value.json`` when it returned one. Nothing is posted for a run that said nothing, or a rule that
     reports nowhere."""
+    from flow_sdk.automations.execution import words_of  # noqa: PLC0415
     from flow_sdk.schema.data_spec.returned_value_spec import ExitCode  # noqa: PLC0415
     from flow_sdk.schema.data_spec.spec import DataSpec  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
@@ -203,7 +204,7 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
     if answer is None or answer.exit_code is not ExitCode.OK:
         return None
     value = answer.value if isinstance(answer.value, DataSpec) else None
-    text = (getattr(answer, "text", "") or getattr(answer, "stdout", "") or "").strip()
+    text = words_of(answer)
     if not text and value is None:
         return None
     conversation_id = str(getattr(execution.state, "conversation_id", "") or "")

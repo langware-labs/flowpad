@@ -108,6 +108,7 @@ const TYPE_LABELS: Record<string, MessageDescriptor> = {
   spec: msg`Spec`,
   spreadsheet: msg`Spreadsheets`,
   document_file: msg`Documents`,
+  statement_doc: msg`Statements`,
   subagent: msg`Sub-agents`,
   tab: msg`Tab`,
   tag: msg`Tags`,

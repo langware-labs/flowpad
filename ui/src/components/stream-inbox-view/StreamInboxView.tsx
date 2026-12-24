@@ -60,9 +60,10 @@ import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
 import { EntityBatchHydrator, useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
-import { useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
+import { automateState, useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
+import { DialogClose } from '@src/components/ui/dialog';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { BulkConfirmDialog } from '@src/components/ui/bulk-confirm-dialog';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -142,7 +143,9 @@ import { ProjectUploadMessageButton } from '@src/components/project-home/Project
 import { RowActions } from '@src/components/conversation/RowActions';
 import { attachmentSummary } from '@src/components/conversation/useAttachments';
 import { ConversationAttachmentsButton } from './ConversationAttachmentsButton';
-import { personName } from '@src/components/conversation/participant-display';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { StreamInboxToolbar, MobileMessageActions, MobileRelatedResults, useMobileStreamInboxAction } from './MobileStreamInbox';
+import { initialsFromLabel, personName } from '@src/components/conversation/participant-display';
 
 /** Row actions on this machine's own state (read marks, archive): the hub page offers none. */
 const PER_MACHINE_ROW_ACTIONS = new Set(['favorite', 'toggle-read', 'archive', 'unarchive']);
@@ -295,8 +298,11 @@ interface ConversationListRowProps extends StreamInboxGroupRow {
   teamNotes?: number | null;
   /** The newest session an automation started on a message of this conversation. */
   automationMark?: AgenticProcess;
+  /** The newest session asked to automate a message of this conversation. */
+  automateSession?: AgenticProcess;
   conv: Conversation;
-  /** What the row shows of `conv` and `automationMark`, as one string (`rowRevision`). The store
+  mobile?: boolean;
+  /** What the row shows of `conv` and its two sessions, as one string (`rowRevision`). The store
    *  updates an entity IN PLACE, so its identity never says it changed — this does, and lets an
    *  unchanged row skip the list's re-renders (`memo`). */
   revision: string;
@@ -361,8 +367,8 @@ function teamNotes(team: Conversation | undefined): number | null {
 /** `ConversationListRow`'s `revision`: everything stored on the row's conversation, plus its
  *  automation mark's state. A field the row reads through a hook (its messages, the viewer)
  *  re-renders it on its own. */
-export function rowRevision(conv: Conversation, automationMark?: AgenticProcess): string {
-  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}`;
+export function rowRevision(conv: Conversation, automationMark?: AgenticProcess, automate?: AgenticProcess): string {
+  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}|${automate ? `${automate.id}:${automateState(automate)}` : ''}`;
 }
 
 /** Every own field of an entity (stored, projected and private alike), as JSON. One that cannot
@@ -387,6 +393,7 @@ function entityRevision(entity: object): string {
  */
 export const ConversationListRow = memo(function ConversationListRow({
   conv,
+  mobile,
   isFocused,
   childCount = 0,
   expanded = false,
@@ -411,6 +418,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   agentId,
   onOpenConversation,
   automationMark,
+  automateSession,
   teamNotes: teamNoteCount = null,
 }: ConversationListRowProps) {
   const rowId = conv.id;
@@ -563,6 +571,7 @@ export const ConversationListRow = memo(function ConversationListRow({
         pushName(personName(p), isViewer(p?.user_id, viewer) || (!!myEmail && email === myEmail));
       }
     }
+    if (mobile && others.length) return others;
     const names = [...others, ...own];
     if (names.length > 0) return names;
     // A conversation only the viewer is in (a private Diagnosis, a note to self) is theirs: name them, as the
@@ -571,6 +580,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     const self = selfName || myEmail ? personName({ name: selfName, email: myEmail }) : '';
     return [self || t`No members`];
   }, [
+    mobile,
     currentPrincipal?.name,
     cloudUser?.name,
     isInvitationRow,
@@ -680,6 +690,140 @@ export const ConversationListRow = memo(function ConversationListRow({
       {subject}
     </span>
   );
+
+  const actions = actionsFor(facets, {
+    invitationId,
+    accepting,
+    deleteLabel,
+    isFavorited,
+    onToggleFavorite: onToggleFavorite && (() => onToggleFavorite(conv)),
+    onAccept: () => void handleAccept(),
+    onDecline: () => {
+      if (conv.id && invitationId) {
+        onRequestDelete({ kind: 'invitation', invitationId, conversationId: conv.id });
+      }
+    },
+    onToggleRead: () => latestMessage?.id && onToggleRead(latestMessage.id, isUnread),
+    onArchive: () => conv.id && onArchive(conv.id),
+    onUnarchive: () => conv.id && onUnarchive(conv.id),
+    onDelete: () => conv.id && onRequestDelete({ kind: deleteKind, conversationId: conv.id }),
+  }).filter((spec) => desktopStreamInbox || !PER_MACHINE_ROW_ACTIONS.has(spec.key));
+  if (mobile) {
+    const ChannelIcon = attribution?.icon ?? iconForType(Conversation.type);
+    return (
+      <div
+        ref={rowRef}
+        className={cn(
+          'relative ms-[18px] flex items-center border-b border-[var(--mobile-line)]',
+          selected && 'bg-primary/10',
+        )}
+        data-testid="stream-inbox-conversation-row"
+        data-conversation-id={convId}
+        data-stream-inbox-child={childPosition}
+        data-unread={isUnread}
+        data-selected={!!selected}
+        data-kind={isInvitationRow ? 'invitation' : 'user'}
+      >
+        <button
+          className={cn('flex min-h-24 min-w-0 flex-1 gap-3 py-4 text-start', childPosition && 'ps-6')}
+          type="button"
+          onClick={handleClick}
+          disabled={isInvitationRow && !selectMode}
+          aria-pressed={selectMode ? selected : undefined}
+        >
+          <span
+            className="relative grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mobile-tint)] text-sm font-semibold text-[var(--mobile-brand)]"
+            aria-hidden
+          >
+            {agentSpoke ? <AgentIcon className="size-5" /> : initialsFromLabel(senderLabel)}
+            {ChannelIcon && (
+              <ChannelIcon className="absolute -bottom-1 -end-1 size-5 rounded-full bg-background p-0.5 text-muted-foreground" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              {isUnread && <span className="size-2 shrink-0 rounded-full bg-[var(--mobile-brand)]" />}
+              <span
+                dir="auto"
+                className={cn('flex-1 truncate text-[15px] font-medium', isUnread && 'font-bold')}
+                data-testid="stream-inbox-row-sender"
+              >
+                {senderLabel}
+              </span>
+              {isFavorited && (
+                <Star className="size-3.5 shrink-0 fill-amber-500 text-amber-500" aria-label={t`Starred`} />
+              )}
+              <span className="mobile-subtitle shrink-0">{time}</span>
+            </span>
+            <span
+              dir="auto"
+              className={cn('block truncate text-sm', isUnread && 'font-semibold')}
+              data-testid="stream-inbox-row-subject-line"
+            >
+              {subject}
+            </span>
+            <span dir="auto" className="mobile-subtitle block truncate">
+              {appHeader ?? snippet}
+            </span>
+          </span>
+        </button>
+        <div className="flex shrink-0 flex-col items-center">
+          {toggleLabel && (
+            <button
+              type="button"
+              className="mobile-action text-primary"
+              aria-label={toggleLabel}
+              aria-expanded={expanded}
+              onClick={() => onToggleChildren?.(convId)}
+            >
+              <ChevronRight className={cn('size-4', expanded ? 'rotate-90' : 'rtl:rotate-180')} />
+              {childCount}
+            </button>
+          )}
+          {selectMode ? (
+            <Checkbox
+              className="mx-3 size-5"
+              checked={!!selected}
+              disabled={contextOnly}
+              aria-label={t`Select conversation`}
+              onCheckedChange={() => onToggleSelect?.(convId)}
+            />
+          ) : (
+            <MobileMessageActions
+              subject={subject}
+              actions={actions}
+              onReply={isInvitationRow ? undefined : handleClick}
+            >
+              {!contextOnly && onToggleSelect && (
+                <DialogClose className="min-h-11 px-2 text-start text-sm" onClick={() => onToggleSelect(convId)}>
+                  <Trans>Select conversation</Trans>
+                </DialogClose>
+              )}
+              {!!conv.untrusted_count && (
+                <TrustChip
+                  count={conv.untrusted_count}
+                  onTrust={() => conv.trustSenders()}
+                  onBlock={() => conv.blockSenders()}
+                />
+              )}
+              {desktopStreamInbox && fileCount > 0 && (
+                <ConversationAttachmentsButton conversationId={convId} count={fileCount} label={t`Shared files`} />
+              )}
+              {automationMark && (
+                <DialogClose
+                  className="min-h-11 px-2 text-start text-sm"
+                  onClick={() => navigation.openDockOnThisPage(DockPointer.forProcessRuns({ run: automationMark.id }))}
+                >
+                  <Trans>Runs</Trans>
+                </DialogClose>
+              )}
+              {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
+            </MobileMessageActions>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -855,30 +999,12 @@ export const ConversationListRow = memo(function ConversationListRow({
           </>
         )}
       </span>
-      {latestMessage && <MessageTags message={latestMessage} compact />}
+      {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
       <span className="shrink-0 text-xs text-muted-foreground transition-opacity group-hover:opacity-0 pointer-coarse:!opacity-100">
         {time}
         {ago && <span className="ms-1.5 text-muted-foreground/70 max-md:hidden">· {ago}</span>}
       </span>
-      <RowActions
-        specs={actionsFor(facets, {
-          invitationId,
-          accepting,
-          deleteLabel,
-          isFavorited,
-          onToggleFavorite: onToggleFavorite && (() => onToggleFavorite(conv)),
-          onAccept: () => void handleAccept(),
-          onDecline: () => {
-            if (conv.id && invitationId) {
-              onRequestDelete({ kind: 'invitation', invitationId, conversationId: conv.id });
-            }
-          },
-          onToggleRead: () => latestMessage?.id && onToggleRead(latestMessage.id, isUnread),
-          onArchive: () => conv.id && onArchive(conv.id),
-          onUnarchive: () => conv.id && onUnarchive(conv.id),
-          onDelete: () => conv.id && onRequestDelete({ kind: deleteKind, conversationId: conv.id }),
-        }).filter((spec) => desktopStreamInbox || !PER_MACHINE_ROW_ACTIONS.has(spec.key))}
-      />
+      <RowActions specs={actions} />
     </div>
   );
 });
@@ -946,6 +1072,7 @@ export function StreamInboxView({
   const viewMode: StreamInboxViewMode = currentDock?.streamInboxView ?? 'all';
   // Read state, archive, search and channel pulls are this machine's; the hub page offers none of them.
   const desktopStreamInbox = !isHubOnly();
+  const mobile = useMobileLayout() && !agentId && !sourceId && !embedded;
   const grouped = desktopStreamInbox && !embedded && !agentId && !sourceId;
   // Set of conv ids whose row currently chose to render. Driven by row-level
   // `onVisibilityChange` callbacks so the header badge and empty-state both
@@ -1184,9 +1311,20 @@ export function StreamInboxView({
   const tagFilterKey = currentDock?.options?.tags ?? '';
   const tagFilters = useMemo(() => tagFilterKey.split(',').filter(Boolean), [tagFilterKey]);
   const searchActive = Object.values(search).some(Boolean) || tagFilters.length > 0;
+  // A single search field covers all three columns. Explicit From or Subject keeps
+  // the column filters' usual "match all" semantics.
+  const quickSearch = mobile && !search.from && !search.subject ? search.q : '';
+  const [searchError, setSearchError] = useState<unknown>(null);
   const [hitIds, setHitIds] = useState<string[]>([]);
   useEffect(() => {
+    setSearchError(null);
     if (!searchActive) return;
+    const findIds = async () => {
+      if (!quickSearch) return searchStreamInbox(search, agentId, tagFilters);
+      const queries = [search, { ...search, q: '', from: quickSearch }, { ...search, q: '', subject: quickSearch }];
+      const hits = await Promise.all(queries.map((query) => searchStreamInbox(query, agentId, tagFilters)));
+      return [...new Set(hits.flat())];
+    };
     let stale = false;
     let searching = false;
     let changed = false;
@@ -1199,10 +1337,15 @@ export function StreamInboxView({
       do {
         changed = false;
         try {
-          const ids = await searchStreamInbox(search, agentId, tagFilters);
-          if (!stale) setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
+          const ids = await findIds();
+          if (stale) break;
+          setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
+          setSearchError(null);
         } catch (e) {
-          if (!stale) console.error('[StreamInboxView] search failed', e);
+          if (!stale) {
+            if (mobile) setSearchError(e);
+            console.error('[StreamInboxView] search failed', e);
+          }
         }
       } while (changed && !stale);
       searching = false;
@@ -1217,7 +1360,7 @@ export function StreamInboxView({
       stale = true;
       unwatch?.();
     };
-  }, [agentId, search, searchActive, tagFilters, grouped]);
+  }, [agentId, search, searchActive, tagFilters, grouped, mobile, quickSearch]);
   // Only flat lists still filter rows locally. Grouped pages already applied the date and channel.
   const rowFilter = useMemo(() => {
     if (grouped) return undefined;
@@ -1489,13 +1632,20 @@ export function StreamInboxView({
 
   // The rows get callbacks that never change: an inline arrow per render was a new prop on every
   // row, so the memoized row re-rendered anyway.
-  const rowArchive = useStableCallback(handleArchive);
-  const rowUnarchive = useStableCallback(handleUnarchive);
-  const rowToggleRead = useStableCallback(handleToggleRead);
+  const { run, feedback } = useMobileStreamInboxAction(handleUnarchive);
+  const rowArchive = useStableCallback((id: string) =>
+    mobile ? run(id, () => handleArchive(id), true) : handleArchive(id),
+  );
+  const rowUnarchive = useStableCallback((id: string) =>
+    mobile ? run(id, () => handleUnarchive(id)) : handleUnarchive(id),
+  );
+  const rowToggleRead = useStableCallback((id: string, read: boolean) =>
+    mobile ? run(id, () => handleToggleRead(id, read)) : handleToggleRead(id, read),
+  );
   const rowToggleChildren = useStableCallback(groups.toggle);
   const rowToggleFavorite = useStableCallback((conv: Conversation) => {
     const ref = conversationFavoriteRef(conv);
-    if (ref) void toggleFavorite(ref);
+    if (ref) void (mobile ? run(conv.id, () => toggleFavorite(ref)) : toggleFavorite(ref));
   });
   const setRowRef = useCallback((convId: string, el: HTMLDivElement | null) => {
     rowRefs.current.set(convId, el);
@@ -1772,19 +1922,15 @@ export function StreamInboxView({
     [agentId, refetch, t],
   );
 
-  const setView = useCallback(
-    (next: StreamInboxViewMode) => {
-      if (next === viewMode || !currentDock) return;
-      // Visible-ids tracks the previous mode's rows; reset so the count
-      // badge doesn't flash stale during the swap. Selection is per-view, so
-      // drop it too — carrying ticks across modes would act on hidden rows.
-      setVisibleIds(new Set());
-      setSelectedIds(new Set());
-      // A page is a page of ONE view: another view starts at now.
-      navigation.openDock(currentDock.withStreamInboxFilters({ view: next }));
-    },
-    [viewMode, currentDock, navigation],
-  );
+  // Selection belongs to a loaded view. Back and Forward change that view too.
+  useLayoutEffect(() => {
+    setSelectedIds((ids) => (ids.size ? new Set() : ids));
+  }, [viewMode]);
+  const setView = (next: StreamInboxViewMode) => {
+    if (currentDock && (next !== viewMode || (mobile && search.q))) {
+      navigation.openDock(currentDock.withStreamInboxFilters({ view: next, search: mobile ? '' : undefined }));
+    }
+  };
 
   const inArchivedView = viewMode === 'archived';
   const inUnreadView = viewMode === 'unread';
@@ -1872,8 +2018,112 @@ export function StreamInboxView({
     </>
   );
 
+  const emptyList = !groups.error && !listLoading && visibleCount === 0 && membershipPendingCount === 0;
+  // On a phone the column filters move into the filter sheet and the main search stays visible.
+  const columnControls = !initialLoading && (
+    <div
+      className={
+        mobile
+          ? 'grid gap-3 py-3 [&_input]:h-11 [&_select]:h-11'
+          : 'sticky top-0 z-10 flex min-h-10 items-center gap-3 border-b border-border/40 bg-background px-3'
+      }
+      data-testid="stream-inbox-select-all-row"
+    >
+      {mobile ? (
+        selectable.length > 0 && (
+          <DialogClose className="min-h-11 text-start text-sm" onClick={toggleSelectAll}>
+            <Trans>Select all conversations</Trans>
+          </DialogClose>
+        )
+      ) : (
+        <span className="flex w-3.5 shrink-0 items-center">
+          {selectable.length > 0 && (
+            <Checkbox
+              checked={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
+              onCheckedChange={toggleSelectAll}
+              aria-label={t`Select all conversations`}
+              title={t`Select all`}
+              data-testid="stream-inbox-select-all"
+              className="h-3.5 w-3.5"
+            />
+          )}
+        </span>
+      )}
+      <input
+        type="text"
+        value={columnInput.from}
+        onChange={(e) => setColumn('from', e.target.value)}
+        placeholder={t`From`}
+        aria-label={t`Filter by sender`}
+        className={mobile ? columnInputClass : `${columnInputClass} ${FROM_WIDTH_CLASS}`}
+        data-testid="stream-inbox-filter-from"
+      />
+      {/* The spacer between From and Subject: drag to trade room between the names and the subject.
+                Sits in the gap (negative margins) so the columns keep their alignment with the rows. */}
+      {!mobile && (
+        <span
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t`Resize the From column`}
+          title={t`Drag to resize`}
+          onPointerDown={startFromResize}
+          onDoubleClick={() => commitFromWidth(FROM_WIDTH_DEFAULT)}
+          className="group/spacer -mx-3 flex h-7 w-3 shrink-0 cursor-col-resize touch-none items-center justify-center"
+          data-testid="stream-inbox-from-spacer"
+        >
+          <span className="h-4 w-px bg-border transition-colors group-hover/spacer:bg-foreground" />
+        </span>
+      )}
+      <input
+        type="text"
+        value={columnInput.subject}
+        onChange={(e) => setColumn('subject', e.target.value)}
+        placeholder={t`Subject`}
+        aria-label={t`Filter by subject`}
+        className={`${columnInputClass} min-w-0 flex-1`}
+        data-testid="stream-inbox-filter-subject"
+      />
+      {!mobile && desktopStreamInbox && (
+        <input
+          type="text"
+          value={columnInput.q}
+          onChange={(e) => setColumn('q', e.target.value)}
+          placeholder={t`Message`}
+          aria-label={t`Search messages`}
+          className={`${columnInputClass} min-w-0 flex-1`}
+          data-testid="stream-inbox-search-input"
+        />
+      )}
+      <select
+        value={columnInput.date}
+        onChange={(e) => setColumn('date', e.target.value as StreamInboxDateWindow)}
+        aria-label={t`Filter by date`}
+        className={columnInputClass}
+        data-testid="stream-inbox-filter-date"
+      >
+        <option value="any">{t`Any time`}</option>
+        <option value="today">{t`Today`}</option>
+        <option value="7d">{t`Last 7 days`}</option>
+        <option value="30d">{t`Last 30 days`}</option>
+      </select>
+      {columnFilterActive && (
+        <button
+          type="button"
+          onClick={() => setColumnInput(NO_COLUMN_FILTER)}
+          className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+          title={t`Clear filters`}
+          aria-label={t`Clear filters`}
+          data-testid="stream-inbox-filter-clear"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+      {!hasTopRow && channelButtons}
+    </div>
+  );
+
   return (
-    <div className="relative flex h-full flex-col">
+    <div className={mobile ? 'mobile-page relative' : 'relative flex h-full flex-col'}>
       {!signedIn && (
         <LoginRequiredOverlay
           description={t`Sign in to your Flowpad Cloud account to view your stream inbox and conversations.`}
@@ -1882,21 +2132,43 @@ export function StreamInboxView({
       {/* The header keeps its size in selection mode: the selection bar covers it, so the list doesn't jump. */}
       <div className="relative shrink-0">
         {/* inert while selecting: the covered controls must not take focus or typing. */}
-        <div {...(selectedCount > 0 ? { inert: '' } : {})}>
+        <StreamInboxToolbar
+          mobile={mobile}
+          selecting={selectedCount > 0}
+          filters={columnControls}
+          mode={viewMode}
+          onView={setView}
+          unread={streamInboxUnread}
+          onCompose={() => setShowNewConversation(true)}
+          search={columnInput.q}
+          onSearch={desktopStreamInbox ? (text) => setColumn('q', text) : undefined}
+          filtered={columnFilterActive || tagFilters.length > 0 || channelFilter.size > 0 || inArchivedView || inInvitesView}
+          onClear={() => {
+            if (currentDock) navigation.openDock(
+              currentDock
+                .withStreamInboxFilters({ view: 'all' })
+                .withStreamInboxColumns(NO_COLUMN_FILTER)
+                .withStreamInboxTags([])
+                .withStreamInboxChannels([], true),
+            );
+          }}
+        >
           {/* The list's main verbs get a row of their own, full-size, so they can't be missed. */}
           {hasTopRow && (
             <div
               className="flex shrink-0 items-center gap-2 border-b px-3 py-2 max-md:flex-wrap"
               data-testid="stream-inbox-primary-actions"
             >
-              <Button
-                onClick={() => setShowNewConversation(true)}
-                data-testid="stream-inbox-new-conversation-button"
-                title={t`Start a new conversation`}
-              >
-                <SquarePen />
-                <Trans>New conversation</Trans>
-              </Button>
+              {!mobile && (
+                <Button
+                  onClick={() => setShowNewConversation(true)}
+                  data-testid="stream-inbox-new-conversation-button"
+                  title={t`Start a new conversation`}
+                >
+                  <SquarePen />
+                  <Trans>New conversation</Trans>
+                </Button>
+              )}
               <OpenTasksButton />
               {/* Contacts (people, groups, help desks) is the same on the hub page and the desktop. */}
               <Button
@@ -1932,25 +2204,27 @@ export function StreamInboxView({
           )}
           <div className="flex items-center border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
             {/* LEFT — view selector. flex-1 here + on RIGHT keeps the CENTER truly centered. */}
-            <div className="flex flex-1 items-center max-md:flex-wrap max-md:gap-y-1">
-              <div
-                className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
-                role="tablist"
-                aria-label={t`Stream inbox view`}
-                data-testid="stream-inbox-view-bar"
-              >
-                {renderViewPill('all', t`All`, InboxIcon)}
-                {desktopStreamInbox && (
-                  <>
-                    {renderViewPill('unread', t`Unread`, MailPlus)}
-                    {renderViewPill('starred', t`Starred`, Star)}
-                    {renderViewPill('archived', t`Archived`, Archive)}
-                  </>
-                )}
+            {!mobile && (
+              <div className="flex flex-1 items-center max-md:flex-wrap max-md:gap-y-1">
+                <div
+                  className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
+                  role="tablist"
+                  aria-label={t`Stream inbox view`}
+                  data-testid="stream-inbox-view-bar"
+                >
+                  {renderViewPill('all', t`All`, InboxIcon)}
+                  {desktopStreamInbox && (
+                    <>
+                      {renderViewPill('unread', t`Unread`, MailPlus)}
+                      {renderViewPill('starred', t`Starred`, Star)}
+                      {renderViewPill('archived', t`Archived`, Archive)}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
             {/* RIGHT — actions for the current view */}
-            <div className="flex flex-1 items-center justify-end gap-1" data-testid="stream-inbox-action-bar">
+            <div className={cn('flex flex-1 items-center justify-end gap-1', mobile && 'flex-wrap')} data-testid="stream-inbox-action-bar">
               {showReadStatus ? (
                 <RefreshStatus
                   summary={refresh}
@@ -2027,10 +2301,13 @@ export function StreamInboxView({
               />
             )}
           </div>
-        </div>
+        </StreamInboxToolbar>
         {selectedCount > 0 && (
           <div
-            className="absolute inset-0 z-20 flex items-center gap-1 border-b bg-background px-3"
+            className={cn(
+              'absolute inset-0 z-20 flex items-center gap-1 border-b bg-background px-3',
+              mobile && 'flex-wrap overflow-y-auto [&_button]:min-h-11',
+            )}
             data-testid="stream-inbox-selection-bar"
           >
             <span className="me-1 text-xs text-muted-foreground" data-testid="stream-inbox-selection-count">
@@ -2109,105 +2386,23 @@ export function StreamInboxView({
         )}
       </div>
 
+      {mobile && feedback}
       <div
         ref={listRef}
-        className="flex-1 overflow-y-auto"
+        className={mobile ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'flex-1 overflow-y-auto'}
         style={{ [FROM_WIDTH_VAR]: `${fromWidth}px` } as CSSProperties}
       >
-        {/* The header line: select-all, then From over the sender, Subject and Message
-            over the subject line, Date over the time, then the owner's attached channels
-            on the right. Rendered even with no
-            conversations — the channels are how one gets some, and a filter that
-            matched nothing must stay on screen to be cleared. The cells share the
-            row's px-3 / gap-3 / w-44 so each filter sits over its column. */}
-        {!initialLoading && (
-          <div
-            className="sticky top-0 z-10 flex min-h-10 items-center gap-3 border-b border-border/40 bg-background px-3"
-            data-testid="stream-inbox-select-all-row"
-          >
-            <span className="flex w-3.5 shrink-0 items-center">
-              {selectable.length > 0 && (
-                <Checkbox
-                  checked={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
-                  onCheckedChange={toggleSelectAll}
-                  aria-label={t`Select all conversations`}
-                  title={t`Select all`}
-                  data-testid="stream-inbox-select-all"
-                  className="h-3.5 w-3.5"
-                />
-              )}
-            </span>
-            <input
-              type="text"
-              value={columnInput.from}
-              onChange={(e) => setColumn('from', e.target.value)}
-              placeholder={t`From`}
-              aria-label={t`Filter by sender`}
-              className={`${columnInputClass} ${FROM_WIDTH_CLASS}`}
-              data-testid="stream-inbox-filter-from"
-            />
-            {/* The spacer between From and Subject: drag to trade room between the names and the subject.
-                Sits in the gap (negative margins) so the columns keep their alignment with the rows. */}
-            <span
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t`Resize the From column`}
-              title={t`Drag to resize`}
-              onPointerDown={startFromResize}
-              onDoubleClick={() => commitFromWidth(FROM_WIDTH_DEFAULT)}
-              className="group/spacer -mx-3 flex h-7 w-3 shrink-0 cursor-col-resize touch-none items-center justify-center"
-              data-testid="stream-inbox-from-spacer"
-            >
-              <span className="h-4 w-px bg-border transition-colors group-hover/spacer:bg-foreground" />
-            </span>
-            <input
-              type="text"
-              value={columnInput.subject}
-              onChange={(e) => setColumn('subject', e.target.value)}
-              placeholder={t`Subject`}
-              aria-label={t`Filter by subject`}
-              className={`${columnInputClass} min-w-0 flex-1`}
-              data-testid="stream-inbox-filter-subject"
-            />
-            {desktopStreamInbox && (
-              <input
-                type="text"
-                value={columnInput.q}
-                onChange={(e) => setColumn('q', e.target.value)}
-                placeholder={t`Message`}
-                aria-label={t`Search messages`}
-                className={`${columnInputClass} min-w-0 flex-1`}
-                data-testid="stream-inbox-search-input"
-              />
-            )}
-            <select
-              value={columnInput.date}
-              onChange={(e) => setColumn('date', e.target.value as StreamInboxDateWindow)}
-              aria-label={t`Filter by date`}
-              className={columnInputClass}
-              data-testid="stream-inbox-filter-date"
-            >
-              <option value="any">{t`Any time`}</option>
-              <option value="today">{t`Today`}</option>
-              <option value="7d">{t`Last 7 days`}</option>
-              <option value="30d">{t`Last 30 days`}</option>
-            </select>
-            {columnFilterActive && (
-              <button
-                type="button"
-                onClick={() => setColumnInput(NO_COLUMN_FILTER)}
-                className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                title={t`Clear filters`}
-                aria-label={t`Clear filters`}
-                data-testid="stream-inbox-filter-clear"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-            {!hasTopRow && channelButtons}
-          </div>
+        {!mobile && columnControls}
+        {mobile && !!searchError && (
+          <p role="alert" className="px-4 text-destructive">
+            {errorMessage(searchError, t`Could not search conversations`)}
+          </p>
         )}
-
+        {quickSearch && visibleCount > 0 && (
+          <h2 className="mobile-subtitle mx-[18px]">
+            <Trans>Messages</Trans>
+          </h2>
+        )}
         {listLoading && (
           <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
             <Trans>Loading…</Trans>
@@ -2219,7 +2414,7 @@ export function StreamInboxView({
             {errorMessage(groups.error, t`Could not load conversations`)}
           </p>
         )}
-        {!groups.error && !listLoading && visibleCount === 0 && membershipPendingCount === 0 && (
+        {emptyList && !quickSearch && !(mobile && searchError) && (
           <div className="flex h-48 flex-col items-center justify-center gap-3 text-muted-foreground">
             <span className="text-sm">
               {searchActive || columnFilterActive
@@ -2292,10 +2487,11 @@ export function StreamInboxView({
               <ConversationListRow
                 key={conv.id ?? ''}
                 conv={conv}
+                mobile={mobile}
                 {...group}
                 onToggleChildren={rowToggleChildren}
                 isFocused={false}
-                revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
+                revision={`${rowRevision(conv, automationMarks.runs.get(conv.id ?? ''), automationMarks.automate.get(conv.id ?? ''))}|${notes}`}
                 teamNotes={notes}
                 onArchive={rowArchive}
                 onUnarchive={rowUnarchive}
@@ -2314,12 +2510,28 @@ export function StreamInboxView({
                 refSetter={setRowRef}
                 agentId={agentId}
                 onOpenConversation={onOpenConversation}
-                automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
+                automationMark={automationMarks.runs.get(conv.id ?? '')}
+                automateSession={automationMarks.automate.get(conv.id ?? '')}
               />
             );
           })}
+        {signedIn && quickSearch && (
+          <MobileRelatedResults
+            query={quickSearch}
+            empty={emptyList && !searchError}
+            onClear={() => setColumn('q', '')}
+          />
+        )}
         {!initialLoading && scope && (!grouped || groups.page) && (
-          <StreamInboxPager scope={scope} view={viewMode} rows={sorted} among={among} page={groups.page} />
+          <StreamInboxPager
+            scope={scope}
+            view={viewMode}
+            rows={sorted}
+            among={among}
+            page={groups.page}
+            mobile={mobile}
+            hasSources={ownerChannels.length > 0}
+          />
         )}
       </div>
 

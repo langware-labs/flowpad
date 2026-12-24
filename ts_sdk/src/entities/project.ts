@@ -527,6 +527,8 @@ export function getOrCreateLocalMemberId(): string {
 
 /** What a browser choice holds: a browser's id (`<app>:<profile>`); "" for none. */
 export type SessionBrowser = string;
+/** A session's choice that is no browser at all: the person removed it from the session. */
+export const NO_BROWSER: SessionBrowser = 'none';
 
 /** The browser a session has (`BrowserLaunch`), or why it has none. */
 export interface SessionBrowserLaunch {
@@ -543,7 +545,14 @@ export interface SessionBrowserLaunch {
   /** With no browser, the one that was asked for; "" when none was. */
   asked: SessionBrowser;
   /** With no browser, why. */
-  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use' | 'control_off';
+  reason:
+    | ''
+    | 'nothing_selected'
+    | 'not_on_this_computer'
+    | 'setup_required'
+    | 'worker_cannot_use'
+    | 'control_off'
+    | 'removed';
 }
 
 export interface BrowserStatus {
@@ -556,6 +565,8 @@ export interface BrowserStatus {
   session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
   browsers: IBrowser[];
+  /** The ids of those the session can be moved to: set up, and within its worker's reach. */
+  choices: SessionBrowser[];
   /** The pages open in each of Flowpad's own browsers, by browser id; a person's own profile is not listed. */
   tabs?: Record<string, { host: string; title: string }[]>;
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
@@ -1317,8 +1328,8 @@ export class Project extends APIEntity<Project> {
     return this.post<{ control: boolean }>('browser-control', { on });
   }
 
-  /** The person's order for one session (a browser's id; "" gives the choice back to the
-   *  selected browser); it applies at the session's next launch. */
+  /** The person's order for one session (a browser's id; `NO_BROWSER` removes its browser; "" gives the
+   *  choice back to the selected one): its tab's page opens there now, its tools follow at its next launch. */
   async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }

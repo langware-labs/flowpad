@@ -1069,6 +1069,7 @@ class Trigger(ProjectedFields, Entity):
         # same list), so an automation created here is complete — not a schedule
         # whose actions, timezone or watch glob were silently dropped.
         from flow_sdk.automations.check import SPEC_FIELDS  # noqa: PLC0415
+        from flow_sdk.automations.then import then_of  # noqa: PLC0415
 
         kwargs: dict[str, Any] = {k: body[k] for k in SPEC_FIELDS if k in body}
         kwargs.update(
@@ -1100,6 +1101,7 @@ class Trigger(ProjectedFields, Entity):
             if body.get("deliver_to"):
                 kwargs["deliver_to"] = delivery_address(body["deliver_to"])
             entity = cls(**kwargs)
+            then_of(entity)  # steps nothing can read are refused here, not found out by the first run
         except ValueError as exc:  # pydantic ValidationError is a ValueError
             return ApiFailResponse(message=f"That automation can't be saved: {exc}", status_code=422)
         problem = await entity.bind_callback()
@@ -1139,6 +1141,7 @@ class Trigger(ProjectedFields, Entity):
 
         from flow_sdk.automations.check import SPEC_FIELDS  # noqa: PLC0415
         from flow_sdk.automations.spec_file import SpecFileError, document_path, rewrite  # noqa: PLC0415
+        from flow_sdk.automations.then import then_of  # noqa: PLC0415
 
         if self.is_builtin and set(body) - {"log_mode", *(("enabled",) if self.switchable else ())}:
             return ApiFailResponse(
@@ -1177,6 +1180,11 @@ class Trigger(ProjectedFields, Entity):
                     # at construction; an in-place edit has to keep them agreeing.
                     self.action = value[0] if value else TriggerAction(action_type=ActionType.NOP)
                 setattr(self, field, value)
+        if "then" in body:
+            try:
+                then_of(self)
+            except ValueError as exc:
+                return ApiFailResponse(message=f"That automation can't be saved: {exc}", status_code=422)
         if "action" in body and "actions" not in body:
             action_data = body["action"]
             self.action = TriggerAction(**action_data) if isinstance(action_data, dict) else action_data
@@ -1636,6 +1644,35 @@ class Trigger(ProjectedFields, Entity):
         event = body.get("event")
         result = await check(draft, event if isinstance(event, dict) else None)
         return ApiSuccessResponse(data=result.model_dump(mode="json"))
+
+    @core_action.post(action_name="propose")
+    async def propose_action(cls, request: Request) -> ApiResponse:
+        """POST /api/v1/graph/trigger/propose — a helper's change to the automation form a person has open.
+
+        Body ``{"process_id", "form": {<AutomationForm fields>}}``: only the fields named change, on the page,
+        unsaved. ``"form": null`` drops what was proposed (the page, after Save). No automation is created,
+        changed or turned on here."""
+        from pydantic import ValidationError  # noqa: PLC0415
+
+        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.display_context import NoFormOpen  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.automation_spec import AutomationForm  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.spec import validation_summary  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() if request_info else None) or {}
+        given = body.get("form")
+        try:
+            fields = None if given is None else AutomationForm.model_validate(given).model_dump(mode="json", exclude_unset=True)
+        except ValidationError as exc:
+            return ApiFailResponse(message=f"That can't go in the form: {validation_summary(exc)}", status_code=422)
+        process = await AgenticProcess.get_by_id(str(body.get("process_id") or ""))
+        if process is None:
+            return ApiFailResponse(message="That session does not exist.", status_code=404)
+        try:
+            return ApiSuccessResponse(data=await process.propose_form(fields))
+        except NoFormOpen as exc:
+            return ApiFailResponse(message=str(exc), status_code=409)
 
     @core_action.get(action_name="samples")
     async def samples_action(self, request: Request) -> ApiResponse:

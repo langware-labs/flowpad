@@ -2,6 +2,7 @@ import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { GitFork, Network } from 'lucide-react';
+import { isGraphPresentation } from '@src/types/GraphPresentation';
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
@@ -10,6 +11,7 @@ import type { NodeData } from './graph/graphEngine';
 import { tagGraphCodec } from './codecs';
 import { SubgraphView } from './SubgraphView';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
+import { TagBrowserButton } from '@src/components/tags/TagBrowserButton';
 
 const StreamInboxTags = lazy(() =>
   import('@src/components/tags/StreamInboxTags').then((m) => ({ default: m.StreamInboxTags })),
@@ -68,7 +70,7 @@ export function TagGraphView() {
       navigation.openDock(
         DockPointer.forTagGraph(tag, {
           view: next === 'tree' ? 'tree' : undefined,
-          render: activeDock?.options?.render === 'atlas' ? 'atlas' : undefined,
+          render: isGraphPresentation(activeDock?.options?.render) ? activeDock.options.render : undefined,
         }),
       );
     },
@@ -128,6 +130,7 @@ export function TagGraphView() {
       layout={view === 'tree' ? 'dagre' : 'force'}
       title={view === 'tree' ? t`Tag Tree` : t`Tag Graph`}
       onNodeDoubleClickIntent={onNodeDoubleClickIntent}
+      renderNodeAction={(node) => node.type === 'tag' && <TagBrowserButton name={node.id} navigation={navigation} />}
       surfaceControls={shapeToggle}
     />
   );

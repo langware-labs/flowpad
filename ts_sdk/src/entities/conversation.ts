@@ -281,6 +281,11 @@ export interface IConversation extends IEntity {
   picked_up_by?: string[] | null;
   /** Help desk ticket: the hub's word that someone picked it up — all a requester gets. */
   staffed?: boolean | null;
+  /** Help desk ticket, for its staff: whether the desk's assistant answers here. A pickup disables it, giving the
+   *  ticket back enables it, `setAssistant` changes it. Null: nothing to switch (no assistant on the desk, not staff). */
+  assistant_enabled?: boolean | null;
+  /** Help desk ticket: since when its requester waits for an answer (ISO time); empty when they do not. */
+  waiting_since?: string;
   /** Unread for the local viewer, stamped by the backend (`stream_inbox.recompute_unread`).
    *  Render it; never recompute it. Absent on a hub runtime, which has no such projection. */
   is_unread?: boolean;
@@ -340,6 +345,8 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   initiated_by?: string | null;
   picked_up_by?: string[] | null;
   staffed?: boolean | null;
+  assistant_enabled?: boolean | null;
+  waiting_since?: string;
   is_unread?: boolean;
   unread_count?: number;
   archived?: boolean;
@@ -381,6 +388,8 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.initiated_by = entity.initiated_by ?? null;
     this.picked_up_by = entity.picked_up_by ?? [];
     this.staffed = entity.staffed ?? false;
+    this.assistant_enabled = entity.assistant_enabled ?? null;
+    this.waiting_since = entity.waiting_since ?? '';
     this.is_unread = entity.is_unread;
     this.unread_count = entity.unread_count;
     this.archived = entity.archived;
@@ -478,6 +487,18 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     const info = new ActionInfo('people', Conversation.type, this.id, 'POST');
     info.bodyParameters = change;
     return dataManager.callAction<unknown, { participants: IContactProfile[] }>(info);
+  }
+
+  /** Let the desk's assistant answer on this ticket, or not. The hub owns the switch; the row shown here takes its
+   *  answer at once (the hub page has no copy that would bring it). */
+  async setAssistant(enabled: boolean): Promise<void> {
+    if (!this.id) throw new Error('setAssistant requires this.id');
+    const info = new ActionInfo('assistant', Conversation.type, this.id, 'POST');
+    info.hubReflect = true;
+    info.bodyParameters = { enabled };
+    const row = await dataManager.callAction<unknown, { assistant_enabled?: boolean | null }>(info);
+    this.assistant_enabled = row?.assistant_enabled ?? enabled;
+    dataManager.notifyEntityChanged(this);
   }
 
   /** Its people are whoever a message is addressed to (email): a reply goes to one and copies the rest. */

@@ -68,6 +68,19 @@ test('a shipped license file wins over the upstream text', () => {
   assert.doesNotMatch(text, /From the upstream repository/);
 });
 
+test('the texts of fonts and code a package carries are included, and do not count as its own license', () => {
+  const dir = emptyDir();
+  fs.mkdirSync(path.join(dir, 'licenses'));
+  fs.writeFileSync(path.join(dir, 'THIRD_PARTY_NOTICES.md'), 'bundled code text\n');
+  fs.writeFileSync(path.join(dir, 'licenses', 'OFL-Carlito.txt'), 'font text\n');
+  assert.deepEqual(render([npm('some-fonts', '1.0.0', dir)], 'wheel').missing, ['some-fonts@1.0.0']);
+  fs.writeFileSync(path.join(dir, 'LICENSE'), 'package text\n');
+  const { text, missing } = render([npm('some-fonts', '1.0.0', dir)], 'wheel');
+  assert.deepEqual(missing, []);
+  assert.match(text, /package text[\s\S]*bundled code text/);
+  assert.match(text, /licenses\/OFL-Carlito\.txt\n-+\nfont text/);
+});
+
 test('the launcher file names the launcher and lists Rust crates', () => {
   const dir = emptyDir();
   fs.writeFileSync(path.join(dir, 'LICENSE-MIT'), 'crate text\n');

@@ -7,12 +7,11 @@
  * editor with the message carried, add a sub-tag, Run, edit instructions → Rerun, Another message → Run, Apply,
  * and Classify on ticked rows: the notice, then the proposal reviewed and applied inside the automation's message.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { apiContext, apiOrigin, configuredFileEnv, REPO_ROOT } from '../_shared/api';
+import { apiContext } from '../_shared/api';
 import { dismissSetupModal } from '../triggers/helpers';
+import { graphOf, telegramDouble, type Arrived, type Graph } from './telegram-double';
 
-type Message = { id: string; text: string; conversation_id?: string; tags: string[] };
 const stamp = Date.now();
 const TREE: Array<[string, string, string]> = [
   ['stream_inbox.support', '#3b82f6', 'Getting help with the product'],
@@ -28,18 +27,11 @@ const TEXT = {
   none: `Hello there ${stamp}`,
 };
 let api: APIRequestContext;
-let doubles: ChildProcess;
-let control = '';
-let sourceId = '';
-const arrived: Record<keyof typeof TEXT, Message> = {} as never;
+let graph: Graph;
+let telegram: Awaited<ReturnType<typeof telegramDouble>>;
+const arrived: Record<string, Arrived> = {};
 
-async function graph<T = Record<string, unknown>>(method: 'get' | 'post' | 'delete', route: string, data?: unknown): Promise<T> {
-  const response = await api[method](`/api/v1/graph/${route}`, data === undefined ? undefined : { data });
-  const result = await response.json();
-  expect(response.ok() && result.status === 'SUCCESS', `${method} ${route}: ${JSON.stringify(result)}`).toBe(true);
-  return result.data as T;
-}
-const tagsOf = async (key: keyof typeof TEXT) => (await graph<Message>('get', `flow_message/${arrived[key].id}`)).tags;
+const tagsOf = async (key: keyof typeof TEXT) => (await graph<Arrived>('get', `flow_message/${arrived[key].id}`)).tags;
 const row = (page: Page, key: keyof typeof TEXT) =>
   page.locator(`[data-testid="stream-inbox-conversation-row"][data-conversation-id="${arrived[key].conversation_id}"]`);
 const cell = (page: Page, key: keyof typeof TEXT) => row(page, key).getByTestId('message-tags-menu');
@@ -51,50 +43,14 @@ test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } });
 test.beforeAll(async () => {
   expect(process.env.FLOW_INSTANCE, 'set a disposable FLOW_INSTANCE').toMatch(/^tags-rig-/);
   api = await apiContext();
+  graph = graphOf(api);
   // Arrivals are tagged here by hand, so the row states are exactly the mock's.
   await graph('post', 'flow_message/classification-settings', { enabled: false, include_flow_tags: false, root: 'stream_inbox' });
   for (const [name, color, description] of TREE) await graph('post', 'tag', { name, color, description, stream_inbox: true });
-  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin(), '--channels', 'telegram'], {
-    cwd: REPO_ROOT,
-    env: { ...process.env, ...configuredFileEnv(), FLOWPAD_SKIP_DOTENV: 'true' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  control = await new Promise<string>((resolve, reject) => {
-    let buffer = '';
-    let errors = '';
-    doubles.stderr!.on('data', (chunk) => (errors += String(chunk)));
-    doubles.stdout!.on('data', (chunk) => {
-      buffer += String(chunk);
-      const line = buffer.split('\n').find((value) => value.includes('"control"'));
-      if (line) resolve(JSON.parse(line).control);
-    });
-    doubles.on('exit', (code) => reject(new Error(`channel fixture exited ${code}: ${errors}`)));
-  });
-  const entry = (await (await api.get(`${control}/channels`)).json()).telegram;
-  const source = await graph<{ id: string }>('post', 'data_source', {
-    name: `Tag classifier ${stamp}`,
-    provider: 'telegram',
-    config: entry.config,
-    inbound_allowed_senders: [],
-    ...entry.fields,
-    ...(entry.secret_store ? { secret_store: entry.secret_store } : {}),
-  });
-  sourceId = source.id;
-  await graph('post', `data_source/${sourceId}/verify`, {});
-  for (const [key, text] of Object.entries(TEXT) as Array<[keyof typeof TEXT, string]>) {
-    expect((await api.post(`${control}/deliver`, { data: { channel: 'telegram', text, sender: `${key}-${stamp}` } })).ok()).toBe(true);
-  }
-  await graph('post', `data_source/${sourceId}/sync`, {});
-  await expect
-    .poll(async () => {
-      const rows = await graph<Message[]>('get', 'flow_message');
-      for (const key of Object.keys(TEXT) as Array<keyof typeof TEXT>) {
-        const found = rows.find((item) => item.text === TEXT[key]);
-        if (found) arrived[key] = found;
-      }
-      return Object.keys(arrived).length;
-    })
-    .toBe(3);
+  telegram = await telegramDouble(api, `Tag classifier ${stamp}`);
+  const keys = Object.keys(TEXT) as Array<keyof typeof TEXT>;
+  const messages = await telegram.deliver(keys.map((key) => ({ sender: `${key}-${stamp}`, text: TEXT[key] })));
+  for (const [index, message] of messages.entries()) arrived[keys[index]] = message;
   await graph('post', `flow_message/${arrived.many.id}/set-tags`, { tags: ['stream_inbox.support.billing', 'stream_inbox.urgent', 'stream_inbox.sales'] });
   await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: ['stream_inbox.support.billing'] });
 });
@@ -103,8 +59,7 @@ test.beforeEach(async ({ page }) => {
   await dismissSetupModal(page);
 });
 test.afterAll(async () => {
-  if (control) await api.post(`${control}/shutdown`);
-  if (doubles && doubles.exitCode === null) doubles.kill('SIGTERM');
+  await telegram?.stop();
   await api?.dispose();
 });
 
@@ -128,11 +83,12 @@ test('quick menu on many tags: see them, remove one with ✕, tick it back', asy
   await expect(selected.locator('[data-message-tag]')).toHaveCount(3);
   await selected.getByRole('button', { name: 'Remove tag stream_inbox.urgent', exact: true }).click();
   await expect.poll(() => tagsOf('many')).not.toContain('stream_inbox.urgent');
+  await picker(page).getByTestId('message-tags-advanced').click();
   await expect(picker(page).getByTestId('message-tag-option-stream_inbox.urgent')).not.toBeChecked();
   await picker(page).getByTestId('message-tag-option-stream_inbox.urgent').check();
   await expect.poll(() => tagsOf('many')).toContain('stream_inbox.urgent');
   await expect(selected.locator('[data-message-tag]')).toHaveCount(3);
-  // Reload keeps the menu open: it lives in the URL.
+  // Reload keeps the menu open, Advanced too: it lives in the URL.
   await page.reload();
   await expect(picker(page)).toBeVisible();
   await picker(page).getByTestId('message-tags-close').click();
@@ -143,6 +99,7 @@ test('quick menu on no tags: says so, ticking tags the message, unticking clears
   await page.goto('/dock/stream_inbox');
   await cell(page, 'none').click();
   await expect(picker(page)).toContainText('No tags yet');
+  await picker(page).getByTestId('message-tags-advanced').click();
   await picker(page).getByTestId('message-tag-option-stream_inbox.sales.intro').check();
   await expect.poll(() => tagsOf('none')).toEqual(['stream_inbox.sales.intro']);
   await expect(cell(page, 'none')).toHaveText('intro');
@@ -154,6 +111,7 @@ test('quick menu on no tags: says so, ticking tags the message, unticking clears
 test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on the tree', async ({ page }) => {
   await page.goto('/dock/stream_inbox');
   await cell(page, 'many').click();
+  await picker(page).getByTestId('message-tags-advanced').click();
   await picker(page).getByTestId('message-tags-manage').click();
   await expect(page.getByTestId('stream-inbox-tags-page')).toBeVisible();
   await expect(page.getByTestId('stream-inbox-tag-try-message')).toContainText(`many-${stamp}`);

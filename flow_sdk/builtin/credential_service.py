@@ -259,6 +259,13 @@ async def save_credential(
     if typeid:
         existing, target_scope, project = await _owned_credential(typeid)
         manifest_in["name"] = existing.name
+        # A manifest is authored without vault refs (publish records them): a variable that names none keeps the
+        # one it has, or declaring the credential again would un-publish it.
+        given = {var: dict(spec or {}) if isinstance(spec or {}, dict) else spec for var, spec in (manifest_in.get("vars") or {}).items()}
+        for var, held in existing.vars.items():
+            if held.secret_ref and isinstance(given.get(var), dict):
+                given[var].setdefault("secret_ref", held.secret_ref.model_dump(mode="json"))
+        manifest_in["vars"] = given
         if existing.signin_methods and not manifest_in.get("signin_methods"):
             # The form edits variables, never the sign-in methods: they stay as the file has them.
             from flow_sdk.schema.data_spec.credential_spec import authored  # noqa: PLC0415

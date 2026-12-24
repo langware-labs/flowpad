@@ -1,20 +1,19 @@
 /** The approved mock `tag-markread`, walked in a real browser (tag_mark_read.md):
- * tag menu → + on the tag → IF tag THEN Mark as read → Save → Run on existing → confirmed → read.
+ * tag menu → Create new automation → IF tag THEN Mark as read → Save → Run on existing → confirmed → read.
  * Messages come from the Telegram loopback double; nothing else is doubled (no condition → no Decision API).
  * Run on a disposable instance, never prod.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { apiContext, apiOrigin, configuredFileEnv, REPO_ROOT } from '../_shared/api';
+import { apiContext } from '../_shared/api';
 import { dismissSetupModal } from '../triggers/helpers';
+import { graphOf, telegramDouble, type Graph } from './telegram-double';
 
 const run = Date.now();
 const tag = `qa.markread-${run}.newsletter`;
 const shots = process.env.AUTOMATIONS_SHOTS;
 let api: APIRequestContext;
-let doubles: ChildProcess;
-let control = '';
-let sourceId = '';
+let graph: Graph;
+let telegram: Awaited<ReturnType<typeof telegramDouble>>;
 let triggerId = '';
 /** Three tagged (two unread, one read) and one untagged. */
 const messages: Record<'first' | 'second' | 'read' | 'other', { id: string; conversation: string; text: string }> = {
@@ -24,15 +23,7 @@ const messages: Record<'first' | 'second' | 'read' | 'other', { id: string; conv
   other: { id: '', conversation: '', text: `Invoice ${run}` },
 };
 
-type Message = { id: string; text: string; conversation_id: string; tags: string[]; is_read: boolean };
-
-async function graph<T = Record<string, unknown>>(method: 'get' | 'post' | 'delete', route: string, data?: unknown): Promise<T> {
-  const response = await api[method](`/api/v1/graph/${route}`, data === undefined ? undefined : { data });
-  const result = await response.json();
-  expect(response.ok() && result.status === 'SUCCESS', `${method} ${route}: ${JSON.stringify(result)}`).toBe(true);
-  return result.data as T;
-}
-const read = async (key: keyof typeof messages) => (await graph<Message>('get', `flow_message/${messages[key].id}`)).is_read;
+const read = async (key: keyof typeof messages) => (await graph<{ is_read: boolean }>('get', `flow_message/${messages[key].id}`)).is_read;
 async function shot(page: Page, name: string) {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png`, animations: 'disabled' });
 }
@@ -42,37 +33,12 @@ test.beforeAll(async () => {
   expect(process.env.FLOW_INSTANCE, 'set a disposable FLOW_INSTANCE').toBeTruthy();
   expect(process.env.FLOW_INSTANCE).not.toBe('prod');
   api = await apiContext();
+  graph = graphOf(api);
   await graph('post', 'tag', { name: tag, title: 'newsletter', description: 'Newsletters', stream_inbox: true, color: '#f87171' });
-  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin(), '--channels', 'telegram'], {
-    cwd: REPO_ROOT, env: { ...process.env, ...configuredFileEnv(), FLOWPAD_SKIP_DOTENV: 'true' }, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  control = await new Promise<string>((resolve, reject) => {
-    let buffer = '', errors = '';
-    doubles.stderr!.on('data', (chunk) => { errors += String(chunk); });
-    doubles.stdout!.on('data', (chunk) => {
-      buffer += String(chunk);
-      const line = buffer.split('\n').find((value) => value.includes('"control"'));
-      if (line) resolve(JSON.parse(line).control);
-    });
-    doubles.on('exit', (code) => reject(new Error(`channel fixture exited ${code}: ${errors}`)));
-  });
-  const entry = (await (await api.get(`${control}/channels`)).json()).telegram;
-  const source = await graph<{ id: string }>('post', 'data_source', { name: `Mark read e2e ${run}`, provider: 'telegram',
-    config: entry.config, inbound_allowed_senders: [], ...entry.fields, ...(entry.secret_store ? { secret_store: entry.secret_store } : {}) });
-  sourceId = source.id;
-  await graph('post', `data_source/${sourceId}/verify`, {});
-  for (const [index, value] of Object.values(messages).entries()) {
-    expect((await api.post(`${control}/deliver`, { data: { channel: 'telegram', text: value.text, sender: `${run}${index}` } })).ok()).toBe(true);
-  }
-  await graph('post', `data_source/${sourceId}/sync`, {});
-  await expect.poll(async () => {
-    const rows = await graph<Message[]>('get', 'flow_message');
-    for (const value of Object.values(messages)) {
-      const found = rows.find((row) => row.text === value.text);
-      if (found) Object.assign(value, { id: found.id, conversation: found.conversation_id });
-    }
-    return Object.values(messages).every((value) => value.id);
-  }, { timeout: 30_000 }).toBe(true);
+  telegram = await telegramDouble(api, `Mark read e2e ${run}`);
+  const values = Object.values(messages);
+  for (const [index, found] of (await telegram.deliver(values.map(({ text }, index) => ({ sender: `${run}${index}`, text })))).entries())
+    Object.assign(values[index], { id: found.id, conversation: found.conversation_id });
   // A stranger's message is held until the person lets it run (d4e5d6a0e): the rule never sees a held one.
   for (const value of Object.values(messages)) await graph('post', `flow_message/${value.id}/run-once`, {});
   for (const key of ['first', 'second', 'read'] as const) await graph('post', `flow_message/${messages[key].id}/tags/${encodeURIComponent(tag)}`);
@@ -83,22 +49,23 @@ test.beforeAll(async () => {
 test.beforeEach(async ({ page }) => { await dismissSetupModal(page); });
 test.afterAll(async () => {
   if (triggerId) await graph('delete', `trigger/${triggerId}`).catch(() => undefined);
-  if (control) await api.post(`${control}/shutdown`);
-  if (doubles && doubles.exitCode === null) doubles.kill('SIGTERM');
+  await telegram?.stop();
   await api?.dispose();
 });
 
-test('1 · the tag menu groups automations by tag; its + starts a rule on that tag', async ({ page }) => {
-  // The already-read one: opening a conversation reads it, and the other two must stay unread for step 5.
+/** The tag menu of the already-read message: opening a conversation reads it, and the other two must stay unread. */
+async function tagMenu(page: Page) {
   await page.goto(`/dock/conversation/${messages.read.conversation}`);
   const bubble = page.getByTestId(`message-bubble-${messages.read.id}`);
   await expect(bubble).toBeVisible();
   await bubble.getByTestId('message-tags').getByTestId('message-tags-menu').click();
-  await page.getByTestId('message-tags-tab-automations').click();
-  await expect(page.getByTestId(`automation-tag-group-${tag}`)).toHaveText('newsletter');
-  await expect(page.getByTestId('conversation-automation-new')).toHaveCount(0);
-  await shot(page, '1-autos');
-  await page.getByTestId(`automation-tag-add-${tag}`).click();
+}
+
+test('1 · the tag menu starts a rule on its tag', async ({ page }) => {
+  await tagMenu(page);
+  await expect(page.getByTestId('message-tags-automations')).toHaveCount(0);
+  await shot(page, '1-menu');
+  await page.getByTestId('message-tags-create-automation').click();
   await expect(page).toHaveURL(/\/dock\/automations\?.*creating=message/);
   expect(new URL(page.url()).searchParams.get('tag')).toBe(tag);
 });
@@ -126,6 +93,13 @@ test('2–4 · IF tag THEN Mark as read: nothing else on the page until asked; S
   await page.getByTestId('automation-save').click();
   await expect(page).toHaveURL(/trigger=/);
   triggerId = new URL(page.url()).searchParams.get('trigger')!;
+  // The tag menu lists it under its tag, whose + starts another on that tag.
+  await tagMenu(page);
+  await page.getByTestId('message-tags-automations').click();
+  await expect(page.getByTestId(`automation-tag-group-${tag}`)).toHaveText('newsletter');
+  await page.getByTestId(`automation-tag-add-${tag}`).click();
+  await expect(page).toHaveURL(/creating=message/);
+  expect(new URL(page.url()).searchParams.get('tag')).toBe(tag);
 });
 
 test('5–7 · Run on existing: counts the unread tagged, Cancel runs nothing, Run marks them read', async ({ page }) => {

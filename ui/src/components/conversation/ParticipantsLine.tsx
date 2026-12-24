@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { contactToParticipant, dataContext, foldAddress, sameProfile, type Conversation, type ConversationParticipant, type TypeId } from '@sdk';
@@ -15,18 +15,22 @@ import { ContactDialog } from './ContactDialog';
 import { SourceChip, useChannelAttribution } from './channel-attribution';
 import { TrustChip, TrustedCheck } from './trust-marks';
 import { TaskParticipantsLine } from './TaskParticipantsLine';
+import { TicketAssistantSwitch } from './TicketAssistantSwitch';
 
 type ParticipantsProps = {
   conversation: Conversation;
   typeId: TypeId | null;
   /** The message the composer answers; null: the newest. On email it decides who the reply goes to. */
   answeringId?: string | null;
+  /** What closes the line, whichever of the two draws it. */
+  end?: ReactNode;
 };
 
-export function ParticipantsLine(props: ParticipantsProps) {
-  const fallback = <PeopleLine {...props} />;
+export function ParticipantsLine(props: Omit<ParticipantsProps, 'end'>) {
+  const end = <TicketAssistantSwitch conversation={props.conversation} />;
+  const fallback = <PeopleLine {...props} end={end} />;
   return props.conversation.isChannel ? (
-    <TaskParticipantsLine key={props.conversation.id} conversation={props.conversation} fallback={fallback} />
+    <TaskParticipantsLine key={props.conversation.id} conversation={props.conversation} fallback={fallback} end={end} />
   ) : fallback;
 }
 
@@ -40,7 +44,7 @@ export function ParticipantsLine(props: ParticipantsProps) {
  * Where the people are a message's recipients (email) the line reads as a mail's address line: To, who the
  * next reply goes to, and Cc, who it copies.
  */
-function PeopleLine({ conversation, typeId, answeringId }: ParticipantsProps) {
+function PeopleLine({ conversation, typeId, answeringId, end }: ParticipantsProps) {
   const showTrust = dataContext.caps.localFiles && dataContext.caps.attended;
   const room = conversation.room;
   // A room is drawn as its chip, never as a person (a conversation stamped before rooms listed it as one).
@@ -218,6 +222,7 @@ function PeopleLine({ conversation, typeId, answeringId }: ParticipantsProps) {
           <Trans>Save as group</Trans>
         </button>
       )}
+      {end}
       {failure && (
         <p className="w-full text-destructive" role="alert" data-testid="participants-error">
           {failure}

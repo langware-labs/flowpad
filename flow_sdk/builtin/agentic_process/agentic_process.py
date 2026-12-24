@@ -60,14 +60,17 @@ from flow_sdk.builtin.agentic_process.cli_drivers import (
     latch_turn_failure,
 )
 from flow_sdk.builtin.agentic_process.display_context import (
+    AUTOMATION_FORM_KEY,
     DISPLAY_CONTEXT_KEY,
     DISPLAY_KEYS,
+    SHOW_KEYS,
     DisplayContextTooLarge,
     NothingShown,
     describe_display_context,
     same_history_target,
     take_prompt_context,
     with_display_context,
+    with_proposed_form,
     without_stale_display_context,
 )
 from flow_sdk.builtin.agentic_process.launch_health import BLOCKING_CODES, SERVER_FIXES, LaunchError, launch_refusal
@@ -1335,29 +1338,39 @@ class AgenticProcess(Entity):
         await asyncio.to_thread(browser_tabs.hand_to, self, row.target if row else "")
 
     async def choose_browser(self, browser: str) -> str:
-        """The person's order for this session, read at its next launch: a browser's id, in a list or not; "" gives
-        the choice back to the selected one. It ends a failure reported on that browser. Returns the id. Raises
-        ``ValueError`` for what is no browser here, and while the session holds a tab in another one."""
-        from flow_sdk import browsers  # noqa: PLC0415
-        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, known_browser  # noqa: PLC0415
+        """The person's order for this session: a browser's id, in a list or not; ``none`` removes its browser; ""
+        gives the choice back to the selected one. The page its tab is on opens again in the new browser; the old tab
+        stays open. The worker's browser tools follow at its next launch (``restart_required``). It ends a failure
+        reported on that browser. Returns the choice. Raises, with nothing changed, ``ValueError`` for a browser this
+        session cannot use and ``RuntimeError`` for one that did not open the page."""
+        from flow_sdk.builtin.agentic_process.browser_choice import (  # noqa: PLC0415
+            NO_BROWSER,
+            keep_choice,
+            known_browser,
+            launch_for,
+        )
+        from flow_sdk.builtin.agentic_process.system_prompt import no_browser  # noqa: PLC0415
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import agent_browser, browser_drivers, browser_tabs  # noqa: PLC0415
 
         chosen = await asyncio.to_thread(known_browser, browser, unlisted=True)  # reads this machine's saved names
+        removed = chosen == NO_BROWSER
+        order = {"browser": chosen, "browser_source": "user"}
+        launch = await asyncio.to_thread(launch_for, self.worker_type, order, control=True)
+        if chosen and not removed and not launch.browser:
+            raise ValueError(no_browser(launch)[0])
         async with browser_tabs.one_at_a_time(str(self.typeid)):
-            tab = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
-            leaves = tab is not None and tab.browser != chosen
-            if leaves:
-                if not await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
-                    row = await asyncio.to_thread(browsers.get_browser, tab.browser)
-                    raise ValueError(f"This session holds a tab in {row.name if row else tab.browser}, so it stays "
-                                     "there. Remove its tab to change its browser.")
-                await self._hold(None)  # closed in the browser itself
-            if keep_choice(self, chosen, "user") or leaves:
-                await self.save()
-            if leaves:
-                await browser_tabs.terminate(tab)
-        if chosen:
+            tab = row = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
+            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
+                await browser_tabs.terminate(tab)  # closed in the browser itself: no page to open again
+                row = None
+            elif tab and tab.browser != launch.browser:
+                row = await browser_tabs.reopen(tab, launch.browser) if launch.browser else None
+            keep_choice(self, chosen, "user")
+            if tab or removed:
+                await self._hold(row)
+            await self.save()
+        if chosen and not removed:
             await asyncio.to_thread(browser_drivers.report_error, chosen, "")
         return chosen
 
@@ -7371,6 +7384,8 @@ class AgenticProcess(Entity):
             mcp_snapshot as _mcp_snapshot,
         )
 
+        from flow_sdk.builtin.agentic_process.browser_choice import unapplied  # noqa: PLC0415
+
         hook_snapshot = {}
         # Vendor-neutral by construction, so no driver seam: attaching or
         # detaching must move the hash on every harness identically.
@@ -7394,6 +7409,7 @@ class AgenticProcess(Entity):
             # Baked into the worker's spawn env, so a live worker keeps spending the endpoint it
             # started with until it is restarted -- same contract as mcp_servers above.
             "llm_endpoint_typeid": self.llm_endpoint_typeid,
+            "browser": unapplied(self),
         }
 
     def _restart_snapshot_payload(self) -> dict[str, Any]:
@@ -7483,32 +7499,39 @@ class AgenticProcess(Entity):
     def _is_in_start_lifecycle(self) -> bool:
         return bool(object.__getattribute__(self, "__dict__").get("_in_start_lifecycle", False))
 
-    def _set_display_authoritative(self, value: bool) -> None:
-        """Mark that THIS save carries ``on_show``'s freshly-computed display state.
+    def _set_display_authoritative(self, keys: tuple[str, ...]) -> None:
+        """Mark that THIS save carries a freshly-computed value for these display ``keys``.
 
         ``on_show`` is the sole authoritative writer of ``display_stack`` /
         ``last_shown`` (it unions + dedups against the freshest DB row). While
-        this flag is True the ``save()`` guard trusts the in-memory display
-        verbatim; every OTHER save mirrors the DB instead (see
+        a key is named here the ``save()`` guard trusts it in memory verbatim;
+        every OTHER key, and every other save, mirrors the DB instead (see
         ``_preserve_latest_display_pin``).
         """
-        object.__getattribute__(self, "__dict__")["_display_authoritative"] = bool(value)
+        object.__getattribute__(self, "__dict__")["_display_authoritative"] = keys
 
-    def _is_display_authoritative(self) -> bool:
-        return bool(object.__getattribute__(self, "__dict__").get("_display_authoritative", False))
+    def _authoritative_display_keys(self) -> tuple[str, ...]:
+        return object.__getattribute__(self, "__dict__").get("_display_authoritative", ())
 
-    async def _save_display_authoritative(self) -> None:
-        """Save with the in-memory display state trusted over the DB's.
+    async def _save_display_authoritative(self, keys: tuple[str, ...] = SHOW_KEYS) -> None:
+        """Save with the in-memory value of ``keys`` trusted over the DB's.
 
-        For the writers that own the display keys: ``on_show`` (stack, pin,
-        context binding), ``set-display-context`` and the prompt hook's
-        delivered mark.
+        For the writers that own them: ``on_show`` (stack, pin, context binding),
+        ``set-display-context`` and the prompt hook's delivered mark own what a show
+        owns; ``propose_form`` owns its own key, so neither can lose the other's write.
         """
-        self._set_display_authoritative(True)
+        self._set_display_authoritative(keys)
         try:
             await self.save()
         finally:
-            self._set_display_authoritative(False)
+            self._set_display_authoritative(())
+
+    async def propose_form(self, fields: dict | None) -> dict:
+        """Put ``fields`` in the automation form this session is docked at (``None``: drop what it proposed).
+        The page shows them unsaved; the person saves. ``NoFormOpen`` when no form is open beside it."""
+        self.context_data = with_proposed_form(self.context_data, fields)
+        await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
+        return self.context_data[AUTOMATION_FORM_KEY]
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -7516,7 +7539,7 @@ class AgenticProcess(Entity):
 
         ``on_show`` is the SOLE authoritative writer of the display state: it
         unions + dedups the new target against the freshest DB row, then saves
-        with ``_display_authoritative`` set, and this guard trusts that save
+        with its keys named authoritative, and this guard trusts those keys
         verbatim. EVERY OTHER save (status, session, transcript bookkeeping) must
         NOT write its own copy of the display: an object loaded before a later
         ``flow show`` still carries the pre-show stack in memory, and a naive
@@ -7527,8 +7550,7 @@ class AgenticProcess(Entity):
         such save — cheaper than a lost show, and shows are rare vs saves."""
         if not getattr(self, "exist_in_db", False):
             return
-        if self._is_display_authoritative():
-            return
+        mirrored = [k for k in DISPLAY_KEYS if k not in self._authoritative_display_keys()]
         current_context = self.context_data if isinstance(self.context_data, dict) else {}
         latest = await AgenticProcess.get_by_id(self.id)
         if latest is None or latest is self:
@@ -7537,8 +7559,8 @@ class AgenticProcess(Entity):
         # Drop any stale in-memory display, then re-attach the DB's authoritative
         # copy — so this save can neither clobber a newer show nor resurrect an
         # entry ``on_show`` already deduped away.
-        rebuilt = {k: v for k, v in current_context.items() if k not in DISPLAY_KEYS}
-        for k in DISPLAY_KEYS:
+        rebuilt = {k: v for k, v in current_context.items() if k not in mirrored}
+        for k in mirrored:
             if k in latest_context:
                 rebuilt[k] = latest_context[k]
         self.context_data = rebuilt

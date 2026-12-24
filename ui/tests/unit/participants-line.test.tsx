@@ -28,6 +28,7 @@ vi.mock('@sdk/react/hooks', async (importOriginal) => {
   return {
     ...(await importOriginal<object>()),
     useAuth: () => ({ cloudUser: { id: state.me } }),
+    useCloudStatus: () => ({ login: { user: null } }),
     // What an agent member acts for: the agent, whose page its name opens.
     useEntity: (typeId: { toString(): string } | null) => {
       const id = typeId?.toString() ?? '';
@@ -71,6 +72,47 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   Object.assign(state, { contacts: [], members: [], projects: [], me: 'me' });
+});
+
+describe("the assistant's switch on a help desk ticket", () => {
+  const ticket = (over: object) =>
+    new Conversation({
+      id: '33333333-3333-4333-8333-333333333333',
+      kind: 'helpdesk',
+      remote: true,
+      initiated_by: 'dana',
+      channel: 'helpdesk',
+      channel_spec: { transport: 'source' } as never,
+      participants: [{ channel: 'helpdesk', address: 'dana', name: 'Dana Levi' }],
+      assistant_enabled: true,
+      ...over,
+    } as never);
+  const show = (over: object) => render(<ParticipantsLine conversation={ticket(over)} typeId={null} />);
+
+  it('says the state and what it means, and asks the hub to change it', async () => {
+    show({});
+    const line = screen.getByTestId('assistant-toggle');
+    expect(line.textContent).toBe('Assistant enabled');
+    expect(line.title).toBe('The assistant answers Dana Levi. Picking the ticket up disables it.');
+    cleanup();
+
+    const setAssistant = vi.spyOn(Conversation.prototype, 'setAssistant').mockRejectedValue(new Error('hub is away'));
+    show({ assistant_enabled: false, picked_up_by: ['me'] });
+    expect(screen.getByTestId('assistant-toggle').textContent).toBe('Assistant disabled');
+    fireEvent.click(screen.getByTestId('assistant-switch'));
+    expect(setAssistant).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('hub is away'));
+  });
+
+  it.each([
+    ['a desk with no assistant, or a hub without the switch', { assistant_enabled: null }],
+    ['the person who asked', { initiated_by: 'me' }],
+    ['a closed ticket', { status: 'closed' }],
+  ])('is not there for %s', (_who, over) => {
+    show(over);
+    expect(screen.getByTestId('participants-line')).toBeTruthy();
+    expect(screen.queryByTestId('assistant-toggle')).toBeNull();
+  });
 });
 
 describe('ParticipantsLine', () => {

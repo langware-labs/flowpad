@@ -18,7 +18,7 @@ import { DockPointer, useDockNavigation } from '@src/navigation';
 import { ViewType } from '@src/types/ViewType';
 import './graph-workflows.css';
 
-const flowsQuery = new QueryRequest({
+export const flowsQuery = new QueryRequest({
   type: GraphWorkflow.type,
   scope: [],
   name: 'useGraphWorkflows:all',

@@ -186,11 +186,13 @@ async def end_conversation(conversation_id: str, at: Optional[datetime] = None) 
     """Mark a conversation ended at *at* (a call hung up, a chat retired by the timeout). Once."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
 
-    conversation = await Conversation.get_one({"id": conversation_id}) if conversation_id else None
-    if conversation is None or conversation.ended_at is not None:
+    if not conversation_id:
         return
-    conversation.ended_at = at or datetime.now(timezone.utc)
-    await conversation.save(notify=False)
+    async with Conversation.held(conversation_id) as conversation:
+        if conversation is None or conversation.ended_at is not None:
+            return
+        conversation.ended_at = at or datetime.now(timezone.utc)
+        await conversation.save(notify=False)
 
 
 def _follow_ending(conversation, item) -> bool:
@@ -335,6 +337,7 @@ async def project_source_item(
     exactly once without a lane having to know who won.
     """
     from flow_sdk.app.actions.materialize_flow_message import ensure_conversation_entity  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
     if not is_message(item):
@@ -384,40 +387,26 @@ async def project_source_item(
 
     # Defensive reads end here: `item` and `source` are typed entities.
 
-    conversation = await ensure_conversation_entity(
+    await ensure_conversation_entity(
         conversation_id,
         parent_typeid=None,
         someone_typeid=None,
         title=thread.title or subject or key,
         owner=thread.owner,
     )
-    # A born-`flowpad` conversation (a help desk ticket) takes the source's channel here;
-    # a source channel is never overwritten (`Conversation.adopt_channel`).
-    changed = _claims_conversation(source) and conversation.adopt_channel(
-        channel, str(source.id), str(getattr(source, "provider", "") or "")
-    )
-    if _adopt_kind(source, conversation):
-        changed = True
-    if await _follow_subject(source, thread, conversation, subject):
-        changed = True
-    from flow_sdk.builtin.message_channel_routes import answered_by  # noqa: PLC0415
-
-    answered = answered_by(source) != "nobody"
-    if str(conversation.channel_source_id or "") == str(source.id) and conversation.channel_answered is not answered:
-        conversation.channel_answered = answered
-        changed = True
     ours = item.is_ours(source)
-    unroomed = conversation.room is None
-    if stamp_conversation(conversation, item, ours=ours):
-        changed = True
-    if unroomed and conversation.room is not None:  # asked once, when the room is first seen
-        conversation.room = await source.named_room(conversation.room)
-    if _follow_ending(conversation, item):
-        changed = True
-    if _follow_marks(conversation, item, source):
-        changed = True
-    if changed:
-        await conversation.save(notify=False)
+    async with Conversation.held(conversation_id) as conversation:
+        if conversation is None:
+            return None  # deleted while this message was being placed
+        unroomed = conversation.room is None
+        if await _follow_message(conversation, item, source, thread, channel, subject, ours=ours):
+            await conversation.save(notify=False)
+    if unroomed and conversation.room is not None:  # asked once, when the room is first seen; the provider answers it
+        room = await source.named_room(conversation.room)
+        async with Conversation.held(conversation_id) as conversation:
+            if conversation is not None and room != conversation.room:
+                conversation.room = room
+                await conversation.save(notify=False)
 
     sender, sender_name = await _sender_for(item, source, channel, ours=ours)
     # The message row is resolved by its reference column. FIRST placement
@@ -475,6 +464,33 @@ async def project_source_item(
         announce=announce,
         item_changed=item_changed,
     )
+
+
+async def _follow_message(conversation, item, source, thread, channel: str, subject: str, *, ours: bool) -> bool:
+    """What *item* and its *source* say about the conversation it lands in. Answers whether anything changed
+    (the caller saves)."""
+    from flow_sdk.builtin.message_channel_routes import answered_by  # noqa: PLC0415
+
+    # A born-`flowpad` conversation (a help desk ticket) takes the source's channel here;
+    # a source channel is never overwritten (`Conversation.adopt_channel`).
+    changed = _claims_conversation(source) and conversation.adopt_channel(
+        channel, str(source.id), str(getattr(source, "provider", "") or "")
+    )
+    if _adopt_kind(source, conversation):
+        changed = True
+    if await _follow_subject(source, thread, conversation, subject):
+        changed = True
+    answered = answered_by(source) != "nobody"
+    if str(conversation.channel_source_id or "") == str(source.id) and conversation.channel_answered is not answered:
+        conversation.channel_answered = answered
+        changed = True
+    if stamp_conversation(conversation, item, ours=ours):
+        changed = True
+    if _follow_ending(conversation, item):
+        changed = True
+    if _follow_marks(conversation, item, source):
+        changed = True
+    return changed
 
 
 def _anothers(thread, owner) -> bool:
@@ -966,6 +982,7 @@ async def _sender_for(item, source, channel: str, *, ours: Optional[bool] = None
     unread mail from a stranger. Our own address is the local user; on an agent's
     own source it is that Agent; anyone else is EXTERNAL on this channel.
     """
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
     address = (item.author_external_id or "").strip()
@@ -978,7 +995,10 @@ async def _sender_for(item, source, channel: str, *, ours: Optional[bool] = None
         # identity rather than the individual who happened to send it.
         agent_sender = await _agent_sender_for(source)
         if agent_sender:
-            return agent_sender[0], agent_sender[1] or display or "Agent"
+            # The host that tells the agent from a person also says what it is called there (a desk's "X's assistant").
+            channel = channel_class(getattr(DataDriver.loaded(str(source.provider or "")), "cls", None))
+            named = display if channel is not None and channel.speaks_as_agent and item.author_display else ""
+            return agent_sender[0], named or agent_sender[1] or display or "Agent"
         local = await User.get_local()
         if local and local.id:
             return MessageSender.user(str(local.id)), display or "You"

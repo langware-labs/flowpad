@@ -48,6 +48,7 @@ def _machine(**state) -> list[BrowserSpec]:
         ("agent", "", "extension", "claude", ("", "none", "nothing_selected")),  # a driver's name names no browser
         ("chrome.extension.name.Profile 2", "launch", "", "claude", (WORK, "launch", "")),  # the old kind form
         ("", "", "chrome:Gone", "claude", ("", "none", "not_on_this_computer")),
+        (bc.NO_BROWSER, "user", WORK, "claude", ("", "none", "removed")),    # taken away: the selected one does not come back
     ],
 )
 def test_one_rule_decides_the_browser(session, source, selected, worker, want):
@@ -56,6 +57,18 @@ def test_one_rule_decides_the_browser(session, source, selected, worker, want):
                     has_switch=worker == "claude", browsers=_machine())
     assert (got.browser, got.source, got.reason) == want
     assert bool(got.browser) == bool(got.kind), "a session with no browser has no driver: no switch, no server"
+
+
+def test_a_change_of_browser_waits_for_the_next_launch_and_a_change_back_does_not():
+    process = AgenticProcess(name="p", context_data={"browser": WORK, "browser_source": "selected"})
+    assert bc.unapplied(process) is None, "a worker started before launches were marked needs no restart"
+    bc.mark_launched(process)
+    for choice, waits in ((DEBUG, DEBUG), (bc.NO_BROWSER, bc.NO_BROWSER), (WORK, None)):
+        bc.keep_choice(process, choice, "user")
+        assert bc.unapplied(process) == waits == process._generic_restart_snapshot_payload(None)["browser"]
+    bc.keep_choice(process, DEBUG, "user")
+    bc.mark_launched(process)
+    assert bc.unapplied(process) is None
 
 
 def test_a_browser_that_is_not_set_up_is_not_given():

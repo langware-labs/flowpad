@@ -2119,6 +2119,15 @@ export class DockPointer implements IDockPointer {
     return Object.keys(queryOptions).length ? queryOptions : undefined;
   }
 
+  /** The Tags overview or one exact dot-path, including implied and observed tags. */
+  static forTagBrowser(
+    tag?: string | null,
+    options?: Record<string, string>,
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    return new DockPointer(ViewType.TAG, tag ? `browse/${encodeURIComponent(tag)}` : 'browse', options, layout);
+  }
+
   /**
    * Tag graph/tree at `/dock/tag/graph[/<name>]` — <name> is a dot-path
    * TAG NAME (not a typeid; ghost tags are first-class). Focus lives in
@@ -2143,16 +2152,16 @@ export class DockPointer implements IDockPointer {
     const pointer = tag ? `graph/${encodeURIComponent(tag)}` : 'graph';
     const carry = { ...(options?.carry ?? {}) };
     if (options?.view) carry.view = options.view;
+    // Tag graphs default to Atlas. Preserve an explicit Sigma choice too.
+    if (options?.render) carry.render = options.render;
     return new DockPointer(ViewType.TAG, pointer, DockPointer.subgraphOptions({ ...options, carry }), layout);
   }
 
-  /** Split a TAG pointer: `graph[/<name>]` → `{ sub: 'graph', tag }`. */
-  static parseTagPointer(pointer: string | undefined): { sub: string; tag: string | null } | null {
+  /** Tags share one tab. The first segment selects the browser or the graph. */
+  static parseTagPointer(pointer: string | undefined): { sub: 'browse' | 'graph'; tag: string | null } | null {
     if (!pointer) return null;
-    const idx = pointer.indexOf('/');
-    const sub = idx < 0 ? pointer : pointer.slice(0, idx);
-    if (sub !== 'graph') return null;
-    const tag = idx < 0 ? null : pointer.slice(idx + 1);
+    const [sub, tag, extra] = pointer.split('/');
+    if ((sub !== 'browse' && sub !== 'graph') || extra !== undefined) return null;
     return { sub, tag: tag ? DockPointer.tryDecode(tag) : null };
   }
 

@@ -1,5 +1,9 @@
-import { createContext, ReactNode, useContext, useRef } from 'react';
+import { createContext, ReactNode, useContext, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ViewerChatSlot } from '@src/components/assets/editor/ViewerChatToggle';
 import { GenericDisplayToolbar } from './GenericDisplayToolbar';
+
+const STRIP = 'flex h-9 shrink-0 items-center gap-1 border-b bg-muted/30 px-2';
 
 interface DisplayToolbarProps {
   /** Right-aligned "open externally" target (webapps — a real external URL). */
@@ -51,6 +55,7 @@ export function DisplayToolbar({
   children,
 }: DisplayToolbarProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const [viewerActions, setViewerActions] = useState<HTMLElement | null>(null);
   const generic = (
     <GenericDisplayToolbar
       externalUrl={externalUrl}
@@ -68,13 +73,16 @@ export function DisplayToolbar({
           attribute — Tailwind's `.flex` utility outranks preflight's
           `[hidden]{display:none}` in the cascade, so that never hid anything. */}
       {showStrip && (
-        <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b bg-muted/30 px-2">
+        <div className={STRIP}>
           <div className="flex items-center gap-2">{perType}</div>
+          <div ref={setViewerActions} className="ms-auto flex items-center gap-1" />
           {generic}
         </div>
       )}
       <div ref={contentRef} className="relative min-h-0 flex-1">
-        <DisplayChromeSlot.Provider value={!hideStrip && viewerOwnsBar ? generic : null}>{children}</DisplayChromeSlot.Provider>
+        <DisplayChromeSlot.Provider value={!hideStrip && viewerOwnsBar ? generic : null}>
+          <ViewerActionsSlot.Provider value={showStrip ? viewerActions : undefined}>{children}</ViewerActionsSlot.Provider>
+        </DisplayChromeSlot.Provider>
       </div>
     </div>
   );
@@ -86,4 +94,26 @@ const DisplayChromeSlot = createContext<ReactNode>(null);
  *  own bar; null outside a display or when the display strip is shown. */
 export function useDisplayChromeSlot(): ReactNode {
   return useContext(DisplayChromeSlot);
+}
+
+/** Undefined: no strip. Null: a strip whose element is not attached yet. */
+const ViewerActionsSlot = createContext<HTMLElement | null | undefined>(undefined);
+
+/**
+ * A viewer's own actions and its Vibe switch: beside the generic ones in the display's
+ * strip, or in a slim bar above the viewer where there is no strip. Never over the content.
+ * The display keeps the strip, so history stays reachable while the viewer is not mounted
+ * yet (an HTML page behind `PageAllowGate`). A viewer that always draws its own address bar
+ * uses `viewerOwnsBar` + `useDisplayChromeSlot()` instead.
+ */
+export function ViewerActions({ children }: { children: ReactNode }) {
+  const strip = useContext(ViewerActionsSlot);
+  const actions = (
+    <>
+      {children}
+      <ViewerChatSlot />
+    </>
+  );
+  if (strip !== undefined) return strip && createPortal(actions, strip);
+  return <div className={`${STRIP} justify-end`}>{actions}</div>;
 }

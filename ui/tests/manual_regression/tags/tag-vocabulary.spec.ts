@@ -173,6 +173,7 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
   if ((await tagRootChevron.getAttribute('title')) === 'Expand') {
     await tagRootChevron.click();
   }
+  await expect(page.getByRole('treeitem', { name: /Tag browser/i })).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /Tag graph/i })).toBeVisible();
   const qaFamily = page.locator('[data-browseable-id="tag-family:qa"]').getByRole('treeitem');
   await expect(qaFamily).toBeVisible();
@@ -199,7 +200,7 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
     (response) => response.request().method() === 'GET' && response.url().includes('/api/v1/subgraph/tag'),
   );
   await boundRow.click();
-  await expect(page).toHaveURL(new RegExp(`/dock/tag/graph/${boundTag.replaceAll('.', '\\.')}`));
+  await expect(page).toHaveURL((url) => url.pathname === `/dock/tag/browse/${boundTag}`);
   const graphResponse = await graphResponsePromise;
   expect(graphResponse.status()).toBe(200);
   const graphEnvelope = (await graphResponse.json()) as GraphResponse;
@@ -210,7 +211,13 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
       expect.objectContaining({ id: markdown.data.id, type: 'markdown' }),
     ]),
   );
+  await page.getByTestId('tag-browser-graph').click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dock/tag/graph/${boundTag}` && url.searchParams.get('render') === 'atlas',
+  );
   const graphView = page.locator('.graph-view-root');
+  await expect(graphView).toHaveAttribute('data-presentation', 'atlas');
+  await expect(graphView.getByRole('button', { name: 'Graph', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(graphView.getByText('Tag Graph', { exact: true }).first()).toBeVisible();
   await expect(graphView).toHaveAttribute('data-node-count', /^[1-9]\d*$/);
 
@@ -240,6 +247,13 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
   expect(await page.locator(`[${['data-to', 'pic'].join('')}]`).count()).toBe(0);
   await spaGoto(page, `${page.url()}${page.url().includes('?') ? '&' : '?'}highlight=${encodeURIComponent(clickTarget)}`);
   await expect(page.locator(`[data-tag="${clickTarget}"]`).first()).toHaveAttribute('data-highlighted', 'true');
+
+  await spaGoto(page, `/dock/tag/graph/${boundTag}?render=atlas&selected=tag-${boundTag}`);
+  await page.getByTestId('atlas-drawer').getByTitle('Open in Tag Browser').click();
+  await expect(page).toHaveURL((url) => url.pathname === `/dock/tag/browse/${boundTag}`);
+  await page.locator('[data-rail-item="tags"]').click();
+  await expect(page).toHaveURL((url) => url.pathname === '/dock/tag/browse');
+  await expect(page.getByTestId('tag-browser')).toBeVisible();
 
   await spaGoto(page, '/dock/tag/graph/not%20a%20valid%20tag');
   await expect(page.locator('body')).toContainText(/tag/i);

@@ -8,9 +8,11 @@ own message, a test run, the storm guard ahead of the gate.
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 import pytest
 
+import flow_sdk
 from flow_sdk.automations.run_once import run_once
 from flow_sdk.builtin import tag_triggers
 from flow_sdk.builtin.agent import Agent
@@ -19,6 +21,7 @@ from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.builtin.trigger import Trigger
+from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.stream_inbox.projection import project_source_item
 from flow_sdk.stream_inbox.stream_inbox_on_tag import projected_envelope
 from flow_sdk.tags import emit_tag
@@ -29,6 +32,9 @@ pytestmark = [
     pytest.mark.timeout(10),
     pytest.mark.usefixtures("tmp_records_root", "home"),
 ]  # do not increase timeout without approval
+
+
+SHIPPED_OPS = Path(flow_sdk.__file__).parent / "system_projects/flowpad_assistant/agentic-assets/compute_op"
 
 
 async def _source() -> DataSource:
@@ -161,6 +167,48 @@ async def test_caught_runs_the_wizard_with_the_message_as_the_agents_input(
     # What it answered is a private message in the message's own conversation: read here, sent to nobody.
     (note,) = [m for m in await FlowMessage.get_all({"match": {"conversation_id": fm.conversation_id}}) if m.is_private]
     assert (note.text, note.sender_name, note.is_read, note.owes_delivery) == ("Drafted.", rule.name, False, False)
+
+
+async def test_a_prompt_then_archive_posts_the_answer_and_the_conversation_stays_archived(
+    initialize_test_db, decision_double, mock_driver, monkeypatch
+):
+    """The quick step at the end does not swallow the answer, and the answer does not bring the conversation back."""
+    from flow_sdk.builtin.compute_op import ComputeOp
+    from flow_sdk.builtin.conversation import Conversation
+
+    async def shipped(_cls, name):
+        return ComputeOp(name=name, asset_ref=str(SHIPPED_OPS / name))
+
+    monkeypatch.setattr(ComputeOp, "by_name", classmethod(shipped))
+    mock_driver(lambda turn: "Drafted.")
+    source, agent = await _source(), await _agent()
+    rule = await _rule(source, agent)
+    rule.then = {
+        "steps": [{"id": "ask", "ref": "ask"}, {"id": "put-away", "ref": "archive-conversation"}],
+        "ops": {"ask": {"subkind": "agent", "exe_data": {"agent": str(agent.typeid), "prompt": "Draft the reply."}}},
+    }
+    await rule.save()
+    item, fm = await _message(source, "I see two charges of $49 on my card, please refund one.")
+    try:
+        _arrives(item, source)
+        await drain()
+    finally:
+        tag_triggers.unregister_tag_trigger(rule.id)
+    *_, done = history(rule)
+    assert done["error"] is None and list(done["wizard"]["steps"]) == ["ask", "put-away"]
+    notes = [m for m in await FlowMessage.get_all({"match": {"conversation_id": fm.conversation_id}}) if m.is_private]
+    assert [m.text for m in notes] == ["Drafted."]
+    conversation = await Conversation.get_by_id(fm.conversation_id)
+    assert conversation.archived_at and conversation.is_archived()
+
+
+async def test_archive_does_nothing_when_the_run_is_about_no_message(initialize_test_db):
+    from types import SimpleNamespace
+
+    from flow_sdk.automations.operations import archive_conversation
+
+    answer = await archive_conversation(context=SimpleNamespace(event=None))
+    assert not answer.ran and answer.exit_code is ExitCode.NOT_APPLICABLE
 
 
 async def test_a_rule_that_reports_to_automations_posts_in_its_own_conversation(

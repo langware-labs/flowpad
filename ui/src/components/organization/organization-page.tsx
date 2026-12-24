@@ -7,6 +7,8 @@ import { Button } from '@src/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks/useEntitiesQuery';
 import { useEntity } from '@src/hooks/entity-hooks';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { cn } from '@src/lib/utils';
 import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { createOrganization } from '@src/components/organization/create-organization';
 import { OrgView } from '@src/components/organization/tabs/OrgView';
@@ -185,9 +187,20 @@ function Shell({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
+  const mobile = useMobileLayout();
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto px-6 py-6">
+    <div
+      className={cn(
+        'flex h-full w-full flex-col overflow-y-auto px-6 py-6',
+        mobile && [
+          'p-4 [&_header_div]:flex-wrap [&_header_div]:max-w-full',
+          '[&_[role=tablist]]:overflow-x-auto [&_[role=tab]]:min-h-11 [&_[role=tab]]:whitespace-nowrap',
+          '[&_div.org-columns]:hidden [&_li.org-columns]:flex [&_li.org-columns]:flex-wrap',
+          '[&_li.org-columns>*:first-child]:w-full',
+        ],
+      )}
+    >
       <div className="mx-auto w-full max-w-5xl">
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">

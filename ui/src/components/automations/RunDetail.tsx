@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Button } from '@src/components/ui/button';
 import { useAutomation, useAutomationRun, useRunOnce } from '@src/hooks/automations/useAutomations';
 import { errorMessage } from '@src/lib/error-message';
+import { tagReturnContext } from '@src/components/tags/message-tag-navigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAutomationWords } from './automation-words';
@@ -20,7 +21,7 @@ import { ThenSteps } from './ThenSteps';
 export function RunDetail({ runId, fallback }: { runId: string; fallback?: AutomationRun | null }) {
   const { t } = useLingui();
   const words = useAutomationWords();
-  const { navigation } = useDockNavigation();
+  const { navigation, currentDock } = useDockNavigation();
   // A polling list that already holds this run is its source; ask only when it does not.
   const { data, error } = useAutomationRun(runId, { enabled: !fallback });
   // The automation as it is now — its steps, named and openable.
@@ -47,8 +48,10 @@ export function RunDetail({ runId, fallback }: { runId: string; fallback?: Autom
   // The agent run's own page in the run history — its output, its transcript.
   const openProcess = () =>
     run.agentic_process_id && navigation.openDock(DockPointer.forProcessRuns({ run: run.agentic_process_id }));
+  // Opened from a message: the automation's page still knows the way back to it.
   const openAutomation = () =>
-    run.trigger_id && navigation.openDock(DockPointer.forAutomations({ trigger: run.trigger_id }));
+    run.trigger_id &&
+    navigation.openDock(DockPointer.forAutomations({ trigger: run.trigger_id, ...tagReturnContext(currentDock?.options) }));
 
   return (
     <div className="flex flex-col gap-5 p-5" data-testid="run-detail" data-status={run.status}>

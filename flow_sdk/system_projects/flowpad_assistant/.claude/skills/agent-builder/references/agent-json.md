@@ -48,7 +48,7 @@ put the boundary in the prompt (and `permission_mode`) instead.
 | `auto_launch` | Start this agent when its project is opened (once per project, per machine) | yes | chat |
 | `auto_launch_prompt` | The first user message, sent on the user's behalf at auto-launch | yes | chat |
 | `chief_of_staff` | The agent delegates long work to `subagents` through the task ledger | yes | chat |
-| `reply_mode` | Whether a turn's closing text goes back to the person: `never`, `always`, or `auto` (only while no person attends the conversation). Unset: the channel's default (a help desk: `auto`), else `always` | yes | chat |
+| `reply_mode` | Whether a turn's closing text goes back to the person: `never`, or `auto` / `always` (while no person attends the conversation; on a help desk `auto` answers the first message only, `always` every one). Unset: the channel's default (a help desk: `auto`), else `always` | yes | chat |
 | `vibe_only` | Its sessions stay in Vibe: no tab strip, no switch to Chat or Terminal | yes | chat |
 | `subagents` | Names of the SubAgents a chief of staff may hand work to | yes | chat |
 | `input` | The shape the caller must pass in (a shape form, below) | yes | typed |

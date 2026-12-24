@@ -166,9 +166,8 @@ export function GuestMessageLine({
     [GuestMessageStatus.PASSED]: {
       icon: ShieldCheck,
       tone: 'text-emerald-600',
-      label: guestMessage.draft
-        ? t`Screened · passed · a draft for the customer, not sent because a person handles this ticket`
-        : t`Screened · passed`,
+      // A plain note that passed is just a note: nothing to say about its screening.
+      label: guestMessage.draft ? t`A draft for the customer, not sent because a person handles this ticket` : null,
     },
     [GuestMessageStatus.HELD]: {
       icon: ShieldAlert,
@@ -186,14 +185,16 @@ export function GuestMessageLine({
       senderName={senderName || t`Support agent`}
       senderId={senderId}
       timestamp={timestamp}
-      kind={t`Guest message · from Support agent`}
+      kind={t`Note for you`}
       data-testid="guest-message-line"
       data-status={status}
     >
-      <span className={`flex items-center gap-1.5 text-xs ${line.tone}`}>
-        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span data-testid="guest-message-label">{line.label}</span>
-      </span>
+      {line.label && (
+        <span className={`flex items-center gap-1.5 text-xs ${line.tone}`}>
+          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span data-testid="guest-message-label">{line.label}</span>
+        </span>
+      )}
       {status === GuestMessageStatus.PASSED && text && (
         <p
           className="whitespace-pre-wrap rounded-md border bg-muted/20 px-2 py-1.5 text-sm"

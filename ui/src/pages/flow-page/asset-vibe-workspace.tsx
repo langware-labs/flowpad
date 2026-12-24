@@ -1,3 +1,4 @@
+import { useWorkspacePanes } from '@src/components/phone-shell/use-workspace-panes';
 import { useLingui } from '@lingui/react';
 import type { ShowTarget } from '@sdk';
 import { dataContext, fsStore, TypeId, VFSPath } from '@sdk';
@@ -199,8 +200,9 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
     ? 'transition-[flex-grow] [transition-duration:280ms] ease-out motion-reduce:transition-none'
     : '';
 
-  return (
-    <ResizablePanelGroup ref={panelGroupRef} direction="horizontal" className="h-full w-full">
+  const panes = useWorkspacePanes(chatBeside, false);
+  const workspace = (
+    <ResizablePanelGroup ref={panelGroupRef} direction="horizontal" className="h-full w-full" style={panes?.style}>
       <ResizablePanel
         ref={chatPanelRef}
         id="asset-vibe-chat"
@@ -210,7 +212,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
         maxSize={75}
         collapsible
         collapsedSize={0}
-        className={transitionClass}
+        className={panes?.chat ?? transitionClass}
       >
         <div
           aria-hidden={!chatBeside}
@@ -241,15 +243,16 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
       </ResizablePanel>
       <ResizableHandle
         withHandle
-        disabled={!chatBeside}
+        disabled={!chatBeside || !!panes}
         tabIndex={chatBeside ? 0 : -1}
         aria-hidden={!chatBeside}
         className={[
+          panes ? 'hidden' : '',
           transitionsReady ? 'transition-opacity [transition-duration:280ms] motion-reduce:transition-none' : '',
           chatBeside ? 'opacity-100' : 'pointer-events-none opacity-0',
         ].join(' ')}
       />
-      <ResizablePanel id="asset-vibe-content" order={2} defaultSize={chatBeside ? 64 : 100} minSize={25}>
+      <ResizablePanel id="asset-vibe-content" order={2} defaultSize={chatBeside ? 64 : 100} minSize={25} className={panes?.display}>
         <div className="flex h-full flex-col">
           <div className={chatBeside ? 'block' : 'hidden'}>
             {session && (
@@ -270,5 +273,11 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
         </div>
       </ResizablePanel>
     </ResizablePanelGroup>
+  );
+  return (
+    <>
+      {panes?.control}
+      {workspace}
+    </>
   );
 }

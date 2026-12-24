@@ -23,8 +23,7 @@ async def apply_archives(source: Any, items: Iterable[Any]) -> None:
         conv = await Conversation.get_one({"id": str(message.conversation_id)})
         if conv is None or conv.is_archived() == archived:
             return False
-        conv.archived_at = datetime.now(timezone.utc) if archived else None
-        await conv.save()
+        await conv.set_archived(datetime.now(timezone.utc) if archived else None)
         return True
 
     await apply_state(source, items, "archived", follow, "provider-archive")

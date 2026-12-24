@@ -235,35 +235,31 @@ function personKey(p: ConversationParticipant | null | undefined): string {
 /** Set a task's status — the one write every status surface makes. A shared task's save reflects to the
  *  hub (the store adds `Hub-Reflect` for a remote entity), so the other person has it too; the backend
  *  records the change as the task's history, which both threads read. */
-export async function setTaskStatus(task: Task, status: string): Promise<void> {
+export async function saveTaskStatus(task: Task, status: string): Promise<void> {
   if (task.status === status) return;
+  const previous = { status: task.status, completed_at: task.completed_at };
   task.status = status;
-  task.completed_at = status === TaskStatus.DONE ? new Date().toISOString() : undefined;
+  task.completed_at = status === TaskStatus.DONE ? new Date().toISOString() : null;
   try {
     await task.save();
-    task.markEdit();
+  } catch (e) {
+    if (task.status === status) Object.assign(task, previous);
+    throw e;
+  }
+  task.markEdit();
+}
+
+export async function setTaskStatus(task: Task, status: string): Promise<void> {
+  try {
+    await saveTaskStatus(task, status);
   } catch (e) {
     notify.error({ title: t`Could not save task`, message: e instanceof Error ? e.message : String(e) });
   }
 }
 
 /** Closing a task someone else asked for, in its conversation, takes a line they will read there. */
-function needsDoneMessage(task: Task, me: TaskViewer): boolean {
+export function needsDoneMessage(task: Task, me: TaskViewer): boolean {
   return !!task.conversationId && !!taskReporter(task) && !isTaskReporter(task, me);
-}
-
-/** Say how it ended in the task's conversation, then close it. A line that could not be sent closes nothing. */
-async function closeTaskWithMessage(task: Task, text: string): Promise<boolean> {
-  const conversationId = task.conversationId;
-  if (!conversationId) return false;
-  try {
-    await sendReply({ conversationId }, text);
-  } catch (e) {
-    notify.error({ title: t`Could not send`, message: errorMessage(e, t`Failed to send reply.`) });
-    return false;
-  }
-  await setTaskStatus(task, TaskStatus.DONE);
-  return true;
 }
 
 /** What closing a task usually says. */
@@ -276,23 +272,43 @@ const doneLines = () => [
 ];
 
 /** The prompt's lines: a usual one in one click, or one's own. Mounted only while the prompt is open. */
-function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void }) {
+export function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void }) {
   const { name } = useTaskPeople();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const asker = name(taskReporter(task));
-  const close = async (line: string) => {
-    if (busy || !line) return;
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+  const close = async (line?: string) => {
+    const conversationId = task.conversationId;
+    if (busy || !conversationId || (!sent && !line)) return;
     setBusy(true);
+    setError('');
     try {
-      if (await closeTaskWithMessage(task, line)) onClosed();
+      // If only the status save failed, the reply is already in the conversation.
+      if (!sent && line) {
+        await sendReply({ conversationId }, line);
+        setSent(true);
+      }
+      await saveTaskStatus(task, TaskStatus.DONE);
+      onClosed();
+    } catch (e) {
+      setError(errorMessage(e, t`Could not close task`));
     } finally {
       setBusy(false);
     }
   };
+  if (sent && error) return (
+    <>
+      <p className="text-sm">{t`Reply sent`}</p>
+      <p role="alert" className="text-sm text-destructive">{error}</p>
+      <Button disabled={busy} onClick={() => void close()}>{t`Mark done`}</Button>
+    </>
+  );
   return (
     <>
       <div className="px-2 pb-1 text-xs text-muted-foreground">{t`Done — tell ${asker} how it ended`}</div>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {doneLines().map((line) => (
         <button
           key={line}
@@ -331,7 +347,7 @@ function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void })
  *  for it — it then waits for them. Nothing sets Waiting but this pick (or an agent's named outcome). */
 type PickedStatus = Exclude<(typeof PICKABLE_STATUSES)[number], typeof TaskStatus.CANCELED>;
 
-function pickableStatuses(task: Task): PickedStatus[] {
+export function pickableStatuses(task: Task): PickedStatus[] {
   const someoneElseAsked = !!taskReporter(task) && !isSelfAssigned(task);
   return PICKABLE_STATUSES.filter(
     (s): s is PickedStatus => s !== TaskStatus.CANCELED && (s !== TaskStatus.WAITING_REPLY || someoneElseAsked),
@@ -460,12 +476,14 @@ export function TaskOwnerMenu({
   access,
   label,
   onAssigned,
+  notifyOnAssign = false,
 }: {
   task: Task;
   people?: TaskPeople;
   access?: ReturnType<typeof useTaskAccess>;
   label?: string;
   onAssigned?: () => void;
+  notifyOnAssign?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<ConversationParticipant[]>([]);
@@ -501,7 +519,7 @@ export function TaskOwnerMenu({
     setError(null);
     try {
       // In a conversation the people are already here: no second conversation to tell them.
-      await task.assign(person, { notify: false, ensureCloudLogin });
+      await task.assign(person, { notify: notifyOnAssign, ensureCloudLogin });
       task.markEdit();
       onAssigned?.();
       setOpen(false);

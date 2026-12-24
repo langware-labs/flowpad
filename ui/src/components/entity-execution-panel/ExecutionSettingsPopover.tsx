@@ -23,9 +23,32 @@ interface ExecutionSettingsPopoverProps {
   showProject?: boolean;
   /** The agent this session was launched through; the row opens its page. */
   agent?: Agent | null;
-  /** Host-supplied actions under the settings (e.g. Vibe's "Open terminal"). */
+  /** Host-supplied rows under the settings (e.g. Vibe's "Vibe mode"). */
   actions?: ReactNode;
   trigger: ReactNode;
+}
+
+/** One on/off row of the settings popover. */
+export function SettingsCheckbox({
+  label,
+  checked,
+  onChange,
+  testId,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  testId: string;
+}) {
+  return (
+    <label
+      className="flex cursor-pointer items-center gap-2 rounded-md border border-border/60 px-2 py-1.5 text-xs"
+      data-testid={testId}
+    >
+      <Checkbox checked={checked} onCheckedChange={(next) => onChange(next === true)} aria-label={label} />
+      <span className="min-w-0 flex-1">{label}</span>
+    </label>
+  );
 }
 
 export function ExecutionSettingsPopover({
@@ -105,19 +128,12 @@ export function ExecutionSettingsPopover({
               {workerControl}
             </div>
           )}
-          <label
-            className="flex cursor-pointer items-center gap-2 rounded-md border border-border/60 px-2 py-1.5 text-xs"
-            data-testid="execution-settings-show-tools"
-          >
-            <Checkbox
-              checked={!!showTools}
-              onCheckedChange={(checked) => setShowTools(checked === true)}
-              aria-label={t`Show tool calls`}
-            />
-            <span className="min-w-0 flex-1">
-              <Trans>Show tool calls</Trans>
-            </span>
-          </label>
+          <SettingsCheckbox
+            label={t`Show tool calls`}
+            checked={!!showTools}
+            onChange={setShowTools}
+            testId="execution-settings-show-tools"
+          />
           {actions}
         </div>
       </PopoverContent>

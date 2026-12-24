@@ -3,7 +3,7 @@ import { adjusted } from '../../adjustableTimeout';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: '*.spec.ts',
+  testMatch: ['*.spec.ts', '*.md.ts'],
   timeout: adjusted(30_000), // Playwright's defaults, runner-adjustable
   expect: { timeout: adjusted(5_000) },
   fullyParallel: false,

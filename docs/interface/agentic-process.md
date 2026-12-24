@@ -198,6 +198,10 @@ A page shown in the display can report its live state to the agent beside it
 * **On demand.** `display-context` (GET) / `flow context display` →
   `{fresh, target, version, updated_at, data}`.
 * **Waking the agent** is the page's call: `process.enqueue(prompt, source)`.
+* **The automation page** is a page of the app that uses this: its helper chat is created with the page as `last_shown`
+  and an empty `context_data.automation_form`, the key what the agent proposes for the form is kept under
+  (`with_proposed_form`, written by `POST trigger/propose`). The key rides the same save guard as the display context
+  (`docs/automations.md`, "The helper on the automation page").
 
 ### Wizard result contract
 

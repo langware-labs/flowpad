@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, isInterrupted, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
@@ -7,6 +7,7 @@ import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
+import { IconButton } from '@src/components/agent-resources/parts';
 import { ProjectChip } from '@src/components/project/ProjectChip';
 import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/SessionRecap';
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
@@ -251,7 +252,7 @@ function SessionLine({ process, onOpen, children }: { process: AgenticProcess; o
 }
 
 /** The last sessions, newest first, one line each: a way back to what was just worked on. Read only while open. */
-function RecentSessions({ onDone }: { onDone: () => void }) {
+function RecentSessions({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
   const { t } = useLingui();
   const navigation = useNavigationActions();
   const recent = useRecentSessions();
@@ -261,7 +262,10 @@ function RecentSessions({ onDone }: { onDone: () => void }) {
   };
   return (
     <div className="bg-muted/40" data-testid="needs-you-recent">
-      <div className="border-b px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t`Recent · last ${RECENT_SESSIONS}`}</div>
+      <div className="flex items-center justify-between border-b px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {t`Recent · last ${RECENT_SESSIONS}`}
+        <IconButton icon={X} label={t`Close`} onClick={onClose} testId="needs-you-recent-close" />
+      </div>
       {recent.map((p) => (
         <div key={p.id} className="border-b px-3 py-1.5 text-xs" data-testid="needs-you-recent-item">
           <SessionLine process={p} onOpen={() => open(p)} />
@@ -271,16 +275,15 @@ function RecentSessions({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: AgenticProcess[]; onDone: () => void; browse?: boolean }) {
+/** `clicked`: opened by a click, so keyboard focus moves into the menu. */
+export function NeedsYouMenu({ sessions, onDone, clicked = false }: { sessions: AgenticProcess[]; onDone: () => void; clicked?: boolean }) {
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
-  const [recentOpen, setRecentOpen] = useState(browse);
-  const toggle = useRef<HTMLButtonElement>(null);
+  const [recentOpen, setRecentOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!browse) return;
-    setRecentOpen(true);
-    toggle.current?.focus();
-  }, [browse]);
+    if (clicked) menu.current?.focus();
+  }, [clicked]);
   const Chevron = recentOpen ? ChevronUp : ChevronDown;
   useEffect(() => {
     if (!toplog.isOn('needs_you')) return;
@@ -288,20 +291,19 @@ export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: A
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
   }, []);
   return (
-    <div className="flex min-h-0 w-[640px] flex-col" data-testid="needs-you-menu">
+    <div ref={menu} tabIndex={-1} className="flex min-h-0 w-[640px] flex-col outline-none" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
         <span>{t`Needs you`}</span>
         <span className="flex items-center gap-2">
           <button
             type="button"
             className={cn(
-              'flex items-center gap-1 rounded-md px-1.5 hover:bg-accent',
-              recentOpen ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+              'flex items-center gap-1 rounded-md px-1.5',
+              recentOpen ? 'bg-primary/20 text-primary hover:bg-primary/30' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             )}
-            title={t`Recent sessions, newest first`}
+            title={recentOpen ? t`Close` : t`Recent sessions, newest first`}
             aria-expanded={recentOpen}
             onClick={() => setRecentOpen((v) => !v)}
-            ref={toggle}
             data-testid="needs-you-recent-toggle"
           >
             {t`Recent`}
@@ -311,7 +313,7 @@ export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: A
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {recentOpen && <RecentSessions onDone={onDone} />}
+        {recentOpen && <RecentSessions onDone={onDone} onClose={() => setRecentOpen(false)} />}
         {sorted.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs text-muted-foreground">{t`Nothing needs you`}</div>
         ) : (

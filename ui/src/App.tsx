@@ -36,6 +36,7 @@ import { SessionTakenOverOverlay } from '@src/components/session-taken-over-over
 import { SnifferActiveNotice } from '@src/components/hooks/SnifferActiveNotice';
 import { SnifferProvider } from '@src/contexts/SnifferContext';
 import { RagRootsProvider } from '@src/hooks/use-rag-roots';
+import { ShownTypesProvider } from '@src/hooks/use-shown-types';
 import { FloatingChatProvider } from '@src/components/floating-chat/FloatingChatContext';
 import { usePresenceReporter } from '@src/hooks/use-presence-reporter';
 import { useKeepAliveReporter } from '@src/hooks/use-keep-alive-reporter';
@@ -310,7 +311,9 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
         <HarnessCapabilitiesProvider>
           <SnifferProvider>
             <RagRootsProvider>
-              <FloatingChatProvider>{children}</FloatingChatProvider>
+              <ShownTypesProvider>
+                <FloatingChatProvider>{children}</FloatingChatProvider>
+              </ShownTypesProvider>
             </RagRootsProvider>
           </SnifferProvider>
         </HarnessCapabilitiesProvider>

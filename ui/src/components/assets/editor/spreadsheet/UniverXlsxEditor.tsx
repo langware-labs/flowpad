@@ -24,13 +24,16 @@ interface UniverXlsxEditorProps {
   onSaveError?: (message: string | null) => void;
 }
 
-/** What is on screen: the grid, and what it was opened from (the file's bytes, Univer's snapshot of them). */
 interface Session {
   mounted: MountedWorkbook;
-  original: ArrayBuffer;
-  base: IWorkbookData;
   readOnly: boolean;
+  /** The file as we last read or wrote it, and the snapshot it holds. A save writes the difference from these. */
+  stored: ArrayBuffer;
+  saved: IWorkbookData;
 }
+
+/** Workbooks left with unsaved edits, by file. Opening the file again shows them, until they are saved. */
+const unsaved = new Map<string, Pick<Session, 'stored' | 'saved'> & { current: IWorkbookData }>();
 
 function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
   if (a.byteLength !== b.byteLength) return false;
@@ -64,6 +67,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const dirtyRef = useRef(false);
+  const saving = useRef(Promise.resolve());
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,34 +79,9 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
   const setDirty = useCallback((dirty: boolean) => {
     if (dirtyRef.current === dirty) return;
     dirtyRef.current = dirty;
+    if (!dirty) unsaved.delete(callbacks.current.fsRef.vpath);
     callbacks.current.onDirtyChange?.(dirty);
   }, []);
-
-  const open = useCallback(
-    async (bytes: ArrayBuffer, isCancelled: () => boolean) => {
-      const runtime = await import('./univer-runtime');
-      const { snapshot, readOnlyReason } = await runtime.workbookToUniver(bytes);
-      const container = containerRef.current;
-      if (isCancelled() || !container) return;
-      sessionRef.current?.mounted.dispose();
-      container.replaceChildren();
-      const readOnly = readOnlyReason !== null;
-      const mounted = runtime.mountWorkbook({
-        container,
-        data: snapshot,
-        darkMode: callbacks.current.dark,
-        readOnly,
-        onEdit: () => {
-          setDirty(true);
-          callbacks.current.onUserEdit?.();
-        },
-      });
-      sessionRef.current = { mounted, original: bytes, base: mounted.snapshot(), readOnly };
-      setDirty(false);
-      callbacks.current.onReadOnlyReason?.(readOnlyReason);
-    },
-    [setDirty],
-  );
 
   const path = fsRef.path;
 
@@ -112,12 +91,33 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     let cancelled = false;
     const load = async () => {
       try {
-        const bytes = await (await fsRef.readBlob()).arrayBuffer();
+        const kept = unsaved.get(fsRef.vpath);
+        const bytes = kept?.stored ?? (await (await fsRef.readBlob()).arrayBuffer());
         if (cancelled) return;
-        if (sessionRef.current && sameBytes(sessionRef.current.original, bytes)) return;
+        if (sessionRef.current && sameBytes(sessionRef.current.stored, bytes)) return;
         setLoading(true);
         setError(null);
-        await open(bytes, () => cancelled);
+        const runtime = await import('./univer-runtime');
+        const { snapshot, readOnlyReason } = kept
+          ? { snapshot: kept.current, readOnlyReason: null } // only an editable workbook has edits to keep
+          : await runtime.workbookToUniver(bytes);
+        const container = containerRef.current;
+        if (cancelled || dirtyRef.current || !container) return;
+        sessionRef.current?.mounted.dispose();
+        const readOnly = readOnlyReason !== null;
+        const mounted = runtime.mountWorkbook({
+          container,
+          data: snapshot,
+          darkMode: callbacks.current.dark,
+          readOnly,
+          onEdit: () => {
+            setDirty(true);
+            callbacks.current.onUserEdit?.();
+          },
+        });
+        sessionRef.current = { mounted, readOnly, stored: bytes, saved: kept?.saved ?? mounted.snapshot() };
+        if (kept) setDirty(true);
+        callbacks.current.onReadOnlyReason?.(readOnlyReason);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -135,7 +135,12 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
 
   useEffect(
     () => () => {
-      sessionRef.current?.mounted.dispose();
+      // The grid is a React root of its own, which cannot be closed while this one is rendering.
+      // A reload closes it at once instead: the next grid goes into the same container.
+      if (!sessionRef.current) return;
+      const { mounted, stored, saved } = sessionRef.current;
+      if (dirtyRef.current) unsaved.set(callbacks.current.fsRef.vpath, { stored, saved, current: mounted.snapshot() });
+      queueMicrotask(() => mounted.dispose());
       sessionRef.current = null;
     },
     [],
@@ -145,32 +150,33 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     sessionRef.current?.mounted.setDarkMode(dark);
   }, [dark]);
 
-  const save = useCallback(async () => {
+  const write = useCallback(async () => {
     const session = sessionRef.current;
     if (!session || session.readOnly) return;
-    const { mounted, base, original } = session;
+    const { mounted, stored, saved } = session;
     try {
       const runtime = await import('./univer-runtime');
       const current = mounted.snapshot();
-      if (!runtime.hasEdits(base, current)) {
+      if (!runtime.hasEdits(saved, current)) {
         setDirty(false);
         return;
       }
-      const bytes = await runtime.univerToWorkbook(base, current, original);
-      await callbacks.current.fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
+      const bytes = await runtime.univerToWorkbook(saved, current, stored);
+      const { fsRef } = callbacks.current;
+      await fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
       callbacks.current.onSaveError?.(null);
-      if (JSON.stringify(base.sheetOrder) === JSON.stringify(current.sheetOrder)) {
-        sessionRef.current = { ...session, original: bytes, base: current };
-        setDirty(false);
-      } else {
-        // A sheet was added or removed: the file numbers its sheets anew, so reopen from it.
-        dirtyRef.current = false;
-        await open(bytes, () => false);
-      }
+      session.stored = bytes;
+      session.saved = current;
+      // An edit made while the file was being written is not in it. Once left, the edits are the kept ones.
+      const now = sessionRef.current === session ? mounted.snapshot() : unsaved.get(fsRef.vpath)?.current;
+      setDirty(!!now && runtime.hasEdits(current, now));
     } catch (err) {
       callbacks.current.onSaveError?.(err instanceof Error ? err.message : String(err));
     }
-  }, [open, setDirty]);
+  }, [setDirty]);
+
+  /** One write at a time: a save asked for during another one writes what came after it. */
+  const save = useCallback(() => (saving.current = saving.current.then(write)), [write]);
 
   useImperativeHandle(ref, () => ({ save }), [save]);
 

@@ -18,8 +18,10 @@ Surface (all free functions, no class):
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 
+from flow_sdk._compat import UTC
 from flow_sdk.fs_store import Pointer
 from flow_sdk.fs_store.fs_record import FSRecord, write_text_if_changed
 from flow_sdk.fs_store.fs_ref import FSRef
@@ -186,10 +188,7 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     See ``occurred_at``. With NO messages there is no max to take — see the
     empty-case comment below.
     """
-    from datetime import datetime
-
-    from flow_sdk._compat import UTC
-    from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+    from flow_sdk.builtin.conversation import Conversation
     from flow_sdk.fs_store.pointer import Pointer
     from flow_sdk.fs_store.type_id import TypeId
 
@@ -239,22 +238,29 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     recency_changed = Conversation._as_datetime(conv.updated_date) != new_updated
     if not projection_changed and not recency_changed:
         return
-    if projection_changed:
+    await _write_projection(conv.id, projection if projection_changed else {}, new_updated, notify=notify)
+
+
+async def _write_projection(conversation_id: str, projection: dict, recency, *, notify: bool) -> None:
+    """Save a derived projection on the row as it is now: deriving it read the thread, and the row moved on since."""
+    from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+
+    local_user_typeid = await _resolve_local_owner_typeid()
+    async with Conversation.held(conversation_id) as conv:
+        if conv is None:
+            return
         for field, value in projection.items():
             conv._set_projection(field, value, _PROJECTION_SENTINEL)
-    # The projection write IS the "reconciled from hub/disk" moment for a
-    # conversation — make it observable on the row the UI renders. Normal
-    # field (not in _PROJECTED_FIELDS), so no sentinel needed.
-    conv.fetched_at = datetime.now(UTC)
-    conv.updated_date = new_updated
-    local_user_typeid = await _resolve_local_owner_typeid()
-    await conv.save(local_user_typeid, notify=notify)
+        # The projection write IS the "reconciled from hub/disk" moment for a
+        # conversation — make it observable on the row the UI renders. Normal
+        # field (not in _PROJECTED_FIELDS), so no sentinel needed.
+        conv.fetched_at = datetime.now(UTC)
+        conv.updated_date = recency
+        await conv.save(local_user_typeid, notify=notify)
 
 
 def _utc(value: "datetime | None") -> "datetime | None":
     """A stored time with no zone is UTC; comparing it with a zoned one would raise."""
-    from flow_sdk._compat import UTC  # noqa: PLC0415
-
     return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
 
 
@@ -267,10 +273,7 @@ async def advance_projection(rec, fm, *, notify: bool) -> None:
     message, the new projection is the old one plus ``fm``. Anything else (a stale or legacy
     projection, a message landing out of order) takes the full derivation, which also heals.
     """
-    from datetime import datetime
-
-    from flow_sdk._compat import UTC
-    from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+    from flow_sdk.builtin.conversation import Conversation
 
     conv = await Conversation.get_one({"id": rec.id})
     if not conv:
@@ -295,16 +298,12 @@ async def advance_projection(rec, fm, *, notify: bool) -> None:
         await project_pointers_to_entity(rec, notify=notify)
         return
     pointer = Pointer(TypeId(type=Pointer.DEFAULT_MESSAGE_TYPE, id=fm.id), fm.occurred_at.isoformat()).to_dict()
-    conv._set_projection("message_ids", json.dumps([*stored, pointer]), _PROJECTION_SENTINEL)
-    conv._set_projection("message_count", len(stored) + 1, _PROJECTION_SENTINEL)
-    conv._set_projection(
-        "attachment_count",
-        (conv.attachment_count or 0) + Conversation.count_listed_files([fm]),
-        _PROJECTION_SENTINEL,
-    )
-    conv.fetched_at = datetime.now(UTC)
-    conv.updated_date = at
-    await conv.save(await _resolve_local_owner_typeid(), notify=notify)
+    projection = {
+        "message_ids": json.dumps([*stored, pointer]),
+        "message_count": len(stored) + 1,
+        "attachment_count": (conv.attachment_count or 0) + Conversation.count_listed_files([fm]),
+    }
+    await _write_projection(conv.id, projection, at, notify=notify)
 
 
 async def _resolve_local_owner_typeid():

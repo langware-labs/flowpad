@@ -106,3 +106,43 @@ async def test_watching_a_missing_file_is_refused(bootstrapped_client, sockets, 
     resp = await bootstrapped_client.post(_url("watch", str(tmp_path / "nope.py")), json={"connection_id": "c1"})
     assert resp.json()["status"] == "FAIL" and resp.json()["data"]["error_code"] == "NOT_FOUND"
     assert not file_watch.watching(str(tmp_path / "nope.py"))
+
+
+async def test_an_open_documents_row_follows_edits_made_outside_flowpad(bootstrapped_client, sockets, tmp_path):
+    """Its new tags are found by search and the tag browser. The file itself is only read."""
+    from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
+    from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
+
+    doc = tmp_path / "rules.md"
+    doc.write_text("```statements\ntag: watch.first\nstatements:\n  - text: One.\n    basis: stated\n```\n")
+    await reindex_paths([str(doc)])
+
+    async def row_says(tag: str) -> bool:
+        for _ in range(100):  # an EVENT's budget, as above
+            row = await Entity.get_by_asset_ref(str(doc))
+            if row and row.statement_doc and [b.tag for b in row.statement_doc.blocks] == [tag]:
+                return True
+            await asyncio.sleep(0.05)
+        return False
+
+    assert await row_says("watch.first")
+    doc.write_text(doc.read_text().replace("watch.first", "watch.while_closed"))
+    await _post(bootstrapped_client, "watch", str(doc), "c1")
+    assert await row_says("watch.while_closed")
+    await asyncio.sleep(0.2)  # the watcher is live before the write
+    text = doc.read_text().replace("watch.while_closed", "watch.open")
+    doc.write_text(text)
+    assert await row_says("watch.open")
+    assert doc.read_text() == text
+    await _post(bootstrapped_client, "unwatch", str(doc), "c1")
+
+
+async def test_watching_a_file_with_no_row_does_not_make_one(bootstrapped_client, sockets, tmp_path):
+    from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
+
+    plain = tmp_path / "scratch.md"
+    plain.write_text("Not indexed.\n")
+    await _post(bootstrapped_client, "watch", str(plain), "c1")
+    assert await Entity.get_by_asset_ref(str(plain)) is None
+    assert plain.read_text() == "Not indexed.\n"
+    await _post(bootstrapped_client, "unwatch", str(plain), "c1")

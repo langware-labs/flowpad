@@ -186,8 +186,8 @@ Originally forked from (with the author's permission):
 ### 1.9 Document fonts (from `@docx-editor.dev/fonts` 2.46.0)
 
 The Word document editor ships these font files in the built UI. They come
-unmodified from the npm package `@docx-editor.dev/fonts`, whose `licenses/`
-folder holds the full license texts.
+unmodified from the npm package `@docx-editor.dev/fonts`. The full license texts
+are in `THIRD_PARTY_LICENSES.txt`, under that package.
 
 - Carlito, Selawik, Noto Sans Arabic, Noto Sans Math, Noto Sans Symbols 2:
   SIL Open Font License 1.1.

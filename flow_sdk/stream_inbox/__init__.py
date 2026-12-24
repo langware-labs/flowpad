@@ -451,7 +451,6 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
     :func:`touch` instead — this awaited form is for callers that need the fresh value."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.stream_inbox_manager import StreamInboxManager  # noqa: PLC0415
-    from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
 
     async with _recompute_lock():
         manager = await StreamInboxManager.get_local()
@@ -462,9 +461,9 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
             count = projection.counts[conv.id]
             if _stamped(conv) == (flag, count, conv.is_archived()):
                 continue
-            # Stamp a FRESH read, never the snapshot the count was taken from: between that
-            # load and this save another writer may have archived, repointed or deleted the
-            # row, and saving the snapshot would undo the first two and resurrect the third.
+            # Stamp a FRESH read, never the snapshot the count was taken from, and write these
+            # fields only: another writer may archive, repoint or delete the row at any point
+            # before this write, and saving a whole copy would undo the first two and resurrect the third.
             # ``get_one`` reads as a list does: a row that no longer loads is None, not an error that would end
             # the recount here every time.
             fresh = await Conversation.get_one({"id": conv.id})
@@ -473,10 +472,7 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
             archived = fresh.is_archived()
             if _stamped(fresh) == (flag, count, archived):
                 continue
-            fresh._set_projection("is_unread", flag, PROJECTION_SENTINEL)
-            fresh._set_projection("unread_count", count, PROJECTION_SENTINEL)
-            fresh._set_projection("archived", archived, PROJECTION_SENTINEL)
-            await fresh.save(None, notify=True)
+            await fresh.save_fields({"is_unread": flag, "unread_count": count, "archived": archived})
         waiting = len(_waiting_for_a_tag(rows))
         if (manager.unread, manager.unclassified) != (projection.total, waiting):
             logger.info(

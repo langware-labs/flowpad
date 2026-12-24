@@ -13,6 +13,9 @@ left. The folder rather than the file because saves replace the file by rename
 (``atomic_write``), which a watch on the file itself loses — and one loop for the
 whole folder because each ``awatch`` holds a worker thread for as long as it runs,
 so a loop per open file in one folder is a thread per open file.
+
+What is on screen is also what search and the tag browser answer from, so a watched
+file's row is kept current too (``keep_row_current``).
 """
 
 from __future__ import annotations
@@ -107,11 +110,25 @@ async def _watch_loop(folder: str) -> None:
         for local in touched:
             if _watched(local):
                 await _notify(local)
+                await keep_row_current(local)
             else:  # every watcher's socket dropped since the last change
                 _stop(local)
         if not _watched_in(folder):
             _loops.pop(folder, None)
             return
+
+
+async def keep_row_current(local: str) -> None:
+    """Refresh the row *local* belongs to when the file is newer: another program edited it while it was
+    open here, or before. Flowpad's own saves index what they write, so for them there is nothing to do."""
+    from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
+
+    try:
+        entity = await Entity.get_by_asset_ref(local, resolve_containing=True)
+        if entity is not None:
+            await entity.check_and_refresh_record()
+    except Exception:  # noqa: BLE001 — a stale row must not end the watch
+        logger.warning("could not refresh the row of %s", local, exc_info=True)
 
 
 async def _notify(local: str) -> None:

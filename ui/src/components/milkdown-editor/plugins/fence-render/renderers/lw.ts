@@ -58,10 +58,15 @@ function section(label: string, body: HTMLElement): HTMLElement {
   return wrap;
 }
 
-function dependsOn(label: string, tags: string[]): HTMLElement {
+function dependsOn(label: string, tags: string[], ctx: FenceRenderContext): HTMLElement {
   const row = el('div', 'lw-card-chips');
   tags.forEach((name) => {
-    const chip = el('span', 'lw-card-tag-chip', name);
+    const { openTag } = ctx.host;
+    const chip = el(openTag ? 'button' : 'span', 'lw-card-tag-chip', name);
+    if (openTag) {
+      chip.setAttribute('type', 'button');
+      chip.addEventListener('click', () => openTag(name));
+    }
     chip.setAttribute('data-testid', 'lw-depends-on');
     row.appendChild(chip);
   });
@@ -349,7 +354,7 @@ function buildCard(
   else if (ctx.view === VIEW.references) card.appendChild(referencesView(block, root, ctx));
   else if (ctx.view === VIEW.requirements) card.appendChild(requirementsView(block));
   else {
-    if (block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn));
+    if (block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn, ctx));
     card.appendChild(statementsView(block, root, ctx, panels, edit));
   }
   return card;
@@ -370,7 +375,7 @@ function buildTestDebug(block: LwBlock, sites: LwSite[], root: string | null, ct
     header.appendChild(proven);
   }
   card.appendChild(header);
-  if (block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn));
+  if (block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn, ctx));
   if (sites.length) {
     const rows = el('div', 'breadcrumb-card-sites');
     sites.forEach((site, index) =>

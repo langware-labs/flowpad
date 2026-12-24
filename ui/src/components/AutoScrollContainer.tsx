@@ -3,9 +3,12 @@ import { ArrowDown } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Button } from '@src/components/ui/button';
 import { useAutoScroll } from '@src/hooks/use-auto-scroll';
+import { cn } from '@src/lib/utils';
 
 interface AutoScrollContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   smooth?: boolean;
+  /** Classes for the box around the scroller (its size in the page); `className` is the scroller's own. */
+  rootClassName?: string;
 }
 
 export interface AutoScrollContainerHandle {
@@ -15,7 +18,7 @@ export interface AutoScrollContainerHandle {
 }
 
 const AutoScrollContainer = React.forwardRef<AutoScrollContainerHandle, AutoScrollContainerProps>(
-  ({ className, children, smooth = false, ...props }, ref) => {
+  ({ className, rootClassName, children, smooth = false, ...props }, ref) => {
     const { t } = useLingui();
     const { scrollRef, isAtBottom, hasNewContent, scrollToBottom, follow, disableAutoScroll } = useAutoScroll({
       smooth,
@@ -28,7 +31,7 @@ const AutoScrollContainer = React.forwardRef<AutoScrollContainerHandle, AutoScro
     }));
 
     return (
-      <div data-testid="auto-scroll-container" className="relative flex min-h-0 flex-1 flex-col">
+      <div data-testid="auto-scroll-container" className={cn('relative flex min-h-0 flex-1 flex-col', rootClassName)}>
         <div
           ref={scrollRef}
           onWheel={disableAutoScroll}

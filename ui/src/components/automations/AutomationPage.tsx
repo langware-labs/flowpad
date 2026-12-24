@@ -9,6 +9,7 @@
  * A file-defined automation saves to its trigger.json (the backend routes it);
  * Flowpad's own are read-only here but can still be checked and run.
  */
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Trigger, type AutomationKind, type ITrigger } from '@sdk';
 import { ArrowLeft, CheckCircle2, FileJson, FlaskConical, FolderOpen, Lock, Save, Trash2 } from 'lucide-react';
@@ -87,6 +88,7 @@ export function AutomationPage({ route }: { route: AutomationsRoute }) {
 }
 
 function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
+  const mobile = useMobileLayout();
   const { t } = useLingui();
   const words = useAutomationWords();
   const { navigation } = useDockNavigation();
@@ -218,7 +220,13 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="automation-page" data-automation-id={triggerId ?? 'new'}>
-      <header className="flex flex-col gap-3 border-b border-border px-6 pb-3 pt-4">
+      <header
+        className={cn(
+          'flex flex-col gap-3 border-b border-border px-6 pb-3 pt-4',
+          mobile && 'max-h-[45%] overflow-y-auto',
+          mobile && tab === 'runs' && route.run && 'hidden',
+        )}
+      >
         <button
           type="button"
           onClick={() => navigation.openDock(DockPointer.forAutomations())}
@@ -379,7 +387,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
 
       {tab === 'runs' && !isNew ? (
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(16rem,2fr)_3fr]">
-          <div className="min-h-0 overflow-auto border-r border-border">
+          <div className="min-h-0 overflow-auto border-r border-border" hidden={mobile && !!route.run}>
             <RunsList
               runs={runs.data ?? []}
               hideName
@@ -388,7 +396,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
               emptyText={<Trans>It has not run yet. Use Run once now on the Setup tab to try it.</Trans>}
             />
           </div>
-          <div className="min-h-0 overflow-auto">
+          <div className="min-h-0 overflow-auto" hidden={mobile && !route.run}>
             {route.run ? (
               <RunDetail runId={route.run} fallback={runs.data?.find((r) => r.id === route.run)} />
             ) : (

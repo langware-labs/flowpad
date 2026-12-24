@@ -7,7 +7,7 @@
  * pin what the person sees and what each click asks for.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AutomationRun, AutomationSummary } from '@sdk';
+import { Trigger, type AutomationRun, type AutomationSummary } from '@sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ openDock: vi.fn() }));
@@ -39,6 +39,21 @@ vi.mock('@src/hooks/entity-hooks', () => ({
   useEntitiesQuery: () => ({ data: [{ id: 'a1', name: 'Chief of Staff', channel: 'gmail' }] }),
   // The message a rule was started from: none here.
   useEntity: () => ({ data: null }),
+}));
+// The helper under a message automation: its chat panel is a stub that keeps what the page gave it.
+type PanelProps = { contextKey: string; beforeSend: (process: unknown) => Promise<void> };
+const helper = vi.hoisted(() => ({ processes: [] as unknown[], panel: null as null | PanelProps }));
+vi.mock('@src/components/entity-execution-panel', () => ({
+  EntityExecutionPanel: (props: PanelProps) => {
+    helper.panel = props;
+    return null;
+  },
+}));
+vi.mock('@src/components/entity-execution-panel/hooks/useProcessesForTarget', () => ({
+  useProcessesForTarget: (target: string | null) => ({ processes: target ? helper.processes : [] }),
+}));
+vi.mock('@src/components/floating-chat/useFlowpadAssistantProject', () => ({
+  useFlowpadAssistantProject: () => ({ project: { id: 'assistant' }, target: 'project-assistant' }),
 }));
 // No tags are defined here: the rule page lists none to pick.
 vi.mock('@src/components/tags/MessageTags', async (importOriginal) => ({
@@ -177,6 +192,8 @@ beforeEach(() => {
   state.run = null;
   state.tries = [];
   state.cloudWarning = null;
+  helper.processes = [];
+  helper.panel = null;
 });
 afterEach(() => {
   cleanup();
@@ -578,5 +595,89 @@ describe('a rule on messages arriving', () => {
     const rows = screen.getAllByTestId('message-rule-try-row');
     expect(rows.map((r) => r.getAttribute('data-verdict'))).toEqual(['yes', 'no']);
     expect(rows[1].textContent).toContain('decided');
+  });
+});
+
+describe('the helper under a message automation', () => {
+  const CHAT = 'f669e1a9-572c-4fd2-9fd8-292c7838c7e1';
+  const MESSAGE = 'c82a1115-2f20-42e0-aa2a-4658898b5873';
+  const rule = (patch: Partial<AutomationSummary> = {}) =>
+    automation({ id: 'r1', kind: 'event', when: { kind: 'event', text: '', event: { pattern: 'stream_inbox.*.message.projected', title: '', description: '' } }, ...patch });
+  /** The chat of `key`, having proposed `form` (its only proposal, version 1). */
+  const chat = (key: string, form?: Record<string, unknown>) => ({
+    id: CHAT, context_key: `automation:${key}`, status: 'ready.done', save: vi.fn(), setDisplayContext: vi.fn(() => Promise.resolve()),
+    context_data: form ? { automation_form: { form, at: Object.fromEntries(Object.keys(form).map((k) => [k, 1])), version: 1 } } : {},
+  });
+  const archive = { steps: [{ id: 'a', ref: 'archive-conversation' }] };
+
+  it('fills in the fields it named, keeps the ones being edited, and saves nothing until Save', async () => {
+    dock.current = { options: { creating: 'message', tag: 'stream_inbox.sales', draft: 'd1' } };
+    const view = render(<AutomationsView />);
+    fireEvent.click(screen.getByTestId('message-rule-add-condition'));
+    fireEvent.change(screen.getByTestId('message-rule-catch-text'), { target: { value: 'asks for a call' } });
+    const session = chat('d1', { then: archive });
+    helper.processes = [session];
+    view.rerender(<AutomationsView />);
+    expect(screen.getByTestId('rule-step-0').getAttribute('data-kind')).toBe('archive');
+    expect(screen.getByTestId<HTMLTextAreaElement>('message-rule-catch-text').value).toBe('asks for a call');
+    expect(state.mutate.save).not.toHaveBeenCalled();
+    // A step the person takes out stays out: the proposal is taken once.
+    fireEvent.click(screen.getByTestId('rule-step-remove-0'));
+    expect(screen.queryByTestId('rule-step-0')).toBeNull();
+
+    // Save: the proposal is spent, and the chat is the saved automation's from here on.
+    const clear = vi.spyOn(Trigger, 'clearProposal').mockResolvedValue(undefined as never);
+    state.mutate.save.mockResolvedValue({ id: 'new-1' });
+    fireEvent.click(screen.getByTestId('rule-step-add'));
+    fireEvent.click(screen.getByTestId('rule-step-kind-mark_read'));
+    fireEvent.click(screen.getByTestId('automation-save'));
+    await waitFor(() => expect(session.save).toHaveBeenCalled());
+    expect(clear).toHaveBeenCalledWith(CHAT);
+    expect(session.context_key).toBe('automation:new-1');
+  });
+
+  it('is told the form as it is on screen before each message, unsaved edits included', async () => {
+    state.automations = [rule()];
+    dock.current = { options: { trigger: 'r1', message: MESSAGE } };
+    render(<AutomationsView />);
+    fireEvent.change(screen.getByTestId('message-rule-catch-text'), { target: { value: 'mentions a refund' } });
+    const session = chat('r1');
+    await helper.panel!.beforeSend(session);
+    expect(session.setDisplayContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        automation: { id: 'r1', name: 'Refunds' },
+        on: true,
+        form: expect.objectContaining({ condition: 'mentions a refund', channels: ['data_source:ds-1'], then: { run_agent: { agent: 'agent-a1', prompt: 'Go' } } }),
+        unsaved: ['condition'],
+        message: MESSAGE,
+      }),
+    );
+  });
+
+  it('opens an automation whose steps cannot be read, and says so until they are chosen again', () => {
+    const problem = "The steps of this automation can't be read.";
+    state.automations = [rule({ then: [{ kind: 'nothing', text: 'Do nothing yet', problem }] as unknown as AutomationSummary['then'] })];
+    dock.current = { options: { trigger: 'r1' } };
+    render(<AutomationsView />);
+    expect(screen.getByTestId('message-rule-then-problem').textContent).toBe(problem);
+    fireEvent.click(screen.getByTestId('rule-step-add'));
+    fireEvent.click(screen.getByTestId('rule-step-kind-archive'));
+    expect(screen.queryByTestId('message-rule-then-problem')).toBeNull();
+  });
+
+  it('is one chat per automation, and none where it cannot be changed', () => {
+    state.automations = [rule()];
+    dock.current = { options: { trigger: 'r1' } };
+    const view = render(<AutomationsView />);
+    expect(helper.panel!.contextKey).toBe('automation:r1');
+    dock.current = { options: { creating: 'message', draft: 'd1' } };
+    view.rerender(<AutomationsView />);
+    expect(helper.panel!.contextKey).toBe('automation:d1');
+    cleanup();
+    state.automations = [rule({ read_only: true })];
+    dock.current = { options: { trigger: 'r1' } };
+    render(<AutomationsView />);
+    expect(screen.getByTestId('message-rule-page')).toBeTruthy();
+    expect(screen.queryByTestId('automation-agent')).toBeNull();
   });
 });

@@ -43,6 +43,8 @@ export type GraphViewProps = {
    *  itself (surfaces own cross-view navigation; this canvas only owns its own
    *  URL state). Default (undefined) keeps the standard focus behavior. */
   onNodeDoubleClickIntent?: (node: NodeData) => 'focus' | 'handled';
+  /** Surface-owned action beside the selected node's details in either renderer. */
+  renderNodeAction?: (node: NodeData) => ReactNode;
   /** Controls owned by the surface (e.g. the tag graph's shape toggle).
    *  Rendered in the SAME cluster as the renderer toggle so surfaces never
    *  grow their own competing absolutely-positioned buttons. */
@@ -68,6 +70,7 @@ export function GraphView({
   layout: layoutOverride,
   title: titleOverride,
   onNodeDoubleClickIntent,
+  renderNodeAction,
   surfaceControls,
 }: GraphViewProps) {
   const { t } = useLingui();
@@ -298,6 +301,7 @@ export function GraphView({
   // Atlas swaps the whole chrome (own controls + drawer instead of the panel),
   // so every atlas-specific branch keys on the ACTIVE renderer, not a surface.
   const atlasActive = spec.presentation && urlState.presentation === 'atlas';
+  const headerAction = selected && renderNodeAction?.(selected);
   const loadingLabel = isWorldView ? t`Loading WorldView…` : title;
   const sourceLabel = isWorldView
     ? `/api/v1/worldview/${projection}`
@@ -322,6 +326,7 @@ export function GraphView({
         {!atlasActive ? (
           <NodePanel
             node={selected}
+            headerAction={headerAction}
             localRootKey={urlState.focus}
             showWorldViewProperties={spec.signals}
             showAccess={isWorldView}
@@ -442,6 +447,7 @@ export function GraphView({
             {atlasActive && (
               <AtlasDrawer
                 node={selected}
+                headerAction={headerAction}
                 projection={surface === 'worldview' ? projection : null}
                 localRootKey={urlState.focus}
                 onClose={() => navigateSelection(null)}
@@ -479,6 +485,7 @@ const MANAGEABLE_ORG_TYPES = new Set(['organization', 'team']);
 
 function AtlasDrawer({
   node,
+  headerAction,
   projection,
   localRootKey,
   onClose,
@@ -487,6 +494,7 @@ function AtlasDrawer({
   onStructureChanged,
 }: {
   node: NodeData | null;
+  headerAction?: ReactNode;
   projection: WorldViewProjection | null;
   localRootKey: string | null;
   onClose: () => void;
@@ -506,6 +514,7 @@ function AtlasDrawer({
               <span className="atlas-drawer-kicker">{node.type}</span>
               <h2>{node.label}</h2>
             </div>
+            {headerAction}
             <button type="button" className="atlas-drawer-close" onClick={onClose} aria-label={t`Close details`}>
               <X size={16} />
             </button>

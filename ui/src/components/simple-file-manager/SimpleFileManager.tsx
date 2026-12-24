@@ -1,3 +1,5 @@
+import { cn } from '@src/lib/utils';
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { FSRef, fsManager, fsStore, TypeId } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
@@ -236,12 +238,14 @@ export function SimpleFileManager({
   filterDefinitions,
   enabledFilters,
   onEnabledFiltersChange,
-  compact = false,
+  compact: compactView = false,
   className = '',
   onFsMutated,
   isPathHighlighted,
   initialSelectedName,
 }: SimpleFileManagerProps) {
+  const mobile = useMobileLayout();
+  const compact = compactView || mobile;
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [currentPath, setCurrentPath] = useState(() => normalizeFsPath(initialPath));
@@ -398,7 +402,7 @@ export function SimpleFileManager({
     navigateToPath(parentPath);
   }, [currentPath, navigateToPath]);
 
-  const handleItemDoubleClick = useCallback(
+  const openItem = useCallback(
     (item: FileItem) => {
       if (item.type === 'folder') {
         navigateToPath(item.path);
@@ -655,7 +659,7 @@ export function SimpleFileManager({
   return (
     <div className={`flex h-full flex-col bg-background ${className}`}>
       {/* Toolbar */}
-      <div className="flex items-center gap-1 border-b bg-muted/30 px-2 py-1">
+      <div className={cn('flex items-center gap-1 border-b bg-muted/30 px-2 py-1', mobile && 'shrink-0 [&_button]:size-11')}>
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -888,7 +892,7 @@ export function SimpleFileManager({
       </div>
 
       {/* Breadcrumb */}
-      <div className="flex items-center gap-1 border-b px-3 py-1.5 text-sm">
+      <div className={cn('flex items-center gap-1 border-b px-3 py-1.5 text-sm', mobile && 'shrink-0 overflow-x-auto [&_button]:min-h-11')}>
         <TooltipProvider>
           {breadcrumbs.map((crumb, idx) => (
             <span key={crumb.path} className="flex items-center gap-1">
@@ -921,7 +925,7 @@ export function SimpleFileManager({
       <div className="flex flex-1 overflow-hidden">
         {/* File list */}
         <ScrollArea className="flex-1">
-          <Table>
+          <Table className={mobile ? 'table-fixed' : undefined}>
             {!compact && (
               <TableHeader>
                 <TableRow>
@@ -961,9 +965,10 @@ export function SimpleFileManager({
                       <ContextMenuTrigger asChild>
                         <TableRow
                           ref={item.id === scrollToId ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                          className={`cursor-pointer select-none ${selectedItems.has(item.id) ? 'bg-primary/10' : ''}`}
-                          onClick={(e) => handleItemClick(item, e)}
-                          onDoubleClick={() => handleItemDoubleClick(item)}
+                          className={`cursor-pointer select-none ${mobile ? 'h-12' : ''} ${selectedItems.has(item.id) ? 'bg-primary/10' : ''}`}
+                          onClick={(e) => mobile && !e.ctrlKey && !e.metaKey && !e.shiftKey
+                            ? openItem(item) : handleItemClick(item, e)}
+                          onDoubleClick={mobile ? undefined : () => openItem(item)}
                           // Rows carry the same FsDragItem payload the
                           // navigator's Files tree writes, so they can drop
                           // anywhere it can — e.g. onto a dependency row
@@ -998,7 +1003,14 @@ export function SimpleFileManager({
                               className={`flex w-fit max-w-full items-center gap-2 ${highlighted ? 'text-amber-600 dark:text-amber-400' : ''}`}
                             >
                               {getFileIcon(item)}
-                              <span className="truncate">{item.name}</span>
+                              {mobile && item.type === 'file' ? (
+                                <span className="min-w-0">
+                                  <span className="block truncate font-medium">{item.name}</span>
+                                  <span className="mobile-subtitle block truncate">
+                                    {formatBytes(item.size ?? 0)} · {formatDate(item.modifiedAt)}
+                                  </span>
+                                </span>
+                              ) : <span className="truncate">{item.name}</span>}
                             </div>
                           </TableCell>
                           {!compact && (
@@ -1057,7 +1069,7 @@ export function SimpleFileManager({
                       <ContextMenuContent>
                         {item.type === 'folder' && (
                           <>
-                            <ContextMenuItem onClick={() => handleItemDoubleClick(item)}>
+                            <ContextMenuItem onClick={() => openItem(item)}>
                               <Trans>Open</Trans>
                             </ContextMenuItem>
                             <ContextMenuSeparator />

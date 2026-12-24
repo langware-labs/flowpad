@@ -11,7 +11,7 @@
  */
 import { useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Calendar, CalendarDays, CalendarRange, History, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Calendar, CalendarDays, CalendarRange, History, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import type { DataDriver, DataSource } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
@@ -46,6 +46,8 @@ import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
 import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { MobileAgenda } from './MobileAgenda';
 import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
 import { sendNewTime } from './event-invite';
@@ -67,6 +69,8 @@ type View = (typeof VIEWS)[number];
 export function CalendarView() {
   const { t, i18n } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
+  const mobile = useMobileLayout();
+  const [showSources, setShowSources] = useState(false);
   const locale = i18n.locale || undefined;
   const weekStart = useMemo(() => firstWeekday(locale), [locale]);
   // The view and its day ride the address; an address that names no view is the week, no day is today.
@@ -210,7 +214,20 @@ export function CalendarView() {
 
   const listed = rows.some((e) => isPast(e, now) === past);
   const grid = isGridView(view);
-  const body = loading ? null : isGridView(view) ? (
+  const body = loading ? (
+    mobile && <p className="mobile-subtitle p-4"><Trans>Reading your calendar…</Trans></p>
+  ) : mobile ? (
+    !openId && <MobileAgenda
+      key={view + dayKey(day)}
+      view={view}
+      rows={rows}
+      day={day}
+      today={now}
+      weekStart={weekStart}
+      onShow={(to, date) => go(null, to, selected, dayKey(date))}
+      onOpen={openEntry}
+    />
+  ) : isGridView(view) ? (
     <CalendarGrid
       view={view}
       day={day}
@@ -281,30 +298,79 @@ export function CalendarView() {
   );
 
   return (
-    <div className="flex h-full flex-col" data-testid="calendar-view">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap">
-        <Button
-          className="h-8 px-3 text-xs"
-          onClick={() => setCreating({})}
-          disabled={own.length === 0}
-          title={t`New event`}
-          data-testid="calendar-new-event"
-        >
-          <Plus />
-          <Trans>New event</Trans>
-        </Button>
+    <div className={mobile ? 'mobile-page' : 'flex h-full flex-col'} data-testid="calendar-view">
+      {mobile && (
+        <header className="mobile-header">
+          {openId ? (
+            <>
+              <button className="mobile-action" aria-label={t`Back to calendar`} onClick={() => go(null)}>
+                <ArrowLeft className="size-5 rtl:-scale-x-100" />
+              </button>
+              <h1 className="mobile-title flex-1">
+                {currentDock?.options?.created === '1' ? t`Event created` : open && isRun(open) ? t`Automation` : t`Event`}
+              </h1>
+            </>
+          ) : (
+            <>
+              <h1 className="mobile-title min-w-0 flex-1 truncate">{past ? t`Past` : t`Calendar`}</h1>
+              <button className="mobile-action" aria-label={t`Search`} onClick={() => navigation.openSearch()}>
+                <Search className="size-5" />
+              </button>
+              <button
+                className="mobile-action relative"
+                aria-label={t`Calendars`}
+                aria-expanded={showSources}
+                onClick={() => setShowSources(!showSources)}
+              >
+                <SlidersHorizontal className="size-5" />
+                {(flaggedCount > 0 || filtering) && <span className="absolute end-1 top-1 size-2 rounded-full bg-amber-500" />}
+              </button>
+              <button
+                className="mobile-action rounded-full bg-primary text-primary-foreground disabled:opacity-40"
+                aria-label={t`New event`}
+                data-testid="calendar-new-event"
+                disabled={!own[0]}
+                onClick={() => setCreating(grid && +day !== +now
+                  ? { start: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9) }
+                  : {})}
+              >
+                <Plus className="size-5" />
+              </button>
+            </>
+          )}
+        </header>
+      )}
+      <div className={cn('flex shrink-0 items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap', mobile && (!showSources || openId) && 'hidden')}>
+        {mobile ? (
+          <Button variant="ghost" className="h-11" onClick={() => go(null, 'past')}>
+            <History /><Trans>Past</Trans>
+          </Button>
+        ) : (
+          <>
+            <Button
+              className="h-8 px-3 text-xs"
+              onClick={() => setCreating({})}
+              disabled={own.length === 0}
+              title={t`New event`}
+              data-testid="calendar-new-event"
+            >
+              <Plus />
+              <Trans>New event</Trans>
+            </Button>
+            <div
+              className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
+              role="tablist"
+              aria-label={t`Calendar view`}
+            >
+              {pill('day', t`Day`, Calendar)}
+              {pill('week', t`Week`, CalendarRange)}
+              {pill('upcoming', t`Upcoming`, CalendarDays)}
+              {pill('past', t`Past`, History)}
+            </div>
+          </>
+        )}
         <div
-          className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
-          role="tablist"
-          aria-label={t`Calendar view`}
-        >
-          {pill('day', t`Day`, Calendar)}
-          {pill('week', t`Week`, CalendarRange)}
-          {pill('upcoming', t`Upcoming`, CalendarDays)}
-          {pill('past', t`Past`, History)}
-        </div>
-        <div
-          className="ms-auto flex min-w-0 items-center gap-2"
+          className={cn('ms-auto flex min-w-0 items-center gap-2', mobile && 'flex-wrap [&_button]:min-h-11 [&_button]:min-w-11')}
           role="toolbar"
           aria-label={t`Calendars`}
           data-testid="calendar-sources"
@@ -401,7 +467,7 @@ export function CalendarView() {
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
-          className={cn('min-w-0 flex-1', !grid && 'overflow-y-auto', openId && 'max-md:hidden')}
+          className={cn('min-w-0 flex-1', mobile ? 'flex flex-col' : !grid && 'overflow-y-auto', openId && !(mobile && loading) && 'max-md:hidden')}
           data-testid="calendar-list"
         >
           {body}
@@ -413,6 +479,7 @@ export function CalendarView() {
             ) : (
               <CalendarEntryPanel
                 key={openId}
+                mobile={mobile}
                 entry={open ?? null}
                 source={openSourceRow}
                 spec={openSourceRow && specFor(openSourceRow.provider)}
@@ -428,8 +495,13 @@ export function CalendarView() {
           start={creating.start}
           end={creating.end}
           onClose={() => setCreating(null)}
-          onCreated={(entryId) => {
+          onCreated={(entryId, date) => {
             setCreating(null);
+            if (mobile) {
+              void refetchEntries();
+              navigation.openDock(DockPointer.forCalendar(entryId, { view: 'day', date }).withOption('created', '1'));
+              return;
+            }
             // The new event is open beside the view it was made in; made from the list, it is on Upcoming.
             go(entryId, grid ? view : 'upcoming', NO_MARKS);
           }}

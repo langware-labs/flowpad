@@ -90,7 +90,7 @@ export interface ChatBucket {
   entries: WorkerHistoryEntry[];
 }
 
-function processFor(entry: WorkerHistoryEntry): AgenticProcess | null {
+export function processFor(entry: WorkerHistoryEntry): AgenticProcess | null {
   return entry.agentic_process_id
     ? (AgenticProcess.getByIdFromCache<AgenticProcess>(entry.agentic_process_id) ?? null)
     : null;

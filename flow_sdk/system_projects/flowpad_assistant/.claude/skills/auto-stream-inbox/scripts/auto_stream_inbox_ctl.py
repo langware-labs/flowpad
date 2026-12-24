@@ -12,6 +12,14 @@ Output: one JSON object, ``{"ok": true, ...}`` or ``{"ok": false, "error": ...}`
   check FILE --message MESSAGE       would the automation in FILE work, and would it catch MESSAGE? Writes nothing
   create FILE --message MESSAGE      check it, then save it, switched on
   update ID FILE --message MESSAGE   check it, then change the automation ID to it
+
+Beside an automation a person has open (its page's helper): they save, so define, tag, create and update refuse.
+
+  form                               the form on their screen, unsaved edits included; the saved automation; what is
+                                     missing or wrong in it; its last runs, with their errors
+  run RUN                            one of those runs, step by step
+  decide [--message MESSAGE]         would the form catch MESSAGE (default: the one they came from), and why
+  propose FILE                       put FILE's fields in the form: only those change, and nothing is saved
 """
 
 from __future__ import annotations
@@ -62,10 +70,6 @@ def _message(message: str) -> dict:
     return _call("GET", f"/graph/flow_message/{message}") or {}
 
 
-def _message_tags(message: str) -> list[str]:
-    return list(_message(message).get("tags") or [])
-
-
 def cmd_ground(args) -> dict:
     settings = _settings()
     root = _root(settings)
@@ -101,14 +105,14 @@ def cmd_define(args) -> dict:
 
 def cmd_tag(args) -> dict:
     message = _id(args.message)
-    tags = [t for t in _message_tags(message) if t not in (args.instead, args.tag)] + [args.tag]
+    tags = [t for t in _message(message).get("tags") or [] if t not in (args.instead, args.tag)] + [args.tag]
     return {"tags": (_call("POST", f"/graph/flow_message/{message}/set-tags", {"tags": tags}) or {}).get("tags")}
 
 
-def _name_agents(then: dict) -> None:
-    """An agent step given by name (``prompt-runner``) is saved by its id, the only form an automation keeps."""
+def _name_agents(then: dict, *, keep: tuple[str, ...] = ()) -> None:
+    """An agent step given by name (``prompt-runner``) is saved by its id. ``keep``: names left as they are."""
     steps = [then.get("run_agent"), *(op.get("exe_data") for op in (then.get("ops") or {}).values())]
-    named = [s for s in steps if s and s.get("agent") and not s["agent"].startswith("agent-")]
+    named = [s for s in steps if s and s.get("agent") and not s["agent"].startswith("agent-") and s["agent"] not in keep]
     if not named:
         return
     ids = {a.get("name"): a["id"] for a in _call("GET", "/graph/agent") or []}
@@ -129,30 +133,49 @@ def _rule(path: str) -> dict:
     if not given.get("name") or not given.get("then"):
         raise ValueError("an automation needs a name and a then")
     _name_agents(given["then"])
+    return _row(given)
+
+
+def _row(form: dict) -> dict:
+    """The automation's row from its fields as a person names them."""
     return {
-        "name": given["name"], "trigger_type": "tag", "tag_pattern": MESSAGE_ARRIVES, "enabled": True,
-        "message_tags": given.get("message_tags") or [],
-        "gate": {"sentence": given["condition"]} if given.get("condition") else None,
-        "tag_scope": given.get("channels") or [],
-        "then": given["then"], "report_to": given.get("report_to") or "conversation",
-        **({"project_id": given["project_id"]} if given.get("project_id") else {}),
+        "name": form.get("name") or "Untitled automation", "trigger_type": "tag", "tag_pattern": MESSAGE_ARRIVES, "enabled": True,
+        "message_tags": form.get("message_tags") or [],
+        "gate": {"sentence": form["condition"]} if form.get("condition") else None,
+        "tag_scope": form.get("channels") or [],
+        "then": form.get("then"), "report_to": form.get("report_to") or "conversation",
+        **({"project_id": form["project_id"]} if form.get("project_id") else {}),
     }
 
 
+def _form_of(row: dict) -> dict:
+    """The other way: a saved automation as the form shows it."""
+    return {"name": row.get("name"), "message_tags": row.get("message_tags") or [], "condition": (row.get("gate") or {}).get("sentence") or "",
+            "channels": row.get("tag_scope") or [], "then": row.get("then"), "report_to": row.get("report_to") or "conversation"}
+
+
+def _findings(rule: dict) -> list[dict]:
+    """What Check finds wrong in it: ``{area, message}``; ``area`` is ``if``, ``then``, ``when``, ``decider``."""
+    return [f for f in (_call("POST", "/graph/trigger/check_spec", {"spec": rule}) or {}).get("findings") or [] if not f.get("ok")]
+
+
 def _check(rule: dict, message: str) -> dict:
-    problems = [f["message"] for f in (_call("POST", "/graph/trigger/check_spec", {"spec": rule}) or {}).get("findings") or [] if not f.get("ok")]
-    if rule["message_tags"]:
-        tags = _message_tags(message)
-        if not _settings().get("enabled"):
-            problems.append("The classifier is off, so new messages get no tag and this would never run. Use a condition without tags.")
-        if not any(t == r or t.startswith(r + ".") for t in tags for r in rule["message_tags"]):
-            problems.append(f"The message carries none of its tags ({', '.join(tags) or 'no tags'}).")
-    verdict = None
-    if rule["gate"]:
-        verdict = _call("POST", "/graph/trigger/decide_spec", {"spec": rule, "message_id": message}) or {}
-        if not verdict.get("met"):
-            problems.append(f"The condition does not catch the message: {verdict.get('unavailable') or verdict.get('reason') or 'no'}")
-    return {"works": not problems, "problems": problems, "sure": (verdict or {}).get("confidence")}
+    caught = _caught(rule, message)
+    problems = [f["message"] for f in _findings(rule)] + caught["problems"]
+    return {"works": not problems, "problems": problems, "sure": caught["sure"]}
+
+
+def _caught(rule: dict, message: str) -> dict:
+    """Would it run on ``message``: what stands in the way (its channel, its tags, the condition: the app's own
+    test) and whether new messages get tags at all. Runs nothing."""
+    problems = []
+    if rule["message_tags"] and not _settings().get("enabled"):
+        problems.append("The classifier is off, so new messages get no tag and this would never run. Use a condition without tags.")
+    verdict = _call("POST", "/graph/trigger/decide_spec", {"spec": rule, "message_id": message}) or {}
+    if not verdict.get("met"):
+        why = verdict.get("unavailable") or verdict.get("reason") or verdict.get("detail") or "no"
+        problems.append(f"It does not catch the message: {why}")
+    return {"problems": problems, "sure": verdict.get("confidence")}
 
 
 def cmd_check(args) -> dict:
@@ -172,9 +195,7 @@ def _save(args, method: str, path: str, known: str | None = None) -> dict:
 
 def _link(trigger: str) -> None:
     """Put the automation in this session's context: the message's chip reads "ready" from it."""
-    from flow_sdk.cli.commands._common import current_process_id  # noqa: PLC0415
-
-    if process := current_process_id():
+    if process := _session():
         _call("POST", f"/graph/agentic_process/{process}/share-context", {"typeid": f"trigger-{trigger}"})
 
 
@@ -187,15 +208,94 @@ def cmd_update(args) -> dict:
     return _save(args, "PUT", f"/graph/trigger/{known}", known)
 
 
+def _session() -> str:
+    from flow_sdk.cli.commands._common import current_process_id  # noqa: PLC0415
+
+    return current_process_id() or ""
+
+
+def _proposed() -> dict | None:
+    """What was proposed for the form beside this session (``form``, ``at``, ``version``); None = beside no form."""
+    process = _session()
+    return ((_call("GET", f"/graph/agentic_process/{process}") or {}).get("context_data") or {}).get("automation_form") if process else None
+
+
+def _page() -> dict:
+    """What the automation page last said about itself: ``automation``, ``form``, ``unsaved``, ``message``, …"""
+    process = _session()
+    data = (_call("GET", f"/graph/agentic_process/{process}/display-context") or {}).get("data") if process else None
+    if not data or "form" not in data:
+        raise ValueError("no automation is open beside this session")
+    # The page takes a proposal a moment after it is made. Until it says so (``took``), the form is both.
+    proposed, took = _proposed() or {}, data.pop("took", 0)
+    new = {f: v for f, v in (proposed.get("form") or {}).items() if (proposed.get("at") or {}).get(f, 0) > took}
+    return {**data, "form": {**data["form"], **new}, "unsaved": sorted({*(data.get("unsaved") or []), *new})}
+
+
+def _person_saves(fn):
+    """A verb that writes. Beside an open automation the person presses Save, so there it refuses."""
+    def verb(args) -> dict:
+        if _proposed() is not None:
+            raise ValueError("not here: the person has this automation open and saves it themselves. "
+                             "Use propose, then tell them to press Save.")
+        return fn(args)
+    return verb
+
+
+def cmd_form(_args) -> dict:
+    page = _page()
+    known = (page.get("automation") or {}).get("id")
+    saved = _call("GET", f"/graph/trigger/{known}") if known else None
+    runs = _call("GET", f"/graph/trigger/runs?trigger_id={known}&limit=5&include_declined=true") if known else []
+    kept = ("id", "ts", "status", "is_test", "why", "reason_code", "error", "subject_id", "agentic_process_id")
+    return {
+        **page,
+        "saved": saved and {**_form_of(saved), "on": bool(saved.get("enabled"))},
+        "problems": [f["message"] for f in _findings(_row(page["form"]))],
+        "last_runs": [{**{k: r[k] for k in kept if r.get(k)}, **({"decision": r["decision"].get("reason")} if r.get("decision") else {})}
+                      for r in runs or []],
+    }
+
+
+def cmd_run(args) -> dict:
+    return {"run": _call("GET", f"/graph/trigger/run?id={args.run}")}
+
+
+def cmd_decide(args) -> dict:
+    page = _page()
+    message = _id(args.message or page.get("message") or "")
+    if not message:
+        raise ValueError("say which message: --message flow_message/<id>")
+    caught = _caught(_row(page["form"]), message)
+    return {"message": message, "would_run": not caught["problems"], "why_not": caught["problems"], "sure": caught["sure"]}
+
+
+def cmd_propose(args) -> dict:
+    page = _page()
+    given = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    if given.get("then"):
+        _name_agents(given["then"], keep=("prompt-runner",))   # the form's own "Prompt" step
+    found = _findings(_row({**page["form"], **given}))
+    about = {area for field, area in (("then", "then"), ("condition", "if")) if given.get(field)}
+    if broken := [f["message"] for f in found if f["area"] in about]:
+        raise ValueError("not put in the form: " + " ".join(broken))
+    _call("POST", "/graph/trigger/propose", {"process_id": _session(), "form": given})
+    return {"in_the_form": sorted(given), "saved": False, "problems": [f["message"] for f in found]}
+
+
 _MESSAGE = ("--message", {"required": True})
 VERBS = {
     "ground": (cmd_ground, [("message", {})]),
     "classify": (cmd_classify, [("message", {})]),
-    "define": (cmd_define, [("tag", {}), ("--meaning", {"required": True})]),
-    "tag": (cmd_tag, [("message", {}), ("tag", {}), ("--instead", {})]),
+    "define": (_person_saves(cmd_define), [("tag", {}), ("--meaning", {"required": True})]),
+    "tag": (_person_saves(cmd_tag), [("message", {}), ("tag", {}), ("--instead", {})]),
     "check": (cmd_check, [("file", {}), _MESSAGE]),
-    "create": (cmd_create, [("file", {}), _MESSAGE]),
-    "update": (cmd_update, [("id", {}), ("file", {}), _MESSAGE]),
+    "create": (_person_saves(cmd_create), [("file", {}), _MESSAGE]),
+    "update": (_person_saves(cmd_update), [("id", {}), ("file", {}), _MESSAGE]),
+    "form": (cmd_form, []),
+    "run": (cmd_run, [("run", {})]),
+    "decide": (cmd_decide, [("--message", {})]),
+    "propose": (cmd_propose, [("file", {})]),
 }
 
 

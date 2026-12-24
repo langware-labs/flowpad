@@ -96,7 +96,8 @@ export function lastKnownTab(tabs: readonly Tab[], projectId: string | null): Ta
  * A resumed tab's dock, carrying the project being entered in its URL. A stored
  * pointer holds identity only, so a context-neutral tab resumed bare names no
  * project and the switch never happens; an entity-owned dock still corrects it
- * from its own entity, and a dock that already has a scope keeps it.
+ * from its own entity (not an asset or a conversation: `keepProject`), and a dock
+ * that already has a scope keeps it.
  * (Not `placeDockInProject`: that one skips entity docks, which need it too.)
  */
 function scopedToEntry(dock: DockPointer, projectId: string | null): DockPointer {

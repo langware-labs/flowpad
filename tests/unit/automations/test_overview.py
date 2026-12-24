@@ -136,3 +136,22 @@ def test_a_watched_folder_is_marked_browsable(tmp_path):
     folder = describe_when(rule(TriggerType.FSOP, watch_path=str(tmp_path)))
     one_file = describe_when(rule(TriggerType.FSOP, watch_path=str(tmp_path / "a.json")))
     assert folder.file.is_folder is True and one_file.file.is_folder is False
+
+
+@async_context
+async def test_one_rule_nobody_can_read_does_not_take_the_list_down():
+    """A row whose steps are not a ``then`` is listed with its problem; every other row is there too."""
+    broken, fine = rule(TriggerType.TAG, then={"steps": "not a list", "run_agent": "x"}), rule(TriggerType.TAG)
+    await broken.save()
+    await fine.save()
+    listed = {s.id: s for s in await overview()}
+    assert str(fine.id) in listed
+    (part,) = listed[str(broken.id)].then
+    assert part.kind == "nothing" and "can't be read" in part.problem
+
+
+@async_context
+async def test_archive_reads_as_its_own_step():
+    parts = await describe_then(rule(TriggerType.TAG, then={"steps": [
+        {"id": "a", "ref": "mark-message-read"}, {"id": "b", "ref": "archive-conversation"}]}))
+    assert [(p.kind, p.text) for p in parts] == [("mark_read", "Mark as read"), ("archive", "Archive")]

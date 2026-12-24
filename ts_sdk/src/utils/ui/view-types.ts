@@ -85,7 +85,7 @@ export enum ViewType {
   // The org WORLDVIEW is the same data as a graph and stays the advanced view —
   // this is the one a school administrator opens to add a class or change a role.
   ORGANIZATION = 'organization', // /dock/hub/organization[/<type>/<id>]
-  TAG = 'tag', // Tag taxonomy graph/tree - /dock/tag/graph[/<dot.name>]?view=tree
+  TAG = 'tag', // /dock/tag/browse[/<dot.name>] or /dock/tag/graph[/<dot.name>]
   SUBGRAPH = 'subgraph', // Generic entity-subgraph - /dock/subgraph/<projection>[/<focusKey>]
   K_BROWSER = 'k-browser', // Docs knowledge browser - /dock/k-browser/<vfs|typeid>/<value>
   LENS = 'lens', // Lens viewer for specialized content (e.g., transcripts)

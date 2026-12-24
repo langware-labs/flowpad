@@ -23,10 +23,11 @@ const CONV = '550e8400-e29b-41d4-a716-446655440003';
 const PROC = '550e8400-e29b-41d4-a716-446655440001';
 const messageTid = new TypeId(FlowMessage.type, MSG);
 
-const session = (status: string, made = false) =>
+const session = (status: string, made = false, worker: string | null = 'complete') =>
   ({
     id: PROC,
     status,
+    worker_status: worker,
     sharedContextEntities: [messageTid, ...(made ? [new TypeId(Trigger.type, CONV)] : [])],
     getContextEntryData: (tid: TypeId) => (tid.type === FlowMessage.type ? { role: 'automate' } : undefined),
   }) as unknown as AgenticProcess;
@@ -100,6 +101,13 @@ describe('the session on the message', () => {
     expect(automateState(session('ready.done'))).toBe('needs_you');
     expect(automateState(session('waiting.question'))).toBe('needs_you');
     expect(automateState(session('error.crashed'))).toBe('failed');
+  });
+
+  it('is at work from the moment it exists, before its first turn begins', () => {
+    expect(automateState(session('ready', false, null))).toBe('working');
+    expect(automateState(session('ready', false, 'initializing'))).toBe('working');
+    // Read by the person, it is plain `ready` again: its turn ran, and it still made nothing.
+    expect(automateState(session('ready'))).toBe('needs_you');
   });
 
   it('opens in Vibe', () => {

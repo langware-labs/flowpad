@@ -41,6 +41,7 @@ import type { MarkType } from '@milkdown/prose/model';
 import type { EditorView } from '@milkdown/prose/view';
 import { dataContext, VFSPath, type TypeId } from '@sdk';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openFilePreview } from '@src/components/file-preview/file-preview';
 import {
@@ -77,6 +78,8 @@ import { configureRefractor } from './plugins/prism-languages';
 import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
 import { TagSelector } from '@src/components/tags/TagSelector';
+import { docScroller, onNextAction } from './plugins/fence-render/on-screen';
+import { useLandAtTag } from './use-land-at-tag';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
 import {
   commentSlot,
@@ -261,6 +264,9 @@ interface MilkdownEditorProps {
    * tab switch). Omit to start at the top on every mount.
    */
   scrollKey?: string;
+  /** Open at the first block tagged so, or under it, instead of the remembered offset. `onLanded`: the link is used. */
+  landAtTag?: string;
+  onLanded?: () => void;
   /**
    * Document-wide base direction sourced from the file's `direction` frontmatter
    * key (`ltr` | `rtl`). When set, applied as `dir=...` on the editor wrapper —
@@ -1174,6 +1180,8 @@ function MilkdownEditorInner({
     previewFile: (path, options) => openFilePreview({ path, line: options?.line, typeId: docEntityTypeId() }),
     documentProjectRoot: () => projectRootOf(dataContext.project),
     projectRootById: (projectId) => (dataContext.project?.id === projectId ? projectRootOf(dataContext.project) : null),
+    // The list there is everything with the tag; it opens on the docs that say something about it.
+    openTag: (tag) => navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' })),
   };
 
   const localRef = useRef<Editor | null>(null);
@@ -1263,7 +1271,8 @@ function MilkdownEditorInner({
             previewFile: (path, options) => hostServicesRef.current.previewFile(path, options),
             documentProjectRoot: () => hostServicesRef.current.documentProjectRoot(),
             projectRootById: (id) => hostServicesRef.current.projectRootById(id),
-            // Tags are a desktop feature: the hub has no tag names to list.
+            // Tags are a desktop feature: the hub has no tag browser and no tag names to list.
+            openTag: dataContext.caps.localFiles ? (tag) => hostServicesRef.current.openTag?.(tag) : undefined,
             pickTag: dataContext.caps.localFiles ? onPickTag : undefined,
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
@@ -1550,36 +1559,55 @@ const scrollOffsets = new Map<string, number>();
 
 /**
  * Records `el`'s scroll offset under `key` and puts it back on mount. The
- * content renders after the first paint, so the restore waits until the saved
- * offset is reachable (the content has grown tall enough), then stops.
+ * content renders after the first paint, so the offset is put back once reachable
+ * and held while the page grows, until the person's next action or another scroll.
+ * `elsewhere`: this visit opens at a block instead, so nothing is put back.
  */
-export function useRememberedScroll(el: HTMLElement | null, key: string | undefined) {
+export function useRememberedScroll(el: HTMLElement | null, key: string | undefined, elsewhere = false) {
+  const goesElsewhere = useRef(elsewhere);
+  goesElsewhere.current = elsewhere;
   useEffect(() => {
     if (!el || !key) return;
-    let target = scrollOffsets.get(key) ?? 0;
-    const restore = () => {
-      if (target <= 0) return true;
-      if (el.scrollHeight - el.clientHeight < target) return false;
-      el.scrollTop = target;
+    let target = goesElsewhere.current ? 0 : (scrollOffsets.get(key) ?? 0);
+    let content: Element | null = null;
+    // Put it back, and again while the page settles: a block is drawn after the text, and one above moves the rest.
+    const hold = () => {
+      const scroller = docScroller(el);
+      scroller.style.overflowAnchor = 'none'; // the browser would follow the text it sees now, not the offset
+      if (scroller.scrollHeight - scroller.clientHeight >= target) scroller.scrollTop = target;
+      const now = scroller.firstElementChild;
+      if (now && now !== content) grown.observe((content = now));
+    };
+    const grown = new ResizeObserver(hold);
+    const drawn = new MutationObserver(hold);
+    const letGo = () => {
       target = 0;
-      return true;
+      grown.disconnect();
+      drawn.disconnect();
+      stopWaiting();
+      docScroller(el).style.overflowAnchor = '';
     };
-    const onScroll = () => {
-      // Our own restore fires a scroll event too; only a user scroll before it lands cancels it.
-      if (target > 0 && el.scrollTop !== target) target = 0;
-      scrollOffsets.set(key, el.scrollTop);
+    const stopWaiting = onNextAction(letGo);
+    const onScroll = (e: Event) => {
+      const scroller = docScroller(el);
+      if (e.target !== scroller) return; // a wide table or code block, scrolled sideways
+      if (target > 0) {
+        // Our own, or cut short by a page not tall enough yet. Any other scroll (a link to a heading) wins.
+        const reachable = scroller.scrollHeight - scroller.clientHeight >= target;
+        if (!reachable || Math.abs(scroller.scrollTop - target) < 1) return;
+        letGo();
+      }
+      scrollOffsets.set(key, scroller.scrollTop);
     };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    let observer: ResizeObserver | null = null;
-    if (!restore() && el.firstElementChild) {
-      observer = new ResizeObserver(() => {
-        if (restore()) observer?.disconnect();
-      });
-      observer.observe(el.firstElementChild);
-    }
+    // Captured: a scroll event does not bubble, and the element that scrolls is made after `el`.
+    el.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    if (target > 0) {
+      drawn.observe(el, { childList: true, subtree: true });
+      hold();
+    } else letGo();
     return () => {
-      el.removeEventListener('scroll', onScroll);
-      observer?.disconnect();
+      el.removeEventListener('scroll', onScroll, { capture: true });
+      letGo();
     };
   }, [el, key]);
 }
@@ -1603,6 +1631,8 @@ export function MilkdownEditor({
   docTags,
   onBlockTagChange,
   scrollKey,
+  landAtTag,
+  onLanded,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
   const [activeState, setActiveState] = useState<ActiveState>(EMPTY_ACTIVE);
@@ -1623,7 +1653,8 @@ export function MilkdownEditor({
   );
   const [findOpen, setFindOpen] = useState(false);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
-  useRememberedScroll(scrollEl, scrollKey);
+  useRememberedScroll(scrollEl, scrollKey, !!landAtTag);
+  useLandAtTag(scrollEl, landAtTag, onLanded);
   const handleFindKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!isFindShortcut(e)) return;
     e.preventDefault();

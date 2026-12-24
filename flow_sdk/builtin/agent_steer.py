@@ -7,7 +7,8 @@ agent, and writes the steer message into the ticket's team conversation. :func:`
 turn in the ticket's session (the process is started when none exists) through the same gate and settling as a
 message's turn (``agent_serve.before_turn`` / ``after_turn``), and sends the turn's text to the ticket only when the
 agent's reply mode says so (:func:`flow_sdk.builtin.agent_serve.may_speak`); otherwise the text goes to the team as a
-draft and the status is ``held``. The outcome carries a status; the text is never returned.
+draft and the status is ``held``. On a ticket whose assistant is disabled no turn runs at all, and the status is ``held``
+too. The outcome carries a status; the text is never returned.
 """
 
 from __future__ import annotations
@@ -48,6 +49,9 @@ async def steer(run: SteerRun, agent, deployment, source) -> SteerOutcome:
     session = str(TypeId(type=EntityType.CONVERSATION.value, id=run.conversation_id))
 
     attended = await serve.attendance_of(source, run.conversation_id)
+    if attended and await serve.silenced_on(source, run.conversation_id):
+        await serve.note_attendance(await engine.find_process(session), attended)
+        return SteerOutcome(status=SteerStatus.HELD, detail="the assistant is disabled on this ticket")
     if not await serve.before_turn(engine, await engine.find_process(session), attended):
         return SteerOutcome(status=SteerStatus.CAPPED, detail=serve.CAP_REACHED)
     began = time.time()

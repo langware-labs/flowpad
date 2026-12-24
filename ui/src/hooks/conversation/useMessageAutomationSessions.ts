@@ -11,8 +11,10 @@ import {
   FlowMessage,
   QueryFilter,
   QueryRequest,
+  SessionStatus,
   Trigger,
   TypeId,
+  WorkerStatus,
   isSessionError,
   isTurnError,
   isWorking,
@@ -88,9 +90,14 @@ type AutomateState = 'working' | 'ready' | 'needs_you' | 'failed';
 const madeAutomation = (process: AgenticProcess): boolean =>
   (process.sharedContextEntities ?? []).some((tid) => tid.type === Trigger.type);
 
+/** Created, its first turn not begun: `ready` with a worker that has said nothing yet. */
+const notBegun = (process: AgenticProcess, status: string): boolean =>
+  status === SessionStatus.READY &&
+  (!process.worker_status || process.worker_status === WorkerStatus.INITIALIZING);
+
 export function automateState(process: AgenticProcess): AutomateState {
   const status = String(process.status ?? '');
-  if (isWorking(status) || statusFamily(status) === 'starting') return 'working';
+  if (isWorking(status) || statusFamily(status) === 'starting' || notBegun(process, status)) return 'working';
   if (madeAutomation(process)) return 'ready';
   return isSessionError(status) || isTurnError(status) ? 'failed' : 'needs_you';
 }
@@ -220,9 +227,15 @@ export function useMessageAutomationSessions(
 
 const NO_IDS: readonly string[] = [];
 
-/** The newest automation session per conversation, for a list of conversations (the stream inbox rows) — ONE
- *  `$IN` query over `target_typeid_str`, the way the rows' messages are batched. */
-export function useConversationAutomationMarks(conversationIds: readonly string[]): ReadonlyMap<string, AgenticProcess> {
+const asksToAutomate = (p: AgenticProcess) => byHand(p) && automateMessageIds(p).length > 0;
+
+/** What the rows of a list of conversations say about automations, per conversation: the newest session a rule
+ *  started (`runs`) and the newest one asked to automate a message (`automate`) — ONE `$IN` query over
+ *  `target_typeid_str`, the way the rows' messages are batched. */
+export function useConversationAutomationMarks(conversationIds: readonly string[]): {
+  runs: ReadonlyMap<string, AgenticProcess>;
+  automate: ReadonlyMap<string, AgenticProcess>;
+} {
   const key = [...new Set(conversationIds)].sort().join(',');
   const request = useMemo(() => {
     const ids = key ? key.split(',').map((id) => `conversation-${id}`) : NO_IDS;
@@ -235,5 +248,7 @@ export function useConversationAutomationMarks(conversationIds: readonly string[
     });
   }, [key]);
   const { data: processes = NONE } = useEntitiesQuery<AgenticProcess>(request, { enabled: !!key });
-  return useNewestBy(processes, sessionConversationIds);
+  const runs = useNewestBy(processes, sessionConversationIds);
+  const automate = useNewestBy(processes, sessionConversationIds, asksToAutomate);
+  return { runs, automate };
 }
