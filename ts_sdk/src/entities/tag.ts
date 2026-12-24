@@ -43,6 +43,49 @@ export interface ITag extends IEntity {
   system?: boolean;
 }
 
+export type TagStatementsKind = 'statements' | 'test_debug';
+
+/** A case the statement's owner allows although it breaks the statement. */
+export interface StatementException {
+  text: string;
+  why?: string | null;
+  about?: string[];
+}
+
+export interface Statement {
+  text: string;
+  basis?: 'stated' | 'proven' | 'proposed' | null;
+  issues?: string[];
+  about?: string[];
+  exceptions?: StatementException[];
+}
+
+/** A tag's whole block, as `flow tag put --json` takes it. Mirrors `lw_spec.py`; the backend validates it. */
+export interface TagStatementsBlock {
+  depends_on?: string[];
+  statements: Statement[];
+  /** A `statements` block only. */
+  requirements?: { text: string }[];
+  /** A `test_debug` block only. */
+  sites?: { rel_path: string; line?: number | null; note?: string | null }[];
+  proven?: string | null;
+}
+
+/** A tag's block in one project and the doc it is in. Mirrors `TagStatementsSpec`. */
+export interface TagStatements {
+  tag: string;
+  kind: TagStatementsKind | null;
+  /** Null when the doc holds no block for the tag. */
+  block: (TagStatementsBlock & { tag: string }) | null;
+  /** Null when no doc in the project carries the tag. */
+  path: string | null;
+  typeid: string | null;
+  /** Send it back with the next write. */
+  revision: string | null;
+  /** After a put: the exceptions the old block held and the new one does not. */
+  removed_exceptions: { statement: string; exception: StatementException }[];
+}
+
 // `implements ITag` only checks the class; it contributes no members, so every
 // field declared solely on ITag read as "does not exist". deepAssign populates
 // them from the wire — this merge makes them part of the class type.
@@ -86,6 +129,36 @@ export class Tag extends APIEntity<Tag> implements ITag {
 
   async messageTagImpact(): Promise<{ messages: number; automations: number }> {
     return (await dataManager.callAction<unknown, { messages: number; automations: number }>(new ActionInfo('message-tag-impact', Tag.type, this.id, 'GET')))!;
+  }
+
+  /** The tag's statements in a project, and the doc they are in. */
+  async statements(projectId: string): Promise<TagStatements> {
+    const action = new ActionInfo('statements', Tag.type, this.id, 'GET');
+    action.queryParameters = { project_id: projectId };
+    return (await dataManager.callAction<unknown, TagStatements>(action))!;
+  }
+
+  /**
+   * Write the tag's whole block, as `flow tag put` does. `revision` is the one `statements()` answered:
+   * null creates the doc in the project's `docs`. Refused with a 409 when the doc changed since, and with a
+   * 400 carrying `data.problems` when the block is not valid.
+   */
+  async putStatements(
+    projectId: string,
+    block: TagStatementsBlock,
+    revision: string | null,
+    kind: TagStatementsKind = 'statements',
+  ): Promise<TagStatements> {
+    const action = new ActionInfo('put-statements', Tag.type, this.id, 'POST');
+    action.bodyParameters = { project_id: projectId, block, kind, expected_revision: revision };
+    return (await dataManager.callAction<unknown, TagStatements>(action))!;
+  }
+
+  /** Remove the tag's block, as `flow tag drop` does. The doc stays. Refused as `putStatements` is. */
+  async dropStatements(projectId: string, revision: string | null): Promise<TagStatements> {
+    const action = new ActionInfo('drop-statements', Tag.type, this.id, 'POST');
+    action.bodyParameters = { project_id: projectId, expected_revision: revision };
+    return (await dataManager.callAction<unknown, TagStatements>(action))!;
   }
 
   constructor(entity: Partial<ITag> = {}) {
