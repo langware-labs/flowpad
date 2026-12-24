@@ -38,6 +38,25 @@ if TYPE_CHECKING:
     from flow_sdk.lw.collection import ProjectWrite
 
 
+def _find_answered_revision(doc: Path, written: bytes) -> str:
+    """The revision a write answers once its doc is indexed. Indexing may stamp the doc's id into it: then it is
+    the revision of the stamped doc. Any other difference is someone else's write, which the caller has not seen,
+    so it gets the revision of its own and its next write is refused. So does a doc that cannot be read back."""
+    from flow_sdk.assets.document import content_revision, read_document_bytes
+    from flow_sdk.assets.frontmatter import merge_frontmatter
+    from flow_sdk.capsules.errors import CapsuleError
+
+    ours = written
+    try:
+        now = doc.read_bytes()
+        doc_id = read_document_bytes(now).fields.get("id")
+        if doc_id and merge_frontmatter(written.decode("utf-8"), {"id": doc_id}, prepend=True).encode("utf-8") == now:
+            ours = now
+    except (OSError, ValueError, CapsuleError):
+        pass  # the write itself landed: its own revision is the answer
+    return content_revision(ours)
+
+
 class Tag(Entity):
     """A blessed dot-taxonomy tag whose canonical ``name`` is its natural key."""
 
@@ -162,7 +181,7 @@ class Tag(Entity):
 
     async def _write_statements(self, project_id: str, write: "Callable[[Path], ProjectWrite]") -> ApiResponse:
         """Run ``write`` on the project's folder, index the doc it wrote, and answer."""
-        from flow_sdk.assets.document import DocumentConflict, read_document_bytes
+        from flow_sdk.assets.document import DocumentConflict
         from flow_sdk.builtin.remote_worker_session import project_folder
         from flow_sdk.fs_store.reindex import reindex_paths
 
@@ -179,12 +198,9 @@ class Tag(Entity):
             return ApiFailResponse(message="\n".join(problems), status_code=400, data={"problems": problems})
         indexed = await reindex_paths([str(done.doc)])
         warnings = [{"error_code": "not_indexed", "message": f"{path} is written but not indexed"} for path in indexed.skipped]
-        # Indexing may write the doc's id into it. Any other difference is someone else's write: the caller has
-        # not seen it, so it gets the revision of its own put and its next one is refused.
-        ours, now = read_document_bytes(done.written), read_document_bytes(await asyncio.to_thread(done.doc.read_bytes))
-        only_id = now.body == ours.body and {**now.fields, "id": None} == {**ours.fields, "id": None}
+        revision = await asyncio.to_thread(_find_answered_revision, done.doc, done.written)
         removed = [exception for _statement, exception in done.removed]
-        result = TagWriteResultSpec(path=str(done.doc), revision=(now if only_id else ours).revision, removed_exceptions=removed)
+        result = TagWriteResultSpec(path=str(done.doc), revision=revision, removed_exceptions=removed)
         return ApiSuccessResponse(data=result, warnings=warnings or None)
 
     @classmethod

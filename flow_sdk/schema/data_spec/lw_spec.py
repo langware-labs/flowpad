@@ -241,8 +241,8 @@ class TagWriteResultSpec(DataSpec):
 
 
 class TagStatementsSpec(DataSpec):
-    """A tag's block in a project and the doc it is in. No doc: all None. The doc holds no block for the tag:
-    ``kind`` and ``block`` are None."""
+    """A tag's block in a project and the doc it is in. No doc: all None. The doc holds no valid block for
+    the tag: ``kind`` and ``block`` are None."""
 
     spec_kind: ClassVar[str] = "lw.tag_statements"
 

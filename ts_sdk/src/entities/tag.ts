@@ -2,6 +2,7 @@ import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { IEntity, EntityMerge } from '../IEntity';
 import apiClient from '../client';
+import type { ApiWarning } from '../ApiResponse';
 
 /**
  * System-owned first segments — keep in lockstep with
@@ -70,7 +71,8 @@ export interface TestDebugBlock extends Omit<StatementsBlock, 'requirements'> {
   proven?: string | null;
 }
 
-/** What `Tag.statements` answers; all null when no doc in the project has the tag. */
+/** What `Tag.statements` answers; all null when the tag has no doc in the project, `kind` and `block` null when
+ *  its doc holds no valid block for it. */
 export interface TagStatements {
   kind: 'statements' | 'test_debug' | null;
   block: StatementsBlock | TestDebugBlock | null;
@@ -99,6 +101,8 @@ export interface TagWriteResult {
   path: string;
   revision: string;
   removed_exceptions: StatementException[];
+  /** `not_indexed`: the doc is written, but the tag's context does not list it yet. */
+  warnings: ApiWarning[];
 }
 
 // `implements ITag` only checks the class; it contributes no members, so every
@@ -158,14 +162,16 @@ export class Tag extends APIEntity<Tag> implements ITag {
   async put(body: TagPut): Promise<TagWriteResult> {
     const action = new ActionInfo('put', Tag.type, this.id, 'POST');
     action.bodyParameters = { ...body };
-    return (await dataManager.callAction<unknown, TagWriteResult>(action))!;
+    const { data, warnings } = await dataManager.callActionWithWarnings<Omit<TagWriteResult, 'warnings'>>(action);
+    return { ...data, warnings };
   }
 
   /** `flow tag drop` for this tag in a project. The doc stays. Fails as `put` does. */
   async drop(body: TagDrop): Promise<TagWriteResult> {
     const action = new ActionInfo('drop', Tag.type, this.id, 'POST');
     action.bodyParameters = { ...body };
-    return (await dataManager.callAction<unknown, TagWriteResult>(action))!;
+    const { data, warnings } = await dataManager.callActionWithWarnings<Omit<TagWriteResult, 'warnings'>>(action);
+    return { ...data, warnings };
   }
 
   constructor(entity: Partial<ITag> = {}) {

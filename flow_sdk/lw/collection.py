@@ -19,6 +19,7 @@ from flow_sdk.assets.document import DocumentConflict, content_revision
 from flow_sdk.assets.frontmatter import _extract_frontmatter, _yaml_load, merge_frontmatter
 from flow_sdk.assets.project_manifest import namespace_for, project_root_of
 from flow_sdk.capsules.atomic import atomic_write, capsule_lock
+from flow_sdk.capsules.errors import CapsuleError
 from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.operations.namespace_roots import root_for
 from flow_sdk.lw.blocks import Block, parse_blocks, render_block, validate
@@ -41,6 +42,7 @@ class Collection:
     root: Path
     blocks: list[Block] = field(default_factory=list)
     doc_tags: dict[str, Path] = field(default_factory=dict)  # a frontmatter tag -> its doc
+    own_tags: dict[str, Path] = field(default_factory=dict)  # a frontmatter ``tag``, the doc's own -> its doc
     doc_deps: dict[Path, list[str]] = field(default_factory=dict)  # a doc holding blocks -> its ``depends_on``
     #: Other projects' docs roots by namespace, for ``--<ns>--`` dependencies the machine cannot place itself.
     packages: dict[str, Path] = field(default_factory=dict)
@@ -151,6 +153,8 @@ def load(
         # ``tag`` is the doc's own tag; ``tags`` is every tag the index binds the doc to.
         for tag in _tag_list(front.get("tag")) + _tag_list(front.get("tags")):
             collection.doc_tags.setdefault(tag, path)
+        for tag in _tag_list(front.get("tag")):
+            collection.own_tags.setdefault(tag, path)
         found = parse_blocks(text, path) if any(kind in text for kind in BLOCK_KINDS) else []
         if found:
             collection.blocks += found
@@ -339,7 +343,10 @@ def put(
             new_text = text.rstrip("\n") + "\n\n" + render_block(spec) + "\n"
         tags = _tag_list(_front(new_text).get("tags"))
         if tag not in tags:
-            new_text = merge_frontmatter(new_text, {"tags": tags + [tag]})
+            try:
+                new_text = merge_frontmatter(new_text, {"tags": tags + [tag]})
+            except (ValueError, CapsuleError) as exc:
+                return [Problem(doc, 1, f"the tag cannot be added to the doc's header: {' '.join(str(exc).split())}")]
         found = [p for p in check(load(root or docs_root(doc), {doc: new_text}), only=doc) if p.path == doc]
         if not found:
             _write(doc, new_text, newline, written)
@@ -357,17 +364,24 @@ class ProjectWrite(NamedTuple):
     written: bytes
 
 
-def _doc_with_tag(root: Path, tag: str) -> Optional[Path]:
-    """The doc under ``root`` that holds the tag's block, else the one whose header lists the tag."""
-    collection = load(root, containing=tag)
-    block = collection.by_tag().get(tag)
-    return block.path if block else collection.doc_tags.get(tag)
+def _doc_for_tag(project: Path, tag: str) -> Path:
+    """The tag's doc in the project: the one that holds its block (a valid one first), else the one whose own
+    ``tag`` it is, else the first that lists it, else ``<tag>.md``, there or not. That one is in ``docs``, but a
+    project that keeps its statement docs elsewhere gets it beside them: once ``docs`` exists, only it is read."""
+    root, docs = _docs_in(project), Path(project).resolve() / "docs"
+    found = load(root, containing=tag)
+    block = found.by_tag().get(tag) or next((b for b in found.blocks if b.written_tag == tag), None)
+    doc = block.path if block else found.own_tags.get(tag) or found.doc_tags.get(tag)
+    if doc is None:
+        everything = load(root) if root != docs else None
+        doc = (root if everything and (everything.blocks or everything.doc_tags) else docs) / f"{tag}.md"
+    return doc
 
 
 def read_in_project(project: Path, tag: str) -> TagStatementsSpec:
     """The tag's doc in the project and its block there."""
-    doc = _doc_with_tag(_docs_in(project), tag)
-    if doc is None:
+    doc = _doc_for_tag(project, tag)
+    if not doc.is_file():
         return TagStatementsSpec()
     raw = doc.read_bytes()
     text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
@@ -377,13 +391,8 @@ def read_in_project(project: Path, tag: str) -> TagStatementsSpec:
 
 
 def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectWrite:
-    """``put`` for a caller that names a project and no doc: the tag's doc, else a new ``docs/<tag>.md``. A
-    project that keeps its blocks outside a ``docs`` folder gets the new doc beside them: once ``docs``
-    exists, only it is read."""
-    root, docs = _docs_in(project), Path(project).resolve() / "docs"
-    doc = _doc_with_tag(root, tag)
-    if doc is None:
-        doc = (docs if docs.is_dir() or not load(root).blocks else root) / f"{tag}.md"
+    """``put`` for a caller that names a project and no doc; the tag's doc is created when it is not there."""
+    root, doc = _docs_in(project), _doc_for_tag(project, tag)
     starting_text = merge_frontmatter(f"# {title}\n", {"id": mint_uuid(), "title": title})
     removed: list = []
     written: list[bytes] = []
@@ -394,10 +403,9 @@ def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, e
 
 def drop_in_project(project: Path, tag: str, expected_revision: str) -> ProjectWrite:
     """``remove`` for a caller that names a project and no doc."""
-    root = _docs_in(project)
-    doc = _doc_with_tag(root, tag)
-    if doc is None:
-        raise DocumentConflict(root, None)
+    root, doc = _docs_in(project), _doc_for_tag(project, tag)
+    if not doc.is_file():
+        raise DocumentConflict(doc, None)
     written: list[bytes] = []
     problems = remove(doc, tag, root, expected_revision=expected_revision, written=written)
     return ProjectWrite(doc, problems, [], written[0] if written else b"")

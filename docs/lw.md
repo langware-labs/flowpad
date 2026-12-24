@@ -252,13 +252,15 @@ Three actions of the `tag` entity, under `/api/v1/graph/tag/<id>/`. They name a 
 | `POST put` `{project_id, kind?, block, expected_revision?}` | `tag.put(body)` | `flow tag put`. |
 | `POST drop` `{project_id, expected_revision}` | `tag.drop(body)` | `flow tag drop`. The doc and its header stay. |
 
-- The doc is the one that holds the tag's block, else the one whose header lists the tag, else (a put) a new `docs/<tag>.md`.
-  As for the commands, a project with a `docs` folder is read only there; one that keeps its blocks elsewhere gets the new doc at its root.
+- The doc is the one that holds the tag's block, else the one whose own `tag` it is, else the first whose `tags` list it,
+  else `docs/<tag>.md`, which a put creates when it is not there. As for the commands, a project with a `docs` folder is
+  read only there; one that keeps its statement docs elsewhere gets the new doc at its root.
+- When the tag's block is not valid, `kind` and `block` are null and a put is refused until the doc is fixed.
 - `expected_revision` is the revision of the doc that was read, as `statements` or the last write answered it;
   null says there was no doc. Another revision is a 409 with the doc's `path` and `current_revision`.
 - A refused put or drop is a 400 whose `problems` are the lines the command prints. Nothing is written.
 - A write answers `{path, revision, removed_exceptions}`. The doc is indexed by then, so the tag's context lists it; when indexing
-  failed, the answer carries a `not_indexed` warning.
+  failed, the answer carries a `not_indexed` warning (`warnings` in the SDK's result).
 
 ## Who writes it
 
