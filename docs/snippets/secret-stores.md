@@ -89,6 +89,10 @@ environment. Whoever asks for a store resolves the path or prefix and hands it
 over — or takes the default. A misspelled config key is refused, and another
 type registers with `register_store(cls)`.
 
+**Is it open?** `await store.access()` says whether this machine can read the store now (`VaultAccessSpec`), and
+`open()` / `close()` change it. `env_file` and `vault` are always open; `onepassword` and `gcp` ask their manager's
+own command line ([secret_share](../secret_share.md#open-or-sealed--a-managers-access)).
+
 **The connecting key is the environment variable name.** Every store is keyed by
 `ENV_VAR_NAME`; how a store spells that key internally (a file line, a vault
 entry) is its own business. `load` returns a dict of names and `save` takes one,

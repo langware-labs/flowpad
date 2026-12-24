@@ -92,6 +92,9 @@ logger = logging.getLogger(__name__)
 # bootstrap already hands every page. An open tab starts, reconfigures or stops Sentry without a reload.
 # `agent.no_token_source` says nothing can fund a process's harness: one frame per refused turn or spawn
 # (docs/flow-events.md).
+# `secrets.changed` says a secret vault was opened or sealed here, or which vaults there are changed: one frame
+# per CHANGE (asking and getting the same answer emits nothing), carrying nothing. The key menu reads again.
+# `cloud_driver.changed` says the same of a cloud's command line (signed in or out, its login's browser).
 FORWARDED_TAG_PATTERNS: list[str] = [
     "app.ready",
     "graph_workflow.*",
@@ -108,6 +111,8 @@ FORWARDED_TAG_PATTERNS: list[str] = [
     "deployment.synced",
     "dataset.rows.changed",
     "sentry_info.changed",
+    "secrets.changed",
+    "cloud_driver.changed",
 ]
 
 #: Envelopes retained for the Signals feed's initial paint. Bounded because the

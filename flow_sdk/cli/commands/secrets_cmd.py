@@ -51,8 +51,9 @@ def _refused(status: int, body: dict) -> None:
     _refuse(str((body.get("data") or {}).get("error_code") or ""), str(body.get("message") or f"HTTP {status}"))
 
 
-def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = False) -> Any:
-    """``credentials/<verb>`` over the backend, else the service function in this process."""
+def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = False, may_lag: bool = False) -> Any:
+    """``credentials/<verb>`` over the backend, else the service function in this process. ``may_lag``: ``{}`` when
+    the backend is still at it (``post_graph_json``'s ``answer_may_lag``)."""
     port = discover_port(required=False)
     if needs_project:
         payload["project_id"] = _project_id(port, payload.get("project_id"))
@@ -61,7 +62,7 @@ def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = F
     if port is not None:
         if get:
             return get_graph_json(f"{_url(port)}/{verb}", params=payload or None, on_error=_refused)
-        return post_graph_json(f"{_url(port)}/{verb}", payload, on_error=_refused)
+        return post_graph_json(f"{_url(port)}/{verb}", payload, on_error=_refused, answer_may_lag=may_lag)
 
     async def here() -> Any:
         from flow_sdk.builtin import credential_service as svc  # noqa: PLC0415
@@ -143,7 +144,7 @@ def vault_default_cmd(
 @secrets_app.command("active")
 def active_cmd(project: _ProjectOpt = None) -> None:
     """The vault in use here — the project's default, else this instance's — whether this computer can use
-    it, and its manager's own instructions. Never a value."""
+    it, its access as last known (`flow secrets status` asks now), and its manager's own instructions. Never a value."""
     port = discover_port(required=False)
     pid = _project_id(port, project) or ""
     ok(_call("active", {"project_id": pid}, needs_project=False, get=True))
@@ -151,10 +152,14 @@ def active_cmd(project: _ProjectOpt = None) -> None:
 
 def _access(vault: Optional[str], project: Optional[str], change: str) -> None:
     """``vault``'s access (default: the vault in use here), after ``change``. Exit 1 unless it ends where asked."""
-    from flow_sdk.secrets.managers import VaultAccess  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.secret_vault_spec import VaultAccess  # noqa: PLC0415
 
     pid = _project_id(discover_port(required=False), project) or ""
-    result = _call("vault-access", {"project_id": pid, "vault": vault or "", "change": change}, needs_project=False)
+    asked = {"project_id": pid, "vault": vault or "", "change": change}
+    result = _call("vault-access", asked, needs_project=False, may_lag=change == "open")
+    if not result:  # the person has not answered yet: the backend goes on waiting for them, and tells the app
+        ok({"waiting": True, "detail": "waiting for approval in the manager's app or browser; `flow secrets status` tells when it is open"})
+        raise typer.Exit(EXIT_NOT_YET)
     ok(result)
     if result.get("state") != (VaultAccess.SEALED if change == "close" else VaultAccess.OPEN):
         raise typer.Exit(EXIT_NOT_YET)
@@ -171,7 +176,8 @@ def status_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
 
 @secrets_app.command("open")
 def open_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Open VAULT's access on this computer: its manager's sign-in, which may ask the person in its app or browser."""
+    """Open VAULT's access on this computer: its manager's sign-in, which may ask the person in its app or browser.
+    Exit 1 when it is not open yet; `waiting` says the person is still being asked."""
     _access(vault, project, "open")
 
 
@@ -272,6 +278,8 @@ def setup_cmd(vault: Annotated[str, typer.Argument(help="The vault to set up (e.
     code = asyncio.run(_setup(vault, project))
     if code:
         raise typer.Exit(code)
+    if discover_port(required=False) is not None:  # it ran in this process: the backend asks, and tells the app
+        _call("vault-access", {"project_id": project, "vault": vault})
 
 
 async def _setup(vault_name: str, project_id: Optional[str]) -> int:

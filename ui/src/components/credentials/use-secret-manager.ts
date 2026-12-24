@@ -1,50 +1,52 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { credentialsService, type CloudAccessState, type CloudDriver, type SecretVaultList, type VaultAccessState, type VaultRef } from '@sdk';
+import { CLOUD_DRIVER_CHANGED_TAG, credentialsService, type CloudAccessState, type CloudDriver, type SecretVaultList, type VaultRef } from '@sdk';
+import { useOnTag } from '@sdk/react/hooks';
 
 export const SECRET_MANAGER_KEY = ['secret-manager'] as const;
 
 const EMPTY: SecretVaultList = { vaults: {}, rows: [], global: null, active: null };
 
 /**
- * A project's secret manager — its vaults described, the global one and the one in use — as one cache entry
- * per project, shared by every surface. One request; it runs no manager, so reading it never raises an
- * unlock prompt.
+ * A project's secret manager — its vaults described with their access as last known, the global one and the one
+ * in use — as one cache entry per project, shared by every surface. One request; it runs no manager, so reading
+ * it never raises an unlock prompt. Read again whenever the backend says a vault changed, whoever changed it.
  */
 export function useSecretManager(projectId: string | null, options?: { enabled?: boolean }) {
+  const enabled = !!projectId && options?.enabled !== false;
   const query = useQuery({
     queryKey: [...SECRET_MANAGER_KEY, projectId ?? ''],
     queryFn: () => credentialsService.vaultList(projectId as string),
-    enabled: !!projectId && options?.enabled !== false,
+    enabled,
   });
+  const refresh = useRefreshSecretManager();
+  useEffect(() => (enabled ? credentialsService.onVaultsChanged(() => void refresh()) : undefined), [enabled, refresh]);
   return { ...query, data: query.data ?? EMPTY };
 }
 
-/** Its own root, not under `SECRET_MANAGER_KEY`: a change to the vault list must not re-ask every manager. */
-const accessKey = (projectId: string, vault: VaultRef) => ['vault-access', projectId, vault.scope, vault.name] as const;
-
 /**
- * Whether one vault's access is open on this computer, with a `change` that opens or closes it. The status
- * read asks nothing of the person. It goes stale fast, because a manager seals itself (a timeout, a locked
- * app) without telling anyone.
+ * Ask a vault's manager where it stands (nothing the person sees), and `change` to open or seal it. Every answer
+ * lands in `useSecretManager`, the one place a state is read from. A manager seals itself without telling anyone,
+ * so each mount asks again; `ask: false` leaves what is known alone.
  */
-export function useVaultAccess(projectId: string | null, vault: VaultRef | null, options?: { enabled?: boolean }) {
-  const qc = useQueryClient();
-  const on = !!projectId && !!vault;
-  const query = useQuery({
-    queryKey: on ? accessKey(projectId, vault) : ['vault-access'],
-    queryFn: () => credentialsService.vaultAccess(projectId as string, vault as VaultRef),
-    enabled: on && options?.enabled !== false,
-    staleTime: 15_000,
-  });
+export function useVaultAccess(projectId: string | null, vault: VaultRef | null, ask: boolean) {
+  const refresh = useRefreshSecretManager();
+  const { name, scope } = vault ?? {};
   const change = useCallback(
-    async (to: 'open' | 'close') => {
-      if (!projectId || !vault) return;
-      qc.setQueryData<VaultAccessState>(accessKey(projectId, vault), await credentialsService.vaultAccess(projectId, vault, to));
+    async (to: '' | 'open' | 'close') => {
+      if (!projectId || !name || !scope) return;
+      await credentialsService.vaultAccess(projectId, { name, scope }, to);
+      await refresh();
     },
-    [qc, projectId, vault],
+    [projectId, name, scope, refresh],
   );
-  return { access: query.data ?? null, loading: query.isFetching, change };
+  const { isFetching } = useQuery({
+    queryKey: ['vault-access', projectId ?? '', scope ?? '', name ?? ''],
+    queryFn: () => change('').then(() => true),
+    enabled: !!projectId && !!vault && ask,
+    staleTime: 0,
+  });
+  return { asking: isFetching, change };
 }
 
 /** Re-read the secret manager everywhere it is shown — after a vault, the default or the global one changed. */
@@ -55,12 +57,19 @@ export function useRefreshSecretManager() {
 
 /**
  * Whether one cloud's command line is signed in on this computer, with a `change` that signs it in or out.
- * Like a vault's access it asks nothing of the person and goes stale fast: a sign-in expires by itself.
+ * Like a vault's access it asks nothing of the person and goes stale fast: a sign-in expires by itself. Asked
+ * again when any window changes it, and on coming back to this one (a `gcloud auth login` in a terminal).
  */
 export function useCloudAccess(driver: CloudDriver) {
   const qc = useQueryClient();
   const id = String(driver.id);
   const query = useQuery({ queryKey: ['cloud-access', id], queryFn: () => driver.access(), staleTime: 15_000 });
+  const askAgain = useCallback(() => void qc.invalidateQueries({ queryKey: ['cloud-access', id] }), [qc, id]);
+  useOnTag(CLOUD_DRIVER_CHANGED_TAG, askAgain);
+  useEffect(() => {
+    window.addEventListener('focus', askAgain);
+    return () => window.removeEventListener('focus', askAgain);
+  }, [askAgain]);
   const change = useCallback(
     async (to: 'login' | 'logout') => {
       qc.setQueryData<CloudAccessState>(['cloud-access', id], await (to === 'login' ? driver.login() : driver.logout()));

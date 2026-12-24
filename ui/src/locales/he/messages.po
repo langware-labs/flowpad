@@ -25878,13 +25878,13 @@ msgid "Not installed"
 msgstr "לא מותקן"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here"
-msgstr ""
-
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here · {0}"
-msgstr "לא מותקן כאן · {0}"
+msgid "not installed here"
+msgstr "לא מותקן כאן"
+
+#: src/components/footer/SecretManagerChip.tsx
+#~ msgid "not installed here · {0}"
+#~ msgstr "לא מותקן כאן · {0}"
 
 #. placeholder {0}: v.missing_tool
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
@@ -27014,6 +27014,10 @@ msgstr "רק אתם רואים את זה"
 msgid "Oops! Page not found"
 msgstr "אופס! הדף לא נמצא"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "open"
+msgstr "פתוחה"
+
 #: src/components/asset-counters/AssetListView.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
@@ -27074,10 +27078,9 @@ msgstr "אופס! הדף לא נמצא"
 msgid "Open"
 msgstr "פתחו"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "open · {0}"
-msgstr "פתוחה · {0}"
+#~ msgid "open · {0}"
+#~ msgstr "פתוחה · {0}"
 
 #. placeholder {0}: app.name
 #. placeholder {0}: file.path
@@ -34009,10 +34012,13 @@ msgstr "גלילה לזום · גרירה להזזה · לחיצה על מספר
 msgid "Scroll to zoom · drag to pan{0}"
 msgstr "גלילה לזום · גרירה להזזה{0}"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "sealed · {0}"
-msgstr "נעולה · {0}"
+msgid "sealed"
+msgstr "נעולה"
+
+#: src/components/footer/SecretManagerChip.tsx
+#~ msgid "sealed · {0}"
+#~ msgstr "נעולה · {0}"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Sealed on this computer for each recipient's Flowpad — only they can open them."
@@ -34334,17 +34340,13 @@ msgstr "מנהל סודות"
 msgid "Secret manager settings"
 msgstr "הגדרות מנהל הסודות"
 
-#. placeholder {0}: active.manager_title
-#. placeholder {1}: active.name
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Secret manager: {0} · {1} ({scopeWord})"
-msgstr "מנהל סודות: {0} · {1} ({scopeWord})"
+#~ msgid "Secret manager: {0} · {1} ({scopeWord})"
+#~ msgstr "מנהל סודות: {0} · {1} ({scopeWord})"
 
-#. placeholder {0}: active.manager_title
-#. placeholder {1}: active.name
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Secret manager: {0} · {1} ({scopeWord}) · sealed"
-msgstr "מנהל סודות: {0} · {1} ({scopeWord}) · נעולה"
+#~ msgid "Secret manager: {0} · {1} ({scopeWord}) · sealed"
+#~ msgstr "מנהל סודות: {0} · {1} ({scopeWord}) · נעולה"
 
 #: src/components/account/secrets-section.tsx
 msgid "Secret saved"
@@ -40490,7 +40492,6 @@ msgstr "התהליך הזה מצביע על פרויקט שנמחק."
 
 #: src/components/assets/confirm-project-delete.ts
 #: src/components/connections-manager.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/project-home/ProjectHomeMenu.tsx
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "this project"

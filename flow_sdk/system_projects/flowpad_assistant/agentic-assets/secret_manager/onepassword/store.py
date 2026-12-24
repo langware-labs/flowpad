@@ -22,7 +22,8 @@ from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec as
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError, StoreAccessDenied, StoreNeedsConnection, StoreToolMissing
-from flow_sdk.secrets.store import SecretStore, plain_values, register_store
+from flow_sdk.secrets.managers import ManagedStore
+from flow_sdk.secrets.store import plain_values, register_store
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ async def _run_op(args: list[str], stdin: Optional[str] = None) -> tuple[int, st
 
 
 @register_store
-class OnePasswordStore(SecretStore):
+class OnePasswordStore(ManagedStore):
     type_name: ClassVar[str] = "onepassword"
     config_spec: ClassVar[type[DataSpec]] = OnePasswordConfig
     config: OnePasswordConfig

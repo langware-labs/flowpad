@@ -25878,13 +25878,13 @@ msgid "Not installed"
 msgstr "غير مثبّت"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here"
-msgstr ""
-
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here · {0}"
-msgstr "غير مثبّت هنا · {0}"
+msgid "not installed here"
+msgstr "غير مثبّت هنا"
+
+#: src/components/footer/SecretManagerChip.tsx
+#~ msgid "not installed here · {0}"
+#~ msgstr "غير مثبّت هنا · {0}"
 
 #. placeholder {0}: v.missing_tool
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
@@ -27014,6 +27014,10 @@ msgstr "أنتم وحدكم ترون هذا"
 msgid "Oops! Page not found"
 msgstr "عذرًا! الصفحة غير موجودة"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "open"
+msgstr "مفتوحة"
+
 #: src/components/asset-counters/AssetListView.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
@@ -27074,10 +27078,9 @@ msgstr "عذرًا! الصفحة غير موجودة"
 msgid "Open"
 msgstr "فتح"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "open · {0}"
-msgstr "مفتوحة · {0}"
+#~ msgid "open · {0}"
+#~ msgstr "مفتوحة · {0}"
 
 #. placeholder {0}: app.name
 #. placeholder {0}: file.path
@@ -34009,10 +34012,13 @@ msgstr "مرّر للتكبير · اسحب للتحريك · انقر على ر
 msgid "Scroll to zoom · drag to pan{0}"
 msgstr "التمرير للتكبير · السحب للتحريك{0}"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "sealed · {0}"
-msgstr "مقفلة · {0}"
+msgid "sealed"
+msgstr "مقفلة"
+
+#: src/components/footer/SecretManagerChip.tsx
+#~ msgid "sealed · {0}"
+#~ msgstr "مقفلة · {0}"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Sealed on this computer for each recipient's Flowpad — only they can open them."
@@ -34334,17 +34340,13 @@ msgstr "مدير الأسرار"
 msgid "Secret manager settings"
 msgstr "إعدادات مدير الأسرار"
 
-#. placeholder {0}: active.manager_title
-#. placeholder {1}: active.name
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Secret manager: {0} · {1} ({scopeWord})"
-msgstr "مدير الأسرار: {0} · {1} ({scopeWord})"
+#~ msgid "Secret manager: {0} · {1} ({scopeWord})"
+#~ msgstr "مدير الأسرار: {0} · {1} ({scopeWord})"
 
-#. placeholder {0}: active.manager_title
-#. placeholder {1}: active.name
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Secret manager: {0} · {1} ({scopeWord}) · sealed"
-msgstr "مدير الأسرار: {0} · {1} ({scopeWord}) · مقفلة"
+#~ msgid "Secret manager: {0} · {1} ({scopeWord}) · sealed"
+#~ msgstr "مدير الأسرار: {0} · {1} ({scopeWord}) · مقفلة"
 
 #: src/components/account/secrets-section.tsx
 msgid "Secret saved"
@@ -40490,7 +40492,6 @@ msgstr "هذه العملية تشير إلى مشروع محذوف."
 
 #: src/components/assets/confirm-project-delete.ts
 #: src/components/connections-manager.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/project-home/ProjectHomeMenu.tsx
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "this project"

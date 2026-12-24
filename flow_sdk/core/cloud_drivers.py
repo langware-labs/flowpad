@@ -7,7 +7,8 @@ folders only. Nothing here knows a provider by name; it reads the folder and run
     access = await access_of("gcp")              # signed_in / signed_out / not_installed, and who
     access = await change_access("gcp", AccessChange.LOGIN)
 
-The sign-in is the MACHINE's: a logout signs out every terminal. Commands run the way a secret
+The sign-in is the MACHINE's: a logout signs out every terminal. An answer that differs from the last one
+says :data:`CHANGED_TAG`, so every open window shows it, whichever one signed in. Commands run the way a secret
 manager's do (``secrets.managers``): split into arguments, no shell, output never read —
 ``status`` may print a token. Only ``account`` is read, and only its first line.
 
@@ -31,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 #: The browser each driver's login opens in, per machine: ``{driver: browser id}``.
 PREF_BROWSER = "preferences.cloud.browser"
+#: A command line was signed in or out here, or its login linked to a browser: read its access again.
+CHANGED_TAG = "cloud_driver.changed"
 SHIPPED_ROOT = Path(__file__).resolve().parents[1] / "system_projects" / "flowpad_assistant" / "agentic-assets" / "cloud_driver"
 
 
@@ -39,6 +42,10 @@ class AccessChange(StrEnum):
 
     LOGIN = "login"
     LOGOUT = "logout"
+
+
+#: ``{driver: its last answer}``, in this process.
+_last: dict[str, CloudAccessSpec] = {}
 
 
 class UnknownCloudDriver(KeyError):
@@ -113,6 +120,17 @@ def _signed_out(spec: CloudDriverSpec, detail: str = "") -> CloudAccessSpec:
     return CloudAccessSpec(state=CloudAccess.SIGNED_OUT, can_login=bool(_login_command(spec)), detail=detail)
 
 
+def _keep(name: str, access: CloudAccessSpec) -> CloudAccessSpec:
+    """``access``, told to the app when it is news. ``detail`` is not: it is for whoever asked."""
+    from flow_sdk.tags import emit_tag, target_of  # noqa: PLC0415
+
+    news = access.model_copy(update={"detail": ""})
+    if _last.get(name) != news:
+        _last[name] = news
+        emit_tag(CHANGED_TAG, target_of("cloud_driver", name), {})
+    return access
+
+
 def _links() -> dict:
     from flow_sdk.preferences import read_instance_pref  # noqa: PLC0415
 
@@ -167,11 +185,11 @@ async def access_of(name: str, *, detail: str = "") -> CloudAccessSpec:
 
     spec = get(name)
     if _missing_tool(spec):
-        return CloudAccessSpec(state=CloudAccess.NOT_INSTALLED, detail=detail)
+        return _keep(spec.name, CloudAccessSpec(state=CloudAccess.NOT_INSTALLED, detail=detail))
     (code, _), who = await asyncio.gather(_run(spec.status, {}), _account(spec))
     access = (CloudAccessSpec(state=CloudAccess.SIGNED_IN, account=who, can_logout=bool(spec.logout), detail=detail)
               if code == 0 else _signed_out(spec, detail))
-    return await asyncio.to_thread(_with_link, spec, access)  # it reads this machine's browsers from disk
+    return _keep(spec.name, await asyncio.to_thread(_with_link, spec, access))  # it reads this machine's browsers from disk
 
 
 async def change_access(name: str, change: AccessChange) -> CloudAccessSpec:
@@ -185,11 +203,11 @@ async def change_access(name: str, change: AccessChange) -> CloudAccessSpec:
         return await access_of(name, detail=f"{spec.title or spec.name} has no {change.value} on this machine")
     code, err = await _run(command, {}, _login_env(spec) if change == AccessChange.LOGIN else None)
     if code == 0 and change == AccessChange.LOGOUT:
-        return await asyncio.to_thread(_with_link, spec, _signed_out(spec))  # a logout that worked IS the state
+        return _keep(spec.name, await asyncio.to_thread(_with_link, spec, _signed_out(spec)))  # a logout that worked IS the state
     return await access_of(name, detail="" if code == 0 else (err or f"{change.value} failed"))
 
 
 __all__ = [
-    "AccessChange", "CloudDriverSpec", "UnknownCloudDriver", "access_of", "change_access", "get", "link_browser",
+    "AccessChange", "CHANGED_TAG", "CloudDriverSpec", "UnknownCloudDriver", "access_of", "change_access", "get", "link_browser",
     "linked_browser", "list_drivers",
 ]

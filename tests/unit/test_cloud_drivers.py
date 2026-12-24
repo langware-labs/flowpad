@@ -70,6 +70,29 @@ async def test_login_and_logout_run_the_drivers_command_and_answer_the_state_aft
     assert failed.state is CloudAccess.SIGNED_OUT and "FileNotFoundError" in failed.detail
 
 
+async def test_every_window_hears_a_sign_in_once_and_a_failed_one_changes_nothing(drivers, tmp_path):
+    from flow_sdk.tags import on_tag
+    from flow_sdk.tags.bus import drain
+
+    mark = tmp_path / "signed-in"
+    signed = f"{PY} -c \"import os,sys; sys.exit(0 if os.path.exists(r'{mark}') else 1)\""
+    drivers("heard", status=signed, login={os: f"{PY} -c \"raise SystemExit('no')\"" for os in ("darwin", "linux", "win32")})
+    heard: list[str] = []
+    off = on_tag(cd.CHANGED_TAG, lambda event: heard.append(event.target))
+    try:
+        await cd.access_of("heard")
+        await cd.access_of("heard")
+        assert (await cd.change_access("heard", cd.AccessChange.LOGIN)).detail == "no"
+        await drain()
+        assert heard == ["cloud_driver:heard"], "the first answer; the same one again says nothing"
+        mark.touch()  # signed in from a terminal: whoever asks next tells every window
+        await cd.access_of("heard")
+        await drain()
+        assert len(heard) == 2
+    finally:
+        off()
+
+
 async def test_a_linked_browser_is_where_the_login_opens_its_page(drivers, tmp_path, monkeypatch):
     """The login is given a launcher in the variable the driver names, and the browser to open;
     with no link it is given neither."""

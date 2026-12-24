@@ -57,6 +57,9 @@ export class SecretManager extends APIEntity<SecretManager> {
   }
 }
 
+/** A cloud command line was signed in or out here, by any window (`CHANGED_TAG`, `flow_sdk/core/cloud_drivers.py`). */
+export const CLOUD_DRIVER_CHANGED_TAG = 'cloud_driver.changed';
+
 /** A cloud command line's sign-in on this machine (`CloudAccessSpec`). Never a credential. */
 export interface CloudAccessState {
   state: 'signed_in' | 'signed_out' | 'not_installed';

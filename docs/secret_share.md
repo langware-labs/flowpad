@@ -234,15 +234,33 @@ and the `active` one in one answer; the footer's key chip (`useSecretManager`) r
 
 ### Open or sealed — a manager's access
 
-A manager's access on a machine is **open** or **sealed** (`VaultAccess`, `flow_sdk/secrets/managers.py`):
-1Password seals itself a few minutes after the last approval, Google Cloud is open while its sign-in holds.
-It is part of every manager's own API, declared in its `secret_manager.json`: `status` (exits 0 while open,
-never prompts), `login` (opens it) and `close` (seals it; empty when the manager cannot). `access_of`,
-`open_access` and `close_access` run them and answer a `VaultAccessSpec` (`state`, `can_open`, `can_close`,
-`detail`). `flow secrets status|open|close [vault]` and `POST …/credentials/vault-access {vault, scope,
-change}` are the same three; with no vault they act on the active one, and `scope: global` names this
-instance's. The footer chip shows the state per vault with Open / Close. A read from a sealed vault is
-refused (`flow secrets run` exits `sealed`, naming `flow secrets open`).
+A manager's access on a machine is **open** or **sealed** (`VaultAccess`; also `not_installed` and `unknown`):
+1Password seals itself 10 minutes after its last use, Google Cloud is open while its sign-in holds. One value
+carries it through every layer, `VaultAccessSpec` (`state`, `can_open`, `can_close`, `detail`, in
+`flow_sdk/schema/data_spec/secret_vault_spec.py`):
+
+* **The store answers it.** Every `SecretStore` has `access()`, `open()` and `close()`; a local store is always
+  open. A manager's store extends `ManagedStore` (`flow_sdk/secrets/managers.py`), which runs the commands its
+  `secret_manager.json` declares: `status` (exits 0 while open, never prompts), `login` (opens it) and `close`
+  (seals it; empty when the manager cannot).
+* **`flow_sdk/secrets/access.py` keeps it.** `access_of(vault)` asks, `change_access(vault, change)` opens or
+  seals, `last_access(vault)` is the last answer and runs nothing. The answer is the sign-in's: vaults whose
+  `status` is the same command share it. A command that can sign the machine in runs inside `using(vault)`, which
+  asks again after it, however it ended. When an answer changes, and when a vault is added, removed or picked, it
+  says `secrets.changed` once, and the app reads the vaults again.
+* **It is never polled**, because asking may count as a use and would hold 1Password open. A manager that seals
+  itself declares `idle_seconds`; it is asked once, just after that long without a use.
+* **Every description of a vault carries it.** `ActiveVaultSpec` has the manager's `icon` and `access`, the last
+  answer (null: nobody asked yet), so `flow secrets active`, `flow secrets vault list` and `GET …/credentials/vaults`
+  say the type and the state together.
+
+`flow secrets status|open|close [vault]` and `POST …/credentials/vault-access {vault, scope, change}` ask, open
+and seal; with no vault they act on the active one, and `scope: global` names this instance's. When the person takes
+longer to approve than a request waits, `flow secrets open` answers `waiting` (exit 1), the backend goes on, and the
+footer turns when they approve. The footer icon is
+the active vault's manager: its logo in colour while open, grey in every other state, a key when no vault is set;
+its menu shows the same per vault, with Open / Close. A read from a sealed vault is refused (`flow secrets run`
+exits `sealed`, naming `flow secrets open`).
 
 **One holder per instance.** A manager's sign-in can belong to the process session that asked for it
 (1Password's CLI does this), so every call to a manager is made by the instance's backend: status, open,

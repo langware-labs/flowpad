@@ -33,7 +33,8 @@ from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec as
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError, StoreAccessDenied, StoreNeedsConnection
-from flow_sdk.secrets.store import SecretStore, plain_values, register_store
+from flow_sdk.secrets.managers import ManagedStore
+from flow_sdk.secrets.store import plain_values, register_store
 
 if TYPE_CHECKING:
     from flow_sdk.connections import Connection
@@ -97,7 +98,7 @@ class GcpVaultConfig(DataSpec):
 
 
 @register_store
-class GcpVaultStore(SecretStore):
+class GcpVaultStore(ManagedStore):
     type_name: ClassVar[str] = "gcp"
     config_spec: ClassVar[type[DataSpec]] = GcpVaultConfig
     connection_scopes: ClassVar[Mapping[str, tuple[str, ...]]] = {"google": (CLOUD_PLATFORM,)}
@@ -348,6 +349,7 @@ class LegacyGcpSecretManagerStore(GcpVaultStore):
     """A ref saved under the old SDK type name keeps resolving to the same store."""
 
     type_name: ClassVar[str] = "gcp_secret_manager"
+    manager: ClassVar[str] = "gcp"
 
 
 def _json(text: str, empty: Any) -> Any:

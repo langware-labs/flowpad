@@ -2,8 +2,19 @@
 import asyncio
 import json
 
+import pytest
+
 from flow_sdk.tags import event_bus
 from flow_sdk.tags.bus import TagEventBus
+
+
+@pytest.fixture(autouse=True)
+def _forwarding_off_after():
+    """Left started, it tells every later test in the run that this process is the server."""
+    from flow_sdk.tags import ws_forward
+
+    yield
+    ws_forward.reset_for_tests()
 
 
 def test_allowlisted_tag_forwards_exact_envelope(monkeypatch):

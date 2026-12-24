@@ -25878,13 +25878,13 @@ msgid "Not installed"
 msgstr "Not installed"
 
 #: src/components/footer/SecretManagerChip.tsx
+#: src/components/footer/SecretManagerChip.tsx
 msgid "not installed here"
 msgstr "not installed here"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here · {0}"
-msgstr "not installed here · {0}"
+#~ msgid "not installed here · {0}"
+#~ msgstr "not installed here · {0}"
 
 #. placeholder {0}: v.missing_tool
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
@@ -27014,6 +27014,10 @@ msgstr "Only you can see this"
 msgid "Oops! Page not found"
 msgstr "Oops! Page not found"
 
+#: src/components/footer/SecretManagerChip.tsx
+msgid "open"
+msgstr "open"
+
 #: src/components/asset-counters/AssetListView.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
@@ -27074,10 +27078,9 @@ msgstr "Oops! Page not found"
 msgid "Open"
 msgstr "Open"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "open · {0}"
-msgstr "open · {0}"
+#~ msgid "open · {0}"
+#~ msgstr "open · {0}"
 
 #. placeholder {0}: app.name
 #. placeholder {0}: file.path
@@ -34009,10 +34012,13 @@ msgstr "Scroll to zoom · drag to pan · click a number for the steps"
 msgid "Scroll to zoom · drag to pan{0}"
 msgstr "Scroll to zoom · drag to pan{0}"
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "sealed · {0}"
-msgstr "sealed · {0}"
+msgid "sealed"
+msgstr "sealed"
+
+#: src/components/footer/SecretManagerChip.tsx
+#~ msgid "sealed · {0}"
+#~ msgstr "sealed · {0}"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Sealed on this computer for each recipient's Flowpad — only they can open them."
@@ -34334,17 +34340,13 @@ msgstr "Secret manager"
 msgid "Secret manager settings"
 msgstr "Secret manager settings"
 
-#. placeholder {0}: active.manager_title
-#. placeholder {1}: active.name
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Secret manager: {0} · {1} ({scopeWord})"
-msgstr "Secret manager: {0} · {1} ({scopeWord})"
+#~ msgid "Secret manager: {0} · {1} ({scopeWord})"
+#~ msgstr "Secret manager: {0} · {1} ({scopeWord})"
 
-#. placeholder {0}: active.manager_title
-#. placeholder {1}: active.name
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Secret manager: {0} · {1} ({scopeWord}) · sealed"
-msgstr "Secret manager: {0} · {1} ({scopeWord}) · sealed"
+#~ msgid "Secret manager: {0} · {1} ({scopeWord}) · sealed"
+#~ msgstr "Secret manager: {0} · {1} ({scopeWord}) · sealed"
 
 #: src/components/account/secrets-section.tsx
 msgid "Secret saved"
@@ -40490,7 +40492,6 @@ msgstr "This process points to a deleted project."
 
 #: src/components/assets/confirm-project-delete.ts
 #: src/components/connections-manager.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/project-home/ProjectHomeMenu.tsx
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "this project"

@@ -180,7 +180,7 @@ function CloudDriverRow({ driver, linked, linkAction }: { driver: CloudDriver; l
       <Row
         testId={testId}
         data={{ 'data-state': state ?? 'loading' }}
-        icon={<FlowIcon icon={driver.icon ?? ''} className="h-3.5 w-3.5 shrink-0" />}
+        icon={<FlowIcon icon={driver.icon ?? ''} className={cn('h-3.5 w-3.5 shrink-0', state !== 'signed_in' && 'grayscale')} />}
         name={title}
         note={
           state === 'signed_in' ? (
@@ -261,13 +261,40 @@ export function CloudRows({ projectId }: { projectId: string }) {
   );
 }
 
+/** A vault's manager as its own mark: in its colours while this computer can read the vault, grey while it
+ *  cannot (sealed, signed out, not installed, not known yet). A key when there is no vault, or no mark. */
+function SecretManagerIcon({ vault, className }: { vault: ActiveVault | null; className: string }) {
+  const ready = vault?.access?.state === VaultAccess.OPEN;
+  const look = cn(className, 'shrink-0', !ready && 'grayscale');
+  return vault?.icon ? <FlowIcon icon={vault.icon} className={look} /> : <KeyRound className={look} />;
+}
+
+/** A vault's access in a word; "" while nobody asked. */
+function useAccessWord() {
+  const { t } = useLingui();
+  return (vault: ActiveVault): string => {
+    switch (vault.access?.state) {
+      case VaultAccess.OPEN:
+        return t`open`;
+      case VaultAccess.SEALED:
+        return t`sealed`;
+      case VaultAccess.NOT_INSTALLED:
+        return t`not installed here`;
+      default:
+        return '';
+    }
+  };
+}
+
 /** One vault: its access on this computer (open / sealed), Open or Close, and a click on its name opens
  *  it in the manager's own screen. */
 function VaultRow({ projectId, row, selected, children }: { projectId: string; row: ActiveVault; selected: boolean; children?: React.ReactNode }) {
   const { t } = useLingui();
-  const { access, loading, change } = useVaultAccess(projectId, row);
+  const accessWord = useAccessWord();
+  const { asking, change } = useVaultAccess(projectId, row, true);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
+  const { access } = row;
   const state = access?.state;
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -292,26 +319,16 @@ function VaultRow({ projectId, row, selected, children }: { projectId: string; r
     <div data-state={state ?? 'loading'} data-testid={`${testId}-state`}>
       <Row
         testId={testId}
-        icon={<KeyRound className="h-3.5 w-3.5 shrink-0" />}
+        icon={<SecretManagerIcon vault={row} className="h-3.5 w-3.5" />}
         name={row.scope === SecretScope.GLOBAL ? <Trans>Global</Trans> : row.name}
-        note={
-          state === VaultAccess.OPEN ? (
-            <Trans>open · {row.manager_title}</Trans>
-          ) : state === VaultAccess.SEALED ? (
-            <Trans>sealed · {row.manager_title}</Trans>
-          ) : state === VaultAccess.NOT_INSTALLED ? (
-            <Trans>not installed here · {row.manager_title}</Trans>
-          ) : (
-            row.manager_title
-          )
-        }
+        note={[accessWord(row), row.manager_title].filter(Boolean).join(' · ')}
         tone={state === VaultAccess.OPEN ? 'ok' : state === VaultAccess.SEALED || state === VaultAccess.NOT_INSTALLED ? 'warn' : 'muted'}
         selected={selected}
         onSelect={() => void link()}
         action={
           <>
             {children}
-            {busy || (loading && !access) ? (
+            {busy || (asking && !access) ? (
               <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
             ) : access?.can_close ? (
               <button type="button" className={smallBtn} onClick={() => void act(() => change('close'))} data-testid={`${testId}-close`}>
@@ -340,8 +357,9 @@ function VaultRow({ projectId, row, selected, children }: { projectId: string; r
 }
 
 /** Footer chip: the secret manager in use here — the person's pick, else the project's default vault, else
- *  this instance's — with the project's vaults and the global one. The check mark is the one in use; "Use
- *  here" picks another for this computer only. It renders `useSecretManager` and calls actions. */
+ *  this instance's — as its own mark, coloured while it can be read ({@link SecretManagerIcon}). It opens the
+ *  project's vaults and the global one: the check mark is the one in use; "Use here" picks another for this
+ *  computer only. It renders `useSecretManager` and calls actions. */
 export function SecretManagerChip() {
   const { t } = useLingui();
   const started = useAfterPrimaryContent();
@@ -349,7 +367,8 @@ export function SecretManagerChip() {
   const projectId = project?.id ? String(project.id) : null;
   const { data, isSuccess } = useSecretManager(projectId, { enabled: started });
   const refresh = useRefreshSecretManager();
-  const { access } = useVaultAccess(projectId, data.active, { enabled: started });
+  const accessWord = useAccessWord();
+  useVaultAccess(projectId, data.active, started && !data.active?.access);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<'project' | 'global' | null>(null);
   const [managers, setManagers] = useState<SecretManagerInfo[]>([]);
@@ -370,14 +389,9 @@ export function SecretManagerChip() {
   if (!projectId || !isSuccess) return null;
 
   const { rows, active } = data;
-  const sealed = access?.state === VaultAccess.SEALED;
-  const warn = sealed || access?.state === VaultAccess.NOT_INSTALLED || (!!active && !active.usable);
-  const scopeWord = active?.scope === SecretScope.GLOBAL ? t`global` : t`this project`;
-  const label = !active
-    ? t`No secret manager`
-    : sealed
-      ? t`Secret manager: ${active.manager_title} · ${active.name} (${scopeWord}) · sealed`
-      : t`Secret manager: ${active.manager_title} · ${active.name} (${scopeWord})`;
+  const label = active
+    ? [active.manager_title, active.scope === SecretScope.GLOBAL ? t`global` : active.name, accessWord(active)].filter(Boolean).join(' · ')
+    : t`No secret manager`;
   const change = async (write: Promise<unknown>) => {
     await write;
     await refresh();
@@ -404,8 +418,8 @@ export function SecretManagerChip() {
           <button
             type="button"
             data-testid="footer-secret-manager-chip"
-            data-state={active ? (warn ? 'unavailable' : 'set') : 'none'}
-            data-access={access?.state}
+            data-manager={active?.vault.manager}
+            data-access={active ? (active.access?.state ?? VaultAccess.UNKNOWN) : undefined}
             data-scope={active?.scope}
             aria-label={label}
             title={label}
@@ -414,10 +428,7 @@ export function SecretManagerChip() {
               !active && 'text-muted-foreground',
             )}
           >
-            <span className="relative inline-flex">
-              <KeyRound className="h-3 w-3" />
-              {warn && <span className="absolute -end-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
-            </span>
+            <SecretManagerIcon vault={active} className="h-3 w-3" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-96 p-0" data-testid="secret-manager-picker">

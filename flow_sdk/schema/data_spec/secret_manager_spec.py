@@ -50,6 +50,9 @@ class SecretManagerSpec(AssetDocumentSpec):
     status: str = ""
     #: Seals access on this machine (sign out, lock); ``login`` opens it again. Empty: it cannot be closed.
     close: str = ""
+    #: How long an open access lasts unused before the manager seals it by itself; 0: it does not. Its state is
+    #: asked again once that time has passed — not before, because asking may count as using it.
+    idle_seconds: int = 0
     #: Environment for every command, filled like a command (``{"OP_ACCOUNT": "{account}"}``); a
     #: variable whose placeholder the vault's config does not fill is left out.
     env: dict[str, str] = Field(default_factory=dict)

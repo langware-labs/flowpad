@@ -7,6 +7,7 @@ at ``{vault, key}`` (:class:`SecretRefSpec`). Both name a place, never a value.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any, ClassVar
 
 from pydantic import Field
@@ -30,3 +31,34 @@ class SecretRefSpec(DataSpec):
 
     vault: str
     key: str
+
+
+class VaultAccess(StrEnum):
+    """Whether this machine can read a vault right now."""
+
+    OPEN = "open"
+    SEALED = "sealed"
+    NOT_INSTALLED = "not_installed"
+    #: The manager declares no ``status``: only a read tells.
+    UNKNOWN = "unknown"
+
+
+class AccessChange(StrEnum):
+    """What a person asks of a vault's access."""
+
+    OPEN = "open"
+    CLOSE = "close"
+
+
+class VaultAccessSpec(DataSpec):
+    """A vault's access on this machine, and what can be done about it. Never a value."""
+
+    spec_kind: ClassVar[str] = "secrets.vault_access"
+
+    state: VaultAccess
+    #: It is not open and the manager has a sign-in to run (``login`` on this OS).
+    can_open: bool = False
+    #: It is open and the manager can seal it (``close``).
+    can_close: bool = False
+    #: Why an open or a close did not work — the tool's last line, or the manager's own sign-in help.
+    detail: str = ""

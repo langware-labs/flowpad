@@ -11,7 +11,9 @@
  */
 import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
+import { EventBus } from '../tags/EventBus';
 import { isHubOnly } from '../utils/hub-runtime';
+import { connectionManager } from '../websocket';
 import type { CredentialRequirement, CredentialVarCommand, CredentialVarKind, CredentialWay } from '../entities/credential';
 
 export type CredentialScopeName = 'user' | 'project';
@@ -236,17 +238,24 @@ export interface ActiveVault {
   name: string;
   vault: SecretVault;
   manager_title: string;
+  /** The manager's icon tag (`brands.1password`); "" when it has none or is unknown here. */
+  icon: string;
   /** The manager's command line when it is not on this computer, else "". */
   missing_tool: string;
   /** This computer has the manager's command line. */
   usable: boolean;
+  /** Its access on this computer as last answered; null: nobody asked yet (`vaultAccess` asks). */
+  access: VaultAccessState | null;
   /** A project vault: it is the project's default. */
   is_default: boolean;
   /** The person chose it for this project on this computer; it wins over every other scope. */
   picked?: boolean;
 }
 
-/** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/secrets/managers.py`). */
+/** A vault was opened or sealed, or which vaults there are changed (`CHANGED_TAG`, `flow_sdk/secrets/access.py`). */
+export const SECRETS_CHANGED_TAG = 'secrets.changed';
+
+/** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/schema/data_spec/secret_vault_spec.py`). */
 export enum VaultAccess {
   OPEN = 'open',
   SEALED = 'sealed',
@@ -604,12 +613,23 @@ export class CredentialsService {
     return res?.discovery ?? null;
   }
 
-  /** The project's vaults described, this instance's global one and the one in use. Runs no manager,
-   *  so it never raises an unlock prompt. */
+  /** The project's vaults described, this instance's global one and the one in use, each with its `access` as last
+   *  answered. Runs no manager, so it never raises an unlock prompt. */
   async vaultList(projectId: string): Promise<SecretVaultList> {
     const action = this.action('vaults', 'GET');
     action.queryParameters = { project_id: projectId };
     return this.asVaultList(await dataManager.callAction<unknown, Partial<SecretVaultList>>(action));
+  }
+
+  /** Call `handler` whenever `vaultList` must be read again, whoever made the change: the backend said so, or the
+   *  connection came back (an event missed, or a restarted backend that has asked no manager yet). */
+  onVaultsChanged(handler: () => void): () => void {
+    const off = EventBus.on(SECRETS_CHANGED_TAG, handler);
+    connectionManager.on('on_reconnected', handler);
+    return () => {
+      off();
+      connectionManager.off('on_reconnected', handler);
+    };
   }
 
   private asVaultList(res: Partial<SecretVaultList> | null | undefined): SecretVaultList {
