@@ -49,6 +49,11 @@ DEPLOY_ACTIVITY = "deploy"
 #: ``token_allocation`` not given: leave the deployment's as it is.
 _UNSET = object()
 
+#: What each person of a new private deployment may spend when the deploy names no budget: the publish dialog's own
+#: defaults (``DEFAULT_CAP_USD`` / ``DEFAULT_PERSON_MODEL`` in the UI).
+PERSON_CAP_USD_PER_DAY = 2
+PERSON_MODEL = "md"
+
 
 class DeployRequest(DataSpec):
     """Where to deploy a project and how. ``provider``: ``local`` is this computer, any other the hub's name for a
@@ -324,6 +329,23 @@ def _main_typeid(ctx: DeployContext) -> Optional[str]:
     return str(ctx.agent.typeid) if ctx.agent is not None else None
 
 
+async def _person_allocation(ctx: DeployContext, deployment_id: Optional[str]) -> Any:
+    """The budget a plan sends. A new private deployment asked for without one (the CLI) gets the publish dialog's
+    default for each person, from the first budget the caller may allocate from: without it everyone spends the
+    owner's own default budget, and one person can use it up for all. One that exists keeps what it has."""
+    from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
+
+    private = ctx.agent is not None and ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE
+    if ctx.token_allocation is not _UNSET or deployment_id or not private:
+        return ctx.token_allocation
+    source = next((e for e in await fetch_hub_llm_endpoints() if e.enabled and e.can_allocate), None)
+    if source is None:
+        return _UNSET
+    return TokenAllocationSpec(
+        source=str(source.typeid), cost_usd_per_day=PERSON_CAP_USD_PER_DAY, model=ctx.agent.model or PERSON_MODEL
+    )
+
+
 async def _plan(ctx: DeployContext) -> None:
     # The hub makes a new placement for a plan that names none: a redeploy names the one it continues.
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -332,7 +354,7 @@ async def _plan(ctx: DeployContext) -> None:
         return await ctx.project.plan_deployment(
             ctx.environment,
             provider=ctx.provider,
-            token_allocation=ctx.token_allocation,
+            token_allocation=await _person_allocation(ctx, deployment_id),
             deployment_id=deployment_id,
             main_agent=ctx.agent,
             mode_fields=ctx.mode_fields,

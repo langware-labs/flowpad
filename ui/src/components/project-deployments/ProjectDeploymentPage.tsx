@@ -37,7 +37,7 @@ import { DeploymentThreads } from '@src/components/assets/editor/agent-profile/d
 import { ThreadPane, type ThreadView } from '@src/components/assets/editor/agent-profile/deployment/ThreadPane';
 import { useDeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/use-deployment-threads';
 import { IssueBanners } from '@src/components/asset-counters/issue-counters';
-import { RoleChip, StatePill } from '@src/components/items/ItemCard';
+import { ItemChip, RoleChip, StatePill } from '@src/components/items/ItemCard';
 import { deploymentRowState, deploymentState } from '@src/components/items/item-state';
 import { roleOf } from '@src/components/items/role';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
@@ -56,6 +56,7 @@ import { DockPointer, TRANSCRIPT_TIME_PARAM } from '@src/navigation/DockPointer'
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { sandboxShareLandingPath } from '@src/pages/hub-home/share-sandbox';
+import { deploymentMode } from './deployment-card';
 import { useUpgradeConversation } from './DeploymentContext';
 import { channelsLine } from './DeploymentRow';
 import { DeploymentSettings } from './DeploymentSettings';
@@ -173,6 +174,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       : null;
   const name = local ? t`This computer` : (deployment?.name ?? '');
   const channels = deployment ? channelsLine(deployment) : '';
+  const mode = deployment ? deploymentMode(deployment) : null;
   const chatting = !!agent && !!deployment && options[CHAT_OPTION] === deployment.id;
 
   const act = async (run: () => Promise<unknown>, failure: string) => {
@@ -226,6 +228,11 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
             {deployment && (
               <span data-testid="deployment-state">
                 <StatePill state={failed || notRunning ? 'attention' : deploymentRowState(deployment)} />
+              </span>
+            )}
+            {mode && (
+              <span data-testid="deployment-mode">
+                <ItemChip>{mode}</ItemChip>
               </span>
             )}
             <RoleChip role={roleOf(deployment)} />

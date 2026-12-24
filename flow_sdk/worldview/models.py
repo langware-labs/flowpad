@@ -53,6 +53,13 @@ class AgentMode(StrEnum):
     PUBLIC = "public"
 
 
+class DeployMode(StrEnum):
+    """The modes a deploy may ask for: :class:`AgentMode` without ``public``."""
+
+    SHARED = AgentMode.SHARED.value
+    PRIVATE = AgentMode.PRIVATE.value
+
+
 class ArtifactLinkSource(StrEnum):
     MANUAL = "manual"
     GCP_LABEL = "gcp_label"

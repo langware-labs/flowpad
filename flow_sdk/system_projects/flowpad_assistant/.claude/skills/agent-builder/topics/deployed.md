@@ -121,6 +121,24 @@ ask nothing in the chat first, and do not run `flow agent deploy`.
   differences are the deployment's own overrides, set in its settings — never agent.json.
 - A recurring job is *Schedule it* from `references/screens.md`, after deploying.
 
+### Shared or Private — who uses it
+
+Every deployment is one of the two. On the page the user picks it; when you deploy from the chat,
+**you pick it, by what the agent is**, and say which and why in one line. This is not ground rule 6:
+that one is about who may reach the agent, this one is about whether they share it.
+
+| Mode | What people get | Pick it for |
+| --- | --- | --- |
+| **Shared** | one machine answers everyone: the same files, the same memory | a help desk or support agent; a question-and-answer agent over the project's or the team's material; a team assistant that works on common files; an agent that runs on a schedule (a daily brief, a monitor); a typed service that code calls |
+| **Private** | each person gets a machine of their own, a copy only they use | a tutor or a course guide with many students; a personal assistant or a coach; an agent that builds something for the person (an app, a document, code); an agent that works on the person's own mail, files or accounts |
+
+- An agent that fits both rows, or neither: would it be wrong for one person to see or change what
+  another did with it? Yes, or you cannot tell → **Private**. No → **Shared**.
+- Two are always **Shared**, whatever else the agent does: one that answers a help desk, and one whose
+  own schedule does the work. A Private deployment has no machine of its own to do either.
+- **Private** opens a machine for each person who writes to it, each with a budget of its own (2 USD a
+  day unless set otherwise). Say so when you say the choice. Only a Private one is given out with codes or a link.
+
 ### Only when the user insists on the chat
 
 The user has seen the page offered, or said up front not to use it ("do it from here",
@@ -128,13 +146,13 @@ The user has seen the page offered, or said up front not to use it ("do it from 
 
 1. Run `flow agent deployments <name>` **on its own**, and read the answer before anything
    else. If it lists a cloud deployment, stop and ask: deploying again updates that one, it
-   does not add a machine.
-2. Say what the defaults are: a Flowpad cloud machine (the agent's `machine_size`, else small), open to everyone the project is
-   shared with, reachable on the agent's channels, all of them on the same machine (**Shared**). The
-   command cannot make it **Private** (a machine per person): say so, and deploy only on the user's
-   yes to that — for **Private**, the page is the way.
-3. Run `flow agent deploy <name>` with no other option. If it refuses, say why in plain
-   words and what fixes it. Commit or push only if the user agrees.
+   does not add a machine. Its `mode` stays: update it without `--mode` (naming the other mode makes a
+   second deployment beside it).
+2. Pick the mode (*Shared or Private*, above). Say it with its reason and the other defaults: a Flowpad
+   cloud machine (the agent's `machine_size`, else small), open to everyone the project is shared with,
+   reachable on the agent's channels. Deploy on the user's yes.
+3. Run `flow agent deploy <name> --mode shared` or `--mode private`, with no other option. If it refuses,
+   say why in plain words and what fixes it. Commit or push only if the user agrees.
 4. **Never ask for a secret, and never take one in the chat** — no "paste your token", no
    `--value`. Secrets are filled in the app only. If the command names a missing one, the
    agent is still published, without it.

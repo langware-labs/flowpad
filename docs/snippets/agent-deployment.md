@@ -227,6 +227,13 @@ made. When several running placements of the agent match, the deploy is refused 
 `several_placements`) and lists them: name one (`flow agent deploy --deployment <id>`, or Update on its row). A deploy to another environment makes a second placement beside it; a conversation adds the placement that
 answers it, so the two never compete.
 
+**Shared or Private** is chosen when a deployment is made: in the publish dialog, or with
+`flow agent deploy <agent> --mode shared|private`. Shared: one machine answers everyone. Private: each person gets a
+machine of their own, on a budget of their own; a deploy that names no budget gives each one the dialog's default,
+from the first budget you may allocate from. Without `--mode` a new deployment is Shared and one that exists keeps its
+mode; naming the other mode makes a second deployment beside it. A deployment says which it is on its card, in the
+project's list and on its page, and `flow agent deployments` prints it as `mode`.
+
 A credential requirement marked `hub_made` (a read-only cloud key) is not typed: the hub makes it at Launch
 (read-only; **Renew** makes a new one) and stores it on the deployment under the credential variable
 the agent declares for it — `GCP_MONITOR_SA_KEY` when it declares none, or more than one.

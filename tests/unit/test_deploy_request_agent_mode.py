@@ -93,6 +93,33 @@ async def test_a_private_plan_names_no_help_desks_and_a_shared_one_still_does(mo
     assert "help_desks" not in sent[2], "no agent answers, so none staffs a desk: the hub has nobody to give a role"
 
 
+async def test_a_new_private_deployment_gives_each_person_a_budget_when_the_deploy_names_none(monkeypatch):
+    """``flow agent deploy --mode private`` names no budget: one person could use up the owner's for everyone."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.agent_cloud_deploy import _UNSET, DeployContext, _person_allocation
+    from flow_sdk.instance_settings import llm_endpoint
+
+    async def budgets():
+        return [
+            SimpleNamespace(typeid="llm_endpoint-spend-only", enabled=True, can_allocate=False),
+            SimpleNamespace(typeid="llm_endpoint-mine", enabled=True, can_allocate=True),
+        ]
+
+    monkeypatch.setattr(llm_endpoint, "fetch_hub_llm_endpoints", budgets)
+    agent = SimpleNamespace(model=None)
+
+    async def sent(mode, allocation=_UNSET, deployment_id=None):
+        ctx = DeployContext(None, agent, None, None, None, allocation, mode_fields={"agent_mode": mode})
+        return await _person_allocation(ctx, deployment_id)
+
+    given = await sent("private")
+    assert (given.source, given.cost_usd_per_day, given.model) == ("llm_endpoint-mine", 2, "md")
+    assert await sent("private", allocation=None) is None, "released on purpose"
+    assert await sent("private", deployment_id="d") is _UNSET, "one that exists keeps its budget"
+    assert await sent("shared") is _UNSET
+
+
 async def test_planning_a_private_row_again_names_no_desks_and_says_only_what_was_asked(monkeypatch):
     """The hub keeps what a re-plan does not say; the app only has to know the row is private (no help desks)."""
     from types import SimpleNamespace
