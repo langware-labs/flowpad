@@ -20,7 +20,7 @@
  * Skips otherwise. Do NOT raise a timeout here without explicit approval.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Browser } from 'playwright';
@@ -54,6 +54,7 @@ const SESSION_ID = randomUUID();
 
 let projectId = '';
 let workdir = '';
+let seededTranscriptDir = '';
 let processId = '';
 let taskId = '';
 let conversationId = '';
@@ -61,12 +62,20 @@ let fmId = '';
 
 const getApi = (apiUrl: string, p: string) => fetch(`${apiUrl}/api/v1${p}`).then((r) => r.json());
 
+// Mirror BaseInstanceSettings._resolve_claude_home: FLOWPAD_CLAUDE_HOME wins,
+// then CLAUDE_CONFIG_DIR, else ~/.claude.
+const CLAUDE_HOME = path.resolve(
+  process.env.FLOWPAD_CLAUDE_HOME || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+);
+
 /** A minimal but REAL claude transcript on disk for the process's session, in
- *  the encoded-project layout `get_claude_session` resolves (`/`→`-`). Without
- *  it the default-on checkbox would silently downgrade to "not attached", and
- *  the test would pass while proving nothing about the transcript. */
+ *  the encoded-project layout `get_claude_session` resolves (non-alnum→`-`).
+ *  Without it the default-on checkbox would silently downgrade to "not
+ *  attached", and the test would pass while proving nothing about the
+ *  transcript. */
 function seedTranscript(): void {
-  const dir = path.join(os.homedir(), '.claude', 'projects', workdir.replace(/\//g, '-'));
+  const dir = path.join(CLAUDE_HOME, 'projects', workdir.replace(/[^a-zA-Z0-9]/g, '-'));
+  seededTranscriptDir = dir;
   mkdirSync(dir, { recursive: true });
   const lines = [
     { type: 'user', timestamp: new Date(0).toISOString(), message: { role: 'user', content: `vibe session ${token}` } },
@@ -89,6 +98,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close().catch(() => undefined);
+  if (seededTranscriptDir) rmSync(seededTranscriptDir, { recursive: true, force: true });
 });
 
 beforeEach((ctx: any) => {
@@ -98,31 +108,39 @@ beforeEach((ctx: any) => {
   }
 });
 
+/** Idempotent session fixture so every test that opens the vibe workspace
+ *  (including the standalone help-desk describe) has a valid project + process
+ *  even when the first test is skipped or filtered out. */
+async function ensureVibeSession(): Promise<void> {
+  if (projectId && processId) return;
+  workdir = mkdtempSync(path.join(os.tmpdir(), 'flowpad-ask-help-'));
+  const project = await postApi(alice.apiUrl, '/graph/project', {
+    name: path.basename(workdir),
+    fs_storage_mount_path: workdir,
+  });
+  projectId = project?.data?.id;
+  expect(projectId, JSON.stringify(project)).toBeTruthy();
+
+  // An idle process is enough: nothing here needs a live worker, only the
+  // session identity the transcript hangs off.
+  const node = await alice.sdk.ComputeNode.getById('@local');
+  expect(node, 'local compute node').toBeTruthy();
+  const proc: any = await node!.createProcess(
+    { workdir, projectId, targetVfsPath: new alice.sdk.TypeId('project', projectId).toString() },
+    { watchProcess: false, pty_mode: false },
+  );
+  processId = proc.id;
+  proc.session_id = SESSION_ID;
+  await proc.save();
+
+  seedTranscript();
+}
+
 describe('vibe workspace — one ask-for-help button: task + message to bob', () => {
   it(
     'alice has a vibe session with a transcript on disk',
     async () => {
-      workdir = mkdtempSync(path.join(os.tmpdir(), 'flowpad-ask-help-'));
-      const project = await postApi(alice.apiUrl, '/graph/project', {
-        name: path.basename(workdir),
-        fs_storage_mount_path: workdir,
-      });
-      projectId = project?.data?.id;
-      expect(projectId, JSON.stringify(project)).toBeTruthy();
-
-      // An idle process is enough: nothing here needs a live worker, only the
-      // session identity the transcript hangs off.
-      const node = await alice.sdk.ComputeNode.getById('@local');
-      expect(node, 'local compute node').toBeTruthy();
-      const proc: any = await node!.createProcess(
-        { workdir, projectId, targetVfsPath: new alice.sdk.TypeId('project', projectId).toString() },
-        { watchProcess: false, pty_mode: false },
-      );
-      processId = proc.id;
-      proc.session_id = SESSION_ID;
-      await proc.save();
-
-      seedTranscript();
+      await ensureVibeSession();
       const raw = await getApi(
         alice.apiUrl,
         `/graph/compute_node/@local/session-transcript-raw?session_id=${SESSION_ID}&project=${encodeURIComponent(workdir)}`,
@@ -135,6 +153,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
   it(
     'alice asks bob for help from the vibe workspace — one button, one dialog',
     async () => {
+      await ensureVibeSession();
       const { page } = alicePage;
       await page.goto(
         `${alicePage.feUrl}/dock/shell/agentic_process-${processId}` +
@@ -374,6 +393,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
 
 describe('the help desk (preselected): it is just a conversation', () => {
   it('Diagnose and Send opens the conversation — no ticket state, no Close ticket', async () => {
+    await ensureVibeSession();
     const { page } = alicePage;
     await page.goto(
       `${alicePage.feUrl}/dock/shell/agentic_process-${processId}?viewMode=vibe&scope-mode=project&scope-activeProjectId=${projectId}`,

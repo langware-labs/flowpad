@@ -288,7 +288,8 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // Step 4: commit the URL's project for every view, ahead of tab
       // materialization and the per-view loader, so a switch lands even when
       // either fails (the error renders in the project being entered). An
-      // entity-owned dock's loader still runs after and its project wins.
+      // entity-owned dock's loader still runs after and its project wins,
+      // unless it honours `keepProject` (assets, conversations).
       // A web page's tab takes the active project (`Tab.resolveDockTarget`), so
       // an unscoped one restores the remembered project here, before the mint.
       if (dockForSetup.scopeProjectId || dockForSetup.viewType === ViewType.WEB_APP) {

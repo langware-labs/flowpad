@@ -408,3 +408,58 @@ async def test_a_task_deleted_on_the_hub_stops_waiting_here(records_root):
 
     left = await Task.get_one({"id": task.id})
     assert status_family(str(left.status)) == TaskStatus.DONE.value, f"still open: {left.status}"
+
+
+@pytest.mark.asyncio
+async def test_person_ask_withholds_duplicate_task_invite_email(records_root, monkeypatch):
+    """``_open_person_ask`` shares both the task and the conversation to the same helper: the
+    conversation share carries the invitation email, so the companion task ``/members`` call
+    must send ``notify_by_email: False`` (while standalone ``assignee_invite_body`` keeps emailing)."""
+    from flow_sdk.app.actions import ask_for_help_action as afh
+    from flow_sdk.app.actions import task_assign_action as assign
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.cloud_client import client_hooks
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    conv_id, task = await _help_task(assignee="bob@local.test")
+    assert "notify_by_email" not in assign.assignee_invite_body("bob@local.test", task)
+    assert assign.assignee_invite_body("bob@local.test", task, notify_by_email=False)["notify_by_email"] is False
+
+    conv = Conversation(id=conv_id, title="printer", members=[{"email": "bob@local.test"}])
+    await conv.save()
+    opening = FlowMessage(conversation_id=conv_id, text="printer jammed")
+
+    hub_calls: list[tuple[str, str, str | None, dict | None]] = []
+    conv_shares: list[dict] = []
+
+    async def fake_ensure(t, someone_typeid, **kwargs):
+        t.remote = True
+        return True
+
+    async def fake_hub_call(method, entity_type, entity_id=None, action=None, payload=None, **kwargs):
+        hub_calls.append((method, str(entity_type), action, payload))
+        return {}
+
+    async def fake_conv_share(self, **kwargs):
+        conv_shares.append(kwargs)
+        return self
+
+    async def fake_cred():
+        return ("http://hub.local", "tok")
+
+    monkeypatch.setattr(assign, "ensure_task_on_hub", fake_ensure)
+    monkeypatch.setattr(HubProxy, "call", fake_hub_call)
+    monkeypatch.setattr(Conversation, "share", fake_conv_share)
+    monkeypatch.setattr(client_hooks, "resolve_hub_credential", fake_cred)
+
+    await afh._open_person_ask(conv, opening)
+
+    assert len(hub_calls) == 1
+    method, entity_type, action, payload = hub_calls[0]
+    assert (method, entity_type, action) == ("POST", "task", "members")
+    assert payload is not None and payload.get("notify_by_email") is False
+    assert payload.get("recipient_email") == "bob@local.test"
+    assert len(conv_shares) == 1 and conv_shares[0]["recipients"] == ["bob@local.test"]
+    assert conv_shares[0].get("notify_by_email", True) is True, "the conversation share still emails"
+    assert conv_shares[0]["invitation"] == {"message": "printer jammed"}, "and the email says what was asked"

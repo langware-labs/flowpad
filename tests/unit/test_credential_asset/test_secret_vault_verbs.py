@@ -137,6 +137,22 @@ async def test_publish_writes_refs_and_fetch_reads_them_back(home, project, pid)
     assert fetched == {"fetched": ["ACME_KEY", "ACME_TOKEN"], "missing": [], "denied": [], "vaults": ["team"]}
 
 
+async def test_declaring_again_keeps_what_publish_recorded(home, project, pid):
+    """`flow credentials declare` from a manifest that names no vault (the authored form) must not un-publish:
+    the next fetch said "names no vault for its values — publish them first"."""
+    await _vault(pid, "team")
+    await _cred(pid, {"ACME_KEY": "k-secret"})
+    await svc.publish("acme", pid, "team")
+
+    again = await svc.declare_credential(
+        {"name": "acme", "vars": {"ACME_KEY": {}, "ACME_NEW": {}}, "setup": "x"}, project_id=pid
+    )
+
+    assert again.vars["ACME_KEY"].secret_ref.model_dump() == {"vault": "team", "key": "ACME_KEY"}
+    assert again.vars["ACME_NEW"].secret_ref is None
+    assert (await svc.fetch("acme", pid))["fetched"] == ["ACME_KEY"]
+
+
 async def test_an_existing_ref_keeps_its_vault(home, project, pid):
     await _vault(pid, "team"), await _vault(pid, "ops")
     await _cred(pid, {"ACME_KEY": "k1"})

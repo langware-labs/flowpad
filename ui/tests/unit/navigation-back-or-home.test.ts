@@ -16,7 +16,7 @@ describe('NavigationActions.backOrHome', () => {
 
   function setup(canGoBack: boolean) {
     position.canGoBack = canGoBack;
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const goBack = vi.spyOn(navigation, 'goBack').mockImplementation(() => undefined);
     const goHome = vi.spyOn(navigation, 'goHome').mockImplementation(() => undefined);
     navigation.backOrHome();

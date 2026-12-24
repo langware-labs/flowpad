@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as mobile from '@src/hooks/use-mobile';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 
 // The same seams as new-conversation-dialog-project.test.tsx: app plumbing, and the send hook.
@@ -23,6 +24,7 @@ vi.mock('@src/components/conversation/SendProgressNotice', () => ({ SendProgress
 afterEach(() => {
   cleanup();
   stable.sender.send.mockReset();
+  vi.restoreAllMocks();
 });
 
 describe('NewConversationDialog — a special destination', () => {
@@ -57,5 +59,18 @@ describe('NewConversationDialog — a special destination', () => {
     expect(stable.sender.send).not.toHaveBeenCalled();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(stable.nav.navigation.openDockOnThisPage).toHaveBeenCalled();
+  });
+
+  it('keeps the mobile draft open when sending fails', async () => {
+    vi.spyOn(mobile, 'useMobileLayout').mockReturnValue(true);
+    const send = vi.fn().mockRejectedValue(new Error('Offline'));
+    const onClose = vi.fn();
+    render(<NewConversationDialog open onClose={onClose} destination={{ label: 'Support', title: 'Help', send }} />);
+    const input = screen.getByTestId<HTMLTextAreaElement>('initial-message-input');
+    fireEvent.change(input, { target: { value: 'Check progress' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Offline');
+    expect(input.value).toBe('Check progress');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

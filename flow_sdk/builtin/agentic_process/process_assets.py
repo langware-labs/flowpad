@@ -427,7 +427,7 @@ class ProcessAssets:
             own = (self.process.context_data or {}).get("agent_skills_dir")
             if link_skills(self._process_assets_path(), directories, own=[own] if own else []):
                 self.ensure_process_assets()
-        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, resolve_for  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, mark_launched, resolve_for  # noqa: PLC0415
 
         # Decided ONCE: the prompt's browser block and the launch switches below read this.
         launch = await resolve_for(self.process)
@@ -435,6 +435,7 @@ class ProcessAssets:
         # one. A session with no browser keeps nothing, so its next launch decides again.
         if launch.browser:
             keep_choice(self.process, launch.browser, launch.source)
+        mark_launched(self.process)
         instructions = await self._prepare_system_instruction_assets(launch)
         # A person's session tells Flowpad when it blocks on them: Claude keeps a pending question or
         # plan out of its transcript, so the PreToolUse hook is the only way it reaches "Needs you".

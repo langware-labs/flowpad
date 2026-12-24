@@ -103,7 +103,7 @@ function DeskAgentRows({ deskId, row }: { deskId: string; row: string }) {
         </span>
         <span className="flex-1">
           {agent.reply_mode === AgentReplyMode.ALWAYS ? (
-            <Trans>The agent · no approval</Trans>
+            <Trans>The assistant, until someone picks the ticket up</Trans>
           ) : (
             <Trans>The agent · a person approves its answers</Trans>
           )}

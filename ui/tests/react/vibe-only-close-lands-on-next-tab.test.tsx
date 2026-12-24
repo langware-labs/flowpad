@@ -64,6 +64,13 @@ afterEach(() => {
   tabManager.adoptGlobal([]);
 });
 
+it('a vibe-only session that left Vibe has the switch back into it', () => {
+  render(<SessionAnchor process={new AgenticProcess({ id: JOBS, project_id: PROJECT })} />);
+
+  expect(screen.queryByTestId('vibe-only-close')).toBeNull();
+  expect(screen.getByTestId('vibe-switch')).toHaveAccessibleName('Enter Vibe mode');
+});
+
 describe('closing a vibe-only session', () => {
   it("lands on the project's other open tab, not home", async () => {
     const closeTab = closeWith([row('other', DockPointer.forSession(OTHER), OTHER), jobs, jobsChild]);

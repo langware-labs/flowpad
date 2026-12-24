@@ -56,10 +56,11 @@ from pydantic import (
     field_validator,
     model_serializer,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 import flow_sdk.service_log as service_log
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
-from flow_sdk.api.api_types.identifier import adopt_entity_id, is_valid_entity_id, mint_uuid
+from flow_sdk.api.api_types.identifier import adopt_entity_id, is_valid_entity_id, mint_uuid, parse_named_id
 from flow_sdk.config import StorageProvider
 from flow_sdk.core.entity.projected_fields import derived_field_names
 from flow_sdk.db import DBEntity
@@ -73,6 +74,7 @@ from flow_sdk.fs_store.asset_occurrences import AssetOccurrence, asset_occurrenc
 from flow_sdk.fs_store.exceptions import AssetRefLookupError
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.fs_store.type_id import is_named_id
 from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
 from flow_sdk.tags.grammar import tag_is_within, to_tag, to_tags
 
@@ -106,6 +108,8 @@ def _one_write():
 _SUPPRESS_STORE: "ContextVar[bool]" = ContextVar("_suppress_store", default=False)
 #: ``from_record``'s "no prior row" marker (a fresh create has no tab to reconcile).
 _NO_PRIOR_PROJECT = object()
+#: How a DB read fails: the statement or lock, the file, a closed driver, a bad value.
+DB_READ_ERRORS = (SQLAlchemyError, OSError, RuntimeError, ValueError)
 
 # When set, the DB driver treats the write as a PURE REFLECTION of a hub-origin
 # row: ``apply_create_fields`` / ``apply_update_fields`` preserve ``created_by``,
@@ -835,9 +839,11 @@ class Entity(DBEntity):
         calibration: "Any | None" = None,
         match: Literal["all", "any"] = "all",
         tags: Sequence[str] | None = None,
+        shown: bool = False,
     ) -> list[Entity]:
         """Full-text search using FTS5 MATCH. Returns Entity objects. ``match="any"`` ranks rows that
-        match any of the words (a sentence) instead of requiring all of them."""
+        match any of the words (a sentence) instead of requiring all of them. ``shown`` reads
+        ``record_type`` as the type a row is shown as (``TypeInfo.view_of``)."""
         if not query:
             return []
         from flow_sdk.db import get_db_driver
@@ -847,7 +853,7 @@ class Entity(DBEntity):
             return []
         return await driver.fts_search(
             query=query, limit=limit, record_type=record_type, status=status, calibration=calibration, match=match,
-            tags=tags,
+            tags=tags, shown=shown,
         )
 
     @classmethod
@@ -1029,7 +1035,7 @@ class Entity(DBEntity):
 
         ``asset_ref`` is globally unique (one entity per file path across all
         types), so the first hit is THE entity. Queries every file-backed type
-        (those declaring an ``asset_ref`` field) in parallel — the generic
+        (those declaring an ``asset_ref`` field) at once — the generic
         replacement for the per-type resolution loops the cross-link helpers
         used to carry.
 
@@ -1037,12 +1043,12 @@ class Entity(DBEntity):
         exact-match contract existing callers rely on): when the exact match
         misses, a file INSIDE a folder-backed asset resolves to its owning
         entity — the path's ancestor directories are matched (one
-        ``asset_ref IN (...)`` query per folder-shaped type) and the
+        ``asset_ref IN (...)`` query across the folder-shaped types) and the
         deepest hit wins, e.g. any file under ``.claude/skills/foo/`` resolves
         to the ``foo`` Skill. Exact match always wins over containment.
         Returns ``None`` when no entity owns the path.
 
-        ``strict`` raises :class:`AssetRefLookupError` when any candidate query
+        ``strict`` raises :class:`AssetRefLookupError` when the exact lookup
         ERRORED, instead of reporting the path as unowned. Pass it from every
         caller that WRITES on a miss (minting, deleting) — see ``fs_store/reindex.py``.
         Read-only callers can keep the lenient default.
@@ -1079,31 +1085,57 @@ class Entity(DBEntity):
         candidates: "list[type[Entity]] | None" = None,
     ) -> "Entity | None":
         """First row across every asset-owning type whose ``field`` equals ``value``
-        (or any of them, when a list of spellings is given — one query per type).
+        (or any of them, when a list of spellings is given).
 
-        The fan-out itself, held once: a base-class query does not reach
-        concrete-type rows, so any "which entity does this handle name" question
-        — ``asset_ref``, ``origin_id`` — has to ask each owner. Shared so a
-        second caller cannot re-acquire the swallow-and-return-None behaviour
-        this one deliberately gave up.
+        Uses one multi-type ``WHERE type IN (...) AND <field> ...`` query when the
+        driver supports ``get_all_across_types`` (SQLite), falling back to a
+        per-type fan-out on drivers that do not. Shared so a second caller cannot
+        re-acquire the swallow-and-return-None behaviour this one deliberately gave up.
 
-        ``strict`` raises :class:`AssetRefLookupError` when any candidate query
-        ERRORED, instead of reporting the handle as unowned. Pass it from every
-        caller that WRITES on a miss (minting, deleting).
+        ``strict`` raises :class:`AssetRefLookupError` when the lookup ERRORED,
+        instead of reporting the handle as unowned. Pass it from every caller that
+        WRITES on a miss (minting, deleting).
         """
         import asyncio  # noqa: PLC0415
 
         candidates = cls.asset_owner_classes() if candidates is None else candidates
+        if not candidates:
+            return None
 
-        # `return_exceptions` keeps the per-candidate resilience — one broken type
-        # must not sink the fan-out — while still telling a failed probe apart
-        # from one that genuinely found nothing.
-        def _filter(c: type) -> QueryFilter:
-            op, operand = (QueryOp.EQ, value) if isinstance(value, str) else (QueryOp.IN, list(value))
-            return QueryFilter(type=c.get_type(), match=ExpressionNode(op=op, operands=[field, operand]))
+        if isinstance(value, str):
+            match = ExpressionNode(op=QueryOp.EQ, operands=[field, value])
+        else:
+            values = list(value)
+            if not values:
+                return None
+            match = ExpressionNode(op=QueryOp.IN, operands=[field, values])
 
+        candidate_types = [c.get_type() for c in candidates]
+        try:
+            hits = await cls._db.get_all_across_types(candidate_types, match)
+        except NotImplementedError:
+            hits = None
+        except DB_READ_ERRORS:
+            logging.getLogger(__name__).warning(
+                "%s lookup failed across %d types on %s", field, len(candidate_types), value
+            )
+            if strict:
+                raise AssetRefLookupError(f"{field} lookup incomplete for {value}")
+            return None
+
+        if hits is not None:
+            if not hits:
+                return None
+            order = {t: i for i, t in enumerate(candidate_types)}
+            hit = min(hits, key=lambda e: order.get(e.type, len(order)))
+            await hit.expand_blobs()
+            return hit
+
+        # Fallback for drivers without multi-type queries; `return_exceptions` keeps each candidate
+        # resilient while telling a failed probe apart from one that found nothing.
         results = await asyncio.gather(
-            *[c.get_one(_filter(c)) for c in candidates], return_exceptions=True
+            *[c.get_one(QueryFilter(type=c.get_type(), match=match)) for c in candidates],
+            return_exceptions=True,
         )
         failed = sum(1 for r in results if isinstance(r, BaseException))
         for result in results:
@@ -1111,16 +1143,9 @@ class Entity(DBEntity):
                 return result
 
         if failed:
-            # Once for the whole fan-out. The usual cause is a contended writer,
-            # which fails EVERY candidate at once — ~26 of them — so logging per
-            # candidate turns one locked database into 26 tracebacks per path.
             logging.getLogger(__name__).warning(
                 "%s lookup failed for %d/%d types on %s", field, failed, len(results), value
             )
-            # A partial failure makes "not found" unreliable, so a strict caller
-            # is told rather than handed a None it would act on — and before any
-            # fallback, since a fan-out we could not trust makes a fallback miss
-            # untrustworthy too.
             if strict:
                 raise AssetRefLookupError(f"{field} lookup incomplete for {value}")
         return None
@@ -1128,8 +1153,8 @@ class Entity(DBEntity):
     @classmethod
     async def _get_by_containing_folder(cls, path_str: str, candidates: list[type]) -> "Entity | None":
         """Deepest folder-backed entity whose ``asset_ref`` is an ancestor dir
-        of ``path_str``. Pure DB lookup (indexed ``asset_ref IN`` per type) —
-        no disk access, no discovery."""
+        of ``path_str``. Pure DB lookup (single indexed ``type IN (...) AND
+        asset_ref IN (...)`` query on SQLite) — no disk access, no discovery."""
         import asyncio  # noqa: PLC0415
         from pathlib import Path  # noqa: PLC0415
 
@@ -1149,19 +1174,28 @@ class Entity(DBEntity):
             return info is not None and isinstance(info.shape, Folder)
 
         folder_types = [ecls for ecls in candidates if _folder_shaped(ecls)]
+        if not folder_types:
+            return None
 
-        async def _hits(ecls: type) -> "list[Entity]":
-            try:
-                return await ecls.get_all(
-                    QueryFilter(
-                        type=ecls.get_type(),
-                        match=ExpressionNode(op=QueryOp.IN, operands=["asset_ref", ancestors]),
-                    )
-                )
-            except Exception:
-                return []
+        folder_type_names = [ecls.get_type() for ecls in folder_types]
+        match = ExpressionNode(op=QueryOp.IN, operands=["asset_ref", ancestors])
+        try:
+            all_hits = await cls._db.get_all_across_types(folder_type_names, match)
+        except NotImplementedError:
+            async def _hits(ecls: type) -> "list[Entity]":
+                try:
+                    return await ecls.get_all(QueryFilter(type=ecls.get_type(), match=match))
+                except DB_READ_ERRORS:
+                    return []
 
-        all_hits = [e for hits in await asyncio.gather(*[_hits(t) for t in folder_types]) for e in hits]
+            all_hits = [e for hits in await asyncio.gather(*[_hits(t) for t in folder_types]) for e in hits]
+        except DB_READ_ERRORS:
+            logging.getLogger(__name__).warning(
+                "containing-folder asset_ref lookup failed across %d types on %s",
+                len(folder_type_names),
+                path_str,
+            )
+            return None
         return max(all_hits, key=lambda e: len(getattr(e, "asset_ref", "") or ""), default=None)
 
     @classmethod
@@ -2423,6 +2457,7 @@ class Entity(DBEntity):
             if e.status_code != 409:
                 raise
             await self.confirm_hub_row_is_ours()
+            await self._after_hub_create_conflict(with_create or {})
 
         # ``remote`` is opt-in per subclass. Flip it when present so callers
         # can branch on it. Subclasses without the field stay unchanged.
@@ -2438,6 +2473,10 @@ class Entity(DBEntity):
         if recursive:
             await self._share_children()
         return self
+
+    async def _after_hub_create_conflict(self, with_create: dict) -> None:
+        """A create answered 409 applied none of its body: a type whose ``with_create`` keys must
+        still reach the row writes them here. No-op here."""
 
     def _adopt_hub_created(self, created: dict) -> None:
         """Take what the hub stamped on the row it just created (its create answer). No-op here."""
@@ -3741,14 +3780,20 @@ class Entity(DBEntity):
 
     @staticmethod
     async def load_by_type(entity_type: "str | None", entity_id: "str | None") -> "Entity | None":
-        """Any entity by ``(type, id)`` through its type's ``get_by_id`` (which for
-        some types includes on-disk recovery for unindexed rows). ``None`` when
-        either is empty, the type is unknown, or the row is gone. Best-effort."""
+        """Any entity by ``(type, id)`` through its type's ``get_by_id`` (or
+        ``get_by_uname`` for ``@<uname>`` references, matching ``get_by_typeid``).
+        ``None`` when either is empty, the type is unknown, or the row is gone.
+        Best-effort."""
         if not (entity_type and entity_id):
             return None
         try:
             model = SchemaRegistry.get_entity_cls(entity_type)
-            return await model.get_by_id(str(entity_id)) if model is not None else None
+            if model is None:
+                return None
+            raw_id = str(entity_id)
+            if is_named_id(raw_id):
+                return await model.get_by_uname(parse_named_id(raw_id))
+            return await model.get_by_id(raw_id)
         except Exception:
             import logging  # noqa: PLC0415
 

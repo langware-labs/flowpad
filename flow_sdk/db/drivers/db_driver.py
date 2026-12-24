@@ -436,6 +436,13 @@ class DBDriver(Generic[RecordType]):
         store; no entity is built. For a scan that needs one field of many rows."""
         raise NotImplementedError("field_values is not implemented")
 
+    async def get_all_across_types(
+        self, entity_types: Sequence[str], match: "ExpressionNode"
+    ) -> List[RecordType]:
+        """All entities whose type is in ``entity_types`` and that satisfy ``match``,
+        queried in one pass across those types."""
+        raise NotImplementedError("get_all_across_types is not implemented")
+
     async def get_all_rows(
         self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
     ) -> list[dict]:
@@ -445,8 +452,11 @@ class DBDriver(Generic[RecordType]):
         ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")
 
-    async def count_entities_grouped_by_type(self, scope: "ScopeFilter | None" = None) -> dict[str, int]:
-        """Entity count per type, optionally narrowed by ``scope``. A type with no rows is absent."""
+    async def count_entities_grouped_by_type(
+        self, scope: "ScopeFilter | None" = None, *, shown: bool = False
+    ) -> dict[str, int]:
+        """Entity count per type, optionally narrowed by ``scope``. A type with no rows is absent.
+        ``shown`` counts by the type a row is shown as (``TypeInfo.view_of``)."""
         raise NotImplementedError("count_entities_grouped_by_type is not implemented")
 
     async def fts_upsert(

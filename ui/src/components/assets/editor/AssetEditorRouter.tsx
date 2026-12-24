@@ -283,11 +283,22 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
       ? new TypeId(ptr.value)
       : null;
   const {
-    data: typeIdEntity,
-    isLoading: entityLoading,
-    isError: entityError,
+    data: heldEntity,
+    isLoading: heldLoading,
+    isError: heldError,
+    notFound,
     refetch: refetchEntity,
   } = useEntity<AnyEntity>(typeId);
+  // The hub's pages list agents this computer does not hold: read such a one there.
+  const askHubForAgent = hubReflect && !!notFound && typeId?.type === Agent.type;
+  const { data: hubAgent = null, isLoading: hubAgentLoading } = useQuery({
+    queryKey: ['hub-agent', typeId?.id],
+    queryFn: () => Agent.fromHub(typeId!.id),
+    enabled: askHubForAgent,
+  });
+  const typeIdEntity: AnyEntity | null | undefined = heldEntity ?? hubAgent;
+  const entityLoading = heldLoading || hubAgentLoading;
+  const entityError = heldError && !hubAgent;
   const { computeNode, flow } = useAgentContext();
   // On the hub, a git-stored asset with no git link has no files to read: say so, skip the 404.
   const transport = typeId ? dataManager.getTypeInfo(typeId.type)?.cloud_file_transport : undefined;
@@ -696,7 +707,7 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
             render={(spreadsheet) => (
               <AssetCollisionShell entity={spreadsheet}>
                 <Suspense fallback={<ConnectingFallback />}>
-                  <SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={spreadsheet} />
+                  <SpreadsheetAssetEditor key={fsRef.vpath} fsRef={fsRef} spreadsheet={spreadsheet} />
                 </Suspense>
               </AssetCollisionShell>
             )}

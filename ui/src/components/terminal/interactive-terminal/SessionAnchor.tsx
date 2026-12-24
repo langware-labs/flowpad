@@ -50,7 +50,6 @@ export const SessionAnchor = memo(function SessionAnchor({
 }: SessionAnchorProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  // A vibe-only agent's session stays in Vibe: its only chrome is Close.
   const vibeOnlyAgent = useVibeOnlyAgent(process.id);
   const injectPrompt = useCallback(
     (text: string) => (onInjectPrompt ? onInjectPrompt(text) : void process.promptOrEnqueue(text)),
@@ -94,8 +93,8 @@ export const SessionAnchor = memo(function SessionAnchor({
     });
   };
 
-  if (vibeOnlyAgent) {
-    if (embedded) return null;
+  // In its workspace the bar is Close only; the way out of Vibe is in the chat's settings.
+  if (vibeOnlyAgent && workspace) {
     return (
       <button
         type="button"

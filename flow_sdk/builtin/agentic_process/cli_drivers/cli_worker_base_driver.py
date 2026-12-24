@@ -62,6 +62,7 @@ from flow_sdk.builtin.compute_node import ComputeNode
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 from flow_sdk.flowpad_types.vendors import default_vendor, vendor_or_none
 from flow_sdk.transcript_analyzer import TranscriptDescriptor
+from flow_sdk.utils.process_tree import wait_procs
 
 if TYPE_CHECKING:
     from flow_sdk.assets.directory import AssetDir
@@ -169,7 +170,7 @@ async def _wait_for_asyncio_process_tree(
     remaining = max(0.0, deadline - asyncio.get_running_loop().time())
     if descendants:
         _, descendants = await asyncio.to_thread(
-            psutil.wait_procs,
+            wait_procs,
             descendants,
             remaining,
         )
@@ -233,7 +234,7 @@ async def _kill_asyncio_process_tree(
     survivors: list[psutil.Process] = []
     if descendants:
         _, survivors = await asyncio.to_thread(
-            psutil.wait_procs,
+            wait_procs,
             descendants,
             _FORCE_KILL_WAIT_SECONDS,
         )
@@ -250,7 +251,7 @@ async def _kill_asyncio_process_tree(
         if late_targets:
             _signal_processes(late_targets, force=True)
             _, late_survivors = await asyncio.to_thread(
-                psutil.wait_procs,
+                wait_procs,
                 late_targets,
                 _FORCE_KILL_WAIT_SECONDS,
             )
@@ -1624,6 +1625,14 @@ async def latch_spawn_failure(process: "AgenticProcess", error: WorkerSpawnError
         logger.exception("AgenticProcess %s: failed to persist spawn-failure latch", process.id)
 
 
+async def clear_spawn_latch(process: "AgenticProcess") -> None:
+    """A new turn is a new spawn: the refusal latched by an earlier one no longer says why this one ends."""
+    if (getattr(process, "launch_failure", None) or {}).get("phase") != "spawn":
+        return
+    process.clear_launch_failure()
+    await process.save()
+
+
 async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
     """At a turn's END frame (so the UI sees it first): latch what the turn failed with, if anything.
     A spent hub budget is noted on the frame that reports it (``worker-unavailable``, reason ``budget_used``)."""
@@ -2137,6 +2146,7 @@ __all__ = [
     "factory",
     "get_driver",
     "latch_spawn_failure",
+    "clear_spawn_latch",
     "prepend_path_dir",
     "path_without_flowpad_interpreter",
     "hide_flowpad_interpreter",

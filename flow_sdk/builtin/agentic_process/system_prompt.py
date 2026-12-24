@@ -189,6 +189,10 @@ _BROWSER_WHY = {
 #: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user. ``None``: say nothing.
 _NO_BROWSER: dict[str, tuple[str, str] | None] = {
     "control_off": None,
+    "removed": (
+        "the user removed it from this session",
+        "ask which browser to use (`flow browser list` is this computer's list).",
+    ),
     "nothing_selected": (
         "none is selected on this computer",
         "`! flow browser setup` opens the browser they used last so they can name it; naming it selects it.",
@@ -215,6 +219,16 @@ def _browser_parts() -> dict[str, str]:
     return {name: text.strip() for name, text in zip(parts[1::2], parts[2::2])}
 
 
+def no_browser(launch: "BrowserLaunch") -> tuple[str, str] | None:
+    """Why ``launch`` has no browser, and the one thing to hand the user; None when nothing is to be said."""
+    from flow_sdk.utils.templates import fill  # noqa: PLC0415
+
+    if (told := _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])) is None:
+        return None
+    values = {"asked": launch.asked, "name": launch.name or launch.asked, "worker": launch.worker}
+    return fill(told[0], values), fill(told[1], values)
+
+
 def browser_layer(launch: "BrowserLaunch") -> str:
     """The ``BROWSER`` layer, from ``instructions/browser_control.md``: the session's browser by name and
     id, its tools and the commands for it — or, with no browser, why and the one thing to hand the user.
@@ -225,10 +239,8 @@ def browser_layer(launch: "BrowserLaunch") -> str:
     if not (parts := _browser_parts()):  # no shipped file: nothing to say
         return ""
     if not launch.browser:
-        if (told := _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])) is None:
-            return ""
-        values = {"asked": launch.asked, "name": launch.name or launch.asked, "worker": launch.worker}
-        return fill(parts["none"], {"why": fill(told[0], values), "way": fill(told[1], values)})
+        told = no_browser(launch)
+        return fill(parts["none"], {"why": told[0], "way": told[1]}) if told else ""
     spec = browser_drivers.get(launch.kind)
     return fill(parts["browser"], {
         "name": launch.name or launch.browser, "id": launch.browser,

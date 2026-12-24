@@ -71,6 +71,12 @@ export const DEFAULT_WIKI_SPACE = '@local';
  */
 export const WIKI_FRAGMENT_PARAM = 'wikiFragment';
 
+/**
+ * Query-param key naming a tag to open a document AT: its first block tagged with it, or under it. A one-shot: the
+ * editor drops it from the URL once it has landed, so Back, a reload or a tab click keeps the reading place.
+ */
+export const BLOCK_TAG_PARAM = 'at';
+
 /** The local compute node's TypeId — the always-available `@local` filesystem
  *  root. Single source for `new TypeId('compute_node', '@local')`. */
 export const LOCAL_COMPUTE_NODE = new TypeId('compute_node', DEFAULT_WIKI_SPACE);

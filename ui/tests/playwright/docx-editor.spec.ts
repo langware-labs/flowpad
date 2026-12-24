@@ -50,12 +50,32 @@ async function save(page: Page) {
   await expect(page.getByTestId('docx-save')).toBeDisabled();
 }
 
-test('add, reply, resolve, reopen and delete comments, all kept in the file', async ({ page }) => {
-  const word = (await wordBox(page, 'supplier'))!;
+/** Put a new paragraph and some text in front of the paragraph that holds this word. */
+async function typeBefore(page: Page, word: string, text: string) {
+  const { left, y } = (await wordBox(page, word))!;
+  await page.mouse.click(left + 1, y);
+  await page.keyboard.press('Home');
+  await page.keyboard.type('Preface');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(text);
+}
+
+/** The text between the document's first (0) or last (-1) pair of comment markers. */
+async function commentedText(which: 0 | -1) {
+  const stretches = (await part('document')).match(/<w:commentRangeStart.*?<w:commentRangeEnd/gs)!;
+  return stretches.at(which)!.replace(/<[^>]+>|<w:commentRangeEnd/g, '');
+}
+
+async function writeComment(page: Page, on: string, text: string) {
+  const word = (await wordBox(page, on))!;
   await page.mouse.dblclick(word.middle, word.y);
   await page.mouse.click(word.middle, word.y, { button: 'right' });
   await page.getByRole('menuitem', { name: 'Comment' }).click();
-  await page.getByTestId('docx-comment-new-text').fill('Which one? שלום');
+  await page.getByTestId('docx-comment-new-text').fill(text);
+}
+
+test('add, reply, resolve, reopen and delete comments, all kept in the file', async ({ page }) => {
+  await writeComment(page, 'supplier', 'Which one? שלום');
   await page.getByTestId('docx-comment-new-submit').click();
   const added = page.getByTestId('docx-comment').filter({ hasText: 'Which one? שלום' });
   await expect(added).toContainText('supplier');
@@ -85,17 +105,32 @@ test('add, reply, resolve, reopen and delete comments, all kept in the file', as
 });
 
 test('typing and new paragraphs keep each comment on its text', async ({ page }) => {
-  const word = (await wordBox(page, 'The'))!;
-  await page.mouse.click(word.left + 1, word.y);
-  await page.keyboard.press('Home');
-  await page.keyboard.type('Preface');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('Note: ');
+  await typeBefore(page, 'The', 'Note: ');
   await save(page);
   expect(await bodyText()).toContain('PrefaceNote: The supplier delivers within ten days of the order.');
   await page.reload();
   await expect(page.getByTestId('docx-comment')).toContainText('within ten days');
-  const xml = await part('document');
-  const commented = xml.slice(xml.indexOf('<w:commentRangeStart'), xml.indexOf('<w:commentRangeEnd'));
-  expect(commented.replace(/<[^>]+>/g, '')).toBe('within ten days');
+  expect(await commentedText(0)).toBe('within ten days');
+});
+
+test('leaving with unsaved edits keeps them: back on the file they are there to save', async ({ page }) => {
+  await typeBefore(page, 'The', 'Note: ');
+  await expect(page.getByTestId('docx-save')).toBeEnabled();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByTestId('docx-editor')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId('docx-comment')).toHaveCount(1);
+  await expect.poll(() => wordBox(page, 'Preface')).not.toBeNull();
+  expect(await bodyText()).not.toContain('Preface');
+  await save(page);
+  expect(await bodyText()).toContain('PrefaceNote: The supplier delivers within ten days of the order.');
+});
+
+test('a comment stays on its words when the document is edited before it is submitted', async ({ page }) => {
+  await writeComment(page, 'Closing', 'Needed?');
+  await typeBefore(page, 'Closing', 'The ');
+  await page.getByTestId('docx-comment-new-submit').click();
+  await expect(page.getByTestId('docx-comment').filter({ hasText: 'Needed?' })).toContainText('Closing');
+  await save(page);
+  expect(await commentedText(-1)).toBe('Closing');
 });

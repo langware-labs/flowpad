@@ -226,6 +226,15 @@ async def test_claude_api_binding(env) -> None:
     assert auth.env["ANTHROPIC_API_KEY"] == ""  # present-but-blank
     assert auth.env["MAX_THINKING_TOKENS"] == "0"
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
+    for var in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ):
+        assert auth.env[var] == "anthropic/claude-haiku-5.5"
     assert auth.model_slug == "anthropic/claude-haiku-5.5"
     assert auth.config_overrides == []  # claude uses no -c overrides
 
@@ -361,6 +370,15 @@ async def test_claude_hub_endpoint_binding(env, monkeypatch) -> None:
     assert auth.env["MAX_THINKING_TOKENS"] == "0"
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
     assert auth.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == str(FUNDED_MAX_OUTPUT_TOKENS)
+    for var in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ):
+        assert auth.env[var] == "anthropic/claude-haiku-5.5"
     assert auth.model_slug == "anthropic/claude-haiku-5.5"  # OpenRouter slugs: the endpoint is a passthrough
     assert auth.config_overrides == []
 
@@ -856,3 +874,25 @@ async def test_hub_endpoint_without_default_model_raises_model_unavailable(env, 
     with pytest.raises(WorkerSpawnError) as exc_info:
         await binding_for_candidate("codex", candidate, tier=None)
     assert exc_info.value.code == LaunchErrorCode.MODEL_UNAVAILABLE
+
+
+async def test_user_clear_keeps_the_users_own_claude_model_variables(env, monkeypatch) -> None:
+    """``flow llm user clear`` removes what older versions wrote box-wide, and they never wrote the
+    spawn-only model variables: the user's own values under those keys stay."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth, user_binding
+    from flow_sdk.cli.commands.llm_cmd import _prune
+
+    _bind_hub(monkeypatch)
+    await _set_harness_api("claude", provider="flowpad")
+    auth = await resolve_worker_api_auth(_fake_process("claude", model="sm"))
+
+    settings = {
+        "env": {
+            "ANTHROPIC_AUTH_TOKEN": "fp-hub-key",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL": "mine",
+            "CLAUDE_CODE_SUBAGENT_MODEL": "mine",
+        }
+    }
+    _prune(settings, user_binding("claude", auth).merge)
+
+    assert settings == {"env": {"ANTHROPIC_DEFAULT_OPUS_MODEL": "mine", "CLAUDE_CODE_SUBAGENT_MODEL": "mine"}}

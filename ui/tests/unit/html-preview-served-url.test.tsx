@@ -17,7 +17,7 @@
  * and there is nothing left to intercept or inline. What is pinned here instead
  * is the small set of properties that whole class now depends on.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const FILE = '/home/user/Flowpad workspace/Course Project/clouds-site/index.html';
@@ -42,6 +42,7 @@ vi.mock('@src/hooks/useFS', () => ({
 }));
 
 import { FSRef } from '@sdk';
+import { DisplayToolbar } from '@src/components/display-toolbar';
 import { HtmlPreview } from '@src/components/html-preview/HtmlPreview';
 
 function frame(): HTMLIFrameElement {
@@ -187,5 +188,16 @@ describe('HtmlPreview', () => {
     fireEvent.click(screen.getByTestId('html-preview-open-browser'));
     expect(open.mock.contexts.map((ref) => (ref as FSRef).path)).toEqual([FILE]);
     open.mockRestore();
+  });
+
+  it("puts its buttons in the display's strip, never over the page", () => {
+    render(
+      <DisplayToolbar historySlot={<button data-testid="history" />}>
+        <HtmlPreview path={FILE} />
+      </DisplayToolbar>,
+    );
+    const strip = within(screen.getByTestId('history').parentElement!.parentElement!);
+    strip.getByTestId('html-preview-refresh');
+    strip.getByTestId('html-preview-open-browser');
   });
 });

@@ -244,6 +244,19 @@ describe('ticket chip labels', () => {
       ),
     ).toBe('Closed');
   });
+  it('my own ticket whose customer has waited a day says so in the list, and only there', () => {
+    const chip = (viewerId: string, hours: number, status?: ConversationStatus) => {
+      const inp = ticketInputs({ viewerId, members: [requesterMember, staffMember], status });
+      inp.conv.waiting_since = new Date(Date.now() - hours * 3_600_000).toISOString();
+      const f = conversationFacets(inp);
+      expect(ticketChip(f.ticket!)?.label).not.toContain('Waiting');
+      return chipsFor(f).find((c) => c.key.startsWith('ticket-'))?.label;
+    };
+    expect(chip(STAFF, 23)).toBe('Picked up by you');
+    expect(chip(STAFF, 49)).toBe('Waiting for you · 2 d');
+    expect(chip('u-other', 49)).toBe('Picked up by Dana');
+    expect(chip(STAFF, 49, ConversationStatus.CLOSED)).toBe('Closed');
+  });
   it('staffView forces the desk side (a source-delivered row)', () => {
     expect(stateLabel(ticketInputs({ viewerId: REQUESTER, staffView: true }))).toBe('Not picked up');
   });

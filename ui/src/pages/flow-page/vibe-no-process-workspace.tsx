@@ -1,3 +1,4 @@
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { useProject } from '@sdk/react/hooks';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
@@ -12,6 +13,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 
 export function VibeNoProcessWorkspace() {
   const { t } = useLingui();
+  const mobile = useMobileLayout();
   const { project } = useProject();
   const { navigation } = useDockNavigation();
   const [starting, setStarting] = useState(false);
@@ -40,7 +42,7 @@ export function VibeNoProcessWorkspace() {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-background" data-testid="vibe-no-process-workspace">
-      <div className="grid h-full grid-cols-[minmax(260px,36%)_1fr]">
+      <div className={mobile ? 'h-full overflow-y-auto' : 'grid h-full grid-cols-[minmax(260px,36%)_1fr]'}>
         {/* No session OPEN here — say so, and offer the project's earlier builds.
             This pane used to render a chat-shaped GHOST (a dimming scrim, a fake
             header bar and greyed message bubbles) behind the button. Nothing is
@@ -60,7 +62,7 @@ export function VibeNoProcessWorkspace() {
             the project has any. The action and the labelled list carry the
             state on their own, in both the empty and populated case. */}
         <VibeNoProcessPane disabled={!!startingPrompt} onStartingChange={setStarting} />
-        <div className="flex h-full flex-col bg-muted/20">
+        <div className={mobile ? 'hidden' : 'flex h-full flex-col bg-muted/20'}>
           <div
             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6 text-center"
             data-testid="display-empty-state"

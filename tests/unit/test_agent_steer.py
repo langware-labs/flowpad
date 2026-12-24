@@ -63,7 +63,7 @@ class _Engine:
 def rig(monkeypatch):
     from flow_sdk.builtin import data_driver
 
-    state = SimpleNamespace(attended=False, sent=[], drafts=[])
+    state = SimpleNamespace(attended=False, silenced=False, sent=[], drafts=[])
     _MODE.clear()
     _Engine.ap, _Engine.turns = _Process(), []
     _Engine.result = SimpleNamespace(ok=True, text=ANSWER, ran=True, busy=False, detail="")
@@ -79,9 +79,13 @@ def rig(monkeypatch):
         async def hand_to_team(self, row, conversation, text):
             state.drafts.append((conversation, text))
 
+    async def silenced(source, conversation):
+        return state.silenced
+
     monkeypatch.setattr(serve, "TurnEngine", _Engine)
     monkeypatch.setattr(serve, "driver_class", lambda source: _Desk)
     monkeypatch.setattr(serve, "attendance_of", attendance)
+    monkeypatch.setattr(serve, "silenced_on", silenced)
     monkeypatch.setattr(data_driver.DataDriver, "loaded", classmethod(lambda cls, name: Driver()))
     return state
 
@@ -116,6 +120,12 @@ def test_once_a_person_attends_the_reply_is_held_and_goes_to_the_team_as_a_draft
     outcome = _steer()
     assert outcome.status is SteerStatus.HELD and ANSWER not in outcome.model_dump_json()
     assert len(_Engine.turns) == 1 and rig.sent == [] and rig.drafts == [("ticket-1", ANSWER)]
+
+
+def test_a_steer_on_a_ticket_whose_assistant_is_disabled_runs_nothing(rig):
+    rig.attended = rig.silenced = True
+    assert _steer().status is SteerStatus.HELD
+    assert _Engine.turns == [] and rig.sent == [] and rig.drafts == []
 
 
 def test_the_reply_mode_decides_whatever_the_channel_default_is(rig):

@@ -31,7 +31,7 @@ from typing import (
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
+from sqlalchemy import and_, asc, case, delete, desc, exists, false, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -61,6 +61,7 @@ from flow_sdk.fs_store.type_id import TypeId
 
 if TYPE_CHECKING:
     from sqlalchemy import ColumnElement
+    from flow_sdk.fs_store.schema_registry import TypeInfo
     from flow_sdk.server.search_filters import ScopeFilter
 
 
@@ -72,6 +73,21 @@ def get_current_request_info():
 def split_record_types(record_type: str) -> list[str]:
     """``record_type`` may be a comma list ("markdown,document_file") matching any of them."""
     return [t.strip() for t in record_type.split(",") if t.strip()]
+
+
+def shown_type_sql(alias: str = "") -> str:
+    """SQL for the type a row is SHOWN as (``TypeInfo.view_of``) — twin of ``SchemaRegistry.shown_type``.
+    ``alias`` is the table prefix (``"e."``). Every name in it comes from the registry, never from a request."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    whens = "".join(f" WHEN {_shown_as_sql(info, alias)} THEN '{info.type_name}'" for info in SchemaRegistry.views())
+    return f"CASE{whens} ELSE {alias}type END" if whens else f"{alias}type"
+
+
+def _shown_as_sql(view: "TypeInfo", alias: str = "") -> str:
+    """SQL condition: the row is shown as ``view``. The type comes first, so the type index is used."""
+    of = view.view_of
+    return f"{alias}type = '{of.type}' AND json_array_length({alias}data, '$.{of.field}') > 0"
 
 
 
@@ -824,8 +840,11 @@ class SQLiteDBDriver(DBDriver):
         calibration: "SearchCalibration | None" = None,
         match: Literal["all", "any"] = "all",
         tags: "Sequence[str] | None" = None,
+        shown: bool = False,
     ) -> list:
         """Execute FTS5 MATCH query and return hydrated Entity objects.
+
+        ``shown``: ``record_type`` names the type a row is shown as (``TypeInfo.view_of``).
 
         ``tags``: only rows carrying every one of them, itself or a tag under it — in the
         query, so ``limit`` counts matches and a tagged row past the first page is found.
@@ -887,7 +906,7 @@ class SQLiteDBDriver(DBDriver):
                 # A comma list ("markdown,document_file") matches any of the types.
                 types = split_record_types(record_type)
                 marks = ", ".join(f":record_type_{i}" for i in range(len(types)))
-                sql += f" AND e.type IN ({marks})"
+                sql += f" AND {shown_type_sql('e.') if shown else 'e.type'} IN ({marks})"
                 params.update({f"record_type_{i}": t for i, t in enumerate(types)})
             if status:
                 sql += " AND json_extract(e.data, '$.status') = :status"
@@ -895,8 +914,9 @@ class SQLiteDBDriver(DBDriver):
             # ``grammar.tag_is_within`` in SQL (``Entity.has_tag`` is the Python side of the same rule).
             for i, tag in enumerate(tags or ()):
                 sql += (
-                    " AND EXISTS (SELECT 1 FROM json_each(e.data, '$.tags') AS jt"
-                    f" WHERE jt.value = :tag_{i} OR substr(jt.value, 1, length(:tag_{i}) + 1) = :tag_{i} || '.')"
+                    " AND EXISTS (SELECT 1 FROM (SELECT value AS tag FROM json_each(e.data, '$.tags') UNION ALL"
+                    " SELECT json_extract(value, '$.tag') FROM json_each(e.data, '$.statement_doc.blocks'))"
+                    f" WHERE tag = :tag_{i} OR substr(tag, 1, length(:tag_{i}) + 1) = :tag_{i} || '.')"
                 )
                 params[f"tag_{i}"] = tag
 
@@ -1235,25 +1255,38 @@ class SQLiteDBDriver(DBDriver):
             result = await session.execute(text(sql), bindings)
             return result.scalar() or 0
 
-    async def count_entities_grouped_by_type(self, scope: "ScopeFilter | None" = None) -> dict[str, int]:
-        """Count entities grouped by type in one query, optionally filtered by ScopeFilter."""
+    async def count_entities_grouped_by_type(
+        self, scope: "ScopeFilter | None" = None, *, shown: bool = False
+    ) -> dict[str, int]:
+        """Count entities grouped by type in one query, optionally filtered by ScopeFilter.
+        ``shown`` groups by the type a row is shown as (``TypeInfo.view_of``)."""
         if not self.session_factory:
             return {}
         bindings: dict[str, str] = {}
         scope_clause = self._scope_sql_clause(scope, bindings, None)
         where = (" WHERE " + scope_clause.lstrip(" AND ")) if scope_clause else ""
-        sql = f"SELECT type, COUNT(*) FROM entities{where} GROUP BY type"
+        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
         async with self._session_ctx(write=False) as session:
-            result = await session.execute(text(sql), bindings)
-            rows = result.fetchall()
-        return {str(row[0]): int(row[1] or 0) for row in rows}
+            result = await session.execute(text(f"SELECT type, COUNT(*) FROM entities{where} GROUP BY type"), bindings)
+            counts = {str(row[0]): int(row[1] or 0) for row in result.fetchall()}
+            # One count per view, not a grouping by the shown type: that reads every row's JSON.
+            for view in SchemaRegistry.views() if shown else ():
+                sql = f"SELECT COUNT(*) FROM entities WHERE {_shown_as_sql(view)}{scope_clause}"
+                if n := (await session.execute(text(sql), bindings)).scalar():
+                    counts[view.type_name] = n
+                    counts[view.view_of.type] -= n
+        return counts
 
     async def count_nested_entities_by_type(
         self,
         parent_types: "tuple[str, ...] | list[str]",
         scope: "object | None" = None,
+        *,
+        shown: bool = False,
     ) -> dict[str, int]:
         """Per-type count of rows nested inside an entity of one of *parent_types*.
+        ``shown`` as in ``count_entities_grouped_by_type``.
 
         One grouped query for EVERY type, not one per type, so the caller keeps
         its single-round-trip shape. ``parent_type_id`` is ``"<type>-<uuid>"``;
@@ -1273,10 +1306,25 @@ class SQLiteDBDriver(DBDriver):
         ptid = "json_extract(data, '$.parent_type_id')"
         nested_clause = f"substr({ptid}, 1, instr({ptid}, '-') - 1) IN ({', '.join(placeholders)})"
         scope_clause = self._scope_sql_clause(scope, bindings, None)
-        sql = f"SELECT type, COUNT(*) FROM entities WHERE {nested_clause}{scope_clause} GROUP BY type"
+        group = shown_type_sql() if shown else "type"
+        sql = f"SELECT {group}, COUNT(*) FROM entities WHERE {nested_clause}{scope_clause} GROUP BY 1"
         async with self._session_ctx(write=False) as session:
             result = await session.execute(text(sql), bindings)
             return {str(row[0]): int(row[1] or 0) for row in result.fetchall()}
+
+    async def list_shown_types(self) -> list[dict[str, str]]:
+        """Every row shown as another type than its own: ``[{id, type, path, shown_as}]``."""
+        if not self.session_factory:
+            return []
+        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+        found = []
+        async with self._session_ctx(write=False) as session:
+            for view in SchemaRegistry.views():
+                sql = f"SELECT id, type, json_extract(data, '$.asset_ref') FROM entities WHERE {_shown_as_sql(view)}"
+                for row_id, row_type, path in (await session.execute(text(sql))).fetchall():
+                    found.append({"id": row_id, "type": row_type, "path": path or "", "shown_as": view.type_name})
+        return found
 
     async def list_entity_sources_by_type(
         self,
@@ -2429,10 +2477,14 @@ class SQLiteDBDriver(DBDriver):
         if op == QueryOp.LIKE and isinstance(value, str):
             return text(f"{path} LIKE :{pname}").bindparams(**{pname: f"%{value}%"})
         if op == QueryOp.IN and isinstance(value, list):
+            if not value:
+                return false()
             params = {f"{pname}_{i}": str(v) for i, v in enumerate(value)}
             placeholders = ", ".join(f":{pname}_{i}" for i in range(len(value)))
             return text(f"{path} IN ({placeholders})").bindparams(**params)
         if op == QueryOp.NIN and isinstance(value, list):
+            if not value:
+                return true()
             params = {f"{pname}_{i}": str(v) for i, v in enumerate(value)}
             placeholders = ", ".join(f":{pname}_{i}" for i in range(len(value)))
             return text(f"{path} NOT IN ({placeholders})").bindparams(**params)
@@ -3316,6 +3368,24 @@ class SQLiteDBDriver(DBDriver):
             query = query.where(cond)
         async with self._session_ctx(write=False) as session:
             return [value for (value,) in (await session.execute(query)).all() if value is not None]
+
+    async def get_all_across_types(
+        self, entity_types: Sequence[str], match: ExpressionNode
+    ) -> List[DBBaseRecord]:
+        """See the base: single ``WHERE type IN (...) AND <match>`` query across types."""
+        types = list(entity_types)
+        if not types:
+            return []
+        query = select(EntitySchema).where(EntitySchema.type.in_(types))
+        sql_cond, fully_sql = self._expr_to_sql(match, [0]) if match is not None else (None, True)
+        if sql_cond is not None:
+            query = query.where(sql_cond)
+        async with self._session_ctx(write=False) as session:
+            schemas = (await session.execute(query)).scalars().all()
+            entities = await self._hydrate(schemas, "get_all_across_types")
+        if not fully_sql and match is not None:
+            entities = [e for e in entities if self._entity_matches_filter(e, QueryFilter(type=e.type, match=match))]
+        return entities
 
     async def get_all_rows(
         self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None

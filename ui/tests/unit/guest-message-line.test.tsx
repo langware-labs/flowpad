@@ -53,6 +53,7 @@ describe('GuestMessageLine', () => {
     cleanup();
     line(GuestMessageStatus.PASSED, 'a plain note');
     expect(screen.queryByTestId('guest-message-copy-draft')).toBeNull();
+    expect(screen.queryByTestId('guest-message-label')).toBeNull();
   });
 
   it('keeps a held message hidden until a person asks, then lets them release or reject it', async () => {

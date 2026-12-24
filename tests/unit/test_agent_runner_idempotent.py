@@ -33,6 +33,8 @@ class _Process:
         self.busy = ""
         #: How the worker ends its turn (None: it idles, the way a good turn ends).
         self.worker = None
+        #: Why the worker could not start (None: it started).
+        self.launch_failure = None
         #: Where a reply would have been written. A turn that answered left a transcript
         #: behind; a worker that never came up left none, and the runner reads that as
         #: "nothing ran" instead of waiting for a reply that cannot arrive.

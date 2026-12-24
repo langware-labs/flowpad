@@ -7,6 +7,7 @@
  */
 
 import type { DecisionVerdict } from '../models/ReturnedValue';
+import type { ReportTo, TriggerThen } from './trigger';
 
 export type AutomationKind = 'schedule' | 'event' | 'file' | 'agent_hook';
 export type AutomationGroup = 'project' | 'mine' | 'builtin';
@@ -21,7 +22,26 @@ export type ReasonCode =
   | 'decision_no'
   | 'decision_unavailable';
 export type SchedulePreset = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'every' | 'once' | 'cron';
-export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'nothing';
+export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'archive' | 'nothing';
+
+/** The message automation page's form, or the part of it a helper proposes: a field not given is not touched. */
+export interface AutomationForm {
+  name?: string | null;
+  message_tags?: string[] | null;
+  condition?: string | null;
+  /** `data_source:<id>` each; empty = any channel. */
+  channels?: string[] | null;
+  then?: TriggerThen | null;
+  report_to?: ReportTo | null;
+}
+
+/** What a helper session proposed for the form beside it (`context_data.automation_form`). `at` is the
+ *  version each field was last proposed in: a page applies only what is newer than it applied. */
+export interface AutomationProposal {
+  form?: AutomationForm;
+  at?: Partial<Record<keyof AutomationForm, number>>;
+  version?: number;
+}
 
 export interface ScheduleWhen {
   preset: SchedulePreset;

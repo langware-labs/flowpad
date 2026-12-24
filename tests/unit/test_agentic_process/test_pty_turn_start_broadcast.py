@@ -178,7 +178,8 @@ async def test_a_refused_switch_gives_the_client_the_busy_edge_it_missed(initial
     tail.set()
     await task
     await asyncio.sleep(0)  # the done-callback schedules the settle
-    await asyncio.gather(*_DETACHED_TASKS)
+    loop = asyncio.get_running_loop()
+    await asyncio.gather(*(t for t in _DETACHED_TASKS if t.get_loop() is loop))
     assert not ss.is_working(statuses[-1]), f"the task's end must broadcast idle again: {statuses}"
 
 

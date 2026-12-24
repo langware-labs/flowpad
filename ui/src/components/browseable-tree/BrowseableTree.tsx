@@ -210,8 +210,8 @@ export function BrowseableTree(props: BrowseableTreeProps) {
   // which subtree to invalidate.
   useEffect(
     () =>
-      subscribeRefresh((nodeId) => {
-        void tree.invalidate(nodeId);
+      subscribeRefresh((nodeId, cached) => {
+        void tree.invalidate(nodeId, cached);
       }),
     [tree],
   );

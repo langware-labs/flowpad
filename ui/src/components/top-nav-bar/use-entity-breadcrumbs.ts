@@ -36,6 +36,7 @@ import { useContext } from '@src/hooks/useContext';
 import { userCrumbLabel } from './user-crumb-label';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { useEntity } from '@src/hooks/entity-hooks';
+import { useShownType } from '@src/hooks/use-shown-types';
 import { parseDataSourcesPointer } from '@src/components/data-sources/data-sources-pointer';
 import { bareKind, DATA_SCHEMA_TYPE } from '@src/components/schema-tree/schema-tree-model';
 import { parseSchemaTreePointer, SOURCE_SEGMENT } from '@src/components/schema-tree/schema-tree-pointer';
@@ -258,6 +259,9 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   const resolveKey = `${dockKey}|${wikiPageTypeId?.toString() ?? ''}`;
   const [resolution, setResolution] = useState<ResolvedTarget>(UNRESOLVED);
   const resolved = resolution.forKey === resolveKey ? resolution : UNRESOLVED;
+  const cachedEntity =
+    !wikiPageTypeId && urlTargetTypeId ? dataManager.getByTypeIdFromCache<AnyEntity>(urlTargetTypeId) : null;
+  const resolvedEntity = resolved.entity ?? cachedEntity;
   const ancestors = resolved.ancestors;
   // The drivers nest UNDER the data sources screen (data-sources-pointer.ts), so the address reads
   // `Data sources › Drivers › <driver>`. The driver list is fetched only on a driver's own page.
@@ -315,8 +319,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   // A live session lives IN its conversation: the address reads `<conversation> › Live session`.
   // Not a `parent_type_id` — that link drives sharing; this is only where the session sits.
   const liveSessionConvId =
-    resolved.typeId?.type === LIVE_SESSION_TYPE
-      ? ((resolved.entity as { conversation_id?: string | null } | null)?.conversation_id ?? null)
+    (resolved.typeId ?? urlTargetTypeId)?.type === LIVE_SESSION_TYPE
+      ? ((resolvedEntity as { conversation_id?: string | null } | null)?.conversation_id ?? null)
       : null;
   const liveSessionConvTypeId = useMemo(() => {
     try {
@@ -426,14 +430,23 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
           entity: (target as AnyEntity) ?? null,
           ancestors: UNRESOLVED.ancestors,
         };
-        setResolution(answer);
+        // Skip the post-commit re-render when Phase 0 already has this exact
+        // entity (from dataManager cache or activeEntity) and no ancestors exist.
+        const phase0Matches =
+          !wikiPageTypeId &&
+          targetTypeId != null &&
+          urlTargetTypeId?.toString() === targetTypeId.toString() &&
+          target != null &&
+          (target === cachedEntity || target === activeEntity);
 
         const containedIn = (target as { parent_type_id?: string | null } | null)?.parent_type_id ?? null;
         // An app is never an agent's: an agent only lists apps to open, so an app folder that
         // happens to sit in an agent's folder does not put the agent in the app's address.
         const parentRef = targetTypeId?.type === 'micro_app' && containedIn?.startsWith('agent-') ? null : containedIn;
+        if (!phase0Matches) setResolution(answer);
+        if (!parentRef) return;
         const chain = await resolveAncestorChain(parentRef, () => live);
-        if (live) setResolution({ ...answer, ancestors: chain });
+        if (live && chain.length > 0) setResolution({ ...answer, ancestors: chain });
       } catch {
         // A dock we can't resolve still deserves an address bar — Phase 0's
         // crumbs stand on their own.
@@ -454,7 +467,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // resolves `Docs/Child` as `Docs`, and echoing the segment would name a
     // page that was never opened.
     if (wikiRef) return wikiRef.word;
-    if (resolved.entity) return entityLabel(resolved.entity, targetTypeId);
+    if (resolvedEntity) return entityLabel(resolvedEntity, targetTypeId);
     // Before Phase 1 lands, the context's active entity is often already the
     // thing this dock points at — an exact label with no fetch.
     if (targetTypeId && activeEntityTypeId?.toString() === targetTypeId.toString()) {
@@ -467,8 +480,9 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     if (dock?.resourceVfsPath?.filename) return dock.resourceVfsPath.filename;
     return viewLabel(dock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolved.entity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey]);
+  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey]);
 
+  const shownType = useShownType();
   const crumbs = useMemo<Crumb[]>(() => {
     const out: Crumb[] = [];
     const isAgentStreamInbox = agentRoute?.view === 'stream_inbox' && !!agentRoute.agentId;
@@ -558,7 +572,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     }
 
     if (isAgentScoped && scopedAgentId && scopedAgentTypeId) {
-      const agentEntity = scopedAgent ?? (isAgentStreamInbox ? (resolved.entity as Agent | null) : null);
+      const agentEntity = scopedAgent ?? (isAgentStreamInbox ? (resolvedEntity as Agent | null) : null);
       out.push({
         key: `agent-${scopedAgentId}`,
         typeId: scopedAgentTypeId,
@@ -642,7 +656,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // Same precedence the asset editor's header used before it was removed: the
     // route's own VFS path first (parsed, no fetch, right on the first frame),
     // then the resolved entity's `asset_ref` for a typeid-addressed asset.
-    const assetRef = (resolved.entity as { asset_ref?: string | null } | null)?.asset_ref ?? null;
+    const assetRef = (resolvedEntity as { asset_ref?: string | null } | null)?.asset_ref ?? null;
     // A Files dock shows a FOLDER. Its root ("<project>'s Files") has no pointer
     // at all, yet it is the most file-backed thing in the app — it is the
     // project directory — so it falls back to the project's own path. Without
@@ -757,7 +771,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
       });
     }
     // An app names itself by its title ("Dataset editor"), not its folder name ("dataset-editor").
-    const appTitle = subjectTypeId ? (resolved.entity as { title?: string } | null)?.title?.trim() : null;
+    const appTitle = subjectTypeId ? (resolvedEntity as { title?: string } | null)?.title?.trim() : null;
 
     out.push(
       targetTypeId
@@ -766,7 +780,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // The project's own page already has the project crumb beside it.
             typeId: isProjectHome ? undefined : targetTypeId,
             label: isProjectHome ? i18n._(projectPageLabel) : appTitle || targetTitle,
-            Icon: iconForType(targetTypeId.type),
+            Icon: iconForType(shownType(targetTypeId.type, { id: targetTypeId.id, path })),
             pointer: null,
             kind: 'current',
             path,
@@ -851,8 +865,9 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     wikiRef,
     targetTypeId,
     targetTitle,
-    resolved.entity,
+    resolvedEntity,
     projectPath,
+    shownType,
   ]);
 
   return { crumbs, targetTypeId, targetTitle };

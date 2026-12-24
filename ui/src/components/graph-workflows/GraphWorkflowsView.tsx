@@ -21,6 +21,8 @@ import { useAgentContext } from '@src/contexts/agent-context';
 import { DockPointer, useDockNavigation } from '@src/navigation';
 import { PANEL_PARAM, RUN_PARAM } from '@src/navigation/DockPointer';
 import { openRunPreview } from '@src/components/runs/run-preview';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { MobileWorkflow, MobileWorkflowList } from './MobileWorkflow';
 import { GraphWorkflowCanvas } from './canvas/GraphWorkflowCanvas';
 import { InjectPanel } from './panels/InjectPanel';
 import { NodeInspector } from './panels/NodeInspector';
@@ -72,6 +74,7 @@ function useFilePersister(ref: FSRef | null, onWritten?: (ref: FSRef) => void, o
 }
 
 export function GraphWorkflowsView() {
+  const mobile = useMobileLayout();
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const pointer = currentDock?.pointer;
@@ -247,6 +250,7 @@ export function GraphWorkflowsView() {
   }, [flow]);
 
   if (!typeId) {
+    if (mobile) return <MobileWorkflowList />;
     return (
       <div className="graph-workflows">
         <div className="afl-empty">
@@ -291,6 +295,8 @@ export function GraphWorkflowsView() {
       </div>
     );
   }
+
+  if (mobile) return <MobileWorkflow doc={doc} name={flowName} id={typeId.id} />;
 
   const nodeCount = doc.nodes.length;
   const edgeCount = doc.edges.length;

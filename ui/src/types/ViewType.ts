@@ -308,7 +308,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     canAddAsTab: true,
   },
   [ViewType.TAG]: {
-    title: msg`Tag Graph`,
+    title: msg`Tags`,
     iconName: 'Tag',
     tabLocation: 'dedicated',
     canAddAsTab: false,

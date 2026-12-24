@@ -6,7 +6,7 @@ The list an agent reads here is the one a person sees: both come from the projec
     flow browser list                       every browser on this machine: its id, name and state
     flow browser show                       the browser this session has, and who decided it
     flow browser use <browser>              select the browser this computer's sessions use
-    flow browser select <browser>           the user's order for this session (applies at its next launch)
+    flow browser select <browser|none>      the user's order for this session (its tab's page moves now, its tools at its next launch)
     flow browser setup [<browser>]          open a browser so the user can set it up (name it)
     flow browser error <browser> <message>  report a failing browser; then stop and ask the user
     flow browser control [on|off]           browser control on this computer: off, sessions get no browser
@@ -121,7 +121,7 @@ def show_browser(process: ProcessOpt = None) -> None:
     })
 
 
-@browser_app.command("select", help="The user's order for THIS session: the browser it uses (from `flow browser list`); it applies at the session's next launch. \"\" gives the choice back to the selected browser.")
+@browser_app.command("select", help="The user's order for THIS session: the browser it uses (from `flow browser list`); it applies at the session's next launch, and its tab's page opens there now. \"none\" removes the session's browser; \"\" gives the choice back to the selected one.")
 def select_browser(browser: BrowserArg, process: ProcessOpt = None) -> None:
     _do(process, "select-browser", {"browser": browser}, needs_session=True)
 

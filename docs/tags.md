@@ -80,6 +80,7 @@ moved file or renamed doc can't leave a dangling edge.
 | Carrier | Where | Binds |
 |---------|-------|-------|
 | an entity's `tags` field | EVERY entity type | the entity to what it is about |
+| a statements block's `tag` | a doc's text ([lw.md](lw.md)) | the doc to what the block states |
 | `tag` capsule (line-comment block) | a source file | code to the subjects it implements |
 | `[[dot.tag.name]]` | any wiki body | a mention (blessed tags resolve by canonical name) |
 
@@ -131,6 +132,24 @@ The same derivation renders as a graph: the `tag` subgraph projection
 files as ghost nodes. It is served through the generic entity-subgraph route
 (`/api/v1/subgraph/{projection}`) and viewed at `/dock/tag/graph[/<name>]`.
 
+**Tags** opens the browser at `/dock/tag/browse`. A tag card’s crosshair opens
+`/dock/tag/browse/<name>` with the full tag path selected. The solid line points
+to its parent. Dashed lines show other paths ending in the same name. Select
+one to switch paths, or open the graph to see the selection in Atlas.
+
+### Statements: a document shown as its own type
+
+A document with at least one statements block is shown as **Statements** (`statement_doc`) in the side list, its
+tab, the address bar, Files and the tag browser. It stays a `markdown` row, with the same id: `TypeInfo.view_of`
+names the stored type and the field that makes the difference (`Docs.statement_doc`, filled when the file is
+indexed, never shared). `SchemaRegistry.shown_type` answers for a row, `GET /api/v1/assets/shown-types` lists the
+documents, `useShownType` reads that in the UI. A search for `markdown` still finds every document; `shown=true`
+leaves these out. The hub still shows them as Documents.
+
+A block's tag opens the browser there, filtered to Statements; the pencil beside it (Editor only) changes the tag.
+A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
+once there, so Back returns to the reading place.
+
 ## Incoming message classification and automations
 
 Messages use the same `Entity.tags` field and Tag definitions as every other
@@ -158,14 +177,20 @@ whatever the switch says, and again after a failure.
 **Dry runs.** `POST flow_message/<id>/classify` answers where a message would land and writes
 nothing; its answer carries `run`, the decision as it happened (a `decision.run`: every tag's
 probability, what was asked, the wire), which the `decision.run` viewer draws. The classification
-table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Classify) is
+table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Advanced → Classify) is
 one such call per message. `POST flow_message/<id>/apply-classification` with `{"tag": <name>}`
 makes an answer real on a person's request: the tag the classifier gave before goes, the new one
 takes its place, tags a person added stay — and no automation is queued for it (a queued one whose
 tag went is cancelled, as on any removal).
 
-**Automate messages like this.** The Vibe wand beside a received message's tags (and the same item in its ⋮
-menu) opens a card where the person says what should happen with such messages. It starts a background session
+**The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
+automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). Adding a
+tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
+the URL: `message_tags=<message id>:picker[:advanced|:automations|:automate]`. An automation page opened from a list
+carries that list as `back`, so Save returns to it with the menu open.
+
+**Automate messages like this.** The Vibe wand in that menu, beside a received message's tags, and in its ⋮
+menu, opens a card where the person says what should happen with such messages. It starts a background session
 on the `auto-stream-inbox` skill, which settles the tag, chooses a design and builds the automation
 (`docs/automations.md`, "Built from a message").
 
@@ -188,8 +213,9 @@ silently replayed. A person can run a failed or interrupted entry again
 back to queued with a new run id. Nothing else ever re-runs one.
 
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
-rule page writes four step kinds: mark as read (the shipped block `mark-message-read`),
-run a script, run an agent with a prompt, and a bare prompt (run on the shipped
+rule page writes five step kinds: mark as read (the shipped block `mark-message-read`), archive (the shipped
+block `archive-conversation`: the message's conversation leaves the Stream Inbox, in Flowpad, not at the mail provider; a new
+message brings it back), run a script, run an agent with a prompt, and a bare prompt (run on the shipped
 `prompt-runner` agent). An inline agent step is handed the message and stamped with the
 run, exactly as the one-agent form is.
 
@@ -222,7 +248,8 @@ The management actions are `GET tag/<id>/message-tag-impact`,
 The browser acceptance inventory is versioned in
 `ui/tests/manual_regression/automations/message-tags-manifest.json`; its coverage
 ledger fails when an approved screen or action has not been exercised.
-Run `bash scripts/test_message_tags_browser.sh` with a local test hub running.
+Run `bash scripts/test_message_tags_browser.sh` with a local test hub running
+(`MESSAGE_TAGS_SPECS=tag_to_automation` for the walk from a tag to an automation alone).
 It creates a fresh isolated instance, replaces only external model/executor
 boundaries, retains browser evidence and stops its own test processes.
 

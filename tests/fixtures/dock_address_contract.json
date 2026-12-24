@@ -860,6 +860,12 @@
       "tab_hash": "helpdesk|"
     },
     {
+      "name": "tag browser shares the taxonomy tab",
+      "view_type": "tag",
+      "pointer": "browse/eng.backend.db",
+      "tab_hash": "tag|"
+    },
+    {
       "name": "tag folds its taxonomy pointer",
       "view_type": "tag",
       "pointer": "graph/eng.backend.db",
@@ -1201,6 +1207,21 @@
       "view_type": "apps",
       "pointer": "my-app/settings/general",
       "url": "/dock/apps/my-app/settings/general"
+    },
+    {
+      "name": "tag browser overview",
+      "view_type": "tag",
+      "pointer": "browse",
+      "url": "/dock/tag/browse"
+    },
+    {
+      "name": "tag browser with a namespaced tag and type filter",
+      "view_type": "tag",
+      "pointer": "browse/--acme--.orders.created",
+      "options": {
+        "type": "flow_message"
+      },
+      "url": "/dock/tag/browse/--acme--.orders.created?type=flow_message"
     },
     {
       "name": "tag graph in tree mode",

@@ -35,6 +35,7 @@ function render(
     view?: string;
     editable?: boolean;
     commit?: (next: string) => void;
+    openTag?: (tag: string) => void;
   } = {},
 ): HTMLElement {
   const host = document.createElement('div');
@@ -47,6 +48,7 @@ function render(
       previewFile: overrides.previewFile ?? (() => {}),
       documentProjectRoot: () => ('root' in overrides ? overrides.root! : '/repo'),
       projectRootById: () => null,
+      openTag: overrides.openTag,
     },
     commit: (next) => {
       overrides.commit?.(next);
@@ -73,6 +75,14 @@ describe('a statements card', () => {
     for (const gone of ['lw-tag', 'lw-verdict', 'lw-issue', 'lw-file']) {
       expect(host.querySelector(`[data-testid="${gone}"]`)).toBeNull();
     }
+  });
+
+  it('opens the tag browser from a tag it depends on; where there is none the tag is a label', () => {
+    const openTag = vi.fn();
+    const chip = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="lw-depends-on"]')!;
+    chip(render('statements', STATEMENTS, { openTag })).click();
+    expect(openTag).toHaveBeenCalledWith('machine_access.connected_machine');
+    expect(chip(render('statements', STATEMENTS)).tagName).toBe('SPAN');
   });
 
   it('names its tag, and an Issues and a References tab with their counts', () => {

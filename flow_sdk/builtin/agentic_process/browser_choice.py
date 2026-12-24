@@ -49,6 +49,8 @@ _PREF_OLD_PICKS = "preferences.browser.pick"
 
 #: The sources that name a browser on purpose: only they may name one no list shows.
 _NAMED = ("user", "launch", "tab")
+#: A session's choice that is no browser at all: the person removed it from the session.
+NO_BROWSER = "none"
 
 
 class BrowserLaunch(DataSpec):
@@ -68,7 +70,7 @@ class BrowserLaunch(DataSpec):
     #: With no browser, the one that was asked for; "" when none was.
     asked: str = ""
     #: With no browser, why: ``nothing_selected`` | ``not_on_this_computer`` | ``setup_required``
-    #: | ``worker_cannot_use`` | ``control_off``.
+    #: | ``worker_cannot_use`` | ``control_off`` | ``removed`` (:data:`NO_BROWSER`).
     reason: str = ""
 
     @property
@@ -107,6 +109,8 @@ def decide(
     key; ``has_switch``: that worker has a browser switch of its own; ``browsers``: this machine's
     browsers, the unlisted ones too; ``control``: browser control is on (off, only a browser the
     session was given by name stands)."""
+    if session == NO_BROWSER:
+        return BrowserLaunch(worker=worker, reason="removed")
     mine, chosen = browser_id_of(session), browser_id_of(selected)
     if not control and not (mine and session_source in _NAMED):
         return BrowserLaunch(worker=worker, reason="control_off")
@@ -173,10 +177,11 @@ def set_selected_browser(name: object) -> str:
 
 def known_browser(name: object, *, unlisted: bool = False) -> str:
     """``name`` as a choice holds it — a browser's id — or "" for none. ``unlisted``: a browser
-    no list shows may be named (a person's order for one session). ``ValueError`` otherwise."""
+    no list shows may be named, or none at all (:data:`NO_BROWSER`): a person's order for one session.
+    ``ValueError`` otherwise."""
     value = str(name or "").strip()
-    if not value:
-        return ""
+    if not value or (unlisted and value == NO_BROWSER):
+        return value
     browser = browser_id_of(value)
     if not browser or not browser_drivers.driver_of(browser):
         raise ValueError(f"browser {value!r} is not a browser (`flow browser list`)")
@@ -188,8 +193,10 @@ def known_browser(name: object, *, unlisted: bool = False) -> str:
 
 
 def own_browser(process: "AgenticProcess") -> str:
-    """The id of the browser kept on ``process`` (:func:`keep_choice`); "" when it has none of its own yet."""
-    return browser_id_of((process.context_data or {}).get("browser"))
+    """The choice kept on ``process`` (:func:`keep_choice`): a browser's id or :data:`NO_BROWSER`; "" when it has none
+    of its own yet."""
+    kept = (process.context_data or {}).get("browser")
+    return NO_BROWSER if kept == NO_BROWSER else browser_id_of(kept)
 
 
 def keep_choice(process: "AgenticProcess", browser: str, source: str = "") -> bool:
@@ -209,6 +216,18 @@ def keep_choice(process: "AgenticProcess", browser: str, source: str = "") -> bo
     data.pop("browser_verified", None)
     process.context_data = data
     return True
+
+
+def mark_launched(process: "AgenticProcess") -> None:
+    """A worker starts now, on the session's choice as it is: what :func:`unapplied` compares with."""
+    process.context_data = {**(process.context_data or {}), "browser_launched": own_browser(process)}
+
+
+def unapplied(process: "AgenticProcess") -> Optional[str]:
+    """The session's choice when its worker started on another one (its browser tools are fixed at launch, so a
+    restart applies it); None when they agree, or when the worker's is not known."""
+    now = own_browser(process)
+    return None if (process.context_data or {}).get("browser_launched", now) == now else now
 
 
 @functools.lru_cache(maxsize=None)
@@ -266,6 +285,14 @@ def machine_view(*, unlisted: bool = False, proven: tuple[str, str] = ("", ""), 
     return browser_drivers.list_browsers(scan=scan if scan is not None else machine_scan(), unlisted=unlisted, proven=proven)
 
 
+def choices_for(worker_type: object, browsers: Sequence[BrowserSpec]) -> list[str]:
+    """Those of ``browsers`` a person can move a session of ``worker_type`` to: listed, set up, not hidden, and within
+    its worker's reach."""
+    worker, switch = worker_key(worker_type), has_switch(worker_type)
+    return [b.id for b in browsers if b.pickable and not b.hidden and browser_drivers.listed(b.id)
+            and browser_drivers.supports(b.driver, worker, has_switch=switch)]
+
+
 def launch_for(
     worker_type: object, context_data: Optional[dict] = None, *,
     browsers: Optional[Sequence[BrowserSpec]] = None, selected: Optional[str] = None,
@@ -279,8 +306,9 @@ def launch_for(
     chosen = selected_browser() if selected is None else selected
     on = browser_control() if control is None else control
     if browsers is None:
-        # With no browser asked for (or the selected one switched off) there is nothing to look up on this machine.
-        browsers = machine_view(unlisted=True) if browser_id_of(session) or (chosen and on) else ()
+        # With no browser asked for (removed, or the selected one switched off) there is nothing to look up on this machine.
+        looks = session != NO_BROWSER and (browser_id_of(session) or (chosen and on))
+        browsers = machine_view(unlisted=True) if looks else ()
     return decide(
         session=session, session_source=str(data.get("browser_source") or ""), selected=chosen,
         worker=worker_key(worker_type), has_switch=has_switch(worker_type), browsers=browsers,

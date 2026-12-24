@@ -19,6 +19,7 @@ import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNaviga
 import { DockPointer, TRANSCRIPT_TIME_PARAM } from '@src/navigation/DockPointer';
 import { useSideWindows } from '@src/navigation/useSideWindows';
 import { mostRecentProcess } from '@src/utils/process-recency';
+import { flash } from '@src/components/milkdown-editor/plugins/fence-render/on-screen';
 import { useDocChangesStore } from '@src/components/assets/editor/changes/use-doc-changes-store';
 import { buildCommentsPrompt, isReady } from './send';
 
@@ -60,9 +61,7 @@ function showInDoc(id: string) {
   const el = commentSlot(id);
   if (!el.isConnected) return;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  el.classList.remove('flowpad-comment-flash');
-  void el.offsetWidth;
-  el.classList.add('flowpad-comment-flash');
+  flash(el);
 }
 
 function Reply({ r, onOpenChat }: { r: DocThread['replies'][number]; onOpenChat: (chat: NonNullable<DocThread['replies'][number]['chat']>) => void }) {

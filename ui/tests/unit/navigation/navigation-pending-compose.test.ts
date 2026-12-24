@@ -33,7 +33,7 @@ function pendingNavigation() {
   const from = new DockPointer(ViewType.SHELL, SHELL).withViewMode(ViewMode.Vibe);
   window.history.pushState({}, '', from.toUrl());
 
-  const navigation = new NavigationActions(navigate, from);
+  const navigation = new NavigationActions(navigate);
   navigation.openDock(from.withViewMode(ViewMode.Standard));
   // Deliberately do NOT update window.location: that is the whole point.
   return { navigate, navigation };
@@ -86,7 +86,7 @@ describe('composing a URL while a navigation is in flight', () => {
     const here = new DockPointer(ViewType.SHELL, SHELL).withViewMode(ViewMode.Standard);
     window.history.pushState({}, '', here.toUrl());
 
-    const navigation = new NavigationActions(navigate, here);
+    const navigation = new NavigationActions(navigate);
     navigation.setOption(HIGHLIGHT_PARAM, 'ViewModeVibe');
 
     const url = lastUrl(navigate);

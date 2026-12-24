@@ -15,7 +15,7 @@ import logging
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional
-from urllib.parse import urlsplit
+from urllib.parse import urldefrag, urlsplit
 
 from flow_sdk.core import agent_browser, browser_drivers
 from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
@@ -172,6 +172,27 @@ async def create(browser: str, url: str = "", *, owner: str = "", name: str = ""
                      site=host_of(url), url=url, target=target, state="ready")
     await row.save()
     return row
+
+
+async def reopen(row: Any, browser: str) -> Any:
+    """The page ``row``'s tab is on, in ``browser`` for the same owner: its tab still open on that page there, else a
+    new one. The old tab stays open. A browser of the person's own opens it in their window, and its row only records
+    the owner. Raises ``RuntimeError`` when the browser did not open it."""
+    from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+    from flow_sdk.core.browser_profiles import BrowserProfileError  # noqa: PLC0415
+
+    url = next((t["url"] for t in await asyncio.to_thread(tabs_of, row.browser) if t["target"] == row.target), row.url)
+    if _managed(browser_drivers.driver_of(browser)):
+        mine = {t.target: t for t in await BrowserTab.owned_by(row.owner) if t.browser == browser}
+        there = await asyncio.to_thread(tabs_of, browser) if mine else []
+        same = (mine[t["target"]] for t in there if t["target"] in mine and urldefrag(t["url"]).url == urldefrag(url).url)
+        return next(same, None) or await create(browser, url, owner=row.owner)
+    url = url if url.startswith(("https://", "http://")) else ""  # a blank tab: the window alone
+    try:
+        await asyncio.to_thread(browser_drivers.open_browser, browser, url)
+    except BrowserProfileError as exc:
+        raise RuntimeError(str(exc)) from exc
+    return await acquire(browser, row.owner, url, name=host_of(url) or "New tab")
 
 
 def tabs_of(browser: str) -> list[dict]:

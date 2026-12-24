@@ -1,5 +1,6 @@
 // Pointer codecs for the subgraph surface — pure round-trip contracts.
 import { describe, expect, it } from 'vitest';
+import { Layout } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { genericSubgraphCodec, tagGraphCodec } from '@src/components/graph-view/codecs';
 import { ViewType } from '@src/types/ViewType';
@@ -13,6 +14,19 @@ const BASE_STATE = {
   hidden: [] as readonly string[],
   query: '',
 };
+
+describe('tag browser pointers', () => {
+  it('keeps the canonical tag and filter across layouts in one Tags tab', () => {
+    const name = '--acme--.orders.created';
+    const dock = DockPointer.forTagBrowser(name, { type: 'flow_message' });
+    expect(DockPointer.forTagBrowser().toUrl('/')).toBe('/dock/tag/browse');
+    expect(dock.toUrl('/')).toBe(`/dock/tag/browse/${name}?type=flow_message`);
+    expect(DockPointer.forTagBrowser(name, undefined, Layout.WIN).toUrl('/')).toBe(`/win/tag/browse/${name}`);
+    expect(DockPointer.parseTagPointer(dock.pointer)).toEqual({ sub: 'browse', tag: name });
+    expect(dock.tabHash).toBe(DockPointer.forTagGraph().tabHash);
+    expect(tagGraphCodec.parseFocus(dock.pointer)).toBeNull();
+  });
+});
 
 describe('forTagGraph / parseTagPointer', () => {
   it('round-trips the focused tag name (dots intact)', () => {
@@ -43,6 +57,11 @@ describe('graph presentation pointer (?render=)', () => {
     expect(sigma.options?.render).toBeUndefined();
     const atlas = DockPointer.forWorldView('deployment', { render: 'atlas' });
     expect(atlas.options?.render).toBe('atlas');
+  });
+
+  it('defaults only tag graphs to Atlas and keeps an explicit Sigma selection', () => {
+    expect(tagGraphCodec.defaultPresentation).toBe('atlas');
+    expect(tagGraphCodec.makePointer(BASE_STATE, { render: 'atlas' }).options?.render).toBe('sigma');
   });
 
   it('render is orthogonal to a surface data-shape key: tag keeps ?view=tree', () => {

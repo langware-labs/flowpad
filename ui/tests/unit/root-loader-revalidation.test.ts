@@ -49,7 +49,18 @@ describe('the root route', () => {
   });
 
   it('still runs the dock loader on the same navigation', () => {
-    const dock = root!.children?.find((r) => r.path === 'dock');
+    const findRoute = (
+      nodes: typeof root.children,
+      pred: (r: NonNullable<typeof root.children>[number]) => boolean,
+    ): NonNullable<typeof root.children>[number] | undefined => {
+      for (const n of nodes ?? []) {
+        if (pred(n)) return n;
+        const hit = findRoute(n.children, pred);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const dock = findRoute(root!.children, (r) => r.path === 'dock');
     expect(dock?.shouldRevalidate, 'the dock loader must re-run on a dock URL change').toBeTypeOf('function');
     const answer = dock!.shouldRevalidate!({
       currentUrl: new URL('http://x/dock/shell/agentic_process-a?viewMode=standard'),

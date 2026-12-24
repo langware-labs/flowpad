@@ -285,8 +285,9 @@ async with workflow("acme-support"):                          # names the durabl
   senders the source does not admit, empty and quiet messages (a help desk marks the agent's own team-side writes
   quiet), and leaves a `replies_explicitly` channel to reply by itself. Whether a finished turn's text is SENT is the
   agent's `reply_mode` (`never | auto | always`, else the channel's default: a help desk says `auto`), decided after
-  the turn, right before the send: `auto` sends it while no person has picked the conversation up
-  (`MessageSource.attended`, read live) and runs the turn without sending once one has. A channel that tracks
+  the turn, right before the send: `auto` and `always` send it while no person has picked the conversation up
+  (`MessageSource.attended`, read live). Where the channel says the agent is switched off
+  (`MessageSource.silenced`: a help desk ticket whose assistant is disabled) no turn runs at all. A channel that tracks
   attendance also counts an agent's turns there while no person attends and holds the message at
   `UNATTENDED_TURN_CAP` (10) instead of running it. A message it does not answer is acked; a turn
   the process refused is not.

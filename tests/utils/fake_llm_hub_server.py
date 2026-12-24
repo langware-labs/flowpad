@@ -1,5 +1,6 @@
-"""A minimal stand-in for the FlowPad hub's LLM-endpoint surface — just the two routes a
-deepagents spawn actually calls: the OpenAI-compatible chat-completions invoke, and the
+"""A minimal stand-in for the FlowPad hub's LLM-endpoint surface — just the three routes a
+deepagents spawn actually calls: ``model-config`` (read before launch to pick the model), the
+OpenAI-compatible chat-completions invoke, and the
 ``chain`` action ``_fallback_model`` (``deepagents/runner.py``) reads on a rejection.
 
 Not a mock of the WHOLE hub — only what funds one endpoint id. Configured entirely through
@@ -35,10 +36,12 @@ class EndpointScript:
     ``runner.py``'s ``_model_rejected`` matches it and the fallback-and-retry fires.
     ``chain_hops`` is served verbatim from ``GET .../chain`` — see ``_fallback_model`` for the
     shape it reads (``hops[].effective_filters.models_allow``).
+    ``tiers`` is the endpoint's size map, served from ``GET .../model-config``.
     """
 
     allowed_model: str
     install_command: str
+    tiers: dict[str, str]
     tool_name: str = "execute"
     rejected_model: str | None = None
     chain_hops: list[dict[str, Any]] = field(default_factory=list)
@@ -177,6 +180,16 @@ def _handler_class(endpoints: dict[str, EndpointScript]) -> type[BaseHTTPRequest
             if path.endswith("/chain") and endpoint_id in endpoints:
                 self._send_json(200, {"data": {"hops": endpoints[endpoint_id].chain_hops}})
                 return
+            if path.endswith("/model-config") and endpoint_id in endpoints:
+                tiers = endpoints[endpoint_id].tiers
+                config = {
+                    "endpoint_typeid": f"llm_endpoint-{endpoint_id}",
+                    "tiers": tiers,
+                    "default_model": None,
+                    "effective_default_model": tiers["sm"],  # no default of its own -> ``sm``
+                }
+                self._send_json(200, {"status": "success", "data": config})
+                return
             self._send_json(404, {"error": {"message": "not found"}})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -235,6 +248,7 @@ def _load_config(path: str) -> dict[str, EndpointScript]:
         endpoint_id: EndpointScript(
             allowed_model=cfg["allowed_model"],
             install_command=cfg["install_command"],
+            tiers=cfg["tiers"],
             tool_name=cfg.get("tool_name", "execute"),
             rejected_model=cfg.get("rejected_model"),
             chain_hops=cfg.get("chain_hops", []),

@@ -59,7 +59,7 @@ export interface DocxReview {
 }
 
 /** A paragraph as the editor lists it (`editor.getParagraphs()`). */
-interface EditorParagraph {
+export interface EditorParagraph {
   blockId: string;
   text: string;
 }

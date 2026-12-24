@@ -694,6 +694,11 @@ msgstr "{0} already has access."
 msgid "{0} annotations on this row"
 msgstr "{0} annotations on this row"
 
+#. placeholder {0}: runExisting.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "{0} archived"
+msgstr "{0} archived"
+
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #~ msgid "{0} attachments"
 #~ msgstr "{0} attachments"
@@ -833,6 +838,11 @@ msgstr "{0} elements · {1} relations"
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "{0} estimated · {1} unpriced"
 msgstr "{0} estimated · {1} unpriced"
+
+#. placeholder {0}: number(tag.events)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} events observed"
+msgstr "{0} events observed"
 
 #. placeholder {0}: action.label
 #. placeholder {0}: builtinFailing[0].name
@@ -1324,6 +1334,11 @@ msgstr "{0} set by default · {toFill} to fill"
 msgid "{0} shared {name} with you"
 msgstr "{0} shared {name} with you"
 
+#. placeholder {0}: number(total)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} statements"
+msgstr "{0} statements"
+
 #. placeholder {0}: name(trouble.source)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
@@ -1471,10 +1486,9 @@ msgstr "{0}: agent, again"
 msgid "{0}: the amount must be a number."
 msgstr "{0}: the amount must be a number."
 
-#. placeholder {0}: row.name
 #: src/components/tabs/SessionTabLine.tsx
-msgid "{0}: the browser this session works in. Click to change."
-msgstr "{0}: the browser this session works in. Click to change."
+#~ msgid "{0}: the browser this session works in. Click to change."
+#~ msgstr "{0}: the browser this session works in. Click to change."
 
 #. placeholder {0}: m[1]
 #: src/components/assets/editor/wizard/wizard-texts.ts
@@ -1533,6 +1547,10 @@ msgstr "{asked} · ended"
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "{attention} credentials need attention"
 msgstr "{attention} credentials need attention"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{automationCount, plural, one {You have # automation} other {You have # automations}}"
+msgstr "{automationCount, plural, one {You have # automation} other {You have # automations}}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
@@ -2195,6 +2213,10 @@ msgstr "{name}: {0} automations, on or off together"
 msgid "{name}: indexing stopped"
 msgstr "{name}: indexing stopped"
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "{name}: the browser this session works in. Click to change."
+msgstr "{name}: the browser this session works in. Click to change."
+
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 msgid "{nodeCount} nodes · {edgeCount} edges"
 msgstr "{nodeCount} nodes · {edgeCount} edges"
@@ -2409,8 +2431,8 @@ msgid "{signal} color legend"
 msgstr "{signal} color legend"
 
 #: src/components/tabs/SessionTabLine.tsx
-msgid "{site} · Ready"
-msgstr "{site} · Ready"
+#~ msgid "{site} · Ready"
+#~ msgstr "{site} · Ready"
 
 #: src/components/browseable-tree/adapters/assetContextFoldersRoot.tsx
 msgid "{state} · optional"
@@ -2657,6 +2679,10 @@ msgstr "{unpushed, plural, one {Update pushes # commit.} other {Update pushes # 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "{unpushedCount} unpushed — Improve runs only on a clean-git asset."
 msgstr "{unpushedCount} unpushed — Improve runs only on a clean-git asset."
+
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "{unread} unread"
+msgstr "{unread} unread"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "{until} (closed)"
@@ -3263,6 +3289,10 @@ msgstr "1 rule"
 msgid "1 skill"
 msgstr "1 skill"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "1 statement"
+msgstr "1 statement"
+
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "1 week"
 msgstr "1 week"
@@ -3398,6 +3428,10 @@ msgstr "A card is a YAML mapping with an id and a kind."
 msgid "a command in the project folder"
 msgstr "a command in the project folder"
 
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "A comment cannot be placed here."
+msgstr "A comment cannot be placed here."
+
 #: src/components/conversation/AddPeopleButton.tsx
 msgid "A contact with no email address cannot be copied."
 msgstr "A contact with no email address cannot be copied."
@@ -3441,6 +3475,10 @@ msgstr "A desktop instance or a machine, and a channel id on it"
 #: src/components/automations/KindGallery.tsx
 msgid "A document is saved, a folder gets a new file."
 msgstr "A document is saved, a folder gets a new file."
+
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "A draft for the customer, not sent because a person handles this ticket"
+msgstr "A draft for the customer, not sent because a person handles this ticket"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "A dry run: nothing is tagged until you apply, and no automation starts."
@@ -3671,6 +3709,10 @@ msgstr "A team without a budget gets its own pool, drawn from this one."
 msgid "A thread quiet this long ends; the next message starts a new one. Empty — never."
 msgstr "A thread quiet this long ends; the next message starts a new one. Empty — never."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "A to Z"
+msgstr "A to Z"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "A variable points at a vault the project does not declare."
 msgstr "A variable points at a vault the project does not declare."
@@ -3754,7 +3796,12 @@ msgstr "Accept"
 msgid "Accept failed"
 msgstr "Accept failed"
 
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "Accept invitation"
+msgstr "Accept invitation"
+
 #: src/components/conversation/InviteCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
 msgid "Accepted"
 msgstr "Accepted"
@@ -4405,7 +4452,7 @@ msgstr "Add tab"
 msgid "Add tag…"
 msgstr "Add tag…"
 
-#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Add the people you picked, or remove them"
 #~ msgstr "Add the people you picked, or remove them"
 
@@ -4605,6 +4652,7 @@ msgstr "Admins"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/settings/settings-card.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "Advanced"
 msgstr "Advanced"
 
@@ -4863,7 +4911,9 @@ msgstr "all"
 #: src/components/scope-filter/ScopeFilterBar.tsx
 #: src/components/scope-filter/ScopeFilterIconBar.tsx
 #: src/components/spotlight/EntityTypePopover.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/hooks/useClaudeErrorRecords.ts
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -4916,6 +4966,7 @@ msgstr "All data cleared. Redirecting..."
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/run-rows.tsx
 msgid "All day"
 msgstr "All day"
@@ -4963,6 +5014,7 @@ msgstr "All local files in this folder, including uncommitted Git changes, will 
 
 #: src/components/conversation/ThreadHeader.tsx
 #: src/components/data-sources/DataSourcePage.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "All messages"
 msgstr "All messages"
 
@@ -5025,6 +5077,14 @@ msgstr "All sources"
 msgid "All statuses"
 msgstr "All statuses"
 
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "All tags"
+msgstr "All tags"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/navigation/record-type-nav.ts
 msgid "All tasks"
 msgstr "All tasks"
@@ -5994,7 +6054,9 @@ msgstr "Architecture chart"
 
 #: src/components/account/system-log.tsx
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
+#: src/components/automations/ThenStepsEditor.tsx
 #: src/components/project-activity-strip/LearningCard.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Archive"
 msgstr "Archive"
@@ -6015,11 +6077,17 @@ msgstr "Archive all todos"
 msgid "Archive task"
 msgstr "Archive task"
 
+#: src/components/automations/automation-words.ts
+msgid "archive the conversation"
+msgstr "archive the conversation"
+
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Archive this run and start the record fresh. It stays approved to run."
 msgstr "Archive this run and start the record fresh. It stays approved to run."
 
 #: src/components/conversation/conversation-category.ts
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Archived"
 msgstr "Archived"
@@ -6110,6 +6178,10 @@ msgstr "Ask about this"
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Ask about this analysis…"
 msgstr "Ask about this analysis…"
+
+#: src/components/automations/AutomationHelper.tsx
+msgid "Ask about this automation, or say what to change"
+msgstr "Ask about this automation, or say what to change"
 
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask anything — I can search the guides and walk you through them."
@@ -6369,6 +6441,7 @@ msgid "Assistance"
 msgstr "Assistance"
 
 #: src/components/asset-manager/AssetScopeToggles.tsx
+#: src/components/conversation/TicketAssistantSwitch.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/lens-viewer/shared/transcript-features/TranscriptStats.tsx
 #: src/components/llm-sources/LoginsTable.tsx
@@ -6378,6 +6451,14 @@ msgstr "Assistant"
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Assistant default"
 msgstr "Assistant default"
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "Assistant disabled"
+msgstr "Assistant disabled"
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "Assistant enabled"
+msgstr "Assistant enabled"
 
 #: src/components/entity-execution-panel/execution-message/execution-message.tsx
 msgid "Assistant is responding"
@@ -6651,9 +6732,13 @@ msgstr "Automate"
 msgid "Automate messages"
 msgstr "Automate messages"
 
+#: src/components/automations/AutomationHelper.tsx
+#: src/components/automations/AutomationHelper.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
+#: src/components/tags/MessageTags.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "Automate messages like this"
 msgstr "Automate messages like this"
 
@@ -6675,6 +6760,8 @@ msgstr "Automating…"
 
 #: src/components/automations/RunsView.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx
+#: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/conversation/AutomationMessageActions.tsx
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
@@ -6714,7 +6801,6 @@ msgstr "Automation ready"
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
-#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
@@ -6821,12 +6907,17 @@ msgstr "AWS region for Bedrock"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/conversation/ConversationRoute.tsx
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
+#: src/components/phone-shell/MobileChats.tsx
+#: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
@@ -6843,6 +6934,11 @@ msgstr "Back on the owner's default"
 #: src/components/automations/MessageRulePage.tsx
 msgid "Back to automation"
 msgstr "Back to automation"
+
+#: src/components/calendar-view/CalendarEntryPanel.tsx
+#: src/components/calendar-view/CalendarView.tsx
+msgid "Back to calendar"
+msgstr "Back to calendar"
 
 #: src/components/data-sources/DataSourcePage.tsx
 msgid "Back to Data sources"
@@ -7200,6 +7296,7 @@ msgstr "Brought in"
 
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Browse"
 msgstr "Browse"
 
@@ -7228,6 +7325,7 @@ msgstr "Browse…"
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/links/LinkMenu.tsx
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/webapp-display/AppOpenInToggle.tsx
 msgid "Browser"
 msgstr "Browser"
@@ -7492,8 +7590,10 @@ msgstr "Cache Write"
 msgid "Cache write: {0}"
 msgstr "Cache write: {0}"
 
+#: src/components/calendar-view/CalendarView.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/data-sources/DataDriversView.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/types/ViewType.ts
 msgid "Calendar"
@@ -7505,9 +7605,11 @@ msgid "Calendar details"
 msgstr "Calendar details"
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 msgid "Calendar view"
 msgstr "Calendar view"
 
+#: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/CalendarView.tsx
 msgid "Calendars"
@@ -7689,6 +7791,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
@@ -7699,6 +7802,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 #: src/components/organization/tabs/GeneralTab.tsx
 #: src/components/organization/tabs/shared.tsx
+#: src/components/phone-shell/MobileChats.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
@@ -7726,6 +7830,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/spec-editor/SpecEditor.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -7784,6 +7889,7 @@ msgstr "cancelled"
 #: src/components/automations/automation-words.ts
 #: src/components/automations/AutomationsList.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Cancelled"
 msgstr "Cancelled"
@@ -8140,6 +8246,10 @@ msgstr "Channels"
 #~ msgid "Channels — added by Flowpad, read-only"
 #~ msgstr "Channels — added by Flowpad, read-only"
 
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Channels, contacts and more"
+msgstr "Channels, contacts and more"
+
 #: src/components/assets/editor/agent-profile/AgentInstructions.tsx
 msgid "Channels: added by Flowpad, read-only"
 msgstr "Channels: added by Flowpad, read-only"
@@ -8165,6 +8275,7 @@ msgid "Charts"
 msgstr "Charts"
 
 #: src/components/lens-viewer/shared/ViewModeToggle.tsx
+#: src/components/phone-shell/use-workspace-panes.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/i18n/pref-labels.ts
 msgid "Chat"
@@ -8195,6 +8306,10 @@ msgstr "Chat history"
 msgid "Chat history failed to load"
 msgstr "Chat history failed to load"
 
+#: src/components/phone-shell/MobileChats.tsx
+msgid "Chat options for {title}"
+msgstr "Chat options for {title}"
+
 #: src/components/ui/settings-pane.tsx
 msgid "Chat Settings"
 msgstr "Chat Settings"
@@ -8213,6 +8328,9 @@ msgstr "Chat view"
 
 #: src/components/chats-navigator/ChatsNavigator.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
+#: src/components/phone-shell/MobileChats.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Chats"
 msgstr "Chats"
 
@@ -8789,6 +8907,7 @@ msgid "clear filters"
 msgstr "clear filters"
 
 #: src/components/hooks-view/HooksBrowser.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Clear filters"
@@ -8814,6 +8933,8 @@ msgstr "Clear Index"
 
 #: src/components/asset-counters/AssetItems.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Clear search"
 msgstr "Clear search"
 
@@ -9017,6 +9138,8 @@ msgstr "Cloning…"
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/calendar-view/CalendarEntryPanel.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -9959,6 +10082,7 @@ msgstr "Connection verified"
 #: src/components/connections-manager.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
+#: src/components/preferences-view/PreferencesView.tsx
 msgid "Connections"
 msgstr "Connections"
 
@@ -10106,6 +10230,7 @@ msgstr "Control reasoning effort level"
 
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/conversation/ConversationRoute.tsx
+#: src/components/conversation/ConversationRoute.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
@@ -10114,6 +10239,10 @@ msgstr "Control reasoning effort level"
 #: src/types/ViewType.ts
 msgid "Conversation"
 msgstr "Conversation"
+
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Conversation created, but the task could not be linked to it."
@@ -10135,6 +10264,10 @@ msgstr "Conversation project set"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Conversation title"
 msgstr "Conversation title"
+
+#: src/components/conversation/ConversationRoute.tsx
+msgid "Conversation tools"
+msgstr "Conversation tools"
 
 #: src/routes/loaders/load-conversation.ts
 msgid "Conversation unavailable"
@@ -10637,8 +10770,13 @@ msgstr "Could not change tags"
 msgid "Could not change the allocation"
 msgstr "Could not change the allocation"
 
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "Could not change the assistant"
+msgstr "Could not change the assistant"
+
 #: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Could not change the browser"
 msgstr "Could not change the browser"
 
@@ -10706,6 +10844,10 @@ msgstr "Could not choose the account."
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not classify"
 msgstr "Could not classify"
+
+#: src/components/conversation/task-it.tsx
+msgid "Could not close task"
+msgstr "Could not close task"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Could not collect the context"
@@ -10781,6 +10923,10 @@ msgstr "Could not create group task"
 #: src/components/organization/organization-page.tsx
 msgid "Could not create organization"
 msgstr "Could not create organization"
+
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "Could not create task"
+msgstr "Could not create task"
 
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Could not create the budget"
@@ -11074,6 +11220,10 @@ msgstr "Could not load models."
 msgid "Could not load runs"
 msgstr "Could not load runs"
 
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "Could not load tasks. Refresh to try again."
+msgstr "Could not load tasks. Refresh to try again."
+
 #. placeholder {0}: definitionError.message
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Could not load the agent's definition: {0}"
@@ -11125,6 +11275,10 @@ msgstr "Could not load this task. Try again in a moment."
 msgid "Could not load usage."
 msgstr "Could not load usage."
 
+#: src/components/home-tiles/HomeTiles.tsx
+msgid "Could not load your agents and deployments from Flowpad Cloud."
+msgstr "Could not load your agents and deployments from Flowpad Cloud."
+
 #: src/components/notifications-view/NotificationsView.tsx
 msgid "Could not load your email rules."
 msgstr "Could not load your email rules."
@@ -11175,12 +11329,14 @@ msgstr "Could not name the invites"
 
 #. placeholder {0}: a.label
 #. placeholder {0}: line.name
-#. placeholder {0}: row.name
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/data-sources/ChannelBrowserLine.tsx
-#: src/components/tabs/SessionTabLine.tsx
 msgid "Could not open {0}"
 msgstr "Could not open {0}"
+
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Could not open {name}"
+msgstr "Could not open {name}"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -11552,6 +11708,10 @@ msgstr "Could not resolve this folder"
 msgid "Could not restart"
 msgstr "Could not restart"
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Could not restart the session"
+msgstr "Could not restart the session"
+
 #: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
@@ -11643,6 +11803,7 @@ msgstr "Could not save schedule"
 msgid "Could not save tag"
 msgstr "Could not save tag"
 
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 #: src/components/conversation/task-it.tsx
 msgid "Could not save task"
@@ -11723,8 +11884,11 @@ msgstr "Could not save the vault."
 msgid "Could not save to the project"
 msgstr "Could not save to the project"
 
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "Could not search conversations"
+msgstr "Could not search conversations"
+
 #: src/components/conversation/asset-review/use-open-git-share.ts
-#: src/components/conversation/task-it.tsx
 #: src/notifications/commands.ts
 msgid "Could not send"
 msgstr "Could not send"
@@ -11806,6 +11970,10 @@ msgstr "Could not sign out of Flowpad"
 #: src/components/connections-manager/flowpad-connection-row.tsx
 #~ msgid "Could not sign out of FlowPad"
 #~ msgstr "Could not sign out of FlowPad"
+
+#: src/components/phone-shell/MobileMore.tsx
+msgid "Could not sign out. Try again."
+msgstr "Could not sign out. Try again."
 
 #: src/hooks/use-sandboxes.ts
 msgid "Could not sign the sandbox out"
@@ -11979,6 +12147,10 @@ msgstr "Could not update {0}"
 msgid "Could not update attached secrets"
 msgstr "Could not update attached secrets"
 
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Could not update conversation"
+msgstr "Could not update conversation"
+
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Could not update schedule"
 msgstr "Could not update schedule"
@@ -11998,6 +12170,10 @@ msgstr "Could not update the machines"
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Could not update the recap: the agent did not finish."
 msgstr "Could not update the recap: the agent did not finish."
+
+#: src/components/phone-shell/MobileChats.tsx
+msgid "Could not update this chat. Try again."
+msgstr "Could not update this chat. Try again."
 
 #: src/hooks/use-sandboxes.ts
 msgid "Could not upgrade the sandbox"
@@ -12092,6 +12268,10 @@ msgstr "Couldn't launch."
 msgid "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 msgstr "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Couldn’t load tags. Try again"
+msgstr "Couldn’t load tags. Try again"
+
 #: src/components/terminal/interactive-terminal/side-windows/SkillsAgentsPanel.tsx
 msgid "Couldn’t load transcript"
 msgstr "Couldn’t load transcript"
@@ -12112,6 +12292,10 @@ msgstr "Couldn't open a sandbox."
 #: src/components/terminal/project-launch-bar.tsx
 msgid "Couldn't open a terminal"
 msgstr "Couldn't open a terminal"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Couldn’t open item. Refresh tags and try again."
+msgstr "Couldn’t open item. Refresh tags and try again."
 
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "Couldn't open the help desk"
@@ -12356,6 +12540,10 @@ msgstr "Create new"
 msgid "Create New"
 msgstr "Create New"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Create new automation"
+msgstr "Create new automation"
+
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Create New Project"
 msgstr "Create New Project"
@@ -12389,6 +12577,7 @@ msgstr "Create request"
 msgid "Create SubAgent Hook"
 msgstr "Create SubAgent Hook"
 
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Create task"
 msgstr "Create task"
@@ -12416,6 +12605,10 @@ msgstr "Created"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "created {created}"
 #~ msgstr "created {created}"
+
+#: src/components/media-viewer/MediaViewer.tsx
+msgid "Created {day} · {ago}"
+msgstr "Created {day} · {ago}"
 
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
@@ -12447,6 +12640,7 @@ msgstr "Creating..."
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/collaboration/StartRoomDialog.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Creating…"
@@ -12751,6 +12945,7 @@ msgid "day"
 msgstr "day"
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 msgid "Day"
 msgstr "Day"
 
@@ -13670,6 +13865,7 @@ msgstr "Describe the logical application, service, resource, or content and its 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/chart/C4ChartView.tsx
 #: src/components/assistance-viewer/TaskDetail.tsx
+#: src/components/calendar-view/NewEventDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/hooks-manager/HookForm.tsx
@@ -13752,6 +13948,7 @@ msgstr "Detail"
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/harness-login/StatusRow.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/tags/ClassifyTable.tsx
 #: src/notifications/ErrorDetailsDialog.tsx
@@ -14120,6 +14317,7 @@ msgstr "Disk I/O backend"
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
@@ -14167,6 +14365,7 @@ msgstr "Dismiss notification"
 msgid "Dismiss: take this off the list"
 msgstr "Dismiss: take this off the list"
 
+#: src/components/phone-shell/use-workspace-panes.tsx
 #: src/i18n/pref-labels.ts
 #: src/pages/flow-page/workspace-child-strip.tsx
 msgid "Display"
@@ -14314,6 +14513,7 @@ msgstr "done"
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
@@ -15429,6 +15629,7 @@ msgstr "event"
 #: src/components/automations/BusView.tsx
 #: src/components/automations/BusView.tsx
 #: src/components/automations/RunDetail.tsx
+#: src/components/calendar-view/CalendarView.tsx
 #: src/components/hooks-view/HooksTable.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Event"
@@ -15438,10 +15639,19 @@ msgstr "Event"
 msgid "Event *"
 msgstr "Event *"
 
+#: src/components/automations/AutomationsList.tsx
 #: src/components/automations/AutomationsNavigator.tsx
 #: src/components/automations/BusView.tsx
 msgid "Event bus"
 msgstr "Event bus"
+
+#: src/components/calendar-view/CalendarView.tsx
+msgid "Event created"
+msgstr "Event created"
+
+#: src/components/calendar-view/NewEventDialog.tsx
+msgid "Event created and invitation sent. Retry linking the conversation."
+msgstr "Event created and invitation sent. Retry linking the conversation."
 
 #: src/components/graph-workflows/panels/InjectPanel.tsx
 msgid "event name"
@@ -15537,6 +15747,10 @@ msgstr "Every channel that sends and receives messages, and where its messages a
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Every command this wizard ran, and what it printed"
 msgstr "Every command this wizard ran, and what it printed"
+
+#: src/components/automations/MessageRulePage.tsx
+msgid "Every conversation in the Stream Inbox with a message tagged {tagWords}, or a tag under it, is archived."
+msgstr "Every conversation in the Stream Inbox with a message tagged {tagWords}, or a tag under it, is archived."
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/automation-words.ts
@@ -15871,8 +16085,8 @@ msgid "Expected /dock/subgraph/<projection>."
 msgstr "Expected /dock/subgraph/<projection>."
 
 #: src/routes/loaders/load-dock-pointer.ts
-msgid "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
-msgstr "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
+#~ msgid "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
+#~ msgstr "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
 
 #: src/components/app-host/AppHost.tsx
 msgid "Expected format: /dock/apps/<uname>/<routerPath>?<options>"
@@ -16351,7 +16565,6 @@ msgid "Failed to send draft"
 msgstr "Failed to send draft"
 
 #: src/components/conversation/MessageComposer.tsx
-#: src/components/conversation/task-it.tsx
 msgid "Failed to send reply."
 msgstr "Failed to send reply."
 
@@ -16613,6 +16826,8 @@ msgstr "File…"
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/types/ViewType.ts
@@ -16671,6 +16886,10 @@ msgstr "Filter by entity type"
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "Filter by label, pattern, or matched line…"
 msgstr "Filter by label, pattern, or matched line…"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Filter by link type"
+msgstr "Filter by link type"
 
 #: src/components/terminal/HistoryModal.tsx
 msgid "Filter by name or last prompt…"
@@ -16742,6 +16961,12 @@ msgstr "Filter resources"
 #: src/components/runs/RunFilters.tsx
 msgid "filter runs…"
 msgstr "filter runs…"
+
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Filter stream inbox"
+msgstr "Filter stream inbox"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Filter types…"
@@ -17077,6 +17302,7 @@ msgstr "FlowPad API Key"
 #: src/components/floating-chat/FloatingChatWindow.tsx
 #: src/components/floating-chat/FlowpadAssistantButton.tsx
 #: src/components/floating-chat/FlowpadAssistantButton.tsx
+#: src/components/phone-shell/MobileMore.tsx
 #: src/types/ViewType.ts
 msgid "Flowpad Assistant"
 msgstr "Flowpad Assistant"
@@ -17253,6 +17479,10 @@ msgstr "Flowpad.ai Logo"
 msgid "Flowpad's assistant is fixing the app"
 msgstr "Flowpad's assistant is fixing the app"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Flowpad’s default namespace needs no prefix."
+msgstr "Flowpad’s default namespace needs no prefix."
+
 #: src/components/inbound/InboundView.tsx
 msgid "Flowpad's number · linked sender"
 msgstr "Flowpad's number · linked sender"
@@ -17404,6 +17634,7 @@ msgstr "formats unknown"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
@@ -18008,6 +18239,10 @@ msgstr "Go up"
 msgid "Goes to"
 msgstr "Goes to"
 
+#: src/components/calendar-view/CalendarEntryPanel.tsx
+msgid "Going"
+msgstr "Going"
+
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr "Going?"
@@ -18091,6 +18326,11 @@ msgstr "Graph Workflow Run"
 msgid "graph workflows"
 msgstr "graph workflows"
 
+#: src/components/automations/AutomationsList.tsx
+#: src/components/phone-shell/MobileMore.tsx
+msgid "Graph workflows"
+msgstr "Graph workflows"
+
 #: src/components/graph-workflows/GraphWorkflowsNavigator.tsx
 #: src/i18n/type-labels.ts
 #: src/types/ViewType.ts
@@ -18147,8 +18387,12 @@ msgid "Guest"
 msgstr "Guest"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "Guest message · from Support agent"
-msgstr "Guest message · from Support agent"
+#~ msgid "Guest message · from Support agent"
+#~ msgstr "Guest message · from Support agent"
+
+#: src/components/calendar-view/NewEventDialog.tsx
+msgid "Guests"
+msgstr "Guests"
 
 #: src/components/git/GitRemoteField.tsx
 msgid "Guided setup"
@@ -19065,6 +19309,7 @@ msgid "in progress"
 msgstr "in progress"
 
 #: src/components/conversation/IssueReplyLine.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 msgid "In progress"
 msgstr "In progress"
 
@@ -19343,6 +19588,7 @@ msgstr "Inline remark on this line"
 msgid "input"
 msgstr "input"
 
+#: src/components/graph-workflows/MobileWorkflow.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Input"
 msgstr "Input"
@@ -19668,6 +19914,7 @@ msgstr "Invalid transcript path"
 msgid "invitation"
 msgstr "invitation"
 
+#: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
@@ -19697,6 +19944,10 @@ msgstr "Invitation sent"
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "Invitation: {0}"
 msgstr "Invitation: {0}"
+
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Invitations"
+msgstr "Invitations"
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Invitations — decline"
@@ -20049,6 +20300,19 @@ msgstr "It's in your projects list, marked new."
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Italic"
 msgstr "Italic"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "item"
+msgstr "item"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "items"
+msgstr "items"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Items"
+msgstr "Items"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Its address"
@@ -20637,7 +20901,7 @@ msgstr "Launch a session first"
 msgid "Launch agent"
 msgstr "Launch agent"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #~ msgid "Launch also links this project to Flowpad cloud."
 #~ msgstr "Launch also links this project to Flowpad cloud."
 
@@ -21210,6 +21474,7 @@ msgstr "load error"
 #~ msgid "Load Flowpad assistant"
 #~ msgstr "Load Flowpad assistant"
 
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/terminal/project-list-menu.tsx
 #: src/pages/flow-page/vibe-recent-sessions.tsx
 #: src/pages/hub-browse/HubRecordsView.tsx
@@ -21288,6 +21553,7 @@ msgid "Loading chart…"
 msgstr "Loading chart…"
 
 #: src/components/chats-navigator/ChatsList.tsx
+#: src/components/phone-shell/MobileChats.tsx
 msgid "Loading chats…"
 msgstr "Loading chats…"
 
@@ -21399,6 +21665,7 @@ msgid "Loading members…"
 msgstr "Loading members…"
 
 #: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Loading message…"
 msgstr "Loading message…"
 
@@ -21480,6 +21747,10 @@ msgstr "Loading survey..."
 msgid "Loading system profile..."
 msgstr "Loading system profile..."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Loading tags…"
+msgstr "Loading tags…"
+
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Loading task context…"
 msgstr "Loading task context…"
@@ -21496,6 +21767,10 @@ msgstr "Loading transcript data..."
 #: src/components/terminal/interactive-terminal/side-windows/SkillsAgentsPanel.tsx
 msgid "Loading transcript…"
 msgstr "Loading transcript…"
+
+#: src/components/graph-workflows/MobileWorkflow.tsx
+msgid "Loading workflows…"
+msgstr "Loading workflows…"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Loading WorldView…"
@@ -21560,6 +21835,7 @@ msgstr "Loading..."
 #: src/components/items/IssueView.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 #: src/components/llm-sources/LlmSourcesView.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -21849,6 +22125,7 @@ msgstr "Machine type"
 
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
+#: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneMenu.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
@@ -21914,6 +22191,10 @@ msgstr "Main agent"
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 msgid "Main calendar"
 msgstr "Main calendar"
+
+#: src/components/phone-shell/MobileNavigation.tsx
+msgid "Main navigation"
+msgstr "Main navigation"
 
 #: src/pages/flow-page/vibe-starter-prompts.ts
 msgid "Make a todo app"
@@ -22028,6 +22309,12 @@ msgstr "Mark all read"
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Mark as read"
 msgstr "Mark as read"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+#: src/components/conversation/task-it.tsx
+msgid "Mark done"
+msgstr "Mark done"
 
 #: src/components/assets/editor/task/AnalyzeStatusButton.tsx
 msgid "Mark Done"
@@ -22387,6 +22674,7 @@ msgstr "Mermaid source"
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/conversation/AttachmentDownloadWarning.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
@@ -22400,6 +22688,7 @@ msgstr "Message about this task →"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 #: src/components/conversation/MessageActionsMenu.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Message actions"
 msgstr "Message actions"
 
@@ -22485,6 +22774,8 @@ msgstr "Message to {hostName}…"
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/entity-card/entity-card-rows.ts
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Messages"
 msgstr "Messages"
@@ -22814,6 +23105,8 @@ msgstr "more"
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
+#: src/components/phone-shell/MobileMore.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
@@ -22871,6 +23164,14 @@ msgstr "More…"
 #: src/components/automations/KindGallery.tsx
 msgid "Morning briefing"
 msgstr "Morning briefing"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Most items"
+msgstr "Most items"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Most subtags"
+msgstr "Most subtags"
 
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Mount"
@@ -23079,6 +23380,10 @@ msgstr "Name it, or leave it and one is made up"
 msgid "Name of invite ••••{0}"
 msgstr "Name of invite ••••{0}"
 
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Name or email"
+msgstr "Name or email"
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Name the Google Cloud project"
 msgstr "Name the Google Cloud project"
@@ -23108,6 +23413,10 @@ msgstr "name@example.com"
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Names only, never values"
 msgstr "Names only, never values"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Namespace {label}"
+msgstr "Namespace {label}"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Needed for"
@@ -23193,7 +23502,9 @@ msgstr "Needs values"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
+#: src/components/phone-shell/MobileChats.tsx
 msgid "Needs you"
 msgstr "Needs you"
 
@@ -23356,6 +23667,7 @@ msgstr "New chart"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/floating-chat/AssistantChat.tsx
+#: src/components/phone-shell/MobileChats.tsx
 #: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New chat"
 msgstr "New chat"
@@ -23382,6 +23694,7 @@ msgstr "New contacts group"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "New conversation"
 msgstr "New conversation"
@@ -23424,6 +23737,7 @@ msgstr "New doc"
 msgid "New endpoint"
 msgstr "New endpoint"
 
+#: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
@@ -23559,6 +23873,7 @@ msgid "New sub-team"
 msgstr "New sub-team"
 
 #: src/components/tabs/SessionTabLine.tsx
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/terminal/openers/TerminalOpenerToolbar.tsx
 msgid "New tab"
 msgstr "New tab"
@@ -23576,6 +23891,11 @@ msgstr "New tab"
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "New tags"
 #~ msgstr "New tags"
+
+#: src/components/my-tasks/MobileTasks.tsx
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "New task"
+msgstr "New task"
 
 #: src/components/organization/org-detail-panel.tsx
 msgid "New team"
@@ -23652,6 +23972,7 @@ msgstr "Newest first"
 
 #: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 #: src/journey/JourneyTray.tsx
@@ -23673,6 +23994,10 @@ msgstr "Next {stepName}"
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "next {time}"
 msgstr "next {time}"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Next {title}"
+msgstr "Next {title}"
 
 #: src/components/milkdown-editor/MarkdownFindBar.tsx
 #: src/components/terminal/interactive-terminal/TerminalSearchBar.tsx
@@ -23891,6 +24216,7 @@ msgid "No branches yet — the first push creates {defaultBranch}."
 msgstr "No branches yet — the first push creates {defaultBranch}."
 
 #: src/components/footer/BrowserChip.tsx
+#: src/components/tabs/SessionTabLine.tsx
 msgid "No browser"
 msgstr "No browser"
 
@@ -24005,6 +24331,10 @@ msgstr "No chart named “{ref}” in this project"
 msgid "No chats yet"
 msgstr "No chats yet"
 
+#: src/components/phone-shell/MobileChats.tsx
+msgid "No chats yet. Start a new chat above."
+msgstr "No chats yet. Start a new chat above."
+
 #: src/pages/flow-page/content-panel/content-panel.tsx
 msgid "No checkpoint selected"
 msgstr "No checkpoint selected"
@@ -24041,6 +24371,10 @@ msgstr "No comments."
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "No commits yet."
 msgstr "No commits yet."
+
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "No completed tasks"
+msgstr "No completed tasks"
 
 #: src/components/assets/ContextFolderBrowser.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
@@ -24392,6 +24726,10 @@ msgstr "No invites yet."
 msgid "No items"
 msgstr "No items"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "No items tagged yet."
+msgstr "No items tagged yet."
+
 #: src/components/llm-endpoints/ChainTree.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 msgid "no key"
@@ -24535,6 +24873,7 @@ msgstr "no matches"
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/project-selector/ProjectSelector.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "No matches"
 msgstr "No matches"
 
@@ -24568,13 +24907,17 @@ msgstr "No matching conversations"
 msgid "No matching sessions"
 msgstr "No matching sessions"
 
-#: src/components/tags/MessageTags.tsx
-#~ msgid "No matching tags"
-#~ msgstr "No matching tags"
+#: src/components/tags/TagBrowserView.tsx
+msgid "No matching tags"
+msgstr "No matching tags"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "No MCP servers found"
 msgstr "No MCP servers found"
+
+#: src/components/calendar-view/MobileAgenda.tsx
+msgid "No meetings"
+msgstr "No meetings"
 
 #: src/components/assets/editor/task/MemberTasksSection.tsx
 msgid "No member tasks yet."
@@ -24657,6 +25000,14 @@ msgstr "No older conversations"
 msgid "No one added yet"
 msgstr "No one added yet"
 
+#: src/components/phone-shell/MobileMore.tsx
+msgid "No open tabs"
+msgstr "No open tabs"
+
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "No open tasks"
+msgstr "No open tasks"
+
 #: src/components/conversation/ConversationTasksPanel.tsx
 #~ msgid "No open tasks."
 #~ msgstr "No open tasks."
@@ -24698,6 +25049,7 @@ msgid "No past chats"
 msgstr "No past chats"
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 msgid "No past entries"
 msgstr "No past entries"
 
@@ -24729,6 +25081,7 @@ msgstr "No process ID specified"
 msgid "No process selected."
 msgstr "No process selected."
 
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "No project"
 msgstr "No project"
@@ -25104,9 +25457,17 @@ msgstr "No sources yet. Connect a feed, a mailbox or a channel and the poller ta
 msgid "No spec specified."
 msgstr "No spec specified."
 
+#: src/components/phone-shell/MobileChats.tsx
+msgid "No starred chats."
+msgstr "No starred chats."
+
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No starred conversations"
 msgstr "No starred conversations"
+
+#: src/components/graph-workflows/MobileWorkflow.tsx
+msgid "No steps yet."
+msgstr "No steps yet."
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 msgid "No stored filters."
@@ -25135,6 +25496,10 @@ msgstr "No substantiated findings to apply for this asset."
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
 msgid "No substantiated findings to apply for this skill."
 msgstr "No substantiated findings to apply for this skill."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "No subtags. Select All to see linked items."
+msgstr "No subtags. Select All to see linked items."
 
 #: src/components/automations/blocks/TimeZonePicker.tsx
 msgid "No such time zone."
@@ -25166,8 +25531,12 @@ msgid "No tags — add one"
 msgstr "No tags — add one"
 
 #: src/components/tags/MessageTags.tsx
-msgid "No tags yet — tick one below"
-msgstr "No tags yet — tick one below"
+msgid "No tags yet"
+msgstr "No tags yet"
+
+#: src/components/tags/MessageTags.tsx
+#~ msgid "No tags yet — tick one below"
+#~ msgstr "No tags yet — tick one below"
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
@@ -25338,10 +25707,16 @@ msgstr "no wizard by this name was found."
 msgid "No wizard named {0} is installed."
 msgstr "No wizard named {0} is installed."
 
+#: src/components/graph-workflows/MobileWorkflow.tsx
+msgid "No workflows yet."
+msgstr "No workflows yet."
+
 #: src/components/assets/editor/revisions/RevisionsPanel.tsx
 msgid "No working directory for this project."
 msgstr "No working directory for this project."
 
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nobody"
 msgstr "Nobody"
@@ -25949,6 +26324,10 @@ msgstr "Note"
 msgid "Note (optional)"
 msgstr "Note (optional)"
 
+#: src/components/conversation/GuestMessageLine.tsx
+msgid "Note for you"
+msgstr "Note for you"
+
 #: src/components/conversation/TicketPage.tsx
 #: src/components/conversation/TicketPage.tsx
 msgid "Note to team"
@@ -25998,6 +26377,7 @@ msgid "Nothing caps this scope yet. Set a daily, weekly or monthly budget in dol
 msgstr "Nothing caps this scope yet. Set a daily, weekly or monthly budget in dollars or tokens."
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/SourceCalendar.tsx
 msgid "Nothing coming up"
 msgstr "Nothing coming up"
@@ -26220,6 +26600,7 @@ msgstr "Nothing to update: the machine already runs the latest published version
 msgid "Nothing waits on someone else."
 msgstr "Nothing waits on someone else."
 
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nothing waits on you."
 msgstr "Nothing waits on you."
@@ -26263,6 +26644,7 @@ msgstr "Nothing. It was skipped, for the reason above."
 msgid "Notification"
 msgstr "Notification"
 
+#: src/components/preferences-view/PreferencesView.tsx
 #: src/i18n/pref-labels.ts
 #: src/notifications/feed/NotificationFeed.tsx
 #: src/types/ViewType.ts
@@ -26791,6 +27173,7 @@ msgstr "Oops! Page not found"
 #: src/components/items/item-state.ts
 #: src/components/lens-viewer/shared/transcript-features/OperationRow.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
@@ -26800,6 +27183,8 @@ msgstr "Oops! Page not found"
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tabs/SessionTabLine.tsx
+#: src/components/tabs/SessionTabLine.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
@@ -26861,6 +27246,7 @@ msgid "open {name}"
 msgstr "open {name}"
 
 #: src/components/agents/LaunchingAgentRow.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/pages/entry/entry-shell.tsx
 msgid "Open {name}"
 msgstr "Open {name}"
@@ -26868,6 +27254,10 @@ msgstr "Open {name}"
 #: src/pages/flow-page/vibe-doc-chip.tsx
 msgid "Open {name} beside this chat"
 msgstr "Open {name} beside this chat"
+
+#: src/components/tags/TagBrowserButton.tsx
+msgid "Open {name} in Tag Browser"
+msgstr "Open {name} in Tag Browser"
 
 #: src/components/agents/AgentIntroCard.tsx
 msgid "Open {title}"
@@ -27014,6 +27404,10 @@ msgstr "Open automation"
 #: src/components/account/database-section.tsx
 msgid "Open Backup Folder"
 msgstr "Open Backup Folder"
+
+#: src/components/phone-shell/MobileChats.tsx
+msgid "Open chat"
+msgstr "Open chat"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Open Chrome Web Store"
@@ -27286,6 +27680,10 @@ msgstr "Open in Runs"
 msgid "Open in Skills tab"
 msgstr "Open in Skills tab"
 
+#: src/components/tags/TagBrowserButton.tsx
+msgid "Open in Tag Browser"
+msgstr "Open in Tag Browser"
+
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
@@ -27483,10 +27881,22 @@ msgid "Open System Settings"
 msgstr "Open System Settings"
 
 #: src/components/open-project-component/open-project-component.tsx
+#: src/components/phone-shell/MobileMore.tsx
+#: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneMenu.tsx
 msgid "Open tabs"
 msgstr "Open tabs"
 
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Open tag {tag}"
+msgstr "Open tag {tag}"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Open tag graph"
+msgstr "Open tag graph"
+
+#: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
@@ -27847,6 +28257,7 @@ msgstr "Opened a different terminal"
 msgid "Opened Asset compare."
 msgstr "Opened Asset compare."
 
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Opened by"
@@ -27883,6 +28294,7 @@ msgid "Opening the help desk…"
 msgstr "Opening the help desk…"
 
 #: src/components/data-sources/channel-browser.ts
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/tabs/SessionTabLine.tsx
 msgid "Opening the tab"
 msgstr "Opening the tab"
@@ -28063,6 +28475,7 @@ msgstr "Org role"
 
 #: src/components/account/account-info.tsx
 #: src/components/account/organization-panel.tsx
+#: src/components/phone-shell/MobileMore.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/i18n/type-labels.ts
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -28195,6 +28608,7 @@ msgstr "Outgoing"
 msgid "output"
 msgstr "output"
 
+#: src/components/graph-workflows/MobileWorkflow.tsx
 #: src/components/runs/RunDetail.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Output"
@@ -28259,6 +28673,7 @@ msgstr "overrides, environment, services"
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/project-home/ProjectHome.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Overview"
 msgstr "Overview"
 
@@ -28272,10 +28687,12 @@ msgid "Own codes"
 msgstr "Own codes"
 
 #: src/components/assets/editor/task/DelegationBlock.tsx
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/git/RepoPicker.tsx
 #: src/components/items/role.ts
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Owner"
@@ -28397,6 +28814,10 @@ msgstr "parallel limit"
 msgid "parameter"
 msgstr "parameter"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Parent"
+msgstr "Parent"
+
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 msgid "Parent comments"
 msgstr "Parent comments"
@@ -28416,6 +28837,10 @@ msgstr "Parent folder to clone into…"
 #: src/components/assets/editor/task/ParentTaskBlock.tsx
 msgid "Parent task"
 msgstr "Parent task"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Parents"
+msgstr "Parents"
 
 #: src/components/data-sources/source-parts.tsx
 #~ msgid "Parked"
@@ -28469,6 +28894,8 @@ msgstr "Passkey · synced · code {code}"
 msgid "Passkey · this device · code {code}"
 msgstr "Passkey · this device · code {code}"
 
+#: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/CalendarView.tsx
 msgid "Past"
 msgstr "Past"
@@ -28798,7 +29225,6 @@ msgid "Personal note, actionable item"
 msgstr "Personal note, actionable item"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
-#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #~ msgid "Phone number"
 #~ msgstr "Phone number"
 
@@ -28898,6 +29324,7 @@ msgstr "Pick branch"
 
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Pick browser"
 msgstr "Pick browser"
 
@@ -29135,6 +29562,10 @@ msgstr "Please make sure the server is running."
 msgid "Please provide a valid project path"
 msgstr "Please provide a valid project path"
 
+#: src/components/calendar-view/MobileAgenda.tsx
+msgid "Please respond"
+msgstr "Please respond"
+
 #: src/i18n/cli-messages.ts
 msgid "Please run /login"
 msgstr "Please run /login"
@@ -29271,6 +29702,7 @@ msgstr "Pre Tool Use"
 msgid "Preference groups"
 msgstr "Preference groups"
 
+#: src/components/phone-shell/MobileMore.tsx
 #: src/components/preferences-view/PreferencesView.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
@@ -29363,6 +29795,7 @@ msgstr "Preview of the wiki page, shown without leaving the current view."
 msgid "Preview sound"
 msgstr "Preview sound"
 
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 msgid "Previous"
@@ -29372,6 +29805,10 @@ msgstr "Previous"
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "Previous {stepName}"
 msgstr "Previous {stepName}"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Previous {title}"
+msgstr "Previous {title}"
 
 #: src/components/chats-navigator/useChatHistory.ts
 msgid "Previous 30 days"
@@ -29554,6 +29991,7 @@ msgstr "project"
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/quick-create/QuickCreateModal.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
@@ -29638,6 +30076,7 @@ msgid "Project folder…"
 msgstr "Project folder…"
 
 #: src/components/assets/useAssetsModel.tsx
+#: src/components/phone-shell/MobileMore.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "Project home"
 msgstr "Project home"
@@ -29910,6 +30349,7 @@ msgid "Properties"
 msgstr "Properties"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/TagBrowserView.tsx
 msgid "proposed"
 msgstr "proposed"
 
@@ -29930,6 +30370,7 @@ msgid "Prove and connect"
 msgstr "Prove and connect"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/TagBrowserView.tsx
 msgid "proven"
 msgstr "proven"
 
@@ -30546,6 +30987,7 @@ msgstr "Reading the setup…"
 #~ msgstr "Reading the threads…"
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/CalendarView.tsx
 msgid "Reading your calendar…"
 msgstr "Reading your calendar…"
 
@@ -30723,6 +31165,7 @@ msgstr "Recency Factor (k)"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/floating-chat/AssistantChat.tsx
 #: src/components/open-project-component/open-project-component.tsx
+#: src/components/phone-shell/MobileChats.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 msgid "Recent"
 msgstr "Recent"
@@ -30748,6 +31191,10 @@ msgstr "Recent commits on {branch}"
 msgid "Recent conversations"
 msgstr "Recent conversations"
 
+#: src/components/automations/AutomationsList.tsx
+msgid "Recent runs"
+msgstr "Recent runs"
+
 #: src/components/terminal/HistoryModal.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Sessions"
@@ -30760,6 +31207,10 @@ msgstr "Recent sessions, newest first"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Transcripts"
 msgstr "Recent Transcripts"
+
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "Recently completed"
+msgstr "Recently completed"
 
 #: src/pages/flow-page/vibe-recent-sessions.tsx
 msgid "Recently edited items and chat sessions"
@@ -31033,6 +31484,11 @@ msgstr "Refresh stats"
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Refresh status"
 msgstr "Refresh status"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Refresh tags"
+msgstr "Refresh tags"
 
 #: src/navigation/NavigationActions.ts
 msgid "Refresh the session and try again."
@@ -31451,6 +31907,10 @@ msgid "Remove tag {tag}"
 msgstr "Remove tag {tag}"
 
 #: src/components/tabs/SessionTabLine.tsx
+msgid "Remove the browser from this session"
+msgstr "Remove the browser from this session"
+
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Remove the tab from this session"
 msgstr "Remove the tab from this session"
 
@@ -31542,6 +32002,10 @@ msgstr "Removed from the manifest."
 #: src/components/assets/editor/PublishedToggle.tsx
 msgid "Removed from the project's published assets."
 msgstr "Removed from the project's published assets."
+
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Removed from this session"
+msgstr "Removed from this session"
 
 #: src/components/project-home/VibeAgentsCard.tsx
 msgid "Removed vibe agent"
@@ -31764,6 +32228,7 @@ msgstr "Replies:"
 #: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Reply"
 msgstr "Reply"
 
@@ -31779,6 +32244,10 @@ msgstr "Reply in {0}"
 #: src/components/conversation/MessageBubble.tsx
 msgid "Reply in thread"
 msgstr "Reply in thread"
+
+#: src/components/conversation/task-it.tsx
+msgid "Reply sent"
+msgstr "Reply sent"
 
 #: src/components/conversation/TicketPage.tsx
 msgid "Reply to {asker}"
@@ -32176,6 +32645,7 @@ msgstr "REST API"
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 #: src/journey/JourneyTray.tsx
@@ -32207,6 +32677,10 @@ msgstr "Restart setup"
 msgid "Restart this journey"
 msgstr "Restart this journey"
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Restart to apply"
+msgstr "Restart to apply"
+
 #: src/components/terminal/interactive-terminal/RestartChangesList.tsx
 msgid "Restart to apply what changed since this session started"
 msgstr "Restart to apply what changed since this session started"
@@ -32220,6 +32694,7 @@ msgstr "Restart to apply: {names}"
 msgid "Restart to update to v{0}"
 msgstr "Restart to update to v{0}"
 
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/terminal/interactive-terminal/RestartButton.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Restarting…"
@@ -32328,6 +32803,7 @@ msgstr "Resumed — it polls on the next tick."
 #: src/components/conversation/SessionEventLine.tsx
 #: src/components/graph-view/webglSupport.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
+#: src/components/home-tiles/HomeTiles.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
@@ -32344,6 +32820,10 @@ msgstr "Retry"
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "retry in {0} min"
 msgstr "retry in {0} min"
+
+#: src/components/calendar-view/NewEventDialog.tsx
+msgid "Retry link"
+msgstr "Retry link"
 
 #: src/components/data-sources/health-style.ts
 msgid "Retrying"
@@ -32776,8 +33256,8 @@ msgid "Run automation"
 msgstr "Run automation"
 
 #: src/components/tags/MessageTags.tsx
-msgid "Run automations"
-msgstr "Run automations"
+#~ msgid "Run automations"
+#~ msgstr "Run automations"
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
@@ -32786,6 +33266,10 @@ msgstr "Run Claude Code in a project directory to see it here."
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Run detail"
 msgstr "Run detail"
+
+#: src/components/graph-workflows/MobileWorkflow.tsx
+msgid "Run details"
+msgstr "Run details"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
@@ -33109,6 +33593,7 @@ msgstr "runs"
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/footer/ActivityDetailsModal.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 #: src/types/ViewType.ts
 msgid "Runs"
@@ -33723,12 +34208,12 @@ msgid "Screen recording is not supported"
 msgstr "Screen recording is not supported"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "Screened · passed"
-msgstr "Screened · passed"
+#~ msgid "Screened · passed"
+#~ msgstr "Screened · passed"
 
 #: src/components/conversation/GuestMessageLine.tsx
-msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
-msgstr "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+#~ msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
+#~ msgstr "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
 
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
@@ -33761,13 +34246,16 @@ msgstr "sealed · {0}"
 msgid "Sealed on this computer for each recipient's Flowpad — only they can open them."
 msgstr "Sealed on this computer for each recipient's Flowpad — only they can open them."
 
+#: src/components/calendar-view/CalendarView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 #: src/components/spotlight/profiles.ts
 #: src/components/spotlight/Spotlight.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/top-nav-bar/AddressField.tsx
 #: src/components/top-nav-bar/AddressField.tsx
 #: src/components/top-nav-bar/AddressSearchField.tsx
@@ -33785,6 +34273,11 @@ msgstr "Search {0} contacts"
 #: src/components/ui/icon-picker.tsx
 msgid "Search {0} icons"
 msgstr "Search {0} icons"
+
+#. placeholder {0}: number(tags.length)
+#: src/components/tags/TagBrowserView.tsx
+msgid "Search {0} tags"
+msgstr "Search {0} tags"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/AddPeopleButton.tsx
@@ -33968,6 +34461,15 @@ msgstr "Search settings"
 #: src/components/settings-view/ClaudeSettingsPanel.tsx
 msgid "Search settings..."
 msgstr "Search settings..."
+
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Search stream inbox"
+msgstr "Search stream inbox"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Search tags"
+msgstr "Search tags"
 
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "Search teams…"
@@ -34209,6 +34711,14 @@ msgstr "Select a run to see what it produced."
 msgid "Select a shared session, or execute a prompt to start one."
 msgstr "Select a shared session, or execute a prompt to start one."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Select a tag or item to open it"
+msgstr "Select a tag or item to open it"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Select a tag to explore"
+msgstr "Select a tag to explore"
+
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "Select a task"
 msgstr "Select a task"
@@ -34242,6 +34752,7 @@ msgid "Select all {tabLabel} projects"
 msgstr "Select all {tabLabel} projects"
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Select all conversations"
 msgstr "Select all conversations"
 
@@ -34265,6 +34776,8 @@ msgstr "Select capability…"
 msgid "Select Chrome profile"
 msgstr "Select Chrome profile"
 
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Select conversation"
@@ -34438,6 +34951,7 @@ msgid "Send IT message"
 msgstr "Send IT message"
 
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Send message"
 msgstr "Send message"
 
@@ -34720,6 +35234,7 @@ msgstr "session"
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/my-tasks/MyTasksView.tsx
+#: src/components/phone-shell/use-workspace-panes.tsx
 #: src/components/project-resource-list/resource-meta.ts
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -35390,6 +35905,11 @@ msgstr "Shared by Git — Open brings in exactly the version that was shared, wi
 msgid "Shared Context"
 msgstr "Shared Context"
 
+#: src/components/conversation/ConversationRoute.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
+msgid "Shared files"
+msgstr "Shared files"
+
 #: src/components/collaboration/SharedSessionsList.tsx
 msgid "Shared sessions"
 msgstr "Shared sessions"
@@ -35575,6 +36095,10 @@ msgstr "Show all"
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #~ msgid "Show all channels"
 #~ msgstr "Show all channels"
+
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "Show all open tasks"
+msgstr "Show all open tasks"
 
 #: src/journey/JourneyTray.tsx
 #: src/journey/JourneyTray.tsx
@@ -35773,7 +36297,6 @@ msgstr "Show timing info for each turn"
 msgid "Show tips while spinner is active"
 msgstr "Show tips while spinner is active"
 
-#: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 #: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 #: src/components/terminal/interactive-terminal/ChatToolsMenu.tsx
 #: src/i18n/pref-labels.ts
@@ -36019,6 +36542,7 @@ msgstr "Sign in with another account"
 msgid "Sign me in automatically — this sandbox belongs to one person."
 msgstr "Sign me in automatically — this sandbox belongs to one person."
 
+#: src/components/phone-shell/MobileMore.tsx
 #: src/pages/hub-home/machines-bulk.ts
 msgid "Sign out"
 msgstr "Sign out"
@@ -36568,6 +37092,10 @@ msgstr "Sort by time: oldest first (click for newest first)"
 msgid "Sort prompts by time"
 msgstr "Sort prompts by time"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Sort tags"
+msgstr "Sort tags"
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Sort within each type"
 msgstr "Sort within each type"
@@ -36589,6 +37117,10 @@ msgstr "Sound"
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "Source"
 msgstr "Source"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Source conversation"
+msgstr "Source conversation"
 
 #: src/components/hooks-view/HooksBrowser.tsx
 msgid "Source File"
@@ -36761,12 +37293,24 @@ msgid "Star"
 msgstr "Star"
 
 #: src/components/chats-navigator/ChatHistoryRow.tsx
+#: src/components/phone-shell/MobileChats.tsx
 msgid "Star chat"
 msgstr "Star chat"
 
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+msgid "Star conversation"
+msgstr "Star conversation"
+
+#: src/components/phone-shell/MobileChats.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Starred"
 msgstr "Starred"
+
+#: src/components/phone-shell/MobileChats.tsx
+msgid "Starred chats"
+msgstr "Starred chats"
 
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
@@ -36893,11 +37437,12 @@ msgid "Start room"
 msgstr "Start room"
 
 #: src/components/tags/MessageTags.tsx
-msgid "Start the automations on the tags it adds"
-msgstr "Start the automations on the tags it adds"
+#~ msgid "Start the automations on the tags it adds"
+#~ msgstr "Start the automations on the tags it adds"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Start the session again; its conversation is kept"
 msgstr "Start the session again; its conversation is kept"
 
@@ -37053,11 +37598,13 @@ msgstr "State"
 #~ msgstr "State: running"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/TagBrowserView.tsx
 msgid "stated"
 msgstr "stated"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/i18n/type-labels.ts
 msgid "Statements"
 msgstr "Statements"
 
@@ -37076,6 +37623,7 @@ msgstr "status"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/asset-counters/StatChips.tsx
 #: src/components/assets/editor/task/DelegationBlock.tsx
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/connections-manager.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ItSendTable.tsx
@@ -37143,8 +37691,12 @@ msgid "Status: not run, the turn limit for this ticket was reached"
 msgstr "Status: not run, the turn limit for this ticket was reached"
 
 #: src/components/conversation/SteerLine.tsx
-msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
-msgstr "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+msgid "Status: not sent to the customer, a person handles this ticket"
+msgstr "Status: not sent to the customer, a person handles this ticket"
+
+#: src/components/conversation/SteerLine.tsx
+#~ msgid "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
+#~ msgstr "Status: not sent to the customer, a person handles this ticket. The reply comes here as a draft"
 
 #: src/components/conversation/SteerLine.tsx
 msgid "Status: ran"
@@ -37391,7 +37943,9 @@ msgstr "stored line"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/types/ViewType.ts
 msgid "Stream Inbox"
@@ -37406,6 +37960,7 @@ msgstr "Stream Inbox Manager"
 msgid "Stream Inbox tags"
 msgstr "Stream Inbox tags"
 
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Stream inbox view"
 msgstr "Stream inbox view"
@@ -37527,6 +38082,21 @@ msgstr "subprocess (isolated, full stdio record)"
 #: src/i18n/pref-labels.ts
 msgid "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 msgstr "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "subtag"
+msgstr "subtag"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "subtags"
+msgstr "subtags"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Subtags"
+msgstr "Subtags"
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/RunsView.tsx
@@ -37659,6 +38229,11 @@ msgstr "Switch Project"
 msgid "Switch provider"
 msgstr "Switch provider"
 
+#. placeholder {0}: peer.name
+#: src/components/tags/TagBrowserView.tsx
+msgid "Switch to {0}"
+msgstr "Switch to {0}"
+
 #. placeholder {0}: workerLabel(workerType)
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 msgid "Switch to {0}?"
@@ -37777,6 +38352,7 @@ msgstr "System prompt"
 msgid "systems, containers and components, zoomable level by level"
 msgstr "systems, containers and components, zoomable level by level"
 
+#: src/components/tabs/SessionTabLine.tsx
 #: src/i18n/type-labels.ts
 msgid "Tab"
 msgstr "Tab"
@@ -37803,6 +38379,15 @@ msgstr "tag"
 msgid "Tag"
 msgstr "Tag"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag {name} is unavailable."
+msgstr "Tag {name} is unavailable."
+
+#: src/components/browseable-tree/adapters/tagRoot.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag browser"
+msgstr "Tag browser"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Tag changes"
 #~ msgstr "Tag changes"
@@ -37821,9 +38406,12 @@ msgid "Tag graph"
 msgstr "Tag graph"
 
 #: src/components/graph-view/TagGraphView.tsx
-#: src/types/ViewType.ts
 msgid "Tag Graph"
 msgstr "Tag Graph"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag path"
+msgstr "Tag path"
 
 #: src/components/graph-view/TagGraphView.tsx
 msgid "Tag shape"
@@ -37845,11 +38433,24 @@ msgstr "Tag Tree"
 msgid "Tag view not found"
 msgstr "Tag view not found"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "tags"
+msgstr "tags"
+
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
-#: src/components/tags/MessageTags.tsx
 #: src/i18n/type-labels.ts
+#: src/types/ViewType.ts
 msgid "Tags"
 msgstr "Tags"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tags are available on your desktop."
+msgstr "Tags are available on your desktop."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tags in this namespace start with --{ns}--."
+msgstr "Tags in this namespace start with --{ns}--."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "Tags on this message"
@@ -37918,9 +38519,18 @@ msgstr "Task"
 msgid "Task assigned"
 msgstr "Task assigned"
 
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Task completed"
+msgstr "Task completed"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/quick-create/registry.ts
 msgid "Task created"
 msgstr "Task created"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Task details"
+msgstr "Task details"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Task it"
@@ -37934,6 +38544,10 @@ msgstr "Task it — make this message a task"
 #: src/routes/loaders/load-tasks.ts
 msgid "Task not found"
 msgstr "Task not found"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Task reassigned"
+msgstr "Task reassigned"
 
 #: src/components/conversation/task-it.tsx
 msgid "Task status"
@@ -37954,6 +38568,10 @@ msgstr "Tasked: {0}"
 
 #: src/components/conversation/ConversationTasksButton.tsx
 #: src/components/lens-viewer/shared/transcript-features/TranscriptStats.tsx
+#: src/components/my-tasks/MobileTasks.tsx
+#: src/components/my-tasks/MobileTasks.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/OpenTasksButton.tsx
 #: src/types/ViewType.ts
 msgid "Tasks"
@@ -38318,8 +38936,8 @@ msgid "The agent · a person approves its answers"
 msgstr "The agent · a person approves its answers"
 
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
-msgid "The agent · no approval"
-msgstr "The agent · no approval"
+#~ msgid "The agent · no approval"
+#~ msgstr "The agent · no approval"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "The Agent bundle is not available."
@@ -38436,6 +39054,22 @@ msgstr "The asset matches HEAD."
 msgid "The asset was not added."
 msgstr "The asset was not added."
 
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "The assistant answers {asker} until you disable it."
+msgstr "The assistant answers {asker} until you disable it."
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "The assistant answers {asker}. Picking the ticket up disables it."
+msgstr "The assistant answers {asker}. Picking the ticket up disables it."
+
+#: src/components/conversation/TicketAssistantSwitch.tsx
+msgid "The assistant does not write to {asker}. Enable it to let it answer again."
+msgstr "The assistant does not write to {asker}. Enable it to let it answer again."
+
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+msgid "The assistant, until someone picks the ticket up"
+msgstr "The assistant, until someone picks the ticket up"
+
 #: src/components/harness-login/funding-pill.ts
 msgid "The assistant's CLI is not installed on this computer"
 msgstr "The assistant's CLI is not installed on this computer"
@@ -38461,8 +39095,16 @@ msgid "The base URL and where the key goes are fixed once created."
 msgstr "The base URL and where the key goes are fixed once created."
 
 #: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
-msgid "The browser tab this session works in"
-msgstr "The browser tab this session works in"
+#~ msgid "The browser tab this session works in"
+#~ msgstr "The browser tab this session works in"
+
+#: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
+msgid "The browser this session works in"
+msgstr "The browser this session works in"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "The browser was removed from this session. Select one to give it back."
+msgstr "The browser was removed from this session. Select one to give it back."
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "The budget is used up. It cannot answer new messages."
@@ -38533,6 +39175,10 @@ msgstr "The comment could not be written into this document."
 msgid "The commented text was removed"
 msgstr "The commented text was removed"
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the conversation leaves the Stream Inbox"
+msgstr "the conversation leaves the Stream Inbox"
+
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."
 msgstr "The credential could not be removed."
@@ -38557,6 +39203,7 @@ msgstr "The credential was shared, but its values could not be sent securely."
 #~ msgid "The credentials could not be saved."
 #~ msgstr "The credentials could not be saved."
 
+#: src/components/conversation/TicketAssistantSwitch.tsx
 #: src/components/conversation/TicketPage.tsx
 msgid "the customer"
 msgstr "the customer"
@@ -39206,6 +39853,10 @@ msgstr "The task is now a folder in the project."
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The test did not run."
 msgstr "The test did not run."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The text you selected is no longer in the document. Select the text again."
+msgstr "The text you selected is no longer in the document. Select the text again."
 
 #. placeholder {0}: made.claim?.key
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -39982,6 +40633,10 @@ msgstr "This message carries no assets."
 #~ msgstr "This message is a prompt — {hostName} approves it, it runs once on their machine, you get its status"
 
 #: src/components/tags/MessageTags.tsx
+msgid "This message is in no conversation"
+msgstr "This message is in no conversation"
+
+#: src/components/tags/MessageTags.tsx
 msgid "This message was not classified."
 msgstr "This message was not classified."
 
@@ -40677,6 +41332,7 @@ msgstr "Times this event happened since Flowpad started"
 
 #: src/components/account/system-diagnoses.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/task-bar/SharedTaskView.tsx
@@ -40721,6 +41377,7 @@ msgstr "today"
 
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/chats-navigator/useChatHistory.ts
 #: src/components/cost-dashboard/constants.ts
 #: src/components/cron-view/CronForm.tsx
@@ -40729,6 +41386,11 @@ msgstr "today"
 #: src/components/token-plan/MembersTable.tsx
 msgid "Today"
 msgstr "Today"
+
+#. placeholder {0}: date.format(d)
+#: src/components/calendar-view/MobileAgenda.tsx
+msgid "Today · {0}"
+msgstr "Today · {0}"
 
 #: src/components/calendar-view/CalendarEntryList.tsx
 msgid "Today · {date}"
@@ -40849,6 +41511,11 @@ msgstr "Tokens, total"
 msgid "Tomorrow"
 msgstr "Tomorrow"
 
+#. placeholder {0}: date.format(d)
+#: src/components/calendar-view/MobileAgenda.tsx
+msgid "Tomorrow · {0}"
+msgstr "Tomorrow · {0}"
+
 #: src/components/calendar-view/CalendarEntryList.tsx
 msgid "Tomorrow · {date}"
 msgstr "Tomorrow · {date}"
@@ -40947,6 +41614,10 @@ msgstr "tools used"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Tools Used"
 msgstr "Tools Used"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Top level"
+msgstr "Top level"
 
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 msgid "Top skills"
@@ -41374,12 +42045,21 @@ msgstr "Under OAuth & Permissions add the bot scopes channels:history, groups:hi
 #: src/components/notifications-view/NotificationsView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Undo"
 msgstr "Undo"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Undo change"
+msgstr "Undo change"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Undo changes"
 msgstr "Undo changes"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Undo completion"
+msgstr "Undo completion"
 
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "Undo skip"
@@ -41541,6 +42221,7 @@ msgid "Unreachable"
 msgstr "Unreachable"
 
 #: src/components/entity-card/entity-card-rows.ts
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Unread"
@@ -41561,6 +42242,7 @@ msgid "Unstar"
 msgstr "Unstar"
 
 #: src/components/chats-navigator/ChatHistoryRow.tsx
+#: src/components/phone-shell/MobileChats.tsx
 msgid "Unstar chat"
 msgstr "Unstar chat"
 
@@ -41587,6 +42269,7 @@ msgstr "Untitled automation"
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/use-calendar.ts
 #: src/components/ics-viewer/IcsViewer.tsx
 msgid "Untitled event"
@@ -41602,11 +42285,17 @@ msgstr "Untitled request"
 msgid "Untitled session"
 msgstr "Untitled session"
 
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/assets/editor/task/ParentTaskBlock.tsx
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 msgid "Untitled task"
 msgstr "Untitled task"
+
+#: src/components/graph-workflows/MobileWorkflow.tsx
+msgid "Untitled workflow"
+msgstr "Untitled workflow"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "untrusted"
@@ -41642,6 +42331,7 @@ msgstr "Up to date"
 #~ msgstr "Up, with problems: {0}"
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 msgid "Upcoming"
 msgstr "Upcoming"
 
@@ -41744,6 +42434,11 @@ msgstr "Update ready"
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Update recaps ({0})"
 msgstr "Update recaps ({0})"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "Update status"
+msgstr "Update status"
 
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 #~ msgid "Update to"
@@ -41965,6 +42660,10 @@ msgstr "Use \"Send to Expert\" to create a task"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Use {picked}"
 msgstr "Use {picked}"
+
+#: src/routes/loaders/load-dock-pointer.ts
+msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+msgstr "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"
@@ -42456,6 +43155,10 @@ msgstr "Vibe"
 msgid "Vibe agents"
 msgstr "Vibe agents"
 
+#: src/pages/flow-page/vibe-chat-pane.tsx
+msgid "Vibe mode"
+msgstr "Vibe mode"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Vibe only"
@@ -42496,6 +43199,10 @@ msgstr "View {title} avatar"
 #: src/components/settings-view/SettingsView.tsx
 msgid "View Claude Code settings across user, project, and local scopes"
 msgstr "View Claude Code settings across user, project, and local scopes"
+
+#: src/components/assets/editor/task/MobileTaskDetails.tsx
+msgid "View completed tasks"
+msgstr "View completed tasks"
 
 #: src/components/contact-picker/ContactPicker.tsx
 #: src/components/contact-picker/ContactPicker.tsx
@@ -42731,8 +43438,13 @@ msgid "waiting for you"
 msgstr "waiting for you"
 
 #: src/components/conversation/InviteCard.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 msgid "Waiting for you"
 msgstr "Waiting for you"
+
+#: src/components/conversation/conversation-category.ts
+msgid "Waiting for you · {days} d"
+msgstr "Waiting for you · {days} d"
 
 #. placeholder {0}: signIn.title
 #: src/components/setup-wizard/SourceSetupDialog.tsx
@@ -42758,6 +43470,10 @@ msgstr "waiting for your message…"
 #: src/pages/hub-home/first-agent/connect-options.tsx
 msgid "Waiting for your message…"
 msgstr "Waiting for your message…"
+
+#: src/components/my-tasks/MobileTasks.tsx
+msgid "Waiting on others"
+msgstr "Waiting on others"
 
 #: src/components/ask/AskForm.tsx
 #: src/journey/JourneyTray.tsx
@@ -42896,6 +43612,7 @@ msgid "week"
 msgstr "week"
 
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/cost-dashboard/constants.ts
 msgid "Week"
 msgstr "Week"
@@ -43058,6 +43775,7 @@ msgstr "What people see in their mail app."
 msgid "What should change here?"
 msgstr "What should change here?"
 
+#: src/components/automations/AutomationHelper.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"
@@ -43844,6 +44562,7 @@ msgstr "you"
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/entity-execution-panel/execution-message/execution-message.tsx
 #: src/components/lens-viewer/shared/transcript-features/ChatEntryItem.tsx
+#: src/components/my-tasks/MobileTasks.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/token-plan/FundingChain.tsx
 msgid "You"

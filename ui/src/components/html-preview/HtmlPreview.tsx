@@ -5,11 +5,14 @@ import { ActionInfo, dataManager, TypeId, type AnyEntity } from '@sdk';
 import { withStateKey } from '@sdk/page-state';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { GitShareFrame } from '@src/components/assets/editor/GitShareBar';
+import { ViewerActions } from '@src/components/display-toolbar';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { ContentEpochContext } from '@src/contexts/content-epoch-context';
 import PersistentIframe, { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { useFS } from '@src/hooks/useFS';
 import { openShareLink, previewShareUrl } from './share-links';
 import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
+import { cn } from '@src/lib/utils';
 
 /**
  * Render a local HTML file — a chart, a report, a small static site — in an
@@ -133,37 +136,41 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
 
   return (
     <GitShareFrame entity={sharedAs}>
-      {/* White under the frame: a page without a background of its own reads as a page, not the app. */}
-      <div className="relative h-full w-full bg-white">
-        <div className="absolute right-3 top-2 z-10 flex gap-1">
-          <button
-            type="button"
+      <div className="flex h-full w-full flex-col">
+        <ViewerActions>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
             title={t`Refresh`}
             aria-label={t`Refresh`}
             data-testid="html-preview-refresh"
             onClick={() => frameRef.current?.refresh()}
-            className={OVERLAY_BUTTON}
           >
             <RefreshCw className="h-4 w-4" />
-          </button>
+          </Button>
           {htmlRef && (
-            <OpenInBrowserButton fileRef={htmlRef} testId="html-preview-open-browser" className={OVERLAY_BUTTON} />
+            <OpenInBrowserButton
+              fileRef={htmlRef}
+              testId="html-preview-open-browser"
+              className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'h-7 w-7')}
+            />
           )}
+        </ViewerActions>
+        {/* White under the frame: a page without a background of its own reads as a page, not the app. */}
+        <div className="min-h-0 flex-1 bg-white">
+          <PersistentIframe
+            ref={frameRef}
+            src={src}
+            cacheKey={revision}
+            sandbox={PREVIEW_SANDBOX}
+            allow=""
+            testId="html-preview"
+          />
         </div>
-        <PersistentIframe
-          ref={frameRef}
-          src={src}
-          cacheKey={revision}
-          sandbox={PREVIEW_SANDBOX}
-          allow=""
-          testId="html-preview"
-        />
       </div>
     </GitShareFrame>
   );
 }
-
-const OVERLAY_BUTTON =
-  'flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground';
 
 export default HtmlPreview;

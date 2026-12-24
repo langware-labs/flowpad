@@ -2,6 +2,7 @@
 id: 2e94ef01-a00b-5cc5-99a8-df11e0f04736
 ---
 
+- PRECONDITION: run against a throwaway instance with an empty home (its own backend, frontend, FLOW_HOME and Claude home), never prod or a used store: a rebuild walks every registered project. The spec starts and stops that instance itself (`_own_instance.ts`)
 - PRECONDITION: open the app in Advanced view by putting the mode on the URL — every "navigate to {APP_URL}/dock/search" below is `{APP_URL}/dock/search?viewMode=advanced` (URL-first; a localStorage `viewMode` seed does NOT hold, because preferences.json loads after first paint and its stored mode wins) — the footer indexing indicator (`footer-indexing-indicator`) is wrapped in AdvancedOnly and does not exist in the default Standard view
 test 1: Rebuild-index button is visible in the search-view header
 - [browser] navigate to {APP_URL}/dock/search

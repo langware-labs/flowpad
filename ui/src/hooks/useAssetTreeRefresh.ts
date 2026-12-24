@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useEntityOps } from '@sdk/react/hooks';
 import type { TypeId } from '@sdk';
 import { refreshNode } from '@src/components/browseable-tree/refresh-store';
+import { viewsOf } from '@src/hooks/use-shown-types';
 import { scopeFilterKey, type ScopeFilter } from '@src/lib/scope-filter';
 
 /**
@@ -33,7 +34,7 @@ export function useAssetTreeRefresh(typeNames: string[], scope: ScopeFilter): vo
   // Stable identities so useEntityOps doesn't re-subscribe every render.
   const types = useMemo(() => key.split(',').filter(Boolean), [key]);
   const onEntityOp = useCallback((typeId: TypeId) => {
-    refreshNode(`asset-type:${typeId.type}`);
+    for (const shown of [typeId.type, ...viewsOf(typeId.type)]) refreshNode(`asset-type:${shown}`);
   }, []);
   useEntityOps(types, onEntityOp);
 

@@ -2,6 +2,7 @@
 
 Endpoints:
 - ``GET /api/v1/assets/types``    — registered user-asset entity types.
+- ``GET /api/v1/assets/shown-types`` — the rows shown as another type than their own.
 - ``GET /api/v1/assets/by-path``  — entities whose ``asset_ref`` lives under
   one or more folders. Thin wrapper over ``Entity.assets_by_path``.
 - ``GET /api/v1/assets/resolve``  — THE path → asset resolver: type, id,
@@ -120,6 +121,16 @@ async def get_asset_types():
                 entry["vaults"] = await _markdown_vaults()
             types.append(entry)
     return JSONResponse(content={"status": "SUCCESS", "data": {"types": types}})
+
+
+@router.get("/api/v1/assets/shown-types")
+async def get_shown_types():
+    """Every row shown as another type than its own (``TypeInfo.view_of``: a doc with statements), as
+    ``{id, type, path, shown_as}``. One short list for the whole app: tabs, crumbs and file rows look a doc
+    up in it, by id or by path, instead of each asking."""
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+
+    return JSONResponse(content={"status": "SUCCESS", "data": {"shown": await get_db_driver().list_shown_types()}})
 
 
 @router.get("/api/v1/assets/markdown-files")

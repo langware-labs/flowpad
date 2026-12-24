@@ -22,7 +22,7 @@ describe('NavigationActions.openShellProcess', () => {
       terminalDockPointer,
     };
     vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(process as AgenticProcess);
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openDockSpy = vi.spyOn(navigation, 'openDock').mockImplementation(() => undefined);
     return { process, terminalDockPointer, navigation, openDockSpy };
   }
@@ -78,7 +78,7 @@ describe('NavigationActions.switchSessionSurface', () => {
     Object.assign(document, { startViewTransition: vi.fn() });
     window.history.pushState({}, '', `/dock/shell/agentic_process-p1?viewMode=${from}`);
     const navigate = vi.fn();
-    new NavigationActions(navigate, null).switchSessionSurface('p1', to);
+    new NavigationActions(navigate).switchSessionSurface('p1', to);
     expect(navigate).toHaveBeenCalledTimes(1);
     return navigate.mock.calls[0][1];
   }

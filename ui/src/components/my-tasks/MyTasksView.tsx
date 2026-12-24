@@ -21,6 +21,8 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { ViewType } from '@src/types/ViewType';
 import { needsRecap, type RecapReason, type RecapState, recapState } from './recap-state';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { MobileTasks, NewTaskDialog } from './MobileTasks';
 import { useRecapCalls } from './use-recap-calls';
 
 /**
@@ -43,12 +45,16 @@ export function taskSessionId(task: Task): string | null {
   return task.my_process_id || task.firstContextOfType(AgenticProcess.type)?.id || null;
 }
 
+const NO_ROWS: VibeTaskRow[] = [];
+
 export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const people = useTaskPeople();
   const { contacts } = useContacts();
-  const { rows, incoming, local } = useMyVibeTasks();
+  const { rows, incoming, local, loading, failed: loadFailed } = useMyVibeTasks();
+  const mobile = useMobileLayout();
+  const [creating, setCreating] = useState(false);
   const tab: 'needs-me' | 'open' = pointer === 'open' ? 'open' : 'needs-me';
   /** A recap runs an agent on this machine: only where it can run one (not on the hub). */
   const canRecap = dataContext.caps.terminals;
@@ -57,7 +63,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   // The same selector the button counts with: one number on both.
   const { needs, tracked } = useMemo(() => waitsOn({ rows, incoming, local }), [rows, incoming, local]);
   const book = useMemo(() => contacts.map((c) => ({ email: c.email, user_id: c.user_id, name: c.name })), [contacts]);
-  const shown = tab === 'open' ? tracked : needs;
+  const shown = mobile ? NO_ROWS : tab === 'open' ? tracked : needs;
 
   const sessionIds = useMemo(() => shown.map((row) => taskSessionId(row.task)).filter((id): id is string => !!id), [shown]);
   const sessions = useEntityBatch<AgenticProcess>(AgenticProcess.type, sessionIds);
@@ -128,7 +134,25 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
       return next;
     });
 
-  return (
+  const dialog = creating && <NewTaskDialog onClose={() => setCreating(false)} />;
+  if (mobile) {
+    return (
+      <>
+        {dialog}
+        <MobileTasks
+          pointer={pointer}
+          needs={needs}
+          tracked={tracked}
+          people={people}
+          loading={loading}
+          failed={loadFailed}
+          onCreate={() => setCreating(true)}
+        />
+      </>
+    );
+  }
+
+  const desktop = (
     <div className="flex h-full min-h-0 flex-col" data-testid="my-tasks-view">
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <div className="w-80">
@@ -297,6 +321,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
       {contactCard && <PersonCard person={contactCard} onClose={() => setContactCard(null)} />}
     </div>
   );
+  return <>{dialog}{desktop}</>;
 }
 
 /** "+ Someone new (email)" in the owner list. */

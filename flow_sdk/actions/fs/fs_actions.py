@@ -542,8 +542,9 @@ async def watch_file(request_info: RequestInfo, fs_info: EntityFSReqInfo, *, on:
     """Start (``watch``) or stop (``unwatch``) telling this connection when the
     file changes on disk — a ``file_changed_msg`` naming the entity and path it
     was watched by. POST body ``{connection_id}``. See ``file_watch``."""
-    from flow_sdk.actions.fs.file_watch import unwatch_file  # noqa: PLC0415
+    from flow_sdk.actions.fs.file_watch import keep_row_current, unwatch_file  # noqa: PLC0415
     from flow_sdk.actions.fs.file_watch import watch_file as start_watch  # noqa: PLC0415
+    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
     if request_info.method != "post":
         return ApiFailResponse(message="watch/unwatch require POST")
@@ -559,6 +560,7 @@ async def watch_file(request_info: RequestInfo, fs_info: EntityFSReqInfo, *, on:
         if not os.path.isfile(local):
             return ApiFailResponse(message=f"no such file: {local}", data={"error_code": "NOT_FOUND"})
         start_watch(connection_id, local, entity, path)
+        create_detached_task(keep_row_current(local), name="file-watch:row")  # edited while nobody had it open
     else:
         unwatch_file(connection_id, local, entity, path)
     return ApiSuccessResponse(data=True)

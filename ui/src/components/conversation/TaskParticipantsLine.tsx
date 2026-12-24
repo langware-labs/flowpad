@@ -41,13 +41,22 @@ export function threadTaskRef(conversation: Conversation, root?: FlowMessage | n
   return root.sharedContextEntities.find((ref) => ref.type === Task.type && ref.id === item.thread_key) ?? null;
 }
 
-export function TaskParticipantsLine({ conversation, fallback }: { conversation: Conversation; fallback: ReactNode }) {
+export function TaskParticipantsLine({
+  conversation,
+  fallback,
+  end,
+}: {
+  conversation: Conversation;
+  fallback: ReactNode;
+  /** What closes the line. */
+  end?: ReactNode;
+}) {
   const first = conversation.conversationMessageIds.find((p) => p.type === FlowMessage.type);
   const { data: root } = useEntity<FlowMessage>(first ? new TypeId(FlowMessage.type, first.id) : null);
   const itemId = root?.firstContextOfType(Task.type, 'shared') && root.source_item_id;
   const { data: item } = useEntity<SourceItem>(itemId ? new TypeId(SourceItem.type, itemId) : null);
   const { data: task } = useEntity<Task>(threadTaskRef(conversation, root, item));
-  return task && !isDelegatedTask(task) ? <TaskLine key={task.id} task={task} /> : fallback;
+  return task && !isDelegatedTask(task) ? <TaskLine key={task.id} task={task} end={end} /> : fallback;
 }
 
 /** Membership can return a row per role. One person gets one entry and one invite. */
@@ -67,7 +76,7 @@ export function taskParticipants(members: ConversationParticipant[]) {
   return { people, includes };
 }
 
-function TaskLine({ task }: { task: Task }) {
+function TaskLine({ task, end }: { task: Task; end?: ReactNode }) {
   const { t } = useLingui();
   const me = useMyEmail();
   const { cloudUser } = useAuth();
@@ -180,6 +189,7 @@ function TaskLine({ task }: { task: Task }) {
       </span>
       {access.restriction && <span className="text-muted-foreground">{access.restriction}</span>}
       {error && <span role="alert">{t`Could not refresh participants.`}</span>}
+      {end}
     </div>
   );
 }

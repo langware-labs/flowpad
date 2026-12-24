@@ -1,3 +1,4 @@
+import { repositionActiveFrames } from '@src/components/persistent-iframe';
 import { appPool } from '@src/components/terminal/terminal-pool';
 import type { AppDisplayViewerProps } from '@src/pages/flow-page/app-display-viewer';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -45,6 +46,7 @@ export function AppSlot({
     const host = hostRef.current;
     if (!host) return;
     appPool.show(slot, viewKey, host, props);
+    repositionActiveFrames();
     return () => appPool.hide(slot);
   }, [slot, viewKey, props]);
 

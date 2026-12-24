@@ -26,6 +26,7 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
     isDockUrl: !!dock.current,
     windowMode: false,
   }),
+  useNavigationActions: () => nav,
 }));
 
 // The cluster at the foot of the rail — it carries `data-testid`, not
@@ -65,14 +66,14 @@ afterEach(() => {
 });
 
 describe('rail', () => {
-  it('shows the stream inbox, calendar, automations and connections, in that order', () => {
+  it('shows the stream inbox, calendar, automations, tags and connections, in that order', () => {
     // Every other screen is opened by asking for it in the top bar.
-    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar', 'automations', 'credentials']);
+    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar', 'automations', 'tags', 'credentials']);
   });
 
   it('developer mode adds nothing to the rail', () => {
     setDev(true);
-    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar', 'automations', 'credentials']);
+    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar', 'automations', 'tags', 'credentials']);
     setDev(false);
   });
 

@@ -25,6 +25,7 @@ import pytest
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.schema.data_spec.share_request_spec import ShareInvitee
+from tests.unit._project_names import unique_project_name
 
 SHARER = "0a0a0a0a-0000-4000-8000-000000000001"
 IVAN = "1b1b1b1b-0000-4000-8000-000000000002"
@@ -233,13 +234,13 @@ async def test_person_invite_carries_the_conversation_and_a_team_is_one_group_gr
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)
 async def test_the_invite_message_carries_the_project_reference_and_the_note(hub):
-    proj = _project(hub, "Course Project")
+    proj = _project(hub, unique_project_name("course"))  # sharing saves it, and the tests share one database
 
     await proj.share(teams=[f"team-{INITECH}"], note="See you there")
     await _body_uploads_settled()
 
     (header,) = _message_headers(hub)
-    assert header["text"] == 'I invited you to project "Course Project".\n\nSee you there'
+    assert header["text"] == f'I invited you to project "{proj.name}".\n\nSee you there'
     assert f"project-{proj.id}" in [a.get("data") for a in header["attachment"]]
     assert [p for m, p, _ in hub if m == "HUB_POST"] == ["fs/upload", "set_body_status"]
 

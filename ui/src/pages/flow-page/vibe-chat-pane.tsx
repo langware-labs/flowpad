@@ -1,5 +1,7 @@
 import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
+import { SettingsCheckbox } from '@src/components/entity-execution-panel/ExecutionSettingsPopover';
 import { SessionRunsAsSwitch } from '@src/components/terminal/interactive-terminal/SessionRunsAsSwitch';
+import { useVibeSwitch } from '@src/components/view-mode/use-vibe-switch';
 import { startAgentSession } from '@src/components/agents/use-agent-launcher';
 import { useLaunchingAgent, useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
 import {
@@ -33,6 +35,15 @@ interface VibeChatPaneProps {
    * into the previous chat (FLOWPAD-2045).
    */
   newSessionPending?: boolean;
+}
+
+/** The way out of Vibe for a session whose bar draws no Vibe switch (a vibe-only agent's). */
+function VibeModeSetting({ processId }: { processId: string }) {
+  const { t } = useLingui();
+  const { inVibe, toggle } = useVibeSwitch({ processId }, { workspace: true });
+  return (
+    <SettingsCheckbox label={t`Vibe mode`} checked={inVibe} onChange={toggle} testId="execution-settings-vibe-mode" />
+  );
 }
 
 /** Process-bound chat shared by the process Display and asset-child shells. */
@@ -195,6 +206,7 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
         processType={ProcessKind.Chat}
         linkSurface="vibe"
         showAgentSetting
+        settingsActions={vibeOnlyAgent && process ? <VibeModeSetting processId={process.id} /> : null}
         className="h-full border-e border-border"
         dense
         allowAttachments

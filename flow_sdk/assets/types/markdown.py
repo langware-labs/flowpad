@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 
 from flow_sdk.schema.data_spec.skill_spec import SkillSpec
@@ -48,8 +49,36 @@ def _derive(data: dict, root: Path, header_raw: dict, *, titled: bool) -> None:
         pass
 
 
+_HEADING_RE = re.compile(r"^# +(.+?)(?: +#+)? *$", re.MULTILINE)
+
+
+def statement_doc_of(body: str, root: Path) -> dict:
+    """What the doc's row keeps about its ``statements`` blocks (``StatementDocSpec``). Always a value, never
+    None: a None is dropped on the way to the row, and a doc whose last block was removed would keep it."""
+    from flow_sdk.schema.data_spec.lw_spec import STATEMENTS  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.statement_doc_spec import (  # noqa: PLC0415
+        StatementBlockSummarySpec,
+        StatementDocSpec,
+    )
+
+    blocks = []
+    if STATEMENTS in body:  # most docs stop here, unparsed
+        from flow_sdk.lw.blocks import parse_blocks  # noqa: PLC0415
+
+        try:
+            for block in parse_blocks(body, root):
+                if block.kind == STATEMENTS:
+                    basis = Counter(statement.basis or "unmarked" for statement in block.items)
+                    blocks.append(StatementBlockSummarySpec(tag=block.tag, **basis))
+        except ValueError:  # YAML the reader cannot build (a date like 2026-99-99) never costs the doc its row
+            blocks.append(StatementBlockSummarySpec())
+    heading = _HEADING_RE.search(body) if blocks else None
+    return StatementDocSpec(heading=heading.group(1) if heading else "", blocks=blocks).model_dump()
+
+
 def derive_markdown(data: dict, root: Path, header_raw: dict) -> None:
     _derive(data, root, header_raw, titled=True)
+    data["statement_doc"] = statement_doc_of(data.get("body") or "", root)
 
 
 def derive_claude_md(data: dict, root: Path, header_raw: dict) -> None:

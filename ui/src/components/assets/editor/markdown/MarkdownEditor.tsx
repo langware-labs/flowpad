@@ -19,6 +19,7 @@ import { useAssetRevisionStatus } from '@src/hooks/use-asset-revision-status';
 import { AssetGitPill } from './AssetGitPill';
 import { RevisionsPanel } from '@src/components/assets/editor/revisions/RevisionsPanel';
 import { History } from 'lucide-react';
+import { BLOCK_TAG_PARAM } from '@src/navigation/asset-doc-types';
 import { DockPointer, HIGHLIGHT_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAssetReadOnly } from '../read-only';
@@ -506,6 +507,12 @@ function MarkdownEditorContent({
   }, [currentDock?.options]);
   const initialBodyLine = cursorLineRef.current != null ? cursorLineRef.current - bodyStartLine + 1 : initialLineParam;
 
+  // `?at=<tag>`: open at that tag's block, once. Dropping it replaces the entry, so Back keeps the reading place.
+  const landAtTag = nested ? undefined : currentDock?.options?.[BLOCK_TAG_PARAM];
+  const handleLanded = useCallback(() => {
+    if (currentDock) navigation.replaceDock(currentDock.withOption(BLOCK_TAG_PARAM, null));
+  }, [currentDock, navigation]);
+
   const setBodyRef = useRef(setBody);
   setBodyRef.current = setBody;
   const handleBodyChange = useCallback(
@@ -777,6 +784,8 @@ function MarkdownEditorContent({
       onCursorLineChange={handleEditorLineChange}
       initialLine={initialBodyLine}
       scrollKey={sourcePath}
+      landAtTag={landAtTag}
+      onLanded={handleLanded}
       direction={normalizeDirection(fields.direction)}
       docTags={docTags}
       onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}

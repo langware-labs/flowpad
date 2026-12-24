@@ -34,8 +34,9 @@ class HarnessField(StrEnum):
 class AgentReplyMode(StrEnum):
     """Whether the text an agent's turn ends with is sent back to the person it is answering.
 
-    ``NEVER`` never sends it; ``ALWAYS`` always does; ``AUTO`` sends it only while the agent is the one handling
-    the conversation, i.e. no person attends it (a help desk ticket nobody picked up).
+    ``NEVER`` never sends it. ``AUTO`` and ``ALWAYS`` send it while the agent is the one handling the conversation,
+    i.e. no person attends it (a help desk ticket nobody picked up). They differ on a channel that answers once (a
+    help desk): ``AUTO`` speaks on the first turn only, ``ALWAYS`` carries the conversation on.
     """
 
     NEVER = "never"

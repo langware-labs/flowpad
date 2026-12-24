@@ -8,7 +8,7 @@
  * it belongs to the selection, not to either view of it. Only the body switches.
  */
 import { MousePointer2, Target, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
 import { AccessTab } from './AccessTab';
@@ -21,6 +21,7 @@ type Tab = 'details' | 'access';
 
 type Props = {
   node: NodeData | null;
+  headerAction?: ReactNode;
   localRootKey: string | null;
   showWorldViewProperties?: boolean;
   /** Access is a world-view concept; other surfaces get Details alone, and no tabs. */
@@ -34,6 +35,7 @@ type Props = {
 
 export function NodePanel({
   node,
+  headerAction,
   localRootKey,
   showWorldViewProperties = false,
   showAccess = false,
@@ -85,6 +87,7 @@ export function NodePanel({
               <Trans>ghost</Trans>
             </span>
           )}
+          {headerAction}
           <button type="button" className="node-panel-close" onClick={onClose} aria-label={t`Close panel`}>
             <X size={15} />
           </button>

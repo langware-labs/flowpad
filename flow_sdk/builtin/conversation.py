@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, ClassVar, FrozenSet, List, NamedTuple, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
 
@@ -114,7 +115,9 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact",
+     # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
+     "archived_at"}
 )
 
 
@@ -305,7 +308,7 @@ class Conversation(ProjectedFields, Entity):
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at)"
     )
 
     @classmethod
@@ -351,6 +354,11 @@ class Conversation(ProjectedFields, Entity):
     picked_up_by: List[str] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
+    # Whether the desk's assistant answers on this ticket: a pickup disables it, staff switch it (``assistant``).
+    # ``None``: not a ticket, the reader is its requester, or a hub without the switch.
+    assistant_enabled: Optional[bool] = APIField(default=None, sharing=Sharing.HUB_READ)
+    # Since when the requester waits for an answer (ISO time); empty when they do not.
+    waiting_since: str = APIField(default="", sharing=Sharing.HUB_READ)
 
     def check_stream_inbox_parent_unchanged(self, parent_id: str | None) -> None:
         if parent_id != self.parent_conversation_id:
@@ -1455,6 +1463,28 @@ class Conversation(ProjectedFields, Entity):
     def message_refs_newest_first(self) -> "list[MessageRef]":
         """``message_refs`` newest-first, by the same timestamp order ``latest_message_ref`` uses."""
         return sorted(self.message_refs(), key=_ref_sort_key, reverse=True)
+
+    @classmethod
+    @asynccontextmanager
+    async def held(cls, conversation_id: str) -> "AsyncIterator[Optional[Conversation]]":
+        """The stored row, with every other save of it waiting until the block ends: change it and ``save`` it here.
+
+        A save writes the whole row, so a change made on a copy read earlier takes back what was written since:
+        two messages of one thread placed at once each added their sender, and the later save dropped the other's.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(cls.get_type(), conversation_id):
+            yield await cls.get_one({"id": conversation_id})
+
+    async def set_archived(self, at: Optional[datetime], owner: Optional[TypeId | str] = None) -> None:
+        """Archive as of ``at``, or bring back (None): the one writer of ``archived_at``."""
+        async with type(self).held(str(self.id)) as stored:
+            if stored is not None:
+                stored._set_projection("archived_at", at, _PROJECTION_SENTINEL)
+                await stored.save(owner)
+        with self._projection_write():
+            self.archived_at = at
 
     def is_archived(self) -> bool:
         """Conversation-level archive with auto-revive (see ``archived_at``):

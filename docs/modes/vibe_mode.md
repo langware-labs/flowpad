@@ -82,7 +82,8 @@ One mechanism on every site — one control, one hook, two navigation calls.
   `data-testid="vibe-switch"`, `data-state="in|out"`) is icon only, in the same
   place on a session tab and on a file tab. Out of Vibe it is the wand,
   "Enter Vibe mode"; in Vibe the same slot is the exit icon, "Exit Vibe mode".
-  A screen has ONE exit: inside Vibe a file carries no switch of its own.
+  A screen has ONE exit: inside Vibe a file carries no switch of its own. A vibe-only
+  agent's bar draws no switch in Vibe, so there the exit is the "Vibe mode" row in the chat's settings.
 - **The hook.** `useVibeSwitch(target)` → `{ inVibe, busy, toggle, label, Icon }`.
   `inVibe` is read from the URL (a Vibe host dock, or a dock hosted by one) —
   never from a store, and never from the view mode (a document with no mode

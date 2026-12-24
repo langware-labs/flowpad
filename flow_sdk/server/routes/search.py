@@ -15,10 +15,12 @@ from flow_sdk.server.search_filters import (
     apply_containment_filter,
     apply_folder_filter,
     apply_scope_filter,
+    apply_shown_type_filter,
     apply_system_filter,
     apply_tag_filter,
-    wanted_tags,
     scope_record_project_ids,
+    stored_record_types,
+    wanted_tags,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,6 +54,8 @@ async def _entity_asset_ref(ent) -> str:
 
 
 async def _entity_to_result(ent) -> dict:
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
     name = getattr(ent, "name", None) or getattr(ent, "uname", None) or getattr(ent, "title", None) or ""
     result = {
         "record_id": ent.id,
@@ -66,6 +70,9 @@ async def _entity_to_result(ent) -> dict:
         "created_at": str(getattr(ent, "created_date", "") or ""),
         "modified_at": str(getattr(ent, "updated_date", "") or ""),
     }
+    shown_as = SchemaRegistry.shown_type(result["record_type"], ent)
+    if shown_as != result["record_type"]:
+        result["shown_as"] = shown_as
     # Extra fields for per-type column rendering. ``parent_id`` lets the Assets
     # tree hide member tasks (group-task children live in the task editor's
     # Member tasks section, not the left pane). ``parent_type_id`` is the
@@ -99,6 +106,13 @@ async def search_records(
     limit: int = Query(default=10, ge=1, description="Maximum results to return"),
     offset: int = Query(default=0, ge=0, description="Offset for pagination"),
     record_type: Optional[str] = Query(default=None, description="Filter by record type; a comma list matches any of them"),
+    shown: bool = Query(
+        default=False,
+        description=(
+            "Read record_type as the type a row is SHOWN as: 'markdown' then leaves out the docs shown as "
+            "Statements. Always so for a type that only shows another type's rows ('statement_doc')."
+        ),
+    ),
     status: Optional[str] = Query(default=None, description="Filter by record status"),
     user: Optional[str] = Query(
         default=None, description="ScopeFilter.user: include user-scope records. 'true' (default if absent) or 'false'."
@@ -151,7 +165,7 @@ async def search_records(
 
     from flow_sdk.core.entity.entity_model import Entity
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
-    from flow_sdk.db.drivers.sqlite.sqlite_driver import SearchCalibration  # noqa: PLC0415
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import SearchCalibration, split_record_types  # noqa: PLC0415
     from flow_sdk.server.search_filters import ScopeFilter, resolve_project_scope  # noqa: PLC0415
 
     # Build the unified ScopeFilter. If `user` param is absent (legacy
@@ -170,6 +184,10 @@ async def search_records(
     scoped_pids = scope_record_project_ids(scope_filter) if scope_filter else ()
 
     tag_list = wanted_tags(tags)
+
+    type_names = split_record_types(record_type) if record_type else []
+    stored_types = stored_record_types(type_names)
+    shown = bool(type_names) and (shown or stored_types != type_names)
 
     # Build calibration from query params
     cal_col_weights = None
@@ -225,13 +243,21 @@ async def search_records(
                 all_entities.extend(await Entity.get_all(_qf(type_name)))
         else:
             # A comma list ("markdown,document_file") browses each type.
-            from flow_sdk.db.drivers.sqlite.sqlite_driver import split_record_types  # noqa: PLC0415
+            from flow_sdk.db import get_db_driver  # noqa: PLC0415
+            from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
 
-            types = split_record_types(record_type) if record_type else [None]
+            types = stored_types or [None]
+            if shown and not set(type_names) & set(stored_types):
+                # Only views: read the few rows they show, not every row of the stored type.
+                ids = [r["id"] for r in await get_db_driver().list_shown_types() if r["shown_as"] in type_names]
+                only = ExpressionNode(op=QueryOp.IN, operands=["id", ids])
+                match_expr = ExpressionNode(op=QueryOp.AND, operands=[match_expr, only]) if match_expr else only
             per_type = await asyncio.gather(*(Entity.get_all(_qf(t)) for t in types))
             all_entities = [e for chunk in per_type for e in chunk]
             if len(types) > 1:
                 all_entities.sort(key=lambda e: str(getattr(e, "updated_date", "") or ""), reverse=True)
+            if shown:
+                all_entities = apply_shown_type_filter(all_entities, type_names)
 
         all_entities = apply_scope_filter(all_entities, scope_filter)
         all_entities = apply_folder_filter(all_entities, parent_path, vault_root)
@@ -275,6 +301,7 @@ async def search_records(
             status=status,
             calibration=calibration,
             tags=tag_list,
+            shown=shown,
         )
     except Exception:
         logger.warning("FTS search failed (index may not be ready), returning empty results", exc_info=True)

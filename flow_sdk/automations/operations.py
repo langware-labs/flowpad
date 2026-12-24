@@ -340,5 +340,19 @@ async def mark_message_read(input=None, *, context) -> ReturnedValue:
     return ReturnedValue.satisfied("Marked as read.")
 
 
+async def archive_conversation(input=None, *, context) -> ReturnedValue:
+    """A rule's "Archive" step: the conversation of the message the rule ran for leaves the Stream Inbox, the way a
+    person archives it. A newer message brings it back; the run's own answer, a private message, does not."""
+    from flow_sdk.app.actions.flow_message_action import handle_conversation_archive
+
+    message = await _message_of(context.event) if getattr(context, "event", None) is not None else None
+    if message is None or not message.conversation_id:
+        return ReturnedValue.not_applicable("This run is not about a message.", ran=False)
+    archived = await handle_conversation_archive(str(message.conversation_id), None)
+    if archived.status != "SUCCESS":
+        return ReturnedValue.not_yet(f"Could not archive the conversation: {archived.message}")
+    return ReturnedValue.satisfied("Archived.")
+
+
 async def noop(input: PreparedAutomation, *, context) -> ReturnedValue:
     return ReturnedValue.satisfied(ran=False)

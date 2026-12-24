@@ -111,7 +111,9 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
 
         {/* Right: side tab toggle buttons */}
         <div className="ms-auto flex items-center gap-1" data-testid="terminal-ribbon-tabs">
-          {process?.browser_tab && <SessionBrowserButton process={process} />}
+          {process && (process.browser_tab || process.context_data?.browser_source === 'user') && (
+            <SessionBrowserButton process={process} />
+          )}
           <TooltipProvider delayDuration={400}>
             {ribbonTabs.map((tabId) => {
               const descriptor = SIDE_TABS[tabId];
@@ -292,7 +294,8 @@ const ShownChip: React.FC<{
   );
 };
 
-/** The session's browser tab, once it has one: a globe that opens the same line its tab card shows. */
+/** The session's browser, once it has a tab or the person chose one (or none) for it: a globe that opens the same
+ *  line its tab card shows. */
 const SessionBrowserButton: React.FC<{ process: AgenticProcess }> = ({ process }) => {
   const { t } = useLingui();
   return (
@@ -302,7 +305,7 @@ const SessionBrowserButton: React.FC<{ process: AgenticProcess }> = ({ process }
           variant="ghost"
           size="sm"
           className="h-7 w-7 p-0"
-          title={t`The browser tab this session works in`}
+          title={t`The browser this session works in`}
           data-testid="terminal-ribbon-browser"
         >
           <Globe className="h-4 w-4" />

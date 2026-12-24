@@ -15,7 +15,7 @@ import uuid
 from dataclasses import MISSING, dataclass, field, fields
 from functools import cache, cached_property, partial
 from pathlib import Path
-from typing import Any, Callable, ClassVar, Literal, Optional, get_args, get_origin
+from typing import Any, Callable, ClassVar, Literal, NamedTuple, Optional, get_args, get_origin
 
 from flow_sdk._driver_package import driver_module_identity
 from flow_sdk.api.api_types.identifier import is_valid_entity_id, mint_uuid
@@ -40,6 +40,7 @@ from flow_sdk.assets.layout import (  # noqa: F401 — Layout/LayoutKind re-expo
 )
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.schema.view_mode import LEGACY_DEV_TIER, ViewMode, view_mode_rank, visible_in
+from flow_sdk.utils.field_path import walk
 
 # ---------------------------------------------------------------------------
 # Hardcoded fallback list so get_default_index_types() works before any
@@ -107,6 +108,13 @@ def _filesystem_contract(type_name: str, spec: type | None, authored_shape: Any,
 RECEIVE_TRANSFER_GIT_REFERENCE = "git_reference"
 
 
+class ViewOf(NamedTuple):
+    """Rows of ``type`` whose list ``field`` (a dotted path) is not empty."""
+
+    type: str
+    field: str
+
+
 @dataclass
 class TypeInfo:
     """Metadata for a single record/entity type."""
@@ -134,6 +142,10 @@ class TypeInfo:
     # type never forces a reindex. Read through ``get_display_name`` (falls back to
     # ``humanize_type``).
     display_name: str | None = field(default=None, metadata=_MERGE)
+    # A type that is only a WAY TO SHOW rows of another: ``ViewOf``. A row of the stored
+    # type whose field is not empty is listed, counted and drawn as this type; its id and stored type do not
+    # change. No row is ever stored under it. Presentational: NOT in ``schema_hash``.
+    view_of: ViewOf | None = field(default=None, metadata=_MERGE)
 
     # --- Runtime refs (NOT in hash, NOT persisted) ---
     entity_cls: type | None = field(default=None, compare=False, repr=False)
@@ -572,12 +584,20 @@ class TypeInfo:
         id is a keyed function of the source, never a write, so an unshaped
         path is the file itself (mcp_server declares ``.json`` but also
         derives from ``.toml`` and settings entries)."""
-        path = Path(getattr(ref, "_path", ref))
+        raw = getattr(ref, "_path", ref)
+        path = raw if isinstance(raw, Path) else Path(raw)
         # A walker's ref carries the layout its walk already verified;
         # locating it again would stat the same path for the same answer.
-        layout = getattr(ref, "layout", None) or self.layout_of(path)
-        if self.carrier.writable and (reason := self._refusal(path, layout)) is not None:
-            raise UnclaimedPath(self.type_name, path, reason)
+        precomputed = getattr(ref, "layout", None)
+        layout = precomputed if precomputed is not None else self.layout_of(path)
+        if self.carrier.writable:
+            if not (
+                precomputed is not None
+                and precomputed.kind is LayoutKind.FOLDER
+                and isinstance(self.shape, Folder)
+            ):
+                if (reason := self._refusal(path, layout)) is not None:
+                    raise UnclaimedPath(self.type_name, path, reason)
         return layout if layout.kind is not LayoutKind.NONE else Layout(LayoutKind.FILE, path, path)
 
     def claims(self, path: Path) -> "str | None":
@@ -757,6 +777,7 @@ class TypeInfo:
             "icon": self.icon,
             "display_name": self.display_name,
             "parent_type": self.parent_type,
+            "view_of": self.view_of._asdict() if self.view_of else None,
             "locations": self.locations,
             "main_subdir": self.main_subdir,
             "scan_mounts": list(self.scan_mounts),
@@ -1568,6 +1589,21 @@ class SchemaRegistry:
     def get_all_types(cls) -> list[str]:
         cls._ensure_loaded()
         return list(cls._types.keys())
+
+    @classmethod
+    def views(cls) -> list[TypeInfo]:
+        """The types that only show rows of another type (``TypeInfo.view_of``)."""
+        cls._ensure_loaded()
+        return [info for info in cls._types.values() if info.view_of]
+
+    @classmethod
+    def shown_type(cls, type_name: str, row: Any) -> str:
+        """The type a row is shown as: a view of its type whose field it fills, else its own type.
+        ``row`` is an entity or its stored data. SQL twin: ``shown_type_sql`` (sqlite_driver)."""
+        for info in cls.views():
+            if info.view_of.type == type_name and walk(row, info.view_of.field):
+                return info.type_name
+        return type_name
 
     @classmethod
     def browseable_type_names(cls) -> list[str]:

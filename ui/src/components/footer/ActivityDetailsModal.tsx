@@ -24,7 +24,7 @@ import { humanizeSeconds } from '@src/utils/duration';
 import { TypeId } from '@sdk/models/TypeId';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ActivityRow } from './ActivityRow';
 import { activityOneLiner } from './activity-one-liner';
@@ -45,7 +45,7 @@ function subjectLinks(subject: string): { type: string; open: DockPointer; runs:
 
 /** The links from a job to what it is about. Its own component: only a job with a subject needs the router. */
 function ActivitySubjectLinks({ subject, onOpen }: { subject: string; onOpen: () => void }) {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t } = useLingui();
   const links = subjectLinks(subject);
   if (!links) return null;

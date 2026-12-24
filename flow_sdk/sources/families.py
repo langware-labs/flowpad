@@ -193,6 +193,11 @@ class MessageChannel(RecordSource):
         ``False`` for a channel with no such notion."""
         return False
 
+    async def silenced(self, conversation: str) -> bool:
+        """Whether the agent is switched off on ``conversation``: it runs no turn there at all, where ``attended`` only
+        keeps its text in. ``False`` for a channel with no such switch."""
+        return False
+
     def message_for(
         self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""
     ) -> tuple[Any, Any]:

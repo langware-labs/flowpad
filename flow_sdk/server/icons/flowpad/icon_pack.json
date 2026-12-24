@@ -105,6 +105,11 @@
         "received": "lucide.circle-arrow-down"
       },
       "source": "lucide `mail` / `circle-arrow-up` / `circle-arrow-down` (ISC)"
+    },
+    {
+      "kind": "statements",
+      "asset": "statements.svg",
+      "source": "Flowpad — f(x), on the lucide 24px grid"
     }
   ]
 }

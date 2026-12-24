@@ -25,13 +25,44 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 import flow_sdk.builtin.agentic_process.agentic_process as agentic_process  # noqa: E402
+from flow_sdk.builtin.agentic_process import cli_drivers  # noqa: E402
+from flow_sdk.builtin.agentic_process.cli_drivers import cli_worker_base_driver  # noqa: E402
 from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: E402
+from flow_sdk.flowpad_types.vendors import VENDORS  # noqa: E402
 from flow_sdk.server import run  # noqa: E402
+from tests.utils.fake_cli import write_fake_cli_stub  # noqa: E402
 from tests.utils.mock_worker import MockDriver  # noqa: E402
 
 
 async def _installed() -> bool:
     return True
+
+
+_STAND_IN = """#!/bin/sh
+case "$*" in
+  --version*) echo "9.9.9"; exit 0;;
+  "auth status"*) echo '{{"loggedIn": true}}'; exit 0;;
+  "login status"*|"providers list"*) exit 0;;
+esac
+echo "{name} $*" >> "{log}"
+echo "{name} does not run in tests" >&2
+exit 97
+"""
+
+
+def _no_real_cli() -> str:
+    """Nothing here starts a real agent: every agent CLI is a stand-in that notes it was started and fails. The
+    driver has no terminal of its own, so a screen that opens one would otherwise start the person's own Claude,
+    with their login and their connectors. Each start is a line in ``$MOCK_REAL_LAUNCHES``. Asked for its version
+    or its login it answers as a signed-in install does, or nothing could be launched from the UI."""
+    folder = Path(tempfile.mkdtemp(prefix="flowpad-mock-bin-"))
+    log = os.environ.setdefault("MOCK_REAL_LAUNCHES", str(folder / "launches.log"))
+    for vendor in VENDORS:
+        write_fake_cli_stub(folder, vendor.key, _STAND_IN.format(name=vendor.key, log=log))
+    os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"
+    # Discovery finds the real one wherever it is installed, and its folder goes first on a worker's PATH.
+    cli_drivers.worker_bin_folder = cli_worker_base_driver.worker_bin_folder = lambda _worker_type: str(folder)
+    return log
 
 
 def main() -> None:
@@ -48,6 +79,7 @@ def main() -> None:
     # Every worker IS the mock now, so every worker is installed: without this the install gate asks the
     # mock's name of PATH, finds nothing, and a worker can never be launched from the UI.
     agentic_process.AgenticProcess.is_installed = classmethod(lambda cls, worker_type=None: _installed())
+    print(f"[mock-worker] no real agent CLI can start; attempts are noted in {_no_real_cli()}", flush=True)
     print(f"[mock-worker] every agent turn answers from MockDriver ({driver.transcript_root})", flush=True)
     if os.environ.get("MOCK_MESSAGE_CLASSIFIER"):
         from tests.utils.message_tag_classifier import install  # noqa: PLC0415

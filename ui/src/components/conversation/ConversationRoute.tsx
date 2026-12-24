@@ -4,6 +4,7 @@ import { Agent, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaf
 import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus, useProject } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { getHistoryPosition } from '@src/navigation/history-position-store';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
@@ -21,7 +22,9 @@ import { Button } from '@src/components/ui/button';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { PhoneMenuButton, TOUCH } from '@src/components/phone-shell/PhoneTopBar';
-import { useIsMobile } from '@src/hooks/use-mobile';
+import { useIsMobile, useMobileLayout } from '@src/hooks/use-mobile';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@src/components/ui/dialog';
+import { ConversationAttachmentsButton } from '@src/components/stream-inbox-view/ConversationAttachmentsButton';
 import { ConversationTasksButton } from './ConversationTasksButton';
 import { initialsFromLabel } from './participant-display';
 import { ConversationPanel, EditableConversationTitle } from './ConversationPanel';
@@ -130,6 +133,7 @@ export function ConversationRoute() {
   const signedIn = useCloudAuthed();
   const hub = isHubOnly();
   const isMobile = useIsMobile();
+  const mobile = useMobileLayout();
 
   // Hidden tabs are kept mounted by Radix Tabs (data-[state=inactive]:hidden),
   // so when the URL points at a different view this component still re-renders
@@ -209,8 +213,12 @@ export function ConversationRoute() {
     [navigation, conversationId, agentId],
   );
 
-  const goBack = () =>
-    navigation.openDock(agentId ? DockPointer.forAgentStreamInbox(agentId) : DockPointer.forStreamInbox());
+  const goBack = () => {
+    if (mobile && getHistoryPosition().canGoBack) return navigation.goBack();
+    const streamInbox = agentId ? DockPointer.forAgentStreamInbox(agentId) : DockPointer.forStreamInbox();
+    if (mobile) navigation.openDockOnThisPage(streamInbox);
+    else navigation.openDock(streamInbox);
+  };
 
   if (!conversationId) {
     return (
@@ -264,14 +272,36 @@ export function ConversationRoute() {
       )}
     </>
   );
+  const contextChips = (
+    <>
+      {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
+      {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
+      {conversationId && <HelpTurnChip conversationId={conversationId} />}
+      <ConversationTasksButton
+        tasks={conversationTasks}
+        title={conversation?.title}
+        onShowMessage={handleMessageNavigate}
+      />
+      <ItOperationChip conv={conversation ?? null} />
+      <ConversationMarkChips marks={conversation?.marks} />
+    </>
+  );
   const header = (
-    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <div
+      className={
+        mobile
+          ? 'mobile-header border-b'
+          : 'flex shrink-0 items-center gap-2 border-b px-3 py-1.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
+      }
+    >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <button
           type="button"
           onClick={goBack}
-          className="touch-target rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={t`Back to stream inbox`}
+          className={
+            mobile ? TOUCH : 'touch-target rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground'
+          }
+          title={mobile ? t`Back` : t`Back to stream inbox`}
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
@@ -286,16 +316,7 @@ export function ConversationRoute() {
           fallback={t`Conversation`}
           className="min-w-0 flex-1 truncate text-sm font-semibold"
         />
-        {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
-        {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
-        {conversationId && <HelpTurnChip conversationId={conversationId} />}
-        <ConversationTasksButton
-          tasks={conversationTasks}
-          title={conversation?.title}
-          onShowMessage={handleMessageNavigate}
-        />
-        <ItOperationChip conv={conversation ?? null} />
-        <ConversationMarkChips marks={conversation?.marks} />
+        {!mobile && contextChips}
       </div>
       <div className="flex justify-center max-md:hidden">
         {/* A local project and a local worker are the desktop's; the hub page offers neither. */}
@@ -304,7 +325,47 @@ export function ConversationRoute() {
         )}
       </div>
       {/* A phone has no room for the tools: they sit behind ⋮. Mounted in one place only — each tool fetches. */}
-      {isMobile ? (
+      {mobile ? (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className={TOUCH}
+              aria-label={t`Conversation tools`}
+              data-testid="conversation-phone-menu"
+            >
+              <EllipsisVertical className="size-5" />
+            </button>
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined} className="gap-3">
+            <DialogTitle>
+              <Trans>Conversation</Trans>
+            </DialogTitle>
+            {!hub && conversationTasks.length === 1 && conversationTasks[0].id && (
+              <DialogClose
+                className="min-h-11 truncate text-start font-medium"
+                onClick={() => navigation.openDock(DockPointer.forTasks(conversationTasks[0].id, { conversationId }))}
+              >
+                <Trans>Open task</Trans> · {conversationTasks[0].title}
+              </DialogClose>
+            )}
+            {!!conversation?.attachment_count && !hub && (
+              <ConversationAttachmentsButton
+                conversationId={conversationId}
+                count={conversation.attachment_count}
+                label={t`Shared files`}
+              />
+            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-2 [&_button]:min-h-11">{contextChips}</div>
+            {conversation && (
+              <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />
+            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-3 [&_button]:min-h-11 [&_button]:min-w-11">
+              {headerTools}
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : isMobile ? (
         <Popover>
           <PopoverTrigger asChild>
             <button
@@ -324,7 +385,7 @@ export function ConversationRoute() {
       ) : (
         <div className="flex min-w-0 items-center justify-end gap-2">{headerTools}</div>
       )}
-      <PhoneMenuButton />
+      {!mobile && <PhoneMenuButton />}
     </div>
   );
 
@@ -362,7 +423,7 @@ export function ConversationRoute() {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={mobile ? 'mobile-page' : 'flex h-full flex-col'}>
       {header}
       {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />}
       <div className="flex min-h-0 flex-1 flex-col">

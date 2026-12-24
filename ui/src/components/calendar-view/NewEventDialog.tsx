@@ -13,6 +13,8 @@ import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { Textarea } from '@src/components/ui/textarea';
 import { Label } from '@src/components/ui/label';
 import { errorMessage } from '@src/lib/error-message';
 import { invitedPerson, sendInvite, type EventInvite, type InvitedPerson } from './event-invite';
@@ -36,14 +38,17 @@ interface Props {
   end?: Date;
   onClose: () => void;
   /** The new entry's id, once it is on the calendar. */
-  onCreated: (entryId: string) => void;
+  onCreated: (entryId: string, date: string) => void;
 }
 
 export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClose, onCreated }: Props) {
   const { t } = useLingui();
   const { cloudUser } = useAuth();
   const { localUser } = useLocalUser();
+  const mobile = useMobileLayout();
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [unlinked, setUnlinked] = useState<{ id: string; conversation_id: string; message_id: string }>();
   const [opens] = useState(() => opensAt ?? nextHour());
   const [day, setDay] = useState(() => dayKey(opens));
   const [from, setFrom] = useState(() => timeOf(opens));
@@ -58,15 +63,26 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
   const ready = !!title.trim() && timed && end > start;
 
   const create = async () => {
+    if (saving) return;
     setSaving(true);
     setError(null);
     try {
+      // The invitation was delivered. A retry here must never send or create a second time.
+      if (unlinked) {
+        const { id, ...link } = unlinked;
+        await calendar.updateItem(id, link);
+        onCreated(id, day);
+        return;
+      }
       const organizer: InvitedPerson = {
         name: cloudUser?.name || localUser?.name || '',
         address: (cloudUser?.email || cloudUser?.id || '').toLowerCase(),
       };
       const attendees = people.map(invitedPerson).filter((p): p is InvitedPerson => p !== null);
-      const event = { title: title.trim(), start: start.toISOString(), end: end.toISOString() };
+      const event = {
+        title: title.trim(), start: start.toISOString(), end: end.toISOString(),
+        ...(description.trim() ? { text: description.trim() } : {}),
+      };
       const made = await calendar.createItem({
         ...event,
         timezone: localZone(),
@@ -75,16 +91,23 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
       });
       if (attendees.length) {
         const invite: EventInvite = { event_id: made.origin.key, ...event, organizer, attendees };
+        let sent;
         try {
-          const sent = await sendInvite(invite, people, t`Invitation: ${event.title}`);
-          await calendar.updateItem(made.item_id, { conversation_id: sent.conversationId, message_id: sent.messageId });
+          sent = await sendInvite(invite, people, t`Invitation: ${event.title}`);
         } catch (err) {
           // Nobody was told: an event its people never heard of is not kept, and pressing Create again makes it once.
           await calendar.deleteItem(made.item_id).catch(() => undefined);
           throw err;
         }
+        const link = { conversation_id: sent.conversationId, message_id: sent.messageId };
+        try {
+          await calendar.updateItem(made.item_id, link);
+        } catch (err) {
+          setUnlinked({ id: made.item_id, ...link });
+          throw err;
+        }
       }
-      onCreated(made.item_id);
+      onCreated(made.item_id, day);
     } catch (err) {
       setError(errorMessage(err, String(err)));
     } finally {
@@ -94,13 +117,13 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
 
   return (
     <Dialog open onOpenChange={(next) => !next && !saving && onClose()}>
-      <DialogContent className="sm:max-w-lg" data-testid="new-event-dialog">
+      <DialogContent className={mobile ? 'px-4 [&_input]:min-w-0 [&_input]:min-h-11 [&_button]:min-h-11' : 'sm:max-w-lg'} data-testid="new-event-dialog">
         <DialogHeader>
           <DialogTitle>
             <Trans>New event</Trans>
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
+        <fieldset className="min-w-0 space-y-4" disabled={saving || !!unlinked}>
           <div className="space-y-1">
             <Label htmlFor="new-event-title">
               <Trans>Title</Trans>
@@ -119,18 +142,18 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
               <Trans>When</Trans>
               <span className="ms-1 text-destructive">*</span>
             </Label>
-            <div className="flex items-center gap-2">
+            <div className={mobile ? 'grid grid-cols-[1fr_auto_1fr] items-center gap-2' : 'flex items-center gap-2'}>
               <Input
                 id="new-event-day"
                 type="date"
-                className="flex-1"
+                className={mobile ? 'col-span-3' : 'flex-1'}
                 value={day}
                 onChange={(e) => setDay(e.target.value)}
                 data-testid="new-event-day"
               />
               <Input
                 type="time"
-                className="w-28"
+                className={mobile ? 'w-full' : 'w-28'}
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
                 aria-label={t`Starts`}
@@ -139,7 +162,7 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
               <span className="text-muted-foreground">–</span>
               <Input
                 type="time"
-                className="w-28"
+                className={mobile ? 'w-full' : 'w-28'}
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
                 aria-label={t`Ends`}
@@ -149,19 +172,26 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
           </div>
           <div className="space-y-1">
             <Label>
-              <Trans>People</Trans>
+              {mobile ? t`Guests` : t`People`}
             </Label>
             <ContactPicker
               value={people}
               onChange={setPeople}
               excludeUserId={cloudUser?.id ?? null}
-              disabled={saving}
+              disabled={saving || !!unlinked}
               testId="new-event-people"
             />
             <p className="text-xs text-muted-foreground">
               <Trans>They get the invitation as a message.</Trans>
             </p>
           </div>
+          {(mobile || description) && (
+            <div className="space-y-1">
+              <Label htmlFor="event-description"><Trans>Description</Trans></Label>
+              <Textarea id="event-description" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
+          )}
+          {unlinked && <p className="text-sm"><Trans>Event created and invitation sent. Retry linking the conversation.</Trans></p>}
           {error && (
             <p
               className="rounded-md border border-destructive bg-destructive/10 p-2 text-xs text-foreground"
@@ -171,14 +201,14 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
               {error}
             </p>
           )}
-        </div>
+        </fieldset>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             <Trans>Cancel</Trans>
           </Button>
           <Button onClick={() => void create()} disabled={!ready || saving} data-testid="new-event-create">
             {saving && <Loader2 className="animate-spin" />}
-            <Trans>Create event</Trans>
+            {unlinked ? t`Retry link` : t`Create event`}
           </Button>
         </DialogFooter>
       </DialogContent>

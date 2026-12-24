@@ -12,7 +12,15 @@ import { attachmentFileName } from '@src/components/conversation/ChannelMessageE
 /** The StreamInbox row's paperclip (mounted only when the count is above 0); opening it lists the files.
  *  Clicking a file does what clicking its chip in the message does — open it when it is
  *  on this machine — otherwise opens the conversation at that message, where it downloads. */
-export function ConversationAttachmentsButton({ conversationId, count }: { conversationId: string; count: number }) {
+export function ConversationAttachmentsButton({
+  conversationId,
+  count,
+  label,
+}: {
+  conversationId: string;
+  count: number;
+  label?: string;
+}) {
   const { navigation } = useDockNavigation();
   const [items, setItems] = useState<ListedFile[] | null>(null);
   const onOpenChange = (open: boolean) => {
@@ -21,7 +29,9 @@ export function ConversationAttachmentsButton({ conversationId, count }: { conve
   const openItem = (item: ListedFile) => {
     const local = item.attachment.local_path;
     navigation.openDock(
-      local ? dockPointerForLocalFile(local) : DockPointer.forConversation(conversationId, { messageId: item.message_id }),
+      local
+        ? dockPointerForLocalFile(local)
+        : DockPointer.forConversation(conversationId, { messageId: item.message_id }),
     );
   };
 
@@ -32,13 +42,22 @@ export function ConversationAttachmentsButton({ conversationId, count }: { conve
           type="button"
           data-testid="stream-inbox-row-attachments"
           onClick={(e) => e.stopPropagation()}
-          className="ms-1 inline-flex shrink-0 items-center gap-0.5 font-normal text-muted-foreground hover:text-foreground"
+          className={
+            label
+              ? 'inline-flex min-h-11 items-center gap-2 text-sm font-medium'
+              : 'ms-1 inline-flex shrink-0 items-center gap-0.5 font-normal text-muted-foreground hover:text-foreground'
+          }
         >
           <Paperclip className="h-3.5 w-3.5" />
+          {label}
           <span className="tabular-nums">{count}</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-1" onClick={(e) => e.stopPropagation()}>
+      <PopoverContent
+        align="start"
+        className={label ? 'w-72 p-1 [&_button]:min-h-11' : 'w-72 p-1'}
+        onClick={(e) => e.stopPropagation()}
+      >
         {items === null ? (
           <div className="flex justify-center p-2">
             <Loader2 className="h-4 w-4 animate-spin" />

@@ -12,11 +12,13 @@
  *     it's mapped to via task.project_id) so the page renders warm
  *     instead of flashing through "Loading task context…".
  *   - Writes `dataContext`:
- *       - CurrentProjectTypeId  — from task.project_id, or conv.project_id
- *                                 when there's no task; else the project its open tab is
- *                                 filed under; none when there is no such project
+ *       - CurrentProjectTypeId  — untouched with `keepProject`; else from task.project_id,
+ *                                 or conv.project_id when there's no task; else the project
+ *                                 its open tab is filed under; none when there is no such
+ *                                 project
  *       - CurrentActiveEntityTypeId — to the conversation itself
- *       - workdir              — from task.project_root when known
+ *       - workdir              — from task.project_root when known (with `keepProject`,
+ *                                 only for a task of the current project)
  *
  * Wrapper `loadConversationRoute(pointer)` is the URL-aware shell. Mirrors
  * the load-shell / load-project two-layer split: the primitive doesn't know
@@ -58,8 +60,14 @@ export class ConversationLoadError extends Error {
  * dataContext. Throws `ConversationLoadError` on a hard failure. Best-effort
  * for parent fetches: a missing task or project doesn't fail the conversation
  * load (the page can still render the conversation without those).
+ *
+ * `keepProject`: the URL names a project — the user's decision, final. The
+ * conversation opens as its guest and never switches it (same rule as `loadAssetRoute`).
  */
-export async function loadConversation(conversationId: string): Promise<Conversation> {
+export async function loadConversation(
+  conversationId: string,
+  { keepProject = false }: { keepProject?: boolean } = {},
+): Promise<Conversation> {
   let conv: Conversation | null = null;
 
   try {
@@ -108,6 +116,14 @@ export async function loadConversation(conversationId: string): Promise<Conversa
   // setActiveEntity for AgenticProcess.
   await dataContext.setActiveEntityTypeId(new TypeId(ConversationEntity.type, conversationId));
 
+  // The URL's project is already entered; only a task of that project sets the workdir.
+  // None entered (it no longer exists): the conversation's own project applies, below.
+  const entered = keepProject ? dataContext.project : null;
+  if (entered) {
+    if (projectRoot && task?.project_id === entered.id) dataContext.setWorkdir(projectRoot);
+    return conv;
+  }
+
   if (projectId) {
     await dataContext.setContextEntityTypeId(
       ContextEntitiesEnum.CurrentProjectTypeId,
@@ -131,7 +147,10 @@ export async function loadConversation(conversationId: string): Promise<Conversa
  * Route-level loader for /dock/conversation/<id>. Owns route error policy.
  * Delegates the actual work to `loadConversation`.
  */
-export async function loadConversationRoute(pointer: string | undefined): Promise<void> {
+export async function loadConversationRoute(
+  pointer: string | undefined,
+  options: { keepProject?: boolean } = {},
+): Promise<void> {
   if (!pointer) {
     // No conversation id — page renders its empty state ("No conversation
     // specified."). Nothing to load.
@@ -145,7 +164,7 @@ export async function loadConversationRoute(pointer: string | undefined): Promis
   if (!conversationId) return;
 
   try {
-    await loadConversation(conversationId);
+    await loadConversation(conversationId, options);
   } catch (e) {
     if (e instanceof ConversationLoadError) {
       if (e.kind === 'not_found') {

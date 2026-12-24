@@ -79,10 +79,17 @@ def inline_ops(then: ThenSpec) -> dict[str, ComputeOpSpec]:
 
 
 def then_of(trigger: Any) -> Optional[ThenSpec]:
+    """The rule's ``then``. A ``ValueError`` when what it holds is not one."""
     raw = getattr(trigger, "then", None)
     if not raw:
         return None
     return raw if isinstance(raw, ThenSpec) else ThenSpec.model_validate(raw)
+
+
+def step_refs(then: Any) -> set[str]:
+    """The blocks a raw ``then`` sequence names; empty for the one-agent and one-script forms."""
+    steps = then.get("steps") if isinstance(then, dict) else None
+    return {str(step.get("ref") or "") for step in steps or [] if isinstance(step, dict)}
 
 
 async def run_then(trigger: Any, *, inputs: dict[str, Any], scope_key: str = "", context=None) -> WizardResult:
@@ -97,12 +104,12 @@ async def run_then(trigger: Any, *, inputs: dict[str, Any], scope_key: str = "",
         return WizardResult.not_applicable("this rule has nothing to run", ran=False)
     parent = str(getattr(trigger, "parent_type_id", "") or "")
     # The agent's name (the session is named for it) and the rule's folder: independent lookups.
-    agent_name, folder = await asyncio.gather(
-        _agent_name((then.run_agent.agent or parent) if then.run_agent is not None else ""),
+    label, folder = await asyncio.gather(
+        agent_name((then.run_agent.agent or parent) if then.run_agent is not None else ""),
         _workdir(trigger),
     )
     spec, inline = as_wizard(then, name=str(getattr(trigger, "name", "") or "automation"), scope_key=scope_key,
-                             parent_type_id=parent, label=agent_name or "")
+                             parent_type_id=parent, label=label)
 
     async def resolve_op(name: str):
         if name in inline:
@@ -127,7 +134,8 @@ async def run_then(trigger: Any, *, inputs: dict[str, Any], scope_key: str = "",
     )
 
 
-async def _agent_name(ref: str) -> str:
+async def agent_name(ref: str) -> str:
+    """An agent's name, by TypeId or by name; "" when there is none to say."""
     if not ref:
         return ""
     try:

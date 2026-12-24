@@ -82,10 +82,29 @@ test.describe('Q publish and cloud asset-editor flow', () => {
     // button derives "published" from (``CloudAssetPublishButton``; the SDK's
     // ``adoptShareResponse`` refuses to manufacture ``remote`` from a receipt).
     // A bare ``{published: true}`` receipt left the button "local" forever.
+    // Keep the stubbed ``remote: true`` state consistent across subsequent or
+    // in-flight GET reads (e.g. AppButton's deferred ``useProjectAgents`` query
+    // gated behind ``useAfterPrimaryContent``), otherwise a backend read still
+    // carrying ``remote: false`` overwrites the cached entity back to "local".
     const canonical = (await graph(`agent/${fixture.agentId}`)).data;
+    let shared = false;
+    const patchShared = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(patchShared);
+      if (value && typeof value === 'object' && (value as Record<string, unknown>).id === fixture.agentId)
+        return { ...(value as Record<string, unknown>), remote: true };
+      return value;
+    };
+    await page.route(new RegExp(`/api/v1/graph/agent(?:/${fixture.agentId})?(?:\\?|$)`), async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      if (!shared || !response.ok()) return route.fulfill({ response });
+      const body = (await response.json()) as { data?: unknown };
+      return route.fulfill({ response, json: { ...body, data: patchShared(body.data) } });
+    });
     await page.route(`**/api/v1/graph/agent/${fixture.agentId}/share`, async (route) => {
       expect(route.request().method()).toBe('POST');
       expect(route.request().postDataJSON()).toEqual({});
+      shared = true;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -114,6 +133,7 @@ test.describe('Q publish and cloud asset-editor flow', () => {
     // The profile header is title + avatar: the editable name field left the
     // editor with "Agent page: a shared Definition…" (0b6e0030e, 2026-09-14),
     // and the avatar's alt text is the DISPLAY name (the title), not ``name``.
+    await expect(page.getByLabel('Agent title')).toBeVisible();
     await expect(page.getByLabel('Agent title')).toHaveValue('QA manager');
     const avatar = page.getByRole('button', { name: 'Change avatar' }).getByRole('img');
     await expect(avatar).toBeVisible();

@@ -54,19 +54,23 @@ from flow_sdk.builtin.agentic_process.cli_drivers import (
     WorkerSpawnError,
     apply_worker_env,
     apply_worker_secret_env,
+    clear_spawn_latch,
     get_driver,
     latch_spawn_failure,
     latch_turn_failure,
 )
 from flow_sdk.builtin.agentic_process.display_context import (
+    AUTOMATION_FORM_KEY,
     DISPLAY_CONTEXT_KEY,
     DISPLAY_KEYS,
+    SHOW_KEYS,
     DisplayContextTooLarge,
     NothingShown,
     describe_display_context,
     same_history_target,
     take_prompt_context,
     with_display_context,
+    with_proposed_form,
     without_stale_display_context,
 )
 from flow_sdk.builtin.agentic_process.launch_health import BLOCKING_CODES, SERVER_FIXES, LaunchError, launch_refusal
@@ -202,8 +206,8 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
-# Gap between typing and Enter for TUIs that don't submit on paste (codex/copilot);
-# mirrors Shell.write_then_submit's submit_delay. claude submits on paste → no gap.
+# Gap between typing and Enter for TUIs that don't submit on paste (claude/codex/copilot);
+# mirrors Shell.write_then_submit's submit_delay. A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
 
 # Classification threshold (nothing waits on this): a worker that exits less
@@ -828,6 +832,13 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
+        # A refused spawn is not a turn that failed: nothing ran, and the latch holds why.
+        # ``cli_crashed`` is latched under the same phase for a worker that did start.
+        failure = proc.launch_failure or {}
+        if failure.get("phase") == "spawn" and failure.get("code") != "cli_crashed":
+            return PromptResult.not_yet(
+                failure.get("detail") or "The agent could not start.", ran=False, executor=executor
+            )
         # "The agent ended error." on its own names no cause — error_reason is the one
         # sentence (a model an endpoint's chain refused, a budget exceeded, an auth
         # failure) that actually explains why, when the transcript carries one.
@@ -1335,31 +1346,39 @@ class AgenticProcess(Entity):
         await asyncio.to_thread(browser_tabs.hand_to, self, row.target if row else "")
 
     async def choose_browser(self, browser: str) -> str:
-        """The person's order for this session, read at its next launch: a browser's id, in a list or not; "" gives
-        the choice back to the selected one. It ends a failure reported on that browser. Returns the id. Raises
-        ``ValueError`` for what is no browser here, and while the session holds a tab in another one."""
-        from flow_sdk import browsers  # noqa: PLC0415
-        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, known_browser  # noqa: PLC0415
+        """The person's order for this session: a browser's id, in a list or not; ``none`` removes its browser; ""
+        gives the choice back to the selected one. The page its tab is on opens again in the new browser; the old tab
+        stays open. The worker's browser tools follow at its next launch (``restart_required``). It ends a failure
+        reported on that browser. Returns the choice. Raises, with nothing changed, ``ValueError`` for a browser this
+        session cannot use and ``RuntimeError`` for one that did not open the page."""
+        from flow_sdk.builtin.agentic_process.browser_choice import (  # noqa: PLC0415
+            NO_BROWSER,
+            keep_choice,
+            known_browser,
+            launch_for,
+        )
+        from flow_sdk.builtin.agentic_process.system_prompt import no_browser  # noqa: PLC0415
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import agent_browser, browser_drivers, browser_tabs  # noqa: PLC0415
 
         chosen = await asyncio.to_thread(known_browser, browser, unlisted=True)  # reads this machine's saved names
+        removed = chosen == NO_BROWSER
+        order = {"browser": chosen, "browser_source": "user"}
+        launch = await asyncio.to_thread(launch_for, self.worker_type, order, control=True)
+        if chosen and not removed and not launch.browser:
+            raise ValueError(no_browser(launch)[0])
         async with browser_tabs.one_at_a_time(str(self.typeid)):
-            tab = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
-            leaves = tab is not None and tab.browser != chosen
-            if leaves:
-                if not await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
-                    row = await asyncio.to_thread(browsers.get_browser, tab.browser)
-                    raise ValueError(
-                        f"This session holds a tab in {row.name if row else tab.browser}, so it stays "
-                        "there. Remove its tab to change its browser."
-                    )
-                await self._hold(None)  # closed in the browser itself
-            if keep_choice(self, chosen, "user") or leaves:
-                await self.save()
-            if leaves:
-                await browser_tabs.terminate(tab)
-        if chosen:
+            tab = row = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
+            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
+                await browser_tabs.terminate(tab)  # closed in the browser itself: no page to open again
+                row = None
+            elif tab and tab.browser != launch.browser:
+                row = await browser_tabs.reopen(tab, launch.browser) if launch.browser else None
+            keep_choice(self, chosen, "user")
+            if tab or removed:
+                await self._hold(row)
+            await self.save()
+        if chosen and not removed:
             await asyncio.to_thread(browser_drivers.report_error, chosen, "")
         return chosen
 
@@ -4616,10 +4635,8 @@ class AgenticProcess(Entity):
             if isinstance(staged, ApiFailResponse):
                 return staged
         if await self._is_live_pty():
-            # Rich TUIs (codex/copilot, ``pty_submits_on_paste=False``) treat an
-            # Enter glued to the just-typed text as literal input and never
-            # submit — the input box must settle first. claude submits on paste,
-            # so it needs no gap. Same per-vendor trait ``write_then_submit`` uses.
+            # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
+            # the typed text as input, so the box settles first, as in ``write_then_submit``.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
             turn_cut.note_press(str(self.shell_id))
@@ -4693,7 +4710,8 @@ class AgenticProcess(Entity):
     async def send(self, data: str | bytes) -> None:
         """Write text or raw bytes to the live PTY stdin.
 
-        - str: sent via shell.write() (bracketed paste + \\r)
+        - str: submitted as a prompt — ``shell.write()`` (text + \\r in one write), or
+          ``shell.write_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
         - bytes: sent directly to the PTY without modification (use for control
           sequences like b"\\x1b" where appending \\r would break the intent)
 
@@ -4704,8 +4722,10 @@ class AgenticProcess(Entity):
             raise ValueError("No shell linked — call start_pty() first")
         if isinstance(data, bytes):
             await shell.write_raw(data)
-        else:
+        elif self.driver.pty_submits_on_paste:
             await shell.write(data)
+        else:
+            await shell.write_then_submit(data)
 
     async def stream_transcript(self, timeout: float = 300, poll_interval: float = 0.2):
         """Async-iterate JSONL transcript entries as the worker writes them.
@@ -5161,6 +5181,7 @@ class AgenticProcess(Entity):
         # therefore cannot pass a check-before-register gap while this request
         # resolves project context, instruction assets, or secret environment.
         try:
+            await clear_spawn_latch(self)
             await self.reconcile_name(first_prompt=message)
             # Resume ONLY when the worker actually has a resumable session on
             # disk for this id — NOT merely "session_id is set".
@@ -5684,10 +5705,8 @@ class AgenticProcess(Entity):
                     if wm_descriptor is not None:
                         await self._persist_transcript_session_id(wm_descriptor)
 
-                    # Route the message into the PTY worker. claude submits a
-                    # paste with a trailing \r fine; copilot / codex TUIs treat
-                    # it as literal text and need the discrete paste-settle-Enter
-                    # path — a per-vendor trait owned by the driver.
+                    # A TUI that does not submit a paste with a trailing \r (claude, codex, copilot)
+                    # needs the discrete paste-settle-Enter path: a driver trait.
                     submits_on_paste = self.driver.pty_submits_on_paste
                     # ``needs_initial_type``: the nudge loop must TYPE the message
                     # before pressing Enter (copilot/codex cold start, whose CLI
@@ -7386,6 +7405,7 @@ class AgenticProcess(Entity):
     def _generic_restart_snapshot_payload(self, driver: WorkerDriver | None) -> dict[str, Any]:
         worker_type: Any = driver.name if driver is not None else self.worker_type
         hook_events = tuple(sorted(set(self.process_hook_events or [])))
+        from flow_sdk.builtin.agentic_process.browser_choice import unapplied  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (  # noqa: PLC0415
             mcp_snapshot as _mcp_snapshot,
         )
@@ -7413,6 +7433,7 @@ class AgenticProcess(Entity):
             # Baked into the worker's spawn env, so a live worker keeps spending the endpoint it
             # started with until it is restarted -- same contract as mcp_servers above.
             "llm_endpoint_typeid": self.llm_endpoint_typeid,
+            "browser": unapplied(self),
         }
 
     def _restart_snapshot_payload(self) -> dict[str, Any]:
@@ -7502,32 +7523,39 @@ class AgenticProcess(Entity):
     def _is_in_start_lifecycle(self) -> bool:
         return bool(object.__getattribute__(self, "__dict__").get("_in_start_lifecycle", False))
 
-    def _set_display_authoritative(self, value: bool) -> None:
-        """Mark that THIS save carries ``on_show``'s freshly-computed display state.
+    def _set_display_authoritative(self, keys: tuple[str, ...]) -> None:
+        """Mark that THIS save carries a freshly-computed value for these display ``keys``.
 
         ``on_show`` is the sole authoritative writer of ``display_stack`` /
         ``last_shown`` (it unions + dedups against the freshest DB row). While
-        this flag is True the ``save()`` guard trusts the in-memory display
-        verbatim; every OTHER save mirrors the DB instead (see
+        a key is named here the ``save()`` guard trusts it in memory verbatim;
+        every OTHER key, and every other save, mirrors the DB instead (see
         ``_preserve_latest_display_pin``).
         """
-        object.__getattribute__(self, "__dict__")["_display_authoritative"] = bool(value)
+        object.__getattribute__(self, "__dict__")["_display_authoritative"] = keys
 
-    def _is_display_authoritative(self) -> bool:
-        return bool(object.__getattribute__(self, "__dict__").get("_display_authoritative", False))
+    def _authoritative_display_keys(self) -> tuple[str, ...]:
+        return object.__getattribute__(self, "__dict__").get("_display_authoritative", ())
 
-    async def _save_display_authoritative(self) -> None:
-        """Save with the in-memory display state trusted over the DB's.
+    async def _save_display_authoritative(self, keys: tuple[str, ...] = SHOW_KEYS) -> None:
+        """Save with the in-memory value of ``keys`` trusted over the DB's.
 
-        For the writers that own the display keys: ``on_show`` (stack, pin,
-        context binding), ``set-display-context`` and the prompt hook's
-        delivered mark.
+        For the writers that own them: ``on_show`` (stack, pin, context binding),
+        ``set-display-context`` and the prompt hook's delivered mark own what a show
+        owns; ``propose_form`` owns its own key, so neither can lose the other's write.
         """
-        self._set_display_authoritative(True)
+        self._set_display_authoritative(keys)
         try:
             await self.save()
         finally:
-            self._set_display_authoritative(False)
+            self._set_display_authoritative(())
+
+    async def propose_form(self, fields: dict | None) -> dict:
+        """Put ``fields`` in the automation form this session is docked at (``None``: drop what it proposed).
+        The page shows them unsaved; the person saves. ``NoFormOpen`` when no form is open beside it."""
+        self.context_data = with_proposed_form(self.context_data, fields)
+        await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
+        return self.context_data[AUTOMATION_FORM_KEY]
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -7535,7 +7563,7 @@ class AgenticProcess(Entity):
 
         ``on_show`` is the SOLE authoritative writer of the display state: it
         unions + dedups the new target against the freshest DB row, then saves
-        with ``_display_authoritative`` set, and this guard trusts that save
+        with its keys named authoritative, and this guard trusts those keys
         verbatim. EVERY OTHER save (status, session, transcript bookkeeping) must
         NOT write its own copy of the display: an object loaded before a later
         ``flow show`` still carries the pre-show stack in memory, and a naive
@@ -7546,8 +7574,7 @@ class AgenticProcess(Entity):
         such save — cheaper than a lost show, and shows are rare vs saves."""
         if not getattr(self, "exist_in_db", False):
             return
-        if self._is_display_authoritative():
-            return
+        mirrored = [k for k in DISPLAY_KEYS if k not in self._authoritative_display_keys()]
         current_context = self.context_data if isinstance(self.context_data, dict) else {}
         latest = await AgenticProcess.get_by_id(self.id)
         if latest is None or latest is self:
@@ -7556,8 +7583,8 @@ class AgenticProcess(Entity):
         # Drop any stale in-memory display, then re-attach the DB's authoritative
         # copy — so this save can neither clobber a newer show nor resurrect an
         # entry ``on_show`` already deduped away.
-        rebuilt = {k: v for k, v in current_context.items() if k not in DISPLAY_KEYS}
-        for k in DISPLAY_KEYS:
+        rebuilt = {k: v for k, v in current_context.items() if k not in mirrored}
+        for k in mirrored:
             if k in latest_context:
                 rebuilt[k] = latest_context[k]
         self.context_data = rebuilt

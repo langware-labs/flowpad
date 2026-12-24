@@ -7,7 +7,7 @@ Your browser: **{name}** (`{id}`) — {why}. {about}
 {tab}
 - A site needs a sign-in: open its sign-in page, then hand the user `! flow browser front`: it brings that page in front of them.
 - It fails (not connected, signed out, the wrong account): `flow browser error {id} "<what failed>"`, then ask the user. Never switch browsers on your own.
-- Another browser only when the user says so: `flow browser select <id>` (this session, from its next launch).
+- Another browser only when the user says so: `flow browser select <id>` (this session: its tab's page moves now, its tools at its next launch; `none` removes its browser).
 
 <!-- part: tab_managed -->
 - Work in this session's own tab: `flow process tab --new <url>` opens it and shows it on the session's card; `flow process tab` lists the open tabs. Never open, select or close tabs with the browser tools.

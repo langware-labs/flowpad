@@ -22,7 +22,7 @@ function forgetKey(): void {
 function keyAfter(open: (nav: NavigationActions) => void): string | undefined {
   NavigationActions.resetPendingNavigationForTests(); // each call is its own navigation, not a repeat
   const navigate = vi.fn();
-  open(new NavigationActions(navigate, null));
+  open(new NavigationActions(navigate));
   return DockPointer.fromUrl(String(navigate.mock.calls[0][0])).options?.[STATE_KEY_PARAM];
 }
 

@@ -37,6 +37,7 @@ const RUST_TARGETS = {
 };
 const ARTIFACT_NAME = { wheel: 'Python wheel', electron: 'desktop application', launcher: 'Windows launcher (Flowpad-Setup.exe)' };
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|copyright|unlicense)([-._].*)?$/i;
+const CARRIED = /^(third[-_]?party[-_]?(notices|licen[cs]es)([-._].*)?|licen[cs]es)$/i;
 // Upstream texts for npm packages that publish none in their package, per verified version (see its index.json).
 const UPSTREAM_DIR = path.join(__dirname, 'third-party-license-texts');
 const UPSTREAM = JSON.parse(fs.readFileSync(path.join(UPSTREAM_DIR, 'index.json'), 'utf8')).entries;
@@ -45,6 +46,17 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 
 function licenseFiles(dir) {
   return fs.readdirSync(dir).filter((f) => LICENSE_FILE.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort();
+}
+
+// The texts of what a package carries from others, such as fonts and compiled code. They never stand in
+// for the package's own license.
+function carriedFiles(dir) {
+  const stat = (f) => fs.statSync(path.join(dir, f));
+  return fs.readdirSync(dir)
+    .filter((f) => CARRIED.test(f))
+    .flatMap((f) => (stat(f).isDirectory() ? fs.readdirSync(path.join(dir, f)).map((name) => `${f}/${name}`) : f))
+    .filter((f) => stat(f).isFile())
+    .sort();
 }
 
 const matches = (pattern, name) => pattern === name || (pattern.endsWith('*') && name.startsWith(pattern.slice(0, -1)));
@@ -181,7 +193,7 @@ function render(entries, artifact) {
       const author = typeof e.author === 'object' ? e.author?.name : e.author;
       lines.push(`The package ships no license file. Declared license: ${e.license}${author ? `; author: ${author}` : ''}.`);
     }
-    for (const f of files) {
+    for (const f of [...files, ...carriedFiles(e.dir)]) {
       lines.push('-'.repeat(80), f, '-'.repeat(80), fs.readFileSync(path.join(e.dir, f), 'utf8').replace(/\r\n/g, '\n').trimEnd());
     }
     lines.push('');

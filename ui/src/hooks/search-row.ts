@@ -21,6 +21,8 @@
 export interface SearchRow {
   record_id: string;
   record_type: string;
+  /** The type to show the row as, when it is not `record_type` (a document with statements). */
+  shown_as?: string;
   name: string;
   status: string;
   scope: string;

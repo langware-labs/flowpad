@@ -21,6 +21,8 @@ from flow_sdk.core.entity.context_data_schemas import (
     PlanContextData,
 )
 from flow_sdk.fs_store.fs_ref.base import FSRef
+from flow_sdk.schema.data_spec.statement_doc_spec import StatementDocSpec
+from flow_sdk.tags.grammar import tag_is_within
 
 
 class Translation(BaseModel):
@@ -92,6 +94,13 @@ class Docs(Markdown):
     # local asset path. Share-time byte transport publishes this record's main
     # ref under the stable Hub name.
     links: List[str] = APIField(default_factory=list)
+    # The doc's ``statements`` blocks, derived from its text when it is indexed. With one, the doc is SHOWN as
+    # "Statements" (``TypeInfo.view_of``); it stays a ``markdown`` row. Each machine derives its own.
+    statement_doc: StatementDocSpec = APIField(default_factory=StatementDocSpec, sharing=Sharing.PRIVATE)
+
+    def has_tag(self, name: str) -> bool:
+        """A statements block's own tag is one the doc carries."""
+        return super().has_tag(name) or any(tag_is_within(block.tag, name) for block in self.statement_doc.blocks)
 
 
 class ClaudeMemory(Markdown):

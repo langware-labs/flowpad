@@ -288,8 +288,6 @@ function cellContent(cell: ExcelJS.Cell): ICellData {
   return d;
 }
 
-const sheetKey = (ws: ExcelJS.Worksheet) => `sheet-${ws.id}`;
-
 /** Shown as the read-only reason when the file only opened after {@link stripSheetAttachments}. */
 export const UNREADABLE_PARTS = 'drawings or comments this editor cannot write back';
 
@@ -339,7 +337,7 @@ export async function workbookToUniver(buf: ArrayBuffer): Promise<XlsxImport> {
   const sheetOrder: string[] = [];
 
   wb.eachSheet((ws) => {
-    const id = sheetKey(ws);
+    const id = `sheet-${ws.id}`;
     sheetOrder.push(id);
 
     const cellData: CellMatrix = {};
@@ -655,7 +653,7 @@ export function hasEdits(base: IWorkbookData, current: IWorkbookData): boolean {
 
 /**
  * The original file with the difference between `base` and `current` written into it.
- * `base` must be the snapshot the editor opened from these same `original` bytes.
+ * `base` must be the snapshot of the same workbook: what the editor held when it read or wrote these bytes.
  */
 export async function univerToWorkbook(
   base: IWorkbookData,
@@ -664,8 +662,8 @@ export async function univerToWorkbook(
 ): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(original);
-  const byKey = new Map<string, ExcelJS.Worksheet>();
-  wb.eachSheet((ws) => byKey.set(sheetKey(ws), ws));
+  // By position: a sheet added in the editor has an id of its own, which the file does not hold.
+  const byKey = new Map(wb.worksheets.map((ws, i) => [base.sheetOrder[i], ws]));
 
   for (const id of base.sheetOrder) {
     if (!current.sheets[id]) {

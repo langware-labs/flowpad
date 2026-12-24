@@ -9,11 +9,12 @@
  * the steps are its `then` (`ThenStepsEditor`). Enabled is a toggle at the top; Save only saves. Under the
  * sentence, a fast test asks the gate about any text; on the right, the try list asks it about
  * recent real messages. Every call goes through the hooks layer → `Trigger.*`.
+ * Docked at the bottom, a helper knows this form and fills it in; Save stays the person's (`AutomationHelper`).
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, TypeId, messageRuleFields, parseTarget, stepsOfThen, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
+import { FlowMessage, TypeId, dataContext, messageRuleFields, parseTarget, stepsOfThen, type AutomationForm, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Checkbox } from '@src/components/ui/checkbox';
@@ -55,8 +56,11 @@ import { ThenStepsEditor, missingInSteps, useStepKindWords } from './ThenStepsEd
 import { EntityChip } from '@src/components/conversation/EntityChip';
 import { tagChipStyle, useTagDefinitions } from '@src/components/tags/MessageTags';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
+import { AutomationHelper, automationChatKey, newProposal, settleAutomationChat, useAutomationChat } from './AutomationHelper';
 
 interface Draft {
+  /** null = named after what it catches and does. */
+  name: string | null;
   message_tags: string[];
   enabled: boolean;
   catch: string;
@@ -70,6 +74,7 @@ interface Draft {
 
 function draftOf(t: ITrigger): Draft {
   return {
+    name: t.name ?? null,
     message_tags: t.message_tags ?? [],
     enabled: t.enabled ?? true,
     catch: t.gate?.sentence ?? '',
@@ -79,6 +84,18 @@ function draftOf(t: ITrigger): Draft {
   };
 }
 
+/** The form's fields by the names the helper uses. */
+const FORM_FIELDS: Record<keyof AutomationForm, keyof Draft> = {
+  name: 'name', message_tags: 'message_tags', condition: 'catch', channels: 'sources', then: 'steps', report_to: 'report_to',
+};
+const formFields = (form: object) => Object.keys(form) as (keyof AutomationForm)[];
+
+/** What the helper proposed, as this form's own fields: only the ones it named. */
+function patchOf(form: AutomationForm): Partial<Draft> {
+  const read = draftOf({ ...form, gate: { sentence: form.condition }, tag_scope: form.channels } as ITrigger);
+  return Object.fromEntries(formFields(form).map((field) => [FORM_FIELDS[field], read[FORM_FIELDS[field]]]));
+}
+
 export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
@@ -86,8 +103,12 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const tagDefinitions = useTagDefinitions();
   const tagColors = useMemo(() => new Map(tagDefinitions.map((tag) => [tag.name ?? '', tag.color])), [tagDefinitions]);
   const stepWords = useStepKindWords();
-  const returnContext = { message: route.message ?? '', conversation: route.conversation ?? sourceMessage?.conversation_id ?? '' };
-  const returnPointer = messageTagReturn(returnContext, 'queue');
+  const returnContext = {
+    message: route.message ?? '',
+    conversation: route.conversation ?? sourceMessage?.conversation_id ?? '',
+    ...(route.back ? { back: route.back } : {}),
+  };
+  const returnPointer = messageTagReturn(returnContext, 'picker');
   const triggerId = route.trigger ?? null;
   const isNew = !triggerId;
   // The row is the rule. The list is read once, for the one thing only it knows (whether Flowpad owns the
@@ -95,6 +116,11 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const { automation } = useAutomation(triggerId, { poll: false });
   const triggerQuery = useAutomationTrigger(triggerId);
   const save = useSaveAutomation();
+  // Lock an isNew form from save start until the saved rule's route replaces it: the address changes first,
+  // and clicking Try or Save before the page does cannot create a duplicate rule.
+  const createLockedRef = useRef(false);
+  const createdIdRef = useRef<string | null>(null);
+  const saveLocked = save.isPending || (isNew && save.isSuccess);
   const remove = useDeleteAutomation();
   const setEnabled = useSetAutomationEnabled();
   const decide = useDecideOn();
@@ -108,14 +134,24 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const streamInboxOwner = useMemo(() => channelsOwnerFor(undefined, localUser?.id), [localUser?.id]);
   const { rows: streamInboxChannels } = useAttachedChannels(streamInboxOwner);
 
-  const loadKey = isNew ? `new:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}` : `id:${triggerId}`;
-  const [loaded, setLoaded] = useState<{ key: string; base: Draft; draft: Draft } | null>(null);
+  // A new automation is one form and one chat until it is saved. The chat's key goes into the URL with its first
+  // message, so a reload finds both again; the next "Create new automation" has none, and starts clean.
+  const keyOfRoute = () => ({ url: route.draft, key: route.draft ?? crypto.randomUUID() });
+  const [unsavedKey, setUnsavedKey] = useState(keyOfRoute);
+  if (unsavedKey.url !== route.draft) setUnsavedKey(keyOfRoute());
+  const chatKey = automationChatKey(triggerId ?? unsavedKey.key);
+  const loadKey = isNew
+    ? `new:${unsavedKey.key}:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}:${route.message ?? ''}`
+    : `id:${triggerId}`;
+  // `took`: the version of the helper's last proposal that is in this draft.
+  const [loaded, setLoaded] = useState<{ key: string; base: Draft; draft: Draft; took: number } | null>(null);
   useEffect(() => {
     if (loaded?.key === loadKey) return;
     let base: Draft | null = null;
     if (isNew) {
       const recipe = messageRecipeById(route.recipe);
       base = {
+        name: null,
         // Started from a tag ("automate this tag"): the tag is already chosen.
         message_tags: route.tag ? [route.tag] : [],
         enabled: true,
@@ -126,8 +162,18 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
         steps: route.tag ? [] : [{ kind: 'run_agent', agent: '', prompt: recipe?.prompt ?? '' }],
       };
     } else if (triggerQuery.data) base = draftOf(triggerQuery.data as ITrigger);
-    if (base) setLoaded({ key: loadKey, base, draft: base });
+    if (base) setLoaded({ key: loadKey, base, draft: base, took: 0 });
   }, [loadKey, loaded?.key, isNew, route.recipe, route.source, route.tag, triggerQuery.data]);
+
+  const readOnly = !!automation?.read_only;
+  const chat = useAutomationChat(chatKey, dataContext.caps.terminals && (isNew || !!automation) && !readOnly);
+  // What the helper proposes goes into the draft as it arrives: the fields it names, and nothing is saved.
+  useEffect(() => {
+    if (!loaded || loaded.key !== loadKey) return;
+    const proposed = newProposal(chat.proposal, loaded.took);
+    if (!proposed) return;
+    setLoaded({ ...loaded, draft: { ...loaded.draft, ...patchOf(proposed) }, took: chat.proposal?.version ?? 0 });
+  }, [chat.proposal, loaded, loadKey]);
 
   // Saved rules: Check once, so a missing Decision API is said in one banner.
   useEffect(() => {
@@ -147,11 +193,15 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const firstAgent = draft?.steps.find((s) => s.kind === 'run_agent')?.agent;
   const agentName =
     (agents.data ?? []).find((a) => `agent-${a.id}` === firstAgent)?.name ?? (draft?.steps[0] ? stepWords[draft.steps[0].kind].name : '');
-  // A `then` the builder does not write (a callback, a Wizard, older actions) stays on this trigger unchanged.
-  const preserveThen = !isNew && !!triggerQuery.data && !stepsOfThen(triggerQuery.data.then).length;
+  // Steps nothing can read: said above the step list until they are chosen again.
+  const thenProblem = automation?.then?.find((part) => part.kind === 'nothing')?.problem ?? null;
+  // A `then` the builder does not write (a callback, a Wizard, older actions) stays on this trigger unchanged,
+  // until the draft has steps of its own.
+  const preserveThen =
+    !isNew && !!triggerQuery.data && !thenProblem && !stepsOfThen(triggerQuery.data.then).length && !draft?.steps.length;
   // The row shape is the SDK's (`messageRuleFields`): the screen's Save and `Trigger.onMessage` make the same row.
   const fields = draft
-    ? messageRuleFields({ ...draft, name: isNew ? null : triggerQuery.data?.name }, agentName)
+    ? messageRuleFields(draft, agentName)
     : null;
   if (fields && preserveThen) {
     fields.then = triggerQuery.data?.then;
@@ -164,10 +214,12 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   // A tag rule needs no sentence: the condition, its fast test and the Try list wait behind "+ Condition".
   const showCondition = !byTags || !!draft?.catch.trim() || conditionOpen;
   const tagWords = (draft?.message_tags ?? []).map((tag) => tag.split('.').at(-1)).join(', ');
-  // A rule that only marks read says so; any other says how many it queued.
-  const onlyMarkRead = !!draft?.steps.length && draft.steps.every((step) => step.kind === 'mark_read');
+  // A rule that only marks read, or only archives, says so; any other says how many it queued. Marking read on the
+  // way to the archive is still archiving, as the count has it (`existing_targets`).
+  const onlyDoes = (...kinds: RuleStep['kind'][]) => !!draft?.steps.length && draft.steps.every((step) => kinds.includes(step.kind));
+  const onlyMarkRead = onlyDoes('mark_read');
+  const onlyArchive = !onlyMarkRead && onlyDoes('archive', 'mark_read');
   const hasAgent = !!draft?.steps.some((s) => s.kind === 'run_agent');
-  const readOnly = !!automation?.read_only;
   // A saved tag rule acts on messages tagged from now on; "Run on existing" runs it on the ones already tagged.
   const existing = useExistingCount(triggerId, byTags && !dirty && !!draft?.enabled && !readOnly && runExisting.data === undefined);
   // Check's findings on the `if`: no decider at all is the banner (nothing can be asked); anything else wrong
@@ -185,6 +237,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   }
 
   const doSave = async (returnAfterSave = false): Promise<string | null> => {
+    if (isNew && createLockedRef.current) return createdIdRef.current;
     if (returnAfterSave && returnPointer && !dirty && !isNew) { navigation.openDock(returnPointer); return triggerId; }
     if (missing.length) {
       notify.error({
@@ -202,14 +255,20 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
       });
       return null;
     }
+    if (isNew) createLockedRef.current = true;
     try {
       const saved = await save.mutateAsync({ triggerId, fields });
+      if (isNew && saved.id) createdIdRef.current = saved.id;
       setLoaded((l) => (l ? { ...l, base: l.draft } : l));
+      // The automation is saved whatever becomes of its chat.
+      if (chat.process && saved.id)
+        await settleAutomationChat(chat.process, saved.id).catch((e) => console.error('[MessageRulePage] could not settle the chat', e));
       if (isNew && saved.id) navigation.openDock(DockPointer.forAutomations({ trigger: saved.id }));
       notify.success({ title: isNew ? t`Rule created` : t`Saved`, message: fields.name });
       if (returnAfterSave && returnPointer) navigation.openDock(returnPointer);
       return saved.id ?? triggerId;
     } catch (e) {
+      if (isNew && !createdIdRef.current) createLockedRef.current = false;
       notify.error({ title: t`Could not save`, message: errorMessage(e, t`Save failed`), forceToast: true });
       return null;
     }
@@ -236,6 +295,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
 
   const doTry = async () => {
     // The try list asks the saved rule: an unsaved or edited one is saved first (which opens its page).
+    if (isNew && createLockedRef.current) return;
     if (triggerId && !dirty) return void tries.refetch();
     await doSave();
   };
@@ -253,6 +313,23 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     if (row.unavailable) return { kind: 'no', text: t`Couldn’t ask`, sure };
     if (row.met) return { kind: 'yes', text: t`Would catch`, sure };
     return sure >= 50 ? { kind: 'unsure', text: t`Not sure, so no`, sure } : { kind: 'no', text: t`Would not`, sure };
+  };
+
+  // What the helper is told: this form, unsaved edits included.
+  const helperState = {
+    automation: triggerId ? { id: triggerId, name: triggerQuery.data?.name ?? '' } : null,
+    on: draft.enabled,
+    form: {
+      name: fields.name, message_tags: draft.message_tags, condition: draft.catch.trim(), channels: fields.tag_scope,
+      then: fields.then ?? null, report_to: draft.report_to,
+    },
+    unsaved: formFields(FORM_FIELDS).filter(
+      (field) => JSON.stringify(loaded?.draft[FORM_FIELDS[field]]) !== JSON.stringify(loaded?.base[FORM_FIELDS[field]]),
+    ),
+    missing: missing.map(String),
+    message: route.message ?? null,
+    last_test: decide.data ? { would_catch: !!decide.data.met, why: decide.data.unavailable ?? decide.data.reason ?? null } : null,
+    took: loaded?.took ?? 0,
   };
 
   const streamInboxIds = new Set(streamInboxChannels.map((s) => s.id));
@@ -451,6 +528,11 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
               <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <Trans>Then</Trans>
               </span>
+              {thenProblem && JSON.stringify(draft.steps) === JSON.stringify(loaded?.base?.steps) && (
+                <p className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs" data-testid="message-rule-then-problem">
+                  {thenProblem}
+                </p>
+              )}
               <ThenStepsEditor steps={draft.steps} onChange={(steps) => setDraft({ steps })} disabled={readOnly} agents={agents.data ?? []} />
               {hasAgent && <p className="text-xs text-muted-foreground">
                 <Trans>Steps run in order. An agent gets the message and can reply in the conversation. Only agents that can run on this computer are offered.</Trans>
@@ -475,7 +557,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
 
             <div className="flex items-center gap-3">
               {!readOnly && (
-                <Button onClick={() => void doSave(true)} disabled={save.isPending || (!dirty && !isNew && !returnPointer)} className="gap-1.5" data-testid="automation-save">
+                <Button onClick={() => void doSave(true)} disabled={saveLocked || (!dirty && !isNew && !returnPointer)} className="gap-1.5" data-testid="automation-save">
                   <Save className="size-4" aria-hidden />
                   <Trans>Save</Trans>
                 </Button>
@@ -485,7 +567,9 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                   onClick={() => navigation.openDock(DockPointer.forAutomations({ place: 'runs', trigger: triggerId }))}
                   className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground">
                   <Check className="size-4 text-green-500" aria-hidden />
-                  {onlyMarkRead ? <Trans>{runExisting.data} marked as read</Trans> : <Trans>{runExisting.data} queued</Trans>} · <span className="underline"><Trans>View run</Trans></span>
+                  {onlyMarkRead ? <Trans>{runExisting.data} marked as read</Trans>
+                    : onlyArchive ? <Trans>{runExisting.data} archived</Trans>
+                    : <Trans>{runExisting.data} queued</Trans>} · <span className="underline"><Trans>View run</Trans></span>
                 </button>
               ) : !!existing.data && !readOnly && (
                 <Button variant="outline" className="gap-1.5" onClick={() => setConfirmExisting(existing.data ?? 0)} disabled={runExisting.isPending} data-testid="message-rule-run-existing">
@@ -508,7 +592,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
           {/* Try list */}
           {showCondition && <aside className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="message-rule-try">
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm" className="gap-1" onClick={() => void doTry()} disabled={tries.isFetching || !!noDecisionApi} data-testid="message-rule-try-run">
+              <Button variant="outline" size="sm" className="gap-1" onClick={() => void doTry()} disabled={tries.isFetching || saveLocked || !!noDecisionApi} data-testid="message-rule-try-run">
                 {tries.isFetching ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
                 <Trans>Try it on recent messages</Trans>
               </Button>
@@ -595,12 +679,23 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
         </div>
       </div>
 
+      <AutomationHelper
+        key={chatKey}
+        chat={chat}
+        state={helperState}
+        onStarted={() => {
+          if (isNew && !route.draft && currentDock) navigation.openDock(currentDock.withOption('draft', unsavedKey.key), undefined, { replace: true });
+        }}
+      />
+
       <ConfirmDialog
         open={confirmExisting !== null}
         onOpenChange={(open) => { if (!open) setConfirmExisting(null); }}
         title={t`Run on ${confirmExisting ?? 0} messages?`}
         description={onlyMarkRead
           ? t`Every message tagged ${tagWords}, or a tag under it, that is still unread is marked as read.`
+          : onlyArchive
+          ? t`Every conversation in the Stream Inbox with a message tagged ${tagWords}, or a tag under it, is archived.`
           : t`Every message tagged ${tagWords}, or a tag under it, that is still unread gets this rule once.`}
         confirmLabel={t`Run`}
         testId="message-rule-run-existing-dialog"

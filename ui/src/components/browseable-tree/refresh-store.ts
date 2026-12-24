@@ -11,13 +11,15 @@
  * should be re-fetched (typically a root id).
  */
 
-const listeners = new Set<(nodeId: string) => void>();
+/** `cached`: only what is listed changed, not the disk — an adapter may answer from the walk it already made. */
+type RefreshListener = (nodeId: string, cached?: boolean) => void;
+const listeners = new Set<RefreshListener>();
 
-export function refreshNode(nodeId: string): void {
-  for (const fn of listeners) fn(nodeId);
+export function refreshNode(nodeId: string, cached = false): void {
+  for (const fn of listeners) fn(nodeId, cached);
 }
 
-export function subscribeRefresh(fn: (nodeId: string) => void): () => void {
+export function subscribeRefresh(fn: RefreshListener): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }

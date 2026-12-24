@@ -46,29 +46,46 @@ from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
 logger = logging.getLogger(__name__)
 
 
-def assignee_invite_body(email: str | None, task: Task, message: str | None = None, *, user_id: str | None = None) -> dict:
+def assignee_invite_body(
+    email: str | None,
+    task: Task,
+    message: str | None = None,
+    *,
+    user_id: str | None = None,
+    notify_by_email: bool = True,
+) -> dict:
     """The ``MembershipRequest`` that hands ``task`` to its assignee — by email, or by hub user id
     for a person the hub knows but whose address we do not.
 
     ONE target, ``editor`` on the task itself. The group flow's two-target form
     (editor-on-child + guest-on-parent) exists only because it has a child; a
     single-target internal invite auto-grants just the same.
+
+    ``notify_by_email=False`` withholds the hub's invitation email when a
+    companion share (e.g. a help-request conversation) already notifies the
+    recipient.
     """
-    return {
+    body: dict[str, Any] = {
         **({"recipient_user_id": user_id} if user_id else {"recipient_email": email}),
         "invitation_targets": [{"typeid": f"task-{task.id}", "roles": [HubRole.EDITOR.value]}],
         "message": message or f'You have been assigned the task "{task.title}"',
     }
+    if not notify_by_email:
+        body["notify_by_email"] = False
+    return body
 
 
-async def ensure_task_on_hub(task: Task, someone_typeid, *, notify: bool = True) -> bool:
+async def ensure_task_on_hub(
+    task: Task, someone_typeid, *, notify: bool = True, with_create: dict[str, Any] | None = None
+) -> bool:
     """Blob-expand + first-share the task so hub writes can follow.
 
     Returns True when it shared the task on THIS call. That matters to callers:
-    ``share()`` POSTs the entity's whole field body, so a caller that stamped
-    fields beforehand needs neither a second save nor a field push — the hub row
-    already has them. Sharing is once-only (``remote`` latches), so a re-assign
-    returns False and the caller does both.
+    ``share()`` POSTs the entity's whole field body (merged with ``with_create``),
+    so a caller that supplies stamps beforehand needs neither a second save nor a
+    field push — the hub row already has them before any invite delivers it.
+    Sharing is once-only (``remote`` latches), so a re-assign returns False and
+    the caller pushes the fields itself.
 
     ``description`` is a blob — expand it or the hub POST body carries an empty
     body.
@@ -84,7 +101,7 @@ async def ensure_task_on_hub(task: Task, someone_typeid, *, notify: bool = True)
     # Measured before the share: the hub's echo of the create can land first and store the new
     # assignee, and the save below would then see no change and write no hand-over line.
     prior = await task_changes.before(task)
-    await task.share()
+    await task.share(with_create=with_create)
     task.remote = True
     with task_changes.measured_from(prior):
         await task.save(someone_typeid, notify=notify)
@@ -173,10 +190,21 @@ async def _target_task(action_name: str) -> tuple[Task, RequestInfo, dict]:
     return task, request_info, body
 
 
-async def _invite_assignee(task: Task, email: str | None, message: str | None, *, user_id: str | None = None) -> None:
+async def _invite_assignee(
+    task: Task,
+    email: str | None,
+    message: str | None,
+    *,
+    user_id: str | None = None,
+    notify_by_email: bool = True,
+) -> None:
     await HubProxy.call(
-        "POST", BuiltinEntityType.TASK, task.id, "members",
-        payload=assignee_invite_body(email, task, message, user_id=user_id), strict=True,
+        "POST",
+        BuiltinEntityType.TASK,
+        task.id,
+        "members",
+        payload=assignee_invite_body(email, task, message, user_id=user_id, notify_by_email=notify_by_email),
+        strict=True,
     )
 
 
@@ -188,9 +216,10 @@ async def _grant_assignee(
     *,
     user_id: str | None = None,
     notify: bool = True,
+    with_create: dict[str, Any] | None = None,
 ) -> None:
     """An existing participant changes role through membership, never a second invitation."""
-    first_share = await ensure_task_on_hub(task, someone_typeid, notify=notify)
+    first_share = await ensure_task_on_hub(task, someone_typeid, notify=notify, with_create=with_create)
     members = [] if first_share else await HubProxy.call("GET", BuiltinEntityType.TASK, task.id, "members", strict=True)
     for member in members:
         if member.get("type", "user") != "user" or member.get("status") != "approved":
@@ -277,20 +306,31 @@ async def hand_over(
     mine = Task.same_person(user_id, email, my_id, owner_email)
     hand_back = task.remote and task.is_reporter(user_id, email)
     stamps = {"assignee_id": user_id, "assignee": email, "reporter_id": reporter_id, "reporter": reporter}
+    prior_stamps = {field: getattr(task, field, None) for field in stamps}
     was_remote = bool(task.remote)
     try:
-        # Share the unchanged task first. Saving a speculative handover would also
-        # publish a history comment, which a failed invitation cannot take back.
-        # Persist the latched ``remote=True`` silently until the handover itself lands
-        # so the UI never sees a cloud chip still attributed to the old assignee.
+        # First share: ``stamps`` go in the hub CREATE body, so the invite delivers a row naming the assignee
+        # with the local task untouched. Already shared: grant before PUT, so a refused invite announces nothing.
         if not mine and not hand_back:
-            await _grant_assignee(task, email, message, someone_typeid, user_id=user_id, notify=False)
-        if task.remote:
+            await _grant_assignee(
+                task,
+                email,
+                message,
+                someone_typeid,
+                user_id=user_id,
+                notify=False,
+                with_create=stamps,
+            )
+        if was_remote:
             await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
     except HubError:
         if not was_remote and task.remote:
-            # The share above saved the row silently and left it clean, so a save here
-            # would announce nothing: announce it, or the UI keeps showing a local task.
+            # Restore the prior stamps (the hub grants the role before it emails, so access may already
+            # be held) and announce the latched ``remote=True`` so the UI stops showing a local task.
+            try:
+                await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=prior_stamps, strict=True)
+            except HubError as revert_err:
+                logger.warning("[task-assign] could not revert hub stamps after refused invite: %s", revert_err)
             await task.notify_updated()
         raise
 
@@ -302,7 +342,13 @@ async def hand_over(
 
 
 async def assign_on_hub(
-    task: Task, *, email: str | None, someone_typeid, message: str | None = None, user_id: str | None = None
+    task: Task,
+    *,
+    email: str | None,
+    someone_typeid,
+    message: str | None = None,
+    user_id: str | None = None,
+    notify_by_email: bool = True,
 ) -> None:
     """Put ``task`` on the hub and give it to its assignee. Safe to repeat: the share is once-only,
     and the hub answers an invite the assignee already holds as done (hub f9ff57ace) — so a retry
@@ -313,7 +359,7 @@ async def assign_on_hub(
     if not await ensure_task_on_hub(task, someone_typeid):
         await task.save(someone_typeid)
         await push_hub_fields(task, ("assignee_id", "assignee", "reporter_id", "reporter"))
-    await _invite_assignee(task, email, message, user_id=user_id)
+    await _invite_assignee(task, email, message, user_id=user_id, notify_by_email=notify_by_email)
 
 
 @action.post(action_name="link-conversation", types=["task"])

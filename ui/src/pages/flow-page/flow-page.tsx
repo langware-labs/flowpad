@@ -5,6 +5,9 @@ import { CollapsedSidebar } from '@src/components/collapsed-sidebar';
 import { RailEntriesProvider } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { TopNavBar } from '@src/components/top-nav-bar/TopNavBar';
 import { Footer } from '@src/components/footer';
+import { useMobileLayout } from '@src/hooks/use-mobile';
+import { hasMobileHeader, mobilePanel, MobileNavigation } from '@src/components/phone-shell/MobileNavigation';
+import '@src/components/phone-shell/mobile.css';
 import { PhoneMenu } from '@src/components/phone-shell/PhoneMenu';
 import { PhoneTopBar } from '@src/components/phone-shell/PhoneTopBar';
 import { SidebarProvider } from '@src/components/ui/sidebar';
@@ -15,11 +18,17 @@ import { useDockLayout } from './use-dock-layout';
 import { UnifiedTabStrip } from './content-panel/unified-tab-strip';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
 import { PageId } from '@sdk';
-import { VIEWER_REGISTRY, type ViewType } from '@src/types/ViewType';
+import { VIEWER_REGISTRY, ViewType } from '@src/types/ViewType';
 import { TabFullScreenExit, useTabFullScreen } from '@src/tabs/tab-full-screen';
+import { VibeNewChat } from './vibe-new-chat';
 
+const MobileChats = lazy(() =>
+  import('@src/components/phone-shell/MobileChats').then((m) => ({ default: m.MobileChats })),
+);
+const MobileMore = lazy(() =>
+  import('@src/components/phone-shell/MobileMore').then((m) => ({ default: m.MobileMore })),
+);
 const VibeWorkspace = lazy(() => import('./vibe-workspace').then((m) => ({ default: m.VibeWorkspace })));
-const VibeNewChat = lazy(() => import('./vibe-new-chat').then((m) => ({ default: m.VibeNewChat })));
 const VibeNoProcessWorkspace = lazy(() =>
   import('./vibe-no-process-workspace').then((m) => ({ default: m.VibeNoProcessWorkspace })),
 );
@@ -44,14 +53,17 @@ export default function FlowPage() {
   // session of a vibe-only agent has none either: its own Close stands in for the X.
   const fullScreen = useTabFullScreen((s) => s.on);
 
-  const vibeOnly = !!useVibeOnlyAgent(vibeSession?.processId);
+  // Only while a workspace shows it: out of Vibe the session is a plain tab under the strip.
+  const vibeOnly = !!useVibeOnlyAgent(layout === DockLayout.CONTENT ? null : vibeSession?.processId);
+  const mobile = useMobileLayout() && !windowMode && !fullScreen && !vibeOnly;
+  const panel = mobile ? mobilePanel(currentDock) : null;
+  const primary = mobile && hasMobileHeader(currentDock?.viewType);
+  const showNavigation = mobile && (panel || primary || currentDock?.viewType === ViewType.HOME);
+  const stripEligible = !windowMode && !vibeOnly && currentDock?.page !== PageId.HUB;
   const framedByStrip =
-    !windowMode &&
-    !vibeOnly &&
+    stripEligible &&
     layout !== DockLayout.VIBE_NEW_CHAT &&
-    layout !== DockLayout.VIBE_NO_PROCESS &&
-    // The hub page materializes no tabs: its strip would only ever be an empty band.
-    currentDock?.page !== PageId.HUB;
+    layout !== DockLayout.VIBE_NO_PROCESS;
 
   // A phone (below md) is one pane: the nav bar, rail, tab strip and footer are desktop chrome, and
   // `PhoneTopBar` stands in for them. CSS only — nothing unmounts, and at md and up nothing changes.
@@ -73,9 +85,13 @@ export default function FlowPage() {
         <div className={phoneChrome}>
           <TopNavBar />
         </div>
-        {!ownsPhoneHeader && <PhoneTopBar />}
+        {!panel && !primary && !ownsPhoneHeader && <PhoneTopBar />}
         <PhoneMenu />
-        <div data-testid="flow-page" className="flex min-h-0 w-full flex-1 overflow-hidden">
+        <div
+          data-testid="flow-page"
+          data-mobile-panel={panel ?? undefined}
+          className="flex min-h-0 w-full flex-1 overflow-hidden"
+        >
           {/* Collapsed Icon Sidebar (~50px wide) */}
           <div className={phoneChrome}>
             <CollapsedSidebar />
@@ -86,9 +102,9 @@ export default function FlowPage() {
               (dozens of chips) blows the column out to thousands of px,
               pushing the right arrow / close-all / opener toolbar off-screen. */}
           <div className="flex min-w-0 flex-1 flex-col">
-            {framedByStrip && (
-              <div className={phoneChrome}>
-                <UnifiedTabStrip />
+            {stripEligible && (
+              <div className={framedByStrip ? phoneChrome : 'hidden'}>
+                <UnifiedTabStrip shortcuts={framedByStrip} />
               </div>
             )}
             <TabStripOwnedAbove.Provider value={framedByStrip}>
@@ -115,9 +131,7 @@ export default function FlowPage() {
                       <VibeNoProcessWorkspace />
                     </Suspense>
                   ) : layout === DockLayout.VIBE_NEW_CHAT ? (
-                    <Suspense fallback={<ScreenLoading />}>
-                      <VibeNewChat />
-                    </Suspense>
+                    <VibeNewChat />
                   ) : (
                     <ContentPanel />
                   )}
@@ -129,7 +143,13 @@ export default function FlowPage() {
               <Footer />
             </div>
           </div>
+          {panel && (
+            <div className="mobile-overlay">
+              <Suspense fallback={<ScreenLoading />}>{panel === 'chats' ? <MobileChats /> : <MobileMore />}</Suspense>
+            </div>
+          )}
         </div>
+        {showNavigation && <MobileNavigation />}
       </RailEntriesProvider>
     </SidebarProvider>
   );

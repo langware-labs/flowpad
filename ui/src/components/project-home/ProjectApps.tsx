@@ -1,7 +1,7 @@
 import { Trans } from '@lingui/react/macro';
 import type { Project } from '@sdk';
 import type { ReactNode } from 'react';
-import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreatePanel';
+import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreateTiles';
 import { useOpenProjectApp, useProjectApps } from '@src/components/top-nav-bar/use-project-apps';
 import { WebAppAvatar } from '@src/components/webapp-display/WebAppIcon';
 

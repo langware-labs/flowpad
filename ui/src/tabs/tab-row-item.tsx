@@ -24,7 +24,7 @@ import {
   WebApp,
   type TabLifecycleEntry,
 } from '@sdk';
-import { EntityIcon } from '@src/components/graph-view/ui/EntityIcon';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { favoriteTargetForDock } from '@src/components/favorites/favorite-target';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import { resumeDock, tabDock } from '@src/tabs/project-entry';
@@ -233,8 +233,9 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       title: label || viewerTitle(viewType) || viewType,
       titleClassName,
       icon: (
-        <EntityIcon
+        <ShownEntityIcon
           type={tab.target_type}
+          id={tab.target_id}
           density="compact"
           showLocationTooltip={false}
           className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
@@ -367,8 +368,9 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
           const statusReason = item.statusReason || undefined;
           if (focusType && focusEditable) {
             item.icon = (
-              <EntityIcon
+              <ShownEntityIcon
                 type={focusType}
+                id={focusId}
                 density="compact"
                 showLocationTooltip={false}
                 className="h-3.5 w-3.5 shrink-0 text-muted-foreground"

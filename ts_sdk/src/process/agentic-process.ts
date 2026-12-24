@@ -278,7 +278,7 @@ export interface QueueEntry {
  * `fresh` is false when nothing is stored for the target currently on display.
  */
 /** `context_data` keys the backend rewrites whole; merged by replacement, never deep-merged. */
-const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context'] as const;
+const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context', 'automation_form'] as const;
 
 export interface DisplayContextState {
   fresh: boolean;
@@ -3436,30 +3436,36 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     // performance and removes the empty-shell-after-refresh failure mode
     // (the cached ``status === RUNNING`` could outlive the actual worker).
     // restart() can leave this object evicted (a stopped, hidden row is retired);
-    // re-register before the request so the launch broadcast still reaches it.
+    // re-register and pin it across POST /open so a late `closed` WS broadcast
+    // from POST /exit cannot re-evict it before the launch update lands.
     if (!dataManager.getByTypeIdFromCache(this.typeId)) dataManager.register_new_entity(this.typeId, this);
-    const actionInfo = new ActionInfo('open', AgenticProcess.type, this.id, 'POST');
-    // Sampled per launch, not per caller: the CLI reads the theme at startup, so
-    // a mid-session toggle recolors the next worker, never the running one.
-    const theme = hostTerminalTheme();
-    actionInfo.bodyParameters = { ...(options ?? {}), ...(theme ? { theme } : {}) };
-    const tOpen = performance.now();
-    toplog.log('agentic_process.load', `AgenticProcess.start POST /open sent proc=${this.id.slice(0, 8)}`);
-    const result = await dataManager.callAction<
-      unknown,
-      {
-        shell_id: string;
-        pty_id: string;
-        session_id: string | null;
-        status?: string;
-        shell: Record<string, unknown>;
-      } | null
-    >(actionInfo);
-    toplog.log(
-      ['process_load', 'agentic_process.load'],
-      `AgenticProcess.start POST /open took ${msSince(tOpen)}ms proc=${this.id.slice(0, 8)} ok=${!!result}`,
-    );
-    return this.adoptOpenPayload(result, { ptyTimeout: options?.ptyTimeout, beforeAttach: hooks?.beforeAttach });
+    const unpin = dataManager.subscribe(this.typeId, () => undefined);
+    try {
+      const actionInfo = new ActionInfo('open', AgenticProcess.type, this.id, 'POST');
+      // Sampled per launch, not per caller: the CLI reads the theme at startup, so
+      // a mid-session toggle recolors the next worker, never the running one.
+      const theme = hostTerminalTheme();
+      actionInfo.bodyParameters = { ...(options ?? {}), ...(theme ? { theme } : {}) };
+      const tOpen = performance.now();
+      toplog.log('agentic_process.load', `AgenticProcess.start POST /open sent proc=${this.id.slice(0, 8)}`);
+      const result = await dataManager.callAction<
+        unknown,
+        {
+          shell_id: string;
+          pty_id: string;
+          session_id: string | null;
+          status?: string;
+          shell: Record<string, unknown>;
+        } | null
+      >(actionInfo);
+      toplog.log(
+        ['process_load', 'agentic_process.load'],
+        `AgenticProcess.start POST /open took ${msSince(tOpen)}ms proc=${this.id.slice(0, 8)} ok=${!!result}`,
+      );
+      return await this.adoptOpenPayload(result, { ptyTimeout: options?.ptyTimeout, beforeAttach: hooks?.beforeAttach });
+    } finally {
+      unpin();
+    }
   }
 
   /**

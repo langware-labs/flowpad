@@ -78,9 +78,9 @@ def agent_of(trigger: Any) -> Optional[str]:
     for action in getattr(trigger, "actions", None) or []:
         if str(getattr(action, "action_type", "")) == "run_agent" and getattr(action, "target_type_id", None):
             return str(action.target_type_id)
-    agent = ((getattr(trigger, "then", None) or {}).get("run_agent") or {}).get("agent")
-    if agent:
-        return str(agent)
+    run_agent = (getattr(trigger, "then", None) or {}).get("run_agent")
+    if isinstance(run_agent, dict) and run_agent.get("agent"):
+        return str(run_agent["agent"])
     parent = str(getattr(trigger, "parent_type_id", "") or "")
     return parent if parent.startswith("agent-") else None
 
@@ -180,7 +180,7 @@ async def overview(*, include_inactive: bool = False) -> list[AutomationSummary]
     # names from memory instead of one lookup after another.
     agents = {agent_of(t) for t in triggers} | {str(t.parent_type_id) for t in triggers if getattr(t, "parent_type_id", None)}
     _, flows, deployments = await asyncio.gather(
-        asyncio.gather(*(names.name(agent) for agent in agents if agent)),
+        asyncio.gather(*(names.agent(agent) for agent in agents if agent)),
         workflows_by_trigger(),
         deployments_named_by(triggers),
     )

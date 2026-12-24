@@ -324,6 +324,12 @@ carry the right-aligned actions: annotate, **open-in-window** (`display-open-in-
 for entities/files → in-app dock tab; `display-open-external` for webapps →
 `window.open`), and a `historySlot`.
 
+A viewer with actions of its own (an HTML page's refresh and open in browser) wraps them
+in `<ViewerActions>`: they join this same row, or a slim bar above the viewer where there
+is no strip (the page in its own tab). Never float them over the content. A web page and
+an app are the exception: they draw the row themselves and take the generic actions
+through `useDisplayChromeSlot()`.
+
 The `historySlot` is `<DisplayHistoryButton>` (`ui/src/pages/flow-page/display-history-button.tsx`):
 a `History`-icon popover listing the stack **newest-first**, each row an "ago" label
 (`formatTimeAgo`, the canonical helper). Clicking a row opens that target as its

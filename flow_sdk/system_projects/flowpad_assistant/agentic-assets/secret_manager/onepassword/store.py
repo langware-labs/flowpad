@@ -178,8 +178,14 @@ class OnePasswordStore(SecretStore):
         return {name: SecretStr(value) for name, value in zip(wanted, values) if value is not None}
 
     async def save(self, values: Mapping[str, Any], *, description: str = "") -> None:
+        pending = plain_values(values)
         held = set(await self.names())
-        for name, value in plain_values(values).items():
+        # Writes go one at a time (1Password answers two at once with 409 Conflict) at ~3.6s a name, so a name
+        # whose value the vault already holds is left alone: re-publishing a 20-name credential took 72s.
+        current = await self.load([name for name in pending if name in held])
+        for name, value in pending.items():
+            if (kept := current.get(name)) and kept.get_secret_value() == value:
+                continue
             if name in held:
                 await self._delete(name)
             template = {

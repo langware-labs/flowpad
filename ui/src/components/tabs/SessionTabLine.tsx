@@ -1,24 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import type { AgenticProcess, SessionBrowserTabs } from '@sdk';
+import { hasWorker, NO_BROWSER, type AgenticProcess, type SessionBrowserTabs } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { BrowserLineView, type BrowserLineOption } from '@src/components/data-sources/BrowserLineView';
+import {
+  BrowserLineView,
+  type BrowserLineAction,
+  type BrowserLineOption,
+} from '@src/components/data-sources/BrowserLineView';
 import type { BrowserDot } from '@src/components/data-sources/channel-browser';
 import { useBrowserTabById, useChannelBrowsers } from '@src/components/data-sources/use-channel-browser';
 
-/** The browser tab a session works in, as one line of its tab card: the browser's name (a click lists its
- *  tabs: New tab, the open ones — another owner's greyed —, Remove), the tab's status, and one button.
- *  Nothing here brings the browser forward except Show tab. */
+/** The browser a session works in, as one line of its tab card: the browser's name (a click lists the browsers
+ *  it can move to and its tabs, another owner's greyed, each with its Remove), the tab's site as a link that
+ *  shows it, its status, and a button only when something is left to do (Add tab, Open, Restart, Pick browser).
+ *  A move opens the tab's page in the new browser; the running worker follows once it is restarted. */
 export function SessionTabLine({ process, bare = false }: { process: AgenticProcess; bare?: boolean }) {
   const { t } = useLingui();
   const { status, project, refresh } = useChannelBrowsers(process.id);
   const [tabs, setTabs] = useState<SessionBrowserTabs | null>(null);
   const [listing, setListing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /** What is being done, in words ('' = nothing to say); null = nothing. */
+  const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(() => void process.browserTabs().then(setTabs, () => setTabs(null)), [process]);
-  // Read again when the session's tab changes (from anywhere).
-  useEffect(load, [load, process.browser_tab]);
+  // Read again when the session's browser or tab changes (from anywhere).
+  const choice = process.context_data?.browser;
+  useEffect(load, [load, process.browser_tab, choice]);
   const toggle = () => {
     if (!listing) load(); // the list shows the tabs open now
     setListing(!listing);
@@ -27,28 +34,37 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
   const browser = tabs?.browser ?? '';
   const tab = useBrowserTabById(process.browser_tab);
   const row = status?.browsers.find((b) => b.id === browser);
-  if (!browser || !row) return null;
+  const removed = tabs?.browser === '' && choice === NO_BROWSER;
+  if (!row && !removed) return null;
   // Flowpad's own browser that is not running (the person's own browsers are reached by their worker).
   // A reported failure is said with its reason: Failing when the browser itself is not working, a Warning
   // when its window runs and only a page failed (the backend keeps that one connected, with its error).
-  const failing = row.state === 'failing';
-  const stopped = row.owner === 'flowpad' && row.state !== 'connected';
+  const failing = row?.state === 'failing';
+  const stopped = row?.owner === 'flowpad' && row.state !== 'connected';
+  const name = row?.name ?? t`No browser`;
 
-  const run = (title: string, work: () => Promise<unknown>) => {
-    setBusy(true);
+  const run = (title: string, work: () => Promise<unknown>, doing = '') => {
+    setBusy(doing);
     setListing(false);
     void work()
       .catch((error: unknown) =>
         notify.error({ title, message: errorMessage(error, title) }),
       )
       .finally(() => {
-        setBusy(false);
+        setBusy(null);
         load();
         refresh();
       });
   };
   const give = (choice: Parameters<AgenticProcess['useTab']>[0]) =>
     run(t`Could not change the session's tab`, () => process.useTab(choice));
+  const move = (to: string) =>
+    run(
+      t`Could not change the browser`,
+      async () => project?.selectBrowser(process.id, to),
+      tab && to !== NO_BROWSER ? t`Opening the tab` : '',
+    );
+  const open = () => run(t`Could not open ${name}`, async () => project?.openBrowser(browser, false, '', failing));
   const show = () =>
     run(t`Could not show the tab`, async () => {
       if (project && tab) await project.openBrowser(browser, false, tab.url ?? '', true, tab.target ?? '');
@@ -56,30 +72,66 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
 
   let dot: BrowserDot = 'off';
   let word = t`No tab`;
-  let button = { label: t`Add tab`, run: toggle };
-  if (stopped) {
+  let link: BrowserLineAction | undefined;
+  let button: BrowserLineAction | undefined = { label: t`Add tab`, run: toggle };
+  if (removed) {
+    word = t`Removed from this session`;
+    button = { label: t`Pick browser`, run: toggle };
+  } else if (stopped) {
     dot = failing ? 'warn' : 'off';
     word = failing ? (row.error ? t`Failing · ${row.error}` : t`Failing`) : t`Not running`;
-    button = {
-      label: t`Open`,
-      run: () => run(t`Could not open ${row.name}`, async () => project?.openBrowser(browser, false, '', failing)),
-    };
+    button = { label: t`Open`, run: open };
   } else if (tab) {
     const site = tab.site || (tabs?.tabs.find((p) => p.target === tab.target)?.host ?? '');
     const ready = tab.state === 'ready';
     dot = ready ? 'connected' : 'off';
-    word = !ready ? tab.detail || t`Opening the tab` : site ? t`${site} · Ready` : t`Ready`;
-    button = { label: t`Show tab`, run: show };
+    word = ready ? t`Ready` : tab.detail || t`Opening the tab`;
+    link = { label: site || t`New tab`, title: t`Show tab`, run: show };
+    button = undefined;
+  } else if (row?.owner === 'user') {
+    button = { label: t`Open`, run: open }; // Flowpad opens no tab for the session in the person's own browser
   }
-  if (!stopped && !failing && row.error) {
+  if (!stopped && !failing && row?.error) {
     dot = 'warn';
     word = t`Warning · ${row.error}`;
   }
+  if (hasWorker(process) && process.restart_required && process.restart_changes?.some((c) => c.field === 'browser')) {
+    dot = 'warn';
+    word = t`Restart to apply`;
+    button = {
+      label: t`Restart`,
+      title: t`Start the session again; its conversation is kept`,
+      run: () => run(t`Could not restart the session`, () => process.restart(), t`Restarting…`),
+    };
+  }
 
+  const [browserGroup, tabGroup] = [t`Browser`, t`Tab`];
   const options: BrowserLineOption[] = [
-    { id: 'new', name: t`New tab`, pick: () => give({ newUrl: '' }) },
+    ...(status?.browsers ?? [])
+      .filter((b) => status?.choices.includes(b.id))
+      .map((b) => ({
+        id: b.id,
+        name: b.name,
+        group: browserGroup,
+        on: b.id === browser,
+        pick: () => (b.id === browser ? setListing(false) : move(b.id)),
+      })),
+    ...(removed
+      ? []
+      : [
+          {
+            id: 'remove-browser',
+            name: t`Remove the browser from this session`,
+            group: browserGroup,
+            pick: () => move(NO_BROWSER),
+          },
+        ]),
+    ...(row?.owner === 'flowpad'
+      ? [{ id: 'new', name: t`New tab`, group: tabGroup, pick: () => give({ newUrl: '' }) }]
+      : []),
     ...(tabs?.tabs ?? []).map((p) => ({
       id: p.target,
+      group: tabGroup,
       name: p.owner_name
         ? t`${p.title || p.host} · used by ${p.owner_name}`
         : [p.title, p.host].filter(Boolean).join(' · ') || p.url,
@@ -87,7 +139,9 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
       off: Boolean(p.owner_name),
       pick: () => give({ target: p.target }),
     })),
-    ...(tab ? [{ id: 'remove', name: t`Remove the tab from this session`, pick: () => give({}) }] : []),
+    ...(tab
+      ? [{ id: 'remove', name: t`Remove the tab from this session`, group: tabGroup, pick: () => give({}) }]
+      : []),
   ];
 
   return (
@@ -96,16 +150,14 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
       <BrowserLineView
         testId="session-tab"
         className={bare ? '' : 'border-t border-border pt-1.5'}
-        title={
-          row.error
-            ? row.error
-            : t`${row.name}: the browser this session works in. Click to change.`
-        }
-        name={row.name}
+        title={row?.error || t`${name}: the browser this session works in. Click to change.`}
+        name={name}
         dot={dot}
-        word={word}
+        word={busy || word}
         onName={toggle}
-        button={{ ...button, busy }}
+        link={link}
+        button={button}
+        busy={busy !== null}
         options={listing ? options : null}
       />
     </div>
