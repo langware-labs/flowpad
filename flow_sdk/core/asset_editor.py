@@ -44,7 +44,7 @@ class AssetEditor(StrEnum):
     DECK_TEMPLATE = "deck_template"
     DECK = "deck"
     SPREADSHEET = "spreadsheet"  # CSV grid / XLSX workbook editor
-    DOCUMENT_FILE = "document_file"  # .docx editor / .txt view
+    DOCUMENT_FILE = "document_file"  # .docx / .pptx editor, .txt view
     AGENT_TRACE = "agent_trace"
     DYNAMIC_WORKFLOW = "dynamic_workflow"
     USAGE_REPORT = "usage_report"
@@ -75,6 +75,7 @@ class AssetEditor(StrEnum):
     AUDIO = "audio"
     PDF = "pdf"
     DOCX = "docx"  # any .docx by path, in the Word editor
+    PPTX = "pptx"  # any .pptx by path, in the PowerPoint editor
     ARCHIVE = "archive"  # a .zip, browsed as the folder it extracts to (a temp copy)
     ICS = "ics"  # an iCalendar file (a meeting invite), shown as its events
     VALUE = "value"  # a .value.json: one DataSpec value, shown by its kind's viewer
@@ -123,6 +124,7 @@ EDITOR_TYPES: dict[AssetEditor, list[str]] = {
     AssetEditor.AUDIO: [],
     AssetEditor.PDF: [],
     AssetEditor.DOCX: [],
+    AssetEditor.PPTX: [],
     AssetEditor.ARCHIVE: [],
     AssetEditor.ICS: [],
     AssetEditor.VALUE: [],

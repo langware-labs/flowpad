@@ -21,8 +21,8 @@ Which vault ONE variable is read from, most specific first (:func:`read_from_vau
 3. the credential's own ``secret_ref`` (the project's pointer, ``{vault, key}``);
 4. the active vault (the table above).
 
-Only :func:`read_from_vault` and :func:`read_deployment_refs` run a manager's command line, and a caller asks for
-them by name: describing a vault never raises an unlock prompt.
+Only :func:`read_from_vault`, :func:`read_deployment_refs` and :func:`held_in_vault` (an open vault only) run a
+manager's command line, and a caller asks for them by name: describing a vault never raises an unlock prompt.
 """
 
 from __future__ import annotations
@@ -263,6 +263,30 @@ async def read_from_vault(names: Iterable[str], target: Any = None) -> dict[str,
     return found | held
 
 
+async def held_in_vault(names: Iterable[str], target: Any = None) -> dict[str, tuple[str, SecretStr]]:
+    """``{NAME: (vault's name, value)}`` for those of ``names`` held by the vault :func:`read_from_vault` would read
+    them from — to compare with a value kept elsewhere. Asks only a vault that is OPEN here, so it never raises an
+    unlock prompt, and never raises: a check must not fail the read it is made for."""
+    from flow_sdk.secrets import managers  # noqa: PLC0415
+    from flow_sdk.secrets.access import access_of  # noqa: PLC0415
+
+    wanted = list(dict.fromkeys(names))
+    refs = await _referenced(wanted, target)
+    if (rest := [n for n in wanted if n not in refs]) and (active := await active_vault_of(target)) is not None:
+        refs |= {name: (active, name) for name in rest}
+    out: dict[str, tuple[str, SecretStr]] = {}
+    for vault, keys in _by_vault(refs):
+        try:
+            if (await access_of(vault.vault)).state != VaultAccess.OPEN:
+                continue
+            held = await managers.store_for(vault.vault).load(list(keys.values()))
+        except Exception as e:  # noqa: BLE001
+            logger.debug("[secrets] vault %s not compared: %s", vault.name, type(e).__name__)
+            continue
+        out.update({name: (vault.name, held[key]) for name, key in keys.items() if key in held})
+    return out
+
+
 async def read_deployment_refs(
     project: Any, names: Iterable[str], *, placement: Any = None, declared: Optional[Mapping[str, Any]] = None
 ) -> dict[str, SecretStr]:
@@ -457,6 +481,7 @@ __all__ = [
     "describe",
     "dump_vault_refs",
     "global_vault",
+    "held_in_vault",
     "parse_vault_refs",
     "project_vaults",
     "read_deployment_refs",

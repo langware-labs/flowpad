@@ -2650,6 +2650,10 @@ msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner i
 msgid "{who} allowance"
 msgstr "{who} allowance"
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} asked to use Flowpad and nobody answered in time."
+msgstr "{who} asked to use Flowpad and nobody answered in time."
+
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "{who} asks for access to <0>{where}</0>"
 msgstr "{who} asks for access to <0>{where}</0>"
@@ -2658,6 +2662,18 @@ msgstr "{who} asks for access to <0>{where}</0>"
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "{who} asks for access to vault <0>{vault}</0>{0}"
 msgstr "{who} asks for access to vault <0>{vault}</0>{0}"
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
+msgstr "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} can no longer use Flowpad."
+msgstr "{who} can no longer use Flowpad."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} can use Flowpad until Flowpad restarts."
+msgstr "{who} can use Flowpad until Flowpad restarts."
 
 #. placeholder {0}: detail.project_name ?? '—'
 #: src/components/conversation/ShareReplyCard.tsx
@@ -3344,6 +3360,7 @@ msgid "a command in the project folder"
 msgstr "a command in the project folder"
 
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
 msgid "A comment cannot be placed here."
 msgstr "A comment cannot be placed here."
 
@@ -3595,6 +3612,10 @@ msgstr "a shared project"
 #: src/components/harness-login/funding-pill.ts
 msgid "A sign-in is in progress"
 msgstr "A sign-in is in progress"
+
+#: src/components/assets/editor/pptx/pptx-runtime.tsx
+msgid "A slide in this file is damaged, so it cannot be saved here."
+msgstr "A slide in this file is damaged, so it cannot be saved here."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "A source is one remote stream — one feed, channel, drive or mailbox. It syncs as soon as it is added, then on the heartbeat."
@@ -5513,6 +5534,10 @@ msgstr "Answer"
 msgid "Answer in the customer's language."
 msgstr "Answer in the customer's language."
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "Answer it in Flowpad itself."
+msgstr "Answer it in Flowpad itself."
+
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "Answer or ask the agent…"
 msgstr "Answer or ask the agent…"
@@ -5866,6 +5891,7 @@ msgstr "Approval failed"
 
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/conversation/PageAccessCard.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
@@ -7672,8 +7698,8 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/ProjectDependencyDialog.tsx
@@ -9557,8 +9583,10 @@ msgstr "Commands excluded from sandboxing"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/docx/docx-runtime.tsx
 #: src/components/assets/editor/docx/docx-runtime.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/pptx/pptx-runtime.tsx
+#: src/components/assets/editor/pptx/pptx-runtime.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -9568,8 +9596,8 @@ msgstr "Comment"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 msgid "Comments"
 msgstr "Comments"
@@ -10590,6 +10618,10 @@ msgstr "Could not annotate view"
 msgid "Could not answer the prompt"
 msgstr "Could not answer the prompt"
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "Could not answer the request."
+msgstr "Could not answer the request."
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Could not apply"
 #~ msgstr "Could not apply"
@@ -11306,11 +11338,11 @@ msgstr "Could not open this calendar file: {error}"
 #~ msgstr "Could not open this document: {0}"
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
+#: src/components/assets/editor/office/OfficeFrame.tsx
 msgid "Could not open this document: {error}"
 msgstr "Could not open this document: {error}"
 
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 msgid "Could not open this document: {path}"
 msgstr "Could not open this document: {path}"
 
@@ -13132,8 +13164,8 @@ msgstr "delete"
 #: src/components/assets/delete-asset-modal.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/AssetEditorHeader.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationQuickCard.tsx
@@ -18357,6 +18389,14 @@ msgstr "Harness-generated entry (not typed by you)"
 msgid "Harnesses"
 msgstr "Harnesses"
 
+#: src/components/assets/editor/pptx/PptxAssetEditor.tsx
+msgid "Has charts"
+msgstr "Has charts"
+
+#: src/components/assets/editor/pptx/PptxAssetEditor.tsx
+msgid "Has charts that are not shown here. Open in PowerPoint to see them."
+msgstr "Has charts that are not shown here. Open in PowerPoint to see them."
+
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Has files"
 msgstr "Has files"
@@ -21685,8 +21725,8 @@ msgstr "Loading..."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
+#: src/components/assets/editor/office/OfficeFrame.tsx
 #: src/components/assets/editor/ReportAssetShell.tsx
 #: src/components/assets/editor/spreadsheet/CsvGrid.tsx
 #: src/components/assets/editor/spreadsheet/UniverXlsxEditor.tsx
@@ -22427,7 +22467,7 @@ msgstr "MCP servers explicitly enabled"
 msgid "MCP tools"
 msgstr "MCP tools"
 
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
+#: src/components/assets/editor/office/use-comment-author.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -24248,11 +24288,15 @@ msgstr "No comments yet."
 msgid "No comments yet. Select text and press the wand to ask for a change."
 msgstr "No comments yet. Select text and press the wand to ask for a change."
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "No comments yet. Select text in the document to comment on it."
 msgstr "No comments yet. Select text in the document to comment on it."
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "No comments yet. Select text or a shape and press Comment, or comment on the whole slide."
+msgstr "No comments yet. Select text or a shape and press Comment, or comment on the whole slide."
+
+#: src/components/assets/editor/office/CommentsPanel.tsx
 msgid "No comments."
 msgstr "No comments."
 
@@ -30733,7 +30777,7 @@ msgid "Read time limit (seconds)"
 msgstr "Read time limit (seconds)"
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Read-only"
 msgstr "Read-only"
@@ -31322,6 +31366,7 @@ msgid "registered watchers: <0>{registeredCount}</0>"
 msgstr "registered watchers: <0>{registeredCount}</0>"
 
 #: src/components/conversation/GuestMessageLine.tsx
+#: src/components/conversation/PageAccessCard.tsx
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "Reject"
 msgstr "Reject"
@@ -31517,6 +31562,7 @@ msgid "Remove {name} from agent"
 msgstr "Remove {name} from agent"
 
 #: src/components/connections-manager/usage-cell.tsx
+#: src/components/conversation/PageAccessCard.tsx
 msgid "Remove access"
 msgstr "Remove access"
 
@@ -31901,8 +31947,8 @@ msgstr "Rename worker"
 msgid "Renew key"
 msgstr "Renew key"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
@@ -32023,8 +32069,8 @@ msgstr "Replies on its own while nobody on the team has picked the ticket up; on
 msgid "Replies:"
 msgstr "Replies:"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Reply"
@@ -32378,8 +32424,8 @@ msgid "Resize the From column"
 msgstr "Resize the From column"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "Resolve"
 msgstr "Resolve"
@@ -33558,8 +33604,8 @@ msgstr "Sandbox upgraded"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -33650,7 +33696,7 @@ msgstr "Save details"
 msgid "Save failed"
 msgstr "Save failed"
 
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
 msgstr "Save failed: {saveError}"
@@ -36042,6 +36088,10 @@ msgstr "Show the process"
 msgid "Show the raw record"
 msgstr "Show the raw record"
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "Show the whole request to approve it"
+msgstr "Show the whole request to approve it"
+
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 #~ msgid "Show this session as"
 #~ msgstr "Show this session as"
@@ -36685,6 +36735,10 @@ msgstr "Skipped: the check before running found nothing"
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "Slack"
 msgstr "Slack"
+
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "Slide {0}"
+msgstr "Slide {0}"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Slower. To wipe rows first, use Clear Index then Full."
@@ -38915,7 +38969,7 @@ msgstr "The codes stop working and their machines are deleted."
 msgid "The comment could not be written into this document."
 msgstr "The comment could not be written into this document."
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 msgid "The commented text was removed"
 msgstr "The commented text was removed"
 
@@ -39550,6 +39604,10 @@ msgstr "The sign-in did not finish."
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "The skill matches HEAD."
 msgstr "The skill matches HEAD."
+
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "The slide you were commenting on is no longer in the presentation."
+msgstr "The slide you were commenting on is no longer in the presentation."
 
 #: src/components/data-sources/source-parts.tsx
 msgid "The source could not be pulled"
@@ -40216,6 +40274,10 @@ msgstr "This is a cloud resource — it will be destroyed in the cloud, not just
 msgid "This is its first start, so it takes a few minutes."
 msgstr "This is its first start, so it takes a few minutes."
 
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "This is not a PowerPoint presentation this editor can read"
+msgstr "This is not a PowerPoint presentation this editor can read"
+
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "This is not a Word document this editor can read"
 msgstr "This is not a Word document this editor can read"
@@ -40634,6 +40696,10 @@ msgstr "This removes the project from the list on this computer. It has no files
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "This removes the schedule from the agent. Past runs stay in the run history."
 msgstr "This removes the schedule from the agent. Past runs stay in the run history."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "This request is no longer open."
+msgstr "This request is no longer open."
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "This request will stay on this machine."
@@ -41823,7 +41889,7 @@ msgstr "Unit"
 msgid "unknown"
 msgstr "unknown"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr "Unknown"
@@ -44137,7 +44203,7 @@ msgstr "Would not"
 msgid "Write & plan"
 msgstr "Write & plan"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 msgid "Write a comment"
 msgstr "Write a comment"
 
@@ -44145,7 +44211,7 @@ msgstr "Write a comment"
 msgid "Write a note…"
 msgstr "Write a note…"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Write a reply"
@@ -44459,6 +44525,10 @@ msgstr "You received a new message from <0>{senderName}</0>."
 #: src/pages/entry/MessageLanding.tsx
 msgid "You received a new task from <0>{senderName}</0>."
 msgstr "You received a new task from <0>{senderName}</0>."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "You rejected the request of {who} to use Flowpad."
+msgstr "You rejected the request of {who} to use Flowpad."
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"

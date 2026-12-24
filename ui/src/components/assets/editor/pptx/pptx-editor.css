@@ -1,0 +1,9 @@
+/* The library measures slide text left to right and paints it where the page's direction puts it:
+   in a right-to-left app the words would land in the wrong places. */
+.pptx-editor svg {
+  direction: ltr;
+}
+/* Charts are not drawn here, so an empty placeholder does not offer one. */
+.pptx-editor [data-placeholder-insert$='|chart'] {
+  display: none;
+}

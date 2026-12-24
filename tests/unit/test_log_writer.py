@@ -131,3 +131,24 @@ def test_a_failing_log_raises_nothing_and_names_the_loss_once_it_works_again():
 
     notice, line = log.getvalue().splitlines()
     assert notice.endswith("writes lost here: 1") and line == "there is space"
+
+
+def test_an_access_key_in_an_address_is_not_written(log, tmp_path, monkeypatch):
+    from flow_sdk import log_writer
+    from flow_sdk.cli import cli_log
+
+    key = "k" * 32
+    log.disk.set()
+    writer = log_writer.LogWriter()
+    stream = writer.wrap(log)
+    stream.write(f'"WebSocket /api/v1/connect/ws/1?state={key}" [accepted]\n')
+    stream.write(f"/dock/shell?viewMode=vibe&stateKey={key}#x /auth/gate%3Fcookie-gate%3D{key} state=waiting_for_an_answer\n")
+    writer.finish()
+
+    assert log.getvalue() == (
+        '"WebSocket /api/v1/connect/ws/1?state=[key]" [accepted]\n'
+        "/dock/shell?viewMode=vibe&stateKey=[key]#x /auth/gate%3Fcookie-gate%3D[key] state=waiting_for_an_answer\n"
+    )
+    monkeypatch.setattr(cli_log, "_cli_log_dir", lambda: tmp_path)
+    cli_log.append_entry({"command": ["flow", "show", f"http://localhost:5099/?state={key}"]})
+    assert key not in (tmp_path / "cli.log.jsonl").read_text()

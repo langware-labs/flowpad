@@ -85,7 +85,7 @@ def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = F
             if verb == "vault-access":
                 return await svc.vault_access(pid, vault, payload.get("scope") or "", payload.get("change") or "")
             if verb == "vault-read":
-                return await svc.vault_read(pid, payload["names"])
+                return await svc.vault_read(pid, payload["names"], payload["given"])
             if verb == "vault-check":
                 return await svc.vault_check(pid, vault)
             if verb == "publish":
@@ -195,13 +195,26 @@ def run_cmd(
     project: _ProjectOpt = None,
 ) -> None:
     """Run COMMAND with NAMES in its environment: each from this environment when it is there, else read from
-    the active vault. Nothing is printed and nothing is saved; the command's own exit code is returned."""
+    the active vault. No value is printed and nothing is saved; the command's own exit code is returned. A value
+    that is not the vault's (when the vault is open) is still the one used, and stderr says so."""
     given = caller_env()
-    wanted = [n.strip() for n in names.split(",") if n.strip() and not given.get(n.strip())]
+    asked = [n.strip() for n in names.split(",") if n.strip()]
+    wanted = [n for n in asked if not given.get(n)]
+    held = {n: given[n] for n in asked if n not in wanted}
     # Read by the backend when one runs: it holds the manager's access, and this process is a session of its own.
-    pid = _project_id(discover_port(required=False), project) or ""
-    answer = (_call("vault-read", {"project_id": pid, "names": wanted}, needs_project=False) or {}) if wanted else {}
+    port = discover_port(required=False)
+    pid = _project_id(port, project) or ""
+    payload = {"project_id": pid, "names": wanted, "given": held}
+    # With nothing to read, only a running backend is asked to compare, and one too slow to answer fails nothing.
+    answer = (_call("vault-read", payload, needs_project=False, may_lag=not wanted) or {}) if wanted or port else {}
     values = answer.get("values") or {}
+    for c in answer.get("conflicts") or []:
+        where = "in this environment" if c["name"] in held else "on this computer"
+        keep = (
+            f" Keep one: `flow secrets fetch {c['credential']}` takes the vault's, "
+            f"`flow secrets publish {c['credential']} --vault {c['vault']}` keeps this computer's."
+        ) if c["credential"] else ""
+        typer.echo(f"warning: {c['name']} has one value {where} and another in vault {c['vault']}; the vault's is not used.{keep}", err=True)
     if missing := answer.get("missing"):
         # Named before the command runs: one started without a value fails later, far from why.
         lines = "; ".join(f"{m['name']}: {m['why']}" for m in missing)

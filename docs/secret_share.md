@@ -224,7 +224,11 @@ A ref naming a vault the project does not declare is ignored; a name the chosen 
 An agent that lacks a secret in its environment reads it from there (the rule is in
 `instructions/common.md`): `flow secrets run NAME[,NAME] -- <command>` hands the values to that one
 command and saves nothing (a value stored here for the project is used first, then the vault: the one read,
-`credential_service.load`, that a data source's values also come through); `flow credentials load <credential>` prints which names a Credential gives and
+`credential_service.load`, that a data source's values also come through). When the vault is open and holds
+**another** value for that name, the value here is still the one used and the command warns on stderr, by name
+(`conflicts` in the answer, `credential_service._conflicts`): `flow secrets fetch <credential>` takes the vault's,
+`flow secrets publish <credential> --vault <vault>` keeps this computer's. The same value in both places says
+nothing, a sealed vault is not asked, and a data source's poll does not compare; `flow credentials load <credential>` prints which names a Credential gives and
 that command, never a value; `flow secrets active` says which vault is in use and prints its manager's
 own instructions (`agentic-assets/secret_manager/<name>/instructions.md`) — the same text a session
 gets in its system prompt at launch (the `SECRET_MANAGER` layer, `docs/agent/system-prompt-layers.md`). `flow secrets vault default
@@ -339,7 +343,9 @@ hub `flowpad/hub/builtin/device_key.py`. Tests: `tests/unit/test_secrets/test_se
    may not declare the same variable; saving refuses it.
 3. The machine's attachment map (`ComputeNode.attached_secrets`) filters the set.
 4. Each value is read from the store the process's deployment keeps it in;
-   failures are logged by name and skipped. Nothing declared — the common case —
+   failures are logged by name and skipped. A named instance (`oss`, `dev-1`) keeps the user scope's
+   `.env.local` in its own folder (`<instance_dir>/home/`) and only reads `~/.env.local` after it: a key stored
+   for a test never replaces the person's. Nothing declared — the common case —
    returns before any deployment lookup.
 5. An explicitly set process variable still wins (`setdefault`).
 

@@ -198,7 +198,7 @@ variable and a deployment become a config:
 
 | store (no config)       | config it passes to `SecretStore.get`                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `env_file`              | `env_file_path`: the scope root's `.env.local` (`development`) or `.env.<env>.local`; in `development`, `fallback_paths`: the project's declared `env_files` |
+| `env_file`              | `env_file_path`: the scope root's `.env.local` (`development`) or `.env.<env>.local`; in `development`, `fallback_paths`: the project's declared `env_files`, or, for the user scope of a named instance, `~/.env.local` |
 | `vault`                 | `prefix`: `credential.project.<pid>.` / `credential.user.`, with `<env>.` after `credential.` for a named environment |
 | any, + `lm_provider`    | `entries`: the one `lm_api.<provider>` entry, whatever the variable is called                                         |
 

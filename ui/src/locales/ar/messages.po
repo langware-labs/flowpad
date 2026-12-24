@@ -2650,6 +2650,10 @@ msgstr ""
 msgid "{who} allowance"
 msgstr "حصة من {who}"
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} asked to use Flowpad and nobody answered in time."
+msgstr "طلب {who} استخدام Flowpad ولم يردّ أحد في الوقت المناسب."
+
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "{who} asks for access to <0>{where}</0>"
 msgstr "يطلب {who} الوصول إلى <0>{where}</0>"
@@ -2658,6 +2662,18 @@ msgstr "يطلب {who} الوصول إلى <0>{where}</0>"
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "{who} asks for access to vault <0>{vault}</0>{0}"
 msgstr "يطلب {who} الوصول إلى الخزنة <0>{vault}</0>{0}"
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
+msgstr "يطلب {who} استخدام Flowpad. إذا وافقتم، فسيتمكن من فعل كل ما يمكنكم فعله هنا، بما في ذلك تشغيل الأوامر على هذا الحاسوب."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} can no longer use Flowpad."
+msgstr "لم يعد بإمكان {who} استخدام Flowpad."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "{who} can use Flowpad until Flowpad restarts."
+msgstr "يمكن لـ {who} استخدام Flowpad حتى إعادة تشغيل Flowpad."
 
 #. placeholder {0}: detail.project_name ?? '—'
 #: src/components/conversation/ShareReplyCard.tsx
@@ -3344,6 +3360,7 @@ msgid "a command in the project folder"
 msgstr "أمر في مجلد المشروع"
 
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
 msgid "A comment cannot be placed here."
 msgstr "لا يمكن إضافة تعليق هنا."
 
@@ -3595,6 +3612,10 @@ msgstr "مشروع مشترك"
 #: src/components/harness-login/funding-pill.ts
 msgid "A sign-in is in progress"
 msgstr "تسجيل الدخول قيد التنفيذ"
+
+#: src/components/assets/editor/pptx/pptx-runtime.tsx
+msgid "A slide in this file is damaged, so it cannot be saved here."
+msgstr "إحدى الشرائح في هذا الملف تالفة، لذا لا يمكن حفظه هنا."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "A source is one remote stream — one feed, channel, drive or mailbox. It syncs as soon as it is added, then on the heartbeat."
@@ -5513,6 +5534,10 @@ msgstr "الرد"
 msgid "Answer in the customer's language."
 msgstr "الرد بلغة العميل."
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "Answer it in Flowpad itself."
+msgstr "يُرجى الرد على الطلب في Flowpad نفسه."
+
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "Answer or ask the agent…"
 msgstr "إجابة أو سؤال للوكيل…"
@@ -5866,6 +5891,7 @@ msgstr "فشلت الموافقة"
 
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/conversation/PageAccessCard.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
@@ -7672,8 +7698,8 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/ProjectDependencyDialog.tsx
@@ -9557,8 +9583,10 @@ msgstr "الأوامر المستثناة من الحماية الرملية"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/docx/docx-runtime.tsx
 #: src/components/assets/editor/docx/docx-runtime.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/pptx/pptx-runtime.tsx
+#: src/components/assets/editor/pptx/pptx-runtime.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -9568,8 +9596,8 @@ msgstr "تعليق"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 msgid "Comments"
 msgstr "التعليقات"
@@ -10590,6 +10618,10 @@ msgstr "تعذر تعليق العرض"
 msgid "Could not answer the prompt"
 msgstr "تعذّر الرد على الموجّه"
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "Could not answer the request."
+msgstr "تعذّر الرد على الطلب."
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Could not apply"
 #~ msgstr ""
@@ -11306,11 +11338,11 @@ msgstr ""
 #~ msgstr "تعذّر فتح هذا المستند: {0}"
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
+#: src/components/assets/editor/office/OfficeFrame.tsx
 msgid "Could not open this document: {error}"
 msgstr "تعذّر فتح هذا المستند: {error}"
 
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 msgid "Could not open this document: {path}"
 msgstr "تعذر فتح هذا المستند: {path}"
 
@@ -13132,8 +13164,8 @@ msgstr "حذف"
 #: src/components/assets/delete-asset-modal.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/AssetEditorHeader.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationQuickCard.tsx
@@ -18357,6 +18389,14 @@ msgstr "إدخال من Harness (وليس من كتابتكم)"
 msgid "Harnesses"
 msgstr "الأطر"
 
+#: src/components/assets/editor/pptx/PptxAssetEditor.tsx
+msgid "Has charts"
+msgstr "يحتوي على مخططات"
+
+#: src/components/assets/editor/pptx/PptxAssetEditor.tsx
+msgid "Has charts that are not shown here. Open in PowerPoint to see them."
+msgstr "يحتوي على مخططات لا تظهر هنا. افتحه في PowerPoint لرؤيتها."
+
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Has files"
 msgstr "يحتوي على ملفات"
@@ -21685,8 +21725,8 @@ msgstr "جاري التحميل..."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
+#: src/components/assets/editor/office/OfficeFrame.tsx
 #: src/components/assets/editor/ReportAssetShell.tsx
 #: src/components/assets/editor/spreadsheet/CsvGrid.tsx
 #: src/components/assets/editor/spreadsheet/UniverXlsxEditor.tsx
@@ -22427,7 +22467,7 @@ msgstr "خوادم MCP مفعلة بشكل صريح"
 msgid "MCP tools"
 msgstr "أدوات MCP"
 
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
+#: src/components/assets/editor/office/use-comment-author.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -24248,11 +24288,15 @@ msgstr "لا توجد تعليقات حتى الآن."
 msgid "No comments yet. Select text and press the wand to ask for a change."
 msgstr "لا توجد تعليقات بعد. يمكن تحديد نص والضغط على العصا السحرية لطلب تغيير."
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "No comments yet. Select text in the document to comment on it."
 msgstr "لا توجد تعليقات بعد. حدد نصًا في المستند للتعليق عليه."
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "No comments yet. Select text or a shape and press Comment, or comment on the whole slide."
+msgstr "لا توجد تعليقات بعد. حدد نصًا أو شكلًا واضغط على «تعليق»، أو علّق على الشريحة بأكملها."
+
+#: src/components/assets/editor/office/CommentsPanel.tsx
 msgid "No comments."
 msgstr "لا توجد تعليقات."
 
@@ -30733,7 +30777,7 @@ msgid "Read time limit (seconds)"
 msgstr ""
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Read-only"
 msgstr "للقراءة فقط"
@@ -31322,6 +31366,7 @@ msgid "registered watchers: <0>{registeredCount}</0>"
 msgstr "المراقبون المسجَّلون: <0>{registeredCount}</0>"
 
 #: src/components/conversation/GuestMessageLine.tsx
+#: src/components/conversation/PageAccessCard.tsx
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "Reject"
 msgstr "رفض"
@@ -31517,6 +31562,7 @@ msgid "Remove {name} from agent"
 msgstr "إزالة {name} من الوكيل"
 
 #: src/components/connections-manager/usage-cell.tsx
+#: src/components/conversation/PageAccessCard.tsx
 msgid "Remove access"
 msgstr "إزالة الوصول"
 
@@ -31901,8 +31947,8 @@ msgstr "إعادة تسمية العامل"
 msgid "Renew key"
 msgstr "تجديد المفتاح"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
@@ -32023,8 +32069,8 @@ msgstr "يردّ تلقائيًا ما دام لم يتولَّ أحد من ال
 msgid "Replies:"
 msgstr "الردود:"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Reply"
@@ -32378,8 +32424,8 @@ msgid "Resize the From column"
 msgstr "تغيير حجم عمود «من»"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "Resolve"
 msgstr "حل التعارضات"
@@ -33558,8 +33604,8 @@ msgstr "تمت ترقية البيئة المعزولة"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -33650,7 +33696,7 @@ msgstr "حفظ التفاصيل"
 msgid "Save failed"
 msgstr "فشل الحفظ"
 
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/office/OfficeAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
 msgstr "فشل الحفظ: {saveError}"
@@ -36042,6 +36088,10 @@ msgstr "إظهار لوحة العملية"
 msgid "Show the raw record"
 msgstr "عرض السجل الخام"
 
+#: src/components/conversation/PageAccessCard.tsx
+msgid "Show the whole request to approve it"
+msgstr "اعرضوا الطلب كاملًا للموافقة عليه"
+
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 #~ msgid "Show this session as"
 #~ msgstr "عرض هذه الجلسة كـ"
@@ -36685,6 +36735,10 @@ msgstr "تم التخطي: الفحص قبل التشغيل لم يجد شيئً
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "Slack"
 msgstr "Slack"
+
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "Slide {0}"
+msgstr "الشريحة {0}"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Slower. To wipe rows first, use Clear Index then Full."
@@ -38915,7 +38969,7 @@ msgstr "تتوقف الرموز عن العمل وتُحذف أجهزتها."
 msgid "The comment could not be written into this document."
 msgstr "تعذرت كتابة التعليق في هذا المستند."
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 msgid "The commented text was removed"
 msgstr "تمت إزالة النص الذي عُلّق عليه"
 
@@ -39550,6 +39604,10 @@ msgstr "لم يكتمل تسجيل الدخول."
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "The skill matches HEAD."
 msgstr "المهارة تطابق HEAD."
+
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "The slide you were commenting on is no longer in the presentation."
+msgstr "الشريحة التي كنت تعلّق عليها لم تعد موجودة في العرض التقديمي."
 
 #: src/components/data-sources/source-parts.tsx
 msgid "The source could not be pulled"
@@ -40216,6 +40274,10 @@ msgstr "هذا مورد سحابي — سيتم إتلافه في السحابة
 msgid "This is its first start, so it takes a few minutes."
 msgstr "هذا هو أول تشغيل لها، لذا يستغرق عدة دقائق."
 
+#: src/components/assets/editor/pptx/PptxFileEditor.tsx
+msgid "This is not a PowerPoint presentation this editor can read"
+msgstr "هذا ليس عرض PowerPoint تقديميًا يمكن للمحرر قراءته"
+
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "This is not a Word document this editor can read"
 msgstr "هذا ليس مستند Word يمكن للمحرر قراءته"
@@ -40634,6 +40696,10 @@ msgstr "تُزيل هذه العملية المشروع من القائمة عل
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "This removes the schedule from the agent. Past runs stay in the run history."
 msgstr "سيُزال الجدول الزمني من الوكيل. تبقى عمليات التشغيل السابقة في سجل التشغيلات."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "This request is no longer open."
+msgstr "لم يعد هذا الطلب مفتوحًا."
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "This request will stay on this machine."
@@ -41823,7 +41889,7 @@ msgstr "الوحدة"
 msgid "unknown"
 msgstr "غير معروفة"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr ""
@@ -44137,7 +44203,7 @@ msgstr "لن يلتقط"
 msgid "Write & plan"
 msgstr "الكتابة والتخطيط"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 msgid "Write a comment"
 msgstr "اكتب تعليقًا"
 
@@ -44145,7 +44211,7 @@ msgstr "اكتب تعليقًا"
 msgid "Write a note…"
 msgstr "كتابة ملاحظة…"
 
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Write a reply"
@@ -44459,6 +44525,10 @@ msgstr "وصلتكم رسالة جديدة من <0>{senderName}</0>."
 #: src/pages/entry/MessageLanding.tsx
 msgid "You received a new task from <0>{senderName}</0>."
 msgstr "وصلتكم مهمة جديدة من <0>{senderName}</0>."
+
+#: src/components/conversation/PageAccessCard.tsx
+msgid "You rejected the request of {who} to use Flowpad."
+msgstr "رفضتم طلب {who} لاستخدام Flowpad."
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"

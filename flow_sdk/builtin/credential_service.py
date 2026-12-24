@@ -1300,17 +1300,18 @@ async def active_vault(project_id: str = "", target: str = "") -> dict[str, Any]
     return {"active": used.model_dump(mode="json"), "instructions": instructions}
 
 
-async def vault_read(project_id: str, names: list[str]) -> dict[str, Any]:
+async def vault_read(project_id: str, names: list[str], given: Optional[Mapping[str, str]] = None) -> dict[str, Any]:
     """``names`` through :func:`load`: stored here for the project, else from the vault it is read from — the
     deployment's vault choice, else the person's pick here, else its credential's ``secret_ref``, else the
     project's active vault (``secrets.active``):
     ``{values: {NAME: value}}``. THE ONE verb that answers values — for `flow secrets run` alone, which hands them to one command's environment and saves nothing.
+    ``given``: the values the command already has, compared with the vault's (``conflicts``, see :func:`load`).
     It is asked of the backend so that every read uses the backend's own access to the manager: 1Password
     grants its command line a sign-in per process session, and each agent command is a session of its own."""
     from flow_sdk.secrets.active import read_from_vault  # noqa: PLC0415
     from flow_sdk.secrets.errors import SecretStoreError  # noqa: PLC0415
 
-    return await load(project_id, names, read=read_from_vault, error=SecretStoreError)
+    return await load(project_id, names, read=read_from_vault, error=SecretStoreError, compare=given or {})
 
 
 _BY_ID: Any = object()
@@ -1326,6 +1327,7 @@ async def load(
     placement: Any = None,
     credential: str = "",
     strict: bool = True,
+    compare: Optional[Mapping[str, str]] = None,
 ) -> dict[str, Any]:
     """``names``' values — THE one read of a Credential's values, for a command, a process and a data source
     alike: a connection's variable from its sign-in (the token, refreshed — ``token_for``); the rest from where
@@ -1333,7 +1335,9 @@ async def load(
     vault for what is still missing. ``{values, missing: [{name, why}]}`` — what is not there is named with its
     reason, never dropped in silence. ``project``: the reader's, already read (else by ``project_id``);
     ``credential``: only that Credential's declarations; ``strict=False``: a vault that cannot answer names its
-    variables missing instead of raising (a poll must not fail on it)."""
+    variables missing instead of raising (a poll must not fail on it). ``compare``: also answer ``conflicts``, the
+    values stored here — and those of ``compare``, which the caller holds — that are not the vault's
+    (:func:`_conflicts`); a poll leaves it out, and its vault unasked."""
     from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare, resolve_project_secrets  # noqa: PLC0415
     from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
 
@@ -1358,15 +1362,18 @@ async def load(
         else:
             group = f" --group {var.group}" if var.group else ""
             missing.append({"name": name, "why": f"not connected: flow connections connect {var.provider}{group}"})
+    used = dict(compare or {})
+    declared = declare(pairs)
     if stored and pairs:
         # As a spawn reads them (``resolve_attached_secrets``): a variable the deployment points at a vault
         # comes from that vault, the rest from where they are stored.
         from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
 
-        declared = declare(pairs)
         here = await resolve_project_secrets(project, only=stored, declared=declared, placement=placement)
-        here |= await read_deployment_refs(project, stored, placement=placement, declared=declared)
-        values.update({n: text for n, v in here.items() if (text := v.get_secret_value().strip())})
+        chosen = await read_deployment_refs(project, stored, placement=placement, declared=declared)
+        texts = {n: text for n, v in (here | chosen).items() if (text := v.get_secret_value().strip())}
+        values.update(texts)
+        used.update({n: text for n, text in texts.items() if n not in chosen})
         stored = [n for n in stored if n not in values]
     if stored:
         try:
@@ -1378,12 +1385,29 @@ async def load(
             return {"values": values, "missing": missing + [{"name": n, "why": str(e)} for n in stored]}
         values.update({name: value.get_secret_value() for name, value in held.items()})
         missing += [{"name": n, "why": "no value in the vault"} for n in stored if n not in held]
-    return {"values": values, "missing": missing}
+    out = {"values": values, "missing": missing}
+    return out if compare is None else {**out, "conflicts": await _conflicts(used, project, declared)}
+
+
+async def _conflicts(used: Mapping[str, str], project: Any, declared: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Of ``used`` (``{NAME: the value here}``), those whose vault holds ANOTHER value: ``{name, vault, credential}``,
+    never a value. ``credential``: the one pointing the variable at that vault, which `flow secrets fetch` and
+    `publish` bring back in step; "" when none does. The same value in both places is no conflict."""
+    from flow_sdk.secrets.active import held_in_vault  # noqa: PLC0415
+
+    out = []
+    for name, (vault, value) in (await held_in_vault(used, project) if used else {}).items():
+        if value.get_secret_value().strip() == used[name].strip():
+            continue
+        spec = declared[name].spec if name in declared else None
+        ref = spec.vars[name].secret_ref if spec is not None else None
+        out.append({"name": name, "vault": vault, "credential": spec.name if ref and ref.vault == vault else ""})
+    return out
 
 
 async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     """``flow credentials load``: read, now, every variable Credential ``name`` gives a process here, and answer
-    their NAMES — ``{name, loaded, missing: [{name, why}], run}``, never a value. Nothing is kept: a command gets
+    their NAMES — ``{name, loaded, missing: [{name, why}], conflicts, run}``, never a value. Nothing is kept: a command gets
     the values by running through ``run`` (``flow secrets run``), which reads them again, a token refreshed.
     Of several sign-in methods: the one status names (``satisfied_method``); none met, what that one lacks."""
     from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
@@ -1396,7 +1420,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         raise CredentialError(f"no credential named {name!r} here")
     vars = spec.vars or {}
     grouped = ways(vars)
-    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli], project=project)
+    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli], project=project, compare={})
     held = set(got["values"])
     uncovered = None
     if spec.signin_methods:
@@ -1429,6 +1453,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         "name": name,
         "loaded": loaded,
         "missing": missing,
+        "conflicts": [c for c in got["conflicts"] if c["name"] in loaded],
         "run": f"flow secrets run {','.join(loaded)} -- <command>" if loaded else "",
     }
 

@@ -34,6 +34,7 @@ CHAT_API = ChannelSpec(
     title="Chat API",
     icon_name="Braces",
     transport=ChannelTransport.FLOWPAD,
+    needs_cloud_login=True,
 )
 
 #: A diagnosis Flowpad runs for a warning or an error (Diagnose & fix): one channel for the diagnosis and, once

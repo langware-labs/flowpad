@@ -21,8 +21,12 @@ it, so the browser withholds the ``SameSite=Lax`` cookie from everything it asks
 for. Such a page presents the state key its opener minted
 (``flow_sdk/server/page_state.py``) -- a key this backend knows is admitted, on
 HTTP and WebSocket alike -- and it loads the browser SDK from ``/sdk/``, the one
-path exemption: public code, read by anyone (its own chunks and stylesheet carry
-no key).
+path exemption for reads: public code, read by anyone (its own chunks and
+stylesheet carry no key).
+
+And a page that has neither may ask the user for a key and wait for the answer
+(``flow_sdk/server/page_access.py``), which decides by the browser's ``Origin``
+who may ask.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from flow_sdk.instance_settings import cookie_gate
-from flow_sdk.server import page_state
+from flow_sdk.server import page_access, page_state
 from flow_sdk.utils.networking import is_loopback
 
 from .cookie_gate_middleware import deny
@@ -43,7 +47,12 @@ class LocalCookieGateMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         conn = HTTPConnection(scope)
-        if _reads_the_sdk(scope) or cookie_gate.verify_cookie(conn) or page_state.lookup(page_state.presented_key(conn)):
+        if (
+            _reads_the_sdk(scope)
+            or cookie_gate.verify_cookie(conn)
+            or page_state.lookup(page_state.presented_key(conn))
+            or page_access.needs_no_key(scope, conn)
+        ):
             await self.app(scope, receive, send)
             return
 

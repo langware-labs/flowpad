@@ -18,6 +18,7 @@
 import { sdkConfig } from '../config/index';
 import { FlowMessage } from '../entities/flow-message';
 import { initSdk } from '../main';
+import { askForAccess } from '../page-access';
 import { showPageStateError, stateKey } from '../page-state';
 import { readValue } from '../viewers/kinds';
 import { appOption, applyHostTheme, hasHost, postToHost } from './host';
@@ -66,6 +67,7 @@ function asBareFile(): void {
   document.head.prepend(sheet);
   if (!stateKey()) {
     showPageStateError('missing');
+    void askForAccess();
     throw new Error('This page was opened without a state key.');
   }
 }

@@ -24,6 +24,8 @@ const REDACTIONS = [
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, MASK],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, MASK],
   [/(:\/\/[^\s/:@]+:)[^\s/@]+@/g, `$1${MASK}@`],
+  // The keys an address of this machine carries (flow_sdk/log_writer.py masks the same ones).
+  [/((?:[?&]|%3F|%26)(?:state|stateKey|cookie-gate)(?:=|%3D))[A-Za-z0-9_-]{16,}/gi, `$1${MASK}`],
 ];
 
 /** Mask obvious credentials. Paths (incl. the user name in them) are deliberately NOT touched. */

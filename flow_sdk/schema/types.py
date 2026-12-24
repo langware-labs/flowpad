@@ -155,8 +155,8 @@ class EntityType(StrEnum):
     # A flat tabular file asset — a .csv or an .xlsx workbook, both editable,
     # discovered anywhere in a project, rendered in a grid editor.
     SPREADSHEET = "spreadsheet"
-    # A read-only document file (.docx / .txt) inside a docs folder — listed with
-    # the markdown Documents and opened in a read-only preview.
+    # An Office document or a text file (DOCUMENT_FILE_EXTS) inside a docs folder —
+    # listed with the markdown Documents.
     DOCUMENT_FILE = "document_file"
     FLOWPAD_DIAGNOSIS = "flowpad_diagnosis"
     # A diagnosis someone ELSE runs and writes into on the hub, by id, with no login

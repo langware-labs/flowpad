@@ -29,6 +29,7 @@ from pydantic import SecretStr
 from flow_sdk.core.project_status import changes_status
 from flow_sdk.schema.data_spec.credential_contract import (
     DEFAULT_ENVIRONMENT,
+    ENV_LOCAL_FILENAME,
     SCOPE_PROJECT,
     SCOPE_SYSTEM,
     SCOPE_USER,
@@ -62,9 +63,16 @@ class CredentialScope:
 
     @cached_property
     def declared_env_files(self) -> tuple[tuple[Path, str], ...]:
-        """``(path, declared)`` for each env file a project lists in its manifest (``env_files``).
+        """``(path, declared)`` for each env file read after the written one: those a project lists in its
+        manifest (``env_files``); for the person on a named instance, their real home's.
         Read once per scope object, on first use — most callers (a vault, a write, a named
         environment) never need it. A path a symlink takes out of the project is skipped."""
+        if self.scope == SCOPE_USER:
+            from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+            settings = get_instance_settings()
+            home = (settings.user_home / ENV_LOCAL_FILENAME, f"~/{ENV_LOCAL_FILENAME}")
+            return (home,) if settings.user_asset_home else ()
         if self.scope != SCOPE_PROJECT or self.root is None:
             return ()
         from flow_sdk.assets.project_manifest import read_env_files  # noqa: PLC0415
@@ -94,10 +102,12 @@ class CredentialScope:
 
 
 def user_scope() -> CredentialScope:
-    from flow_sdk.assets.placement import Scope  # noqa: PLC0415
+    """The person's own. A named instance (a dev or a test one) writes beside its own user-scope assets and only
+    READS the real home's file: a key stored for a test never replaces the person's."""
+    from flow_sdk.assets.placement import AssetClass, Scope  # noqa: PLC0415
     from flow_sdk.builtin.asset_placement import root_for_scope  # noqa: PLC0415
 
-    return CredentialScope(SCOPE_USER, None, root_for_scope(Scope.USER))
+    return CredentialScope(SCOPE_USER, None, root_for_scope(Scope.USER, asset_class=AssetClass.REPO))
 
 
 def project_scope(project: "Project") -> CredentialScope:

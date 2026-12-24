@@ -52,8 +52,8 @@ def _is_claude_project(folder: Path) -> bool:
     return os.path.isdir(sessions) and is_indexable_project_folder(folder)
 
 
-# The Documents tree lists markdown and the read-only document files
-# (DOCUMENT_FILE: .docx / .txt) of the same docs folders.
+# The Documents tree lists markdown and the document files (DOCUMENT_FILE)
+# of the same docs folders.
 def _doc_tree_exts() -> tuple[str, ...]:
     from flow_sdk.assets.types.document_file import DOCUMENT_FILE_EXTS  # noqa: PLC0415
 
@@ -61,7 +61,7 @@ def _doc_tree_exts() -> tuple[str, ...]:
 
 
 def walk_markdown_files(root: Path, under: str | None = None) -> list[str]:
-    """Recursively collect the document files (``.md``, ``.docx``, ``.txt``) under
+    """Recursively collect the document files (``_doc_tree_exts``) under
     ``root``'s doc folders, honoring ``.gitignore``.
 
     Only files inside a ``docs``/``doc`` folder count (see :func:`is_in_doc_dir`)

@@ -23,6 +23,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from flow_sdk.utils.loopback import LOOPBACK_ORIGIN
+
 from .driver_types import FlowDrivers
 
 
@@ -55,7 +57,7 @@ class FlowServer:
         self._shutdown_hooks: list[Callable] = []
         self._cors_config: dict = {
             "allow_origins": ["null"],  # "null" origin for srcdoc/sandboxed iframes
-            "allow_origin_regex": r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+            "allow_origin_regex": LOOPBACK_ORIGIN,
             "allow_credentials": True,
             "allow_methods": ["*"],
             "allow_headers": ["*"],
@@ -153,9 +155,11 @@ class FlowServer:
         app.include_router(health_router, prefix="/api/v1/health")
         app.include_router(health_router, prefix="/health")
         app.include_router(wiki_router)
+        from .routes.page_access import router as page_access_router
         from .routes.page_state import router as page_state_router
 
         app.include_router(page_state_router)
+        app.include_router(page_access_router)
 
         # 6. User routers (in order added)
         for router, kwargs in self._routers:

@@ -266,9 +266,15 @@ export default defineConfig(({ mode }) => {
       })(),
     },
     optimizeDeps: {
-      // The .docx editor's core and fonts find their .wasm and font files next to their own
-      // module, which pre-bundling moves away. Their CommonJS dependencies still need it.
-      exclude: ['playwright-core', 'playwright', '@docx-editor.dev/core', '@docx-editor.dev/fonts'],
+      // The .docx and .pptx editors' cores and fonts find their .wasm and font files next to their
+      // own module, which pre-bundling moves away. Their CommonJS dependencies still need it.
+      exclude: [
+        'playwright-core',
+        'playwright',
+        '@docx-editor.dev/core',
+        '@docx-editor.dev/fonts',
+        '@pptx-editor.dev/core',
+      ],
       include: [
         'axios',
         'uuid',
@@ -289,6 +295,10 @@ export default defineConfig(({ mode }) => {
         '@docx-editor.dev/core > utif2',
         '@docx-editor.dev/core > bidi-js',
         '@docx-editor.dev/core > harfbuzzjs',
+        '@pptx-editor.dev/core > bidi-js',
+        '@pptx-editor.dev/core > emf-converter',
+        '@pptx-editor.dev/core > fast-xml-parser',
+        '@pptx-editor.dev/core > fflate',
       ],
       // The .docx editor's shaping library uses top-level await.
       esbuildOptions: { target: 'es2022' },

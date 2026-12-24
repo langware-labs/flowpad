@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { MessageSquareText, Zap } from 'lucide-react';
-import { AgenticProcess, Conversation, ProcessKind, TypeId } from '@sdk';
+import { AgenticProcess, Conversation, ProcessKind, Trigger, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { Button } from '@src/components/ui/button';
 import { useFlowpadAssistantProject } from '@src/components/floating-chat/useFlowpadAssistantProject';
@@ -19,7 +19,8 @@ export function useAutomationRule(conversationId: string | null | undefined) {
     [conversationId],
   );
   const { data: conversation } = useEntity<Conversation>(conversationTypeId);
-  return { conversation, rule: conversation?.channel_source_id ? new TypeId(conversation.channel_source_id) : null };
+  const ruleId = conversation?.channel_source_id;
+  return { conversation, rule: ruleId?.startsWith(`${Trigger.type}-`) ? new TypeId(ruleId) : null };
 }
 
 /**

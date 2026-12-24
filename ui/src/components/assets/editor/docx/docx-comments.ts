@@ -8,6 +8,7 @@
  * an action rewrites those bytes, which the editor takes back as one undoable step.
  */
 import JSZip from 'jszip';
+import type { OfficeComment, OfficeThread } from '../office/CommentsPanel';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -29,14 +30,6 @@ const COMMENTS_EX = {
   xml: `<w15:commentsEx xmlns:w15="${W15}"/>`,
 };
 
-export interface DocxComment {
-  id: string;
-  author: string;
-  /** ISO date as the file has it, or null. */
-  date: string | null;
-  text: string;
-}
-
 /** A stretch of one paragraph, in the editor's own addressing (`blockId`, UTF-16 offsets). */
 export interface TextRange {
   blockId: string;
@@ -44,12 +37,9 @@ export interface TextRange {
   length: number;
 }
 
-export interface DocxThread extends DocxComment {
-  resolved: boolean;
-  replies: DocxComment[];
+export interface DocxThread extends OfficeThread {
   /** The commented text, one entry per paragraph. Empty when it is no longer in the document. */
   ranges: TextRange[];
-  quote: string;
 }
 
 export interface DocxReview {
@@ -388,8 +378,8 @@ export async function readReview(
   });
 
   const threads: (DocxThread & { order: number })[] = [];
-  const replies = new Map<string, DocxComment[]>();
-  const plain = (c: Element): DocxComment => ({
+  const replies = new Map<string, OfficeComment[]>();
+  const plain = (c: Element): OfficeComment => ({
     id: wAttr(c, 'id') ?? '',
     author: wAttr(c, 'author') ?? '',
     date: wAttr(c, 'date'),

@@ -7527,11 +7527,23 @@ class AgenticProcess(Entity):
             self._set_display_authoritative(())
 
     async def propose_form(self, fields: dict | None) -> dict:
-        """Put ``fields`` in the automation form this session is docked at (``None``: drop what it proposed).
-        The page shows them unsaved; the person saves. ``NoFormOpen`` when no form is open beside it."""
+        """Put ``fields`` in the automation form beside this chat (``None``: drop what it proposed).
+        The page shows them unsaved."""
         self.context_data = with_proposed_form(self.context_data, fields)
         await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         return self.context_data[AUTOMATION_FORM_KEY]
+
+    async def automation_saved(self, trigger_id: str) -> None:
+        """The automation this chat works on is saved, by the person or by the chat: the chat links it and is
+        found by it from here on, what it proposed is spent, and the page beside it becomes the saved one."""
+        from flow_sdk.core.display_target import resolve_display_target  # noqa: PLC0415
+
+        self.add_shared_context_entities(TypeId("trigger", trigger_id), via="user")
+        self.context_key = f"automation:{trigger_id}"  # `automationChatKey` in the UI
+        self.context_data = with_proposed_form(self.context_data, None)
+        await self._save_display_authoritative((AUTOMATION_FORM_KEY, CONTEXT_KEY))
+        if (self.context_data.get("last_shown") or {}).get("view_type") == "automations":
+            await self.on_show(await resolve_display_target(view=f"automations?trigger={trigger_id}"))
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -7550,11 +7562,14 @@ class AgenticProcess(Entity):
         such save — cheaper than a lost show, and shows are rare vs saves."""
         if not getattr(self, "exist_in_db", False):
             return
-        mirrored = [k for k in DISPLAY_KEYS if k not in self._authoritative_display_keys()]
+        authoritative = self._authoritative_display_keys()
+        mirrored = [k for k in DISPLAY_KEYS if k not in authoritative]
         current_context = self.context_data if isinstance(self.context_data, dict) else {}
         latest = await AgenticProcess.get_by_id(self.id)
         if latest is None or latest is self:
             return
+        if CONTEXT_KEY not in authoritative:
+            self.context_key = latest.context_key  # only ``automation_saved`` moves it, often mid-turn
         latest_context = latest.context_data if isinstance(latest.context_data, dict) else {}
         # Drop any stale in-memory display, then re-attach the DB's authoritative
         # copy — so this save can neither clobber a newer show nor resurrect an
