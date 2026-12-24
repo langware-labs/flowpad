@@ -96,7 +96,7 @@ interface NewDeploymentDialogProps {
   project: Project;
   /** An agent id to preset as the main agent; else the project's recommendation. */
   presetMainAgentId?: string | null;
-  /** Opened from that agent's own page: it starts on who uses it, and the agent's settings stay on its page. */
+  /** Opened from that agent's own page: the agent's settings stay there, with no Settings link here. */
   fromAgent?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -141,7 +141,7 @@ export function NewDeploymentDialog({
   const [sourceKind, setSourceKind] = useState<DeploymentSourceKind>('commit');
   const [sourceRef, setSourceRef] = useState('');
   const [headCommit, setHeadCommit] = useState('');
-  const [step, setStep] = useState<DeployStep>(fromAgent ? DeployStep.Audience : DeployStep.Machine);
+  const [step, setStep] = useState<DeployStep>(DeployStep.Machine);
   const [billing, setBilling] = useState<MachineBilling>('hourly');
   const [size, setSize] = useState<ComputeNodeSize>(ComputeNodeSize.SMALL);
   // `undefined`, here and for the channels and the budget: not touched, so the deployment this goes on with keeps its own.

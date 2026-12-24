@@ -225,7 +225,6 @@ describe('New deployment', () => {
     Element.prototype.scrollIntoView = vi.fn();
     const { default: userEvent } = await import('@testing-library/user-event');
     const { deploy } = renderDialog(AGENT_ID, null, true);
-    fireEvent.click(screen.getByTestId('new-deployment-back'));
     expect(screen.getByTestId('new-deployment-idle')).toHaveTextContent('After 15 min idle');
     await userEvent.click(screen.getByTestId('new-deployment-idle'));
     await userEvent.click(screen.getByRole('option', { name: 'After 5 min idle' }));
@@ -462,6 +461,7 @@ describe('New deployment', () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     projectAgents.extra = [other()];
     const { deploy, onLaunched } = renderDialog(AGENT_ID, null, true);
+    pick('hourly', 'sm');
     expect(await screen.findByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
     await userEvent.click(screen.getByTestId('new-deployment-main-agent'));
     expect(screen.queryByRole('option', { name: 'No agent' })).toBeNull();
@@ -621,8 +621,9 @@ describe('New deployment', () => {
     await waitFor(() => expect(deploy.mock.calls[1]?.[0]?.channels).toEqual(['slack', 'chat_api']));
   });
 
-  it("from the agent's page it starts on Who uses it, with no Settings link; Environment has only values", async () => {
+  it("from the agent's page it starts on the machine too, with no Settings link; Environment has only values", async () => {
     renderDialog(AGENT_ID, null, true);
+    pick('hourly', 'sm');
     expect(await screen.findByTestId('new-deployment-audience-shared')).toHaveAttribute('aria-checked', 'true');
     expect(screen.queryByTestId('new-deployment-open-settings')).toBeNull();
     openEnvironment();
