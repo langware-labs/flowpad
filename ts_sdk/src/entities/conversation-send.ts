@@ -1,4 +1,5 @@
 import { dataManager } from '../APIEntity';
+import { ExpressionNode, QueryFilter, QueryRequest } from '../FlowSync/query';
 import { ActionInfo } from '../models/ActionInfo';
 import { normalizeEmail } from '../utils/utils';
 import { sendReply } from './notifications';
@@ -7,6 +8,7 @@ import {
   ConversationParticipant,
   createProjectConversation,
   deleteConversation,
+  deploymentParticipant,
   deploymentTypeIdOf,
   DEPLOYMENT_MEMBER_ROLES,
 } from './conversation';
@@ -346,4 +348,28 @@ export async function createAndSendConversation(
 
   if (opts?.draftRef) opts.draftRef.current = null;
   return { conversation_id: conversationId };
+}
+
+/**
+ * The caller's own conversation with the agent of a shared deployment, named after it: the one they already have, or a
+ * new one. Own means the two of them only, so a group the agent was added to is never taken for it.
+ */
+export async function ownDeploymentConversation(deploymentId: string, name: string): Promise<string> {
+  const match = new ExpressionNode({
+    op: '$AND',
+    operands: [
+      new ExpressionNode({ op: '$EQ', operands: ['title', name] }),
+      new ExpressionNode({ op: '$IS_NULL', operands: ['deleted_at'] }),
+    ],
+  });
+  const query = new QueryFilter({ match, order_by: [{ [Conversation.recencyField]: 'desc' }] });
+  for (const conversation of await Conversation.query<Conversation>(
+    new QueryRequest({ type: Conversation.type, query }),
+  )) {
+    const members = await conversation.fetchMembers();
+    if (members.length === 2 && members.some((m) => m.subject_typeid === `deployment-${deploymentId}`))
+      return conversation.id;
+  }
+  const members = [deploymentParticipant(deploymentId, name)];
+  return (await createConversationForShare({ title: name, members })).conversation_id;
 }

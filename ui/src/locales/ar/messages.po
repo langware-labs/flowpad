@@ -12298,6 +12298,10 @@ msgstr "تعذّر فتح طرفية"
 msgid "Couldn’t open item. Refresh tags and try again."
 msgstr ""
 
+#: src/pages/entry/DeploymentLanding.tsx
+msgid "Couldn't open the conversation."
+msgstr "تعذّر فتح المحادثة."
+
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "Couldn't open the help desk"
 msgstr "تعذر فتح مكتب المساعدة"
@@ -15876,10 +15880,9 @@ msgstr "أصبح لدى جميع أعضاء {teamName} صلاحية الوصول
 msgid "Everyone in {teamName} will get the project you pick."
 msgstr "سيحصل كل أعضاء {teamName} على المشروع المختار."
 
-#. placeholder {0}: deployment.name
 #: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
-msgid "Everyone you add works with the same agent, on the same machine. To talk to it, they start a new conversation and pick {0}."
-msgstr "كل من تضيفه يعمل مع الوكيل نفسه، على الجهاز نفسه. للتحدث إليه، يبدأ محادثة جديدة ويختار {0}."
+msgid "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
+msgstr "كل من تضيفه يعمل مع الوكيل نفسه، على الجهاز نفسه. دعوته تفتح محادثة معه."
 
 #. placeholder {0}: keys.join(', ')
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx

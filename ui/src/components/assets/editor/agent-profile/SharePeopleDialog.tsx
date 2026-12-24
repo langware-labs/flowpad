@@ -29,8 +29,8 @@ export function SharePeopleDialog({ deployment, onClose }: { deployment: Deploym
           </DialogTitle>
           <DialogDescription>
             <Trans>
-              Everyone you add works with the same agent, on the same machine. To talk to it, they start a new
-              conversation and pick {deployment.name}.
+              Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation
+              with it.
             </Trans>
           </DialogDescription>
         </DialogHeader>
