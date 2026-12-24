@@ -175,8 +175,13 @@ export const placePill = (place: PluginReleasePlace) =>
   place.code === 'in_review'
     ? { state: 'starting' as const, label: t`In review` }
     : { state: PLACE_STATES[place.state].state, label: i18n._(PLACE_STATES[place.state].label) };
-export const byUrgency = (places: PluginReleasePlace[]): PluginReleasePlace[] =>
-  [...places].sort((a, b) => PLACE_ORDER.indexOf(a.state) - PLACE_ORDER.indexOf(b.state));
+/** What needs somebody first; once a place refused, that one alone, and the others as they went out. */
+export const byUrgency = (places: PluginReleasePlace[]): PluginReleasePlace[] => {
+  const rank = places.some(isProblem)
+    ? (p: PluginReleasePlace) => (isProblem(p) ? 0 : 1)
+    : (p: PluginReleasePlace) => PLACE_ORDER.indexOf(p.state);
+  return [...places].sort((a, b) => rank(a) - rank(b));
+};
 export const isProblem = (place: PluginReleasePlace) => place.state === 'not_accepted' || place.state === 'failed';
 
 /** What needs somebody first, then the released ones, then the ones nobody has yet. */

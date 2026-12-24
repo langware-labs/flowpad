@@ -76,8 +76,10 @@ class Look:
             for p in self.parts
         ] + [PluginPartSpec(kind=kind, name=name, change=how) for (kind, name), how in changed.items() if how is PartChange.GONE]
         out = next((r for r in releases if r.running), None)
+        # One that is still going out is not yet the version people have.
+        has = next((r.version for r in releases if r.released_at and not r.running), "")
         return PluginViewSpec(
-            id=self.id, name=manifest.name, description=manifest.description, version=self.last,
+            id=self.id, name=manifest.name, description=manifest.description, version=has,
             state=release.state_of(releases), changes=len(changed) or int(bool(self.last) and self._documents_changed()),
             to_fix=sum(c.to_fix for c in self.checks(ask_directory=False)), counts=dict(Counter(p.kind for p in self.parts)),
             created_at=created_at, parts=sorted(rows, key=lambda r: order.index(r.kind)), stays=stays_in_project(self.home),
