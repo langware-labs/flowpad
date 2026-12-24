@@ -1,6 +1,7 @@
 /**
- * Share a private deployment: whoever is let in gets their own machine, a copy of this one. By invite codes the owner
- * hands out, or by one public link; both may be on together. What was handed out is managed on the deployment's page.
+ * Share a private deployment: whoever is let in gets their own machine, a copy of this one. People are added by name or
+ * email; anyone else comes in by invite codes the owner hands out, or by one public link. All may be on together. The
+ * codes and the link are managed on the deployment's page.
  */
 import { Deployment, type Agent, type NewPublicInviteCode, type PublicDeploymentsState } from '@sdk';
 import { Trans, Plural, useLingui } from '@lingui/react/macro';
@@ -28,6 +29,7 @@ import {
 } from './agent-public-access';
 import { saveCodeNames } from './FreshCodes';
 import { parseOwnCodes } from './InviteCodesDialog';
+import { SharePeople } from './SharePeople';
 
 enum ShareStep {
   Choose = 'choose',
@@ -232,26 +234,27 @@ export function ShareDeploymentDialog({
           </DialogDescription>
         </div>
 
-        {step === ShareStep.Choose &&
-          (elsewhere ? (
-            <p className="text-sm" data-testid="share-elsewhere">
-              <Trans>
-                This agent is already shared from{' '}
-                <button
-                  type="button"
-                  className="text-primary underline-offset-2 hover:underline"
-                  onClick={() => navigation.openDock(elsewhere.projectPagePointer ?? elsewhere.dockPointer)}
-                >
-                  {elsewhere.name}
-                </button>
-                . Turn sharing off there to share it from here.
-              </Trans>
+        {step === ShareStep.Choose && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm font-medium">
+              <Trans>Who can open it</Trans>
             </p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium">
-                <Trans>Who can open it</Trans>
+            <SharePeople deployment={deployment} />
+            {elsewhere ? (
+              <p className="text-sm" data-testid="share-elsewhere">
+                <Trans>
+                  This agent is already shared from{' '}
+                  <button
+                    type="button"
+                    className="text-primary underline-offset-2 hover:underline"
+                    onClick={() => navigation.openDock(elsewhere.projectPagePointer ?? elsewhere.dockPointer)}
+                  >
+                    {elsewhere.name}
+                  </button>
+                  . Turn sharing off there to share it from here.
+                </Trans>
               </p>
+            ) : (
               <div className="grid grid-cols-2 gap-2">
                 <Choice
                   title={t`Invite codes`}
@@ -268,8 +271,9 @@ export function ShareDeploymentDialog({
                   testId="share-choose-link"
                 />
               </div>
-            </div>
-          ))}
+            )}
+          </div>
+        )}
 
         {step === ShareStep.Link && (
           <>

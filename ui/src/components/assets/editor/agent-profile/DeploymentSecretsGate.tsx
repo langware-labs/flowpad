@@ -1,4 +1,3 @@
-import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { useState } from 'react';
 import { Check, Loader2, TriangleAlert } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -8,6 +7,8 @@ import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
+
+import { ConnectHere, connectionName } from './ConnectHere';
 
 interface BusyButtonProps {
   label: string;
@@ -119,10 +120,25 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
   const grantedWith = (item: AgentReadinessItem) =>
     readiness.items.filter((i) => i.status === 'missing' && i.connection === item.connection && i.group === item.group);
 
+  // One sign-in or authorization settles all a connection grants: one row for them, its first missing item's.
+  const shown = readiness.items.filter(
+    (item) =>
+      !item.connection ||
+      item ===
+        (grantedWith(item)[0] ??
+          readiness.items.find((i) => i.connection === item.connection && i.group === item.group)),
+  );
+
+  /** What a missing item says. A terminal command is the CLI's fix: here the row's own button or field is. */
+  const missingText = (item: AgentReadinessItem) => {
+    const command = item.fix.startsWith('flow ');
+    if (exhausted(item)) return command ? t`Not on this computer either` : t`Not on this computer either — ${item.fix}`;
+    if (!command) return item.fix;
+    return item.connection ? t`${connectionName(item)} is not connected` : t`not set`;
+  };
+
   const actionFor = (item: AgentReadinessItem) => {
     const key = item.requirement.name;
-    // One sign-in or authorization settles them all: only the first carries the button.
-    if (item.connection && grantedWith(item)[0] !== item) return undefined;
     const button = (label: string, testId: string, run: () => Promise<void>) => (
       <BusyButton
         label={label}
@@ -151,22 +167,11 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
     if (item.connection && !item.remedy) {
       // Not connected on this computer: Connect here, the same button every sign-in uses; then re-ask readiness.
       return (
-        <ConnectButton
-          provider={item.connection}
-          group={item.group || undefined}
-          scopes={item.scopes}
-          size="sm"
-          className="h-6 px-2 text-xs"
+        <ConnectHere
+          to={item}
           disabled={busy !== null}
           testId={`deployment-secret-connect-${key}`}
           onGranted={() => void fix(key, () => Promise.resolve())}
-          onError={(e) =>
-            notify.error({
-              title: t`Could not connect ${key}`,
-              message: errorMessage(e, t`It failed.`),
-              forceToast: true,
-            })
-          }
         />
       );
     }
@@ -178,9 +183,10 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
       <p className="text-xs font-medium text-muted-foreground">
         <Trans>What the {readiness.environment} machine still needs</Trans>
       </p>
-      {readiness.items.map((item) => {
+      {shown.map((item) => {
         const missing = item.status === 'missing';
         const key = item.requirement.name;
+        const text = missing ? missingText(item) : item.where;
         return (
           <div key={`${item.requirement.kind}:${key}`} className="flex flex-col gap-1">
             <div className="flex items-center gap-2 text-xs" data-testid={`deployment-secret-${key}`}>
@@ -192,9 +198,9 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
               ) : (
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
               )}
-              <span className="font-mono">{key}</span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground" title={missing ? item.fix : item.where}>
-                {!missing ? item.where : exhausted(item) ? t`Not on this computer either — ${item.fix}` : item.fix}
+              {item.connection ? <span>{connectionName(item)}</span> : <span className="font-mono">{key}</span>}
+              <span className="min-w-0 flex-1 truncate text-muted-foreground" title={text}>
+                {text}
               </span>
               {missing && actionFor(item)}
             </div>

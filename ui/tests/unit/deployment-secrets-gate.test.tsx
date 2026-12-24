@@ -209,7 +209,9 @@ describe('the deploy gate', () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.queryByTestId('deployment-secret-connect-permission.slack.chat.write')).toBeNull();
+    // One row for all of it, said in words: a terminal command is no help on a screen.
+    expect(screen.getByTestId('deployment-secret-slack_channel')).toHaveTextContent('Slack is not connected');
+    expect(screen.queryByTestId('deployment-secret-permission.slack.chat.write')).toBeNull();
     fireEvent.click(screen.getByTestId('deployment-secret-connect-slack_channel'));
     await waitFor(() => expect(connect).toHaveBeenCalled());
     const { requester, scopes } = connect.mock.calls[0][3]!;
@@ -342,7 +344,7 @@ describe('the new deployment dialog', () => {
     fireEvent.click(screen.getByTestId('new-deployment-next'));
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
 
-    expect(await screen.findByTestId('deployment-secret-stripe')).toHaveTextContent('flow credentials set stripe');
+    expect(await screen.findByTestId('deployment-secret-stripe')).toHaveTextContent('not set');
     expect(deploy).toHaveBeenCalledWith({
       environment: 'production',
       provider: 'e2b',

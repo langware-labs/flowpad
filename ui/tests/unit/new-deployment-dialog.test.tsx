@@ -113,6 +113,7 @@ function renderDialog(presetMainAgentId: string | null = null, recommended: stri
     source_ref: 'abc123',
   });
   const requirements = vi.spyOn(project, 'requirements').mockResolvedValue([]);
+  const readiness = vi.spyOn(project, 'readiness').mockResolvedValue(null);
   const onLaunched = vi.fn();
   const onOpenChange = vi.fn();
   renderInQuery(
@@ -125,7 +126,7 @@ function renderDialog(presetMainAgentId: string | null = null, recommended: stri
       onLaunched={onLaunched}
     />,
   );
-  return { project, deploy, requirements, onLaunched, onOpenChange };
+  return { project, deploy, requirements, readiness, onLaunched, onOpenChange };
 }
 
 describe('New deployment', () => {
@@ -391,6 +392,47 @@ describe('New deployment', () => {
     await waitFor(() =>
       expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ values: { slack: { SLACK_TOKEN: 'only-here' } } })),
     );
+  });
+
+  it('a credential that signs in is one connection to make here, not its keys; one Publish anyway goes without it', async () => {
+    const { deploy, requirements, readiness } = renderDialog(AGENT_ID);
+    const need = (kind: string, name: string, vars: string[] = []) => ({ kind, name, vars, on: '', optional: false });
+    const e2b = need('credential', 'e2b');
+    const slack = need('credential', 'slack_channel', ['SLACK_BOT_TOKEN', 'SLACK_WEBHOOK_URL']);
+    const write = need('permission', 'permission.slack.chat.write');
+    const signsIn = { connection: 'slack', group: '', scopes: ['chat:write'], vars: [] };
+    const answer = (status: string) =>
+      ({
+        items: [
+          { requirement: e2b, status: 'missing', connection: '', vars: ['E2B_API_KEY'] },
+          { requirement: slack, status, ...signsIn },
+          { requirement: write, status, ...signsIn },
+        ],
+      }) as never;
+    requirements.mockResolvedValue([e2b, slack, write] as never);
+    readiness.mockResolvedValue(answer('missing'));
+    pick('hourly', 'sm');
+    openEnvironment();
+    // The credential names no variable: this computer's answer does.
+    expect(await screen.findByTestId('new-deployment-value-E2B_API_KEY')).toHaveTextContent('not set');
+    expect(screen.queryByTestId('new-deployment-value-SLACK_BOT_TOKEN')).toBeNull();
+    expect(screen.getByTestId('new-deployment-connection-slack')).toHaveTextContent('not connected');
+    expect(screen.getByTestId('new-deployment-connect-slack')).toBeEnabled();
+    expect(screen.getByTestId('new-deployment-launch')).toHaveTextContent('Publish anyway');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ acceptMissing: true })));
+    cleanup();
+
+    // Connected here, its use on that machine is still to be authorized: the refusal must be able to say so.
+    const connected = renderDialog(AGENT_ID);
+    connected.requirements.mockResolvedValue([slack, write] as never);
+    connected.readiness.mockResolvedValue(answer('declared'));
+    pick('hourly', 'sm');
+    openEnvironment();
+    expect(await screen.findByTestId('new-deployment-connection-slack')).toHaveTextContent('Connected');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(connected.deploy).toHaveBeenCalled());
+    expect(connected.deploy.mock.calls[0][0]?.acceptMissing).toBeUndefined();
   });
 
   it('one agent is the main agent without asking; with several the choice is on Who uses it', async () => {

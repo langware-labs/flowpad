@@ -1,5 +1,5 @@
 import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
-import type { Agent, AgentRequirement, AgentTokenAllocation, Project } from '@sdk';
+import type { Agent, AgentTokenAllocation, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Trash2 } from 'lucide-react';
@@ -27,6 +27,7 @@ import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValue
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 import { useAgentSecrets } from './use-agent-secrets';
+import { useEnvironmentNeeds } from './use-environment-needs';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
 const RUN_THERE = 'uv tool install flowpad && flow connect';
@@ -76,7 +77,6 @@ export function OwnMachineDeploy({
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<NotReadyRefusal | null>(null);
   const [asking, setAsking] = useState<(DeploymentMove & { nodeId: string }) | null>(null);
-  const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [refs, setRefs] = useState<Record<string, EnvRef>>({});
   // A hub-made key the person chose to supply themselves instead.
@@ -85,8 +85,9 @@ export function OwnMachineDeploy({
   const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
   const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
-  const rows = useMemo(() => envRows(needs), [needs]);
   const { setNames: savedInProject } = useAgentSecrets(agent);
+  const { needs, signIns, reload } = useEnvironmentNeeds(project, agent.typeId.toString(), open, savedInProject);
+  const rows = useMemo(() => envRows(needs), [needs]);
   const hubMakesKey = useHubMakesCloudKey();
   const madeAtLaunch = (row: EnvRow) =>
     row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
@@ -103,19 +104,6 @@ export function OwnMachineDeploy({
   const busy = sending || !!placing || !!installing;
   // The command the machine's refusal names for installing what it lacks (`flow wizard run …`), to run there by hand.
   const runThere = failure?.match(/`(flow [^`]+)`/)?.[1];
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    // Not needed to deploy: without it the refusal still names what is missing.
-    void project
-      .requirements(agent.typeId.toString())
-      .then((wanted) => live && setNeeds(wanted.filter((r) => r.kind !== 'funding')))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [open, project, agent]);
 
   const keep = (next: OwnMachine | null) => {
     if (next) unfinished.set(agent.id, next);
@@ -294,6 +282,8 @@ export function OwnMachineDeploy({
           ) : (
             <DeploymentEnvironmentTable
               rows={rows}
+              signIns={signIns}
+              onConnected={reload}
               typed={typed}
               refs={refs}
               savedInProject={savedInProject}

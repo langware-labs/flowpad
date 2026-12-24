@@ -31,15 +31,6 @@ const stable = vi.hoisted(() => ({
   owner: { project: null as Project | null, loading: false },
   preferences: { isLoaded: true, version: 0, get: vi.fn(() => 'ask'), set: vi.fn() },
   link: vi.fn(),
-  membership: {
-    status: 'idle',
-    error: null as string | null,
-    nonMembers: [] as string[],
-    outsiders: [] as string[],
-    roles: [] as string[],
-    refresh: vi.fn(),
-    invite: vi.fn(),
-  },
 }));
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({
   ContactPicker: ({
@@ -100,15 +91,13 @@ vi.mock('@src/hooks/use-share-owner-project', () => ({ useShareOwnerProject: () 
 vi.mock('@src/hooks/use-link-project-to-cloud', () => ({
   useLinkProjectToCloud: () => ({ linking: false, linkProject: stable.link }),
 }));
-vi.mock('@src/hooks/use-share-project-membership', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useShareProjectMembership: () => stable.membership,
-}));
 const REF = new TypeId('markdown', 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001');
-const prepare = vi.fn(async () => ({ assetReferences: [REF.toString()], sharedContextEntities: [REF.toString()] }));
+const prepare = vi.fn(() =>
+  Promise.resolve({ assetReferences: [REF.toString()], sharedContextEntities: [REF.toString()] }),
+);
 const source: ShareSource = { label: 'Design', ownerRef: REF, previewAssets: [{ ref: REF, label: 'Design' }], prepare };
-const commit = vi.fn<(target: SendTarget, payload: ConversationSendPayload) => Promise<string | null>>(
-  async () => 'conversation-1',
+const commit = vi.fn<(target: SendTarget, payload: ConversationSendPayload) => Promise<string | null>>(() =>
+  Promise.resolve('conversation-1'),
 );
 function show(extra: Partial<React.ComponentProps<typeof ShareToConversationDialog>> = {}) {
   return render(
@@ -126,15 +115,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   stable.owner.project = null;
   stable.preferences.get.mockReturnValue('ask');
-  stable.membership.status = 'idle';
-  stable.membership.error = null;
-  stable.membership.nonMembers = [];
-  stable.membership.outsiders = [];
-  stable.membership.roles = [];
   stable.preflight.available = false;
   stable.preflight.fix = null;
   stable.gitFix.mockResolvedValue({ ok: true });
-  stable.membership.invite.mockResolvedValue(undefined);
   vi.spyOn(dataManager, 'callAction').mockResolvedValue({ unshippable: [], gitignored: [] });
 });
 afterEach(() => {
@@ -148,7 +131,7 @@ it('reveals the optional note only on click and expands prefilled notes', () => 
   expect(screen.getByTestId('share-note-input')).toBeTruthy();
   view.unmount();
   show({ defaultNote: 'Already supplied' });
-  expect((screen.getByTestId('share-note-input') as HTMLTextAreaElement).value).toBe('Already supplied');
+  expect(screen.getByTestId<HTMLTextAreaElement>('share-note-input').value).toBe('Already supplied');
 });
 it('removes both attachment and context and skips preparation when sending a note alone', async () => {
   show({ defaultNote: 'A note' });
@@ -161,7 +144,7 @@ it('removes both attachment and context and skips preparation when sending a not
 it('disables empty sends after removing the last asset', () => {
   show();
   fireEvent.click(screen.getByLabelText('Remove Design'));
-  expect((screen.getByTestId('share-submit') as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId<HTMLButtonElement>('share-submit').disabled).toBe(true);
 });
 it('skips the cloud step and remembers only the reminder preference', () => {
   stable.owner.project = new Project({
@@ -189,22 +172,9 @@ it('links the canonical owning project and advances the same dialog', async () =
   expect(stable.link).toHaveBeenCalledWith(stable.owner.project);
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
 });
-it('flags a non-member under To; Fix reveals the role picker on Member', async () => {
-  stable.membership.status = 'ready';
-  stable.membership.nonMembers = ['bob@example.com'];
-  stable.membership.roles = ['runner', 'reader'];
-  show();
-  expect(screen.getByTestId('share-non-member').textContent).toContain('bob@example.com is not a member');
-  expect(screen.queryByTestId('share-project-role')).toBeNull();
-  fireEvent.click(screen.getByTestId('share-non-member-fix'));
-  expect((screen.getByTestId('share-project-role') as HTMLSelectElement).value).toBe('reader');
-  fireEvent.click(screen.getByTestId('share-submit'));
-  await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
-  expect(stable.membership.invite).toHaveBeenCalledWith({ 'bob@example.com': ['reader'] });
-});
 it('starts with nobody in To when the caller names no one', () => {
   show({ initialParticipants: undefined });
-  expect((screen.getByTestId('test-recipients') as HTMLInputElement).value).toBe('');
+  expect(screen.getByTestId<HTMLInputElement>('test-recipients').value).toBe('');
 });
 it('offers teams and agents in To, the same address bar as New conversation', () => {
   show();
@@ -225,27 +195,6 @@ it('asks to link without a project box: Skip on the left of Link', () => {
     skip.compareDocumentPosition(screen.getByTestId('share-link-project')) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
-it('does not send after a project invitation fails', async () => {
-  stable.membership.status = 'ready';
-  stable.membership.nonMembers = ['bob@example.com'];
-  stable.membership.roles = ['runner'];
-  stable.membership.invite.mockRejectedValue(new Error('Invitation failed'));
-  show();
-  fireEvent.click(screen.getByTestId('share-submit'));
-  await screen.findByText('Invitation failed');
-  expect(commit).not.toHaveBeenCalled();
-});
-
-it('requires explicit no-membership consent when the roster cannot be read', async () => {
-  stable.membership.status = 'error';
-  stable.membership.error = 'Members unavailable';
-  show();
-  expect((screen.getByTestId('share-submit') as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Share without project membership' }));
-  fireEvent.click(screen.getByTestId('share-submit'));
-  await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
-  expect(stable.membership.invite).not.toHaveBeenCalled();
-});
 it('does not carry a completed old Link attempt into a reopened draft', async () => {
   stable.owner.project = new Project({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000002', remote: false });
   let complete!: (project: Project) => void;
@@ -263,34 +212,12 @@ it('does not carry a completed old Link attempt into a reopened draft', async ()
   expect(screen.queryByTestId('share-submit')).toBeNull();
 });
 
-it('keeps an existing recipient’s role choice when another recipient is added', () => {
-  stable.membership.status = 'ready';
-  stable.membership.nonMembers = ['bob@example.com'];
-  stable.membership.roles = ['runner', 'reader'];
-  show();
-  fireEvent.click(screen.getByTestId('share-non-member-fix'));
-  fireEvent.change(screen.getByTestId('share-project-role'), { target: { value: '' } });
-  stable.membership.nonMembers = ['bob@example.com', 'alice@example.com'];
-  fireEvent.change(screen.getByTestId('test-recipients'), { target: { value: 'bob@example.com,alice@example.com' } });
-  expect((screen.getAllByTestId('share-project-role') as HTMLSelectElement[]).map((choice) => choice.value)).toEqual([
-    '',
-  ]);
-  expect(screen.getAllByTestId('share-non-member')).toHaveLength(1);
-  stable.membership.nonMembers = ['alice@example.com'];
-  fireEvent.change(screen.getByTestId('test-recipients'), { target: { value: 'alice@example.com' } });
-  stable.membership.nonMembers = ['bob@example.com', 'alice@example.com'];
-  fireEvent.change(screen.getByTestId('test-recipients'), { target: { value: 'bob@example.com,alice@example.com' } });
-  expect(screen.queryByTestId('share-project-role')).toBeNull();
-  expect(screen.getAllByTestId('share-non-member')).toHaveLength(2);
-});
-
 describe('sharing a thing', () => {
-  // An asset share: a new conversation titled for it, git only when every recipient
-  // is inside the project, and a link to hand out at the end.
+  // An asset share: a new conversation titled for it, git with a copy beside it, and
+  // a link to hand out at the end.
   const thing: ShareSource = { ...source, bookmarkable: true, shareAsThing: true, gitPreflightRef: REF };
   beforeEach(() => {
     stable.owner.project = new Project({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000002', name: 'P', remote: true });
-    stable.membership.status = 'ready';
     stable.preflight.available = true;
   });
 
@@ -301,31 +228,18 @@ describe('sharing a thing', () => {
     expect(screen.queryByTestId('share-git-toggle')).toBeNull();
   });
 
-  it('sends Git and a copy whoever the recipients are; each receiver picks', () => {
-    stable.membership.outsiders = ['bob@example.com'];
-    stable.membership.nonMembers = ['bob@example.com'];
-    stable.membership.roles = ['runner'];
-    show({ source: thing, commit: undefined });
-    expect(screen.getByTestId('share-transfer-mode').getAttribute('data-mode')).toBe('both');
-    // Sharing a file never adds someone to the project on the side.
-    expect(screen.getByTestId('share-non-member')).toBeTruthy();
-    expect(screen.queryByTestId('share-project-role')).toBeNull();
-  });
-
-  it('invites a Fixed outsider before the send, which carries Git and a copy', async () => {
-    stable.membership.outsiders = ['bob@example.com'];
-    stable.membership.nonMembers = ['bob@example.com'];
-    stable.membership.roles = ['runner', 'reader'];
+  it('shares the thing only: nobody is offered or given the project it lives in', async () => {
+    const invite = vi.spyOn(Project.prototype, 'invite');
     stable.sender.send.mockResolvedValue('cccccccc-cccc-4ccc-8ccc-000000000003');
     show({ source: thing, commit: undefined });
-    fireEvent.click(screen.getByTestId('share-non-member-fix'));
+    expect(screen.getByTestId('share-to-conversation-dialog').textContent).not.toContain('member');
     fireEvent.click(screen.getByTestId('share-submit'));
     await waitFor(() => expect(stable.sender.send).toHaveBeenCalledTimes(1));
-    expect(stable.membership.invite).toHaveBeenCalledWith({ 'bob@example.com': ['reader'] });
-    expect(stable.membership.invite.mock.invocationCallOrder[0]).toBeLessThan(
-      stable.sender.send.mock.invocationCallOrder[0],
-    );
-    expect(stable.sender.send.mock.calls[0][1]).toMatchObject({ shareConfig: { transferMode: 'both' } });
+    expect(stable.sender.send.mock.calls[0][1]).toMatchObject({
+      assetReferences: [REF.toString()],
+      shareConfig: { transferMode: 'both' },
+    });
+    expect(invite).not.toHaveBeenCalled();
   });
 
   it('asks to commit changes first, before linking; Commit & share commits then goes on', async () => {
@@ -354,12 +268,14 @@ describe('sharing a thing', () => {
 
   it('shows the invite link to the new conversation once shared', async () => {
     stable.sender.send.mockResolvedValue('cccccccc-cccc-4ccc-8ccc-000000000003');
-    vi.spyOn(dataManager, 'callAction').mockImplementation(async (info: { subpath?: string }) =>
-      info.subpath === 'link' ? { url: 'https://hub.example/invite/fpinv_x' } : { unshippable: [], gitignored: [] },
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info: { subpath?: string }) =>
+      Promise.resolve(
+        info.subpath === 'link' ? { url: 'https://hub.example/invite/fpinv_x' } : { unshippable: [], gitignored: [] },
+      ),
     );
     show({ source: thing, commit: undefined });
     fireEvent.click(screen.getByTestId('share-submit'));
-    const url = (await screen.findByTestId('share-link-url')) as HTMLInputElement;
+    const url = await screen.findByTestId<HTMLInputElement>('share-link-url');
     expect(url.value).toBe('https://hub.example/invite/fpinv_x');
     expect(stable.sender.send.mock.calls[0][0]).toMatchObject({
       kind: 'new',

@@ -1,0 +1,109 @@
+/** Sharing a shared deployment by name: what is sent to the hub, and what the dialog says about each address. */
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { dataManager, Deployment } from '@sdk';
+import { SharePeopleDialog } from '@src/components/assets/editor/agent-profile/SharePeopleDialog';
+import { shareDeploymentFailureText } from '@src/components/assets/editor/agent-profile/share-deployment';
+
+vi.mock('@sdk/react/hooks', async (original) => ({
+  ...(await original<object>()),
+  useAuth: () => ({ currentUser: { id: 'u1', email: 'me@example.com' } }),
+}));
+vi.mock('@src/components/contact-picker/ContactPicker', () => ({
+  ContactPicker: ({ onChange, testId }: { onChange: (v: unknown[]) => void; testId?: string }) => (
+    <button data-testid={testId} onClick={() => onChange([{ email: 'Bob@x.com' }, { email: 'carol@x.com' }])} />
+  ),
+}));
+vi.mock('@src/components/contact-picker/AddressBookButton', () => ({ AddressBookButton: () => null }));
+const members = vi.hoisted(() => ({ roster: [] as object[], removeMember: vi.fn(), refresh: vi.fn() }));
+vi.mock('@src/hooks/use-members', () => ({
+  useMembers: () => ({ members: members.roster, removeMember: members.removeMember, refresh: members.refresh }),
+}));
+
+const ID = '22222222-2222-4222-8222-222222222222';
+const hubError = (status: number, detail?: string) =>
+  Object.assign(new Error(`status ${status}`), { response: { status, data: detail ? { detail } : {} } });
+const deployment = () =>
+  new Deployment({
+    id: ID,
+    name: 'brief-1',
+    target: { provider: 'e2b', scope: 'machine' },
+    status: { sync_state: 'current', provider_state: 'running' },
+  } as never);
+
+const onClose = vi.fn();
+let refuse: Record<string, Error>;
+let sent: { url: string; reflected: boolean; body: Record<string, unknown> }[];
+beforeEach(() => {
+  members.roster = [];
+  refuse = {};
+  sent = [];
+  vi.spyOn(dataManager, 'callAction').mockImplementation((info) => {
+    const body = info.bodyParameters as { recipient_email: string };
+    sent.push({ url: info.fullActionUrl, reflected: info.hubReflect, body });
+    const refusal = refuse[body.recipient_email];
+    return refusal ? Promise.reject(refusal) : Promise.resolve([]);
+  });
+  render(<SharePeopleDialog deployment={deployment()} onClose={onClose} />);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+const add = () => {
+  fireEvent.click(screen.getByTestId('share-people-input'));
+  fireEvent.click(screen.getByTestId('share-people-submit'));
+};
+
+describe('SharePeopleDialog', () => {
+  it('lets each person use this deployment, and nothing on the agent; Done waits until they are added', async () => {
+    fireEvent.click(screen.getByTestId('share-people-input'));
+    expect(screen.getByTestId('share-people-done')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('share-people-submit'));
+    await waitFor(() => expect(screen.getByTestId('share-people-done')).toBeEnabled());
+    expect(sent.map((s) => s.body)).toEqual(
+      ['bob@x.com', 'carol@x.com'].map((recipient_email) => ({
+        recipient_email,
+        invitation_targets: [{ typeid: `deployment-${ID}`, roles: ['runner'] }],
+      })),
+    );
+    expect(sent[0]).toMatchObject({ url: expect.stringContaining(`deployment/${ID}/members`), reflected: true });
+    expect(members.refresh).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('one refused address is named and the other is added; a person who is in already is not a failure', async () => {
+    refuse = { 'bob@x.com': hubError(400, 'use change_role'), 'carol@x.com': hubError(403, 'Not allowed') };
+    add();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^carol@x\.com — Not allowed$/);
+    expect(screen.getByTestId('share-people-done')).toBeDisabled();
+  });
+
+  it('says it when nobody is picked', () => {
+    fireEvent.click(screen.getByTestId('share-people-submit'));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it('lists who can talk to it, not the owner, the machine or a reader of the project, and removes one', async () => {
+    cleanup();
+    members.roster = [
+      { user_id: 'u1', email: 'me@example.com', roles: ['owner'] },
+      { type: 'identity', id: 'i1', name: 'brief', roles: ['runner'] },
+      { user_id: 'u3', email: 'reader@example.com', roles: ['reader'] },
+      { user_id: 'u2', email: 'ozzie@example.com', roles: ['reader', 'runner'] },
+    ];
+    render(<SharePeopleDialog deployment={deployment()} onClose={onClose} />);
+    expect(screen.getByTestId('share-people-members').querySelectorAll('li')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('share-people-remove-u2'));
+    await waitFor(() => expect(members.removeMember).toHaveBeenCalledWith('u2'));
+  });
+
+  it('a 5xx is a failed email, not a failed share', () => {
+    expect(shareDeploymentFailureText(hubError(502), 'x')).toMatch(/^Access granted/);
+    expect(shareDeploymentFailureText(hubError(422), 'fallback')).toBe('fallback');
+  });
+});

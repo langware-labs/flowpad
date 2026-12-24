@@ -23,7 +23,6 @@ import {
 import { useInstancePreferences } from '@sdk/react/hooks';
 import { useShareOwnerProject } from '@src/hooks/use-share-owner-project';
 import { useLinkProjectToCloud } from '@src/hooks/use-link-project-to-cloud';
-import { useShareProjectMembership } from '@src/hooks/use-share-project-membership';
 import { ConnectGithubButton } from '@src/components/git/ConnectGithubButton';
 import { WikiButton } from '@src/components/wiki-tip/WikiButton';
 import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
@@ -107,9 +106,6 @@ interface ShareToConversationDialogProps {
 
 const MAX_CONVERSATIONS = 5;
 
-/** The role Fix gives a non-member: one that can read the project's files, so the share goes by git. */
-const FIX_ROLE = 'reader';
-
 /** Sentinel for the "start a new conversation" row (never a real UUID). */
 const NEW_CONVERSATION = '__new__';
 
@@ -160,7 +156,7 @@ export function ShareToConversationDialog({
 }: ShareToConversationDialogProps) {
   const { t } = useLingui();
   // A thing share (the source says so): always a new conversation titled
-  // "<Name> has shared <thing>", copy vs git decided by project membership, and
+  // "<Name> has shared <thing>", sent by git with a copy beside it, and
   // a link at the end. A custom commit (a forward) keeps its own behavior.
   const thingShare = !!source.shareAsThing && !commit;
   const { navigation } = useDockNavigation();
@@ -192,8 +188,6 @@ export function ShareToConversationDialog({
   const [dontAsk, setDontAsk] = useState(false);
   const [noteExpanded, setNoteExpanded] = useState(false);
   const [excludedRefs, setExcludedRefs] = useState<Set<string>>(new Set());
-  const [skipMembership, setSkipMembership] = useState(false);
-  const [roleChoices, setRoleChoices] = useState<Record<string, string[]>>({});
   const shareInFlight = useRef(false);
   const openGeneration = useRef(0);
   useEffect(
@@ -208,28 +202,6 @@ export function ShareToConversationDialog({
     !!source.previewAssets?.length && source.previewAssets.every((a) => excludedRefs.has(a.ref.toString()));
 
   const [participants, setParticipants] = useState<ConversationParticipant[]>([]);
-  const membershipRecipients = useMemo(
-    () => participants.map((p) => p.email || p.user_id || '').filter(Boolean),
-    [participants],
-  );
-  const membership = useShareProjectMembership(
-    owningProject,
-    membershipRecipients,
-    open && owningProject?.remote === true && !source.accessGrantRef && !sourceRemoved,
-  );
-  const roleProjectRef = useRef(owningProject?.id);
-  useEffect(() => {
-    const projectChanged = roleProjectRef.current !== owningProject?.id;
-    roleProjectRef.current = owningProject?.id;
-    setRoleChoices((current) =>
-      projectChanged
-        ? {}
-        : Object.fromEntries(Object.entries(current).filter(([recipient]) => membershipRecipients.includes(recipient))),
-    );
-    setSkipMembership(false);
-  }, [membershipRecipients, owningProject?.id]);
-  // No role until the sender presses Fix on a non-member (which picks Member).
-  const selectedRoles = Object.fromEntries(membership.nonMembers.map((r) => [r, roleChoices[r] ?? []]));
   const [titleInput, setTitleInput] = useState('');
   const [note, setNote] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -309,8 +281,6 @@ export function ShareToConversationDialog({
     setFiles([]);
     setNoteExpanded(!!defaultNoteRef.current?.trim());
     setExcludedRefs(new Set());
-    setRoleChoices({});
-    setSkipMembership(false);
     setLinkedProject(null);
     setDontAsk(false);
     setPreShareDone(false);
@@ -476,7 +446,6 @@ export function ShareToConversationDialog({
   }, [source.gitPreflightRef, preflight.fix, t, linkOrCompose]);
   const canShareSelected =
     !(sourceRemoved && !note.trim() && !files.length) &&
-    (skipMembership || (membership.status !== 'loading' && membership.status !== 'error')) &&
     (isNewSelected ? canStartNew : conversations.some((c) => c.id === selected));
 
   // The grant landed: finish the share that asked for it.
@@ -603,11 +572,6 @@ export function ShareToConversationDialog({
             return;
           }
         }
-        if (!skipMembership && (membership.status === 'error' || membership.status === 'loading')) {
-          setLocalError(membership.error ?? t`Checking project membership…`);
-          return;
-        }
-        if (!skipMembership) await membership.invite(selectedRoles);
         const target: SendTarget = existingId
           ? { kind: 'existing', conversationId: existingId }
           : {
@@ -981,86 +945,6 @@ export function ShareToConversationDialog({
                 />
               </div>
             </div>
-
-            {membership.status === 'loading' && (
-              <p className="text-xs text-muted-foreground">
-                <Trans>Checking project membership…</Trans>
-              </p>
-            )}
-            {membership.status === 'error' && (
-              <div className="text-xs text-destructive">
-                {membership.error}{' '}
-                <button type="button" onClick={() => void membership.refresh()} className="underline">
-                  <Trans>Retry</Trans>
-                </button>
-                <label className="mt-2 flex items-center gap-2 text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={skipMembership}
-                    onChange={(event) => setSkipMembership(event.target.checked)}
-                  />
-                  <Trans>Share without project membership</Trans>
-                </label>
-              </div>
-            )}
-            {membership.status === 'ready' &&
-              membership.nonMembers.map((recipient) =>
-                roleChoices[recipient] === undefined ? (
-                  <p
-                    key={recipient}
-                    className="-mt-2 flex flex-wrap items-center gap-x-2 text-xs text-amber-500"
-                    data-testid="share-non-member"
-                  >
-                    <span>
-                      <Trans>
-                        <span className="font-medium">{recipient}</span> is not a member
-                      </Trans>
-                    </span>
-                    <span className="text-muted-foreground">·</span>
-                    <button
-                      type="button"
-                      className="font-medium underline hover:text-foreground"
-                      disabled={busy || !membership.roles.includes(FIX_ROLE)}
-                      onClick={() => setRoleChoices((current) => ({ ...current, [recipient]: [FIX_ROLE] }))}
-                      data-testid="share-non-member-fix"
-                    >
-                      <Trans>Fix</Trans>
-                    </button>
-                    <span className="text-muted-foreground">·</span>
-                    <WikiButton wikiword="Project roles" linkText={t`Learn more`} />
-                  </p>
-                ) : (
-                  <div key={recipient} className="flex flex-col gap-1.5">
-                    <label className="flex items-center gap-2 text-xs" htmlFor={`role-${recipient}`}>
-                      <Trans>Project role</Trans>
-                      <WikiButton wikiword="Project roles" />
-                      {membership.nonMembers.length > 1 && (
-                        <span className="truncate text-muted-foreground">{recipient}</span>
-                      )}
-                    </label>
-                    <select
-                      id={`role-${recipient}`}
-                      className="rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                      disabled={busy}
-                      multiple
-                      value={selectedRoles[recipient]}
-                      onChange={(e) =>
-                        setRoleChoices((current) => ({
-                          ...current,
-                          [recipient]: Array.from(e.target.selectedOptions, (option) => option.value),
-                        }))
-                      }
-                      data-testid="share-project-role"
-                    >
-                      {membership.roles.map((role) => (
-                        <option key={role} value={role}>
-                          {role.charAt(0).toUpperCase() + role.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ),
-              )}
 
             {!hideTitle && (
               <div className="flex flex-col gap-1.5">

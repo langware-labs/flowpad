@@ -137,7 +137,8 @@ that one is about who may reach the agent, this one is about whether they share 
 - Two are always **Shared**, whatever else the agent does: one that answers a help desk, and one whose
   own schedule does the work. A Private deployment has no machine of its own to do either.
 - **Private** opens a machine for each person who writes to it, each with a budget of its own (2 USD a
-  day unless set otherwise). Say so when you say the choice. Only a Private one is given out with codes or a link.
+  day unless set otherwise). Say so when you say the choice. Only a Private one is given out
+  with codes or a link; a Shared one is given to people by name (*Share it with people by name*).
 
 ### Only when the user insists on the chat
 

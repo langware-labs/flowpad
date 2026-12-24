@@ -1,6 +1,6 @@
 /**
  * Where the agent was published: a card per deployment it is the main agent of, each opening that deployment's page in
- * its PROJECT. A private one is shared from here; what a card can do besides (resume, update) is on it too.
+ * its PROJECT. It is shared from here, and what a card can do besides (resume, update) is on it too.
  */
 import { AgentMode, dataContext, Project, type Agent, type Deployment } from '@sdk';
 import { isTerminal } from '@sdk/activity';
@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { ItemCard } from '@src/components/items/ItemCard';
 import { deploymentRowState } from '@src/components/items/item-state';
+import { canDo } from '@src/components/items/role';
 import { deploymentCard } from '@src/components/project-deployments/deployment-card';
 import {
   UpdateState,
@@ -25,6 +26,7 @@ import { useActivitySpec } from '@src/store/activity-store';
 
 import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
 import { ShareDeploymentDialog } from './ShareDeploymentDialog';
+import { SharePeopleDialog } from './SharePeopleDialog';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 
 export function AgentPublished({
@@ -108,7 +110,12 @@ export function AgentPublished({
         </div>
       )}
       <SharedBefore agent={agent} />
-      {sharing && <ShareDeploymentDialog agent={agent} deployment={sharing} onClose={() => setSharing(null)} />}
+      {sharing &&
+        (sharing.agent_mode === AgentMode.Private ? (
+          <ShareDeploymentDialog agent={agent} deployment={sharing} onClose={() => setSharing(null)} />
+        ) : (
+          <SharePeopleDialog deployment={sharing} onClose={() => setSharing(null)} />
+        ))}
     </section>
   );
 }
@@ -200,7 +207,8 @@ function PublishedCard({
             key: 'share',
             label: t`Share`,
             onSelect: onShare,
-            allowed: deployment.agent_mode === AgentMode.Private,
+            // A shared one is given to people by name, which is its owner's to do.
+            allowed: deployment.agent_mode === AgentMode.Private || canDo(deployment, 'members') !== false,
             primary: true,
           },
         ],

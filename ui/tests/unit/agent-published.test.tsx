@@ -1,6 +1,6 @@
 /**
- * Where an agent is published, and sharing it from there: a card per cloud deployment, Share only on a private one,
- * and the dialog that turns codes or the public link on for that deployment.
+ * Where an agent is published, and sharing it from there: a card per cloud deployment, and Share on it -- by name for a
+ * shared one, by codes or the public link for a private one.
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -96,14 +96,13 @@ describe('Published', () => {
     __resetActivityStoreForTest();
   });
 
-  it('a card opens its deployment in the project; this computer is not one, and Share is for private only', async () => {
+  it('a card opens its deployment in the project; this computer is not one', async () => {
     show(deployment(AgentMode.Shared, 'planned'), deployment(AgentMode.Shared, 'running', true));
     const card = await screen.findByTestId('hub-items-card');
     expect(card).toHaveTextContent('brief-1');
     expect(card).toHaveTextContent('Shared');
     // Refused, or with no machine yet: never "Running".
     expect(within(card).getByTestId('item-state')).toHaveTextContent('Starting');
-    expect(screen.queryByTestId('item-action-share')).toBeNull();
     fireEvent.click(card);
     expect(nav.openDock.mock.calls[0][0]).toMatchObject({
       pointer: `${PROJECT_ID}/project-deployments`,
@@ -123,6 +122,25 @@ describe('Published', () => {
     expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true, now: true });
     await waitFor(() => expect(button).toBeDisabled());
     expect(nav.openDock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Share a shared deployment', () => {
+  it('is by name, never by codes or a link: those give each person a machine of their own', async () => {
+    show(deployment(AgentMode.Shared));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    expect(await screen.findByTestId('share-people-dialog')).toHaveTextContent('Share brief-1');
+    expect(screen.queryByTestId('share-deployment-dialog')).toBeNull();
+    fireEvent.click(screen.getByTestId('share-people-done'));
+    expect(screen.queryByTestId('share-people-dialog')).toBeNull();
+  });
+
+  it('is not offered to someone who may not add people to it', async () => {
+    const theirs = deployment(AgentMode.Shared);
+    Object.assign(theirs, { expand: { roles: ['runner'], allowed_actions: ['read', 'use'] } });
+    show(theirs);
+    await screen.findByTestId('hub-items-card');
+    expect(screen.queryByTestId('item-action-share')).toBeNull();
   });
 });
 
@@ -195,12 +213,13 @@ describe('Share a private deployment', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shared from another deployment already: says from where, and offers nothing here', async () => {
+  it('shared from another deployment already: says from where; people are still added here, by name', async () => {
     settings = { allow_visitor_deployment: true, mode: 'code', deployment_id: OTHER_ID, max_deployments: 3 };
     vi.spyOn(Deployment, 'getById').mockResolvedValue({ id: OTHER_ID, name: 'brief-0' } as never);
     show(deployment(AgentMode.Private));
     fireEvent.click(await screen.findByTestId('item-action-share'));
     expect(await screen.findByTestId('share-elsewhere')).toHaveTextContent('already shared from brief-0');
     expect(screen.queryByTestId('share-choose-codes')).toBeNull();
+    expect(screen.getByTestId('share-people-input')).toBeInTheDocument();
   });
 });

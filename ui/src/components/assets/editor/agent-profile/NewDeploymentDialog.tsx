@@ -5,7 +5,6 @@ import {
   ComputeNodeSize,
   QueryRequest,
   ComputeProviderType,
-  type AgentRequirement,
   type AgentTokenAllocation,
   type CloudDeployProvider,
   type DeploymentSourceKind,
@@ -36,6 +35,7 @@ import { useWatch } from '@sdk/react/hooks';
 
 import { DEFAULT_CAP_USD } from './agent-public-access';
 import { useAgentSecrets } from './use-agent-secrets';
+import { useEnvironmentNeeds } from './use-environment-needs';
 import { AgentDeployChecklist, LaunchAlso, type PendingWork } from './AgentDeployChecklist';
 import { DeployProgress } from './DeployProgress';
 import { DeploymentSecretsGate } from './DeploymentSecretsGate';
@@ -165,8 +165,6 @@ export function NewDeploymentDialog({
   const [environments, setEnvironments] = useState([DEFAULT_CLOUD_ENVIRONMENT]);
   const [environmentChosen, setEnvironmentChosen] = useState(false);
   const [namingEnvironment, setNamingEnvironment] = useState(false);
-  // What the agent needs on a machine, by name: said before Launch rather than only in its refusal.
-  const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   // Typed here, sent with Launch: nothing is stored, and no row exists, until then. Blank keeps what is there.
   const [typed, setTyped] = useState<Record<string, string>>({});
   // Named in the Environment table by where they live (a vault key): read at Launch, never typed here.
@@ -195,16 +193,22 @@ export function NewDeploymentDialog({
   // The deploy reports on its project, and its first steps run inside the request: watch from Launch, not from the answer.
   useWatch(project.typeId, launching || !!progress);
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
-  // The Environment link's counter: red while a required value is missing (and then it hides blue), else blue for
-  // optional values nobody has set yet. A value typed or named in the table counts as set.
+  // What the project holds goes to every machine of its agents: shown as such, never asked for again.
+  const { rows: secrets, setNames: savedInProject } = useAgentSecrets(mainAgent);
+  // What the agent needs on a machine, by name: said before Launch rather than only in its refusal.
+  const cloud = step !== DeployStep.Machine;
+  const { needs, signIns, signedIn, allShown, reload } = useEnvironmentNeeds(
+    project,
+    mainAgentId,
+    cloud,
+    savedInProject,
+  );
   const rows = useMemo(() => envRows(needs), [needs]);
   const hubMakesKey = useHubMakesCloudKey();
   const madeAtLaunch = (row: EnvRow) =>
     row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const isSet = (variable: string) =>
     !!typed[variable] || !!refs[variable] || rows.some((r) => r.variable === variable && madeAtLaunch(r));
-  // What the project holds goes to every machine of its agents: shown as such, never asked for again.
-  const { rows: secrets, setNames: savedInProject } = useAgentSecrets(mainAgent);
   const hasValue = (variable: string) => isSet(variable) || savedInProject.has(variable);
   // A credential completed here (typed, named, or made at launch) is no longer "missing".
   const covered = [...new Set(rows.map((r) => r.credential))].filter((name) => {
@@ -212,12 +216,21 @@ export function NewDeploymentDialog({
     return own.some((r) => isSet(r.variable)) && own.every((r) => hasValue(r.variable));
   });
   const held = (secrets ?? []).filter((r) => r.status === 'set').map((r) => r.name);
-  const missingNames = (secrets ?? []).map((r) => r.name).filter((n) => !held.includes(n) && !covered.includes(n));
-  const secretsMissing = missingNames.length;
-  const requiredLeft = rows.filter(
-    (r) => !r.optional && !hasValue(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
-  ).length;
-  const optionalLeft = rows.filter((r) => r.optional && !hasValue(r.variable)).length;
+  // The Environment link's counter: red while a required value or connection is missing (and then it hides blue), else
+  // blue for optional ones nobody has set yet. A value typed or named in the table counts as set.
+  const missingNames = (secrets ?? [])
+    .map((r) => r.name)
+    .filter((n) => !held.includes(n) && !covered.includes(n) && !signedIn.has(n));
+  const unconnected = signIns.filter((s) => !s.connected);
+  const unconnectedRequired = unconnected.filter((s) => !s.optional).length;
+  const secretsMissing = missingNames.length + unconnectedRequired;
+  const requiredLeft =
+    unconnectedRequired +
+    rows.filter(
+      (r) => !r.optional && !hasValue(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
+    ).length;
+  const optionalLeft =
+    unconnected.length - unconnectedRequired + rows.filter((r) => r.optional && !hasValue(r.variable)).length;
   const environmentValid = ENVIRONMENT_RE.test(environment) && !RESERVED_ENVIRONMENTS.has(environment);
   // The deploy's own refusal (409 `not_ready`): what that placement's machine still lacks. Never
   // asked ahead of a Launch — planning mints the hub's row for an environment, so it waits for one.
@@ -237,7 +250,6 @@ export function NewDeploymentDialog({
   const billings = BILLINGS.filter((b) => providers.includes(BILLING_PROVIDER[b]));
   const shownBilling = billings.includes(billing) ? billing : (billings[0] ?? billing);
   const machine = { provider: BILLING_PROVIDER[shownBilling], size };
-  const cloud = step !== DeployStep.Machine;
   const price = MACHINE_SIZE_PRICE[shownBilling][size];
 
   useEffect(() => {
@@ -259,19 +271,6 @@ export function NewDeploymentDialog({
       alive = false;
     };
   }, [project, cloud, environmentChosen]);
-
-  // What the machine needs follows the main agent: the project's credentials plus that agent's.
-  useEffect(() => {
-    if (!cloud) return;
-    let alive = true;
-    void project
-      .requirements(mainAgentId)
-      .then((wanted) => alive && setNeeds(wanted.filter((r) => r.kind !== 'funding')))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [project, cloud, mainAgentId]);
 
   const chooseEnvironment = (next: string) => {
     setEnvironmentChosen(true);
@@ -312,8 +311,8 @@ export function NewDeploymentDialog({
         // With a commit to make first, the HEAD read here is not the one that deploys: the backend names its own.
         sourceRef: sourceRef.trim() || (sourceKind === 'commit' && !pending ? headCommit || null : null),
         commitChanges: !!pending || undefined,
-        // Pressed again with the list of what is missing on the screen.
-        acceptMissing: refused ? true : undefined,
+        // Pressed with all it would be refused for on the screen: the refusal's list, or the Environment table.
+        acceptMissing: refused || allShown ? true : undefined,
         mainAgentId,
         deploymentId: moving ?? refused?.deployment.id ?? progress?.deploymentId,
         confirmMove: moving ? true : undefined,
@@ -858,6 +857,8 @@ export function NewDeploymentDialog({
               {!refused && (
                 <DeploymentEnvironmentTable
                   rows={rows}
+                  signIns={signIns}
+                  onConnected={reload}
                   typed={typed}
                   refs={refs}
                   savedInProject={savedInProject}

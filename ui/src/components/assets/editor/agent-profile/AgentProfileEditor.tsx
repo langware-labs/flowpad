@@ -5,7 +5,7 @@ import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Mail, Menu, Play, Rocket, Settings, Trash2, UserPlus } from 'lucide-react';
+import { Loader2, Mail, Menu, Play, Rocket, Settings, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -37,7 +37,6 @@ import { AgentPublished } from './AgentPublished';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { agentLaunchPath } from './agent-public-access';
 import { AgentSettings, isSettingsTab, SettingsTab } from './AgentSettings';
-import { ShareAgentDialog } from './ShareAgentDialog';
 import { needsAttention } from './project-secrets';
 import { useAgentSecrets } from './use-agent-secrets';
 import { useAgentMcpSync } from './use-agent-mcp-sync';
@@ -68,7 +67,7 @@ const PUBLISH_OPTION = 'deploy';
 
 /**
  * The agent page: who it is, Publish and Try it, then where it is published. Its settings are one menu away, a tab per
- * subject; what is rare (share by name, its stream inbox, delete) is in the same menu.
+ * subject; what is rare (its stream inbox, delete) is in the same menu.
  *
  * The entity record resolves the filesystem authority. The editor always patches agent.md through the same
  * revision-checked document action; the backend preserves YAML and identity data.
@@ -114,7 +113,6 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     (key: string) => navigation.openDock(DockPointer.forAgentStreamInbox(agent.id, { channel: key })),
     [navigation, agent.id],
   );
-  const [shareOpen, setShareOpen] = useState(false);
   // Who may deploy is the hub's policy (owner or admin): anyone else sees none of it. On the desktop the agent is the
   // author's own (its read carries no permissions).
   const canDeploy = canDo(agent, 'public_deployments') ?? !hub;
@@ -432,10 +430,6 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               </DropdownMenuItem>
               {!hub && (
                 <>
-                  <DropdownMenuItem onSelect={() => setShareOpen(true)} data-testid="agent-share">
-                    <UserPlus />
-                    <Trans>Share…</Trans>
-                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={() => navigation.openDock(DockPointer.forAgentStreamInbox(agent.id))}
                     data-testid="agent-stream-inbox"
@@ -544,13 +538,6 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </div>
         </FullScreenView>
       </section>
-      <ShareAgentDialog
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        agent={agent}
-        version={version}
-        onPublished={loadVersion}
-      />
     </div>
   );
 }

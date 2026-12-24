@@ -31,15 +31,6 @@ const stable = vi.hoisted(() => ({
   owner: { project: null as Project | null, loading: false },
   preferences: { isLoaded: true, version: 0, get: vi.fn(() => 'ask'), set: vi.fn() },
   link: vi.fn(),
-  membership: {
-    status: 'idle',
-    error: null as string | null,
-    nonMembers: [] as string[],
-    outsiders: [] as string[],
-    roles: [] as string[],
-    refresh: vi.fn(),
-    invite: vi.fn(),
-  },
 }));
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({
   ContactPicker: ({
@@ -101,15 +92,17 @@ vi.mock('@src/hooks/use-share-owner-project', () => ({ useShareOwnerProject: () 
 vi.mock('@src/hooks/use-link-project-to-cloud', () => ({
   useLinkProjectToCloud: () => ({ linking: false, linkProject: stable.link }),
 }));
-vi.mock('@src/hooks/use-share-project-membership', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useShareProjectMembership: () => stable.membership,
-}));
 const REF = new TypeId('credential', 'aaaaaaaa-aaaa-4aaa-8aaa-000000000002');
 const PID = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000001';
-const prepare = vi.fn(() => Promise.resolve({ assetReferences: [REF.toString()], sharedContextEntities: [REF.toString()] }));
+const prepare = vi.fn(() =>
+  Promise.resolve({ assetReferences: [REF.toString()], sharedContextEntities: [REF.toString()] }),
+);
 const source: ShareSource = {
-  label: 'Bright Data', ownerRef: REF, previewAssets: [{ ref: REF, label: 'Bright Data' }], preShareRef: REF, prepare,
+  label: 'Bright Data',
+  ownerRef: REF,
+  previewAssets: [{ ref: REF, label: 'Bright Data' }],
+  preShareRef: REF,
+  prepare,
 };
 function show() {
   return render(
@@ -142,8 +135,15 @@ describe('the generic pre-share step', () => {
     expect(screen.getByTestId('test-recipients')).toBeTruthy();
   });
 
-  const VALUES = { needed: true, kind: 'credential_values', typeid: REF.toString(), project_id: PID, name: 'bright_data',
-    title: 'Share Bright Data', detail: 'Sharing a credential shares only the description of the required keys and how to set them up.' };
+  const VALUES = {
+    needed: true,
+    kind: 'credential_values',
+    typeid: REF.toString(),
+    project_id: PID,
+    name: 'bright_data',
+    title: 'Share Bright Data',
+    detail: 'Sharing a credential shares only the description of the required keys and how to set them up.',
+  };
 
   function pickManager() {
     const tab = screen.getByTestId('share-values-manager');
@@ -169,9 +169,12 @@ describe('the generic pre-share step', () => {
   it('secured transfer: Share secrets → the standard dialog → the values are sealed into the conversation', async () => {
     pre.answer = { ...VALUES, vaults: [] };
     vi.spyOn(dataManager, 'callAction').mockResolvedValue({ unshippable: [], gitignored: [] } as never);
-    const seal = vi.spyOn(credentialsService, 'sealedSeal').mockResolvedValue(
-      { transfer_id: 't-1', sealed_for: ['u-ami'], cannot_receive: [], variables: ['BRIGHT_DATA_API'] } as never,
-    );
+    const seal = vi.spyOn(credentialsService, 'sealedSeal').mockResolvedValue({
+      transfer_id: 't-1',
+      sealed_for: ['u-ami'],
+      cannot_receive: [],
+      variables: ['BRIGHT_DATA_API'],
+    } as never);
     show();
 
     await screen.findByTestId('share-preshare-step');
@@ -191,18 +194,28 @@ describe('the generic pre-share step', () => {
     pre.answer = { ...VALUES, vaults: [] };
     vi.spyOn(dataManager, 'callAction').mockResolvedValue({ unshippable: [], gitignored: [] } as never);
     vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([
-      { name: 'onepassword', title: '1Password', description: '', icon: '', config_fields: [{ name: 'account', label: 'Account', required: false }] },
+      {
+        name: 'onepassword',
+        title: '1Password',
+        description: '',
+        icon: '',
+        config_fields: [{ name: 'account', label: 'Account', required: false }],
+      },
     ] as never);
     // Nothing found on this machine: the picker falls back to the manual vault form.
     vi.spyOn(credentialsService, 'discoverManager').mockResolvedValue(null as never);
     const addVault = vi.spyOn(credentialsService, 'addVault').mockResolvedValue(undefined as never);
-    const publish = vi.spyOn(credentialsService, 'publish').mockResolvedValue({ published: ['BRIGHT_DATA_API'] } as never);
+    const publish = vi
+      .spyOn(credentialsService, 'publish')
+      .mockResolvedValue({ published: ['BRIGHT_DATA_API'] } as never);
     show();
 
     await screen.findByTestId('share-preshare-step');
     fireEvent.click(screen.getByTestId('share-values-checkbox'));
     pickManager();
-    await waitFor(() => expect(screen.getByTestId('share-values-route-note').textContent).toMatch(/no secret manager yet/));
+    await waitFor(() =>
+      expect(screen.getByTestId('share-values-route-note').textContent).toMatch(/no secret manager yet/),
+    );
     fireEvent.click(screen.getByTestId('share-preshare-continue'));
     fireEvent.click(await screen.findByTestId('secret-manager-option-onepassword'));
     fireEvent.change(await screen.findByTestId('secret-vault-name'), { target: { value: 'team' } });
@@ -223,7 +236,9 @@ describe('the generic pre-share step', () => {
     await screen.findByTestId('share-preshare-step');
     fireEvent.click(screen.getByTestId('share-values-checkbox'));
     pickManager();
-    await waitFor(() => expect(screen.getByTestId('share-values-route-note').textContent).toMatch(/Published to the project/));
+    await waitFor(() =>
+      expect(screen.getByTestId('share-values-route-note').textContent).toMatch(/Published to the project/),
+    );
     fireEvent.click(screen.getByTestId('share-preshare-continue'));
     await screen.findByTestId('test-recipients');
     expect(publish).toHaveBeenCalledWith('bright_data', PID, 'team');

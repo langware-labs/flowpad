@@ -2,33 +2,21 @@ import { cloudManager, getPublicAccess, setPublicAccess, type Agent, type Public
 import { useEffect, useRef, useState } from 'react';
 
 /** The visitor stamp `visitor-sandbox` is reached through on the hub. */
-export const VISITOR_RUNNER_ROLE = 'runner';
+const VISITOR_RUNNER_ROLE = 'runner';
 
 /** What sharing starts on: each person's budget, and how many machines may be open at once. */
 export const DEFAULT_CAP_USD = 2;
 export const DEFAULT_MAX_DEPLOYMENTS = 5;
 
-/**
- * The "launch a new sandbox running this agent" link (`<hub>/launch?agent=<id>`).
- *
- * `/launch` is served by the hub's app origin, not this computer's local backend, so the
- * origin is `cloudAppUrl` — the account's hub (dev/staging/prod), read off `cloud/status`.
- */
-export function agentLaunchLink(agent: Agent): string | null {
-  const hubUrl = cloudManager.cloudAppUrl;
-  if (!hubUrl) return null;
-  return `${hubUrl.replace(/\/+$/, '')}${agentLaunchPath(agent)}`;
-}
-
-/** The launch page's path on the hub app, for a router navigation inside it. */
+/** The launch page's path on the hub app (`/launch?agent=<id>`), for a router navigation inside it. */
 export function agentLaunchPath(agent: Pick<Agent, 'id'>): string {
   return `/launch?agent=${encodeURIComponent(agent.id)}`;
 }
 
 /**
- * The role the `visitor` audience holds on the agent: the Share dialog's two switches and the invite codes
- * write the same one stamp. null until the hub
- * reports one — an unread or unreadable grant (not the owner, or a hub without the API) shows as private.
+ * The role the `visitor` audience holds on the agent: the public link and the invite codes write the same one stamp.
+ * null until the hub reports one — an unread or unreadable grant (not the owner, or a hub without the API) shows as
+ * private.
  * Not read until `published`: the stamp lives on the hub row, which an unpublished agent does not have.
  * The third value is whether the hub reported one: the stamp is written whole, so a change made before that would
  * drop the roles it already holds.
