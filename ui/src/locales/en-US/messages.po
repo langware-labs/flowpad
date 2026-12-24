@@ -290,6 +290,14 @@ msgstr "\"{name}\" already exists there"
 msgid "\"{name}\" can't go inside itself"
 msgstr "\"{name}\" can't go inside itself"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "“{prompt}” did not pick {skill}"
+msgstr "“{prompt}” did not pick {skill}"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "“{prompt}” got an answer that misses something: {why}"
+msgstr "“{prompt}” got an answer that misses something: {why}"
+
 #: src/components/lens-viewer/CliLogViewer.tsx
 msgid "({keyCount} keys)"
 msgstr "({keyCount} keys)"
@@ -437,6 +445,21 @@ msgstr "{0, plural, one {# attachment} other {# attachments}}"
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, one {# backlink} other {# backlinks}}"
 
+#. placeholder {0}: data.cases
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{0, plural, one {# case} other {# cases}}"
+msgstr "{0, plural, one {# case} other {# cases}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {# change is not released.} other {# changes are not released.}}"
+msgstr "{0, plural, one {# change is not released.} other {# changes are not released.}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "{0, plural, one {# change not released} other {# changes not released}}"
+msgstr "{0, plural, one {# change not released} other {# changes not released}}"
+
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {# conversation} other {# conversations}}"
@@ -569,10 +592,25 @@ msgstr "{0, plural, one {# source} other {# sources}}"
 msgid "{0, plural, one {# team} other {# teams}}"
 msgstr "{0, plural, one {# team} other {# teams}}"
 
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {# thing to fix first.} other {# things to fix first.}}"
+msgstr "{0, plural, one {# thing to fix first.} other {# things to fix first.}}"
+
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "{0, plural, one {# thing to fix first} other {# things to fix first}}"
+msgstr "{0, plural, one {# thing to fix first} other {# things to fix first}}"
+
 #. placeholder {0}: triggers.length
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, one {# trigger} other {# triggers}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
+msgstr "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 
 #. placeholder {0}: pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
@@ -583,6 +621,11 @@ msgstr "{0, plural, one {and # more} other {and # more}}"
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
 msgstr "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
+
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {Fix # thing first} other {Fix # things first}}"
+msgstr "{0, plural, one {Fix # thing first} other {Fix # things first}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -716,6 +759,16 @@ msgstr "{0} available"
 msgid "{0} callbacks"
 msgstr "{0} callbacks"
 
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} came with the plugin and runs by itself. It stays off until you turn it on."
+msgstr "{0} came with the plugin and runs by itself. It stays off until you turn it on."
+
+#. placeholder {0}: facts.file
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} cannot be read"
+msgstr "{0} cannot be read"
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #~ msgid "{0} cannot pay for its next turn"
 #~ msgstr "{0} cannot pay for its next turn"
@@ -815,6 +868,16 @@ msgstr "{0} disconnect failed"
 msgid "{0} documents, {1} chunks"
 msgstr "{0} documents, {1} chunks"
 
+#. placeholder {0}: facts.hook
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} does not run everywhere"
+msgstr "{0} does not run everywhere"
+
+#. placeholder {0}: facts.skill
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} does not say what it is"
+msgstr "{0} does not say what it is"
+
 #. placeholder {0}: value.elements.length
 #. placeholder {1}: value.relations.length
 #: src/components/assets/editor/chart/C4ChartView.tsx
@@ -903,6 +966,11 @@ msgstr "{0} in use · the limit starts when one is free"
 msgid "{0} indexed"
 msgstr "{0} indexed"
 
+#. placeholder {0}: plugin.releasing
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0} is going out"
+msgstr "{0} is going out"
+
 #. placeholder {0}: result.name || result.record_id
 #: src/components/assets/AssetsBrowsePage.tsx
 msgid "{0} is indexed without a valid source path and cannot be opened."
@@ -953,6 +1021,16 @@ msgstr "{0} is not signed in on this machine. <0>Open it</0>"
 #: src/hooks/use-sandboxes.ts
 msgid "{0} is now running FlowPad {1}."
 msgstr "{0} is now running FlowPad {1}."
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} is out"
+msgstr "{0} is out"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} is out: {note}"
+msgstr "{0} is out: {note}"
 
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -1078,10 +1156,20 @@ msgstr "{0} misrouted"
 msgid "{0} missing"
 msgstr "{0} missing"
 
+#. placeholder {0}: passed.length
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{0} more checks passed"
+msgstr "{0} more checks passed"
+
 #. placeholder {0}: item.messageCount
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
 msgid "{0} msgs"
 msgstr "{0} msgs"
+
+#. placeholder {0}: facts.version
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} never went live there, so people still have {has}"
+msgstr "{0} never went live there, so people still have {has}"
 
 #. placeholder {0}: report.created
 #. placeholder {0}: result.created
@@ -1287,6 +1375,12 @@ msgstr "{0} secret{1}"
 msgid "{0} selected"
 msgstr "{0} selected"
 
+#. placeholder {0}: facts.server
+#. placeholder {1}: facts.name
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} sends {1} as plain text. Anyone who installs the plugin can read it."
+msgstr "{0} sends {1} as plain text. Anyone who installs the plugin can read it."
+
 #. placeholder {0}: card.sender_name || t`A member`
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "{0} sent you <0>{name}</0>"
@@ -1339,6 +1433,11 @@ msgstr "{0} test failed"
 msgid "{0} this session"
 msgstr "{0} this session"
 
+#. placeholder {0}: toFix.length
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{0} to fix"
+msgstr "{0} to fix"
+
 #. placeholder {0}: status.behind
 #: src/components/entity-card/EntityCard.tsx
 msgid "{0} to pull"
@@ -1372,6 +1471,11 @@ msgstr "{0} types · {1}"
 msgid "{0} updated"
 msgstr "{0} updated"
 
+#. placeholder {0}: facts.part
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} uses a file that stays behind"
+msgstr "{0} uses a file that stays behind"
+
 #. placeholder {0}: d.title
 #: src/components/credentials/CredentialDialog.tsx
 msgid "{0} values"
@@ -1386,6 +1490,11 @@ msgstr "{0} vault"
 #: src/components/connections-manager.tsx
 msgid "{0} was not fully deleted"
 msgstr "{0} was not fully deleted"
+
+#. placeholder {0}: facts.version
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} was not uploaded, so people still have {has}"
+msgstr "{0} was not uploaded, so people still have {has}"
 
 #. placeholder {0}: notice.label
 #: src/components/remote-control/RemoteControlPanel.tsx
@@ -1402,6 +1511,11 @@ msgstr "{0} was upgraded and restarted."
 msgid "{0} will get them when they open the message in Flowpad."
 msgstr "{0} will get them when they open the message in Flowpad."
 
+#. placeholder {0}: listOf(kept)
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{0} will go away in a later version."
+msgstr "{0} will go away in a later version."
+
 #. placeholder {0}: removing?.name ?? ''
 #. placeholder {1}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -1414,10 +1528,33 @@ msgstr "{0} will leave {1} and lose the budget it gave them. Money already spent
 msgid "{0} will no longer be able to spend from {1}. Money already spent is not affected."
 msgstr "{0} will no longer be able to spend from {1}. Money already spent is not affected."
 
+#. placeholder {0}: facts.words
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} words, from what is in the plugin."
+msgstr "{0} words, from what is in the plugin."
+
 #. placeholder {0}: signIn.why
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{0} You stay signed in."
 msgstr "{0} You stay signed in."
+
+#. placeholder {0}: part.name
+#. placeholder {1}: part.host
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "{0}, at {1}"
+msgstr "{0}, at {1}"
+
+#. placeholder {0}: facts.file
+#. placeholder {1}: facts.line
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0}, line {1}. Take it out: anyone who installs the plugin can read it."
+msgstr "{0}, line {1}. Take it out: anyone who installs the plugin can read it."
+
+#. placeholder {0}: facts.repo
+#. placeholder {1}: facts.tag
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0}, tag {1}"
+msgstr "{0}, tag {1}"
 
 #. placeholder {0}: m[1]
 #. placeholder {1}: rungWord(i18n, m[2])
@@ -1480,6 +1617,11 @@ msgstr "{0}: waiting for you…"
 msgid "{0}. The agent's: {1}"
 msgstr "{0}. The agent's: {1}"
 
+#. placeholder {0}: plugin.repo
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "{0}. The others install from it."
+msgstr "{0}. The others install from it."
+
 #. placeholder {0}: i.count
 #: src/components/asset-counters/issue-counters.tsx
 msgid "{0}×"
@@ -1493,6 +1635,22 @@ msgstr "{0}×"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "{activeCodes} codes · {0} machines"
 msgstr "{activeCodes} codes · {0} machines"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} hooks are code."
+msgstr "{agent} hooks are code."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} plugins hold no commands."
+msgstr "{agent} plugins hold no commands."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} plugins hold no subagents."
+msgstr "{agent} plugins hold no subagents."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} sets up its servers in its own settings."
+msgstr "{agent} sets up its servers in its own settings."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "{agentName} already runs on {machine}. Move it here?"
@@ -1646,6 +1804,10 @@ msgstr "{count} exceptions"
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "{count} issues"
 msgstr "{count} issues"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{count} parts"
+msgstr "{count} parts"
 
 #: src/components/assets/ContextFolderGitBadge.tsx
 msgid "{count} pending change(s) — click to view diff"
@@ -2036,6 +2198,26 @@ msgstr "{minutes} min left"
 msgid "{ms} ms"
 msgstr "{ms} ms"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# command} other {# commands}}"
+msgstr "{n, plural, one {# command} other {# commands}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# hook} other {# hooks}}"
+msgstr "{n, plural, one {# hook} other {# hooks}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# MCP server} other {# MCP servers}}"
+msgstr "{n, plural, one {# MCP server} other {# MCP servers}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# skill} other {# skills}}"
+msgstr "{n, plural, one {# skill} other {# skills}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# subagent} other {# subagents}}"
+msgstr "{n, plural, one {# subagent} other {# subagents}}"
+
 #: src/components/automations/automation-words.ts
 msgid "{n} files changed, first {path}"
 msgstr "{n} files changed, first {path}"
@@ -2089,6 +2271,10 @@ msgstr "{name} cannot be used by this session's worker. Select a browser it can 
 msgid "{name} failed"
 msgstr "{name} failed"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{name} goes in as a skill"
+msgstr "{name} goes in as a skill"
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "{name} has no account to sign into — it runs on an LLM key or endpoint."
 msgstr "{name} has no account to sign into — it runs on an LLM key or endpoint."
@@ -2104,6 +2290,10 @@ msgstr "{name} is added. Setting it up…"
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} is another channel's"
 msgstr "{name} is another channel's"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{name} is left out"
+msgstr "{name} is left out"
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is listening."
@@ -2140,6 +2330,10 @@ msgstr "{name} isn't signed in on this computer."
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} names no support queue"
 msgstr "{name} names no support queue"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{name} needs a key, and a plugin has no way to ask for one there."
+msgstr "{name} needs a key, and a plugin has no way to ask for one there."
 
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} needs setup"
@@ -2185,6 +2379,14 @@ msgstr "{name}: indexing stopped"
 #: src/components/tabs/SessionTabLine.tsx
 msgid "{name}: the browser this session works in. Click to change."
 msgstr "{name}: the browser this session works in. Click to change."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{names} are gone. People who use them lose them when they update."
+msgstr "{names} are gone. People who use them lose them when they update."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{names} is gone. People who use it lose it when they update."
+msgstr "{names} is gone. People who use it lose it when they update."
 
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 msgid "{nodeCount} nodes · {edgeCount} edges"
@@ -2249,6 +2451,10 @@ msgstr "{partCount} parts · {0} links · {1} steps"
 msgid "{participantCount, plural, one {# participant} other {# participants}}"
 msgstr "{participantCount, plural, one {# participant} other {# participants}}"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{passed} of {cases}"
+msgstr "{passed} of {cases}"
+
 #: src/components/token-plan/token-plan-math.ts
 msgid "{pct}% of your token budget used {windowText}"
 msgstr "{pct}% of your token budget used {windowText}"
@@ -2269,9 +2475,17 @@ msgstr "{pending} of {total} unresolved"
 msgid "{pending} waiting"
 msgstr "{pending} waiting"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{people, plural, one {# person uses it} other {# people use it}}"
+msgstr "{people, plural, one {# person uses it} other {# people use it}}"
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "{percent}% sure"
 msgstr "{percent}% sure"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{place} refuses it"
+msgstr "{place} refuses it"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
@@ -2395,6 +2609,10 @@ msgstr "{sessionCount} sessions"
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "{setupLeft} left"
 msgstr "{setupLeft} left"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{shown} and more"
+msgstr "{shown} and more"
 
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid "{signal} color legend"
@@ -2707,6 +2925,10 @@ msgstr "{who} has this conversation in project {0}, which is not a checkout of <
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
 msgstr "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{without} of {cases}"
+msgstr "{without} of {cases}"
 
 #: src/components/footer/MdSyncChip.tsx
 msgid "{written, plural, one {# file updated} other {# files updated}}"
@@ -3175,6 +3397,10 @@ msgstr "1 message"
 msgid "1 message · {0}"
 msgstr "1 message · {0}"
 
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "1 more check passed"
+msgstr "1 more check passed"
+
 #: src/components/status-bar/GitPullButton.tsx
 msgid "1 new change in the cloud — pull it"
 msgstr "1 new change in the cloud — pull it"
@@ -3432,6 +3658,10 @@ msgstr "A file changed both here and remotely, so write-back wrote neither."
 msgid "A file changed: {path}"
 msgstr "A file changed: {path}"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "A fix"
+msgstr "A fix"
+
 #: src/components/harness-login/funding-pill.ts
 msgid "A Flowpad login is stored but the hub has not confirmed it"
 msgstr "A Flowpad login is stored but the hub has not confirmed it"
@@ -3467,6 +3697,13 @@ msgstr "A guided setup asks for everything else this channel needs, step by step
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "A harness has sessions here, or the project was opened recently."
 msgstr "A harness has sessions here, or the project was opened recently."
+
+#. placeholder {0}: facts.file
+#. placeholder {0}: facts.part
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "A key is written in {0}"
+msgstr "A key is written in {0}"
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a key the hub holds (the chain could not be read from here)"
@@ -3515,6 +3752,10 @@ msgstr "a name in scope, or a literal"
 msgid "A new message wakes it. Resume it to see its conversations."
 msgstr "A new message wakes it. Resume it to see its conversations."
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "A new name breaks every install"
+msgstr "A new name breaks every install"
+
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 msgid "A new operation. Everything you send under this name, and every machine's answer, lands in one conversation."
 msgstr "A new operation. Everything you send under this name, and every machine's answer, lands in one conversation."
@@ -3534,6 +3775,15 @@ msgstr "A passkey cannot be used on this page. Open the Flowpad hub in your brow
 #: src/components/inbound/DestinationPicker.tsx
 msgid "A place and channel by hand…"
 msgstr "A place and channel by hand…"
+
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "A plugin gives other people this project's skills, servers and commands, in the coding agent they use."
+msgstr "A plugin gives other people this project's skills, servers and commands, in the coding agent they use."
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/quick-create/registry.ts
+msgid "A plugin is made in a project. Open one first."
+msgstr "A plugin is made in a project. Open one first."
 
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "A port is a whole number from 1 to 65535."
@@ -3576,6 +3826,14 @@ msgstr "A project with that name exists"
 msgid "A real email address the hub creates for one of your agents. Nothing to set up."
 msgstr "A real email address the hub creates for one of your agents. Nothing to set up."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "A release is going out already."
+msgstr "A release is going out already."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "A release writes the plugin for each agent, and gives people a version they can install."
+msgstr "A release writes the plugin for each agent, and gives people a version they can install."
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "A restart of the worker is required."
 msgstr "A restart of the worker is required."
@@ -3600,6 +3858,10 @@ msgstr "A schedule needs a prompt"
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "a server already on this machine"
 msgstr "a server already on this machine"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "a server on your computer"
+msgstr "a server on your computer"
 
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "a server someone else hosts"
@@ -4046,6 +4308,10 @@ msgstr "Add a personal note…"
 msgid "Add a project data source to include its packages"
 msgstr "Add a project data source to include its packages"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Add a skill, a server or another part under Contents."
+msgstr "Add a skill, a server or another part under Contents."
+
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Add a source"
 msgstr "Add a source"
@@ -4214,6 +4480,10 @@ msgstr "Add file or folder"
 #: src/components/rag/RagView.tsx
 msgid "Add folder"
 msgstr "Add folder"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Add from this project"
+msgstr "Add from this project"
 
 #: src/components/git/GitRequiredStrip.tsx
 #: src/components/git/GitSetupWizard.tsx
@@ -4620,6 +4890,14 @@ msgstr "After"
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "After {0} min idle"
 msgstr "After {0} min idle"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "after {tool}"
+msgstr "after {tool}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "after every tool"
+msgstr "after every tool"
 
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Age"
@@ -6086,6 +6364,10 @@ msgstr "Artifacts"
 msgid "Artifacts created during flow execution will appear here"
 msgstr "Artifacts created during flow execution will appear here"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "as a skill"
+msgstr "as a skill"
+
 #: src/components/settings-view/settings-utils.ts
 #: src/types/ViewType.ts
 msgid "Ask"
@@ -7007,9 +7289,17 @@ msgstr "Bash Timeout (ms)"
 msgid "Before"
 msgstr "Before"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "before {tool}"
+msgstr "before {tool}"
+
 #: src/components/automations/KindGallery.tsx
 msgid "Before a tool runs, when a turn ends. Written as code."
 msgstr "Before a tool runs, when a turn ends. Written as code."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "before every tool"
+msgstr "before every tool"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "Before you can deploy"
@@ -7036,6 +7326,10 @@ msgstr "Being controlled"
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Being controlled · <0/>"
 msgstr "Being controlled · <0/>"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Being scanned"
+msgstr "Being scanned"
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
@@ -7116,6 +7410,10 @@ msgstr "Blocks"
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Blocks are available on your desktop."
 msgstr "Blocks are available on your desktop."
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Blocks the release"
+msgstr "Blocks the release"
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Blocks: "
@@ -7451,6 +7749,13 @@ msgstr "Business Settings › System users › Generate token — never expires,
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "By"
 msgstr "By"
+
+#. placeholder {0}: plugin.author
+#. placeholder {0}: release.author
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "by {0}"
+msgstr "by {0}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "by an automation"
@@ -8350,6 +8655,10 @@ msgstr "Check your connection and try again."
 msgid "Checked"
 msgstr "Checked"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Checked again"
+msgstr "Checked again"
+
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Checked channels · {total} of {total} done"
 msgstr "Checked channels · {total} of {total} done"
@@ -8461,6 +8770,10 @@ msgstr "Checking…"
 #: src/components/code-editor/DiffViewer.tsx
 msgid "Checkpoint:"
 msgstr "Checkpoint:"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Checks"
+msgstr "Checks"
 
 #: src/components/code-editor/SnippetView.tsx
 msgid "checks pass"
@@ -8705,6 +9018,10 @@ msgstr "Claude Code tab"
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Claude dir"
 msgstr "Claude dir"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Claude directory"
+msgstr "Claude directory"
 
 #: src/i18n/type-labels.ts
 msgid "Claude Hook"
@@ -9427,6 +9744,10 @@ msgstr "codes"
 msgid "Codex"
 msgstr "Codex"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Codex directory"
+msgstr "Codex directory"
+
 #: src/i18n/type-labels.ts
 msgid "Codex Session"
 msgstr "Codex Session"
@@ -10047,6 +10368,10 @@ msgstr "Contained by"
 #: src/components/hooks-view/HooksTable.tsx
 msgid "Content"
 msgstr "Content"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Contents"
+msgstr "Contents"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 #: src/components/conversation/ConversationPanel.tsx
@@ -11034,6 +11359,10 @@ msgstr "Could not give access"
 msgid "Could not give this project access to {0}."
 msgstr "Could not give this project access to {0}."
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not go on"
+msgstr "Could not go on"
+
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Could not grant access."
 msgstr "Could not grant access."
@@ -11683,6 +12012,10 @@ msgstr "Could not save classification settings"
 msgid "Could not save environment variables. Your edits are still here; try again."
 msgstr "Could not save environment variables. Your edits are still here; try again."
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not save it"
+msgstr "Could not save it"
+
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Could not save mailbox settings"
 msgstr "Could not save mailbox settings"
@@ -12004,6 +12337,14 @@ msgstr "Could not test it on this machine."
 msgid "Could not try"
 msgstr "Could not try"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not try again"
+msgstr "Could not try again"
+
+#: src/components/project-home/ProjectDependenciesCard.tsx
+msgid "Could not turn it on"
+msgstr "Could not turn it on"
+
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not turn off public deployments"
 msgstr "Could not turn off public deployments"
@@ -12054,6 +12395,10 @@ msgstr "Could not update the issue."
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Could not update the machines"
 msgstr "Could not update the machines"
+
+#: src/components/project-home/ProjectDependenciesCard.tsx
+msgid "Could not update the package"
+msgstr "Could not update the package"
 
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Could not update the recap: the agent did not finish."
@@ -12457,6 +12802,10 @@ msgstr "Create one at {0}"
 msgid "Create one by dropping an <0>index.md</0> with <1>type: markdown_index</1> frontmatter into a docs folder and running <2>flow record index <path></2>."
 msgstr "Create one by dropping an <0>index.md</0> with <1>type: markdown_index</1> frontmatter into a docs folder and running <2>flow record index <path></2>."
 
+#: src/components/project-plugins/NewPluginDialog.tsx
+msgid "Create plugin"
+msgstr "Create plugin"
+
 #: src/components/git/CreatePrivateRepoForm.tsx
 msgid "Create private repo"
 msgstr "Create private repo"
@@ -12665,6 +13014,10 @@ msgstr "cursor"
 #: src/pages/entry/ProjectShareLanding.tsx
 msgid "Cursor"
 msgstr "Cursor"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Cursor, Kiro, Antigravity, Devin and the other agents that load the shared plugin standard"
+msgstr "Cursor, Kiro, Antigravity, Devin and the other agents that load the shared plugin standard"
 
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "custom"
@@ -14537,6 +14890,14 @@ msgstr "Download again"
 msgid "Download all attachments"
 msgstr "Download all attachments"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Download and open"
+msgstr "Download and open"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Download and open again"
+msgstr "Download and open again"
+
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Download anyway"
 msgstr "Download anyway"
@@ -14843,6 +15204,15 @@ msgstr "Each new incoming message gets one tag from your tag tree, or none when 
 msgid "Each person gets their own budget drawn from this team. Leave the amount blank for no limit. Someone already on this team has their amount updated instead of being added twice."
 msgstr "Each person gets their own budget drawn from this team. Leave the amount blank for no limit. Someone already on this team has their amount updated instead of being added twice."
 
+#. placeholder {0}: facts.name
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Each person is asked for their own {0} when they install."
+msgstr "Each person is asked for their own {0} when they install."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Each skill says what it is for"
+msgstr "Each skill says what it is for"
+
 #: src/components/credentials/DetectedKeys.tsx
 msgid "Each variable needs a unique name."
 msgstr "Each variable needs a unique name."
@@ -14854,6 +15224,10 @@ msgstr "Each variable needs a unique name."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
 msgstr "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Earlier"
+msgstr "Earlier"
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Earlier message"
@@ -15374,6 +15748,11 @@ msgstr "Enter Vibe mode"
 msgid "Enter Vibe mode (opens by itself on the first item)"
 msgstr "Enter Vibe mode (opens by itself on the first item)"
 
+#. placeholder {0}: keyWords(ask.name)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Enter your {0}"
+msgstr "Enter your {0}"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "Entities"
@@ -15763,6 +16142,11 @@ msgstr "Every weekday at 9, every hour, once next Tuesday."
 msgid "Everyone"
 msgstr "Everyone"
 
+#. placeholder {0}: listOf(organizations)
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Everyone at {0}"
+msgstr "Everyone at {0}"
+
 #. placeholder {0}: data.org.name
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Everyone in {0}."
@@ -15779,6 +16163,10 @@ msgstr "Everyone in {teamName} now has access."
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Everyone in {teamName} will get the project you pick."
 msgstr "Everyone in {teamName} will get the project you pick."
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Everyone who installed it has it under the old name. They stop getting updates until they install it again."
+msgstr "Everyone who installed it has it under the old name. They stop getting updates until they install it again."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -15800,6 +16188,11 @@ msgstr "Everything in this project is published."
 #: src/lib/publish-state.ts
 msgid "Everything is already up to date."
 msgstr "Everything is already up to date."
+
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "Everything is released"
+msgstr "Everything is released"
 
 #: src/components/asset-counters/issue-counters.tsx
 msgid "Everything open that needs fixing"
@@ -16749,6 +17142,10 @@ msgstr "Files changed"
 msgid "Files on disk not yet in the DB"
 msgstr "Files on disk not yet in the DB"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Files written for each agent"
+msgstr "Files written for each agent"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Files: {files}"
 msgstr "Files: {files}"
@@ -17074,9 +17471,21 @@ msgstr "Fit Atlas"
 msgid "Fix"
 msgstr "Fix"
 
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix {fixable} for me"
+msgstr "Fix {fixable} for me"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix all"
+msgstr "Fix all"
+
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
 msgid "Fix All"
 msgstr "Fix All"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix both"
+msgstr "Fix both"
 
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/webapp-display/AppLifecyclePanel.tsx
@@ -17259,6 +17668,10 @@ msgstr "Flowpad Diagnosis"
 msgid "Flowpad diagnostics"
 msgstr "Flowpad diagnostics"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad did not answer."
+msgstr "Flowpad did not answer."
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Flowpad did not open. On {machineName}, open Flowpad, then the menu at the top right → Remote control."
 msgstr "Flowpad did not open. On {machineName}, open Flowpad, then the menu at the top right → Remote control."
@@ -17353,6 +17766,14 @@ msgstr "Flowpad tab"
 #: src/components/version-popover/version-chip.tsx
 msgid "Flowpad version"
 msgstr "Flowpad version"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad was closed while the tests ran. Run them again."
+msgstr "Flowpad was closed while the tests ran. Run them again."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad was restarted. Nothing is lost: try again goes on from here."
+msgstr "Flowpad was restarted. Nothing is lost: try again goes on from here."
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
 msgid "Flowpad was updated"
@@ -18011,6 +18432,10 @@ msgstr "Git tooling installed"
 msgid "Git URL"
 msgstr "Git URL"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub"
+msgstr "GitHub"
+
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
 msgid "GitHub connected"
 msgstr "GitHub connected"
@@ -18019,9 +18444,26 @@ msgstr "GitHub connected"
 msgid "GitHub connected — pick a repository below."
 msgstr "GitHub connected — pick a repository below."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub did not let Flowpad in. Sign in to GitHub, then try again."
+msgstr "GitHub did not let Flowpad in. Sign in to GitHub, then try again."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "GitHub does not say how many use it."
+msgstr "GitHub does not say how many use it."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub has changes this computer does not. Pull them, then try again."
+msgstr "GitHub has changes this computer does not. Pull them, then try again."
+
 #: src/components/version-popover/version-popover.tsx
 msgid "GitHub unavailable"
 msgstr "GitHub unavailable"
+
+#. placeholder {0}: plan.repo
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "GitHub, {0}"
+msgstr "GitHub, {0}"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Give the credential a name"
@@ -18138,9 +18580,17 @@ msgstr "Goes to"
 msgid "Going"
 msgstr "Going"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Going out"
+msgstr "Going out"
+
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr "Going?"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Gone"
+msgstr "Gone"
 
 #: src/components/conversation/PromptCallCard.tsx
 msgid "good"
@@ -18163,6 +18613,10 @@ msgstr "Google Vertex AI"
 #: src/components/lens-viewer/LensViewer.tsx
 msgid "Got a relative-looking ref with multiple segments: <0>{ref}</0>"
 msgstr "Got a relative-looking ref with multiple segments: <0>{ref}</0>"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Got it"
+msgstr "Got it"
 
 #: src/components/ask/use-ask-question.ts
 msgid "Got it — your answer was sent."
@@ -19163,6 +19617,16 @@ msgstr "Improving asset"
 msgid "Improving…"
 msgstr "Improving…"
 
+#. placeholder {0}: targetsOf(facts.agents)
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In {0} it does not run."
+msgstr "In {0} it does not run."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In {agent} it does not run."
+msgstr "In {agent} it does not run."
+
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 1 hour"
 msgstr "In 1 hour"
@@ -19183,6 +19647,10 @@ msgstr "In a table"
 msgid "in an external terminal window"
 msgstr "in an external terminal window"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In Flowpad's directory"
+msgstr "In Flowpad's directory"
+
 #: src/components/graph-view/ui/EntityIcon.tsx
 msgid "In git ({gitLabel}), click to open."
 msgstr "In git ({gitLabel}), click to open."
@@ -19198,6 +19666,10 @@ msgstr "In git, click to open."
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "In Index"
 msgstr "In Index"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In other agents it does not run."
+msgstr "In other agents it does not run."
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "in progress"
@@ -19215,6 +19687,10 @@ msgstr "In Progress"
 #: src/components/project-activity-strip/LearningCard.tsx
 msgid "In progress..."
 msgstr "In progress..."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In review"
+msgstr "In review"
 
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "In seconds."
@@ -19268,6 +19744,10 @@ msgstr "in use"
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "In use"
 msgstr "In use"
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "In your agent"
+msgstr "In your agent"
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "In your help desks. Ask it from Ask for help, in any project."
@@ -19997,6 +20477,15 @@ msgstr "It answered without using any tool."
 msgid "it asks for a refund or disputes a charge"
 msgstr "it asks for a refund or disputes a charge"
 
+#. placeholder {0}: keyWords(name)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It asks for your own {0}"
+msgstr "It asks for your own {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It brings every file it uses"
+msgstr "It brings every file it uses"
+
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
 msgstr "It can only pass requests to the team, end its ticket and read the files sent with it."
@@ -20087,6 +20576,16 @@ msgstr "It failed."
 msgid "It gets the changed file paths in its environment when a file starts it."
 msgstr "It gets the changed file paths in its environment when a file starts it."
 
+#. placeholder {0}: facts.words
+#. placeholder {1}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has {0} words. The Claude directory asks for {1}."
+msgstr "It has {0} words. The Claude directory asks for {1}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has a license"
+msgstr "It has a license"
+
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "It has no chat yet. Try again in a moment."
 msgstr "It has no chat yet. Try again in a moment."
@@ -20099,6 +20598,14 @@ msgstr "It has not run yet. Use Run once now on the Setup tab to try it."
 msgid "It has not run. A page can read and change what Flowpad holds, so run only pages you trust."
 msgstr "It has not run. A page can read and change what Flowpad holds, so run only pages you trust."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has something in it"
+msgstr "It has something in it"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "It has to be made for one agent at least"
+msgstr "It has to be made for one agent at least"
+
 #: src/components/conversation/it-reply.ts
 msgid "IT is disabled on this machine"
 msgstr "IT is disabled on this machine"
@@ -20106,6 +20613,10 @@ msgstr "IT is disabled on this machine"
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 msgid "It is no longer one of the endpoints the hub lists for you — or this machine is signed out of the hub."
 msgstr "It is no longer one of the endpoints the hub lists for you — or this machine is signed out of the hub."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It is on GitHub"
+msgstr "It is on GitHub"
 
 #: src/components/items/IssueView.tsx
 msgid "it lasted"
@@ -20157,6 +20668,14 @@ msgstr "IT messages: on"
 msgid "It needs no credentials."
 msgstr "It needs no credentials."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs after {tool}."
+msgstr "It runs after {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs after every tool."
+msgstr "It runs after every tool."
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "It runs again the next time the project opens."
@@ -20173,6 +20692,11 @@ msgstr "IT session failed"
 msgid "It shows up in Runs as a test."
 msgstr "It shows up in Runs as a test."
 
+#. placeholder {0}: release.version
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "It stays beside {0}, so everyone on the project knows what to change."
+msgstr "It stays beside {0}, so everyone on the project knows what to change."
+
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
 msgstr "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
@@ -20184,6 +20708,10 @@ msgstr "it was given a tab there"
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "It was not written."
 msgstr "It was not written."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It watches one tool by name, which differs per agent."
+msgstr "It watches one tool by name, which differs per agent."
 
 #. placeholder {0}: WHERE[state.mode]()
 #: src/components/links/LinkMenu.tsx
@@ -20251,6 +20779,10 @@ msgstr "Its files live in git, and it is not linked to a repository yet. Publish
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "Its folder is removed too. Past runs stay in the history."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its hooks run everywhere"
+msgstr "Its hooks run everywhere"
+
 #: src/components/footer/BrowserChip.tsx
 msgid "its launch names it"
 msgstr "its launch names it"
@@ -20271,6 +20803,10 @@ msgstr "its manager"
 msgid "Its manifest has no usable desk id, so requests would go to the default desk rather than to this one. The repository's publisher needs to fix it."
 msgstr "Its manifest has no usable desk id, so requests would go to the default desk rather than to this one. The repository's publisher needs to fix it."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its name works everywhere"
+msgstr "Its name works everywhere"
+
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "its own servers"
 #~ msgstr "its own servers"
@@ -20278,6 +20814,11 @@ msgstr "Its manifest has no usable desk id, so requests would go to the default 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
 msgstr "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
+
+#. placeholder {0}: facts.missing
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its SKILL.md is missing: {0}."
+msgstr "Its SKILL.md is missing: {0}."
 
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/credentials-view/CredentialView.tsx
@@ -20347,6 +20888,10 @@ msgstr "keep"
 msgid "Keep"
 msgstr "Keep"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Keep {names} for now"
+msgstr "Keep {names} for now"
+
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Keep after restart"
 msgstr "Keep after restart"
@@ -20399,6 +20944,10 @@ msgstr "Keep the tab open"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr "Keep the values in"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Keep them for now"
+msgstr "Keep them for now"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -20926,6 +21475,10 @@ msgstr "Left / limit"
 msgid "Left conversation"
 msgstr "Left conversation"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "left out"
+msgstr "left out"
+
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Left out"
 msgstr "Left out"
@@ -20933,6 +21486,11 @@ msgstr "Left out"
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Left out — stays on this computer"
 msgstr "Left out — stays on this computer"
+
+#. placeholder {0}: release.left_out.join(', ')
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Left out: {0}, and the ids Flowpad keeps in the skills"
+msgstr "Left out: {0}, and the ids Flowpad keeps in the skills"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Left-to-right paragraph"
@@ -21249,6 +21807,15 @@ msgstr "Live — speak now"
 msgid "live · stale"
 msgstr "live · stale"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Live after its scan"
+msgstr "Live after its scan"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Live at once"
+msgstr "Live at once"
+
 #: src/components/assets/editor/agent-profile/deployment/ThreadStatus.tsx
 msgid "Live call"
 msgstr "Live call"
@@ -21256,6 +21823,11 @@ msgstr "Live call"
 #: src/components/assets/editor/AssetCollisionUI.tsx
 msgid "Live copy: {basisLabel}."
 msgstr "Live copy: {basisLabel}."
+
+#. placeholder {0}: release.places.length
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Live in {liveIn} of {0}"
+msgstr "Live in {liveIn} of {0}"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
@@ -22064,6 +22636,10 @@ msgstr "macOS (.dmg) — Intel and Apple Silicon"
 msgid "macOS blocks Flowpad from recording the screen. Allow it under Privacy & Security › Screen & System Audio Recording, then try again."
 msgstr "macOS blocks Flowpad from recording the screen. Allow it under Privacy & Security › Screen & System Audio Recording, then try again."
 
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "made {made}"
+msgstr "made {made}"
+
 #: src/notifications/error-detail.ts
 msgid "Made by"
 msgstr "Made by"
@@ -22076,6 +22652,10 @@ msgstr "Made by Flowpad"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Made by someone's action, like starting a chat on it"
 msgstr "Made by someone's action, like starting a chat on it"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Made for"
+msgstr "Made for"
 
 #: src/components/automations/KindGallery.tsx
 msgid "Mail that asks for a refund; an agent drafts the reply."
@@ -22214,6 +22794,10 @@ msgstr "Map this conversation to a local project first."
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Mark all read"
 msgstr "Mark all read"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Mark as live"
+msgstr "Mark as live"
 
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Mark as read"
@@ -22418,6 +23002,10 @@ msgstr "MCP"
 msgid "Mcp Server"
 msgstr "Mcp Server"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "MCP server"
+msgstr "MCP server"
+
 #: src/components/project-resource-list/resource-meta.ts
 #: src/components/quick-create/registry.ts
 msgid "MCP Server"
@@ -22563,6 +23151,12 @@ msgstr "Memory:"
 #: src/components/phone-shell/PhoneTopBar.tsx
 msgid "Menu"
 msgstr "Menu"
+
+#. placeholder {0}: facts.branch
+#. placeholder {1}: facts.default
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Merge {0} into {1}. It holds the files people install from."
+msgstr "Merge {0} into {1}. It holds the files people install from."
 
 #: src/lib/publish-state.ts
 msgid "Merge conflict"
@@ -23693,6 +24287,11 @@ msgstr "New group"
 msgid "New help desk"
 msgstr "New help desk"
 
+#. placeholder {0}: plugin.version
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "New in {0}"
+msgstr "New in {0}"
+
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "New incoming messages use your ontology. Existing messages are not reclassified."
 #~ msgstr "New incoming messages use your ontology. Existing messages are not reclassified."
@@ -23721,6 +24320,11 @@ msgstr "New note"
 #: src/components/organization/organization-page.tsx
 msgid "New organization"
 msgstr "New organization"
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "New plugin"
+msgstr "New plugin"
 
 #: src/components/open-project-component/project-actions-row.tsx
 #: src/components/project-selector/NewProjectDialog.tsx
@@ -24195,6 +24799,10 @@ msgstr "no bundle was ever uploaded"
 msgid "No capabilities available"
 msgstr "No capabilities available"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "No cases yet"
+msgstr "No cases yet"
+
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "no ceiling"
 msgstr "no ceiling"
@@ -24665,6 +25273,14 @@ msgstr "No key"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "No key has been set yet. Its owner sets one."
 msgstr "No key has been set yet. Its owner sets one."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "No key in its files"
+msgstr "No key in its files"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "No key in its servers"
+msgstr "No key in its servers"
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "no key on that root"
@@ -25672,6 +26288,10 @@ msgstr "Nobody may write to this agent yet — add their address under Allowed s
 msgid "Nobody picked: it stays a private conversation on this computer, with the diagnosis."
 msgstr "Nobody picked: it stays a private conversation on this computer, with the diagnosis."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nobody uses it yet"
+msgstr "Nobody uses it yet"
+
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Nobody yet"
 msgstr "Nobody yet"
@@ -25717,6 +26337,10 @@ msgstr "none — they use their own"
 msgid "none · written by hand"
 msgstr "none · written by hand"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "None of its agents is signed in on this computer."
+msgstr "None of its agents is signed in on this computer."
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "none of its own · stored inside the rows of the schema that uses it"
 msgstr "none of its own · stored inside the rows of the schema that uses it"
@@ -25757,6 +26381,14 @@ msgstr "Not a git repository"
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "Not a port"
 msgstr "Not a port"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Not accepted"
+msgstr "Not accepted"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Not accepted…"
+msgstr "Not accepted…"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Not an address"
@@ -26029,6 +26661,10 @@ msgstr "Not ready to save"
 msgid "Not ready yet"
 msgstr "Not ready yet"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Not released"
+msgstr "Not released"
+
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Not reported"
 msgstr "Not reported"
@@ -26058,6 +26694,10 @@ msgstr "Not run on this computer yet"
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "not run yet"
 msgstr "not run yet"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Not run yet"
+msgstr "Not run yet"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "Not run yet."
@@ -26345,6 +26985,10 @@ msgstr "Nothing here yet."
 msgid "Nothing here."
 msgstr "Nothing here."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nothing in it yet"
+msgstr "Nothing in it yet"
+
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Nothing in private context yet."
 msgstr "Nothing in private context yet."
@@ -26365,9 +27009,17 @@ msgstr "Nothing indexed yet. <0>Refresh Index</0> to populate."
 msgid "Nothing is asked: every step runs, and the result is always sent to you."
 msgstr "Nothing is asked: every step runs, and the result is always sent to you."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nothing is in it"
+msgstr "Nothing is in it"
+
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Nothing is linked to this yet."
 msgstr "Nothing is linked to this yet."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Nothing is released yet"
+msgstr "Nothing is released yet"
 
 #: src/components/footer/ActivityDetailsModal.tsx
 msgid "Nothing is running at this address anymore."
@@ -26451,6 +27103,10 @@ msgstr "Nothing to do unless it keeps failing; Pull tries again now."
 #: src/components/ui/bulk-confirm-dialog.tsx
 msgid "Nothing to do."
 msgstr "Nothing to do."
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Nothing to fix"
+msgstr "Nothing to fix"
 
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
@@ -26727,6 +27383,15 @@ msgstr "On — people can ask"
 msgid "on · locked"
 msgstr "on · locked"
 
+#. placeholder {0}: listOf(part.agents.filter((a) => a !== 'others').map(targetName))
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on {0}"
+msgstr "on {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on {event}"
+msgstr "on {event}"
+
 #. placeholder {0}: (note.data?.name as string) ?? ''
 #: src/components/notes/NoteViews.tsx
 msgid "on <0>{0}</0>"
@@ -26753,6 +27418,10 @@ msgstr "On day {day} of each month at {time}"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "On Disk"
 msgstr "On Disk"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on every message"
+msgstr "on every message"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "on first browser step"
@@ -27043,6 +27712,10 @@ msgstr "Only while alone"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Only with a code"
 msgstr "Only with a code"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Only you"
+msgstr "Only you"
 
 #: src/components/conversation/PrivateMessageFrame.tsx
 msgid "Only you can see this"
@@ -27651,6 +28324,14 @@ msgstr "Open it"
 msgid "Open it now"
 msgstr "Open it now"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open its form"
+msgstr "Open its form"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open its page"
+msgstr "Open its page"
+
 #: src/components/browseable-tree/adapters/markdownFolderRoot.tsx
 msgid "Open knowledge browser"
 msgstr "Open knowledge browser"
@@ -27698,6 +28379,11 @@ msgstr "Open new tab menu"
 msgid "Open on any machine and use on-premise"
 msgstr "Open on any machine and use on-premise"
 
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open on GitHub"
+msgstr "Open on GitHub"
+
 #: src/components/project-resource-list/ProjectResourceList.tsx
 #: src/components/project-resource-list/ProjectResourceList.tsx
 msgid "Open or create project"
@@ -27714,6 +28400,10 @@ msgstr "Open output folder"
 #: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
 msgid "Open Plan"
 msgstr "Open Plan"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Open plugin.json"
+msgstr "Open plugin.json"
 
 #: src/components/assets/editor/agent-trace/AgentTraceAssetEditor.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
@@ -28516,6 +29206,10 @@ msgstr "Other projects"
 msgid "Other sessions"
 msgstr "Other sessions"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Others"
+msgstr "Others"
+
 #: src/components/assets/editor/chart/FlowchartChartView.tsx
 msgid "Outcome"
 msgstr "Outcome"
@@ -29060,9 +29754,54 @@ msgstr "People & teams"
 msgid "People are added in {channel}, not here."
 msgstr "People are added in {channel}, not here."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People ask for it by name instead of typing {name}."
+msgstr "People ask for it by name instead of typing {name}."
+
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 msgid "People ask it like a contact. You and your team answer."
 msgstr "People ask it like a contact. You and your team answer."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People cannot tell what they may do with it."
+msgstr "People cannot tell what they may do with it."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People find it there once it is reviewed."
+msgstr "People find it there once it is reviewed."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People find it there once the scan is done."
+msgstr "People find it there once the scan is done."
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People get {before} again, as {next}. Everyone who already has {version} gets it as their next update."
+msgstr "People get {before} again, as {next}. Everyone who already has {version} gets it as their next update."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People install a plugin from its GitHub repository."
+msgstr "People install a plugin from its GitHub repository."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People install from it. Fix it or delete it, and a release writes a new one."
+msgstr "People install from it. Fix it or delete it, and a release writes a new one."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on {agent} add {name} themselves."
+msgstr "People on {agent} add {name} themselves."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on {agent} do not get {name}."
+msgstr "People on {agent} do not get {name}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on other agents add {name} themselves."
+msgstr "People on other agents add {name} themselves."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on other agents do not get {name}."
+msgstr "People on other agents do not get {name}."
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
@@ -29515,6 +30254,10 @@ msgstr "plugin"
 msgid "Plugin"
 msgstr "Plugin"
 
+#: src/components/quick-create/registry.ts
+msgid "Plugin created"
+msgstr "Plugin created"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Plugin enable/disable flags"
 msgstr "Plugin enable/disable flags"
@@ -29523,6 +30266,10 @@ msgstr "Plugin enable/disable flags"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Plugins"
 msgstr "Plugins"
+
+#: src/components/project-plugins/PartPicker.tsx
+msgid "Plugins cannot carry a Flowpad agent"
+msgstr "Plugins cannot carry a Flowpad agent"
 
 #: src/components/token-plan/SourceSummary.tsx
 msgid "Plus {uncapped} without a limit."
@@ -30389,6 +31136,14 @@ msgstr "Public link"
 msgid "Public repos are already open to everyone."
 msgstr "Public repos are already open to everyone."
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Public. It picks up each release by itself."
+msgstr "Public. It picks up each release by itself."
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Public. You upload each version by hand."
+msgstr "Public. You upload each version by hand."
+
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 #: src/components/assets/editor/PublishedToggle.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
@@ -30440,6 +31195,11 @@ msgstr "Published assets of this project"
 #: src/components/install/AddAssetDialog.tsx
 msgid "Published by {0} — install a copy into one of yours."
 msgstr "Published by {0} — install a copy into one of yours."
+
+#. placeholder {0}: plugin.author || request.source_project_name
+#: src/components/install/AddAssetDialog.tsx
+msgid "Published by {0}. It is added to your project as a package."
+msgstr "Published by {0}. It is added to your project as a package."
 
 #: src/pages/discover-page/ProvenanceLink.tsx
 msgid "Published from a folder on the publisher's machine"
@@ -31401,6 +32161,15 @@ msgstr "release"
 msgid "Release"
 msgstr "Release"
 
+#. placeholder {0}: plugin.name
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Release {0} {version}"
+msgstr "Release {0} {version}"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Release {version}"
+msgstr "Release {version}"
+
 #: src/components/version-popover/version-popover.tsx
 msgid "Release notes"
 msgstr "Release notes"
@@ -31408,6 +32177,19 @@ msgstr "Release notes"
 #: src/components/version-popover/release-notes-select.tsx
 msgid "Release notes version"
 msgstr "Release notes version"
+
+#. placeholder {0}: when(plugin.released_at)
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "Released {0}"
+msgstr "Released {0}"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Releases"
+msgstr "Releases"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Releasing"
+msgstr "Releasing"
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
@@ -31932,6 +32714,10 @@ msgstr "Rename folder"
 #: src/components/footer/PendingActionsChip.tsx
 msgid "Rename worker"
 msgstr "Rename worker"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Rename…"
+msgstr "Rename…"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Renew key"
@@ -32787,6 +33573,10 @@ msgstr "Review the shared project and install it."
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Review what goes with your request. Leave out anything you don't want to share."
 msgstr "Review what goes with your request. Leave out anything you don't want to share."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Reviewed by people"
+msgstr "Reviewed by people"
 
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Revision history of this file"
@@ -34444,9 +35234,21 @@ msgstr "See all settings"
 msgid "See all sources"
 msgstr "See all sources"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "See its page"
+msgstr "See its page"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "See its report"
+msgstr "See its report"
+
 #: src/components/ask/AskView.tsx
 msgid "See setup progress"
 msgstr "See setup progress"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "See them"
+msgstr "See them"
 
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "See this day"
@@ -35621,6 +36423,10 @@ msgstr "Share sandbox"
 msgid "Share secrets"
 msgstr "Share secrets"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Share the project with people first, then try again."
+msgstr "Share the project with people first, then try again."
+
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Share the recording or save it to the project."
 msgstr "Share the recording or save it to the project."
@@ -36279,6 +37085,10 @@ msgstr "Sign in to FlowPad Hub first — approving a machine binds it to your ac
 msgid "Sign in to Flowpad to use remote control."
 msgstr "Sign in to Flowpad to use remote control."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Sign in to Flowpad, then try again."
+msgstr "Sign in to Flowpad, then try again."
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Sign in to let {name} write and run code for you. A browser window opens for sign-in — FlowPad never sees your password."
 msgstr "Sign in to let {name} write and run code for you. A browser window opens for sign-in — FlowPad never sees your password."
@@ -36840,6 +37650,18 @@ msgstr "Someone else changed this file on the remote. Resolve the conflict in Gi
 msgid "Someone else is using this machine"
 msgstr "Someone else is using this machine"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Something is gone"
+msgstr "Something is gone"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Something new"
+msgstr "Something new"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Something new needs fixing first. See Checks."
+msgstr "Something new needs fixing first. See Checks."
+
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Something went wrong"
 msgstr "Something went wrong"
@@ -37292,6 +38114,10 @@ msgstr "started {0}"
 #: src/components/items/ItemCard.tsx
 msgid "Started {ago}"
 msgstr "Started {ago}"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Started {at}"
+msgstr "Started {at}"
 
 #: src/components/tags/ClassifyTable.tsx
 msgid "started {started}"
@@ -37869,6 +38695,10 @@ msgstr "Submit"
 msgid "Submit answer"
 msgstr "Submit answer"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Submit it once. After that it picks up each release by itself."
+msgstr "Submit it once. After that it picks up each release by itself."
+
 #: src/i18n/pref-labels.ts
 msgid "Subprocess"
 msgstr "Subprocess"
@@ -38177,6 +39007,19 @@ msgstr "tag"
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Tag"
 msgstr "Tag"
+
+#. placeholder {0}: facts.tag
+#. placeholder {0}: github.facts.tag
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Tag {0}"
+msgstr "Tag {0}"
+
+#. placeholder {0}: github.facts.tag
+#. placeholder {1}: github.facts.repo
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Tag {0} on {1}"
+msgstr "Tag {0} on {1}"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "Tag {name} is unavailable."
@@ -38613,6 +39456,10 @@ msgstr "Tested here: the provider refused the key — ask the sender for a new o
 msgid "Tested here: the provider takes the key."
 msgstr "Tested here: the provider takes the key."
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Tests"
+msgstr "Tests"
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "text"
 msgstr "text"
@@ -38931,6 +39778,11 @@ msgstr "The classification did not finish."
 msgid "The classifier was off when this arrived."
 msgstr "The classifier was off when this arrived."
 
+#. placeholder {0}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The Claude directory asks for {0} words."
+msgstr "The Claude directory asks for {0} words."
+
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
 msgstr "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
@@ -39090,6 +39942,10 @@ msgstr "The fetch failed. Retry once the backend is up."
 msgid "The file changed outside the editor — reloaded it."
 msgstr "The file changed outside the editor — reloaded it."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The file changed since, so it stays as it is."
+msgstr "The file changed since, so it stays as it is."
+
 #: src/components/assets/editor/MissingAssetCard.tsx
 msgid "The file may have been deleted, moved, or doesn't match the {typeLabel} format."
 msgstr "The file may have been deleted, moved, or doesn't match the {typeLabel} format."
@@ -39097,6 +39953,14 @@ msgstr "The file may have been deleted, moved, or doesn't match the {typeLabel} 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "The file may have been removed, or it was never created — a session with no conversation yet has no transcript."
 msgstr "The file may have been removed, or it was never created — a session with no conversation yet has no transcript."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The files people install from can be read"
+msgstr "The files people install from can be read"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "The first release"
+msgstr "The first release"
 
 #: src/components/project-setup/use-setup-fix.ts
 msgid "The fixer could not repair this setup. The step above says what it found."
@@ -39248,6 +40112,10 @@ msgstr "The IT operation: every send under this name lands in this conversation.
 msgid "The key box is empty."
 msgstr "The key box is empty."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key could not be kept in the project's secrets, so it stays in the file. {message}"
+msgstr "The key could not be kept in the project's secrets, so it stays in the file. {message}"
+
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "The key could not be saved."
 msgstr "The key could not be saved."
@@ -39259,6 +40127,15 @@ msgstr "The key could not be sent."
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "The key format must name the key placeholder exactly once."
 msgstr "The key format must name the key placeholder exactly once."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key is no longer in the project's secrets, so it cannot be put back."
+msgstr "The key is no longer in the project's secrets, so it cannot be put back."
+
+#. placeholder {0}: facts.file
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key is out of {0}"
+msgstr "The key is out of {0}"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "The key is stored here"
@@ -39350,6 +40227,10 @@ msgstr "The model declined this request: write it another way"
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "The most specific rule wins: in a group the group, else the sender, else everything else"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The name does not work"
+msgstr "The name does not work"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
 msgstr "The new budget takes over at once; the current one is closed. What was spent stays spent."
@@ -39389,6 +40270,10 @@ msgstr "The open project has no blocks"
 #: src/components/conversation/MessageComposer.tsx
 msgid "the other participant"
 msgstr "the other participant"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "The others install from it"
+msgstr "The others install from it"
 
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "The page loads and reports its errors; each is matched against the handlings below."
@@ -39430,10 +40315,26 @@ msgstr "The project declares the same variables; its values are the ones its run
 msgid "The project does not work without it"
 msgstr "The project does not work without it"
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The project has no GitHub repository yet."
+msgstr "The project has no GitHub repository yet."
+
+#: src/components/project-plugins/PartPicker.tsx
+msgid "The project has no skill, server, subagent, command or hook yet. You can add them later."
+msgstr "The project has no skill, server, subagent, command or hook yet. You can add them later."
+
 #. placeholder {0}: bucketRowLabel(bucket)
 #: src/components/terminal/project-list-menu.tsx
 msgid "The project is named \"{0}\" but its folder is \"{folderMismatch}\""
 msgstr "The project is named \"{0}\" but its folder is \"{folderMismatch}\""
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The project is not on GitHub"
+msgstr "The project is not on GitHub"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The project is not shared yet, so nobody finds it."
+msgstr "The project is not shared yet, so nobody finds it."
 
 #. placeholder {0}: project.folderNameMismatch
 #: src/components/top-nav-bar/RuntimeChip.tsx
@@ -39494,6 +40395,24 @@ msgstr "The quoted text is no longer in the doc."
 msgid "The read failed"
 msgstr "The read failed"
 
+#. placeholder {0}: facts.words
+#. placeholder {1}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README has {0} words, and {1} are asked for."
+msgstr "The README has {0} words, and {1} are asked for."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is long enough"
+msgstr "The README is long enough"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is too short"
+msgstr "The README is too short"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is written"
+msgstr "The README is written"
+
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "The receiver"
@@ -39510,6 +40429,11 @@ msgstr "The requested agent could not be found."
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "The run could not be reset"
 msgstr "The run could not be reset"
+
+#. placeholder {0}: release.same_as
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "the same as {0}"
+msgstr "the same as {0}"
 
 #: src/components/inbound/InboundView.tsx
 msgid "The same screen as on the hub: it lists the hub's claims you own; \"This computer\" is just one of the places."
@@ -39586,6 +40510,10 @@ msgstr "The share was sent, but a link could not be created."
 #: src/lib/publish-state.ts
 msgid "The shared changes are now in your project."
 msgstr "The shared changes are now in your project."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The shared standard has no subagents."
+msgstr "The shared standard has no subagents."
 
 #: src/components/ask/AskChoiceBlock.tsx
 msgid "The sign-in did not finish."
@@ -39768,9 +40696,25 @@ msgstr "Then: run its rule code"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "There are no projects on this machine yet. Open one, then use the link again."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no earlier version to go back to."
+msgstr "There is no earlier version to go back to."
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "There is no endpoint you can draw on yet."
 msgstr "There is no endpoint you can draw on yet."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no license"
+msgstr "There is no license"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no README"
+msgstr "There is no README"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no skill to write a test case for."
+msgstr "There is no skill to write a test case for."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -40147,6 +41091,10 @@ msgstr "This creates a <0>task group</0>: the same task, instantiated once for e
 #: src/components/credentials-view/CredentialView.tsx
 msgid "This credential no longer exists."
 msgstr "This credential no longer exists."
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "This deletes its plugin.json. The skills and the other parts stay in the project, and released versions stay where they are."
+msgstr "This deletes its plugin.json. The skills and the other parts stay in the project, and released versions stay where they are."
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "This deployment"
@@ -40534,6 +41482,10 @@ msgstr "This placement has no chat endpoint yet."
 msgid "This plan no longer exists."
 msgstr "This plan no longer exists."
 
+#: src/components/project-plugins/PluginPage.tsx
+msgid "This plugin is not here any more."
+msgstr "This plugin is not here any more."
+
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "This process has no transcript session yet."
 msgstr "This process has no transcript session yet."
@@ -40560,6 +41512,14 @@ msgstr "this project"
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "This project"
 msgstr "This project"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This project already has a plugin with this name."
+msgstr "This project already has a plugin with this name."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This project already uses it."
+msgstr "This project already uses it."
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
@@ -40644,6 +41604,10 @@ msgstr "This project is now available in the cloud."
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "This project isn't shared with you, so it can't be launched."
 msgstr "This project isn't shared with you, so it can't be launched."
+
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "This project makes no plugin"
+msgstr "This project makes no plugin"
 
 #: src/components/project-home/MissingDependenciesDialog.tsx
 msgid "This project needs these packages, and they are not on this computer."
@@ -40919,6 +41883,10 @@ msgstr "This UI is served by your own desktop."
 #: src/components/update-ready/update-ready.ts
 msgid "This update is no longer ready to install. FlowPad offers it again once it is."
 msgstr "This update is no longer ready to install. FlowPad offers it again once it is."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This version is taken. Close this and open Release again."
+msgstr "This version is taken. Close this and open Release again."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "this visitor"
@@ -41624,6 +42592,11 @@ msgstr "Try auto install (types the command in a terminal)"
 msgid "Try it"
 msgstr "Try it"
 
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Try it in"
+msgstr "Try it in"
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Try it on recent messages"
 msgstr "Try it on recent messages"
@@ -41636,6 +42609,20 @@ msgstr "Try your agent before you deploy"
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try:"
 msgstr "Try:"
+
+#. placeholder {0}: plugin.name
+#: src/components/project-plugins/try-plugin.ts
+msgid "Trying {0}"
+msgstr "Trying {0}"
+
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "Trying {name}"
+msgstr "Trying {name}"
+
+#. placeholder {0}: import { plural } from '@lingui/core/macro'; import { Trans } from '@lingui/react/macro'; import { ChevronDown } from 'lucide-react'; import { useState } from 'react'; import { AgentPlugin, tabManager, type AgenticProcess } from '@sdk'; import { iconForType } from '@src/components/graph-view/icons/iconRegistry'; import { Button } from '@src/components/ui/button'; import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, } from '@src/components/ui/dropdown-menu'; import { DockPointer } from '@src/navigation/DockPointer'; import { useDockNavigation } from '@src/navigation/useDockNavigation'; import { targetName, TargetIcon } from './plugin-words'; import { agentOf, triedIn, tryPlugin, type TryAgent } from './try-plugin'; /** Above a session that tries a plugin: which one, in which agent, and Done, which ends it. Nothing on any other session. */ export function TryPluginBar({ process }: { process: AgenticProcess }) { const { navigation } = useDockNavigation(); const [busy, setBusy] = useState(false); const plugin = triedIn(process); const projectId = process.project_id; if (!plugin || !projectId) return null; const Icon = iconForType(AgentPlugin.type); const agent = agentOf(process.worker_type); const name = <b className="font-medium">{plugin.name}</b>; const end = () => tabManager.closeTarget(process.typeId); const done = async () => { setBusy(true); navigation.openDock(DockPointer.forProjectPlugins(projectId, { pluginId: plugin.id })); await end(); }; const switchTo = async (next: TryAgent) => { setBusy(true); if (await tryPlugin(navigation, projectId, plugin, next)) await end(); setBusy(false); }; return ( <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-2 text-sm" data-testid="try-plugin-bar"> <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="min-w-0 flex-1 truncate"> {plugin.changes ? ( <Trans> Trying {name} with its {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })} </Trans> ) : ( <Trans>Trying {name}</Trans> )} </span> {agent && ( <DropdownMenu modal={false}> <DropdownMenuTrigger asChild> <Button size="sm" variant="outline" disabled={busy || plugin.agents.length < 2} data-testid="try-plugin-agent"> <TargetIcon target={agent} className="h-3.5 w-3.5" /> {targetName(agent)} <ChevronDown className="h-3 w-3" /> </Button> </DropdownMenuTrigger> <DropdownMenuContent align="end"> {plugin.agents .filter((other) => other !== agent) .map((other) => ( <DropdownMenuItem key={other} onSelect={() => void switchTo(other)} data-testid={`try-plugin-in-${other}`}> <TargetIcon target={other} /> {targetName(other)} </DropdownMenuItem> ))} </DropdownMenuContent> </DropdownMenu> )} <Button size="sm" variant="outline" disabled={busy} onClick={() => void done()} data-testid="try-plugin-done"> <Trans>Done</Trans> </Button> </div> ); } 
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "Trying {name} with its {0}"
+msgstr "Trying {name} with its {0}"
 
 #: src/components/preferences-view/PreferencesView.tsx
 msgid "Tune Flowpad to how you work — changes save automatically."
@@ -42362,6 +43349,14 @@ msgstr "Upload message"
 msgid "Upload Message"
 msgstr "Upload Message"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Upload the file Flowpad made. People find it there once it is reviewed."
+msgstr "Upload the file Flowpad made. People find it there once it is reviewed."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Upload the file Flowpad made. People there get {has} until it is reviewed."
+msgstr "Upload the file Flowpad made. People there get {has} until it is reviewed."
+
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Upload the JSON key file"
 msgstr "Upload the JSON key file"
@@ -42501,6 +43496,12 @@ msgstr "Use here"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
 msgstr "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Use lowercase letters, digits, dots and dashes."
+msgstr "Use lowercase letters, digits, dots and dashes."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -42667,6 +43668,10 @@ msgstr "uses this"
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Uses variables no project credential declares"
 msgstr "Uses variables no project credential declares"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Uses your agents' plans. Servers and hooks are off, so nothing is sent."
+msgstr "Uses your agents' plans. Servers and hooks are off, so nothing is sent."
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -43111,6 +44116,10 @@ msgstr "Visitor"
 msgid "waiting"
 msgstr "waiting"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Waiting"
+msgstr "Waiting"
+
 #: src/components/help/help-request.tsx
 #~ msgid "Waiting for {0}"
 #~ msgstr "Waiting for {0}"
@@ -43434,6 +44443,10 @@ msgstr "What can flowpad do for you ?"
 msgid "What changed? Sent to the recipients below…"
 msgstr "What changed? Sent to the recipients below…"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "What did it say?"
+msgstr "What did it say?"
+
 #: src/components/helpdesk/HelpdeskAsk.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "What do you need help with?"
@@ -43455,6 +44468,11 @@ msgstr "What do you want to work on"
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 msgid "What Flowpad found when it checked this project's Git setup."
 msgstr "What Flowpad found when it checked this project's Git setup."
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/PluginContents.tsx
+msgid "What goes in"
+msgstr "What goes in"
 
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/items/IssueView.tsx
@@ -43493,6 +44511,10 @@ msgstr "What is allowed, and when"
 msgid "What is an optional package?"
 msgstr "What is an optional package?"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "What is new"
+msgstr "What is new"
+
 #: src/components/voice/CallControls.tsx
 msgid "What is the call for? (optional)"
 msgstr "What is the call for? (optional)"
@@ -43516,6 +44538,10 @@ msgstr "What is wrong, what to attach, and who gets it"
 #: src/components/automations/RunDetail.tsx
 msgid "What it did"
 msgstr "What it did"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "What it does"
+msgstr "What it does"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
@@ -43632,6 +44658,10 @@ msgstr "What would you like to work on, {firstName}?"
 msgid "What would you like to work on?"
 msgstr "What would you like to work on?"
 
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "What you get"
+msgstr "What you get"
+
 #: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
 msgid "Whatever I get"
 msgstr "Whatever I get"
@@ -43688,6 +44718,10 @@ msgstr "When a message arrives"
 msgid "When a message is tagged {tags}"
 msgstr "When a message is tagged {tags}"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "when a session starts"
+msgstr "when a session starts"
+
 #: src/components/automations/KindGallery.tsx
 msgid "When a task changes"
 msgstr "When a task changes"
@@ -43724,6 +44758,10 @@ msgstr "When something happens"
 msgid "When something happens in Flowpad"
 msgstr "When something happens in Flowpad"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "when the agent finishes"
+msgstr "when the agent finishes"
+
 #: src/components/inbound/InboundView.tsx
 msgid "When the message is from"
 msgstr "When the message is from"
@@ -43745,6 +44783,10 @@ msgstr "When you are signed out, ask whether to sign in so the search line can o
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Where"
 msgstr "Where"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Where a release goes"
+msgstr "Where a release goes"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Where do I get this?"
@@ -43905,6 +44947,10 @@ msgstr "Whole image"
 msgid "Whose it is"
 msgstr "Whose it is"
 
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Why"
+msgstr "Why"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Why"
 #~ msgstr "Why"
@@ -43980,6 +45026,30 @@ msgstr "Wipes the machine and starts it fresh from the agent's project. Anything
 #: src/components/entity-card/entity-card-rows.ts
 msgid "With"
 msgstr "With"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "With the plugin"
+msgstr "With the plugin"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Withdraw"
+msgstr "Withdraw"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Withdraw {version}"
+msgstr "Withdraw {version}"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Withdraw {version}?"
+msgstr "Withdraw {version}?"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Withdrawn"
+msgstr "Withdrawn"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Without it"
+msgstr "Without it"
 
 #: src/pages/hub-home/AutoLoginField.tsx
 msgid "Without signing in, this sandbox can't draw on your token plan — its coding assistants will each need their own login inside the box."
@@ -44128,6 +45198,10 @@ msgstr "Works"
 msgid "Works as designed — nothing to fix."
 msgstr "Works as designed — nothing to fix."
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Works as it is"
+msgstr "Works as it is"
+
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "works with the team, never talks to the customer"
 msgstr "works with the team, never talks to the customer"
@@ -44206,6 +45280,10 @@ msgstr "Write a reply"
 msgid "Write it here"
 msgstr "Write it here"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Write one line under Settings. People see it before they install."
+msgstr "Write one line under Settings. People see it before they install."
+
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Write what the agent should do when it runs."
 msgstr "Write what the agent should do when it runs."
@@ -44230,6 +45308,10 @@ msgstr "Writes a row for this asset into the project's manifest (agentic-assets/
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Writes debug lines for the tags turned on below into this instance's log. Off: nothing is written, whatever the tags say."
 msgstr "Writes debug lines for the tags turned on below into this instance's log. Off: nothing is written, whatever the tags say."
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Writes one case for each skill, then runs them. Uses your agents' plans. Servers and hooks are off, so nothing is sent."
+msgstr "Writes one case for each skill, then runs them. Uses your agents' plans. Servers and hooks are off, so nothing is sent."
 
 #: src/components/entity-execution-panel/current-activity.ts
 msgid "Writing"
@@ -44686,6 +45768,11 @@ msgstr "Your new API key has been created. Please save it securely."
 msgid "Your one-time code is below. Click <0>Copy code & open GitHub</0> — we'll copy it to your clipboard and open the GitHub activation page so you can paste it there."
 msgstr "Your one-time code is below. Click <0>Copy code & open GitHub</0> — we'll copy it to your clipboard and open the GitHub activation page so you can paste it there."
 
+#. placeholder {0}: plugin.asks.map(keyWords).join(', ')
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "Your own {0}"
+msgstr "Your own {0}"
+
 #. placeholder {0}: t(spec.label)
 #: src/components/organization/tabs/BillingTab.tsx
 msgid "Your own {0} key. Usage is billed to your provider account."
@@ -44726,6 +45813,124 @@ msgstr "Your own provider key. Usage is billed to your provider account."
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "Your pick on this computer"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Update to {0}"
+msgstr "Update to {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This is the project that makes it. Pick another one."
+msgstr "This is the project that makes it. Pick another one."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The public Codex directory does not take plugins with hooks. Without the hook, people can find the plugin there."
+msgstr "The public Codex directory does not take plugins with hooks. Without the hook, people can find the plugin there."
+
+#. placeholder {0}: members.length
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The {0} people on the project"
+msgstr "The {0} people on the project"
+
+#. placeholder {0}: plugin.stays.join(', ')
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Stays in the project, never released: {0}"
+msgstr "Stays in the project, never released: {0}"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People see this beside {version}."
+msgstr "People see this beside {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there do not get it yet."
+msgstr "People there do not get it yet."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until it is reviewed."
+msgstr "People there get {has} until it is reviewed."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until the scan is done."
+msgstr "People there get {has} until the scan is done."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {version}."
+msgstr "People there get {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there still get {has}."
+msgstr "People there still get {has}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Only the newest version can be withdrawn."
+msgstr "Only the newest version can be withdrawn."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before {tool}."
+msgstr "It runs before {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before every tool."
+msgstr "It runs before every tool."
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It runs by itself"
+msgstr "It runs by itself"
+
+#. placeholder {0}: startsWords(part)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It runs by itself: {0}"
+msgstr "It runs by itself: {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs by itself."
+msgstr "It runs by itself."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on {event}."
+msgstr "It runs on {event}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on every message."
+msgstr "It runs on every message."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when a session starts."
+msgstr "It runs when a session starts."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when the agent finishes."
+msgstr "It runs when the agent finishes."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It says what it does"
+msgstr "It says what it does"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It does not say what it does"
+msgstr "It does not say what it does"
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It asks for"
+msgstr "It asks for"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not make the file"
+msgstr "Could not make the file"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "1 part"
+msgstr "1 part"
+
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0}: off on this computer"
+msgstr "{0}: off on this computer"
+
+#. placeholder {0}: facts.path
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} is not in the plugin, so it is not there for anyone else."
+msgstr "{0} is not in the plugin, so it is not there for anyone else."
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 msgid "Your project is behind on {branch}. Pull to bring the shared version in."

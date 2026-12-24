@@ -290,6 +290,14 @@ msgstr "\"{name}\" כבר קיים שם"
 msgid "\"{name}\" can't go inside itself"
 msgstr "אי אפשר להעביר את \"{name}\" לתוך עצמו"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "“{prompt}” did not pick {skill}"
+msgstr "״{prompt}״ לא בחר ב־{skill}"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "“{prompt}” got an answer that misses something: {why}"
+msgstr "״{prompt}״ קיבל תשובה שחסר בה משהו: {why}"
+
 #: src/components/lens-viewer/CliLogViewer.tsx
 msgid "({keyCount} keys)"
 msgstr "({keyCount} מפתחות)"
@@ -437,6 +445,21 @@ msgstr "{0, plural, one {קובץ מצורף אחד} other {# קבצים מצו�
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, one {קישור נכנס אחד} other {# קישורים נכנסים}}"
 
+#. placeholder {0}: data.cases
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{0, plural, one {# case} other {# cases}}"
+msgstr "{0, plural, one {מקרה אחד} other {# מקרים}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {# change is not released.} other {# changes are not released.}}"
+msgstr "{0, plural, one {שינוי אחד לא שוחרר.} other {# שינויים לא שוחררו.}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "{0, plural, one {# change not released} other {# changes not released}}"
+msgstr "{0, plural, one {שינוי אחד לא שוחרר} other {# שינויים לא שוחררו}}"
+
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {# conversation} other {# conversations}}"
@@ -569,10 +592,25 @@ msgstr "{0, plural, one {מקור אחד} other {# מקורות}}"
 msgid "{0, plural, one {# team} other {# teams}}"
 msgstr "{0, plural, one {# צוות} other {# צוותים}}"
 
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {# thing to fix first.} other {# things to fix first.}}"
+msgstr "{0, plural, one {דבר אחד לתקן קודם.} other {# דברים לתקן קודם.}}"
+
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "{0, plural, one {# thing to fix first} other {# things to fix first}}"
+msgstr "{0, plural, one {דבר אחד לתקן קודם} other {# דברים לתקן קודם}}"
+
 #. placeholder {0}: triggers.length
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, one {טריגר אחד} other {# טריגרים}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
+msgstr "{0, plural, one {שינוי אחד שלא שוחרר} other {# שינויים שלא שוחררו}}"
 
 #. placeholder {0}: pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
@@ -583,6 +621,11 @@ msgstr "{0, plural, one {ועוד אחד} other {ועוד #}}"
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
 msgstr "{0, plural, one {סיווג שיחה אחת} two {סיווג # שיחות} other {סיווג # שיחות}}"
+
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {Fix # thing first} other {Fix # things first}}"
+msgstr "{0, plural, one {תקנו קודם דבר אחד} other {תקנו קודם # דברים}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -716,6 +759,16 @@ msgstr "זמינים: {0}"
 msgid "{0} callbacks"
 msgstr ""
 
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} came with the plugin and runs by itself. It stays off until you turn it on."
+msgstr "{0} הגיע עם התוסף ורץ מעצמו. הוא נשאר כבוי עד שתפעילו אותו."
+
+#. placeholder {0}: facts.file
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} cannot be read"
+msgstr "אי אפשר לקרוא את {0}"
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #~ msgid "{0} cannot pay for its next turn"
 #~ msgstr "אין מימון ל-{0} לתור הבא"
@@ -815,6 +868,16 @@ msgstr "ניתוק {0} נכשל"
 msgid "{0} documents, {1} chunks"
 msgstr "{0} מסמכים, {1} קטעים"
 
+#. placeholder {0}: facts.hook
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} does not run everywhere"
+msgstr "{0} לא רץ בכל מקום"
+
+#. placeholder {0}: facts.skill
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} does not say what it is"
+msgstr "{0} לא אומרת מה היא"
+
 #. placeholder {0}: value.elements.length
 #. placeholder {1}: value.relations.length
 #: src/components/assets/editor/chart/C4ChartView.tsx
@@ -903,6 +966,11 @@ msgstr ""
 msgid "{0} indexed"
 msgstr "{0} אונדקסו"
 
+#. placeholder {0}: plugin.releasing
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0} is going out"
+msgstr "{0} בדרך החוצה"
+
 #. placeholder {0}: result.name || result.record_id
 #: src/components/assets/AssetsBrowsePage.tsx
 msgid "{0} is indexed without a valid source path and cannot be opened."
@@ -953,6 +1021,16 @@ msgstr "{0} לא מחובר במכונה הזו. <0>פתחו אותו</0>"
 #: src/hooks/use-sandboxes.ts
 msgid "{0} is now running FlowPad {1}."
 msgstr "{0} פועל כעת עם FlowPad {1}."
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} is out"
+msgstr "יצאה {0}"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} is out: {note}"
+msgstr "יצאה {0}: {note}"
 
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -1078,10 +1156,20 @@ msgstr "{0} נותבו בשגגה"
 msgid "{0} missing"
 msgstr "{0} חסרים"
 
+#. placeholder {0}: passed.length
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{0} more checks passed"
+msgstr "עוד {0} בדיקות עברו"
+
 #. placeholder {0}: item.messageCount
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
 msgid "{0} msgs"
 msgstr "{0} הודעות"
+
+#. placeholder {0}: facts.version
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} never went live there, so people still have {has}"
+msgstr "{0} אף פעם לא עלתה שם, ולכן לאנשים עדיין יש {has}"
 
 #. placeholder {0}: report.created
 #. placeholder {0}: result.created
@@ -1287,6 +1375,12 @@ msgstr "{0} סוד{1}"
 msgid "{0} selected"
 msgstr "{0} נבחרו"
 
+#. placeholder {0}: facts.server
+#. placeholder {1}: facts.name
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} sends {1} as plain text. Anyone who installs the plugin can read it."
+msgstr "{0} שולח את {1} כטקסט גלוי. כל מי שמתקין את התוסף יכול לקרוא אותו."
+
 #. placeholder {0}: card.sender_name || t`A member`
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "{0} sent you <0>{name}</0>"
@@ -1339,6 +1433,11 @@ msgstr "בדיקת {0} נכשלה"
 msgid "{0} this session"
 msgstr "{0} בסשן הזה"
 
+#. placeholder {0}: toFix.length
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{0} to fix"
+msgstr "{0} לתיקון"
+
 #. placeholder {0}: status.behind
 #: src/components/entity-card/EntityCard.tsx
 msgid "{0} to pull"
@@ -1372,6 +1471,11 @@ msgstr "זמן סוגים"
 msgid "{0} updated"
 msgstr "{0} עודכנו"
 
+#. placeholder {0}: facts.part
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} uses a file that stays behind"
+msgstr "{0} משתמש בקובץ שנשאר מאחור"
+
 #. placeholder {0}: d.title
 #: src/components/credentials/CredentialDialog.tsx
 msgid "{0} values"
@@ -1386,6 +1490,11 @@ msgstr ""
 #: src/components/connections-manager.tsx
 msgid "{0} was not fully deleted"
 msgstr "{0} לא נמחק במלואו"
+
+#. placeholder {0}: facts.version
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} was not uploaded, so people still have {has}"
+msgstr "{0} לא הועלתה, ולכן לאנשים עדיין יש {has}"
 
 #. placeholder {0}: notice.label
 #: src/components/remote-control/RemoteControlPanel.tsx
@@ -1402,6 +1511,11 @@ msgstr "{0} שודרג והופעל מחדש."
 msgid "{0} will get them when they open the message in Flowpad."
 msgstr "{0} יקבלו אותם כשיפתחו את ההודעה ב-Flowpad."
 
+#. placeholder {0}: listOf(kept)
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{0} will go away in a later version."
+msgstr "{0} ייעלם באחת הגרסאות הבאות."
+
 #. placeholder {0}: removing?.name ?? ''
 #. placeholder {1}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -1414,10 +1528,33 @@ msgstr "הסרת {0} מ-{1} תבטל את התקציב שהוקצה. הסכומ�
 msgid "{0} will no longer be able to spend from {1}. Money already spent is not affected."
 msgstr "ל-{0} לא תהיה עוד אפשרות להוציא מ-{1}. הסכומים שכבר נוצלו לא יושפעו."
 
+#. placeholder {0}: facts.words
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} words, from what is in the plugin."
+msgstr "{0} מילים, ממה שיש בתוסף."
+
 #. placeholder {0}: signIn.why
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{0} You stay signed in."
 msgstr "{0} ההתחברות נשמרת."
+
+#. placeholder {0}: part.name
+#. placeholder {1}: part.host
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "{0}, at {1}"
+msgstr "{0}, ב־{1}"
+
+#. placeholder {0}: facts.file
+#. placeholder {1}: facts.line
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0}, line {1}. Take it out: anyone who installs the plugin can read it."
+msgstr "{0}, שורה {1}. הוציאו אותו: כל מי שמתקין את התוסף יכול לקרוא אותו."
+
+#. placeholder {0}: facts.repo
+#. placeholder {1}: facts.tag
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0}, tag {1}"
+msgstr "{0}, תגית {1}"
 
 #. placeholder {0}: m[1]
 #. placeholder {1}: rungWord(i18n, m[2])
@@ -1480,6 +1617,11 @@ msgstr "{0}: ממתין לכם…"
 msgid "{0}. The agent's: {1}"
 msgstr "{0}. של הסוכן: {1}"
 
+#. placeholder {0}: plugin.repo
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "{0}. The others install from it."
+msgstr "{0}. האחרים מתקינים ממנו."
+
 #. placeholder {0}: i.count
 #: src/components/asset-counters/issue-counters.tsx
 msgid "{0}×"
@@ -1493,6 +1635,22 @@ msgstr "{0}×"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "{activeCodes} codes · {0} machines"
 msgstr "{activeCodes} קודים · {0} מכונות"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} hooks are code."
+msgstr "הווים של {agent} הם קוד."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} plugins hold no commands."
+msgstr "תוספים של {agent} לא מכילים פקודות."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} plugins hold no subagents."
+msgstr "תוספים של {agent} לא מכילים תת־סוכנים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} sets up its servers in its own settings."
+msgstr "{agent} מגדיר את השרתים שלו בהגדרות שלו."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "{agentName} already runs on {machine}. Move it here?"
@@ -1646,6 +1804,10 @@ msgstr "{count} חריגים"
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "{count} issues"
 msgstr "{count} בעיות"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{count} parts"
+msgstr "{count} חלקים"
 
 #: src/components/assets/ContextFolderGitBadge.tsx
 msgid "{count} pending change(s) — click to view diff"
@@ -2036,6 +2198,26 @@ msgstr "נותרו {minutes} דק׳"
 msgid "{ms} ms"
 msgstr "{ms} ms"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# command} other {# commands}}"
+msgstr "{n, plural, one {פקודה אחת} other {# פקודות}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# hook} other {# hooks}}"
+msgstr "{n, plural, one {וו אחד} other {# ווים}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# MCP server} other {# MCP servers}}"
+msgstr "{n, plural, one {שרת MCP אחד} other {# שרתי MCP}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# skill} other {# skills}}"
+msgstr "{n, plural, one {מיומנות אחת} other {# מיומנויות}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# subagent} other {# subagents}}"
+msgstr "{n, plural, one {תת־סוכן אחד} other {# תת־סוכנים}}"
+
 #: src/components/automations/automation-words.ts
 msgid "{n} files changed, first {path}"
 msgstr "{n} קבצים השתנו, הראשון: {path}"
@@ -2089,6 +2271,10 @@ msgstr "ה-worker של הסשן הזה לא יכול להשתמש ב-{name}. ב�
 msgid "{name} failed"
 msgstr "{name}: נכשל"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{name} goes in as a skill"
+msgstr "{name} נכנסת כמיומנות"
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "{name} has no account to sign into — it runs on an LLM key or endpoint."
 msgstr "ל-{name} אין חשבון להתחברות — הוא פועל באמצעות מפתח LLM או נקודת קצה."
@@ -2104,6 +2290,10 @@ msgstr "{name} נוסף. מגדירים אותו…"
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} is another channel's"
 msgstr ""
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{name} is left out"
+msgstr "{name} לא נכלל"
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is listening."
@@ -2140,6 +2330,10 @@ msgstr "{name} לא מחובר במחשב הזה."
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} names no support queue"
 msgstr "ל-{name} לא הוגדר תור תמיכה"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{name} needs a key, and a plugin has no way to ask for one there."
+msgstr "{name} צריך מפתח, ושם אין לתוסף דרך לבקש אותו."
 
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} needs setup"
@@ -2185,6 +2379,14 @@ msgstr "{name}: האינדוקס הופסק"
 #: src/components/tabs/SessionTabLine.tsx
 msgid "{name}: the browser this session works in. Click to change."
 msgstr ""
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{names} are gone. People who use them lose them when they update."
+msgstr "{names} הוסרו. מי שמשתמש בהם יאבד אותם בעדכון."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{names} is gone. People who use it lose it when they update."
+msgstr "{names} הוסר. מי שמשתמש בו יאבד אותו בעדכון."
 
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 msgid "{nodeCount} nodes · {edgeCount} edges"
@@ -2249,6 +2451,10 @@ msgstr "{partCount} רכיבים · {0} קישורים · {1} שלבים"
 msgid "{participantCount, plural, one {# participant} other {# participants}}"
 msgstr "{participantCount, plural, one {משתתף אחד} other {# משתתפים}}"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{passed} of {cases}"
+msgstr "{passed} מתוך {cases}"
+
 #: src/components/token-plan/token-plan-math.ts
 msgid "{pct}% of your token budget used {windowText}"
 msgstr "נוצלו {pct}% מהתקציב שלך {windowText}"
@@ -2269,9 +2475,17 @@ msgstr "{pending} מתוך {total} לא נפתרו"
 msgid "{pending} waiting"
 msgstr "{pending} ממתינות"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{people, plural, one {# person uses it} other {# people use it}}"
+msgstr "{people, plural, one {אדם אחד משתמש בו} other {# אנשים משתמשים בו}}"
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "{percent}% sure"
 msgstr "{percent}% ביטחון"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{place} refuses it"
+msgstr "{place} דחתה אותו"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
@@ -2395,6 +2609,10 @@ msgstr "{sessionCount} סשנים"
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "{setupLeft} left"
 msgstr "נותרו {setupLeft}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{shown} and more"
+msgstr "{shown} ועוד"
 
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid "{signal} color legend"
@@ -2707,6 +2925,10 @@ msgstr "השיחה הזו נמצאת אצל {who} בפרויקט {0}, שאינו
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
 msgstr "{widerCount, plural, one {שגיאה אחת ב-{widerSpanLabel} האחרונים — מעבר} other {# שגיאות ב-{widerSpanLabel} האחרונים — מעבר}}"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{without} of {cases}"
+msgstr "{without} מתוך {cases}"
 
 #: src/components/footer/MdSyncChip.tsx
 msgid "{written, plural, one {# file updated} other {# files updated}}"
@@ -3175,6 +3397,10 @@ msgstr "הודעה אחת"
 msgid "1 message · {0}"
 msgstr "הודעה אחת · {0}"
 
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "1 more check passed"
+msgstr "עוד בדיקה אחת עברה"
+
 #: src/components/status-bar/GitPullButton.tsx
 msgid "1 new change in the cloud — pull it"
 msgstr "שינוי חדש אחד בענן — משכו אותו"
@@ -3432,6 +3658,10 @@ msgstr "קובץ השתנה גם כאן וגם מרחוק, ולכן הכתיבה
 msgid "A file changed: {path}"
 msgstr "קובץ השתנה: {path}"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "A fix"
+msgstr "תיקון"
+
 #: src/components/harness-login/funding-pill.ts
 msgid "A Flowpad login is stored but the hub has not confirmed it"
 msgstr "נשמרה כניסה ל-Flowpad אך ה-hub עדיין לא אישר אותה"
@@ -3467,6 +3697,13 @@ msgstr "אשף הגדרה מודרך יבקש את כל שאר הפרטים שה
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "A harness has sessions here, or the project was opened recently."
 msgstr "לרתמה יש כאן סשנים, או שהפרויקט נפתח לאחרונה."
+
+#. placeholder {0}: facts.file
+#. placeholder {0}: facts.part
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "A key is written in {0}"
+msgstr "מפתח כתוב ב־{0}"
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a key the hub holds (the chain could not be read from here)"
@@ -3515,6 +3752,10 @@ msgstr "שם בטווח, או ערך מילולי"
 msgid "A new message wakes it. Resume it to see its conversations."
 msgstr "הודעה חדשה מעירה אותה. חדשו את הפעולה כדי לראות את השיחות."
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "A new name breaks every install"
+msgstr "שם חדש שובר כל התקנה"
+
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 msgid "A new operation. Everything you send under this name, and every machine's answer, lands in one conversation."
 msgstr "פעולה חדשה. כל מה שתשלחו בשם הזה, וכל תשובה של מכונה, נכנס לשיחה אחת."
@@ -3534,6 +3775,15 @@ msgstr "לא ניתן להשתמש ב-passkey בדף הזה. יש לפתוח א�
 #: src/components/inbound/DestinationPicker.tsx
 msgid "A place and channel by hand…"
 msgstr "מקום וערוץ ידנית…"
+
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "A plugin gives other people this project's skills, servers and commands, in the coding agent they use."
+msgstr "תוסף נותן לאנשים אחרים את המיומנויות, השרתים והפקודות של הפרויקט הזה, בסוכן התכנות שלהם."
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/quick-create/registry.ts
+msgid "A plugin is made in a project. Open one first."
+msgstr "תוסף נוצר בתוך פרויקט. פתחו קודם פרויקט."
 
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "A port is a whole number from 1 to 65535."
@@ -3576,6 +3826,14 @@ msgstr "כבר קיים פרויקט בשם הזה"
 msgid "A real email address the hub creates for one of your agents. Nothing to set up."
 msgstr "כתובת מייל אמיתית שה-hub יוצר לאחד הסוכנים שלך. אין מה להגדיר."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "A release is going out already."
+msgstr "גרסה כבר בדרך החוצה."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "A release writes the plugin for each agent, and gives people a version they can install."
+msgstr "גרסה כותבת את התוסף לכל סוכן, ונותנת לאנשים משהו שאפשר להתקין."
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "A restart of the worker is required."
 msgstr "נדרשת הפעלה מחדש של ה-worker."
@@ -3600,6 +3858,10 @@ msgstr "יש להזין הנחיה לתזמון"
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "a server already on this machine"
 msgstr "שרת שכבר רץ במחשב הזה"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "a server on your computer"
+msgstr "שרת במחשב שלכם"
 
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "a server someone else hosts"
@@ -4046,6 +4308,10 @@ msgstr "הוסיפו הערה אישית…"
 msgid "Add a project data source to include its packages"
 msgstr "הוסיפו מקור נתונים לפרויקט כדי לכלול את החבילות שלו"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Add a skill, a server or another part under Contents."
+msgstr "הוסיפו מיומנות, שרת או חלק אחר תחת ״תוכן״."
+
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Add a source"
 msgstr "הוספת מקור"
@@ -4214,6 +4480,10 @@ msgstr "הוספת קובץ או תיקייה"
 #: src/components/rag/RagView.tsx
 msgid "Add folder"
 msgstr "הוספת תיקייה"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Add from this project"
+msgstr "הוספה מהפרויקט הזה"
 
 #: src/components/git/GitRequiredStrip.tsx
 #: src/components/git/GitSetupWizard.tsx
@@ -4620,6 +4890,14 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "After {0} min idle"
 msgstr "לאחר {0} דקות חוסר פעילות"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "after {tool}"
+msgstr "אחרי {tool}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "after every tool"
+msgstr "אחרי כל כלי"
 
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Age"
@@ -6086,6 +6364,10 @@ msgstr "ערכים"
 msgid "Artifacts created during flow execution will appear here"
 msgstr "קבצים שנוצרו במהלך הפעלת התהליך יופיעו כאן"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "as a skill"
+msgstr "כמיומנות"
+
 #: src/components/settings-view/settings-utils.ts
 #: src/types/ViewType.ts
 msgid "Ask"
@@ -7007,9 +7289,17 @@ msgstr "פסק זמן ל-Bash (ms)"
 msgid "Before"
 msgstr ""
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "before {tool}"
+msgstr "לפני {tool}"
+
 #: src/components/automations/KindGallery.tsx
 msgid "Before a tool runs, when a turn ends. Written as code."
 msgstr "לפני הפעלת כלי, בסיום סבב. נכתב בקוד."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "before every tool"
+msgstr "לפני כל כלי"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "Before you can deploy"
@@ -7036,6 +7326,10 @@ msgstr ""
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Being controlled · <0/>"
 msgstr ""
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Being scanned"
+msgstr "בסריקה"
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
@@ -7116,6 +7410,10 @@ msgstr ""
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Blocks are available on your desktop."
 msgstr ""
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Blocks the release"
+msgstr "עוצר את השחרור"
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Blocks: "
@@ -7451,6 +7749,13 @@ msgstr "Business Settings › System users › Generate token — ללא תפו�
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "By"
 msgstr "על ידי"
+
+#. placeholder {0}: plugin.author
+#. placeholder {0}: release.author
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "by {0}"
+msgstr "מאת {0}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "by an automation"
@@ -8350,6 +8655,10 @@ msgstr "יש לבדוק את החיבור ולנסות שוב."
 msgid "Checked"
 msgstr "נבדק"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Checked again"
+msgstr "נבדק שוב"
+
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Checked channels · {total} of {total} done"
 msgstr ""
@@ -8461,6 +8770,10 @@ msgstr "בבדיקה…"
 #: src/components/code-editor/DiffViewer.tsx
 msgid "Checkpoint:"
 msgstr "נקודת בדיקה:"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Checks"
+msgstr "בדיקות"
 
 #: src/components/code-editor/SnippetView.tsx
 msgid "checks pass"
@@ -8705,6 +9018,10 @@ msgstr "כרטיסיית Claude Code"
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Claude dir"
 msgstr "תיקיית Claude"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Claude directory"
+msgstr "ספריית Claude"
 
 #: src/i18n/type-labels.ts
 msgid "Claude Hook"
@@ -9427,6 +9744,10 @@ msgstr "קודים"
 msgid "Codex"
 msgstr "Codex"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Codex directory"
+msgstr "ספריית Codex"
+
 #: src/i18n/type-labels.ts
 msgid "Codex Session"
 msgstr "Codex סשן"
@@ -10046,6 +10367,10 @@ msgstr "כלול ב-"
 
 #: src/components/hooks-view/HooksTable.tsx
 msgid "Content"
+msgstr "תוכן"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Contents"
 msgstr "תוכן"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
@@ -11034,6 +11359,10 @@ msgstr "לא ניתן להעניק גישה"
 msgid "Could not give this project access to {0}."
 msgstr "לא ניתן להעניק לפרויקט זה גישה ל-{0}."
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not go on"
+msgstr "לא הצלחנו להמשיך"
+
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Could not grant access."
 msgstr "לא ניתן היה להעניק גישה."
@@ -11683,6 +12012,10 @@ msgstr "לא ניתן היה לשמור את הגדרות הסיווג"
 msgid "Could not save environment variables. Your edits are still here; try again."
 msgstr "לא ניתן היה לשמור את משתני הסביבה. השינויים שלכם עדיין כאן; נסו שוב."
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not save it"
+msgstr "השמירה לא הצליחה"
+
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Could not save mailbox settings"
 msgstr "לא ניתן היה לשמור את הגדרות תיבת הדואר"
@@ -12004,6 +12337,14 @@ msgstr "לא ניתן היה לבדוק במחשב הזה."
 msgid "Could not try"
 msgstr "הניסיון לא הצליח"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not try again"
+msgstr "הניסיון החוזר לא הצליח"
+
+#: src/components/project-home/ProjectDependenciesCard.tsx
+msgid "Could not turn it on"
+msgstr "ההפעלה לא הצליחה"
+
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not turn off public deployments"
 msgstr "לא ניתן להשבית פריסות ציבוריות"
@@ -12054,6 +12395,10 @@ msgstr "עדכון הבעיה נכשל."
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Could not update the machines"
 msgstr "לא ניתן היה לעדכן את המכונות"
+
+#: src/components/project-home/ProjectDependenciesCard.tsx
+msgid "Could not update the package"
+msgstr "עדכון החבילה לא הצליח"
 
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Could not update the recap: the agent did not finish."
@@ -12457,6 +12802,10 @@ msgstr "ניתן ליצור אחד ב-{0}"
 msgid "Create one by dropping an <0>index.md</0> with <1>type: markdown_index</1> frontmatter into a docs folder and running <2>flow record index <path></2>."
 msgstr "צרו אחד על ידי שמיטת <0>index.md</0> עם frontmatter מסוג <1>type: markdown_index</1> לתוך תיקיית תיעוד והפעלת <2>flow record index <path></2>."
 
+#: src/components/project-plugins/NewPluginDialog.tsx
+msgid "Create plugin"
+msgstr "יצירת תוסף"
+
 #: src/components/git/CreatePrivateRepoForm.tsx
 msgid "Create private repo"
 msgstr "צרו מאגר פרטי"
@@ -12665,6 +13014,10 @@ msgstr "סמן"
 #: src/pages/entry/ProjectShareLanding.tsx
 msgid "Cursor"
 msgstr "Cursor"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Cursor, Kiro, Antigravity, Devin and the other agents that load the shared plugin standard"
+msgstr "Cursor, Kiro, Antigravity, Devin ושאר הסוכנים שטוענים את תקן התוספים המשותף"
 
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "custom"
@@ -14537,6 +14890,14 @@ msgstr "הורדה מחדש"
 msgid "Download all attachments"
 msgstr "הורידו את כל הקבצים המצורפים"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Download and open"
+msgstr "הורדה ופתיחה"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Download and open again"
+msgstr "הורדה ופתיחה שוב"
+
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Download anyway"
 msgstr "הורידו בכל זאת"
@@ -14843,6 +15204,15 @@ msgstr "כל הודעה נכנסת חדשה מקבלת תגית אחת מעץ ה
 msgid "Each person gets their own budget drawn from this team. Leave the amount blank for no limit. Someone already on this team has their amount updated instead of being added twice."
 msgstr "לכל אדם מוקצה תקציב אישי מתוך תקציב הצוות. השאירו את הסכום ריק כדי לא להגביל. מי שכבר חבר בצוות יעודכן הסכום שלו, במקום להתווסף פעמיים."
 
+#. placeholder {0}: facts.name
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Each person is asked for their own {0} when they install."
+msgstr "כל אחד מתבקש להזין {0} משלו בהתקנה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Each skill says what it is for"
+msgstr "כל מיומנות אומרת למה היא נועדה"
+
 #: src/components/credentials/DetectedKeys.tsx
 msgid "Each variable needs a unique name."
 msgstr "לכל משתנה צריך להיות שם ייחודי."
@@ -14854,6 +15224,10 @@ msgstr "לכל משתנה צריך להיות שם ייחודי."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
 msgstr "כל מבקר מקבל עותק של הפרויקט של הסוכן הזה בארגז חול משלו. עברו על היסטוריית ה-Git לפני שאתם מפעילים פריסות ציבוריות. קומיטים קודמים עשויים לכלול שמות וכתובות אימייל."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Earlier"
+msgstr "קודם"
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Earlier message"
@@ -15374,6 +15748,11 @@ msgstr "כניסה למצב Vibe"
 msgid "Enter Vibe mode (opens by itself on the first item)"
 msgstr "כניסה למצב Vibe (ייפתח אוטומטית עם הפריט הראשון)"
 
+#. placeholder {0}: keyWords(ask.name)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Enter your {0}"
+msgstr "הזינו {0} משלכם"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "ישויות"
@@ -15763,6 +16142,11 @@ msgstr "בימי חול בשעה 9, בכל שעה, פעם אחת ביום שלי
 msgid "Everyone"
 msgstr ""
 
+#. placeholder {0}: listOf(organizations)
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Everyone at {0}"
+msgstr "כולם ב־{0}"
+
 #. placeholder {0}: data.org.name
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Everyone in {0}."
@@ -15779,6 +16163,10 @@ msgstr "לכל מי שבצוות {teamName} יש כעת גישה."
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Everyone in {teamName} will get the project you pick."
 msgstr "כל מי שבצוות {teamName} יקבל את הפרויקט שתבחרו."
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Everyone who installed it has it under the old name. They stop getting updates until they install it again."
+msgstr "אצל כל מי שהתקין הוא נשאר בשם הישן. הם יפסיקו לקבל עדכונים עד שיתקינו שוב."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -15800,6 +16188,11 @@ msgstr "כל מה שבפרויקט הזה פורסם."
 #: src/lib/publish-state.ts
 msgid "Everything is already up to date."
 msgstr "הכול כבר מעודכן."
+
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "Everything is released"
+msgstr "הכול שוחרר"
 
 #: src/components/asset-counters/issue-counters.tsx
 msgid "Everything open that needs fixing"
@@ -16749,6 +17142,10 @@ msgstr "קבצים ששונו"
 msgid "Files on disk not yet in the DB"
 msgstr "קבצים בדיסק שעדיין לא בDB"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Files written for each agent"
+msgstr "נכתבו קבצים לכל סוכן"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Files: {files}"
 msgstr "קבצים: {files}"
@@ -17074,9 +17471,21 @@ msgstr "התאימו את תצוגת Atlas"
 msgid "Fix"
 msgstr "תיקון"
 
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix {fixable} for me"
+msgstr "תקנו לי {fixable}"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix all"
+msgstr "תיקון הכול"
+
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
 msgid "Fix All"
 msgstr "תקנו הכל"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix both"
+msgstr "תיקון שניהם"
 
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/webapp-display/AppLifecyclePanel.tsx
@@ -17259,6 +17668,10 @@ msgstr "אבחון Flowpad"
 msgid "Flowpad diagnostics"
 msgstr "אבחון Flowpad"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad did not answer."
+msgstr "Flowpad לא ענה."
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Flowpad did not open. On {machineName}, open Flowpad, then the menu at the top right → Remote control."
 msgstr "Flowpad לא נפתח. ב-{machineName} יש לפתוח את Flowpad, ואז את התפריט שבפינה העליונה ← שליטה מרחוק."
@@ -17353,6 +17766,14 @@ msgstr "לשונית Flowpad"
 #: src/components/version-popover/version-chip.tsx
 msgid "Flowpad version"
 msgstr "גרסת Flowpad"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad was closed while the tests ran. Run them again."
+msgstr "Flowpad נסגר בזמן שהבדיקות רצו. הריצו אותן שוב."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad was restarted. Nothing is lost: try again goes on from here."
+msgstr "Flowpad הופעל מחדש. שום דבר לא אבד: ״נסו שוב״ ממשיך מכאן."
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
 msgid "Flowpad was updated"
@@ -18011,6 +18432,10 @@ msgstr "כלי Git הותקנו"
 msgid "Git URL"
 msgstr "כתובת Git"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub"
+msgstr "GitHub"
+
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
 msgid "GitHub connected"
 msgstr "GitHub מחובר"
@@ -18019,9 +18444,26 @@ msgstr "GitHub מחובר"
 msgid "GitHub connected — pick a repository below."
 msgstr "GitHub מחובר — בחרו מאגר למטה."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub did not let Flowpad in. Sign in to GitHub, then try again."
+msgstr "GitHub לא נתן ל־Flowpad להיכנס. היכנסו ל־GitHub ונסו שוב."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "GitHub does not say how many use it."
+msgstr "GitHub לא אומר כמה משתמשים בו."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub has changes this computer does not. Pull them, then try again."
+msgstr "ב־GitHub יש שינויים שאין במחשב הזה. משכו אותם ונסו שוב."
+
 #: src/components/version-popover/version-popover.tsx
 msgid "GitHub unavailable"
 msgstr "GitHub לא זמין"
+
+#. placeholder {0}: plan.repo
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "GitHub, {0}"
+msgstr "GitHub, {0}"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Give the credential a name"
@@ -18138,9 +18580,17 @@ msgstr "מועבר אל"
 msgid "Going"
 msgstr ""
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Going out"
+msgstr "יוצא"
+
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr ""
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Gone"
+msgstr "הוסר"
 
 #: src/components/conversation/PromptCallCard.tsx
 msgid "good"
@@ -18163,6 +18613,10 @@ msgstr "Google Vertex AI"
 #: src/components/lens-viewer/LensViewer.tsx
 msgid "Got a relative-looking ref with multiple segments: <0>{ref}</0>"
 msgstr "קיבלנו ref שנראה יחסי עם מקטעים מרובים: <0>{ref}</0>"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Got it"
+msgstr "הבנתי"
 
 #: src/components/ask/use-ask-question.ts
 msgid "Got it — your answer was sent."
@@ -19163,6 +19617,16 @@ msgstr "משפרים את הנכס"
 msgid "Improving…"
 msgstr "משפר…"
 
+#. placeholder {0}: targetsOf(facts.agents)
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In {0} it does not run."
+msgstr "ב־{0} הוא לא רץ."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In {agent} it does not run."
+msgstr "ב־{agent} הוא לא רץ."
+
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 1 hour"
 msgstr ""
@@ -19183,6 +19647,10 @@ msgstr ""
 msgid "in an external terminal window"
 msgstr "בחלון טרמינל חיצוני"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In Flowpad's directory"
+msgstr "בספרייה של Flowpad"
+
 #: src/components/graph-view/ui/EntityIcon.tsx
 msgid "In git ({gitLabel}), click to open."
 msgstr "ב-git ({gitLabel}), יש ללחוץ כדי לפתוח."
@@ -19198,6 +19666,10 @@ msgstr "ב-git, יש ללחוץ כדי לפתוח."
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "In Index"
 msgstr "באינדקס"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In other agents it does not run."
+msgstr "בסוכנים אחרים הוא לא רץ."
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "in progress"
@@ -19215,6 +19687,10 @@ msgstr "בתהליך"
 #: src/components/project-activity-strip/LearningCard.tsx
 msgid "In progress..."
 msgstr "בתהליך..."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In review"
+msgstr "בבדיקה"
 
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "In seconds."
@@ -19268,6 +19744,10 @@ msgstr "בשימוש"
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "In use"
 msgstr "בשימוש"
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "In your agent"
+msgstr "בסוכן שלכם"
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "In your help desks. Ask it from Ask for help, in any project."
@@ -19997,6 +20477,15 @@ msgstr "התשובה ניתנה בלי להשתמש בכלים."
 msgid "it asks for a refund or disputes a charge"
 msgstr "היא מבקשת החזר כספי או מערערת על חיוב"
 
+#. placeholder {0}: keyWords(name)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It asks for your own {0}"
+msgstr "הוא מבקש {0} משלכם"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It brings every file it uses"
+msgstr "הוא מביא כל קובץ שהוא משתמש בו"
+
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
 msgstr "הוא יכול רק להעביר פניות לצוות, לסיים את הטיקט שלו ולקרוא את הקבצים שנשלחו בו."
@@ -20087,6 +20576,16 @@ msgstr "הפעולה נכשלה."
 msgid "It gets the changed file paths in its environment when a file starts it."
 msgstr "כשקובץ מפעיל אותו, הוא מקבל בסביבה את נתיבי הקבצים ששונו."
 
+#. placeholder {0}: facts.words
+#. placeholder {1}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has {0} words. The Claude directory asks for {1}."
+msgstr "יש בו {0} מילים. ספריית Claude מבקשת {1}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has a license"
+msgstr "יש לו רישיון"
+
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "It has no chat yet. Try again in a moment."
 msgstr "עדיין אין צ'אט. נסו שוב עוד רגע."
@@ -20099,6 +20598,14 @@ msgstr "עוד לא הורצה. כדי לנסות, הריצו פעם אחת עכ
 msgid "It has not run. A page can read and change what Flowpad holds, so run only pages you trust."
 msgstr "הדף עדיין לא הופעל. דף יכול לקרוא ולשנות את מה ש-Flowpad מחזיק, לכן יש להפעיל רק דפים שסומכים עליהם."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has something in it"
+msgstr "יש בו משהו"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "It has to be made for one agent at least"
+msgstr "הוא חייב להיות מיועד לסוכן אחד לפחות"
+
 #: src/components/conversation/it-reply.ts
 msgid "IT is disabled on this machine"
 msgstr "IT מושבת במכונה זו"
@@ -20106,6 +20613,10 @@ msgstr "IT מושבת במכונה זו"
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 msgid "It is no longer one of the endpoints the hub lists for you — or this machine is signed out of the hub."
 msgstr "היא כבר אינה בין נקודות הקצה ש-Hub מציג עבורכם — או שהמחשב הזה מנותק מ-Hub."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It is on GitHub"
+msgstr "הוא ב־GitHub"
 
 #: src/components/items/IssueView.tsx
 msgid "it lasted"
@@ -20157,6 +20668,14 @@ msgstr "הודעות IT: פועל"
 msgid "It needs no credentials."
 msgstr "לא נדרשים פרטי גישה."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs after {tool}."
+msgstr "הוא רץ אחרי {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs after every tool."
+msgstr "הוא רץ אחרי כל כלי."
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "הסוכן יופעל שוב בפעם הבאה שהפרויקט ייפתח."
@@ -20173,6 +20692,11 @@ msgstr "סשן IT נכשל"
 msgid "It shows up in Runs as a test."
 msgstr "הוא מופיע בהרצות כבדיקה."
 
+#. placeholder {0}: release.version
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "It stays beside {0}, so everyone on the project knows what to change."
+msgstr "זה נשאר ליד {0}, כדי שכולם בפרויקט ידעו מה לשנות."
+
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
 msgstr "הוא נוסף כחבילה רגילה במקום זאת, כך שסוכנים עדיין יכולים לקרוא אותו. אם זו לא הייתה הכוונה, ניתן להסיר אותו."
@@ -20184,6 +20708,10 @@ msgstr ""
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "It was not written."
 msgstr "הערך לא נכתב."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It watches one tool by name, which differs per agent."
+msgstr "הוא עוקב אחרי כלי אחד לפי שמו, והשם שונה בכל סוכן."
 
 #. placeholder {0}: WHERE[state.mode]()
 #: src/components/links/LinkMenu.tsx
@@ -20251,6 +20779,10 @@ msgstr "הקבצים שלו שמורים ב-git, והוא עדיין לא מקו
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "התיקייה שלה תימחק גם כן. ההרצות הקודמות יישארו בהיסטוריה."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its hooks run everywhere"
+msgstr "הווים שלו רצים בכל מקום"
+
 #: src/components/footer/BrowserChip.tsx
 msgid "its launch names it"
 msgstr "ההפעלה שלו קבעה אותו"
@@ -20271,6 +20803,10 @@ msgstr "המנהל/ת שלו"
 msgid "Its manifest has no usable desk id, so requests would go to the default desk rather than to this one. The repository's publisher needs to fix it."
 msgstr "במניפסט שלו אין מזהה דסק תקין, ולכן בקשות יגיעו לדסק ברירת המחדל ולא לדסק הזה. על מפרסם המאגר לתקן זאת."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its name works everywhere"
+msgstr "השם שלו עובד בכל מקום"
+
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "its own servers"
 #~ msgstr "שרתים משלו"
@@ -20278,6 +20814,11 @@ msgstr "במניפסט שלו אין מזהה דסק תקין, ולכן בקשו
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
 msgstr "התזמונים, הערכים השמורים והשיחות שלו נשארים. {machine} ינוקה רק אחרי שהמכונה החדשה תרוץ."
+
+#. placeholder {0}: facts.missing
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its SKILL.md is missing: {0}."
+msgstr "חסר ה־SKILL.md שלה: {0}."
 
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/credentials-view/CredentialView.tsx
@@ -20347,6 +20888,10 @@ msgstr "לשמור"
 msgid "Keep"
 msgstr "לשמור"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Keep {names} for now"
+msgstr "השאירו את {names} בינתיים"
+
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Keep after restart"
 msgstr "שמירה לאחר הפעלה מחדש"
@@ -20399,6 +20944,10 @@ msgstr "השארת הכרטיסייה פתוחה"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr ""
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Keep them for now"
+msgstr "השאירו אותם בינתיים"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -20926,6 +21475,10 @@ msgstr "נותר / מגבלה"
 msgid "Left conversation"
 msgstr "עזבתם את השיחה"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "left out"
+msgstr "לא נכלל"
+
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Left out"
 msgstr "הושמט"
@@ -20933,6 +21486,11 @@ msgstr "הושמט"
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Left out — stays on this computer"
 msgstr "הושמט — נשאר במחשב הזה"
+
+#. placeholder {0}: release.left_out.join(', ')
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Left out: {0}, and the ids Flowpad keeps in the skills"
+msgstr "לא נכלל: {0}, והמזהים ש־Flowpad שומר במיומנויות"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Left-to-right paragraph"
@@ -21249,6 +21807,15 @@ msgstr "פעיל — דברו עכשיו"
 msgid "live · stale"
 msgstr "חי · לא עדכני"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Live after its scan"
+msgstr "פעיל אחרי הסריקה"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Live at once"
+msgstr "פעיל מיד"
+
 #: src/components/assets/editor/agent-profile/deployment/ThreadStatus.tsx
 msgid "Live call"
 msgstr "שיחה חיה"
@@ -21256,6 +21823,11 @@ msgstr "שיחה חיה"
 #: src/components/assets/editor/AssetCollisionUI.tsx
 msgid "Live copy: {basisLabel}."
 msgstr "עותק חי: {basisLabel}."
+
+#. placeholder {0}: release.places.length
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Live in {liveIn} of {0}"
+msgstr "פעיל ב־{liveIn} מתוך {0}"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
@@ -22064,6 +22636,10 @@ msgstr "macOS (.dmg) — Intel ו-Apple Silicon"
 msgid "macOS blocks Flowpad from recording the screen. Allow it under Privacy & Security › Screen & System Audio Recording, then try again."
 msgstr "macOS חוסמת את Flowpad מלהקליט את המסך. יש לאפשר זאת תחת פרטיות ואבטחה › הקלטת מסך ושמע מערכת, ואז לנסות שוב."
 
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "made {made}"
+msgstr "נוצר {made}"
+
 #: src/notifications/error-detail.ts
 msgid "Made by"
 msgstr "בוצעה על ידי"
@@ -22076,6 +22652,10 @@ msgstr "נוצר על ידי Flowpad"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Made by someone's action, like starting a chat on it"
 msgstr "נוצר מפעולה של מישהו, כמו פתיחת צ'אט עליו"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Made for"
+msgstr "מיועד ל"
 
 #: src/components/automations/KindGallery.tsx
 msgid "Mail that asks for a refund; an agent drafts the reply."
@@ -22214,6 +22794,10 @@ msgstr "יש למפות את השיחה הזו לפרויקט מקומי תחי�
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Mark all read"
 msgstr "סמנו הכל כנקרא"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Mark as live"
+msgstr "סימון כפעיל"
 
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Mark as read"
@@ -22418,6 +23002,10 @@ msgstr "MCP"
 msgid "Mcp Server"
 msgstr "שרת MCP"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "MCP server"
+msgstr "שרת MCP"
+
 #: src/components/project-resource-list/resource-meta.ts
 #: src/components/quick-create/registry.ts
 msgid "MCP Server"
@@ -22563,6 +23151,12 @@ msgstr "זיכרון:"
 #: src/components/phone-shell/PhoneTopBar.tsx
 msgid "Menu"
 msgstr "תפריט"
+
+#. placeholder {0}: facts.branch
+#. placeholder {1}: facts.default
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Merge {0} into {1}. It holds the files people install from."
+msgstr "מזגו את {0} לתוך {1}. שם נמצאים הקבצים שאנשים מתקינים מהם."
 
 #: src/lib/publish-state.ts
 msgid "Merge conflict"
@@ -23693,6 +24287,11 @@ msgstr "קבוצה חדשה"
 msgid "New help desk"
 msgstr "מרכז תמיכה חדש"
 
+#. placeholder {0}: plugin.version
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "New in {0}"
+msgstr "חדש ב־{0}"
+
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "New incoming messages use your ontology. Existing messages are not reclassified."
 #~ msgstr ""
@@ -23721,6 +24320,11 @@ msgstr "הערה חדשה"
 #: src/components/organization/organization-page.tsx
 msgid "New organization"
 msgstr "ארגון חדש"
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "New plugin"
+msgstr "תוסף חדש"
 
 #: src/components/open-project-component/project-actions-row.tsx
 #: src/components/project-selector/NewProjectDialog.tsx
@@ -24195,6 +24799,10 @@ msgstr "לא הועלתה חבילה מעולם"
 msgid "No capabilities available"
 msgstr "אין יכולות זמינות"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "No cases yet"
+msgstr "אין עדיין מקרי בדיקה"
+
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "no ceiling"
 msgstr "ללא תקרה"
@@ -24665,6 +25273,14 @@ msgstr "אין מפתח"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "No key has been set yet. Its owner sets one."
 msgstr "עדיין לא הוגדר מפתח. את ההגדרה מבצע הבעלים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "No key in its files"
+msgstr "אין מפתח בקבצים שלו"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "No key in its servers"
+msgstr "אין מפתח בשרתים שלו"
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "no key on that root"
@@ -25672,6 +26288,10 @@ msgstr "אף אחד עדיין לא יכול לכתוב לסוכן הזה — ה
 msgid "Nobody picked: it stays a private conversation on this computer, with the diagnosis."
 msgstr "לא נבחר אף אחד: זו נשארת שיחה פרטית במחשב הזה, עם האבחון."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nobody uses it yet"
+msgstr "אף אחד עוד לא משתמש בו"
+
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Nobody yet"
 msgstr "עדיין אף אחד"
@@ -25717,6 +26337,10 @@ msgstr "אין — הם משתמשים בשלהם"
 msgid "none · written by hand"
 msgstr "אין · נכתבה ידנית"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "None of its agents is signed in on this computer."
+msgstr "אף אחד מהסוכנים שלו לא מחובר במחשב הזה."
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "none of its own · stored inside the rows of the schema that uses it"
 msgstr "אין משלו · נשמר בתוך השורות של הסכמה שמשתמשת בו"
@@ -25757,6 +26381,14 @@ msgstr "זה לא ריפוזיטורי git"
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "Not a port"
 msgstr "זו אינה יציאה"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Not accepted"
+msgstr "לא התקבל"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Not accepted…"
+msgstr "לא התקבל…"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Not an address"
@@ -26029,6 +26661,10 @@ msgstr "לא מוכן לשמירה"
 msgid "Not ready yet"
 msgstr "עדיין לא מוכן"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Not released"
+msgstr "לא שוחרר"
+
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Not reported"
 msgstr "לא דווח"
@@ -26058,6 +26694,10 @@ msgstr "עדיין לא הופעלה במחשב הזה"
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "not run yet"
 msgstr "טרם הורץ"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Not run yet"
+msgstr "עוד לא רץ"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "Not run yet."
@@ -26345,6 +26985,10 @@ msgstr "אין כאן כלום עדיין"
 msgid "Nothing here."
 msgstr "אין כאן כלום."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nothing in it yet"
+msgstr "עדיין אין בו כלום"
+
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Nothing in private context yet."
 msgstr "אין דבר בהקשר הפרטי עדיין."
@@ -26365,9 +27009,17 @@ msgstr "עדיין לא אינדקס. <0>Refresh Index</0> כדי לאכלס."
 msgid "Nothing is asked: every step runs, and the result is always sent to you."
 msgstr "לא שואלים כלום: כל השלבים רצים, והתוצאה תמיד נשלחת אליכם."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nothing is in it"
+msgstr "אין בו כלום"
+
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Nothing is linked to this yet."
 msgstr "עדיין אין שום דבר שמקושר לכאן."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Nothing is released yet"
+msgstr "עוד לא שוחרר כלום"
 
 #: src/components/footer/ActivityDetailsModal.tsx
 msgid "Nothing is running at this address anymore."
@@ -26451,6 +27103,10 @@ msgstr "אין מה לעשות אלא אם זה ממשיך להיכשל; משי�
 #: src/components/ui/bulk-confirm-dialog.tsx
 msgid "Nothing to do."
 msgstr "אין מה לעשות."
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Nothing to fix"
+msgstr "אין מה לתקן"
 
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
@@ -26727,6 +27383,15 @@ msgstr "פועל — אפשר לפנות"
 msgid "on · locked"
 msgstr ""
 
+#. placeholder {0}: listOf(part.agents.filter((a) => a !== 'others').map(targetName))
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on {0}"
+msgstr "ב־{0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on {event}"
+msgstr "ב־{event}"
+
 #. placeholder {0}: (note.data?.name as string) ?? ''
 #: src/components/notes/NoteViews.tsx
 msgid "on <0>{0}</0>"
@@ -26753,6 +27418,10 @@ msgstr "ביום {day} בכל חודש בשעה {time}"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "On Disk"
 msgstr "בדיסק"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on every message"
+msgstr "בכל הודעה"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "on first browser step"
@@ -27043,6 +27712,10 @@ msgstr "רק כשהוא לבד"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Only with a code"
 msgstr "רק עם קוד"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Only you"
+msgstr "רק אתם"
 
 #: src/components/conversation/PrivateMessageFrame.tsx
 msgid "Only you can see this"
@@ -27651,6 +28324,14 @@ msgstr "פתיחה"
 msgid "Open it now"
 msgstr "פתחו אותו עכשיו"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open its form"
+msgstr "פתיחת הטופס"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open its page"
+msgstr "פתיחת הדף"
+
 #: src/components/browseable-tree/adapters/markdownFolderRoot.tsx
 msgid "Open knowledge browser"
 msgstr "פתיחת דפדפן הידע"
@@ -27698,6 +28379,11 @@ msgstr "פתחו תפריט כרטיסייה חדש"
 msgid "Open on any machine and use on-premise"
 msgstr "פתיחה בכל מחשב ושימוש מקומי (on-premise)"
 
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open on GitHub"
+msgstr "פתיחה ב־GitHub"
+
 #: src/components/project-resource-list/ProjectResourceList.tsx
 #: src/components/project-resource-list/ProjectResourceList.tsx
 msgid "Open or create project"
@@ -27714,6 +28400,10 @@ msgstr "פתחו תיקיית הפלט"
 #: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
 msgid "Open Plan"
 msgstr "פתחו תוכנית"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Open plugin.json"
+msgstr "פתיחת plugin.json"
 
 #: src/components/assets/editor/agent-trace/AgentTraceAssetEditor.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
@@ -28516,6 +29206,10 @@ msgstr "פרויקטים אחרים"
 msgid "Other sessions"
 msgstr "סשנים אחרים"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Others"
+msgstr "אחרים"
+
 #: src/components/assets/editor/chart/FlowchartChartView.tsx
 msgid "Outcome"
 msgstr "תוצאה"
@@ -29060,9 +29754,54 @@ msgstr "אנשים וצוותים"
 msgid "People are added in {channel}, not here."
 msgstr "אנשים מוסיפים ב-{channel}, לא כאן."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People ask for it by name instead of typing {name}."
+msgstr "מבקשים אותה בשמה במקום להקליד {name}."
+
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 msgid "People ask it like a contact. You and your team answer."
 msgstr "אנשים פונים אליו כמו לאיש קשר. אתם והצוות שלכם עונים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People cannot tell what they may do with it."
+msgstr "אנשים לא יודעים מה מותר להם לעשות איתו."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People find it there once it is reviewed."
+msgstr "אנשים ימצאו אותו שם אחרי שייבדק."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People find it there once the scan is done."
+msgstr "אנשים ימצאו אותו שם כשהסריקה תסתיים."
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People get {before} again, as {next}. Everyone who already has {version} gets it as their next update."
+msgstr "אנשים מקבלים שוב את {before}, בתור {next}. מי שכבר יש לו {version} יקבל אותה כעדכון הבא."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People install a plugin from its GitHub repository."
+msgstr "אנשים מתקינים תוסף מהמאגר שלו ב־GitHub."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People install from it. Fix it or delete it, and a release writes a new one."
+msgstr "אנשים מתקינים ממנו. תקנו או מחקו אותו, וגרסה תכתוב חדש."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on {agent} add {name} themselves."
+msgstr "אנשים ב־{agent} מוסיפים את {name} בעצמם."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on {agent} do not get {name}."
+msgstr "אנשים ב־{agent} לא מקבלים את {name}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on other agents add {name} themselves."
+msgstr "אנשים בסוכנים אחרים מוסיפים את {name} בעצמם."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on other agents do not get {name}."
+msgstr "אנשים בסוכנים אחרים לא מקבלים את {name}."
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
@@ -29515,6 +30254,10 @@ msgstr "תוסף"
 msgid "Plugin"
 msgstr "תוסף"
 
+#: src/components/quick-create/registry.ts
+msgid "Plugin created"
+msgstr "התוסף נוצר"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Plugin enable/disable flags"
 msgstr "דגלי הפעלה/השבתה לתוסף"
@@ -29523,6 +30266,10 @@ msgstr "דגלי הפעלה/השבתה לתוסף"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Plugins"
 msgstr "תוספים"
+
+#: src/components/project-plugins/PartPicker.tsx
+msgid "Plugins cannot carry a Flowpad agent"
+msgstr "תוספים לא יכולים לשאת סוכן של Flowpad"
 
 #: src/components/token-plan/SourceSummary.tsx
 msgid "Plus {uncapped} without a limit."
@@ -30389,6 +31136,14 @@ msgstr "קישור ציבורי"
 msgid "Public repos are already open to everyone."
 msgstr "מאגרים ציבוריים כבר פתוחים לכולם."
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Public. It picks up each release by itself."
+msgstr "ציבורי. קולט כל גרסה מעצמו."
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Public. You upload each version by hand."
+msgstr "ציבורי. מעלים כל גרסה ידנית."
+
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 #: src/components/assets/editor/PublishedToggle.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
@@ -30440,6 +31195,11 @@ msgstr "הנכסים שפורסמו בפרויקט הזה"
 #: src/components/install/AddAssetDialog.tsx
 msgid "Published by {0} — install a copy into one of yours."
 msgstr "פורסם על ידי {0} — התקינו עותק באחד הפרויקטים שלכם."
+
+#. placeholder {0}: plugin.author || request.source_project_name
+#: src/components/install/AddAssetDialog.tsx
+msgid "Published by {0}. It is added to your project as a package."
+msgstr "פורסם על ידי {0}. הוא נוסף לפרויקט שלכם כחבילה."
 
 #: src/pages/discover-page/ProvenanceLink.tsx
 msgid "Published from a folder on the publisher's machine"
@@ -31401,6 +32161,15 @@ msgstr "גרסה"
 msgid "Release"
 msgstr "גרסה"
 
+#. placeholder {0}: plugin.name
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Release {0} {version}"
+msgstr "שחרור {0} {version}"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Release {version}"
+msgstr "שחרור {version}"
+
 #: src/components/version-popover/version-popover.tsx
 msgid "Release notes"
 msgstr "הערות שחרור"
@@ -31408,6 +32177,19 @@ msgstr "הערות שחרור"
 #: src/components/version-popover/release-notes-select.tsx
 msgid "Release notes version"
 msgstr "גרסת הערות השחרור"
+
+#. placeholder {0}: when(plugin.released_at)
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "Released {0}"
+msgstr "שוחרר {0}"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Releases"
+msgstr "גרסאות"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Releasing"
+msgstr "בשחרור"
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
@@ -31932,6 +32714,10 @@ msgstr "שינוי שם תיקייה"
 #: src/components/footer/PendingActionsChip.tsx
 msgid "Rename worker"
 msgstr "שינוי שם העובד"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Rename…"
+msgstr "שינוי שם…"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Renew key"
@@ -32787,6 +33573,10 @@ msgstr "בדקו את הפרויקט המשותף והתקינו אותו."
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Review what goes with your request. Leave out anything you don't want to share."
 msgstr "יש לעיין במה שנשלח עם הבקשה. ניתן להשמיט כל מה שלא רוצים לשתף."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Reviewed by people"
+msgstr "נבדק על ידי אנשים"
 
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Revision history of this file"
@@ -34444,9 +35234,21 @@ msgstr "הצגת כל ההגדרות"
 msgid "See all sources"
 msgstr "הצגת כל המקורות"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "See its page"
+msgstr "לדף שלו"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "See its report"
+msgstr "לדוח שלה"
+
 #: src/components/ask/AskView.tsx
 msgid "See setup progress"
 msgstr "צפייה בהתקדמות ההגדרה"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "See them"
+msgstr "הציגו אותם"
 
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "See this day"
@@ -35621,6 +36423,10 @@ msgstr "שיתוף סנדבוקס"
 msgid "Share secrets"
 msgstr "שיתוף סודות"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Share the project with people first, then try again."
+msgstr "שתפו קודם את הפרויקט עם אנשים, ונסו שוב."
+
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Share the recording or save it to the project."
 msgstr "שתפו את ההקלטה או שמרו אותה בפרויקט."
@@ -36279,6 +37085,10 @@ msgstr "יש להתחבר ל-FlowPad Hub תחילה — אישור מכונה מ
 msgid "Sign in to Flowpad to use remote control."
 msgstr "יש להתחבר ל-Flowpad כדי להשתמש בשליטה מרחוק."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Sign in to Flowpad, then try again."
+msgstr "היכנסו ל־Flowpad ונסו שוב."
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Sign in to let {name} write and run code for you. A browser window opens for sign-in — FlowPad never sees your password."
 msgstr "התחברו כדי לאפשר ל-{name} לכתוב ולהריץ קוד עבורכם. חלון דפדפן ייפתח לכניסה — FlowPad לעולם לא רואה את הסיסמה שלכם."
@@ -36840,6 +37650,18 @@ msgstr "מישהו אחר שינה את הקובץ הזה במאגר המרוח�
 msgid "Someone else is using this machine"
 msgstr "מישהו אחר משתמש במחשב הזה"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Something is gone"
+msgstr "משהו הוסר"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Something new"
+msgstr "משהו חדש"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Something new needs fixing first. See Checks."
+msgstr "יש קודם משהו חדש לתקן. ראו ״בדיקות״."
+
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Something went wrong"
 msgstr "משהו השתבש"
@@ -37292,6 +38114,10 @@ msgstr "הופעל {0}"
 #: src/components/items/ItemCard.tsx
 msgid "Started {ago}"
 msgstr "התחיל {ago}"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Started {at}"
+msgstr "התחיל {at}"
 
 #: src/components/tags/ClassifyTable.tsx
 msgid "started {started}"
@@ -37869,6 +38695,10 @@ msgstr "שלחו"
 msgid "Submit answer"
 msgstr "שליחת תשובה"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Submit it once. After that it picks up each release by itself."
+msgstr "הגישו אותו פעם אחת. מאז הוא קולט כל גרסה מעצמו."
+
 #: src/i18n/pref-labels.ts
 msgid "Subprocess"
 msgstr "תת־תהליך"
@@ -38177,6 +39007,19 @@ msgstr "תגית"
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Tag"
 msgstr "תגית"
+
+#. placeholder {0}: facts.tag
+#. placeholder {0}: github.facts.tag
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Tag {0}"
+msgstr "תגית {0}"
+
+#. placeholder {0}: github.facts.tag
+#. placeholder {1}: github.facts.repo
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Tag {0} on {1}"
+msgstr "תגית {0} ב־{1}"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "Tag {name} is unavailable."
@@ -38613,6 +39456,10 @@ msgstr "נבדק כאן: הספק דחה את המפתח — בקשו מהשול
 msgid "Tested here: the provider takes the key."
 msgstr "נבדק כאן: הספק מקבל את המפתח."
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Tests"
+msgstr "מבחנים"
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "text"
 msgstr "טקסט"
@@ -38931,6 +39778,11 @@ msgstr "הסיווג לא הסתיים."
 msgid "The classifier was off when this arrived."
 msgstr "המסווג היה כבוי כשההודעה הגיעה."
 
+#. placeholder {0}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The Claude directory asks for {0} words."
+msgstr "ספריית Claude מבקשת {0} מילים."
+
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
 msgstr ""
@@ -39090,6 +39942,10 @@ msgstr "הבקשה נכשלה. נסו שוב לאחר שהשרת יעלה."
 msgid "The file changed outside the editor — reloaded it."
 msgstr "הקובץ השתנה מחוץ לעורך — נטען מחדש."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The file changed since, so it stays as it is."
+msgstr "הקובץ השתנה מאז, ולכן הוא נשאר כמו שהוא."
+
 #: src/components/assets/editor/MissingAssetCard.tsx
 msgid "The file may have been deleted, moved, or doesn't match the {typeLabel} format."
 msgstr "ייתכן שהקובץ נמחק, הועבר או שאינו תואם את פורמט {typeLabel}."
@@ -39097,6 +39953,14 @@ msgstr "ייתכן שהקובץ נמחק, הועבר או שאינו תואם א
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "The file may have been removed, or it was never created — a session with no conversation yet has no transcript."
 msgstr "ייתכן שהקובץ הוסר, או שמעולם לא נוצר — לסשן ללא שיחה עדיין אין תמליל."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The files people install from can be read"
+msgstr "אפשר לקרוא את הקבצים שאנשים מתקינים מהם"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "The first release"
+msgstr "הגרסה הראשונה"
 
 #: src/components/project-setup/use-setup-fix.ts
 msgid "The fixer could not repair this setup. The step above says what it found."
@@ -39248,6 +40112,10 @@ msgstr "פעולת ה-IT: כל שליחה בשם הזה נכנסת לשיחה ה
 msgid "The key box is empty."
 msgstr "תיבת המפתח ריקה."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key could not be kept in the project's secrets, so it stays in the file. {message}"
+msgstr "לא הצלחנו לשמור את המפתח בסודות הפרויקט, ולכן הוא נשאר בקובץ. {message}"
+
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "The key could not be saved."
 msgstr "לא ניתן היה לשמור את המפתח."
@@ -39259,6 +40127,15 @@ msgstr "לא ניתן היה לשלוח את המפתח."
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "The key format must name the key placeholder exactly once."
 msgstr "תבנית המפתח חייבת לכלול את מציין המפתח פעם אחת בדיוק."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key is no longer in the project's secrets, so it cannot be put back."
+msgstr "המפתח כבר לא בסודות הפרויקט, ולכן אי אפשר להחזיר אותו."
+
+#. placeholder {0}: facts.file
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key is out of {0}"
+msgstr "המפתח הוצא מ־{0}"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "The key is stored here"
@@ -39350,6 +40227,10 @@ msgstr ""
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "הכלל הספציפי ביותר מנצח: בקבוצה — הקבוצה, אחרת השולח, אחרת כל השאר"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The name does not work"
+msgstr "השם לא תקין"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
 msgstr "התקציב החדש נכנס לתוקף מיד, והנוכחי נסגר. מה שכבר נוצל נשאר מנוצל."
@@ -39389,6 +40270,10 @@ msgstr ""
 #: src/components/conversation/MessageComposer.tsx
 msgid "the other participant"
 msgstr "הצד השני"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "The others install from it"
+msgstr "האחרים מתקינים ממנו"
 
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "The page loads and reports its errors; each is matched against the handlings below."
@@ -39430,10 +40315,26 @@ msgstr "הפרויקט מצהיר על אותם משתנים; הערכים של�
 msgid "The project does not work without it"
 msgstr "הפרויקט לא יעבוד בלעדיו"
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The project has no GitHub repository yet."
+msgstr "לפרויקט אין עדיין מאגר ב־GitHub."
+
+#: src/components/project-plugins/PartPicker.tsx
+msgid "The project has no skill, server, subagent, command or hook yet. You can add them later."
+msgstr "אין עדיין בפרויקט מיומנות, שרת, תת־סוכן, פקודה או וו. אפשר להוסיף אחר כך."
+
 #. placeholder {0}: bucketRowLabel(bucket)
 #: src/components/terminal/project-list-menu.tsx
 msgid "The project is named \"{0}\" but its folder is \"{folderMismatch}\""
 msgstr "הפרויקט נקרא \"{0}\", אבל התיקייה שלו נקראת \"{folderMismatch}\""
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The project is not on GitHub"
+msgstr "הפרויקט לא ב־GitHub"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The project is not shared yet, so nobody finds it."
+msgstr "הפרויקט עוד לא משותף, ולכן אף אחד לא מוצא אותו."
 
 #. placeholder {0}: project.folderNameMismatch
 #: src/components/top-nav-bar/RuntimeChip.tsx
@@ -39494,6 +40395,24 @@ msgstr "הטקסט המצוטט כבר לא נמצא במסמך."
 msgid "The read failed"
 msgstr ""
 
+#. placeholder {0}: facts.words
+#. placeholder {1}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README has {0} words, and {1} are asked for."
+msgstr "ב־README יש {0} מילים, ומבקשים {1}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is long enough"
+msgstr "ה־README ארוך מספיק"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is too short"
+msgstr "ה־README קצר מדי"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is written"
+msgstr "ה־README נכתב"
+
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "The receiver"
@@ -39510,6 +40429,11 @@ msgstr "לא ניתן היה למצוא את הסוכן המבוקש."
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "The run could not be reset"
 msgstr "לא ניתן היה לאפס את ההרצה"
+
+#. placeholder {0}: release.same_as
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "the same as {0}"
+msgstr "זהה ל־{0}"
 
 #: src/components/inbound/InboundView.tsx
 msgid "The same screen as on the hub: it lists the hub's claims you own; \"This computer\" is just one of the places."
@@ -39586,6 +40510,10 @@ msgstr "השיתוף נשלח, אבל לא ניתן היה ליצור קישור
 #: src/lib/publish-state.ts
 msgid "The shared changes are now in your project."
 msgstr "השינויים המשותפים נמצאים כעת בפרויקט שלך."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The shared standard has no subagents."
+msgstr "בתקן המשותף אין תת־סוכנים."
 
 #: src/components/ask/AskChoiceBlock.tsx
 msgid "The sign-in did not finish."
@@ -39768,9 +40696,25 @@ msgstr "אז: הרצת קוד הכלל"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "אין עדיין פרויקטים במחשב הזה. פתחו פרויקט, ואז לחצו שוב על הקישור."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no earlier version to go back to."
+msgstr "אין גרסה קודמת לחזור אליה."
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "There is no endpoint you can draw on yet."
 msgstr "אין עדיין נקודת קצה שאפשר למשוך ממנה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no license"
+msgstr "אין רישיון"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no README"
+msgstr "אין README"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no skill to write a test case for."
+msgstr "אין מיומנות לכתוב לה מקרה בדיקה."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -40147,6 +41091,10 @@ msgstr "פעולה זו יוצרת <0>קבוצת משימות</0>: אותה מש
 #: src/components/credentials-view/CredentialView.tsx
 msgid "This credential no longer exists."
 msgstr "פרטי הגישה האלה כבר לא קיימים."
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "This deletes its plugin.json. The skills and the other parts stay in the project, and released versions stay where they are."
+msgstr "זה מוחק את ה־plugin.json שלו. המיומנויות ושאר החלקים נשארים בפרויקט, וגרסאות ששוחררו נשארות במקומן."
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "This deployment"
@@ -40534,6 +41482,10 @@ msgstr "למיקום הפריסה הזה אין עדיין נקודת קצה ל�
 msgid "This plan no longer exists."
 msgstr "התוכנית הזו כבר אינה קיימת."
 
+#: src/components/project-plugins/PluginPage.tsx
+msgid "This plugin is not here any more."
+msgstr "התוסף הזה כבר לא כאן."
+
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "This process has no transcript session yet."
 msgstr "לתהליך הזה אין עדיין סשן תמלול."
@@ -40560,6 +41512,14 @@ msgstr "הפרויקט הזה"
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "This project"
 msgstr "הפרויקט הזה"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This project already has a plugin with this name."
+msgstr "כבר יש בפרויקט תוסף בשם הזה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This project already uses it."
+msgstr "הפרויקט כבר משתמש בו."
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
@@ -40644,6 +41604,10 @@ msgstr "הפרויקט זמין כעת בענן."
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "This project isn't shared with you, so it can't be launched."
 msgstr "הפרויקט אינו משותף איתכם, ולכן לא ניתן להפעיל אותו."
+
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "This project makes no plugin"
+msgstr "הפרויקט הזה לא יוצר תוסף"
 
 #: src/components/project-home/MissingDependenciesDialog.tsx
 msgid "This project needs these packages, and they are not on this computer."
@@ -40919,6 +41883,10 @@ msgstr "ממשק זה מוגש מהמחשב השולחני שלכם."
 #: src/components/update-ready/update-ready.ts
 msgid "This update is no longer ready to install. FlowPad offers it again once it is."
 msgstr "העדכון הזה כבר לא מוכן להתקנה. FlowPad יציע אותו שוב כשיהיה מוכן."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This version is taken. Close this and open Release again."
+msgstr "הגרסה הזאת תפוסה. סגרו ופתחו שוב את השחרור."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "this visitor"
@@ -41624,6 +42592,11 @@ msgstr "נסו התקנה אוטומטית (מקליד את הפקודה בטר�
 msgid "Try it"
 msgstr "נסו את זה"
 
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Try it in"
+msgstr "נסו אותו ב"
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Try it on recent messages"
 msgstr "נסו על הודעות אחרונות"
@@ -41636,6 +42609,20 @@ msgstr "נסו את הסוכן לפני הפריסה"
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try:"
 msgstr "נסו:"
+
+#. placeholder {0}: plugin.name
+#: src/components/project-plugins/try-plugin.ts
+msgid "Trying {0}"
+msgstr "מנסים את {0}"
+
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "Trying {name}"
+msgstr "מנסים את {name}"
+
+#. placeholder {0}: import { plural } from '@lingui/core/macro'; import { Trans } from '@lingui/react/macro'; import { ChevronDown } from 'lucide-react'; import { useState } from 'react'; import { AgentPlugin, tabManager, type AgenticProcess } from '@sdk'; import { iconForType } from '@src/components/graph-view/icons/iconRegistry'; import { Button } from '@src/components/ui/button'; import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, } from '@src/components/ui/dropdown-menu'; import { DockPointer } from '@src/navigation/DockPointer'; import { useDockNavigation } from '@src/navigation/useDockNavigation'; import { targetName, TargetIcon } from './plugin-words'; import { agentOf, triedIn, tryPlugin, type TryAgent } from './try-plugin'; /** Above a session that tries a plugin: which one, in which agent, and Done, which ends it. Nothing on any other session. */ export function TryPluginBar({ process }: { process: AgenticProcess }) { const { navigation } = useDockNavigation(); const [busy, setBusy] = useState(false); const plugin = triedIn(process); const projectId = process.project_id; if (!plugin || !projectId) return null; const Icon = iconForType(AgentPlugin.type); const agent = agentOf(process.worker_type); const name = <b className="font-medium">{plugin.name}</b>; const end = () => tabManager.closeTarget(process.typeId); const done = async () => { setBusy(true); navigation.openDock(DockPointer.forProjectPlugins(projectId, { pluginId: plugin.id })); await end(); }; const switchTo = async (next: TryAgent) => { setBusy(true); if (await tryPlugin(navigation, projectId, plugin, next)) await end(); setBusy(false); }; return ( <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-2 text-sm" data-testid="try-plugin-bar"> <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="min-w-0 flex-1 truncate"> {plugin.changes ? ( <Trans> Trying {name} with its {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })} </Trans> ) : ( <Trans>Trying {name}</Trans> )} </span> {agent && ( <DropdownMenu modal={false}> <DropdownMenuTrigger asChild> <Button size="sm" variant="outline" disabled={busy || plugin.agents.length < 2} data-testid="try-plugin-agent"> <TargetIcon target={agent} className="h-3.5 w-3.5" /> {targetName(agent)} <ChevronDown className="h-3 w-3" /> </Button> </DropdownMenuTrigger> <DropdownMenuContent align="end"> {plugin.agents .filter((other) => other !== agent) .map((other) => ( <DropdownMenuItem key={other} onSelect={() => void switchTo(other)} data-testid={`try-plugin-in-${other}`}> <TargetIcon target={other} /> {targetName(other)} </DropdownMenuItem> ))} </DropdownMenuContent> </DropdownMenu> )} <Button size="sm" variant="outline" disabled={busy} onClick={() => void done()} data-testid="try-plugin-done"> <Trans>Done</Trans> </Button> </div> ); } 
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "Trying {name} with its {0}"
+msgstr "מנסים את {name} עם {0}"
 
 #: src/components/preferences-view/PreferencesView.tsx
 msgid "Tune Flowpad to how you work — changes save automatically."
@@ -42362,6 +43349,14 @@ msgstr "העלאת הודעה"
 msgid "Upload Message"
 msgstr "העלו הודעה"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Upload the file Flowpad made. People find it there once it is reviewed."
+msgstr "העלו את הקובץ ש־Flowpad הכין. אנשים ימצאו אותו שם אחרי שייבדק."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Upload the file Flowpad made. People there get {has} until it is reviewed."
+msgstr "העלו את הקובץ ש־Flowpad הכין. אנשים שם מקבלים את {has} עד שייבדק."
+
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Upload the JSON key file"
 msgstr "העלאת קובץ המפתח (JSON)"
@@ -42501,6 +43496,12 @@ msgstr "שימוש כאן"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
 msgstr "יש להשתמש באותיות, ספרות, '.', '_', '~' או '-', כשהתו הראשון אות או ספרה."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Use lowercase letters, digits, dots and dashes."
+msgstr "השתמשו באותיות אנגליות קטנות, ספרות, נקודות ומקפים."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -42667,6 +43668,10 @@ msgstr ""
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Uses variables no project credential declares"
 msgstr ""
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Uses your agents' plans. Servers and hooks are off, so nothing is sent."
+msgstr "משתמש במנויים של הסוכנים שלכם. שרתים וווים כבויים, אז שום דבר לא נשלח."
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -43111,6 +44116,10 @@ msgstr "מבקר"
 msgid "waiting"
 msgstr ""
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Waiting"
+msgstr "ממתין"
+
 #: src/components/help/help-request.tsx
 #~ msgid "Waiting for {0}"
 #~ msgstr "ממתין ל{0}"
@@ -43434,6 +44443,10 @@ msgstr "מה יכול Flowpad לעשות בשבילכם?"
 msgid "What changed? Sent to the recipients below…"
 msgstr "מה השתנה? ההודעה תישלח לנמענים שלהלן…"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "What did it say?"
+msgstr "מה היה כתוב שם?"
+
 #: src/components/helpdesk/HelpdeskAsk.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "What do you need help with?"
@@ -43455,6 +44468,11 @@ msgstr "על מה תרצו לעבוד?"
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 msgid "What Flowpad found when it checked this project's Git setup."
 msgstr "מה ש־Flowpad מצא כשבדק את הגדרות Git בפרויקט הזה."
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/PluginContents.tsx
+msgid "What goes in"
+msgstr "מה נכנס"
 
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/items/IssueView.tsx
@@ -43493,6 +44511,10 @@ msgstr "מה מותר, ומתי"
 msgid "What is an optional package?"
 msgstr "מהי חבילה אופציונלית?"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "What is new"
+msgstr "מה חדש"
+
 #: src/components/voice/CallControls.tsx
 msgid "What is the call for? (optional)"
 msgstr "מה מטרת השיחה? (אופציונלי)"
@@ -43516,6 +44538,10 @@ msgstr "מה לא עובד, מה לצרף ומי מקבל"
 #: src/components/automations/RunDetail.tsx
 msgid "What it did"
 msgstr "מה נעשה"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "What it does"
+msgstr "מה הסוכן עושה"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
@@ -43632,6 +44658,10 @@ msgstr "מה תרצו לעבוד עליו, {firstName}?"
 msgid "What would you like to work on?"
 msgstr "על מה הייתם רוצים לעבוד?"
 
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "What you get"
+msgstr "מה מקבלים"
+
 #: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
 msgid "Whatever I get"
 msgstr "מה שיינתן"
@@ -43688,6 +44718,10 @@ msgstr "כשמגיעה הודעה"
 msgid "When a message is tagged {tags}"
 msgstr "כשהודעה מתויגת {tags}"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "when a session starts"
+msgstr "כשסשן מתחיל"
+
 #: src/components/automations/KindGallery.tsx
 msgid "When a task changes"
 msgstr "כשמשימה משתנה"
@@ -43724,6 +44758,10 @@ msgstr "כשקורה משהו"
 msgid "When something happens in Flowpad"
 msgstr "כשקורה משהו ב-Flowpad"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "when the agent finishes"
+msgstr "כשהסוכן מסיים"
+
 #: src/components/inbound/InboundView.tsx
 msgid "When the message is from"
 msgstr "כשההודעה מגיעה מ"
@@ -43745,6 +44783,10 @@ msgstr "כשלא מחוברים, יש לשאול אם להתחבר, כדי שש�
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Where"
 msgstr "איפה"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Where a release goes"
+msgstr "לאן גרסה הולכת"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Where do I get this?"
@@ -43905,6 +44947,10 @@ msgstr ""
 msgid "Whose it is"
 msgstr "של מי זה"
 
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Why"
+msgstr "למה"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Why"
 #~ msgstr ""
@@ -43980,6 +45026,30 @@ msgstr "מוחק את המכונה ומפעיל אותה מחדש מהפרויק
 #: src/components/entity-card/entity-card-rows.ts
 msgid "With"
 msgstr "עם"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "With the plugin"
+msgstr "עם התוסף"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Withdraw"
+msgstr "משיכה חזרה"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Withdraw {version}"
+msgstr "משיכת {version} חזרה"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Withdraw {version}?"
+msgstr "למשוך את {version} חזרה?"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Withdrawn"
+msgstr "נמשכה חזרה"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Without it"
+msgstr "בלעדיו"
 
 #: src/pages/hub-home/AutoLoginField.tsx
 msgid "Without signing in, this sandbox can't draw on your token plan — its coding assistants will each need their own login inside the box."
@@ -44128,6 +45198,10 @@ msgstr "עובד"
 msgid "Works as designed — nothing to fix."
 msgstr ""
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Works as it is"
+msgstr "עובד כמו שהוא"
+
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "works with the team, never talks to the customer"
 msgstr "עובד מול הצוות, ואף פעם לא מדבר עם הלקוח"
@@ -44206,6 +45280,10 @@ msgstr "כתבו תשובה"
 msgid "Write it here"
 msgstr "כתבו כאן"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Write one line under Settings. People see it before they install."
+msgstr "כתבו שורה אחת תחת ״הגדרות״. אנשים רואים אותה לפני ההתקנה."
+
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Write what the agent should do when it runs."
 msgstr "כתבו מה הסוכן צריך לעשות בעת ההרצה."
@@ -44230,6 +45308,10 @@ msgstr "כותב שורה עבור הנכס במניפסט של הפרויקט (
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Writes debug lines for the tags turned on below into this instance's log. Off: nothing is written, whatever the tags say."
 msgstr "כתיבת שורות ניפוי באגים עבור התגיות שמופעלות למטה אל היומן של המופע הזה. כבוי: דבר אינו נכתב, יהיה מצב התגיות אשר יהיה."
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Writes one case for each skill, then runs them. Uses your agents' plans. Servers and hooks are off, so nothing is sent."
+msgstr "כותב מקרה אחד לכל מיומנות, ואז מריץ אותם. משתמש במנויים של הסוכנים שלכם. שרתים וווים כבויים, אז שום דבר לא נשלח."
 
 #: src/components/entity-execution-panel/current-activity.ts
 msgid "Writing"
@@ -44686,6 +45768,11 @@ msgstr "מפתח ה-API החדש שלכם נוצר. אנא שמרו אותו ב�
 msgid "Your one-time code is below. Click <0>Copy code & open GitHub</0> — we'll copy it to your clipboard and open the GitHub activation page so you can paste it there."
 msgstr "קוד החד-פעמי שלכם נמצא להלן. לחצו על <0>העתק קוד ופתח GitHub</0> — אנחנו נעתיק אותו ללוח הגזירה שלכם ונפתח את עמוד ההפעלה של GitHub כדי שתוכלו להדביק אותו שם."
 
+#. placeholder {0}: plugin.asks.map(keyWords).join(', ')
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "Your own {0}"
+msgstr "{0} משלכם"
+
 #. placeholder {0}: t(spec.label)
 #: src/components/organization/tabs/BillingTab.tsx
 msgid "Your own {0} key. Usage is billed to your provider account."
@@ -44726,6 +45813,124 @@ msgstr "מפתח הספק שלכם. השימוש מחויב בחשבון הספ�
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "הבחירה שלכם במחשב הזה"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Update to {0}"
+msgstr "עדכון ל־{0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This is the project that makes it. Pick another one."
+msgstr "זה הפרויקט שיוצר אותו. בחרו פרויקט אחר."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The public Codex directory does not take plugins with hooks. Without the hook, people can find the plugin there."
+msgstr "ספריית Codex הציבורית לא מקבלת תוספים עם ווים. בלי הוו, אנשים יכולים למצוא שם את התוסף."
+
+#. placeholder {0}: members.length
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The {0} people on the project"
+msgstr "{0} האנשים בפרויקט"
+
+#. placeholder {0}: plugin.stays.join(', ')
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Stays in the project, never released: {0}"
+msgstr "נשאר בפרויקט, לא משוחרר לעולם: {0}"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People see this beside {version}."
+msgstr "אנשים רואים את זה ליד {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there do not get it yet."
+msgstr "אנשים שם עוד לא מקבלים אותו."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until it is reviewed."
+msgstr "אנשים שם מקבלים את {has} עד שייבדק."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until the scan is done."
+msgstr "אנשים שם מקבלים את {has} עד שהסריקה תסתיים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {version}."
+msgstr "אנשים שם מקבלים את {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there still get {has}."
+msgstr "אנשים שם עדיין מקבלים את {has}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Only the newest version can be withdrawn."
+msgstr "אפשר למשוך חזרה רק את הגרסה האחרונה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before {tool}."
+msgstr "הוא רץ לפני {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before every tool."
+msgstr "הוא רץ לפני כל כלי."
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It runs by itself"
+msgstr "רץ מעצמו"
+
+#. placeholder {0}: startsWords(part)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It runs by itself: {0}"
+msgstr "רץ מעצמו: {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs by itself."
+msgstr "הוא רץ מעצמו."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on {event}."
+msgstr "הוא רץ ב־{event}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on every message."
+msgstr "הוא רץ בכל הודעה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when a session starts."
+msgstr "הוא רץ כשסשן מתחיל."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when the agent finishes."
+msgstr "הוא רץ כשהסוכן מסיים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It says what it does"
+msgstr "כתוב מה הוא עושה"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It does not say what it does"
+msgstr "לא כתוב מה הוא עושה"
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It asks for"
+msgstr "הוא מבקש"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not make the file"
+msgstr "לא הצלחנו ליצור את הקובץ"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "1 part"
+msgstr "חלק אחד"
+
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0}: off on this computer"
+msgstr "{0}: כבוי במחשב הזה"
+
+#. placeholder {0}: facts.path
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} is not in the plugin, so it is not there for anyone else."
+msgstr "{0} לא בתוסף, ולכן אין אותו אצל אף אחד אחר."
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 msgid "Your project is behind on {branch}. Pull to bring the shared version in."

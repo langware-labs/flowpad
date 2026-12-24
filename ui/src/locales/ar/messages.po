@@ -290,6 +290,14 @@ msgstr "\"{name}\" موجود هناك بالفعل"
 msgid "\"{name}\" can't go inside itself"
 msgstr "لا يمكن نقل \"{name}\" إلى داخل نفسه"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "“{prompt}” did not pick {skill}"
+msgstr "«{prompt}» لم يختر {skill}"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "“{prompt}” got an answer that misses something: {why}"
+msgstr "«{prompt}» حصل على إجابة ينقصها شيء: {why}"
+
 #: src/components/lens-viewer/CliLogViewer.tsx
 msgid "({keyCount} keys)"
 msgstr "({keyCount} مفاتيح)"
@@ -437,6 +445,21 @@ msgstr "{0, plural, zero {لا مرفقات} one {مرفق واحد} two {مرف
 msgid "{0, plural, one {# backlink} other {# backlinks}}"
 msgstr "{0, plural, zero {لا روابط خلفية} one {رابط خلفي واحد} two {رابطان خلفيان} few {# روابط خلفية} many {# رابطًا خلفيًا} other {# رابط خلفي}}"
 
+#. placeholder {0}: data.cases
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{0, plural, one {# case} other {# cases}}"
+msgstr "{0, plural, zero {# حالة} one {حالة واحدة} two {حالتان} few {# حالات} many {# حالة} other {# حالة}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {# change is not released.} other {# changes are not released.}}"
+msgstr "{0, plural, zero {# تغيير غير مُصدَر.} one {تغيير واحد غير مُصدَر.} two {تغييران غير مُصدَرين.} few {# تغييرات غير مُصدَرة.} many {# تغييرًا غير مُصدَر.} other {# تغيير غير مُصدَر.}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "{0, plural, one {# change not released} other {# changes not released}}"
+msgstr "{0, plural, zero {# تغيير غير مُصدَر} one {تغيير واحد غير مُصدَر} two {تغييران غير مُصدَرين} few {# تغييرات غير مُصدَرة} many {# تغييرًا غير مُصدَر} other {# تغيير غير مُصدَر}}"
+
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {# conversation} other {# conversations}}"
@@ -569,10 +592,25 @@ msgstr "{0, plural, zero {لا مصادر} one {مصدر واحد} two {مصدر
 msgid "{0, plural, one {# team} other {# teams}}"
 msgstr "{0, plural, one {# فريق} two {# فريقان} few {# فرق} many {# فريقاً} other {# فريق}}"
 
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {# thing to fix first.} other {# things to fix first.}}"
+msgstr "{0, plural, zero {# أمر يجب إصلاحه أولًا.} one {أمر واحد يجب إصلاحه أولًا.} two {أمران يجب إصلاحهما أولًا.} few {# أمور يجب إصلاحها أولًا.} many {# أمرًا يجب إصلاحه أولًا.} other {# أمر يجب إصلاحه أولًا.}}"
+
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "{0, plural, one {# thing to fix first} other {# things to fix first}}"
+msgstr "{0, plural, zero {# أمر يجب إصلاحه أولًا} one {أمر واحد يجب إصلاحه أولًا} two {أمران يجب إصلاحهما أولًا} few {# أمور يجب إصلاحها أولًا} many {# أمرًا يجب إصلاحه أولًا} other {# أمر يجب إصلاحه أولًا}}"
+
 #. placeholder {0}: triggers.length
 #: src/components/hooks-manager/index.tsx
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, zero {لا مشغّلات} one {مشغّل واحد} two {مشغّلان} few {# مشغّلات} many {# مشغّلًا} other {# مشغّل}}"
+
+#. placeholder {0}: plugin.changes
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
+msgstr "{0, plural, zero {# تغيير غير مُصدَر} one {تغيير واحد غير مُصدَر} two {تغييرين غير مُصدَرين} few {# تغييرات غير مُصدَرة} many {# تغييرًا غير مُصدَر} other {# تغيير غير مُصدَر}}"
 
 #. placeholder {0}: pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
@@ -583,6 +621,11 @@ msgstr "{0, plural, one {وواحد آخر} two {واثنان آخران} other 
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
 msgstr "{0, plural, one {تصنيف محادثة واحدة} two {تصنيف محادثتين} few {تصنيف # محادثات} many {تصنيف # محادثة} other {تصنيف # محادثة}}"
+
+#. placeholder {0}: plugin.to_fix
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0, plural, one {Fix # thing first} other {Fix # things first}}"
+msgstr "{0, plural, zero {أصلح # أمر أولًا} one {أصلح أمرًا واحدًا أولًا} two {أصلح أمرين أولًا} few {أصلح # أمور أولًا} many {أصلح # أمرًا أولًا} other {أصلح # أمر أولًا}}"
 
 #. placeholder {0}: datasets.length
 #: src/components/data-sources/HostedDatasets.tsx
@@ -716,6 +759,16 @@ msgstr "{0} متاح"
 msgid "{0} callbacks"
 msgstr ""
 
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} came with the plugin and runs by itself. It stays off until you turn it on."
+msgstr "جاء {0} مع الإضافة ويعمل من تلقاء نفسه. يبقى متوقفًا حتى تفعّله."
+
+#. placeholder {0}: facts.file
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} cannot be read"
+msgstr "تعذّرت قراءة {0}"
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #~ msgid "{0} cannot pay for its next turn"
 #~ msgstr "تعذّر تمويل الدور التالي لـ{0}"
@@ -815,6 +868,16 @@ msgstr "فشل قطع الاتصال عن {0}"
 msgid "{0} documents, {1} chunks"
 msgstr "المستندات: {0} · المقاطع: {1}"
 
+#. placeholder {0}: facts.hook
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} does not run everywhere"
+msgstr "{0} لا يعمل في كل مكان"
+
+#. placeholder {0}: facts.skill
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} does not say what it is"
+msgstr "{0} لا توضّح ماهيتها"
+
 #. placeholder {0}: value.elements.length
 #. placeholder {1}: value.relations.length
 #: src/components/assets/editor/chart/C4ChartView.tsx
@@ -903,6 +966,11 @@ msgstr ""
 msgid "{0} indexed"
 msgstr "{0} مفهرسة"
 
+#. placeholder {0}: plugin.releasing
+#: src/components/project-plugins/PluginPage.tsx
+msgid "{0} is going out"
+msgstr "{0} قيد النشر"
+
 #. placeholder {0}: result.name || result.record_id
 #: src/components/assets/AssetsBrowsePage.tsx
 msgid "{0} is indexed without a valid source path and cannot be opened."
@@ -953,6 +1021,16 @@ msgstr "{0} غير مسجّل الدخول على هذا الجهاز. <0>افت
 #: src/hooks/use-sandboxes.ts
 msgid "{0} is now running FlowPad {1}."
 msgstr "يعمل {0} الآن بإصدار FlowPad {1}."
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} is out"
+msgstr "صدر {0}"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0} is out: {note}"
+msgstr "صدر {0}: {note}"
 
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -1078,10 +1156,20 @@ msgstr "{0} موجّهة خطأً"
 msgid "{0} missing"
 msgstr "{0} ناقص"
 
+#. placeholder {0}: passed.length
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{0} more checks passed"
+msgstr "نجح {0} فحص آخر"
+
 #. placeholder {0}: item.messageCount
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
 msgid "{0} msgs"
 msgstr "{0} رسائل"
+
+#. placeholder {0}: facts.version
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} never went live there, so people still have {has}"
+msgstr "لم يُتح {0} هناك قط، لذلك ما زال لدى الناس {has}"
 
 #. placeholder {0}: report.created
 #. placeholder {0}: result.created
@@ -1287,6 +1375,12 @@ msgstr "{0} سر{1}"
 msgid "{0} selected"
 msgstr "{0} محدد"
 
+#. placeholder {0}: facts.server
+#. placeholder {1}: facts.name
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} sends {1} as plain text. Anyone who installs the plugin can read it."
+msgstr "يرسل {0} {1} كنص صريح. يمكن لأي شخص يثبّت الإضافة قراءته."
+
 #. placeholder {0}: card.sender_name || t`A member`
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "{0} sent you <0>{name}</0>"
@@ -1339,6 +1433,11 @@ msgstr "فشل اختبار {0}"
 msgid "{0} this session"
 msgstr "{0} في هذه الجلسة"
 
+#. placeholder {0}: toFix.length
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{0} to fix"
+msgstr "{0} للإصلاح"
+
 #. placeholder {0}: status.behind
 #: src/components/entity-card/EntityCard.tsx
 msgid "{0} to pull"
@@ -1372,6 +1471,11 @@ msgstr "{0} نوع · {1}"
 msgid "{0} updated"
 msgstr "{0} محدّثة"
 
+#. placeholder {0}: facts.part
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} uses a file that stays behind"
+msgstr "{0} يستخدم ملفًا يبقى خارجها"
+
 #. placeholder {0}: d.title
 #: src/components/credentials/CredentialDialog.tsx
 msgid "{0} values"
@@ -1386,6 +1490,11 @@ msgstr ""
 #: src/components/connections-manager.tsx
 msgid "{0} was not fully deleted"
 msgstr "لم يُحذف {0} بالكامل"
+
+#. placeholder {0}: facts.version
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} was not uploaded, so people still have {has}"
+msgstr "لم يُرفع {0}، لذلك ما زال لدى الناس {has}"
 
 #. placeholder {0}: notice.label
 #: src/components/remote-control/RemoteControlPanel.tsx
@@ -1402,6 +1511,11 @@ msgstr "تمت ترقية {0} وإعادة تشغيله."
 msgid "{0} will get them when they open the message in Flowpad."
 msgstr "{0} سيحصلون عليها عند فتح الرسالة في Flowpad."
 
+#. placeholder {0}: listOf(kept)
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{0} will go away in a later version."
+msgstr "سيختفي {0} في إصدار لاحق."
+
 #. placeholder {0}: removing?.name ?? ''
 #. placeholder {1}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -1414,10 +1528,33 @@ msgstr "سيغادر {0} الفريق {1} وستُفقد الميزانية ال
 msgid "{0} will no longer be able to spend from {1}. Money already spent is not affected."
 msgstr "لن يتمكن {0} من الإنفاق من {1} بعد الآن. المال المُنفق بالفعل لن يتأثر."
 
+#. placeholder {0}: facts.words
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} words, from what is in the plugin."
+msgstr "{0} كلمة، مما في الإضافة."
+
 #. placeholder {0}: signIn.why
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{0} You stay signed in."
 msgstr "{0} ستبقون مسجّلي الدخول."
+
+#. placeholder {0}: part.name
+#. placeholder {1}: part.host
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "{0}, at {1}"
+msgstr "{0}، على {1}"
+
+#. placeholder {0}: facts.file
+#. placeholder {1}: facts.line
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0}, line {1}. Take it out: anyone who installs the plugin can read it."
+msgstr "{0}، السطر {1}. أزله: يمكن لأي شخص يثبّت الإضافة قراءته."
+
+#. placeholder {0}: facts.repo
+#. placeholder {1}: facts.tag
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0}, tag {1}"
+msgstr "{0}، الوسم {1}"
 
 #. placeholder {0}: m[1]
 #. placeholder {1}: rungWord(i18n, m[2])
@@ -1480,6 +1617,11 @@ msgstr "{0}: في انتظاركم…"
 msgid "{0}. The agent's: {1}"
 msgstr "{0}. لدى الوكيل: {1}"
 
+#. placeholder {0}: plugin.repo
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "{0}. The others install from it."
+msgstr "{0}. يثبّت الآخرون منه."
+
 #. placeholder {0}: i.count
 #: src/components/asset-counters/issue-counters.tsx
 msgid "{0}×"
@@ -1493,6 +1635,22 @@ msgstr "{0}×"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "{activeCodes} codes · {0} machines"
 msgstr "{activeCodes} رموز · {0} أجهزة"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} hooks are code."
+msgstr "خطافات {agent} هي شيفرة برمجية."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} plugins hold no commands."
+msgstr "إضافات {agent} لا تحتوي على أوامر."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} plugins hold no subagents."
+msgstr "إضافات {agent} لا تحتوي على وكلاء فرعيين."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{agent} sets up its servers in its own settings."
+msgstr "يضبط {agent} خوادمه في إعداداته الخاصة."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "{agentName} already runs on {machine}. Move it here?"
@@ -1646,6 +1804,10 @@ msgstr "{count} استثناءات"
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "{count} issues"
 msgstr "{count} مشكلات"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{count} parts"
+msgstr "{count} أجزاء"
 
 #: src/components/assets/ContextFolderGitBadge.tsx
 msgid "{count} pending change(s) — click to view diff"
@@ -2036,6 +2198,26 @@ msgstr "متبقٍ {minutes} د"
 msgid "{ms} ms"
 msgstr "{ms} مللي ثانية"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# command} other {# commands}}"
+msgstr "{n, plural, zero {# أمر} one {أمر واحد} two {أمران} few {# أوامر} many {# أمرًا} other {# أمر}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# hook} other {# hooks}}"
+msgstr "{n, plural, zero {# خطاف} one {خطاف واحد} two {خطافان} few {# خطافات} many {# خطافًا} other {# خطاف}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# MCP server} other {# MCP servers}}"
+msgstr "{n, plural, zero {# خادم MCP} one {خادم MCP واحد} two {خادما MCP} few {# خوادم MCP} many {# خادم MCP} other {# خادم MCP}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# skill} other {# skills}}"
+msgstr "{n, plural, zero {# مهارة} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{n, plural, one {# subagent} other {# subagents}}"
+msgstr "{n, plural, zero {# وكيل فرعي} one {وكيل فرعي واحد} two {وكيلان فرعيان} few {# وكلاء فرعيين} many {# وكيلًا فرعيًا} other {# وكيل فرعي}}"
+
 #: src/components/automations/automation-words.ts
 msgid "{n} files changed, first {path}"
 msgstr "تغيّر {n} من الملفات، أولها {path}"
@@ -2089,6 +2271,10 @@ msgstr "عامل هذه الجلسة لا يستطيع استخدام {name}. ا
 msgid "{name} failed"
 msgstr "فشل {name}"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{name} goes in as a skill"
+msgstr "يدخل {name} كمهارة"
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "{name} has no account to sign into — it runs on an LLM key or endpoint."
 msgstr "لا يملك {name} حسابًا لتسجيل الدخول إليه، فهو يعمل بمفتاح LLM أو بنقطة نهاية."
@@ -2104,6 +2290,10 @@ msgstr "تمت إضافة {name}. جارٍ إعداده…"
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} is another channel's"
 msgstr ""
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "{name} is left out"
+msgstr "{name} غير مُضمَّن"
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is listening."
@@ -2140,6 +2330,10 @@ msgstr "{name} غير مسجَّل الدخول على هذا الحاسوب."
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} names no support queue"
 msgstr "لا يحدد {name} قائمة انتظار للدعم"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{name} needs a key, and a plugin has no way to ask for one there."
+msgstr "يحتاج {name} إلى مفتاح، ولا توجد للإضافة طريقة لطلبه هناك."
 
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} needs setup"
@@ -2185,6 +2379,14 @@ msgstr "توقّفت فهرسة {name}"
 #: src/components/tabs/SessionTabLine.tsx
 msgid "{name}: the browser this session works in. Click to change."
 msgstr ""
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{names} are gone. People who use them lose them when they update."
+msgstr "أُزيلت {names}. من يستخدمها يفقدها عند التحديث."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "{names} is gone. People who use it lose it when they update."
+msgstr "أُزيل {names}. من يستخدمه يفقده عند التحديث."
 
 #: src/components/graph-workflows/GraphWorkflowsView.tsx
 msgid "{nodeCount} nodes · {edgeCount} edges"
@@ -2249,6 +2451,10 @@ msgstr "{partCount} مكوّنات · {0} روابط · {1} خطوات"
 msgid "{participantCount, plural, one {# participant} other {# participants}}"
 msgstr "{participantCount, plural, zero {لا مشاركين} one {مشارك واحد} two {مشاركان} few {# مشاركين} many {# مشاركاً} other {# مشارك}}"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{passed} of {cases}"
+msgstr "{passed} من {cases}"
+
 #: src/components/token-plan/token-plan-math.ts
 msgid "{pct}% of your token budget used {windowText}"
 msgstr "تم استخدام {pct}% من رصيد الرموز الخاص بكم {windowText}"
@@ -2269,9 +2475,17 @@ msgstr "{pending} من {total} غير محلولة"
 msgid "{pending} waiting"
 msgstr "{pending} في الانتظار"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{people, plural, one {# person uses it} other {# people use it}}"
+msgstr "{people, plural, zero {لا أحد يستخدمها} one {شخص واحد يستخدمها} two {شخصان يستخدمانها} few {# أشخاص يستخدمونها} many {# شخصًا يستخدمونها} other {# شخص يستخدمونها}}"
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "{percent}% sure"
 msgstr "متأكد بنسبة {percent}%"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "{place} refuses it"
+msgstr "رفضها {place}"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
@@ -2395,6 +2609,10 @@ msgstr "{sessionCount} جلسة"
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "{setupLeft} left"
 msgstr "متبقٍّ {setupLeft}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{shown} and more"
+msgstr "{shown} والمزيد"
 
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid "{signal} color legend"
@@ -2707,6 +2925,10 @@ msgstr "لدى {who} هذه المحادثة في المشروع {0}، وهذا 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
 msgstr "{widerCount, plural, one {خطأ واحد في آخر {widerSpanLabel} — التبديل} two {خطآن في آخر {widerSpanLabel} — التبديل} few {# أخطاء في آخر {widerSpanLabel} — التبديل} many {# خطأً في آخر {widerSpanLabel} — التبديل} other {# خطأ في آخر {widerSpanLabel} — التبديل}}"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "{without} of {cases}"
+msgstr "{without} من {cases}"
 
 #: src/components/footer/MdSyncChip.tsx
 msgid "{written, plural, one {# file updated} other {# files updated}}"
@@ -3175,6 +3397,10 @@ msgstr "رسالة واحدة"
 msgid "1 message · {0}"
 msgstr "رسالة واحدة · {0}"
 
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "1 more check passed"
+msgstr "نجح فحص واحد آخر"
+
 #: src/components/status-bar/GitPullButton.tsx
 msgid "1 new change in the cloud — pull it"
 msgstr "تغيير جديد واحد في السحابة — يمكن سحبه"
@@ -3432,6 +3658,10 @@ msgstr "تغيّر ملف هنا وعن بُعد معًا، فلم تكتب ال
 msgid "A file changed: {path}"
 msgstr "تغيّر ملف: {path}"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "A fix"
+msgstr "إصلاح"
+
 #: src/components/harness-login/funding-pill.ts
 msgid "A Flowpad login is stored but the hub has not confirmed it"
 msgstr "حُفظ تسجيل دخول إلى Flowpad لكن الـ hub لم يؤكده بعد"
@@ -3467,6 +3697,13 @@ msgstr "يطلب معالج الإعداد الموجَّه باقي ما تحت
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "A harness has sessions here, or the project was opened recently."
 msgstr "يوجد لدى Harness جلسات هنا، أو تم فتح المشروع مؤخرًا."
+
+#. placeholder {0}: facts.file
+#. placeholder {0}: facts.part
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "A key is written in {0}"
+msgstr "يوجد مفتاح مكتوب في {0}"
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a key the hub holds (the chain could not be read from here)"
@@ -3515,6 +3752,10 @@ msgstr "اسم ضمن النطاق، أو قيمة حرفية"
 msgid "A new message wakes it. Resume it to see its conversations."
 msgstr "رسالة جديدة توقظه. استأنفه لرؤية محادثاته."
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "A new name breaks every install"
+msgstr "الاسم الجديد يكسر كل تثبيت"
+
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 msgid "A new operation. Everything you send under this name, and every machine's answer, lands in one conversation."
 msgstr "عملية جديدة. كل ما ترسله بهذا الاسم، وكل رد من جهاز، يصل إلى محادثة واحدة."
@@ -3534,6 +3775,15 @@ msgstr "لا يمكن استخدام مفتاح المرور في هذه الص�
 #: src/components/inbound/DestinationPicker.tsx
 msgid "A place and channel by hand…"
 msgstr "مكان وقناة يدوياً…"
+
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "A plugin gives other people this project's skills, servers and commands, in the coding agent they use."
+msgstr "تمنح الإضافة الآخرين مهارات هذا المشروع وخوادمه وأوامره، داخل وكيل البرمجة الذي يستخدمونه."
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/quick-create/registry.ts
+msgid "A plugin is made in a project. Open one first."
+msgstr "تُنشأ الإضافة داخل مشروع. افتح مشروعًا أولًا."
 
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "A port is a whole number from 1 to 65535."
@@ -3576,6 +3826,14 @@ msgstr "يوجد مشروع بهذا الاسم بالفعل"
 msgid "A real email address the hub creates for one of your agents. Nothing to set up."
 msgstr "عنوان بريد حقيقي ينشئه الـ hub لأحد وكلائك. لا شيء لإعداده."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "A release is going out already."
+msgstr "هناك إصدار قيد النشر بالفعل."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "A release writes the plugin for each agent, and gives people a version they can install."
+msgstr "يكتب الإصدار الإضافة لكل وكيل، ويعطي الناس نسخة يمكنهم تثبيتها."
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "A restart of the worker is required."
 msgstr "يلزم إعادة تشغيل العامل."
@@ -3600,6 +3858,10 @@ msgstr "يلزم كتابة موجّه للجدول الزمني"
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "a server already on this machine"
 msgstr "خادم موجود بالفعل على هذا الجهاز"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "a server on your computer"
+msgstr "خادم على حاسوبك"
 
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "a server someone else hosts"
@@ -4046,6 +4308,10 @@ msgstr "إضافة ملاحظة شخصية…"
 msgid "Add a project data source to include its packages"
 msgstr "لتضمين حزم مصدر بيانات، أضيفوه إلى المشروع"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Add a skill, a server or another part under Contents."
+msgstr "أضف مهارة أو خادمًا أو جزءًا آخر ضمن «المحتويات»."
+
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Add a source"
 msgstr "إضافة مصدر"
@@ -4214,6 +4480,10 @@ msgstr "إضافة ملف أو مجلد"
 #: src/components/rag/RagView.tsx
 msgid "Add folder"
 msgstr "إضافة مجلد"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Add from this project"
+msgstr "إضافة من هذا المشروع"
 
 #: src/components/git/GitRequiredStrip.tsx
 #: src/components/git/GitSetupWizard.tsx
@@ -4620,6 +4890,14 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "After {0} min idle"
 msgstr "بعد {0} دقيقة من الخمول"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "after {tool}"
+msgstr "بعد {tool}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "after every tool"
+msgstr "بعد كل أداة"
 
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Age"
@@ -6086,6 +6364,10 @@ msgstr "مخرجات"
 msgid "Artifacts created during flow execution will appear here"
 msgstr "ستظهر هنا الملفات التي يتم إنشاؤها أثناء تنفيذ التدفق."
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "as a skill"
+msgstr "كمهارة"
+
 #: src/components/settings-view/settings-utils.ts
 #: src/types/ViewType.ts
 msgid "Ask"
@@ -7007,9 +7289,17 @@ msgstr "مهلة انتظار Bash (مللي ثانية)"
 msgid "Before"
 msgstr ""
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "before {tool}"
+msgstr "قبل {tool}"
+
 #: src/components/automations/KindGallery.tsx
 msgid "Before a tool runs, when a turn ends. Written as code."
 msgstr "قبل تشغيل أداة، أو عند انتهاء دورة. يُكتب ككود."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "before every tool"
+msgstr "قبل كل أداة"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "Before you can deploy"
@@ -7036,6 +7326,10 @@ msgstr ""
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Being controlled · <0/>"
 msgstr ""
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Being scanned"
+msgstr "قيد الفحص"
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
@@ -7116,6 +7410,10 @@ msgstr ""
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Blocks are available on your desktop."
 msgstr ""
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Blocks the release"
+msgstr "يمنع الإصدار"
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Blocks: "
@@ -7451,6 +7749,13 @@ msgstr "Business Settings › System users › Generate token — بلا انت�
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "By"
 msgstr "بواسطة"
+
+#. placeholder {0}: plugin.author
+#. placeholder {0}: release.author
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "by {0}"
+msgstr "بواسطة {0}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "by an automation"
@@ -8350,6 +8655,10 @@ msgstr "يرجى التحقق من الاتصال والمحاولة مرة أخ
 msgid "Checked"
 msgstr "آخر فحص"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Checked again"
+msgstr "فُحص مرة أخرى"
+
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Checked channels · {total} of {total} done"
 msgstr ""
@@ -8461,6 +8770,10 @@ msgstr "جاري التحقق…"
 #: src/components/code-editor/DiffViewer.tsx
 msgid "Checkpoint:"
 msgstr "نقطة الحفظ:"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Checks"
+msgstr "الفحوصات"
 
 #: src/components/code-editor/SnippetView.tsx
 msgid "checks pass"
@@ -8705,6 +9018,10 @@ msgstr "علامة تبويب Claude Code"
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Claude dir"
 msgstr "مجلد Claude"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Claude directory"
+msgstr "دليل Claude"
 
 #: src/i18n/type-labels.ts
 msgid "Claude Hook"
@@ -9427,6 +9744,10 @@ msgstr "رموز"
 msgid "Codex"
 msgstr "Codex"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Codex directory"
+msgstr "دليل Codex"
+
 #: src/i18n/type-labels.ts
 msgid "Codex Session"
 msgstr "جلسة Codex"
@@ -10047,6 +10368,10 @@ msgstr "موجود ضمن"
 #: src/components/hooks-view/HooksTable.tsx
 msgid "Content"
 msgstr "المحتوى"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Contents"
+msgstr "المحتويات"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 #: src/components/conversation/ConversationPanel.tsx
@@ -11034,6 +11359,10 @@ msgstr "تعذر منح الوصول"
 msgid "Could not give this project access to {0}."
 msgstr "تعذر منح هذا المشروع صلاحية الوصول إلى {0}."
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not go on"
+msgstr "تعذّر المتابعة"
+
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Could not grant access."
 msgstr "تعذّر منح الوصول."
@@ -11683,6 +12012,10 @@ msgstr "تعذّر حفظ إعدادات التصنيف"
 msgid "Could not save environment variables. Your edits are still here; try again."
 msgstr "تعذّر حفظ متغيرات البيئة. التعديلات ما زالت هنا؛ يُرجى المحاولة مجددًا."
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not save it"
+msgstr "تعذّر الحفظ"
+
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Could not save mailbox settings"
 msgstr "تعذّر حفظ إعدادات صندوق البريد"
@@ -12004,6 +12337,14 @@ msgstr "تعذّر اختباره على هذا الجهاز."
 msgid "Could not try"
 msgstr "تعذّرت التجربة"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not try again"
+msgstr "تعذّرت إعادة المحاولة"
+
+#: src/components/project-home/ProjectDependenciesCard.tsx
+msgid "Could not turn it on"
+msgstr "تعذّر التفعيل"
+
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not turn off public deployments"
 msgstr "تعذّر إيقاف النشر العام"
@@ -12054,6 +12395,10 @@ msgstr "تعذّر تحديث المشكلة."
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Could not update the machines"
 msgstr "تعذّر تحديث الأجهزة"
+
+#: src/components/project-home/ProjectDependenciesCard.tsx
+msgid "Could not update the package"
+msgstr "تعذّر تحديث الحزمة"
 
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Could not update the recap: the agent did not finish."
@@ -12457,6 +12802,10 @@ msgstr "يمكن إنشاء واحد على {0}"
 msgid "Create one by dropping an <0>index.md</0> with <1>type: markdown_index</1> frontmatter into a docs folder and running <2>flow record index <path></2>."
 msgstr "يمكن إنشاء واحد بوضع <0>index.md</0> بـ <1>type: markdown_index</1> frontmatter في مجلد docs وتنفيذ <2>flow record index <path></2>."
 
+#: src/components/project-plugins/NewPluginDialog.tsx
+msgid "Create plugin"
+msgstr "إنشاء إضافة"
+
 #: src/components/git/CreatePrivateRepoForm.tsx
 msgid "Create private repo"
 msgstr "إنشاء مستودع خاص"
@@ -12665,6 +13014,10 @@ msgstr "المؤشر"
 #: src/pages/entry/ProjectShareLanding.tsx
 msgid "Cursor"
 msgstr "المؤشر"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Cursor, Kiro, Antigravity, Devin and the other agents that load the shared plugin standard"
+msgstr "Cursor وKiro وAntigravity وDevin وسائر الوكلاء الذين يحمّلون معيار الإضافات المشترك"
 
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "custom"
@@ -14537,6 +14890,14 @@ msgstr "تنزيل مجددًا"
 msgid "Download all attachments"
 msgstr "تنزيل جميع المرفقات"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Download and open"
+msgstr "تنزيل وفتح"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Download and open again"
+msgstr "تنزيل وفتح مرة أخرى"
+
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Download anyway"
 msgstr "التنزيل رغم ذلك"
@@ -14843,6 +15204,15 @@ msgstr "تحصل كل رسالة واردة جديدة على وسم واحد م
 msgid "Each person gets their own budget drawn from this team. Leave the amount blank for no limit. Someone already on this team has their amount updated instead of being added twice."
 msgstr "يحصل كل شخص على ميزانية خاصة به تُسحب من هذا الفريق. يُترك المبلغ فارغًا لعدم تحديد حد. من هو في الفريق بالفعل يُحدَّث مبلغه بدلًا من إضافته مرتين."
 
+#. placeholder {0}: facts.name
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Each person is asked for their own {0} when they install."
+msgstr "يُطلب من كل شخص إدخال {0} الخاص به عند التثبيت."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Each skill says what it is for"
+msgstr "كل مهارة توضّح الغرض منها"
+
 #: src/components/credentials/DetectedKeys.tsx
 msgid "Each variable needs a unique name."
 msgstr "يجب أن يكون لكل متغير اسم فريد."
@@ -14854,6 +15224,10 @@ msgstr "يجب أن يكون لكل متغير اسم فريد."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
 msgstr "يحصل كل زائر على نسخة من مشروع هذا الوكيل في بيئة معزولة خاصة به. راجع سجل Git قبل تفعيل عمليات النشر العامة. قد تتضمن الإيداعات السابقة أسماء وعناوين بريد إلكتروني."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Earlier"
+msgstr "سابقًا"
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Earlier message"
@@ -15374,6 +15748,11 @@ msgstr "الدخول إلى وضع Vibe"
 msgid "Enter Vibe mode (opens by itself on the first item)"
 msgstr "الدخول إلى وضع Vibe (يُفتح تلقائياً مرة واحدة عند أول عنصر)"
 
+#. placeholder {0}: keyWords(ask.name)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Enter your {0}"
+msgstr "أدخل {0} الخاص بك"
+
 #: src/components/account/db-stats.tsx
 msgid "Entities"
 msgstr "الكيانات"
@@ -15763,6 +16142,11 @@ msgstr "كل يوم عمل الساعة 9، وكل ساعة، ومرة واحد�
 msgid "Everyone"
 msgstr ""
 
+#. placeholder {0}: listOf(organizations)
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Everyone at {0}"
+msgstr "الجميع في {0}"
+
 #. placeholder {0}: data.org.name
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Everyone in {0}."
@@ -15779,6 +16163,10 @@ msgstr "أصبح لدى جميع أعضاء {teamName} صلاحية الوصول
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Everyone in {teamName} will get the project you pick."
 msgstr "سيحصل كل أعضاء {teamName} على المشروع المختار."
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Everyone who installed it has it under the old name. They stop getting updates until they install it again."
+msgstr "كل من ثبّتها لديه الاسم القديم، ولن تصله التحديثات حتى يثبّتها من جديد."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -15800,6 +16188,11 @@ msgstr "كل ما في هذا المشروع منشور."
 #: src/lib/publish-state.ts
 msgid "Everything is already up to date."
 msgstr "كل شيء محدث بالفعل"
+
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "Everything is released"
+msgstr "تم إصدار كل شيء"
 
 #: src/components/asset-counters/issue-counters.tsx
 msgid "Everything open that needs fixing"
@@ -16749,6 +17142,10 @@ msgstr "الملفات التي تغيّرت"
 msgid "Files on disk not yet in the DB"
 msgstr "ملفات موجودة على القرص ولم تُضف بعد إلى قاعدة البيانات"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Files written for each agent"
+msgstr "كُتبت ملفات لكل وكيل"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Files: {files}"
 msgstr "الملفات: {files}"
@@ -17074,9 +17471,21 @@ msgstr "ملاءمة الأطلس"
 msgid "Fix"
 msgstr "الحل المقترح"
 
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix {fixable} for me"
+msgstr "أصلح لي {fixable}"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix all"
+msgstr "إصلاح الكل"
+
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
 msgid "Fix All"
 msgstr "إصلاح الكل"
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Fix both"
+msgstr "إصلاح الاثنين"
 
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/webapp-display/AppLifecyclePanel.tsx
@@ -17259,6 +17668,10 @@ msgstr "تشخيص Flowpad"
 msgid "Flowpad diagnostics"
 msgstr "تشخيصات Flowpad"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad did not answer."
+msgstr "لم يستجب Flowpad."
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Flowpad did not open. On {machineName}, open Flowpad, then the menu at the top right → Remote control."
 msgstr "لم يُفتح Flowpad. على {machineName}، يلزم فتح Flowpad ثم القائمة في الزاوية العلوية ← التحكم عن بُعد."
@@ -17353,6 +17766,14 @@ msgstr "علامة تبويب Flowpad"
 #: src/components/version-popover/version-chip.tsx
 msgid "Flowpad version"
 msgstr "إصدار Flowpad"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad was closed while the tests ran. Run them again."
+msgstr "أُغلق Flowpad أثناء تشغيل الاختبارات. شغّلها مرة أخرى."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Flowpad was restarted. Nothing is lost: try again goes on from here."
+msgstr "أُعيد تشغيل Flowpad. لم يضِع شيء: إعادة المحاولة تتابع من هنا."
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
 msgid "Flowpad was updated"
@@ -18011,6 +18432,10 @@ msgstr "تم تثبيت أدوات Git"
 msgid "Git URL"
 msgstr "عنوان Git URL"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub"
+msgstr "GitHub"
+
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
 msgid "GitHub connected"
 msgstr "تم ربط GitHub"
@@ -18019,9 +18444,26 @@ msgstr "تم ربط GitHub"
 msgid "GitHub connected — pick a repository below."
 msgstr "تم ربط GitHub — اختاروا مستودعًا من القائمة أدناه."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub did not let Flowpad in. Sign in to GitHub, then try again."
+msgstr "لم يسمح GitHub لـ Flowpad بالدخول. سجّل الدخول إلى GitHub ثم حاول مرة أخرى."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "GitHub does not say how many use it."
+msgstr "لا يوضّح GitHub عدد من يستخدمونها."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "GitHub has changes this computer does not. Pull them, then try again."
+msgstr "توجد في GitHub تغييرات ليست على هذا الحاسوب. اسحبها ثم حاول مرة أخرى."
+
 #: src/components/version-popover/version-popover.tsx
 msgid "GitHub unavailable"
 msgstr "GitHub غير متاح"
+
+#. placeholder {0}: plan.repo
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "GitHub, {0}"
+msgstr "GitHub، {0}"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Give the credential a name"
@@ -18138,9 +18580,17 @@ msgstr "تُوجَّه إلى"
 msgid "Going"
 msgstr ""
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Going out"
+msgstr "قيد النشر"
+
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr ""
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Gone"
+msgstr "أُزيل"
 
 #: src/components/conversation/PromptCallCard.tsx
 msgid "good"
@@ -18163,6 +18613,10 @@ msgstr "Google Vertex AI"
 #: src/components/lens-viewer/LensViewer.tsx
 msgid "Got a relative-looking ref with multiple segments: <0>{ref}</0>"
 msgstr "تم استقبال مرجع يبدو نسبياً مع عدة مقاطع: <0>{ref}</0>"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Got it"
+msgstr "فهمت"
 
 #: src/components/ask/use-ask-question.ts
 msgid "Got it — your answer was sent."
@@ -19163,6 +19617,16 @@ msgstr "جارٍ تحسين الأصل"
 msgid "Improving…"
 msgstr "جاري التحسين…"
 
+#. placeholder {0}: targetsOf(facts.agents)
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In {0} it does not run."
+msgstr "لا يعمل في {0}."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In {agent} it does not run."
+msgstr "لا يعمل في {agent}."
+
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 1 hour"
 msgstr ""
@@ -19183,6 +19647,10 @@ msgstr ""
 msgid "in an external terminal window"
 msgstr "في نافذة طرفية خارجية"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In Flowpad's directory"
+msgstr "في دليل Flowpad"
+
 #: src/components/graph-view/ui/EntityIcon.tsx
 msgid "In git ({gitLabel}), click to open."
 msgstr "في git ({gitLabel})، انقروا للفتح."
@@ -19198,6 +19666,10 @@ msgstr "في git، انقروا للفتح."
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "In Index"
 msgstr "في الفهرس"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In other agents it does not run."
+msgstr "لا يعمل في الوكلاء الآخرين."
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "in progress"
@@ -19215,6 +19687,10 @@ msgstr "قيد التنفيذ"
 #: src/components/project-activity-strip/LearningCard.tsx
 msgid "In progress..."
 msgstr "قيد التنفيذ..."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "In review"
+msgstr "قيد المراجعة"
 
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "In seconds."
@@ -19268,6 +19744,10 @@ msgstr "قيد الاستخدام"
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "In use"
 msgstr "قيد الاستخدام"
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "In your agent"
+msgstr "في وكيلك"
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "In your help desks. Ask it from Ask for help, in any project."
@@ -19997,6 +20477,15 @@ msgstr "أُجيب عنه دون استخدام أي أداة."
 msgid "it asks for a refund or disputes a charge"
 msgstr "تطلب استرداد المبلغ أو تعترض على رسوم"
 
+#. placeholder {0}: keyWords(name)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It asks for your own {0}"
+msgstr "تطلب {0} الخاص بك"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It brings every file it uses"
+msgstr "تجلب كل ملف تستخدمه"
+
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "It can only pass requests to the team, end its ticket and read the files sent with it."
 msgstr "يمكنه فقط تمرير الطلبات إلى الفريق وإنهاء تذكرته وقراءة الملفات المرسلة معها."
@@ -20087,6 +20576,16 @@ msgstr "فشلت العملية."
 msgid "It gets the changed file paths in its environment when a file starts it."
 msgstr "تحصل على مسارات الملفات المتغيّرة في بيئتها عندما يبدأ تشغيلها ملفٌ."
 
+#. placeholder {0}: facts.words
+#. placeholder {1}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has {0} words. The Claude directory asks for {1}."
+msgstr "يحتوي على {0} كلمة. يطلب دليل Claude {1}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has a license"
+msgstr "لها ترخيص"
+
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "It has no chat yet. Try again in a moment."
 msgstr "لا توجد دردشة بعد. حاول مرة أخرى بعد لحظة."
@@ -20099,6 +20598,14 @@ msgstr "لم تُشغَّل بعد. لتجربتها، يُرجى استخدام
 msgid "It has not run. A page can read and change what Flowpad holds, so run only pages you trust."
 msgstr "لم تُشغَّل بعد. يمكن للصفحة قراءة وتغيير ما يحتفظ به Flowpad، لذا يُنصح بتشغيل الصفحات الموثوقة فقط."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It has something in it"
+msgstr "تحتوي على شيء"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "It has to be made for one agent at least"
+msgstr "يجب أن تكون مُعدّة لوكيل واحد على الأقل"
+
 #: src/components/conversation/it-reply.ts
 msgid "IT is disabled on this machine"
 msgstr "تم تعطيل IT على هذا الجهاز"
@@ -20106,6 +20613,10 @@ msgstr "تم تعطيل IT على هذا الجهاز"
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 msgid "It is no longer one of the endpoints the hub lists for you — or this machine is signed out of the hub."
 msgstr "لم تعد هذه النقطة ضمن نقاط النهاية التي يعرضها المركز لحسابك، أو أن هذا الجهاز قد سجّل خروجه من المركز."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It is on GitHub"
+msgstr "موجودة على GitHub"
 
 #: src/components/items/IssueView.tsx
 msgid "it lasted"
@@ -20157,6 +20668,14 @@ msgstr "رسائل IT: مفعّلة"
 msgid "It needs no credentials."
 msgstr "لا يحتاج إلى بيانات اعتماد."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs after {tool}."
+msgstr "يعمل بعد {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs after every tool."
+msgstr "يعمل بعد كل أداة."
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "سيُشغَّل مجدداً في المرة القادمة التي يُفتح فيها المشروع."
@@ -20173,6 +20692,11 @@ msgstr "فشلت جلسة IT"
 msgid "It shows up in Runs as a test."
 msgstr "تظهر في «التشغيلات» كاختبار."
 
+#. placeholder {0}: release.version
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "It stays beside {0}, so everyone on the project knows what to change."
+msgstr "يبقى بجانب {0}، ليعرف الجميع في المشروع ما يجب تغييره."
+
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
 msgstr "أُضيف كحزمة عادية بدلاً من ذلك، لتظل قابلة للقراءة من الوكلاء. يمكن إزالته إن لم يكن هذا هو المقصود."
@@ -20184,6 +20708,10 @@ msgstr ""
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "It was not written."
 msgstr "لم تُكتب القيمة."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It watches one tool by name, which differs per agent."
+msgstr "يراقب أداة واحدة باسمها، والاسم يختلف من وكيل إلى آخر."
 
 #. placeholder {0}: WHERE[state.mode]()
 #: src/components/links/LinkMenu.tsx
@@ -20251,6 +20779,10 @@ msgstr "ملفاته محفوظة في git وهو غير مرتبط بمستود
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "يُحذف مجلدها أيضًا. تبقى عمليات التشغيل السابقة في السجل."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its hooks run everywhere"
+msgstr "خطافاتها تعمل في كل مكان"
+
 #: src/components/footer/BrowserChip.tsx
 msgid "its launch names it"
 msgstr "تشغيلها حدّده"
@@ -20271,6 +20803,10 @@ msgstr "مديرها"
 msgid "Its manifest has no usable desk id, so requests would go to the default desk rather than to this one. The repository's publisher needs to fix it."
 msgstr "ليس في ملف البيان الخاص به معرّف صالح، لذا ستُوجَّه الطلبات إلى المكتب الافتراضي بدلاً من هذا المكتب. على ناشر المستودع إصلاح ذلك."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its name works everywhere"
+msgstr "اسمها يعمل في كل مكان"
+
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "its own servers"
 #~ msgstr "خوادمه الخاصة"
@@ -20278,6 +20814,11 @@ msgstr "ليس في ملف البيان الخاص به معرّف صالح، ل
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
 msgstr "تبقى جداوله وقيمه المخزنة ومحادثاته. لا يُنظَّف {machine} إلا بعد أن يعمل الجهاز الجديد."
+
+#. placeholder {0}: facts.missing
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Its SKILL.md is missing: {0}."
+msgstr "ملف SKILL.md الخاص بها مفقود: {0}."
 
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/credentials-view/CredentialView.tsx
@@ -20347,6 +20888,10 @@ msgstr "إبقاء"
 msgid "Keep"
 msgstr "إبقاء"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Keep {names} for now"
+msgstr "أبقِ {names} في الوقت الحالي"
+
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Keep after restart"
 msgstr "الإبقاء بعد إعادة التشغيل"
@@ -20399,6 +20944,10 @@ msgstr "إبقاء علامة التبويب مفتوحة"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr ""
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Keep them for now"
+msgstr "أبقِها في الوقت الحالي"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -20926,6 +21475,10 @@ msgstr "المتبقي / الحد"
 msgid "Left conversation"
 msgstr "تمت مغادرة المحادثة"
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "left out"
+msgstr "غير مُضمَّن"
+
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Left out"
 msgstr "مُستبعد"
@@ -20933,6 +21486,11 @@ msgstr "مُستبعد"
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Left out — stays on this computer"
 msgstr "مُستبعد — يبقى على هذا الحاسوب"
+
+#. placeholder {0}: release.left_out.join(', ')
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Left out: {0}, and the ids Flowpad keeps in the skills"
+msgstr "لم يُضمَّن: {0}، والمعرّفات التي يحتفظ بها Flowpad في المهارات"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Left-to-right paragraph"
@@ -21249,6 +21807,15 @@ msgstr "مباشر — يُرجى التحدث الآن"
 msgid "live · stale"
 msgstr "مباشر · قديم"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Live after its scan"
+msgstr "متاح بعد الفحص"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Live at once"
+msgstr "متاح فورًا"
+
 #: src/components/assets/editor/agent-profile/deployment/ThreadStatus.tsx
 msgid "Live call"
 msgstr "مكالمة مباشرة"
@@ -21256,6 +21823,11 @@ msgstr "مكالمة مباشرة"
 #: src/components/assets/editor/AssetCollisionUI.tsx
 msgid "Live copy: {basisLabel}."
 msgstr "نسخة حية: {basisLabel}."
+
+#. placeholder {0}: release.places.length
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Live in {liveIn} of {0}"
+msgstr "متاح في {liveIn} من {0}"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
@@ -22064,6 +22636,10 @@ msgstr "macOS (.dmg) — Intel وApple Silicon"
 msgid "macOS blocks Flowpad from recording the screen. Allow it under Privacy & Security › Screen & System Audio Recording, then try again."
 msgstr "يمنع macOS تطبيق Flowpad من تسجيل الشاشة. يجب السماح بذلك ضمن الخصوصية والأمن › تسجيل الشاشة وصوت النظام، ثم إعادة المحاولة."
 
+#: src/components/project-plugins/ProjectPlugins.tsx
+msgid "made {made}"
+msgstr "أُنشئت {made}"
+
 #: src/notifications/error-detail.ts
 msgid "Made by"
 msgstr "صادر عن"
@@ -22076,6 +22652,10 @@ msgstr "أنشأه Flowpad"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Made by someone's action, like starting a chat on it"
 msgstr "ناتج عن إجراء شخص ما، مثل بدء محادثة عليه"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Made for"
+msgstr "مُعدّة لـ"
 
 #: src/components/automations/KindGallery.tsx
 msgid "Mail that asks for a refund; an agent drafts the reply."
@@ -22214,6 +22794,10 @@ msgstr "يجب ربط هذه المحادثة بمشروع محلي أولاً."
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Mark all read"
 msgstr "تحديد الكل كمقروء"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Mark as live"
+msgstr "وضع علامة متاح"
 
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Mark as read"
@@ -22418,6 +23002,10 @@ msgstr "MCP"
 msgid "Mcp Server"
 msgstr "خادم MCP"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "MCP server"
+msgstr "خادم MCP"
+
 #: src/components/project-resource-list/resource-meta.ts
 #: src/components/quick-create/registry.ts
 msgid "MCP Server"
@@ -22563,6 +23151,12 @@ msgstr "الذاكرة:"
 #: src/components/phone-shell/PhoneTopBar.tsx
 msgid "Menu"
 msgstr "القائمة"
+
+#. placeholder {0}: facts.branch
+#. placeholder {1}: facts.default
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Merge {0} into {1}. It holds the files people install from."
+msgstr "ادمج {0} في {1}. فيه الملفات التي يثبّت الناس منها."
 
 #: src/lib/publish-state.ts
 msgid "Merge conflict"
@@ -23693,6 +24287,11 @@ msgstr "مجموعة جديدة"
 msgid "New help desk"
 msgstr "مكتب مساعدة جديد"
 
+#. placeholder {0}: plugin.version
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "New in {0}"
+msgstr "الجديد في {0}"
+
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "New incoming messages use your ontology. Existing messages are not reclassified."
 #~ msgstr ""
@@ -23721,6 +24320,11 @@ msgstr "ملاحظة جديدة"
 #: src/components/organization/organization-page.tsx
 msgid "New organization"
 msgstr "مؤسسة جديدة"
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "New plugin"
+msgstr "إضافة جديدة"
 
 #: src/components/open-project-component/project-actions-row.tsx
 #: src/components/project-selector/NewProjectDialog.tsx
@@ -24195,6 +24799,10 @@ msgstr "لم تُرفع أي حزمة قط"
 msgid "No capabilities available"
 msgstr "لا توجد قدرات متاحة"
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "No cases yet"
+msgstr "لا توجد حالات بعد"
+
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "no ceiling"
 msgstr "بلا سقف"
@@ -24665,6 +25273,14 @@ msgstr "لا يوجد مفتاح"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "No key has been set yet. Its owner sets one."
 msgstr "لم يُعيَّن مفتاح بعد. يتولى المالك تعيينه."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "No key in its files"
+msgstr "لا مفتاح في ملفاتها"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "No key in its servers"
+msgstr "لا مفتاح في خوادمها"
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "no key on that root"
@@ -25672,6 +26288,10 @@ msgstr "لا يمكن لأحد مراسلة هذا الوكيل بعد — أض�
 msgid "Nobody picked: it stays a private conversation on this computer, with the diagnosis."
 msgstr "لم يُختر أحد: تبقى محادثة خاصة على هذا الكمبيوتر، مع التشخيص."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nobody uses it yet"
+msgstr "لا أحد يستخدمها بعد"
+
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Nobody yet"
 msgstr "لا أحد بعد"
@@ -25717,6 +26337,10 @@ msgstr "لا يوجد — يستخدمون الخاص بهم"
 msgid "none · written by hand"
 msgstr "لا شيء · يُكتب يدويًا"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "None of its agents is signed in on this computer."
+msgstr "لا أحد من وكلائها مسجّل الدخول على هذا الحاسوب."
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "none of its own · stored inside the rows of the schema that uses it"
 msgstr "لا يملك مخزنًا خاصًا · يُحفظ داخل صفوف المخطط الذي يستخدمه"
@@ -25757,6 +26381,14 @@ msgstr "هذا المجلد ليس مستودع Git"
 #: src/components/assets/editor/app-profile/AppServingFields.tsx
 msgid "Not a port"
 msgstr "ليس منفذًا"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Not accepted"
+msgstr "لم يُقبل"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Not accepted…"
+msgstr "لم يُقبل…"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Not an address"
@@ -26029,6 +26661,10 @@ msgstr "غير جاهز للحفظ"
 msgid "Not ready yet"
 msgstr "ليس جاهزاً بعد"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Not released"
+msgstr "غير مُصدَرة"
+
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Not reported"
 msgstr "لم يُبلَّغ"
@@ -26057,6 +26693,10 @@ msgstr "لم يُشغَّل على هذا الكمبيوتر بعد"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "not run yet"
+msgstr "لم يُشغَّل بعد"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Not run yet"
 msgstr "لم يُشغَّل بعد"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
@@ -26345,6 +26985,10 @@ msgstr "لا شيء هنا بعد."
 msgid "Nothing here."
 msgstr "لا شيء هنا."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nothing in it yet"
+msgstr "لا شيء فيها بعد"
+
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Nothing in private context yet."
 msgstr "لا شيء في السياق الخاص حتى الآن."
@@ -26365,9 +27009,17 @@ msgstr "لم تتم فهرسة أي شيء بعد. <0>تحديث الفهرس</0
 msgid "Nothing is asked: every step runs, and the result is always sent to you."
 msgstr "لا يُسأل شيء: تُنفَّذ كل الخطوات وتُرسل النتيجة إليكم دائمًا."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Nothing is in it"
+msgstr "لا شيء فيها"
+
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Nothing is linked to this yet."
 msgstr "لا يوجد شيء مرتبط بهذا بعد."
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Nothing is released yet"
+msgstr "لم يُصدر شيء بعد"
 
 #: src/components/footer/ActivityDetailsModal.tsx
 msgid "Nothing is running at this address anymore."
@@ -26451,6 +27103,10 @@ msgstr "لا شيء لفعله ما لم يستمر الفشل؛ «جلب» يح
 #: src/components/ui/bulk-confirm-dialog.tsx
 msgid "Nothing to do."
 msgstr "لا توجد إجراءات."
+
+#: src/components/project-plugins/PluginChecks.tsx
+msgid "Nothing to fix"
+msgstr "لا شيء لإصلاحه"
 
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
@@ -26727,6 +27383,15 @@ msgstr "مفعَّل — يمكن الطلب"
 msgid "on · locked"
 msgstr ""
 
+#. placeholder {0}: listOf(part.agents.filter((a) => a !== 'others').map(targetName))
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on {0}"
+msgstr "على {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on {event}"
+msgstr "عند {event}"
+
 #. placeholder {0}: (note.data?.name as string) ?? ''
 #: src/components/notes/NoteViews.tsx
 msgid "on <0>{0}</0>"
@@ -26753,6 +27418,10 @@ msgstr "في اليوم {day} من كل شهر الساعة {time}"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "On Disk"
 msgstr "على القرص"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "on every message"
+msgstr "مع كل رسالة"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "on first browser step"
@@ -27043,6 +27712,10 @@ msgstr "فقط عندما يكون وحده"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Only with a code"
 msgstr "برمز فقط"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Only you"
+msgstr "أنت فقط"
 
 #: src/components/conversation/PrivateMessageFrame.tsx
 msgid "Only you can see this"
@@ -27651,6 +28324,14 @@ msgstr "فتحه"
 msgid "Open it now"
 msgstr "فتحها الآن"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open its form"
+msgstr "فتح النموذج"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open its page"
+msgstr "فتح الصفحة"
+
 #: src/components/browseable-tree/adapters/markdownFolderRoot.tsx
 msgid "Open knowledge browser"
 msgstr "فتح متصفح المعرفة"
@@ -27698,6 +28379,11 @@ msgstr "فتح قائمة التبويب الجديد"
 msgid "Open on any machine and use on-premise"
 msgstr "الفتح على أي جهاز والاستخدام محليًا (on-premise)"
 
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Open on GitHub"
+msgstr "فتح في GitHub"
+
 #: src/components/project-resource-list/ProjectResourceList.tsx
 #: src/components/project-resource-list/ProjectResourceList.tsx
 msgid "Open or create project"
@@ -27714,6 +28400,10 @@ msgstr "فتح مجلد المخرجات"
 #: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
 msgid "Open Plan"
 msgstr "فتح الخطة"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Open plugin.json"
+msgstr "فتح plugin.json"
 
 #: src/components/assets/editor/agent-trace/AgentTraceAssetEditor.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
@@ -28516,6 +29206,10 @@ msgstr "مشاريع أخرى"
 msgid "Other sessions"
 msgstr "جلسات أخرى"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Others"
+msgstr "أخرى"
+
 #: src/components/assets/editor/chart/FlowchartChartView.tsx
 msgid "Outcome"
 msgstr "نتيجة"
@@ -29060,9 +29754,54 @@ msgstr "الأشخاص والفرق"
 msgid "People are added in {channel}, not here."
 msgstr "تتم إضافة الأشخاص في {channel}، وليس هنا."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People ask for it by name instead of typing {name}."
+msgstr "يطلبها الناس بالاسم بدل كتابة {name}."
+
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 msgid "People ask it like a contact. You and your team answer."
 msgstr "يتواصل الناس معه مثل جهة اتصال. وأنتم وفريقكم تجيبون."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People cannot tell what they may do with it."
+msgstr "لا يعرف الناس ما يحق لهم فعله بها."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People find it there once it is reviewed."
+msgstr "سيجدها الناس هناك بعد مراجعتها."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People find it there once the scan is done."
+msgstr "سيجدها الناس هناك عند انتهاء الفحص."
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People get {before} again, as {next}. Everyone who already has {version} gets it as their next update."
+msgstr "يحصل الناس على {before} مجددًا باسم {next}. ومن لديه {version} يحصل عليه في التحديث التالي."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People install a plugin from its GitHub repository."
+msgstr "يثبّت الناس الإضافة من مستودعها على GitHub."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People install from it. Fix it or delete it, and a release writes a new one."
+msgstr "يثبّت الناس منه. أصلحه أو احذفه، وسيكتب الإصدار ملفًا جديدًا."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on {agent} add {name} themselves."
+msgstr "يضيف مستخدمو {agent} {name} بأنفسهم."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on {agent} do not get {name}."
+msgstr "لا يحصل مستخدمو {agent} على {name}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on other agents add {name} themselves."
+msgstr "يضيف مستخدمو الوكلاء الآخرين {name} بأنفسهم."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People on other agents do not get {name}."
+msgstr "لا يحصل مستخدمو الوكلاء الآخرين على {name}."
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
@@ -29515,6 +30254,10 @@ msgstr "ملحق"
 msgid "Plugin"
 msgstr "إضافة"
 
+#: src/components/quick-create/registry.ts
+msgid "Plugin created"
+msgstr "أُنشئت الإضافة"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Plugin enable/disable flags"
 msgstr "خيارات تفعيل/تعطيل المكونات الإضافية"
@@ -29523,6 +30266,10 @@ msgstr "خيارات تفعيل/تعطيل المكونات الإضافية"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Plugins"
 msgstr "الإضافات"
+
+#: src/components/project-plugins/PartPicker.tsx
+msgid "Plugins cannot carry a Flowpad agent"
+msgstr "لا يمكن للإضافات أن تحمل وكيل Flowpad"
 
 #: src/components/token-plan/SourceSummary.tsx
 msgid "Plus {uncapped} without a limit."
@@ -30389,6 +31136,14 @@ msgstr "رابط عام"
 msgid "Public repos are already open to everyone."
 msgstr "المستودعات العامة مفتوحة للجميع أصلًا."
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Public. It picks up each release by itself."
+msgstr "عام. يلتقط كل إصدار من تلقاء نفسه."
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Public. You upload each version by hand."
+msgstr "عام. ترفع كل إصدار يدويًا."
+
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 #: src/components/assets/editor/PublishedToggle.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
@@ -30440,6 +31195,11 @@ msgstr "الأصول المنشورة لهذا المشروع"
 #: src/components/install/AddAssetDialog.tsx
 msgid "Published by {0} — install a copy into one of yours."
 msgstr "نشره {0} — يمكن تثبيت نسخة منه في أحد مشاريعكم."
+
+#. placeholder {0}: plugin.author || request.source_project_name
+#: src/components/install/AddAssetDialog.tsx
+msgid "Published by {0}. It is added to your project as a package."
+msgstr "نشرها {0}. تُضاف إلى مشروعك كحزمة."
 
 #: src/pages/discover-page/ProvenanceLink.tsx
 msgid "Published from a folder on the publisher's machine"
@@ -31401,6 +32161,15 @@ msgstr "إصدار"
 msgid "Release"
 msgstr "إصدار"
 
+#. placeholder {0}: plugin.name
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Release {0} {version}"
+msgstr "إصدار {0} {version}"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Release {version}"
+msgstr "إصدار {version}"
+
 #: src/components/version-popover/version-popover.tsx
 msgid "Release notes"
 msgstr "ملاحظات الإصدار"
@@ -31408,6 +32177,19 @@ msgstr "ملاحظات الإصدار"
 #: src/components/version-popover/release-notes-select.tsx
 msgid "Release notes version"
 msgstr "نسخة ملاحظات الإصدار"
+
+#. placeholder {0}: when(plugin.released_at)
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "Released {0}"
+msgstr "صدرت {0}"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Releases"
+msgstr "الإصدارات"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Releasing"
+msgstr "قيد الإصدار"
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
@@ -31932,6 +32714,10 @@ msgstr "إعادة تسمية المجلد"
 #: src/components/footer/PendingActionsChip.tsx
 msgid "Rename worker"
 msgstr "إعادة تسمية العامل"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Rename…"
+msgstr "إعادة التسمية…"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Renew key"
@@ -32787,6 +33573,10 @@ msgstr "يُرجى مراجعة المشروع المشترك وتثبيته."
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Review what goes with your request. Leave out anything you don't want to share."
 msgstr "يُرجى مراجعة ما سيُرسل مع طلبكم واستبعاد أي شيء لا ترغبون في مشاركته."
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Reviewed by people"
+msgstr "يراجعه أشخاص"
 
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Revision history of this file"
@@ -34444,9 +35234,21 @@ msgstr "عرض كل الإعدادات"
 msgid "See all sources"
 msgstr "عرض جميع المصادر"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "See its page"
+msgstr "عرض صفحتها"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "See its report"
+msgstr "عرض تقريره"
+
 #: src/components/ask/AskView.tsx
 msgid "See setup progress"
 msgstr "عرض تقدّم الإعداد"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "See them"
+msgstr "عرضها"
 
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "See this day"
@@ -35621,6 +36423,10 @@ msgstr "مشاركة الصندوق"
 msgid "Share secrets"
 msgstr "مشاركة الأسرار"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Share the project with people first, then try again."
+msgstr "شارك المشروع مع الناس أولًا، ثم حاول مرة أخرى."
+
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Share the recording or save it to the project."
 msgstr "يمكن مشاركة التسجيل أو حفظه في المشروع."
@@ -36279,6 +37085,10 @@ msgstr "يلزم تسجيل الدخول إلى FlowPad Hub أولاً، فال�
 msgid "Sign in to Flowpad to use remote control."
 msgstr "يُرجى تسجيل الدخول إلى Flowpad لاستخدام التحكم عن بُعد."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Sign in to Flowpad, then try again."
+msgstr "سجّل الدخول إلى Flowpad ثم حاول مرة أخرى."
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Sign in to let {name} write and run code for you. A browser window opens for sign-in — FlowPad never sees your password."
 msgstr "يلزم تسجيل الدخول لكي يتمكن {name} من كتابة الأكواد وتشغيلها نيابةً عنكم. تُفتح نافذة متصفح لتسجيل الدخول — ولا يطّلع FlowPad على كلمة مروركم أبدًا."
@@ -36840,6 +37650,18 @@ msgstr "غيّر شخص آخر هذا الملف في المستودع البع�
 msgid "Someone else is using this machine"
 msgstr "شخص آخر يستخدم هذا الجهاز"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Something is gone"
+msgstr "أُزيل شيء"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "Something new"
+msgstr "شيء جديد"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Something new needs fixing first. See Checks."
+msgstr "هناك شيء جديد يجب إصلاحه أولًا. انظر «الفحوصات»."
+
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Something went wrong"
 msgstr "حدث خطأ ما"
@@ -37292,6 +38114,10 @@ msgstr "بدأ في {0}"
 #: src/components/items/ItemCard.tsx
 msgid "Started {ago}"
 msgstr "بدأ {ago}"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Started {at}"
+msgstr "بدأ {at}"
 
 #: src/components/tags/ClassifyTable.tsx
 msgid "started {started}"
@@ -37869,6 +38695,10 @@ msgstr "إرسال"
 msgid "Submit answer"
 msgstr "إرسال الإجابة"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Submit it once. After that it picks up each release by itself."
+msgstr "قدّمها مرة واحدة. بعدها يلتقط كل إصدار من تلقاء نفسه."
+
 #: src/i18n/pref-labels.ts
 msgid "Subprocess"
 msgstr "عملية فرعية"
@@ -38177,6 +39007,19 @@ msgstr "وسم"
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Tag"
 msgstr "وسم"
+
+#. placeholder {0}: facts.tag
+#. placeholder {0}: github.facts.tag
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Tag {0}"
+msgstr "الوسم {0}"
+
+#. placeholder {0}: github.facts.tag
+#. placeholder {1}: github.facts.repo
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Tag {0} on {1}"
+msgstr "الوسم {0} على {1}"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "Tag {name} is unavailable."
@@ -38613,6 +39456,10 @@ msgstr "تم الاختبار هنا: رفض المزوّد المفتاح — �
 msgid "Tested here: the provider takes the key."
 msgstr "تم الاختبار هنا: المزوّد يقبل المفتاح."
 
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Tests"
+msgstr "الاختبارات"
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "text"
 msgstr "نص"
@@ -38931,6 +39778,11 @@ msgstr "لم يكتمل التصنيف."
 msgid "The classifier was off when this arrived."
 msgstr "كان المصنِّف متوقفًا عند وصول هذه الرسالة."
 
+#. placeholder {0}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The Claude directory asks for {0} words."
+msgstr "يطلب دليل Claude {0} كلمة."
+
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
 msgstr ""
@@ -39090,6 +39942,10 @@ msgstr "فشل الجلب. أعيدوا المحاولة بعد تشغيل ال�
 msgid "The file changed outside the editor — reloaded it."
 msgstr "تغيّر الملف خارج المحرر — أُعيد تحميله."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The file changed since, so it stays as it is."
+msgstr "تغيّر الملف منذ ذلك الحين، لذلك يبقى كما هو."
+
 #: src/components/assets/editor/MissingAssetCard.tsx
 msgid "The file may have been deleted, moved, or doesn't match the {typeLabel} format."
 msgstr "قد يكون الملف محذوفاً أو منقولاً أو لا يطابق صيغة {typeLabel}."
@@ -39097,6 +39953,14 @@ msgstr "قد يكون الملف محذوفاً أو منقولاً أو لا ي
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "The file may have been removed, or it was never created — a session with no conversation yet has no transcript."
 msgstr "ربما أُزيل الملف، أو لم يُنشأ قط — الجلسة التي لم تبدأ محادثة بعد لا تملك سجلًا نصيًا."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The files people install from can be read"
+msgstr "يمكن قراءة الملفات التي يثبّت الناس منها"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "The first release"
+msgstr "الإصدار الأول"
 
 #: src/components/project-setup/use-setup-fix.ts
 msgid "The fixer could not repair this setup. The step above says what it found."
@@ -39248,6 +40112,10 @@ msgstr "عملية IT: كل إرسال بهذا الاسم يصل إلى هذه 
 msgid "The key box is empty."
 msgstr "حقل المفتاح فارغ."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key could not be kept in the project's secrets, so it stays in the file. {message}"
+msgstr "تعذّر حفظ المفتاح في أسرار المشروع، لذلك يبقى في الملف. {message}"
+
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "The key could not be saved."
 msgstr "تعذّر حفظ المفتاح."
@@ -39259,6 +40127,15 @@ msgstr "تعذّر إرسال المفتاح."
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "The key format must name the key placeholder exactly once."
 msgstr "يجب أن تتضمن صيغة المفتاح موضع المفتاح مرة واحدة بالضبط."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key is no longer in the project's secrets, so it cannot be put back."
+msgstr "لم يعد المفتاح في أسرار المشروع، لذلك لا يمكن إرجاعه."
+
+#. placeholder {0}: facts.file
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The key is out of {0}"
+msgstr "أُخرج المفتاح من {0}"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "The key is stored here"
@@ -39350,6 +40227,10 @@ msgstr ""
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "تفوز القاعدة الأكثر تحديدًا: في المجموعة المجموعة، وإلا المرسل، وإلا كل ما عدا ذلك"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The name does not work"
+msgstr "الاسم غير صالح"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
 msgstr "تسري الميزانية الجديدة فورًا وتُغلق الحالية. ما أُنفق يبقى مُنفقًا."
@@ -39389,6 +40270,10 @@ msgstr ""
 #: src/components/conversation/MessageComposer.tsx
 msgid "the other participant"
 msgstr "المشارك الآخر"
+
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "The others install from it"
+msgstr "يثبّت الآخرون منه"
 
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "The page loads and reports its errors; each is matched against the handlings below."
@@ -39430,10 +40315,26 @@ msgstr "يصرّح المشروع بالمتغيرات نفسها، وقيمه �
 msgid "The project does not work without it"
 msgstr "لا يعمل المشروع بدونه"
 
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The project has no GitHub repository yet."
+msgstr "ليس للمشروع مستودع على GitHub بعد."
+
+#: src/components/project-plugins/PartPicker.tsx
+msgid "The project has no skill, server, subagent, command or hook yet. You can add them later."
+msgstr "لا توجد في المشروع بعد مهارة أو خادم أو وكيل فرعي أو أمر أو خطاف. يمكنك إضافتها لاحقًا."
+
 #. placeholder {0}: bucketRowLabel(bucket)
 #: src/components/terminal/project-list-menu.tsx
 msgid "The project is named \"{0}\" but its folder is \"{folderMismatch}\""
 msgstr "اسم المشروع \"{0}\" لكن اسم مجلده \"{folderMismatch}\""
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The project is not on GitHub"
+msgstr "المشروع ليس على GitHub"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The project is not shared yet, so nobody finds it."
+msgstr "المشروع غير مشترك بعد، لذلك لا يجده أحد."
 
 #. placeholder {0}: project.folderNameMismatch
 #: src/components/top-nav-bar/RuntimeChip.tsx
@@ -39494,6 +40395,24 @@ msgstr "لم يعد النص المقتبس موجودًا في المستند."
 msgid "The read failed"
 msgstr ""
 
+#. placeholder {0}: facts.words
+#. placeholder {1}: facts.asked
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README has {0} words, and {1} are asked for."
+msgstr "يحتوي README على {0} كلمة، والمطلوب {1}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is long enough"
+msgstr "ملف README طويل بما يكفي"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is too short"
+msgstr "ملف README قصير جدًا"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The README is written"
+msgstr "كُتب ملف README"
+
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "The receiver"
@@ -39510,6 +40429,11 @@ msgstr "لم يتم العثور على الوكيل المطلوب."
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "The run could not be reset"
 msgstr "تعذّرت إعادة تعيين التشغيل"
+
+#. placeholder {0}: release.same_as
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "the same as {0}"
+msgstr "مطابق لـ {0}"
 
 #: src/components/inbound/InboundView.tsx
 msgid "The same screen as on the hub: it lists the hub's claims you own; \"This computer\" is just one of the places."
@@ -39586,6 +40510,10 @@ msgstr "تم إرسال المشاركة، لكن تعذّر إنشاء رابط
 #: src/lib/publish-state.ts
 msgid "The shared changes are now in your project."
 msgstr "أصبحت التغييرات المشتركة الآن في مشروعك."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The shared standard has no subagents."
+msgstr "لا توجد وكلاء فرعيون في المعيار المشترك."
 
 #: src/components/ask/AskChoiceBlock.tsx
 msgid "The sign-in did not finish."
@@ -39768,9 +40696,25 @@ msgstr "ثم: تشغيل كود القاعدة"
 msgid "There are no projects on this machine yet. Open one, then use the link again."
 msgstr "لا توجد مشاريع على هذا الجهاز بعد. يُرجى فتح مشروع ثم استخدام الرابط مرة أخرى."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no earlier version to go back to."
+msgstr "لا يوجد إصدار سابق للرجوع إليه."
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "There is no endpoint you can draw on yet."
 msgstr "لا توجد حتى الآن نقطة نهاية يمكنكم السحب منها."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no license"
+msgstr "لا يوجد ترخيص"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no README"
+msgstr "لا يوجد README"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "There is no skill to write a test case for."
+msgstr "لا توجد مهارة لكتابة حالة اختبار لها."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -40147,6 +41091,10 @@ msgstr "يُنشئ هذا <0>مجموعة مهام</0>: المهمة نفسها�
 #: src/components/credentials-view/CredentialView.tsx
 msgid "This credential no longer exists."
 msgstr "لم تعد بيانات الاعتماد هذه موجودة."
+
+#: src/components/project-plugins/PluginPage.tsx
+msgid "This deletes its plugin.json. The skills and the other parts stay in the project, and released versions stay where they are."
+msgstr "يحذف هذا ملف plugin.json الخاص بها. تبقى المهارات والأجزاء الأخرى في المشروع، وتبقى الإصدارات المنشورة في مكانها."
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "This deployment"
@@ -40534,6 +41482,10 @@ msgstr "لا توجد نقطة نهاية محادثة لهذا النشر حت�
 msgid "This plan no longer exists."
 msgstr "هذه الخطة لم تعد موجودة."
 
+#: src/components/project-plugins/PluginPage.tsx
+msgid "This plugin is not here any more."
+msgstr "لم تعد هذه الإضافة هنا."
+
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "This process has no transcript session yet."
 msgstr "لم يتم تسجيل جلسة نصية لهذه العملية بعد."
@@ -40560,6 +41512,14 @@ msgstr "هذا المشروع"
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "This project"
 msgstr "هذا المشروع"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This project already has a plugin with this name."
+msgstr "توجد في هذا المشروع إضافة بهذا الاسم بالفعل."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This project already uses it."
+msgstr "يستخدمها هذا المشروع بالفعل."
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
@@ -40644,6 +41604,10 @@ msgstr "أصبح هذا المشروع متاحًا الآن في السحابة
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "This project isn't shared with you, so it can't be launched."
 msgstr "هذا المشروع غير مشارك معكم، لذلك لا يمكن تشغيله."
+
+#: src/components/project-plugins/ProjectPluginsPage.tsx
+msgid "This project makes no plugin"
+msgstr "لا يصنع هذا المشروع أي إضافة"
 
 #: src/components/project-home/MissingDependenciesDialog.tsx
 msgid "This project needs these packages, and they are not on this computer."
@@ -40919,6 +41883,10 @@ msgstr "هذه الواجهة مُقدَّمة من حاسوبكم المكتب�
 #: src/components/update-ready/update-ready.ts
 msgid "This update is no longer ready to install. FlowPad offers it again once it is."
 msgstr "لم يعد هذا التحديث جاهزًا للتثبيت. سيعرضه FlowPad مجددًا عندما يصبح جاهزًا."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This version is taken. Close this and open Release again."
+msgstr "هذا الإصدار مستخدم. أغلق هذا وافتح الإصدار مرة أخرى."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "this visitor"
@@ -41624,6 +42592,11 @@ msgstr "جرّبوا التثبيت التلقائي (يكتب الأمر في �
 msgid "Try it"
 msgstr "جرّبوه"
 
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
+msgid "Try it in"
+msgstr "جرّبها في"
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Try it on recent messages"
 msgstr "جرِّبوها على الرسائل الأخيرة"
@@ -41636,6 +42609,20 @@ msgstr "جرّب وكيلك قبل نشره"
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try:"
 msgstr "جرّبوا:"
+
+#. placeholder {0}: plugin.name
+#: src/components/project-plugins/try-plugin.ts
+msgid "Trying {0}"
+msgstr "تجربة {0}"
+
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "Trying {name}"
+msgstr "تجربة {name}"
+
+#. placeholder {0}: import { plural } from '@lingui/core/macro'; import { Trans } from '@lingui/react/macro'; import { ChevronDown } from 'lucide-react'; import { useState } from 'react'; import { AgentPlugin, tabManager, type AgenticProcess } from '@sdk'; import { iconForType } from '@src/components/graph-view/icons/iconRegistry'; import { Button } from '@src/components/ui/button'; import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, } from '@src/components/ui/dropdown-menu'; import { DockPointer } from '@src/navigation/DockPointer'; import { useDockNavigation } from '@src/navigation/useDockNavigation'; import { targetName, TargetIcon } from './plugin-words'; import { agentOf, triedIn, tryPlugin, type TryAgent } from './try-plugin'; /** Above a session that tries a plugin: which one, in which agent, and Done, which ends it. Nothing on any other session. */ export function TryPluginBar({ process }: { process: AgenticProcess }) { const { navigation } = useDockNavigation(); const [busy, setBusy] = useState(false); const plugin = triedIn(process); const projectId = process.project_id; if (!plugin || !projectId) return null; const Icon = iconForType(AgentPlugin.type); const agent = agentOf(process.worker_type); const name = <b className="font-medium">{plugin.name}</b>; const end = () => tabManager.closeTarget(process.typeId); const done = async () => { setBusy(true); navigation.openDock(DockPointer.forProjectPlugins(projectId, { pluginId: plugin.id })); await end(); }; const switchTo = async (next: TryAgent) => { setBusy(true); if (await tryPlugin(navigation, projectId, plugin, next)) await end(); setBusy(false); }; return ( <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-2 text-sm" data-testid="try-plugin-bar"> <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="min-w-0 flex-1 truncate"> {plugin.changes ? ( <Trans> Trying {name} with its {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })} </Trans> ) : ( <Trans>Trying {name}</Trans> )} </span> {agent && ( <DropdownMenu modal={false}> <DropdownMenuTrigger asChild> <Button size="sm" variant="outline" disabled={busy || plugin.agents.length < 2} data-testid="try-plugin-agent"> <TargetIcon target={agent} className="h-3.5 w-3.5" /> {targetName(agent)} <ChevronDown className="h-3 w-3" /> </Button> </DropdownMenuTrigger> <DropdownMenuContent align="end"> {plugin.agents .filter((other) => other !== agent) .map((other) => ( <DropdownMenuItem key={other} onSelect={() => void switchTo(other)} data-testid={`try-plugin-in-${other}`}> <TargetIcon target={other} /> {targetName(other)} </DropdownMenuItem> ))} </DropdownMenuContent> </DropdownMenu> )} <Button size="sm" variant="outline" disabled={busy} onClick={() => void done()} data-testid="try-plugin-done"> <Trans>Done</Trans> </Button> </div> ); } 
+#: src/components/project-plugins/TryPluginBar.tsx
+msgid "Trying {name} with its {0}"
+msgstr "تجربة {name} مع {0}"
 
 #: src/components/preferences-view/PreferencesView.tsx
 msgid "Tune Flowpad to how you work — changes save automatically."
@@ -42362,6 +43349,14 @@ msgstr "رفع الرسالة"
 msgid "Upload Message"
 msgstr "رفع الرسالة"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Upload the file Flowpad made. People find it there once it is reviewed."
+msgstr "ارفع الملف الذي أعدّه Flowpad. سيجدها الناس هناك بعد مراجعتها."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Upload the file Flowpad made. People there get {has} until it is reviewed."
+msgstr "ارفع الملف الذي أعدّه Flowpad. يحصل الناس هناك على {has} إلى أن يُراجع."
+
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Upload the JSON key file"
 msgstr "رفع ملف المفتاح (JSON)"
@@ -42501,6 +43496,12 @@ msgstr "استخدام هنا"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
 msgstr "تُستخدم الأحرف أو الأرقام أو '.' أو '_' أو '~' أو '-'، على أن يكون البدء بحرف أو رقم."
+
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Use lowercase letters, digits, dots and dashes."
+msgstr "استخدم أحرفًا إنجليزية صغيرة وأرقامًا ونقاطًا وشرطات."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -42667,6 +43668,10 @@ msgstr ""
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Uses variables no project credential declares"
 msgstr ""
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Uses your agents' plans. Servers and hooks are off, so nothing is sent."
+msgstr "يستخدم اشتراكات وكلائك. الخوادم والخطافات متوقفة، فلا يُرسل شيء."
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -43111,6 +44116,10 @@ msgstr "زائر"
 msgid "waiting"
 msgstr ""
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Waiting"
+msgstr "في الانتظار"
+
 #: src/components/help/help-request.tsx
 #~ msgid "Waiting for {0}"
 #~ msgstr ""
@@ -43434,6 +44443,10 @@ msgstr "ماذا يمكن لـ Flowpad أن يفعله لكم؟"
 msgid "What changed? Sent to the recipients below…"
 msgstr "ماذا تغيّر؟ سيُرسل إلى المستلمين أدناه…"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "What did it say?"
+msgstr "ماذا قال؟"
+
 #: src/components/helpdesk/HelpdeskAsk.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "What do you need help with?"
@@ -43455,6 +44468,11 @@ msgstr "ما الذي يمكنكم العمل عليه؟"
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 msgid "What Flowpad found when it checked this project's Git setup."
 msgstr "ما الذي عثرت عليه Flowpad عند التحقق من إعداد Git لهذا المشروع."
+
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/PluginContents.tsx
+msgid "What goes in"
+msgstr "ما الذي يدخل"
 
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/items/IssueView.tsx
@@ -43493,6 +44511,10 @@ msgstr "ما المسموح به، ومتى"
 msgid "What is an optional package?"
 msgstr "ما هي الحزمة الاختيارية؟"
 
+#: src/components/project-plugins/ReleaseDialog.tsx
+msgid "What is new"
+msgstr "ما الجديد"
+
 #: src/components/voice/CallControls.tsx
 msgid "What is the call for? (optional)"
 msgstr "ما الغرض من المكالمة؟ (اختياري)"
@@ -43516,6 +44538,10 @@ msgstr "ما المشكلة، وما الذي ترفقه، ومن يستلمه"
 #: src/components/automations/RunDetail.tsx
 msgid "What it did"
 msgstr "ما نفّذته"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "What it does"
+msgstr "ما يفعله الوكيل"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
@@ -43632,6 +44658,10 @@ msgstr "ما الذي يمكنكم العمل عليه يا {firstName}؟"
 msgid "What would you like to work on?"
 msgstr "ما الذي يمكنكم العمل عليه؟"
 
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "What you get"
+msgstr "ما الذي تحصل عليه"
+
 #: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
 msgid "Whatever I get"
 msgstr "أيًّا كان المتاح"
@@ -43688,6 +44718,10 @@ msgstr "عند وصول رسالة"
 msgid "When a message is tagged {tags}"
 msgstr "عند وسم رسالة بـ {tags}"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "when a session starts"
+msgstr "عند بدء جلسة"
+
 #: src/components/automations/KindGallery.tsx
 msgid "When a task changes"
 msgstr "عند تغيّر مهمة"
@@ -43724,6 +44758,10 @@ msgstr "عند حدوث شيء ما"
 msgid "When something happens in Flowpad"
 msgstr "عند حدوث شيء ما في Flowpad"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "when the agent finishes"
+msgstr "عندما ينتهي الوكيل"
+
 #: src/components/inbound/InboundView.tsx
 msgid "When the message is from"
 msgstr "عندما تكون الرسالة من"
@@ -43745,6 +44783,10 @@ msgstr "عند تسجيل الخروج، يُسأل المستخدم إن كان
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Where"
 msgstr "المكان"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "Where a release goes"
+msgstr "أين يذهب الإصدار"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Where do I get this?"
@@ -43905,6 +44947,10 @@ msgstr ""
 msgid "Whose it is"
 msgstr "لمن يعود"
 
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Why"
+msgstr "لماذا"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Why"
 #~ msgstr ""
@@ -43980,6 +45026,30 @@ msgstr "يمسح الجهاز ويشغّله من جديد من مشروع ال�
 #: src/components/entity-card/entity-card-rows.ts
 msgid "With"
 msgstr "مع"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "With the plugin"
+msgstr "مع الإضافة"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Withdraw"
+msgstr "سحب"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Withdraw {version}"
+msgstr "سحب {version}"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "Withdraw {version}?"
+msgstr "سحب {version}؟"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Withdrawn"
+msgstr "مسحوب"
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Without it"
+msgstr "من دونها"
 
 #: src/pages/hub-home/AutoLoginField.tsx
 msgid "Without signing in, this sandbox can't draw on your token plan — its coding assistants will each need their own login inside the box."
@@ -44128,6 +45198,10 @@ msgstr "يعمل"
 msgid "Works as designed — nothing to fix."
 msgstr ""
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Works as it is"
+msgstr "يعمل كما هو"
+
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "works with the team, never talks to the customer"
 msgstr "يعمل مع الفريق، ولا يتحدث مع العميل أبدًا"
@@ -44206,6 +45280,10 @@ msgstr "اكتب ردًا"
 msgid "Write it here"
 msgstr "كتابته هنا"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Write one line under Settings. People see it before they install."
+msgstr "اكتب سطرًا واحدًا ضمن «الإعدادات». يراه الناس قبل التثبيت."
+
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Write what the agent should do when it runs."
 msgstr "دوّنوا ما ينبغي أن يقوم به الوكيل عند تشغيله."
@@ -44230,6 +45308,10 @@ msgstr "يضيف سجلاً لهذا الأصل إلى بيان المشروع (
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Writes debug lines for the tags turned on below into this instance's log. Off: nothing is written, whatever the tags say."
 msgstr "كتابة أسطر التصحيح للوسوم المفعّلة أدناه في سجل هذه النسخة. متوقف: لا يُكتب شيء مهما كانت حالة الوسوم."
+
+#: src/components/project-plugins/PluginTests.tsx
+msgid "Writes one case for each skill, then runs them. Uses your agents' plans. Servers and hooks are off, so nothing is sent."
+msgstr "يكتب حالة واحدة لكل مهارة ثم يشغّلها. يستخدم اشتراكات وكلائك. الخوادم والخطافات متوقفة، فلا يُرسل شيء."
 
 #: src/components/entity-execution-panel/current-activity.ts
 msgid "Writing"
@@ -44686,6 +45768,11 @@ msgstr "تم إنشاء مفتاح API الجديد. يُرجى حفظه بأم�
 msgid "Your one-time code is below. Click <0>Copy code & open GitHub</0> — we'll copy it to your clipboard and open the GitHub activation page so you can paste it there."
 msgstr "رمزكم لمرة واحدة أدناه. يُرجى النقر على <0>نسخ الرمز وفتح GitHub</0> — سيتم نسخه إلى الحافظة وفتح صفحة تفعيل GitHub حتى يمكن لصقه هناك."
 
+#. placeholder {0}: plugin.asks.map(keyWords).join(', ')
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "Your own {0}"
+msgstr "{0} الخاص بك"
+
 #. placeholder {0}: t(spec.label)
 #: src/components/organization/tabs/BillingTab.tsx
 msgid "Your own {0} key. Usage is billed to your provider account."
@@ -44726,6 +45813,124 @@ msgstr "مفتاح المزوّد الخاص بكم. يُحتسب الاستخد
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "اختياركم على هذا الحاسوب"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Update to {0}"
+msgstr "التحديث إلى {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This is the project that makes it. Pick another one."
+msgstr "هذا هو المشروع الذي يصنعها. اختر مشروعًا آخر."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The public Codex directory does not take plugins with hooks. Without the hook, people can find the plugin there."
+msgstr "لا يقبل دليل Codex العام الإضافات التي فيها خطافات. من دون الخطاف يمكن للناس العثور على الإضافة هناك."
+
+#. placeholder {0}: members.length
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The {0} people on the project"
+msgstr "الأشخاص الـ{0} في المشروع"
+
+#. placeholder {0}: plugin.stays.join(', ')
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Stays in the project, never released: {0}"
+msgstr "يبقى في المشروع ولا يُصدر أبدًا: {0}"
+
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People see this beside {version}."
+msgstr "يرى الناس هذا بجانب {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there do not get it yet."
+msgstr "لا يحصل عليها الناس هناك بعد."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until it is reviewed."
+msgstr "يحصل الناس هناك على {has} إلى أن تُراجع."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until the scan is done."
+msgstr "يحصل الناس هناك على {has} إلى أن ينتهي الفحص."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {version}."
+msgstr "يحصل الناس هناك على {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there still get {has}."
+msgstr "ما زال الناس هناك يحصلون على {has}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Only the newest version can be withdrawn."
+msgstr "يمكن سحب أحدث إصدار فقط."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before {tool}."
+msgstr "يعمل قبل {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before every tool."
+msgstr "يعمل قبل كل أداة."
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It runs by itself"
+msgstr "يعمل من تلقاء نفسه"
+
+#. placeholder {0}: startsWords(part)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It runs by itself: {0}"
+msgstr "يعمل من تلقاء نفسه: {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs by itself."
+msgstr "يعمل من تلقاء نفسه."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on {event}."
+msgstr "يعمل عند {event}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on every message."
+msgstr "يعمل مع كل رسالة."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when a session starts."
+msgstr "يعمل عند بدء جلسة."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when the agent finishes."
+msgstr "يعمل عندما ينتهي الوكيل."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It says what it does"
+msgstr "توضّح ما تفعله"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It does not say what it does"
+msgstr "لا توضّح ما تفعله"
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It asks for"
+msgstr "تطلب"
+
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not make the file"
+msgstr "تعذّر إنشاء الملف"
+
+#: src/components/project-plugins/PluginContents.tsx
+msgid "1 part"
+msgstr "جزء واحد"
+
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0}: off on this computer"
+msgstr "{0}: متوقف على هذا الحاسوب"
+
+#. placeholder {0}: facts.path
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} is not in the plugin, so it is not there for anyone else."
+msgstr "{0} ليس في الإضافة، لذلك لا يوجد لدى أي شخص آخر."
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 msgid "Your project is behind on {branch}. Pull to bring the shared version in."
