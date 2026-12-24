@@ -434,7 +434,7 @@ async def get_index_status(
     )
 
 
-async def _nested_counts(driver, scope: object | None) -> dict[str, int]:
+async def _nested_counts(driver, scope: object | None, *, shown: bool = False) -> dict[str, int]:
     """Per-type count of rows nested inside a browseable asset, or ``{}``.
 
     Fetched ONCE per status/stats call (one grouped query), not per type.
@@ -444,7 +444,9 @@ async def _nested_counts(driver, scope: object | None) -> dict[str, int]:
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     try:
-        return await driver.count_nested_entities_by_type(tuple(SchemaRegistry.browseable_type_names()), scope=scope)
+        return await driver.count_nested_entities_by_type(
+            tuple(SchemaRegistry.browseable_type_names()), scope=scope, shown=shown
+        )
     except Exception:
         return {}
 
@@ -454,23 +456,28 @@ async def _counts_by_type(
     target_types: list[str],
     scope: ScopeFilter | None,
     nested: dict[str, int],
+    *,
+    shown: bool = False,
 ) -> dict[str, int]:
     """Live count per target type, minus ``nested`` rows so badges match the top-level list (never below 0)."""
-    counts = await driver.count_entities_grouped_by_type(scope=scope)
+    counts = await driver.count_entities_grouped_by_type(scope=scope, shown=shown)
     return {t: max(0, counts.get(t, 0) - nested.get(t, 0)) for t in target_types}
 
 
 async def get_asset_stats(scope: ScopeFilter | None = None) -> AssetStats:
     """Live per-type asset counts for a ScopeFilter, over the registry's
     default index types (derived, not hardcoded). Counts only; reuses the
-    same per-type count path as ``get_index_status``."""
+    same per-type count path as ``get_index_status``.
+
+    A row counts under the type it is SHOWN as (``TypeInfo.view_of``), once — unlike the index status,
+    which is about stored rows."""
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     driver = get_db_driver()
-    nested = await _nested_counts(driver, scope)
-    target_types = list(SchemaRegistry.get_default_index_types())
-    per_type = await _counts_by_type(driver, target_types, scope, nested)
+    nested = await _nested_counts(driver, scope, shown=True)
+    target_types = [*SchemaRegistry.get_default_index_types(), *(info.type_name for info in SchemaRegistry.views())]
+    per_type = await _counts_by_type(driver, target_types, scope, nested, shown=True)
     return AssetStats(per_type=per_type, total=sum(per_type.values()))
 
 

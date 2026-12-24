@@ -7,6 +7,7 @@ the tag graph projection, so the derivation logic lives exactly once.
 Carriers:
 * an entity's ``tags`` field — ANY type (a doc's and a skill's come from the
   file header, every other type's from the row; see ``Entity.set_tags``)
+* a doc's statement blocks, each with its own ``tag`` (``Docs.statement_doc``)
 * source-file ``tag`` capsules — filesystem scan under a root
 """
 
@@ -40,7 +41,10 @@ async def _tagged_rows(*, blessed: bool = False, only_type: Optional[str] = None
 
     from flow_sdk.db import session as _session  # noqa: PLC0415
 
-    where = "json_array_length(json_extract(data, '$.tags')) > 0"
+    where = (
+        "(json_array_length(json_extract(data, '$.tags')) > 0"
+        " OR json_array_length(json_extract(data, '$.statement_doc.blocks')) > 0)"
+    )
     params: dict[str, Any] = {}
     if only_type:
         where = f"type = :only_type AND {where}"
@@ -60,16 +64,22 @@ async def _tagged_rows(*, blessed: bool = False, only_type: Optional[str] = None
 
 
 def _binding(row_type: str, row_id: str, data: dict[str, Any], name: Optional[str]) -> Optional[dict[str, Any]]:
-    matched = _matched(data.get("tags") or [], name)
+    blocks = (data.get("statement_doc") or {}).get("blocks") or []
+    matched = _matched([*to_tags(data.get("tags")), *(block["tag"] for block in blocks)], name)
     if not matched:
         return None
-    return {
+    binding = {
         "type": row_type,
         "id": row_id,
         "title": data.get("title") or data.get("name") or "",
         "asset_ref": data.get("asset_ref") or "",
         "tags": matched,
     }
+    if blocks:
+        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+        binding |= {"shown_as": SchemaRegistry.shown_type(row_type, data), "statement_doc": data["statement_doc"]}
+    return binding
 
 
 def _by_title(bindings: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -126,13 +136,17 @@ async def tag_names() -> list[str]:
         "SELECT j.value FROM entities, json_each(entities.data, '$.tags') AS j"
         " WHERE json_array_length(entities.data, '$.tags') > 0"
     )
+    in_blocks = (
+        "SELECT json_extract(j.value, '$.tag') FROM entities, json_each(entities.data, '$.statement_doc.blocks') AS j"
+        " WHERE entities.type = 'markdown'"
+    )
     blessed = (
         "SELECT json_extract(data, '$.name') FROM entities WHERE type = 'tag'"
         " AND NOT COALESCE(json_extract(data, '$.deprecated'), 0)"
         " AND NOT COALESCE(json_extract(data, '$.system'), 0)"
     )
     async with _session(write=False) as s:
-        rows = (await s.execute(text(f"{in_use} UNION {blessed}"))).all()
+        rows = (await s.execute(text(f"{in_use} UNION {in_blocks} UNION {blessed}"))).all()
     return to_tags([name for (name,) in rows])
 
 

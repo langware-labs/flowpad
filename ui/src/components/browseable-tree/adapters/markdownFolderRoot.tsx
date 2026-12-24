@@ -58,6 +58,8 @@ export interface MarkdownFolderRootDeps {
    *  under one of these is listed, so the Documents tree shows the same documents
    *  its badge counts. */
   dependencyRoots?: ReadonlySet<string>;
+  /** Paths another section lists: a document with statements is under Statements, not here. */
+  shownElsewhere?: ReadonlyMap<string, string>;
 }
 
 export interface MarkdownDragItem extends BrowseableDragData {
@@ -301,6 +303,7 @@ function folderBrowseable(args: {
   files?: string[]; // present for descendants; the vault root fetches it
   onOpenKnowledgeBrowser?: (absPath: string) => void;
   ops?: FsOpsCtx;
+  shownElsewhere?: ReadonlyMap<string, string>;
 }): Browseable {
   const {
     typeName,
@@ -313,6 +316,7 @@ function folderBrowseable(args: {
     files,
     onOpenKnowledgeBrowser,
     ops,
+    shownElsewhere,
   } = args;
   // This folder's own paths derive from the vault root + its vault-relative prefix.
   const absPath = vaultAbsForPrefix(vaultAbsPath, prefixRel);
@@ -375,7 +379,11 @@ function folderBrowseable(args: {
       // The vault root owns the walk; `refresh` re-walks (deep-link freshness
       // when a leaf was missing from a cached listing). Descendants reuse the
       // already-fetched `files` array — no extra request.
-      const walk = files ?? (await fetchVaultFiles(vaultAbsPath, !!opts?.refresh));
+      const walk =
+        files ??
+        (await fetchVaultFiles(vaultAbsPath, !!opts?.refresh)).filter(
+          (f) => !shownElsewhere?.has(vaultAbsForPrefix(vaultAbsPath, f)),
+        );
       return childrenForPrefix({
         typeName,
         typeid,
@@ -525,6 +533,7 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
       kind: 'vault-root',
       onOpenKnowledgeBrowser: deps.onOpenKnowledgeBrowser,
       ops: vaultOps(v),
+      shownElsewhere: deps.shownElsewhere,
     }),
     icon: vaultIcon(v),
   });
@@ -554,6 +563,8 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
       // A canonical VFS resource is owned independently of the route used to
       // present it (editor, Assets Files, Explorer).
       const resourcePath = markdownResourcePath(p);
+      // A leaf this tree does not list is not its to claim (see `markdownResourcePath`).
+      if (resourcePath && deps.shownElsewhere?.has(resourcePath)) return false;
       if (resourcePath && findVaultForAbsPath(visibleVaults, resourcePath)) return true;
       if (p.viewType !== ViewType.ASSETS) return false;
       // Non-resource routes retain their semantic ownership.
@@ -585,6 +596,7 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
               label: seg,
               kind: 'folder',
               ops: vaultOps(vault),
+              shownElsewhere: deps.shownElsewhere,
             }),
           );
         }
@@ -615,6 +627,7 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
               label: seg,
               kind: 'folder',
               ops: vaultOps(vault),
+              shownElsewhere: deps.shownElsewhere,
             }),
           );
         }

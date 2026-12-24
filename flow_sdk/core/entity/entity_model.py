@@ -835,9 +835,11 @@ class Entity(DBEntity):
         calibration: "Any | None" = None,
         match: Literal["all", "any"] = "all",
         tags: Sequence[str] | None = None,
+        shown: bool = False,
     ) -> list[Entity]:
         """Full-text search using FTS5 MATCH. Returns Entity objects. ``match="any"`` ranks rows that
-        match any of the words (a sentence) instead of requiring all of them."""
+        match any of the words (a sentence) instead of requiring all of them. ``shown`` reads
+        ``record_type`` as the type a row is shown as (``TypeInfo.view_of``)."""
         if not query:
             return []
         from flow_sdk.db import get_db_driver
@@ -847,7 +849,7 @@ class Entity(DBEntity):
             return []
         return await driver.fts_search(
             query=query, limit=limit, record_type=record_type, status=status, calibration=calibration, match=match,
-            tags=tags,
+            tags=tags, shown=shown,
         )
 
     @classmethod

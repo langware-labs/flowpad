@@ -1313,6 +1313,11 @@ msgstr "{0} set by default · {toFill} to fill"
 msgid "{0} shared {name} with you"
 msgstr "{0} shared {name} with you"
 
+#. placeholder {0}: number(total)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} statements"
+msgstr "{0} statements"
+
 #. placeholder {0}: name(trouble.source)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
@@ -3183,6 +3188,10 @@ msgstr "1 rule"
 #: src/components/assets/editor/agent-profile/AgentAssistantSkillsField.tsx
 msgid "1 skill"
 msgstr "1 skill"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "1 statement"
+msgstr "1 statement"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "1 week"
@@ -27390,6 +27399,10 @@ msgstr "Open System Settings"
 #: src/components/phone-shell/PhoneMenu.tsx
 msgid "Open tabs"
 msgstr "Open tabs"
+
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Open tag {tag}"
+msgstr "Open tag {tag}"
 
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx

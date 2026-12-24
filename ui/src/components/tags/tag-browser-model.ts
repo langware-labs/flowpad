@@ -1,4 +1,6 @@
 import type { GraphEndpoint, GraphNodePayload, GraphPayload } from '../graph-view/graph/loadDepGraph';
+import { tagIsWithin, toTags } from '@sdk/tags/grammar';
+import type { LwBasis } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
 import { humanizeType } from '@src/utils/humanize';
 
 export type TagBranch = {
@@ -15,6 +17,9 @@ export type TagBranch = {
 };
 
 export const itemKey = ({ type, id }: GraphEndpoint) => `${type}-${id}`;
+/** The type an item is shown as: a document with statements is counted, filtered and drawn as Statements. */
+export const shownType = ({ type, properties }: GraphNodePayload) =>
+  typeof properties?.shown_as === 'string' ? properties.shown_as : type;
 export const leaf = (name: string) => name.slice(name.lastIndexOf('.') + 1);
 export const searchKey = (name: string) =>
   name
@@ -77,13 +82,31 @@ export function indexTags(payload: GraphPayload) {
       }
       for (const item of child.items) tag.items.add(item);
     }
-    for (const { type } of tag.items) tag.counts.set(type, (tag.counts.get(type) ?? 0) + 1);
+    for (const item of tag.items) tag.counts.set(shownType(item), (tag.counts.get(shownType(item)) ?? 0) + 1);
   }
   collect(root);
-  return { tags, peers, types: ['tag', ...Array.from(root.counts.keys()).sort()] };
+  // The stored type too: with every tagged doc shown as Statements, Documents still has its (empty) filter.
+  const types = new Set([...root.counts.keys(), ...Array.from(root.items, (item) => item.type)]);
+  return { tags, peers, items, types: ['tag', ...Array.from(types).sort()] };
 }
 
 export type TagIndex = ReturnType<typeof indexTags>;
+
+/**
+ * Whether a row that just changed makes the snapshot wrong: it has other tags now, says something else in its
+ * statements, or is gone (`row` is absent). Rows change all the time; most changes say nothing about tags.
+ */
+export function outdates(index: TagIndex | undefined, at: GraphEndpoint, row?: object): boolean {
+  if (at.type === 'tag') return true;
+  const known = index?.items.get(itemKey(at))?.properties;
+  if (!row) return !!known;
+  const { tags, statement_doc } = row as { tags?: unknown; statement_doc?: StatementDoc };
+  const doc = statement_doc?.blocks?.length ? statement_doc : undefined;
+  const now = new Set([...toTags(tags), ...(doc?.blocks ?? []).flatMap((block) => toTags([block.tag]))]);
+  const then = new Set(Array.isArray(known?.tags) ? known.tags : []);
+  if (now.size !== then.size || [...now].some((tag) => !then.has(tag))) return true;
+  return now.size > 0 && JSON.stringify(doc) !== JSON.stringify(known?.statement_doc);
+}
 
 export function subtagCount(tag: TagBranch, type = '') {
   return tag.descendants.get(type || 'tag') ?? 0;
@@ -104,6 +127,24 @@ export function tagList(tag: TagBranch, type: string, sort: string) {
       const byChildren = subtagCount(b, type) - subtagCount(a, type);
       return byChildren || a.label.localeCompare(b.label);
     });
+}
+
+type StatementCounts = Record<LwBasis | 'unmarked', number>;
+type StatementDoc = { heading: string; blocks: ({ tag: string } & StatementCounts)[] };
+
+/**
+ * What a statements doc says at `tag`: its heading, and the statements of its blocks there, by state. `inBlock` is
+ * false when only the doc itself carries the tag: then every statement counts, and there is no block to open it at.
+ */
+export function statementsAt(item: GraphNodePayload, tag: string) {
+  const doc = item.properties?.statement_doc as StatementDoc | undefined;
+  if (!doc?.blocks?.length) return null;
+  const here = tag ? doc.blocks.filter((block) => tagIsWithin(block.tag, tag)) : [];
+  const counts: StatementCounts = { stated: 0, proven: 0, proposed: 0, unmarked: 0 };
+  for (const block of here.length ? here : doc.blocks) {
+    for (const key in counts) counts[key as keyof StatementCounts] += block[key as keyof StatementCounts];
+  }
+  return { heading: doc.heading, counts, inBlock: here.length > 0 };
 }
 
 export function pageOf<T>(list: T[], requested: string | undefined, size: number) {

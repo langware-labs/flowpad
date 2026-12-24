@@ -9,6 +9,8 @@ import type { ScopeFilter } from '@src/lib/scope-filter';
 import type { Browseable, BrowseableDragData, BrowseableRoot } from '@src/components/browseable-tree/types';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { RagFolderIcon } from '@src/components/browseable-tree/RagFolderIcon';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useShownTypes } from '@src/hooks/use-shown-types';
 import {
   onFsFoldersChanged,
   relFor,
@@ -227,13 +229,20 @@ function FileTooltip({ label, entry }: { label: string; entry: FSEntry }) {
   );
 }
 
+/** A file's glyph, or the icon of what the file is shown as (a document with statements). A component: the row is kept. */
+function FileIcon({ path }: { path: string }) {
+  const shown = useShownTypes().byPath.get(path);
+  const Icon = shown ? iconForType(shown) : File;
+  return <Icon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />;
+}
+
 function fileNode(ctx: FsNodeCtx, rel: string, label: string, entry?: FSEntry): Browseable {
   const id = `fs-file:${ctx.typeId.toString()}:${normalizeRel(rel)}`;
   const node: Browseable = {
     id,
     kind: 'file',
     label,
-    icon: <File className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />,
+    icon: <FileIcon path={vfsForRel(ctx, rel).machinePath} />,
     hasChildren: false,
     pointer: (ctx.filePointerFor ?? ctx.pointerFor)(vfsForRel(ctx, rel)),
     tooltip: entry ? <FileTooltip label={label} entry={entry} /> : undefined,

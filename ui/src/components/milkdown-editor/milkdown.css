@@ -496,7 +496,8 @@ html.light .milkdown-editor-wrapper .token.important {
 .flowpad-comment-slot:empty {
   display: none;
 }
-.flowpad-comment-flash > * {
+.fence-render-block.flowpad-comment-flash,
+.flowpad-comment-flash:not(.fence-render-block) > * {
   animation: flowpad-comment-flash 1.6s ease-out;
 }
 @keyframes flowpad-comment-flash {

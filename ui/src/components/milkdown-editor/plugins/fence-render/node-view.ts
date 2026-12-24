@@ -17,8 +17,9 @@ import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutatio
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
-import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
+import { pinOnScreen } from './on-screen';
 import { keepFocus, el, iconButton, iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
@@ -92,6 +93,7 @@ const ICONS = {
   up: iconMarkup(ArrowUp),
   down: iconMarkup(ArrowDown),
   remove: iconMarkup(Trash2),
+  edit: iconMarkup(Pencil),
 };
 
 const actionButton = (testId: string, label: string, markup: string, onClick: () => void) =>
@@ -105,31 +107,6 @@ function scrollParent(node: HTMLElement): Element | null {
     if (overflowY === 'auto' || overflowY === 'scroll') return at;
   }
   return document.scrollingElement;
-}
-
-const RELEASE_ON = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const;
-let unpin: (() => void) | null = null;
-
-/**
- * Keep `target` at `top` on screen while the document settles — a moved block is
- * drawn anew and fills in after this tick, which would otherwise cut the scroll
- * short — until the person does anything else.
- */
-function pinOnScreen(scroller: Element, target: HTMLElement, top: number, editor: HTMLElement): void {
-  unpin?.();
-  const align = () => {
-    if (target.isConnected) scroller.scrollBy(0, target.getBoundingClientRect().top - top);
-  };
-  align();
-  const observer = new ResizeObserver(align);
-  observer.observe(editor);
-  const release = () => {
-    observer.disconnect();
-    RELEASE_ON.forEach((type) => window.removeEventListener(type, release, true));
-    unpin = null;
-  };
-  RELEASE_ON.forEach((type) => window.addEventListener(type, release, true));
-  unpin = release;
 }
 
 const EDGE = 64;
@@ -181,7 +158,8 @@ class FenceRenderNodeView implements NodeView {
 
   /** The renderer's extra tabs, rebuilt from its `chrome` after each good render. */
   private viewTabs: HTMLButtonElement[] = [];
-  private tagChip: HTMLElement | null = null;
+  /** The block's tag, and its pencil while the document is edited. */
+  private tagParts: HTMLElement[] = [];
   /** Move up / move down / delete, at the end of the row: a block is moved and deleted as one piece. */
   private readonly actions: HTMLElement;
   /** What the row was last drawn from, so an unchanged block does not rebuild it. */
@@ -323,8 +301,9 @@ class FenceRenderNodeView implements NodeView {
 
   /** Redraw the extra tabs and the tag chip when the block's chrome changed. */
   private syncChrome(chrome: FenceChrome): void {
-    const pickTag = this.view.editable && this.renderer.retag ? this.getHost().pickTag : undefined;
-    const key = JSON.stringify([chrome, !!pickTag]);
+    const { openTag, pickTag: pick } = this.getHost();
+    const pickTag = this.view.editable && this.renderer.retag ? pick : undefined;
+    const key = JSON.stringify([chrome, !!openTag, !!pickTag]);
     if (key === this.chromeKey) return;
     this.chromeKey = key;
 
@@ -343,24 +322,32 @@ class FenceRenderNodeView implements NodeView {
       return tab;
     });
 
-    this.tagChip?.remove();
-    this.tagChip = null;
+    this.tagParts.forEach((part) => part.remove());
+    this.tagParts = [];
+    // What a link to a tag in this document lands on (`useLandAtTag`).
+    delete this.dom.dataset.blockTag;
     if (chrome.tag) {
-      // The app's own tag chip, as markup: a NodeView has no React tree to mount it in.
       const { tag } = chrome;
-      const chip = document.createElement(pickTag ? 'button' : 'span');
-      if (pickTag) {
-        chip.setAttribute('type', 'button');
-        chip.setAttribute('aria-haspopup', 'dialog');
-        chip.setAttribute('aria-label', t`Change tag ${tag}`);
-        chip.addEventListener('click', () => pickTag(chip, tag, this.retag));
+      this.dom.dataset.blockTag = tag;
+      // The app's own tag chip, as markup: a NodeView has no React tree to mount it in.
+      const markup = tagChipMarkup(tag, 'lg');
+      const chip = openTag
+        ? iconButton('fence-render-tag', 'fence-render-tag', t`Open tag ${tag}`, markup, () => openTag(tag))
+        : el('span', 'fence-render-tag');
+      if (!openTag) {
+        chip.dataset.testid = 'fence-render-tag';
+        chip.innerHTML = markup;
       }
-      this.tagChip = chip;
-      this.tagChip.className = 'fence-render-tag';
-      this.tagChip.setAttribute('data-testid', 'fence-render-tag');
-      this.tagChip.innerHTML = tagChipMarkup(chrome.tag, 'lg');
+      this.tagParts.push(chip);
+      if (pickTag) {
+        const pencil = actionButton('fence-render-retag', t`Change tag ${tag}`, ICONS.edit, () =>
+          pickTag(pencil, tag, this.retag),
+        );
+        pencil.setAttribute('aria-haspopup', 'dialog');
+        this.tagParts.push(pencil);
+      }
       // The tag names the block: it leads the row, like a title.
-      this.tabs.prepend(this.tagChip);
+      this.tabs.prepend(...this.tagParts);
     }
     this.markTabs();
   }
@@ -703,10 +690,11 @@ class FenceRenderNodeView implements NodeView {
   /**
    * Renderer output (SVG, cards) must never be parsed back into the document.
    * `ViewMutationRecord` also covers selection changes, which we ignore in the
-   * chrome for the same reason.
+   * chrome for the same reason. So are attributes of the block's own element: its
+   * tag and the light on it are ours, and reading them back would redraw the block.
    */
   ignoreMutation(mutation: ViewMutationRecord): boolean {
-    return this.isChrome(mutation.target);
+    return this.isChrome(mutation.target) || (mutation.type === 'attributes' && mutation.target === this.dom);
   }
 
   destroy(): void {

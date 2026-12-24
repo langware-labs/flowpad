@@ -1313,6 +1313,11 @@ msgstr "{0} עם ברירת מחדל · {toFill} למילוי"
 msgid "{0} shared {name} with you"
 msgstr "{name} שותף איתך על ידי {0}"
 
+#. placeholder {0}: number(total)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} statements"
+msgstr "{0} היגדים"
+
 #. placeholder {0}: name(trouble.source)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
@@ -3183,6 +3188,10 @@ msgstr "כלל אחד"
 #: src/components/assets/editor/agent-profile/AgentAssistantSkillsField.tsx
 msgid "1 skill"
 msgstr "מיומנות אחת"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "1 statement"
+msgstr "היגד אחד"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "1 week"
@@ -19923,16 +19932,16 @@ msgstr "נטוי"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "item"
-msgstr ""
+msgstr "פריט"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "items"
-msgstr ""
+msgstr "פריטים"
 
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "Items"
-msgstr ""
+msgstr "פריטים"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Its address"
@@ -27391,6 +27400,10 @@ msgstr "פתיחת הגדרות המערכת"
 msgid "Open tabs"
 msgstr "כרטיסיות פתוחות"
 
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Open tag {tag}"
+msgstr "פתיחת התגית {tag}"
+
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "Open tag graph"
@@ -29812,7 +29825,7 @@ msgstr "מאפיינים"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "proposed"
-msgstr ""
+msgstr "הוצע"
 
 #: src/components/tags/ClassifyTable.tsx
 msgid "Proposed"

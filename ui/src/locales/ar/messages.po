@@ -1313,6 +1313,11 @@ msgstr "{0} بقيم افتراضية · {toFill} للتعبئة"
 msgid "{0} shared {name} with you"
 msgstr "تمت مشاركة {name} معك من قِبل {0}"
 
+#. placeholder {0}: number(total)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} statements"
+msgstr "{0} عبارات"
+
 #. placeholder {0}: name(trouble.source)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
@@ -3183,6 +3188,10 @@ msgstr "قاعدة واحدة"
 #: src/components/assets/editor/agent-profile/AgentAssistantSkillsField.tsx
 msgid "1 skill"
 msgstr "مهارة واحدة"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "1 statement"
+msgstr "عبارة واحدة"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "1 week"
@@ -19923,16 +19932,16 @@ msgstr "مائل"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "item"
-msgstr ""
+msgstr "عنصر"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "items"
-msgstr ""
+msgstr "عناصر"
 
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "Items"
-msgstr ""
+msgstr "العناصر"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Its address"
@@ -27391,6 +27400,10 @@ msgstr "فتح إعدادات النظام"
 msgid "Open tabs"
 msgstr "علامات التبويب المفتوحة"
 
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Open tag {tag}"
+msgstr "فتح الوسم {tag}"
+
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "Open tag graph"
@@ -29812,7 +29825,7 @@ msgstr "الخصائص"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "proposed"
-msgstr ""
+msgstr "مُقترَحة"
 
 #: src/components/tags/ClassifyTable.tsx
 msgid "Proposed"

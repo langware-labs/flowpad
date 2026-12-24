@@ -71,6 +71,15 @@
   background: hsl(var(--muted));
 }
 
+/* Its pencil sits against it: the space to the tabs comes after the pair. */
+.milkdown-editor-wrapper .fence-render-tag:has(+ [data-testid='fence-render-retag']) {
+  margin-inline-end: 0;
+}
+
+.milkdown-editor-wrapper [data-testid='fence-render-retag'] {
+  margin-inline-end: 0.5rem;
+}
+
 .milkdown-editor-wrapper .fence-render-actions {
   display: inline-flex;
   align-items: center;
@@ -866,6 +875,10 @@
   line-height: 1.375rem;
   color: hsl(var(--muted-foreground));
   overflow-wrap: anywhere;
+}
+
+.milkdown-editor-wrapper button.lw-card-tag-chip:hover {
+  color: hsl(var(--foreground));
 }
 
 .milkdown-editor-wrapper .lw-card-row {

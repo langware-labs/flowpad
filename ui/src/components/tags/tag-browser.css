@@ -119,7 +119,7 @@
   & .tb-preview {background:color-mix(in srgb,currentColor 9%,var(--tb-paper)); box-shadow:inset 0 0 0 1px currentColor}
   & .tb-row .lucide-chevron-right {color:var(--tb-muted)}
   & .tb-item {min-height:52px; font-size:14px}
-  & .tb-item span {min-width:0; flex:1; color:var(--tb-ink)}
+  & .tb-item span:not(.fp-icon) {min-width:0; flex:1; color:var(--tb-ink)}
   & .tb-item b, & .tb-item small {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:inherit; text-align:start}
   & .tb-item small {font-weight:450}
   &[data-overview=false] .tb-secondary {border-inline-start:1px solid var(--tb-line); padding-inline-start:10px}

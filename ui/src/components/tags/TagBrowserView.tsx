@@ -1,15 +1,19 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, GitFork, RefreshCw, Search, X } from 'lucide-react';
 import { Command } from 'cmdk';
 import { ActionInfo, dataContext, dataManager, FlowMessage, TypeId } from '@sdk';
+import { useEntityOps, type EntityOpListener } from '@sdk/react/hooks';
 import { splitNamespace, tagAncestors } from '@sdk/tags/grammar';
 import { useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
 import type { GraphNodePayload } from '@src/components/graph-view/graph/loadDepGraph';
+import type { LwBasis } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
 import { WikiTip, openWikiModal } from '@src/components/wiki-tip';
+import { lastEditsSaved } from '@src/hooks/use-markdown-content';
+import { BLOCK_TAG_PARAM } from '@src/navigation/asset-doc-types';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { dockPointerForTypeId } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -21,9 +25,12 @@ import {
   itemCount,
   itemKey,
   leaf,
+  outdates,
   subtagCount,
   pageOf,
   searchKey,
+  shownType,
+  statementsAt,
   tagList,
   type TagBranch,
   type TagIndex,
@@ -154,6 +161,15 @@ function Column({
 }) {
   const { t } = useLingui();
   const { page, last, start, total } = paging;
+  // Two quick clicks go two pages: the second counts from the page asked for, which is not drawn yet.
+  const asked = useRef(page);
+  useEffect(() => {
+    asked.current = page;
+  }, [page, total]);
+  const step = (by: number) => {
+    asked.current = Math.min(last, Math.max(1, asked.current + by));
+    move(asked.current);
+  };
   return (
     <section className={primary ? 'tb-primary' : 'tb-secondary'} aria-label={title}>
       <div className="tb-heading">
@@ -165,10 +181,10 @@ function Column({
             <span>
               {number(start + 1)} / {number(total)}
             </span>
-            <button disabled={page === 1} aria-label={t`Previous ${title}`} onClick={() => move(page - 1)}>
+            <button disabled={page === 1} aria-label={t`Previous ${title}`} onClick={() => step(-1)}>
               <ChevronLeft />
             </button>
-            <button disabled={page === last} aria-label={t`Next ${title}`} onClick={() => move(page + 1)}>
+            <button disabled={page === last} aria-label={t`Next ${title}`} onClick={() => step(1)}>
               <ChevronRight />
             </button>
           </>
@@ -223,8 +239,23 @@ function ParentList({
   );
 }
 
-function ItemRows({ items }: { items: GraphNodePayload[] }) {
+/** "13 statements · stated", or each state with its count when a doc mixes them. */
+function useStatementLine() {
   const { t } = useLingui();
+  const words: Record<LwBasis, string> = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` };
+  return ({ counts }: NonNullable<ReturnType<typeof statementsAt>>) => {
+    const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+    const line = total === 1 ? t`1 statement` : t`${number(total)} statements`;
+    const states = (Object.keys(words) as LwBasis[]).filter((basis) => counts[basis]);
+    if (!states.length) return line;
+    const one = states.length === 1 && !counts.unmarked;
+    return `${line} · ${states.map((basis) => (one ? words[basis] : `${number(counts[basis])} ${words[basis]}`)).join(', ')}`;
+  };
+}
+
+function ItemRows({ items, tag }: { items: GraphNodePayload[]; tag: string }) {
+  const { t } = useLingui();
+  const statementLine = useStatementLine();
   const { navigation } = useDockNavigation();
   const [failed, setFailed] = useState('');
   const ids = items.filter((item) => item.type === FlowMessage.type).map((item) => item.id);
@@ -240,7 +271,9 @@ function ItemRows({ items }: { items: GraphNodePayload[] }) {
         if (typeof path === 'string' && path) return navigation.openFile(path);
       } else {
         const dock = await dockPointerForTypeId(new TypeId(item.type, item.id));
-        if (dock) return navigation.openDock(dock);
+        // A statements doc opens at the first of its blocks under this tag.
+        const at = statementsAt(item, tag)?.inBlock ? tag : null;
+        if (dock) return navigation.openDock(dock.withOption(BLOCK_TAG_PARAM, at));
       }
     } catch {
       // Missing rows can outlive the last successful snapshot.
@@ -249,11 +282,13 @@ function ItemRows({ items }: { items: GraphNodePayload[] }) {
   }
 
   return items.map((item, i) => {
-    const Icon = iconForType(item.type);
+    const type = shownType(item);
+    const Icon = iconForType(type);
+    const statements = statementsAt(item, tag);
     const isMessage = item.type === FlowMessage.type;
     const message = isMessage ? messages.find((m) => m.id === item.id) : undefined;
     const [sender, subject] = messageLabel(message);
-    const label = subject || item.label || item.id;
+    const label = subject || statements?.heading || item.label || item.id;
     const date = message?.occurredAt;
     return (
       <button
@@ -269,7 +304,7 @@ function ItemRows({ items }: { items: GraphNodePayload[] }) {
           <small dir="auto">
             {failed === itemKey(item)
               ? t`Couldn’t open item. Refresh tags and try again.`
-              : sender || labelForType(item.type)}
+              : sender || (statements ? statementLine(statements) : labelForType(type))}
           </small>
         </span>
         {date && (
@@ -334,35 +369,67 @@ function TagRows({
   });
 }
 
+const LoadingTags = () => (
+  <div className="m-auto" role="status">
+    <Trans>Loading tags…</Trans>
+  </div>
+);
+
+/**
+ * Reload the snapshot when a row changes what it says about tags: the doc just re-tagged and left is indexed after
+ * this opens. One reload at a time, and one more for what changed meanwhile (indexing a folder is a burst).
+ */
+function useFollowTags(index: TagIndex | undefined, refetch: () => Promise<unknown>) {
+  const latest = useRef({ index, refetch });
+  latest.current = { index, refetch };
+  const reload = useRef({ running: false, again: false });
+  const types = useMemo(() => dataManager.getAllTypeInfos().map((info) => info.type_name), []);
+  const onChange = useCallback<EntityOpListener>(({ type, id }, _op, row) => {
+    if (!outdates(latest.current.index, { type, id }, row)) return;
+    const state = reload.current;
+    state.again = true;
+    if (state.running) return;
+    state.running = true;
+    void (async () => {
+      while (state.again) {
+        state.again = false;
+        await latest.current.refetch();
+      }
+      state.running = false;
+    })();
+  }, []);
+  useEntityOps(types, onChange);
+}
+
 export function TagBrowserView() {
   const available = dataContext.caps.localFiles;
   const { data, refetch, isFetching } = useQuery({
     queryKey: ['tags', 'browser'],
     queryFn: async () => {
+      await lastEditsSaved(); // the tag just changed in the doc this was opened from
       const snapshot = await fetchSubgraph('tag');
       if (!snapshot) throw new Error('Missing tag projection');
       return indexTags(snapshot);
     },
     enabled: available,
+    staleTime: 0, // a tag changed while this was closed: it follows changes only while it is open
     retry: false,
     refetchOnWindowFocus: false,
   });
+  useFollowTags(data, refetch);
   if (!available)
     return (
       <p className="m-auto">
         <Trans>Tags are available on your desktop.</Trans>
       </p>
     );
+  if (!data && isFetching) return <LoadingTags />;
   if (!data)
     return (
       <div className="m-auto" role="status">
-        {isFetching ? (
-          <Trans>Loading tags…</Trans>
-        ) : (
-          <button onClick={() => void refetch()}>
-            <Trans>Couldn’t load tags. Try again</Trans>
-          </button>
-        )}
+        <button onClick={() => void refetch()}>
+          <Trans>Couldn’t load tags. Try again</Trans>
+        </button>
       </div>
     );
   return <Browser index={data} refresh={() => void refetch()} busy={isFetching} />;
@@ -419,6 +486,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
     return () => document.removeEventListener('keydown', keys);
   });
 
+  if (!tag && busy) return <LoadingTags />;
   if (!tag)
     return (
       <div className="m-auto text-center">
@@ -448,7 +516,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
   const subtags = pageOf(rightTags, rightPage, size.rows);
   const showRight = overview ? !!preview : !showTags || (both && !size.narrow);
   const items = showRight && !rightTags.length && type !== 'tag' ? Array.from(rightTag.items) : [];
-  const matching = type ? items.filter((item) => item.type === type) : items;
+  const matching = type ? items.filter((item) => shownType(item) === type) : items;
   const linked = pageOf(matching, rightPage, size.items);
   const peers = index.peers.get(leaf(name)) ?? [];
   const hasParents = !!tag.parent || peers.length > 1;
@@ -458,8 +526,6 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
   const back = () => (history.canGoBack ? history.goBack() : open(tag.parent));
   const moveRight = (page: number) =>
     go(name, { ...options, branch: preview?.name ?? '', right: page > 1 ? String(page) : '' });
-  const itemTitle =
-    matching.length && matching.every((a) => a.type === matching[0].type) ? typeLabel(matching[0].type) : t`Items`;
 
   function keys(event: KeyboardEvent) {
     const el = event.target as HTMLElement;
@@ -627,7 +693,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
               )}
               {type !== 'tag' && (
                 <span>
-                  {number(itemCount(tag, type))} {type ? typeLabel(type) : tag.items.size === 1 ? t`item` : t`items`}
+                  {number(itemCount(tag, type))} {itemCount(tag, type) === 1 ? t`item` : t`items`}
                 </span>
               )}
             </div>
@@ -671,12 +737,12 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
             ) : (
               <Column
                 primary={!showTags}
-                title={type === 'tag' ? t`Subtags` : itemTitle}
+                title={type === 'tag' ? t`Subtags` : t`Items`}
                 paging={linked}
                 move={moveRight}
               >
                 {matching.length ? (
-                  <ItemRows items={linked.rows} />
+                  <ItemRows items={linked.rows} tag={rightTag.name} />
                 ) : (
                   <p>{type === 'tag' ? t`No subtags. Select All to see linked items.` : t`No items tagged yet.`}</p>
                 )}

@@ -80,6 +80,7 @@ moved file or renamed doc can't leave a dangling edge.
 | Carrier | Where | Binds |
 |---------|-------|-------|
 | an entity's `tags` field | EVERY entity type | the entity to what it is about |
+| a statements block's `tag` | a doc's text ([lw.md](lw.md)) | the doc to what the block states |
 | `tag` capsule (line-comment block) | a source file | code to the subjects it implements |
 | `[[dot.tag.name]]` | any wiki body | a mention (blessed tags resolve by canonical name) |
 
@@ -135,6 +136,19 @@ files as ghost nodes. It is served through the generic entity-subgraph route
 `/dock/tag/browse/<name>` with the full tag path selected. The solid line points
 to its parent. Dashed lines show other paths ending in the same name. Select
 one to switch paths, or open the graph to see the selection in Atlas.
+
+### Statements: a document shown as its own type
+
+A document with at least one statements block is shown as **Statements** (`statement_doc`) in the side list, its
+tab, the address bar, Files and the tag browser. It stays a `markdown` row, with the same id: `TypeInfo.view_of`
+names the stored type and the field that makes the difference (`Docs.statement_doc`, filled when the file is
+indexed, never shared). `SchemaRegistry.shown_type` answers for a row, `GET /api/v1/assets/shown-types` lists the
+documents, `useShownType` reads that in the UI. A search for `markdown` still finds every document; `shown=true`
+leaves these out. The hub still shows them as Documents.
+
+A block's tag opens the browser there, filtered to Statements; the pencil beside it (Editor only) changes the tag.
+A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
+once there, so Back returns to the reading place.
 
 ## Incoming message classification and automations
 

@@ -460,7 +460,7 @@ describe('a renderer with extra views and a tag', () => {
     expect(block(v)!.querySelector('[data-testid="fence-render-tag"] [title]')!.getAttribute('title')).toBe('docs.stub.block');
   });
 
-  it('opens the tag tree from the chip, writes the picked tag and draws the card again', async () => {
+  it('opens the tag browser from the chip, and changes the tag from its pencil while editing', async () => {
     const render = vi.fn((code: string, host: HTMLElement) => void (host.textContent = code));
     registerFenceRenderer({
       language: 'stub',
@@ -470,31 +470,46 @@ describe('a renderer with extra views and a tag', () => {
       retag: (_code, tag) => tag,
     });
     const pickTag = vi.fn<NonNullable<FenceHostServices['pickTag']>>();
-    const open = (editable: boolean) =>
-      new EditorView(document.body.appendChild(document.createElement('div')), {
+    const openTag = vi.fn();
+    const open = async (editable: boolean, host: Partial<FenceHostServices> = { openTag, pickTag }) => {
+      view?.destroy();
+      view = new EditorView(document.body.appendChild(document.createElement('div')), {
         state: EditorState.create({
           doc: schema.nodes.doc.create(null, [para('x'), fence('stub', 'docs.old')]),
           plugins: [createFenceModePlugin()],
         }),
-        nodeViews: { code_block: createFenceNodeViewConstructor(() => ({ ...NO_HOST_SERVICES, pickTag })) },
+        nodeViews: { code_block: createFenceNodeViewConstructor(() => ({ ...NO_HOST_SERVICES, ...host })) },
         editable: () => editable,
       });
-    const chip = () => block(view!)!.querySelector<HTMLElement>('[data-testid="fence-render-tag"]')!;
+      await settle();
+      return view;
+    };
+    const part = (id: string) => block(view!)!.querySelector<HTMLElement>(`[data-testid="fence-render-${id}"]`);
 
-    view = open(false);
-    await settle();
-    expect(chip().tagName).toBe('SPAN');
-    view.destroy();
+    // The hub has no tags to open or list: the chip is only a label.
+    await open(true, {});
+    expect(part('tag')!.tagName).toBe('SPAN');
+    expect(part('retag')).toBeNull();
 
-    view = open(true);
-    await settle();
-    chip().click();
-    expect(pickTag).toHaveBeenCalledWith(chip(), 'docs.old', expect.any(Function));
+    await open(false);
+    part('tag')!.click();
+    expect(openTag).toHaveBeenLastCalledWith('docs.old');
+    expect(part('retag')).toBeNull();
+
+    const v = await open(true);
+    part('tag')!.click();
+    expect(openTag).toHaveBeenCalledTimes(2);
+    expect(pickTag).not.toHaveBeenCalled();
+    expect(part('tag')!.nextElementSibling).toBe(part('retag'));
+    part('retag')!.click();
+    expect(pickTag).toHaveBeenCalledWith(part('retag'), 'docs.old', expect.any(Function));
 
     pickTag.mock.calls[0][2]('docs.new');
     await settle();
-    expect(view.state.doc.lastChild!.textContent).toBe('docs.new');
-    expect(chip().querySelector('[title]')!.getAttribute('title')).toBe('docs.new');
+    expect(v.state.doc.lastChild!.textContent).toBe('docs.new');
+    expect(part('tag')!.querySelector('[title]')!.getAttribute('title')).toBe('docs.new');
+    // What a link to a tag lands on follows the tag.
+    expect(block(v)!.dataset.blockTag).toBe('docs.new');
     // The card keeps its own copy of the source: a stale one would write the old tag back.
     expect(render.mock.calls.at(-1)![0]).toBe('docs.new');
   });

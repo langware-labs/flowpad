@@ -35,6 +35,7 @@ export function AssetListView({
     page: 1,
     pageSize: 20,
     refreshKey,
+    shown: true,
   });
 
   const handleQueryChange = (q: string) => {

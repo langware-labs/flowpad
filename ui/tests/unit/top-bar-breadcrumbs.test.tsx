@@ -17,11 +17,19 @@ const ctx = vi.hoisted(() => ({
   localUser: null as unknown,
 }));
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ctx }));
+const shown = vi.hoisted(() => new Map<string, string>());
+vi.mock('@src/hooks/use-shown-types', () => ({
+  useShownType:
+    () =>
+    (type: string, { id }: { id: string }) =>
+      shown.get(id) ?? type,
+}));
 import { dataManager, Tab, tabManager, TypeId } from '@sdk';
 import { canonicalWikiWord } from '@src/navigation/asset-doc-pointer-grammar';
 import * as ancestors from '@src/navigation/entity-ancestors';
 import * as subjectEditor from '@src/navigation/subject-editor';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useEntityBreadcrumbs } from '@src/components/top-nav-bar/use-entity-breadcrumbs';
 import { resetWikiResolveResultsForTests, setWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 
@@ -68,6 +76,18 @@ describe('useEntityBreadcrumbs', () => {
     expect(result.current.crumbs.map((c) => c.kind)).toEqual(['project', 'current']);
     expect(result.current.crumbs[0].label).toBe('Acme');
     expect(result.current.targetTypeId?.toString()).toBe(DOC.toString());
+  });
+
+  it('draws a document with statements with the icon of what it is shown as', () => {
+    vi.spyOn(Tab, 'resolveDockTarget').mockReturnValue(deferred<any>().promise);
+    vi.spyOn(dataManager, 'iconForType').mockImplementation((type) => (type === 'statement_doc' ? 'Sigma' : 'File'));
+    shown.set(DOC.id, 'statement_doc');
+
+    const { result } = renderHook(() => useEntityBreadcrumbs(dock('a')));
+    shown.clear();
+
+    expect(iconForType('statement_doc')).not.toBe(iconForType('markdown'));
+    expect(result.current.crumbs.at(-1)?.Icon).toBe(iconForType('statement_doc'));
   });
 
   it('fills the middle in once the ancestors resolve', async () => {

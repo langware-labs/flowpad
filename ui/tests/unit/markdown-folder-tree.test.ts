@@ -13,6 +13,7 @@ import apiClient from '@sdk/client';
 import { ConnectionManager } from '@sdk';
 import { childrenForPrefix, markdownFolderRoot } from '@src/components/browseable-tree/adapters/markdownFolderRoot';
 import { DEFAULT_ASSET_FILTER } from '@src/components/assets/assetFilter';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { allScope, filterScope } from '@src/lib/scope-filter';
 import type { AssetTypeInfo } from '@src/hooks/use-asset-types';
 
@@ -99,6 +100,29 @@ describe('markdownFolderRoot vault scoping', () => {
   it('a filter scope keeps only the selected project vaults', async () => {
     const r = root(filterScope(false, ['pb']));
     expect((await r.listChildren!()).map((n) => n.label)).toEqual(['B']);
+  });
+});
+
+describe('a document listed under another section', () => {
+  it('is not listed here, nor claimed: claiming a row the tree never lists reloads it forever', async () => {
+    const TYPE = {
+      type_name: 'markdown',
+      label: 'Documents',
+      vaults: [{ typeid: 'compute_node-@local', relPath: 'Users/me/kb', absPath: '/Users/me/kb', label: 'KB', scope: 'project', project_id: 'p' }],
+    } as AssetTypeInfo;
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ files: ['docs/rules.md', 'docs/notes.md', 'specs/only.md'] });
+    const r = markdownFolderRoot(TYPE, {
+      indexType: async () => {},
+      filter: { ...DEFAULT_ASSET_FILTER, scope: allScope() },
+      shownElsewhere: new Map(['docs/rules.md', 'specs/only.md'].map((f) => [`/Users/me/kb/${f}`, 'statement_doc'])),
+    });
+    const [vault] = await r.listChildren!();
+    const [docs, ...others] = await vault.listChildren!();
+    expect(others).toEqual([]);
+    expect((await docs.listChildren!()).map((n) => n.label)).toEqual(['notes.md']);
+    const owns = (file: string) => r.ownsPointer(DockPointer.forAssetEditor('markdown', `/Users/me/kb/docs/${file}`));
+    expect([owns('notes.md'), owns('rules.md')]).toEqual([true, false]);
+    vi.restoreAllMocks();
   });
 });
 

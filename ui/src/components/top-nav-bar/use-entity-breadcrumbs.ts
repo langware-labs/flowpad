@@ -36,6 +36,7 @@ import { useContext } from '@src/hooks/useContext';
 import { userCrumbLabel } from './user-crumb-label';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { useEntity } from '@src/hooks/entity-hooks';
+import { useShownType } from '@src/hooks/use-shown-types';
 import { parseDataSourcesPointer } from '@src/components/data-sources/data-sources-pointer';
 import { bareKind, DATA_SCHEMA_TYPE } from '@src/components/schema-tree/schema-tree-model';
 import { parseSchemaTreePointer, SOURCE_SEGMENT } from '@src/components/schema-tree/schema-tree-pointer';
@@ -469,6 +470,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolved.entity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey]);
 
+  const shownType = useShownType();
   const crumbs = useMemo<Crumb[]>(() => {
     const out: Crumb[] = [];
     const isAgentStreamInbox = agentRoute?.view === 'stream_inbox' && !!agentRoute.agentId;
@@ -766,7 +768,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // The project's own page already has the project crumb beside it.
             typeId: isProjectHome ? undefined : targetTypeId,
             label: isProjectHome ? i18n._(projectPageLabel) : appTitle || targetTitle,
-            Icon: iconForType(targetTypeId.type),
+            Icon: iconForType(shownType(targetTypeId.type, { id: targetTypeId.id, path })),
             pointer: null,
             kind: 'current',
             path,
@@ -853,6 +855,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     targetTitle,
     resolved.entity,
     projectPath,
+    shownType,
   ]);
 
   return { crumbs, targetTypeId, targetTitle };
