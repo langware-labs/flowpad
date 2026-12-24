@@ -26,9 +26,11 @@ def test_the_map_has_this_process_and_its_child(monkeypatch) -> None:
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows reads one snapshot and opens no process")
 def test_a_process_that_cannot_be_read_is_left_out(monkeypatch) -> None:
     unreadable = psutil.Process(os.getppid())
-    unreadable.info = {"ppid": None}  # what process_iter gives for a denied attribute
-    readable = psutil.Process(os.getpid())
-    readable.info = {"ppid": os.getppid()}
-    monkeypatch.setattr(psutil, "process_iter", lambda attrs: [unreadable, readable])
+
+    def denied() -> int:
+        raise psutil.AccessDenied(unreadable.pid)
+
+    monkeypatch.setattr(unreadable, "ppid", denied)
+    monkeypatch.setattr(psutil, "process_iter", lambda: [unreadable, psutil.Process(os.getpid())])
 
     assert parent_pids() == {os.getpid(): os.getppid()}

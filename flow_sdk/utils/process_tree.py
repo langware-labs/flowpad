@@ -117,7 +117,13 @@ def parent_pids() -> dict[int, int]:
     else:
         import psutil
 
-        parents = {p.pid: p.info["ppid"] for p in psutil.process_iter(["ppid"]) if p.info["ppid"] is not None}
+        # Read off the process, never ``p.info``: psutil shares it with every scan running at the same time.
+        parents = {}
+        for p in psutil.process_iter():
+            try:
+                parents[p.pid] = p.ppid()
+            except psutil.Error:
+                continue
     return parents
 
 
