@@ -1314,7 +1314,7 @@ msgid "{0} shared {name} with you"
 msgstr "{0} shared {name} with you"
 
 #. placeholder {0}: number(total)
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "{0} statements"
 msgstr "{0} statements"
 
@@ -2059,6 +2059,10 @@ msgstr "{n} skipped: unavailable."
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} · default"
 msgstr "{name} · default"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "{name} · not found"
+msgstr "{name} · not found"
 
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/conversation/EventInviteCard.tsx
@@ -3196,7 +3200,7 @@ msgstr "1 rule"
 msgid "1 skill"
 msgstr "1 skill"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "1 statement"
 msgstr "1 statement"
 
@@ -3306,6 +3310,10 @@ msgstr "a {label} key stored on this machine"
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a {label} OAuth login on this machine"
 msgstr "a {label} OAuth login on this machine"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "A block holds the statements a document makes on one subject. Write one in any document."
+msgstr "A block holds the statements a document makes on one subject. Write one in any document."
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; replies go out as your bot."
@@ -3612,6 +3620,7 @@ msgstr "A team without a budget gets its own pool, drawn from this one."
 msgid "A thread quiet this long ends; the next message starts a new one. Empty — never."
 msgstr "A thread quiet this long ends; the next message starts a new one. Empty — never."
 
+#: src/components/tags/BlockBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "A to Z"
 msgstr "A to Z"
@@ -3952,6 +3961,10 @@ msgstr "Add a comment..."
 msgid "Add a comment…"
 msgstr "Add a comment…"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Add a dependency"
+msgstr "Add a dependency"
+
 #: src/components/assets/editor/task/TaskDescription.tsx
 msgid "Add a description…"
 msgstr "Add a description…"
@@ -4099,6 +4112,10 @@ msgstr "Add at least one variable"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Add automation"
 msgstr "Add automation"
+
+#: src/components/tags/TagSelector.tsx
+msgid "Add block…"
+msgstr "Add block…"
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "Add Bookmark"
@@ -4833,6 +4850,12 @@ msgstr "All assistants"
 msgid "All automations"
 msgstr "All automations"
 
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "All blocks"
+msgstr "All blocks"
+
 #: src/components/favorites/FavoritesBreadcrumb.tsx
 #: src/components/favorites/FavoritesBreadcrumb.tsx
 msgid "All bookmarks"
@@ -5092,6 +5115,10 @@ msgstr "Already a member — change their role in the list above"
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Already a participant"
 msgstr "Already a participant"
+
+#: src/components/tags/TagSelector.tsx
+msgid "Already added"
+msgstr "Already added"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Already attached to this project."
@@ -6791,8 +6818,8 @@ msgstr "AWS region for Bedrock"
 #: src/components/phone-shell/MobileChats.tsx
 #: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
-#: src/components/tags/TagBrowserView.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
@@ -6925,6 +6952,10 @@ msgstr "bad"
 msgid "Balanced"
 msgstr "Balanced"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Base blocks"
+msgstr "Base blocks"
+
 #: src/components/artifacts/artifact-form.tsx
 msgid "Base path"
 msgstr "Base path"
@@ -7016,10 +7047,22 @@ msgstr "Billing & keys →"
 msgid "Bless \"{name}\" — create its Tag entity"
 msgstr "Bless \"{name}\" — create its Tag entity"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "block"
+msgstr "block"
+
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Block"
 msgstr "Block"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Block browser"
+msgstr "Block browser"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Block path"
+msgstr "Block path"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "Block this contact: their messages are not shown"
@@ -7044,6 +7087,19 @@ msgstr "Blocked by: "
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "Blocked tools"
 msgstr "Blocked tools"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "blocks"
+msgstr "blocks"
+
+#: src/components/tags/tag-browser-parts.tsx
+#: src/types/ViewType.ts
+msgid "Blocks"
+msgstr "Blocks"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Blocks are available on your desktop."
+msgstr "Blocks are available on your desktop."
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Blocks: "
@@ -7167,7 +7223,7 @@ msgstr "Brought in"
 
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Browse"
 msgstr "Browse"
 
@@ -8805,7 +8861,7 @@ msgstr "Clear Index"
 #: src/components/asset-counters/AssetItems.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Clear search"
 msgstr "Clear search"
 
@@ -12074,6 +12130,10 @@ msgstr "Couldn't launch."
 msgid "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 msgstr "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Couldn’t load blocks. Try again"
+msgstr "Couldn’t load blocks. Try again"
+
 #: src/components/tags/TagBrowserView.tsx
 msgid "Couldn’t load tags. Try again"
 msgstr "Couldn’t load tags. Try again"
@@ -12102,6 +12162,10 @@ msgstr "Couldn't open a terminal"
 #: src/components/tags/TagBrowserView.tsx
 msgid "Couldn’t open item. Refresh tags and try again."
 msgstr "Couldn’t open item. Refresh tags and try again."
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Couldn’t open the document. Refresh and try again."
+msgstr "Couldn’t open the document. Refresh and try again."
 
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "Couldn't open the help desk"
@@ -13068,6 +13132,8 @@ msgstr "delete"
 #: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
@@ -13555,6 +13621,8 @@ msgstr "Dependencies"
 #: src/components/milkdown-editor/plugins/doc-tags.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/BlockBrowserView.tsx
 msgid "Depends on"
 msgstr "Depends on"
 
@@ -14206,6 +14274,14 @@ msgstr "Distance"
 #: src/components/automations/automation-words.ts
 msgid "do nothing yet"
 msgstr "do nothing yet"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "doc"
+msgstr "doc"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "docs"
+msgstr "docs"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
@@ -16798,6 +16874,10 @@ msgstr "Filters & limits"
 msgid "Final"
 msgstr "Final"
 
+#: src/components/tags/TagSelector.tsx
+msgid "Find a block"
+msgstr "Find a block"
+
 #: src/components/automations/AutomationPage.tsx
 msgid "Find agent rules"
 msgstr "Find agent rules"
@@ -17272,7 +17352,7 @@ msgstr "Flowpad.ai Logo"
 msgid "Flowpad's assistant is fixing the app"
 msgstr "Flowpad's assistant is fixing the app"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Flowpad’s default namespace needs no prefix."
 msgstr "Flowpad’s default namespace needs no prefix."
 
@@ -17427,7 +17507,7 @@ msgstr "formats unknown"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
@@ -20133,7 +20213,7 @@ msgstr "Its files are not on this computer yet"
 msgid "Its files live in git, and it is not linked to a repository yet. Publish it from the FlowPad desktop app to view and edit it here."
 msgstr "Its files live in git, and it is not linked to a repository yet. Publish it from the FlowPad desktop app to view and edit it here."
 
-#: src/components/automations/AutomationPage.tsx
+#: src/components/automations/automation-words.ts
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "Its folder is removed too. Past runs stay in the history."
 
@@ -21322,6 +21402,11 @@ msgstr "Loading assets…"
 msgid "Loading backlinks…"
 msgstr "Loading backlinks…"
 
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Loading blocks…"
+msgstr "Loading blocks…"
+
 #: src/components/git/BranchPicker.tsx
 msgid "Loading branches…"
 msgstr "Loading branches…"
@@ -21846,6 +21931,10 @@ msgstr "Logout"
 #: src/components/machine-overview/machine-overview.tsx
 msgid "Logs"
 msgstr "Logs"
+
+#: src/components/tags/tag-browser-parts.tsx
+msgid "Look at"
+msgstr "Look at"
 
 #: src/components/automations/TestPanel.tsx
 msgid "Looking for recent events…"
@@ -22955,6 +23044,10 @@ msgstr "Most items"
 msgid "Most subtags"
 msgstr "Most subtags"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Most used"
+msgstr "Most used"
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Mount"
 msgstr "Mount"
@@ -23195,7 +23288,7 @@ msgstr "name@example.com"
 msgid "Names only, never values"
 msgstr "Names only, never values"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Namespace {label}"
 msgstr "Namespace {label}"
 
@@ -23777,7 +23870,7 @@ msgstr "Next {stepName}"
 msgid "next {time}"
 msgstr "next {time}"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Next {title}"
 msgstr "Next {title}"
 
@@ -23987,6 +24080,19 @@ msgstr "No attachments"
 #: src/components/milkdown-editor/side-windows/BacklinksTab.tsx
 msgid "No backlinks yet."
 msgstr "No backlinks yet."
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No block has the tag {tag}"
+msgstr "No block has the tag {tag}"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No block in this project has the tag {name}."
+msgstr "No block in this project has the tag {name}."
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No blocks in this project yet."
+msgstr "No blocks in this project yet."
 
 #: src/components/favorites/FavoritesTreeMenu.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
@@ -24674,6 +24780,11 @@ msgstr "No matches."
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "No matching access key on this account."
 msgstr "No matching access key on this account."
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/TagSelector.tsx
+msgid "No matching blocks"
+msgstr "No matching blocks"
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No matching conversations"
@@ -25733,6 +25844,7 @@ msgid "not found"
 msgstr "not found"
 
 #: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/tags/BlockBrowserView.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Not found"
@@ -26109,6 +26221,10 @@ msgstr "Notes · {0}"
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "nothing"
 msgstr "nothing"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Nothing"
+msgstr "Nothing"
 
 #: src/components/assets/editor/wizard/WizardForm.tsx
 msgid "Nothing — this wizard is run by hand. Add a trigger asset under its agentic-assets/trigger/ folder to have it run itself."
@@ -26942,7 +27058,7 @@ msgstr "Oops! Page not found"
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tabs/SessionTabLine.tsx
 #: src/components/tabs/SessionTabLine.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
@@ -27337,6 +27453,11 @@ msgstr "Open help desk"
 msgid "Open in"
 msgstr "Open in"
 
+#. placeholder {0}: placed.doc_title
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Open in {0}"
+msgstr "Open in {0}"
+
 #: src/components/tabs/TabStrip.tsx
 msgid "Open in {from}"
 msgstr "Open in {from}"
@@ -27354,6 +27475,10 @@ msgstr "Open in a new browser tab"
 #: src/components/display-toolbar/GenericDisplayToolbar.tsx
 msgid "Open in a new tab"
 msgstr "Open in a new tab"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Open in block browser"
+msgstr "Open in block browser"
 
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/entity-card/EntityCard.tsx
@@ -28427,7 +28552,7 @@ msgstr "overrides, environment, services"
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/project-home/ProjectHome.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Overview"
 msgstr "Overview"
 
@@ -28671,7 +28796,7 @@ msgstr "Past chats"
 msgid "Past questions"
 msgstr "Past questions"
 
-#: src/components/automations/AutomationPage.tsx
+#: src/components/automations/automation-words.ts
 #: src/components/automations/MessageRulePage.tsx
 msgid "Past runs stay in the history."
 msgstr "Past runs stay in the history."
@@ -29547,7 +29672,7 @@ msgstr "Previous"
 msgid "Previous {stepName}"
 msgstr "Previous {stepName}"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Previous {title}"
 msgstr "Previous {title}"
 
@@ -30087,8 +30212,7 @@ msgstr "Prompts queued for this agent; the backend injects each when the worker 
 msgid "Properties"
 msgstr "Properties"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
 msgid "proposed"
 msgstr "proposed"
 
@@ -30108,8 +30232,7 @@ msgstr "Protocol"
 msgid "Prove and connect"
 msgstr "Prove and connect"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
 msgid "proven"
 msgstr "proven"
 
@@ -31095,6 +31218,11 @@ msgstr "Refresh activity"
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Refresh analysis"
 msgstr "Refresh analysis"
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Refresh blocks"
+msgstr "Refresh blocks"
 
 #: src/components/docs-viewer/DocsNavigator.tsx
 msgid "Refresh docs"
@@ -33908,6 +34036,11 @@ msgstr "Sealed on this computer for each recipient's Flowpad — only they can o
 msgid "Search"
 msgstr "Search"
 
+#. placeholder {0}: number(entries.length)
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Search {0} blocks"
+msgstr "Search {0} blocks"
+
 #. placeholder {0}: channel.label
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Search {0} contacts"
@@ -33953,6 +34086,10 @@ msgstr "Search any entity. Selecting one inserts a [[wikilink]] at the cursor."
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Search assets…"
 msgstr "Search assets…"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Search blocks"
+msgstr "Search blocks"
 
 #: src/components/hooks-view/HooksBrowser.tsx
 msgid "Search by event, command, matcher, path, scope, or plugin"
@@ -34319,6 +34456,10 @@ msgstr "Select {label}"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Select {name}"
 msgstr "Select {name}"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Select a block to open it"
+msgstr "Select a block to open it"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Select a context."
@@ -36673,6 +36814,10 @@ msgstr "Somewhere else"
 #~ msgid "soon"
 #~ msgstr "soon"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Sort blocks"
+msgstr "Sort blocks"
+
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Sort by added lines"
 msgstr "Sort by added lines"
@@ -37200,8 +37345,7 @@ msgstr "State"
 #~ msgid "State: running"
 #~ msgstr "State: running"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
 msgid "stated"
 msgstr "stated"
 
@@ -37976,6 +38120,7 @@ msgstr "tag"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/milkdown-editor/plugins/doc-tags.ts
+#: src/components/tags/BlockBrowserView.tsx
 msgid "Tag"
 msgstr "Tag"
 
@@ -38039,6 +38184,7 @@ msgstr "tags"
 
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/i18n/type-labels.ts
 #: src/types/ViewType.ts
 msgid "Tags"
@@ -38048,7 +38194,7 @@ msgstr "Tags"
 msgid "Tags are available on your desktop."
 msgstr "Tags are available on your desktop."
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Tags in this namespace start with --{ns}--."
 msgstr "Tags in this namespace start with --{ns}--."
 
@@ -38067,6 +38213,10 @@ msgstr "Take it over — they leave the ticket"
 #: src/components/conversation/TicketStatusControl.tsx
 msgid "Take it over first"
 msgstr "Take it over first"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Take off {tag}"
+msgstr "Take off {tag}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Take the proposal back into Apply all"
@@ -39171,6 +39321,14 @@ msgstr "The number before the colon in the bot token."
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
 msgstr "The one you already took"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "The open project has no block with this tag"
+msgstr "The open project has no block with this tag"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "The open project has no blocks"
+msgstr "The open project has no blocks"
 
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
@@ -40393,6 +40551,10 @@ msgstr "This project has no folder on disk and can't be opened."
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "This project has no hosted repository yet."
 msgstr "This project has no hosted repository yet."
+
+#: src/components/tags/TagSelector.tsx
+msgid "This project has no other blocks"
+msgstr "This project has no other blocks"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "This project has no secret manager yet — Share secrets continues to set one up."
@@ -42209,8 +42371,12 @@ msgid "Use {picked}"
 msgstr "Use {picked}"
 
 #: src/routes/loaders/load-dock-pointer.ts
-msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
-msgstr "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+#~ msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+#~ msgstr "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+
+#: src/routes/loaders/load-dock-pointer.ts
+msgid "Use /dock/tag/browse, /dock/tag/blocks or /dock/tag/graph, optionally followed by a dot-separated tag name."
+msgstr "Use /dock/tag/browse, /dock/tag/blocks or /dock/tag/graph, optionally followed by a dot-separated tag name."
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"
@@ -42350,7 +42516,9 @@ msgstr "Used assets"
 #: src/components/connections-manager.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/schema-tree/SchemaTreeView.tsx
+#: src/components/tags/BlockBrowserView.tsx
 msgid "Used by"
 msgstr "Used by"
 
@@ -42430,6 +42598,10 @@ msgstr "Uses a key"
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Uses the {0} credential"
 msgstr "Uses the {0} credential"
+
+#: src/components/tags/TagSelector.tsx
+msgid "uses this"
+msgstr "uses this"
 
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Uses variables no project credential declares"

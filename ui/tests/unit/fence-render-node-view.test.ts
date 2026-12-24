@@ -53,6 +53,10 @@ function para(text: string): PMNode {
 let view: EditorView | null = null;
 
 function mount(...content: PMNode[]): EditorView {
+  return mountWith(NO_HOST_SERVICES, ...content);
+}
+
+function mountWith(host: FenceHostServices, ...content: PMNode[]): EditorView {
   const place = document.createElement('div');
   document.body.appendChild(place);
   view = new EditorView(place, {
@@ -60,7 +64,7 @@ function mount(...content: PMNode[]): EditorView {
       doc: schema.nodes.doc.create(null, content),
       plugins: [createFenceModePlugin()],
     }),
-    nodeViews: { code_block: fenceNodeViewConstructor },
+    nodeViews: { code_block: createFenceNodeViewConstructor(() => host) },
   });
   return view;
 }
@@ -593,6 +597,24 @@ describe('a renderer with extra views and a tag', () => {
     commit('issues');
     expect(tab(v, 'references')).toBeNull();
     expect(tab(v, 'issues')).not.toBeNull();
+  });
+
+  it('tells the card when the blocks of the project were read anew, until the block is gone', async () => {
+    const watchers = new Set<() => void>();
+    const redraw = vi.fn();
+    registerFenceRenderer({ language: 'stub', tabLabel: 'Stub', render: (_code, _host, ctx) => ctx.onBlocksChange?.(redraw) });
+    const blocks = {
+      index: () => undefined,
+      open: () => {},
+      pick: () => {},
+      watch: (listener: () => void) => (watchers.add(listener), () => void watchers.delete(listener)),
+    };
+    const v = mountWith({ ...NO_HOST_SERVICES, blocks }, para('x'), fence('stub', 'a'));
+    await settle();
+    watchers.forEach((listener) => listener());
+    expect(redraw).toHaveBeenCalledOnce();
+    v.destroy();
+    expect(watchers.size).toBe(0);
   });
 
   it('falls back to the main view when the view on screen goes away', async () => {

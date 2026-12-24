@@ -1,199 +1,53 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, GitFork, RefreshCw, Search, X } from 'lucide-react';
-import { Command } from 'cmdk';
+import { ChevronRight, GitFork, RefreshCw } from 'lucide-react';
 import { ActionInfo, dataContext, dataManager, FlowMessage, TypeId } from '@sdk';
-import { useEntityOps, type EntityOpListener } from '@sdk/react/hooks';
-import { splitNamespace, tagAncestors } from '@sdk/tags/grammar';
 import { useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
 import type { GraphNodePayload } from '@src/components/graph-view/graph/loadDepGraph';
-import type { LwBasis } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
-import { WikiTip, openWikiModal } from '@src/components/wiki-tip';
+import { useContext } from '@src/hooks/useContext';
 import { lastEditsSaved } from '@src/hooks/use-markdown-content';
-import { BLOCK_TAG_PARAM } from '@src/navigation/asset-doc-types';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { dockPointerForTypeId } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { messageLabel } from './tag-chip';
 import { TagBrowserMap } from './TagBrowserMap';
 import {
+  BrowserFooter,
+  BrowserSearch,
+  BrowserSwitch,
+  Column,
+  color,
+  Namespace,
+  number,
+  PathBar,
+  openAt,
+  useBrowserDock,
+  useBrowserKeys,
+  useMapSize,
+  useStatementLine,
+  useSteadyHover,
+  type OpenTag,
+} from './tag-browser-parts';
+import {
   indexTags,
+  hasBlocks,
   itemCount,
   itemKey,
   leaf,
   outdates,
   subtagCount,
   pageOf,
-  searchKey,
   shownType,
   statementsAt,
   tagList,
   type TagBranch,
   type TagIndex,
 } from './tag-browser-model';
+import { useFollowRows } from './use-blocks';
 import './tag-browser.css';
-
-const number = (n: number) => n.toLocaleString();
-const colors = ['iris', 'blue', 'sky', 'jade', 'lime', 'amber', 'orange', 'rose', 'pink'];
-const color = (i: number, n: number) =>
-  `var(--tb-${colors[Math.round((i * (colors.length - 1)) / Math.max(n - 1, 1))]})`;
-type OpenTag = (name: string, query?: string) => void;
-
-function TagSearch({
-  tags,
-  query,
-  open,
-  clear,
-}: {
-  tags: TagBranch[];
-  query: string;
-  open: OpenTag;
-  clear: () => void;
-}) {
-  const { t } = useLingui();
-  const [text, setText] = useState(query);
-  const [focused, setFocused] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const term = searchKey(text);
-  const matches =
-    focused && term
-      ? tags
-          .filter((tag) => tag.search.includes(term))
-          .sort((a, b) => a.search.indexOf(term) - b.search.indexOf(term) || a.name.length - b.name.length)
-      : [];
-  const TagIcon = iconForType('tag');
-  return (
-    <Command className="tb-search" shouldFilter={false} loop onBlur={() => setFocused(false)}>
-      <Search />
-      <Command.Input
-        ref={input}
-        value={text}
-        onValueChange={setText}
-        placeholder={t`Search ${number(tags.length)} tags`}
-        aria-label={t`Search tags`}
-        onFocus={() => setFocused(true)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setText(query);
-            input.current?.blur();
-          }
-          if (e.key === 'Enter' && !term && query) clear();
-        }}
-      />
-      {text ? (
-        <button
-          aria-label={t`Clear search`}
-          onClick={() => {
-            setText('');
-            if (query) clear();
-          }}
-        >
-          <X />
-        </button>
-      ) : (
-        <kbd>/</kbd>
-      )}
-      {focused && term && (
-        <Command.List className="tb-results" onMouseDown={(e) => e.preventDefault()}>
-          {!matches.length && (
-            <p>
-              <Trans>No matching tags</Trans>
-            </p>
-          )}
-          {matches.slice(0, 50).map((tag) => (
-            <Command.Item
-              key={tag.name}
-              value={tag.name}
-              onSelect={() => {
-                input.current?.blur();
-                open(tag.name, text.trim());
-              }}
-            >
-              <TagIcon />
-              <bdi>{tag.name}</bdi>
-            </Command.Item>
-          ))}
-        </Command.List>
-      )}
-    </Command>
-  );
-}
-
-function Namespace({ name }: { name: string }) {
-  const { t } = useLingui();
-  const [ns] = splitNamespace(name);
-  const label = ns || 'flow';
-  return (
-    <WikiTip
-      wikiword="Ontology"
-      fragment="namespaces"
-      side="bottom"
-      label={ns ? t`Tags in this namespace start with --${ns}--.` : t`Flowpad’s default namespace needs no prefix.`}
-    >
-      <button
-        className="tb-namespace"
-        aria-label={t`Namespace ${label}`}
-        onClick={() => openWikiModal('Ontology', undefined, 'namespaces')}
-      >
-        {label}
-      </button>
-    </WikiTip>
-  );
-}
-
-type Paging = Pick<ReturnType<typeof pageOf>, 'page' | 'last' | 'start' | 'total'>;
-function Column({
-  title,
-  primary,
-  paging,
-  move,
-  children,
-}: {
-  title: string;
-  primary: boolean;
-  paging: Paging;
-  move: (page: number) => void;
-  children: ReactNode;
-}) {
-  const { t } = useLingui();
-  const { page, last, start, total } = paging;
-  // Two quick clicks go two pages: the second counts from the page asked for, which is not drawn yet.
-  const asked = useRef(page);
-  useEffect(() => {
-    asked.current = page;
-  }, [page, total]);
-  const step = (by: number) => {
-    asked.current = Math.min(last, Math.max(1, asked.current + by));
-    move(asked.current);
-  };
-  return (
-    <section className={primary ? 'tb-primary' : 'tb-secondary'} aria-label={title}>
-      <div className="tb-heading">
-        <h3>{title}</h3>
-        {last === 1 ? (
-          number(total)
-        ) : (
-          <>
-            <span>
-              {number(start + 1)} / {number(total)}
-            </span>
-            <button disabled={page === 1} aria-label={t`Previous ${title}`} onClick={() => step(-1)}>
-              <ChevronLeft />
-            </button>
-            <button disabled={page === last} aria-label={t`Next ${title}`} onClick={() => step(1)}>
-              <ChevronRight />
-            </button>
-          </>
-        )}
-      </div>
-      <div className="tb-list">{children}</div>
-    </section>
-  );
-}
 
 function ParentList({
   index,
@@ -239,20 +93,6 @@ function ParentList({
   );
 }
 
-/** "13 statements · stated", or each state with its count when a doc mixes them. */
-function useStatementLine() {
-  const { t } = useLingui();
-  const words: Record<LwBasis, string> = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` };
-  return ({ counts }: NonNullable<ReturnType<typeof statementsAt>>) => {
-    const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-    const line = total === 1 ? t`1 statement` : t`${number(total)} statements`;
-    const states = (Object.keys(words) as LwBasis[]).filter((basis) => counts[basis]);
-    if (!states.length) return line;
-    const one = states.length === 1 && !counts.unmarked;
-    return `${line} · ${states.map((basis) => (one ? words[basis] : `${number(counts[basis])} ${words[basis]}`)).join(', ')}`;
-  };
-}
-
 function ItemRows({ items, tag }: { items: GraphNodePayload[]; tag: string }) {
   const { t } = useLingui();
   const statementLine = useStatementLine();
@@ -270,10 +110,8 @@ function ItemRows({ items, tag }: { items: GraphNodePayload[]; tag: string }) {
           (await dataManager.callAction<void, { abs_path?: string }>(new ActionInfo('', 'file', item.id)))?.abs_path;
         if (typeof path === 'string' && path) return navigation.openFile(path);
       } else {
-        const dock = await dockPointerForTypeId(new TypeId(item.type, item.id));
-        // A statements doc opens at the first of its blocks under this tag.
         const at = statementsAt(item, tag)?.inBlock ? tag : null;
-        if (dock) return navigation.openDock(dock.withOption(BLOCK_TAG_PARAM, at));
+        if (await openAt(navigation, new TypeId(item.type, item.id), at)) return;
       }
     } catch {
       // Missing rows can outlive the last successful snapshot.
@@ -304,7 +142,7 @@ function ItemRows({ items, tag }: { items: GraphNodePayload[]; tag: string }) {
           <small dir="auto">
             {failed === itemKey(item)
               ? t`Couldn’t open item. Refresh tags and try again.`
-              : sender || (statements ? statementLine(statements) : labelForType(type))}
+              : sender || (statements ? statementLine(statements.counts) : labelForType(type))}
           </small>
         </span>
         {date && (
@@ -331,8 +169,7 @@ function TagRows({
   hover?: (name: string) => void;
 }) {
   const TagIcon = iconForType('tag');
-  // Keep the preview steady while the pointer travels diagonally toward its children.
-  const aim = useRef<{ x: number; y: number } | null>(null);
+  const steady = useSteadyHover(preview?.name, hover);
   return rows.map((tag, i) => {
     const count = itemCount(tag, type);
     return (
@@ -342,22 +179,7 @@ function TagRows({
         title={tag.name}
         className={preview === tag ? 'tb-row tb-preview' : 'tb-row'}
         style={{ color: color(i, rows.length) }}
-        onFocus={() => hover?.(tag.name)}
-        onPointerMove={(e) => {
-          if (!hover || e.pointerType !== 'mouse') return;
-          const { clientX: x, clientY: y } = e;
-          const start = aim.current;
-          if (start && preview !== tag && e.movementX) {
-            const box = e.currentTarget.closest('.tb-map')?.querySelector('.tb-secondary')?.getBoundingClientRect();
-            if (box) {
-              const edge = box.left > x ? box.left : box.right;
-              const projected = start.y + ((y - start.y) * (edge - start.x)) / (x - start.x);
-              if ((edge - x) * e.movementX > 0 && projected >= box.top && projected <= box.bottom) return;
-            }
-          }
-          aim.current = { x, y };
-          if (preview !== tag) hover(tag.name);
-        }}
+        {...steady(tag.name)}
         onClick={() => open(tag.name)}
       >
         <TagIcon />
@@ -375,32 +197,6 @@ const LoadingTags = () => (
   </div>
 );
 
-/**
- * Reload the snapshot when a row changes what it says about tags: the doc just re-tagged and left is indexed after
- * this opens. One reload at a time, and one more for what changed meanwhile (indexing a folder is a burst).
- */
-function useFollowTags(index: TagIndex | undefined, refetch: () => Promise<unknown>) {
-  const latest = useRef({ index, refetch });
-  latest.current = { index, refetch };
-  const reload = useRef({ running: false, again: false });
-  const types = useMemo(() => dataManager.getAllTypeInfos().map((info) => info.type_name), []);
-  const onChange = useCallback<EntityOpListener>(({ type, id }, _op, row) => {
-    if (!outdates(latest.current.index, { type, id }, row)) return;
-    const state = reload.current;
-    state.again = true;
-    if (state.running) return;
-    state.running = true;
-    void (async () => {
-      while (state.again) {
-        state.again = false;
-        await latest.current.refetch();
-      }
-      state.running = false;
-    })();
-  }, []);
-  useEntityOps(types, onChange);
-}
-
 export function TagBrowserView() {
   const available = dataContext.caps.localFiles;
   const { data, refetch, isFetching } = useQuery({
@@ -416,7 +212,7 @@ export function TagBrowserView() {
     retry: false,
     refetchOnWindowFocus: false,
   });
-  useFollowTags(data, refetch);
+  useFollowRows((at, row) => outdates(data, at, row), refetch);
   if (!available)
     return (
       <p className="m-auto">
@@ -437,10 +233,9 @@ export function TagBrowserView() {
 
 function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => void; busy: boolean }) {
   const { t } = useLingui();
-  const { navigation, currentDock } = useDockNavigation();
+  const { navigation, name, options, hover, setHover, go, move } = useBrowserDock('forTagBrowser');
+  const { project } = useContext();
   const history = useHistoryNav();
-  const name = DockPointer.parseTagPointer(currentDock?.pointer)?.tag ?? '';
-  const options = currentDock?.options ?? {};
   const { sort = 'items', q = '' } = options;
   const typeLabel = (key: string) =>
     key === FlowMessage.type ? t`Messages` : key === 'file' ? t`Files` : labelForType(key);
@@ -450,41 +245,17 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
     () => [...index.tags.values()].filter((a) => a.name && (!type || type === 'tag' || a.counts.has(type))),
     [index, type],
   );
-  const [hover, setHover] = useState('');
-  useEffect(() => setHover(''), [currentDock]);
   const map = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ narrow: false, rows: 7, items: 6 });
-  useLayoutEffect(() => {
-    if (!map.current) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { height } = entry.contentRect;
-      const narrow = entry.target.clientWidth <= 650;
-      const space = height - (narrow && name ? 222 : 58);
-      setSize({
-        narrow,
-        rows: Math.max(3, Math.min(13, Math.floor(space / 54))),
-        items: Math.max(2, Math.min(11, Math.floor(space / 64))),
-      });
-    });
-    observer.observe(map.current);
-    return () => observer.disconnect();
-  }, [name, tag]);
+  const size = useMapSize(map, !!name, tag);
 
-  const go = (target: string, next: Record<string, string>) => {
-    const params = Object.fromEntries(Object.entries(next).filter(([, value]) => value));
-    navigation.openDock(DockPointer.forTagBrowser(target, params, currentDock?.layout));
-  };
   const open: OpenTag = (target, query = '') =>
     go(target, {
       type: type === 'tag' || index.tags.get(target)?.counts.has(type) ? type : '',
       sort: options.sort,
       q: query,
     });
-  useEffect(() => {
-    if (!tag) return;
-    document.addEventListener('keydown', keys);
-    return () => document.removeEventListener('keydown', keys);
-  });
+  const back = () => (history.canGoBack ? history.goBack() : open(tag?.parent ?? ''));
+  useBrowserKeys(map, back);
 
   if (!tag && busy) return <LoadingTags />;
   if (!tag)
@@ -521,46 +292,13 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
   const peers = index.peers.get(leaf(name)) ?? [];
   const hasParents = !!tag.parent || peers.length > 1;
   const descendants = subtagCount(tag, type);
-  const crumbs = name ? tagAncestors(name, true) : [];
   const TagIcon = iconForType('tag');
-  const back = () => (history.canGoBack ? history.goBack() : open(tag.parent));
-  const moveRight = (page: number) =>
-    go(name, { ...options, branch: preview?.name ?? '', right: page > 1 ? String(page) : '' });
-
-  function keys(event: KeyboardEvent) {
-    const el = event.target as HTMLElement;
-    const container = map.current?.parentElement;
-    if (
-      !container ||
-      (el !== document.body && !container.contains(el)) ||
-      el.closest('input, select') ||
-      event.defaultPrevented ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey
-    )
-      return;
-    if (event.key === '/') {
-      event.preventDefault();
-      container.querySelector('input')?.focus();
-    } else if (event.key === 'Escape') back();
-    else if (event.key.startsWith('Arrow')) {
-      event.preventDefault();
-      const section = el.closest('section') ?? map.current?.querySelector('.tb-primary');
-      const buttons = Array.from(section?.querySelectorAll<HTMLButtonElement>('.tb-list button:enabled') ?? []);
-      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-        map.current
-          ?.querySelector<HTMLButtonElement>(
-            event.key === 'ArrowRight' ? '.tb-secondary .tb-row' : '.tb-primary .tb-row',
-          )
-          ?.focus();
-      } else {
-        const i = buttons.findIndex((b) => b === el);
-        const next = event.key === 'ArrowDown' ? i + 1 : i <= 0 ? buttons.length - 1 : i - 1;
-        buttons[next % buttons.length]?.focus();
-      }
-    }
-  }
+  const noBlocks = hasBlocks(tag, project?.id)
+    ? undefined
+    : overview
+      ? t`The open project has no blocks`
+      : t`The open project has no block with this tag`;
+  const moveRight = move('right', { branch: preview?.name ?? '' });
 
   return (
     <div className="tag-browser" data-testid="tag-browser">
@@ -579,6 +317,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
             <Trans>Tag browser</Trans>
           </h1>
           <Namespace name={name} />
+          <BrowserSwitch at="tags" name={name} noBlocks={noBlocks} />
         </div>
         <div className="tb-filters" role="group" aria-label={t`Filter by link type`}>
           {['', ...index.types].map((key) => {
@@ -604,12 +343,18 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
             );
           })}
         </div>
-        <TagSearch
+        <BrowserSearch
           key={name + '/' + q}
-          tags={tags}
+          entries={tags}
+          icon="tag"
           query={q}
           open={open}
           clear={() => go(name, { ...options, q: '' })}
+          words={{
+            placeholder: t`Search ${number(tags.length)} tags`,
+            label: t`Search tags`,
+            none: t`No matching tags`,
+          }}
         />
         <button
           className="tb-icon"
@@ -630,24 +375,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
           <GitFork />
         </button>
       </header>
-      <div className="tb-bar">
-        <nav aria-label={t`Tag path`}>
-          <button aria-label={t`Back`} disabled={!history.canGoBack && overview} onClick={back}>
-            <ArrowLeft />
-          </button>
-          <button aria-label={t`Forward`} disabled={!history.canGoForward} onClick={history.goForward}>
-            <ArrowRight />
-          </button>
-          <button onClick={() => open('')}>{overview ? t`Overview` : t`All tags`}</button>
-          {crumbs.map((path) => (
-            <span key={path}>
-              <ChevronRight />
-              <button aria-current={path === name ? 'page' : undefined} title={path} onClick={() => open(path)}>
-                {index.tags.get(path)?.label}
-              </button>
-            </span>
-          ))}
-        </nav>
+      <PathBar name={name} all={t`All tags`} label={t`Tag path`} back={back} open={open}>
         {both && size.narrow && (
           <button onClick={() => go(name, { ...options, show: showTags ? 'items' : '' })}>
             {showTags ? t`Items` : t`Subtags`}
@@ -672,7 +400,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
             </option>
           </select>
         )}
-      </div>
+      </PathBar>
       <div
         ref={map}
         className="tb-map"
@@ -715,10 +443,10 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
           </section>
           {showTags && (
             <Column
-              primary
+              className="tb-primary"
               title={overview ? t`Top level` : t`Subtags`}
               paging={first}
-              move={(page) => go(name, { ...options, page: page > 1 ? String(page) : '', branch: '', right: '' })}
+              move={move('page', { branch: '', right: '' })}
             >
               <TagRows
                 rows={first.rows}
@@ -731,12 +459,12 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
           )}
           {showRight &&
             (rightTags.length ? (
-              <Column primary={false} title={t`Subtags`} paging={subtags} move={moveRight}>
+              <Column className="tb-secondary" title={t`Subtags`} paging={subtags} move={moveRight}>
                 <TagRows rows={subtags.rows} type={type} open={open} />
               </Column>
             ) : (
               <Column
-                primary={!showTags}
+                className={showTags ? 'tb-secondary' : 'tb-primary'}
                 title={type === 'tag' ? t`Subtags` : t`Items`}
                 paging={linked}
                 move={moveRight}
@@ -750,13 +478,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
             ))}
         </TagBrowserMap>
       </div>
-      <footer>
-        <span>{overview ? t`Select a tag to explore` : t`Select a tag or item to open it`}</span>
-        <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> <Trans>Browse</Trans>&ensp; <kbd>↵</kbd> <Trans>Open</Trans>&ensp; <kbd>Esc</kbd>{' '}
-          <Trans>Back</Trans>
-        </span>
-      </footer>
+      <BrowserFooter>{overview ? t`Select a tag to explore` : t`Select a tag or item to open it`}</BrowserFooter>
     </div>
   );
 }

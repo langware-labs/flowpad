@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -217,6 +217,8 @@ export function TagTreeList({
   trailing,
   root,
   muted,
+  off,
+  iconOf,
   after,
   className = 'max-h-64 overflow-auto',
   'data-testid': testId,
@@ -228,6 +230,9 @@ export function TagTreeList({
   root?: string;
   /** A name no tag stands behind (the root, a level only its children define). */
   muted?: (name: string) => boolean;
+  /** A row that is there to be read, not picked. */
+  off?: (name: string) => false | 'plain' | 'faded';
+  iconOf?: (name: string) => ComponentType<{ className?: string; color?: string }>;
   /** What sits under a row (the editor's add-a-tag form). */
   after?: (name: string) => ReactNode;
   className?: string;
@@ -246,9 +251,11 @@ export function TagTreeList({
   return (
     <ul ref={list} className={className} data-testid={testId}>
       {all.map(({ name, depth }) => {
+        const Icon = iconOf?.(name) ?? TagIcon;
+        const isOff = off?.(name);
         const body = (
           <>
-            <TagIcon className="size-3 shrink-0" style={{ color: colors.get(name) ?? undefined }} />
+            <Icon className="size-3 shrink-0" color={colors.get(name) ?? undefined} />
             <span className={cn('min-w-0 truncate', muted?.(name) && 'italic text-muted-foreground')}>
               {name.split('.').at(-1)}
             </span>
@@ -273,11 +280,17 @@ export function TagTreeList({
               <div
                 ref={mode.selected === name ? selectedRow : undefined}
                 role="button"
-                tabIndex={0}
+                tabIndex={isOff ? -1 : 0}
+                aria-disabled={!!isOff || undefined}
                 data-testid={mode.rowTestId(name)}
-                onClick={() => mode.onSelect(name)}
-                onKeyDown={(e) => e.key === 'Enter' && mode.onSelect(name)}
-                className={cn(row, mode.selected === name ? 'bg-accent' : 'hover:bg-muted')}
+                onClick={() => !isOff && mode.onSelect(name)}
+                onKeyDown={(e) => e.key === 'Enter' && !isOff && mode.onSelect(name)}
+                className={cn(
+                  row,
+                  mode.selected === name ? 'bg-accent' : !isOff && 'hover:bg-muted',
+                  isOff && 'cursor-default',
+                  isOff === 'faded' && 'opacity-45',
+                )}
               >
                 {body}
               </div>

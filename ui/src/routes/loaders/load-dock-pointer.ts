@@ -252,7 +252,7 @@ export async function loadGraphIdentityRoute(dock: DockPointer, surface: 'graph'
   }
 }
 
-/** The browser and graph both accept a name with no backing Tag row. */
+/** The browsers and the graph accept a name with no backing Tag row. */
 function loadTagRoute(dock: DockPointer): void {
   const parsed = DockPointer.parseTagPointer(dock.pointer);
   if (!parsed || (parsed.tag !== null && !isValidTag(parsed.tag))) {
@@ -262,7 +262,7 @@ function loadTagRoute(dock: DockPointer): void {
       {
         action: 'render_error',
         title: t`Tag view not found`,
-        message: t`Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name.`,
+        message: t`Use /dock/tag/browse, /dock/tag/blocks or /dock/tag/graph, optionally followed by a dot-separated tag name.`,
       },
       'tag',
     );

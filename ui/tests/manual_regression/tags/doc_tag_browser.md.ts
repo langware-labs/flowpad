@@ -1,69 +1,27 @@
 /** From a statements block to its tag and back — see doc_tag_browser.md. */
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
 
-import { activeProject, createProjectMarkdown, deleteMarkdown, type SeededMarkdown } from '../editor/_seed';
-import { apiBase } from '../_shared/api';
+import { block, byId, deleteSeeded, open, seed } from './_docs';
 
-const byId = (page: Page, id: string) => page.getByTestId(id);
 const statementsIcon = (page: Page, area: string) => byId(page, area).locator('.fp-icon[style*="statements.svg"]');
-const block = (tag: string, ...basis: string[]) =>
-  [
-    '```statements',
-    `tag: ${tag}`,
-    'statements:',
-    ...basis.map((b) => `  - text: A rule.\n    basis: ${b}`),
-    '```',
-  ].join('\n');
 const LONG = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n');
-
-const seeded: SeededMarkdown[] = [];
-
-/** Write a document under the header its create made (it carries the id), and index what was written. */
-async function seed(request: APIRequestContext, name: string, body: string): Promise<SeededMarkdown> {
-  const doc = await createProjectMarkdown(request, name);
-  seeded.push(doc);
-  const [header] = readFileSync(doc.assetRef, 'utf8').match(/^---\n[\s\S]*?\n---\n/) ?? [''];
-  writeFileSync(doc.assetRef, `${header}\n${body}\n`, 'utf8');
-  const { id: project } = await activeProject(request);
-  const indexed = await request.post(
-    `${apiBase()}/api/v1/graph/compute_node/@local/fs-records/index?type=markdown&user=false&projects=${project}`,
-  );
-  expect(indexed.ok()).toBe(true);
-  return doc;
-}
-
-async function open(page: Page, doc: SeededMarkdown, mode: 'view' | 'editor') {
-  await page.goto(`/dock/assets/editor/markdown/typeid/markdown-${doc.id}`);
-  const chip = byId(page, `editor-mode-chip-${mode}`);
-  await expect(chip).toBeEnabled({ timeout: 20_000 });
-  await expect(page.locator('.milkdown h1')).toBeVisible();
-  await expect(async () => {
-    if ((await chip.getAttribute('data-mode-active')) !== 'true') await chip.click();
-    await expect(chip).toHaveAttribute('data-mode-active', 'true', { timeout: 500 });
-  }).toPass();
-}
 
 const scrolled = (page: Page) => page.locator('.milkdown').evaluate((el) => Math.round(el.scrollTop));
 
-test.afterEach(async ({ request }) => {
-  for (const doc of seeded.splice(0)) {
-    rmSync(doc.assetRef, { force: true });
-    await deleteMarkdown(request, doc.id);
-  }
-});
+test.afterEach(({ request }) => deleteSeeded(request));
 
 test('from a block to its tag, and back to a block', async ({ page, request }) => {
   const root = `qa_tags_${Date.now()}`;
   const first = await seed(
     request,
     `${root}-first`,
-    `# First rules\n\n${block(`${root}.shape`, 'stated', 'proposed')}`,
+    `# First rules\n\n${block(`${root}.shape`, ['stated', 'proposed'])}`,
   );
   await seed(
     request,
     `${root}-second`,
-    `# Second rules\n\n${LONG}\n\n## Naming\n\n${block(`${root}.names.kinds`, 'stated')}\n\n${LONG}\n\n${block(`${root}.names.files`, 'stated')}\n\n${LONG}`,
+    `# Second rules\n\n${LONG}\n\n## Naming\n\n${block(`${root}.names.kinds`, ['stated'])}\n\n${LONG}\n\n${block(`${root}.names.files`, ['stated'])}\n\n${LONG}`,
   );
   const rows = page.locator('.tb-item');
 
@@ -105,8 +63,8 @@ test('from a block to its tag, and back to a block', async ({ page, request }) =
 
 test('the pencil changes the tag', async ({ page, request }) => {
   const root = `qa_tags_${Date.now()}`;
-  await seed(request, `${root}-other`, `# Other\n\n${block(`${root}.after`, 'stated')}`);
-  const doc = await seed(request, `${root}-doc`, `# Rules\n\n${block(`${root}.before`, 'stated')}`);
+  await seed(request, `${root}-other`, `# Other\n\n${block(`${root}.after`, ['stated'])}`);
+  const doc = await seed(request, `${root}-doc`, `# Rules\n\n${block(`${root}.before`, ['stated'])}`);
   await open(page, doc, 'editor');
 
   const pencil = byId(page, 'fence-render-retag');

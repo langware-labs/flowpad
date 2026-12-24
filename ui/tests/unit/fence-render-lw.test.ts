@@ -1,5 +1,7 @@
 // The lw (langware) cards: ```statements and ```test_debug fences (docs/lw.md).
 import { describe, expect, it, vi } from 'vitest';
+import { indexBlocks, type PlacedBlock } from '@src/components/tags/block-index';
+import { NO_HOST_SERVICES } from '@src/components/milkdown-editor/plugins/fence-render/host-services';
 import { getFenceRenderer } from '@src/components/milkdown-editor/plugins/fence-render/registry';
 import { keepFocus } from '@src/components/milkdown-editor/plugins/fence-render/renderers/dom';
 import { lwChrome, renderLwCard, renderTestDebugCard } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw';
@@ -83,6 +85,105 @@ describe('a statements card', () => {
     chip(render('statements', STATEMENTS, { openTag })).click();
     expect(openTag).toHaveBeenCalledWith('machine_access.connected_machine');
     expect(chip(render('statements', STATEMENTS)).tagName).toBe('SPAN');
+  });
+
+  describe('beside the other blocks of its project', () => {
+    const SELF = 'machine_access.remote_control';
+    const placed = (tag: string, depends_on: string[] = []): PlacedBlock => ({
+      doc_id: tag,
+      doc_title: 'Doc',
+      block: { tag, depends_on, statements: [{ text: 'A rule.' }] },
+    });
+    const PROJECT = [
+      placed('machine_access.privileged_access'),
+      placed(SELF, ['machine_access.privileged_access']),
+      placed('sessions.live', [SELF]),
+    ];
+    const MISSING = ['machine_access.connected_machine'];
+
+    /** The card in a host that knows the project's blocks. `read` is the host reading them anew. */
+    function linked(options: { editable?: boolean; blocks?: PlacedBlock[] | null; source?: string } = {}) {
+      const host = document.body.appendChild(document.createElement('div'));
+      const [open, openTag, pick, commit] = [vi.fn(), vi.fn(), vi.fn(), vi.fn((_next: string) => true)];
+      let index = options.blocks === null ? undefined : indexBlocks(options.blocks ?? PROJECT, MISSING);
+      let redraw = () => {};
+      renderLwCard('statements', options.source ?? STATEMENTS, host, {
+        theme: 'dark',
+        blockId: 'b1',
+        editable: options.editable ?? false,
+        host: { ...NO_HOST_SERVICES, openTag, blocks: { index: () => index, watch: () => () => {}, open, pick } },
+        commit,
+        onBlocksChange: (next) => (redraw = next),
+      });
+      const get = (testId: string) => host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      const read = (blocks: PlacedBlock[]) => {
+        index = indexBlocks(blocks, MISSING);
+        redraw();
+      };
+      return { host, get, read, open, openTag, pick, commit };
+    }
+
+    it('shows what it depends on and what uses it, by short names that open the block browser', () => {
+      const { host, get, open, openTag } = linked();
+      expect(texts(host, 'lw-depends-on')).toEqual(['connected_machine · not found', 'privileged_access']);
+      expect(texts(host, 'lw-used-by')).toEqual(['sessions.live']);
+      get('lw-used-by')!.click();
+      host.querySelectorAll<HTMLElement>('[data-testid="lw-depends-on"]')[1].click();
+      get('lw-links-open')!.click();
+      expect(open.mock.calls).toEqual([['sessions.live'], ['machine_access.privileged_access'], [SELF]]);
+
+      // Only read: what leads nowhere says so and goes nowhere, and nothing changes a link.
+      expect([get('lw-depends-on')!.tagName, get('lw-depends-on')!.title]).toEqual([
+        'SPAN',
+        'No block has the tag machine_access.connected_machine',
+      ]);
+      expect(get('lw-link-add')).toBeNull();
+
+      // Another project's tag is not looked up here: it opens the tag browser.
+      const away = linked({ source: STATEMENTS.replace('machine_access.connected_machine', '--other--.x') });
+      away.get('lw-depends-on')!.click();
+      expect(away.openTag).toHaveBeenCalledWith('--other--.x');
+    });
+
+    it('has no row when a block that is only read has no links, and says nothing is missing before they are read', () => {
+      const alone = 'tag: a.b\nstatements:\n  - text: x\n';
+      expect(linked({ source: alone }).get('lw-links')).toBeNull();
+      expect(linked({ source: alone, editable: true }).get('lw-link-add')).not.toBeNull();
+      expect(texts(linked({ blocks: null }).host, 'lw-depends-on')).toEqual(['connected_machine', 'privileged_access']);
+    });
+
+    it('adds the block picked from the list, takes one off, and puts another in the place of a missing one', () => {
+      const { host, get, pick, commit } = linked({ editable: true });
+      const chosen = ['machine_access.connected_machine', 'machine_access.privileged_access'];
+      get('lw-link-add')!.click();
+      expect(pick.mock.calls[0].slice(0, 3)).toEqual([get('lw-link-add'), SELF, chosen]);
+      pick.mock.calls[0][3]('sessions.live');
+      expect(commit.mock.lastCall![0]).toContain('privileged_access\n  - sessions.live\nstatements:');
+      expect(document.activeElement).toBe(host.querySelectorAll('[data-testid="lw-depends-on"]')[2]); // on the new one
+
+      get('lw-link-off-machine_access.privileged_access')!.click();
+      expect(commit.mock.lastCall![0]).not.toContain('privileged_access\n');
+
+      get('lw-depends-on')!.click(); // the missing one
+      pick.mock.calls[1][3]('machine_access.grant');
+      expect(commit.mock.lastCall![0]).toContain('depends_on:\n  - machine_access.grant\n  - sessions.live\n');
+      expect(texts(host, 'lw-depends-on')).toEqual(['grant', 'sessions.live']);
+    });
+
+    it('redraws the links alone when the blocks are read anew: a sentence being typed stays', () => {
+      const { host, get, read } = linked({ editable: true });
+      const sentence = get('lw-statement-text-0')!;
+      sentence.focus();
+      sentence.textContent = 'Half a sen';
+      const add = get('lw-link-add');
+      read(PROJECT);
+      expect(get('lw-link-add')).toBe(add); // nothing new: an open list keeps its button
+
+      read([...PROJECT, placed('machine_access.connected_machine', [SELF])]);
+      expect(texts(host, 'lw-used-by')).toEqual(['connected_machine', 'sessions.live']);
+      expect(document.activeElement).toBe(sentence);
+      expect(sentence.textContent).toBe('Half a sen');
+    });
   });
 
   it('names its tag, and an Issues and a References tab with their counts', () => {

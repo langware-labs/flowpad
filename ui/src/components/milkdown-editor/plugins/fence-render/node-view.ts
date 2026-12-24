@@ -170,6 +170,8 @@ class FenceRenderNodeView implements NodeView {
   private activeView: string | null = null;
   /** The renderer's own state across renders (`FenceRenderContext.memory`). */
   private readonly memory = new Map<string, unknown>();
+  /** What the card on screen redraws when the project's blocks change (`FenceRenderContext.onBlocksChange`). */
+  private onBlocks: (() => void) | null = null;
   private unwatch: (() => void)[] = [];
   private renderTimer: ReturnType<typeof setTimeout> | null = null;
   /**
@@ -622,6 +624,10 @@ class FenceRenderNodeView implements NodeView {
         commit: this.commit,
         focusDocument: () => this.view.focus(),
         memory: this.memory,
+        onBlocksChange: (redraw) => {
+          if (!this.onBlocks) this.unwatch.push(this.getHost().blocks?.watch(() => this.onBlocks?.()) ?? (() => {}));
+          this.onBlocks = redraw;
+        },
         view: this.activeView ?? undefined,
       });
       if (token !== this.renderToken) return; // superseded by a newer render

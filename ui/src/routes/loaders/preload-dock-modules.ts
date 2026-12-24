@@ -81,6 +81,8 @@ export function preloadDockModules(requestUrl: URL): void {
   if (topView === 'tag') {
     if (subview === 'browse') {
       void import('@src/components/tags/TagBrowserView').catch(swallow);
+    } else if (subview === 'blocks') {
+      void import('@src/components/tags/BlockBrowserView').catch(swallow);
     } else {
       void import('@src/components/graph-view/TagGraphView').catch(swallow);
     }

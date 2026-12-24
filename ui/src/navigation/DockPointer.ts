@@ -2128,6 +2128,15 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.TAG, tag ? `browse/${encodeURIComponent(tag)}` : 'browse', options, layout);
   }
 
+  /** The project's statements blocks: all of them, the ones under a tag, or the one with that tag. */
+  static forBlockBrowser(
+    tag?: string | null,
+    options?: Record<string, string>,
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    return new DockPointer(ViewType.TAG, tag ? `blocks/${encodeURIComponent(tag)}` : 'blocks', options, layout);
+  }
+
   /**
    * Tag graph/tree at `/dock/tag/graph[/<name>]` — <name> is a dot-path
    * TAG NAME (not a typeid; ghost tags are first-class). Focus lives in
@@ -2157,11 +2166,13 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.TAG, pointer, DockPointer.subgraphOptions({ ...options, carry }), layout);
   }
 
-  /** Tags share one tab. The first segment selects the browser or the graph. */
-  static parseTagPointer(pointer: string | undefined): { sub: 'browse' | 'graph'; tag: string | null } | null {
+  /** Tags share one tab. The first segment selects the tag browser, the block browser or the graph. */
+  static parseTagPointer(
+    pointer: string | undefined,
+  ): { sub: 'browse' | 'blocks' | 'graph'; tag: string | null } | null {
     if (!pointer) return null;
     const [sub, tag, extra] = pointer.split('/');
-    if ((sub !== 'browse' && sub !== 'graph') || extra !== undefined) return null;
+    if ((sub !== 'browse' && sub !== 'blocks' && sub !== 'graph') || extra !== undefined) return null;
     return { sub, tag: tag ? DockPointer.tryDecode(tag) : null };
   }
 

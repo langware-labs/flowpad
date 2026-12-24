@@ -171,7 +171,8 @@ export function keepAs<T extends HTMLElement>(field: T, key: string): T {
 
 /**
  * Run `swap`, which draws `pane` anew, and put the caret back in the field it was in (`keepAs`).
- * A sentence being typed comes along with it: it is not in the document yet, only in the field.
+ * A sentence being typed comes along with it: it is not in the document yet, only in the field. A button only gets
+ * the focus back.
  */
 export function keepFocus(pane: HTMLElement, swap: () => void): void {
   const active = document.activeElement;
@@ -187,6 +188,10 @@ export function keepFocus(pane: HTMLElement, swap: () => void): void {
   const found = [...pane.querySelectorAll<HTMLElement>('[data-keep]')].filter((el) => el.dataset.keep === field.dataset.keep);
   const again = found.find((el) => el.dataset.testid === field.dataset.testid) ?? found[0];
   if (!again) return;
+  if (!input && !field.hasAttribute('contenteditable')) {
+    again.focus({ preventScroll: true });
+    return;
+  }
   if (!input) again.textContent = field.textContent;
   again.focus({ preventScroll: true });
   if (again instanceof HTMLTextAreaElement) again.setSelectionRange(...caret);

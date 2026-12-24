@@ -54,6 +54,7 @@ const same = (a: LwException | undefined, b: LwException) => JSON.stringify(a) =
 
 /** Carry the panels over an edit made on this card, before it is drawn again. */
 export function followEdit(panels: Panel[], change: LwEdit, block: LwBlock): void {
+  if (change.kind === 'link') return;
   // The statements' old places in their new order; -1 is a new one.
   const order = block.statements.map((_, i) => i);
   if (change.kind === 'add') order.splice(change.at ?? order.length, 0, -1);

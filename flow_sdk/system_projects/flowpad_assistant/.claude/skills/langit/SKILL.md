@@ -76,6 +76,19 @@ requirements:
 | `langit tree <tag>` | `flow tag tree <tag>`: the dependency tree under a tag; for a doc tag, the doc's blocks and theirs |
 | `langit list` | `flow tag blocks`: every doc that holds blocks, with its tags |
 
+## What it builds on
+
+A dependency that is missing costs the owner later: when a rule changes, nothing says what else was built on it. So
+look for it every time you create a doc or a block; never leave it for the owner to notice.
+
+1. `flow tag blocks` lists every doc with its blocks. Pick the ones that may define what yours takes for granted, and
+   read them: `flow tag show <tag>`.
+2. A statement of yours **builds on** a block when it uses a term that block defines, or would have to change if that
+   block's rule changed. Being about a similar subject is not enough.
+3. Name the narrowest tag: the block, and a doc's own tag only when you build on the doc as a whole. Leave out what is
+   already reached through another dependency, and never name a block that builds on yours (`flow tag check` refuses the loop).
+4. Nothing to build on: leave `depends_on` out, and say so in the reply.
+
 ## Starting
 
 1. **Find the doc.** Use the doc the owner names. Otherwise run `flow tag blocks` to see whether the topic already has a doc; if not, create one where the project keeps the docs of that subject (any folder under its docs), named `<slug>.md` (slug: up to 3 words, snake_case, the topic; the doc tag is the slug):
@@ -85,6 +98,8 @@ requirements:
    title: <Topic>
    tags:
    - <doc tag, e.g. machine_access>
+   depends_on:
+   - <tag of a block or a doc the topic builds on>
    description: <one sentence: what these statements govern>
    ---
    # <Topic>
@@ -92,7 +107,7 @@ requirements:
    > Statements by the owner. Do not edit without the owner's approval.
    ```
 
-   Do not write an `id:`; indexing adds it. When the topic builds on another doc or block, add a frontmatter list `depends_on:` with those tags; otherwise leave the key out. After writing the doc, create its tag once: `flow tag create <doc tag> --title "<Topic>" --description "<one sentence>"` (running it again for an existing tag is harmless). Block tags need no creating.
+   Do not write an `id:`; indexing adds it. Fill `depends_on:` as in "What it builds on"; when the topic builds on nothing, leave the key out. After writing the doc, create its tag once: `flow tag create <doc tag> --title "<Topic>" --description "<one sentence>"` (running it again for an existing tag is harmless). Block tags need no creating.
 2. **Read what is already stated** (skip for a doc you just created): `flow tag show <doc tag>` prints every block of the doc and every block they depend on.
 
 ## For every statement the owner gives
@@ -101,7 +116,7 @@ Do steps 1 to 3 before answering, one statement at a time. They are thinking and
 
 A sentence the owner says in a discussion (a question, an idea, "what about X", a clarification of one) is **not** a request to record it. Answer it. Record it only when the owner says to record it, or says yes when you ask.
 
-1. **Place it.** Keep the owner's meaning and words; fix only spelling and grammar. Choose its block: the existing block that is about the same subject, or a new block `<doc tag>.<subject>` when the statement brings a new subject. Set `depends_on` to the blocks whose statements it builds on.
+1. **Place it.** Keep the owner's meaning and words; fix only spelling and grammar. Choose its block: the existing block that is about the same subject, or a new block `<doc tag>.<subject>` when the statement brings a new subject. Set `depends_on` as in "What it builds on": for a new block always, and for an existing one when the statement brings a new dependency.
 2. **Check it against today.** Read the code the statement is about. The statement passes, or it gets `issues`: one sentence each, naming the file and what it does (`flow_sdk/utils/machine_id.py:29 never reads ~/.flow/machine_id`). Record only what the code shows, not what you infer from it. A violation you found in another repository is an issue too: name the repository in the sentence; `about` is for this project only. When the code does part of what the statement says, the missing part is the issue. If you could not check a statement, or a part of it (the code is not in this project), say which part under "Today" and record issues only for what you saw.
 3. **Cross-check it with the past.** Run `flow tag show <block tag>` (for a new block, show the blocks it will depend on) and compare the statement with every statement printed.
    - **It contradicts an earlier statement:** the new statement wins. Rewrite the earlier one, or leave it out of its block when nothing of it remains, and say which one changed. The new statement is true for the rest of the discussion; do not argue it again.
@@ -127,6 +142,7 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 **Then answer, in a few lines** (before approval the first line is **To record:**, and nothing is written yet):
 
 - **Recorded:** the statement and its block tag.
+- **Builds on:** the tags in the block's `depends_on`, or "nothing"; for a new doc, the doc's too.
 - **Today:** pass, or the issues.
 - **Past:** agrees, or which earlier statement changed and how.
 - **Follows:** the requirements added or removed.
@@ -148,9 +164,10 @@ A doc that still has proposed statements is a capture in progress: go straight t
    - The code does one job in two ways and neither is the rule: write both, and name the pair under "To decide".
    - The code follows no rule at all for a subject: write nothing, and name the subject under "No rule today".
    - Leave out what is already stated. A rule that contradicts a `stated` statement is not written either: name it under "To decide" (the code disagrees with what the owner stated).
-3. **Order them.** Group the statements in blocks by subject, `<doc tag>.<subject>`. A block depends on the blocks whose statements it builds on: what a thing is, before where it lives, before who may change it. Inside a block the most basic statement is first.
+3. **Order them.** Group the statements in blocks by subject, `<doc tag>.<subject>`. A block depends on the blocks whose statements it builds on, in this doc and in the project's other docs ("What it builds on"): what a thing is, before where it lives, before who may change it. Inside a block the most basic statement is first.
 4. **Check and write.** Check every statement against today (step 2 of "For every statement the owner gives"); that is what gives it its issues. Then put the blocks, a block before the blocks that depend on it, every new statement with `basis: proposed`. Write no requirements: a proposed statement is not decided, so nothing follows from it yet. Run `flow tag check`, then answer:
    - **Captured:** the doc, and each block in order with its number of statements.
+   - **Builds on:** what the doc depends on, and each block with its `depends_on`, or "nothing".
    - **Today:** how many pass, how many have issues.
    - **To decide:** each pair that contradicts, one line.
    - **No rule today:** each subject with no rule and what the code does instead, one line.
@@ -191,4 +208,4 @@ When the owner says the statements are closed, or the session's changes to the d
 3. When the project has a `docit` skill, run it:
    - docs were **edited**: `docit <the doc paths you changed>`;
    - a doc was **added**: also `docit index`. It reports whether the docs index is stale and writes nothing. Rebuilding the index (`docit index full`) costs model calls and touches other folders, so it is the owner's call: report that it is needed, do not run it unasked.
-4. Report: the doc, the blocks and their tags, how many statements pass and how many have issues, how many are still `proposed`, the requirements list, every "To decide" item the owner has not answered, and what the docs step reported (or that it could not run).
+4. Report: the doc, the blocks and their tags, every block you added that builds on nothing, how many statements pass and how many have issues, how many are still `proposed`, the requirements list, every "To decide" item the owner has not answered, and what the docs step reported (or that it could not run).

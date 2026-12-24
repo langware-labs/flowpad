@@ -1314,7 +1314,7 @@ msgid "{0} shared {name} with you"
 msgstr "{name} שותף איתך על ידי {0}"
 
 #. placeholder {0}: number(total)
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "{0} statements"
 msgstr "{0} היגדים"
 
@@ -2058,6 +2058,10 @@ msgstr "{n} דולגו: לא זמינות."
 
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} · default"
+msgstr ""
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "{name} · not found"
 msgstr ""
 
 #: src/components/calendar-view/CalendarEntryPanel.tsx
@@ -3196,7 +3200,7 @@ msgstr "כלל אחד"
 msgid "1 skill"
 msgstr "מיומנות אחת"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "1 statement"
 msgstr "היגד אחד"
 
@@ -3306,6 +3310,10 @@ msgstr "מפתח {label} שמור במחשב הזה"
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a {label} OAuth login on this machine"
 msgstr "התחברות OAuth של {label} במחשב הזה"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "A block holds the statements a document makes on one subject. Write one in any document."
+msgstr ""
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; replies go out as your bot."
@@ -3612,6 +3620,7 @@ msgstr "צוות ללא תקציב מקבל מאגר משלו, שנמשך מהמ
 msgid "A thread quiet this long ends; the next message starts a new one. Empty — never."
 msgstr "שרשור שנשאר שקט למשך זמן זה נסגר; ההודעה הבאה פותחת שרשור חדש. ריק — לעולם לא."
 
+#: src/components/tags/BlockBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "A to Z"
 msgstr ""
@@ -3952,6 +3961,10 @@ msgstr "הוסיפו הערה..."
 msgid "Add a comment…"
 msgstr "הוסיפו תגובה…"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Add a dependency"
+msgstr ""
+
 #: src/components/assets/editor/task/TaskDescription.tsx
 msgid "Add a description…"
 msgstr "הוספת תיאור…"
@@ -4099,6 +4112,10 @@ msgstr "יש להוסיף לפחות משתנה אחד"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Add automation"
 msgstr "הוספת אוטומציה"
+
+#: src/components/tags/TagSelector.tsx
+msgid "Add block…"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "Add Bookmark"
@@ -4833,6 +4850,12 @@ msgstr "כל העוזרים"
 msgid "All automations"
 msgstr "כל האוטומציות"
 
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "All blocks"
+msgstr ""
+
 #: src/components/favorites/FavoritesBreadcrumb.tsx
 #: src/components/favorites/FavoritesBreadcrumb.tsx
 msgid "All bookmarks"
@@ -5091,6 +5114,10 @@ msgstr "כבר חבר — שנו את התפקיד שלהם ברשימה למע�
 #: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Already a participant"
+msgstr ""
+
+#: src/components/tags/TagSelector.tsx
+msgid "Already added"
 msgstr ""
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
@@ -6791,8 +6818,8 @@ msgstr "אזור AWS עבור Bedrock"
 #: src/components/phone-shell/MobileChats.tsx
 #: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
-#: src/components/tags/TagBrowserView.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
@@ -6925,6 +6952,10 @@ msgstr "לא טוב"
 msgid "Balanced"
 msgstr "מאוזן"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Base blocks"
+msgstr ""
+
 #: src/components/artifacts/artifact-form.tsx
 msgid "Base path"
 msgstr "נתיב בסיס"
@@ -7016,9 +7047,21 @@ msgstr "חיוב ומפתחות ←"
 msgid "Bless \"{name}\" — create its Tag entity"
 msgstr "אישור \"{name}\" — יצירת ישות Tag"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "block"
+msgstr ""
+
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Block"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Block browser"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Block path"
 msgstr ""
 
 #: src/components/conversation/trust-marks.tsx
@@ -7044,6 +7087,19 @@ msgstr "חסום על ידי: "
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "Blocked tools"
 msgstr "כלים חסומים"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "blocks"
+msgstr ""
+
+#: src/components/tags/tag-browser-parts.tsx
+#: src/types/ViewType.ts
+msgid "Blocks"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Blocks are available on your desktop."
+msgstr ""
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Blocks: "
@@ -7167,7 +7223,7 @@ msgstr "הובאו לפרויקט"
 
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Browse"
 msgstr "עיינו"
 
@@ -8805,7 +8861,7 @@ msgstr "נקו אינדקס"
 #: src/components/asset-counters/AssetItems.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Clear search"
 msgstr "נקו חיפוש"
 
@@ -12074,6 +12130,10 @@ msgstr "לא ניתן להפעיל."
 msgid "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 msgstr "לא ניתן היה לטעון את {0}… ({1}) — נפתח {fallbackPointer} במקומו."
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Couldn’t load blocks. Try again"
+msgstr ""
+
 #: src/components/tags/TagBrowserView.tsx
 msgid "Couldn’t load tags. Try again"
 msgstr ""
@@ -12101,6 +12161,10 @@ msgstr "לא ניתן לפתוח טרמינל"
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "Couldn’t open item. Refresh tags and try again."
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Couldn’t open the document. Refresh and try again."
 msgstr ""
 
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
@@ -13068,6 +13132,8 @@ msgstr "מחיקה"
 #: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
@@ -13555,6 +13621,8 @@ msgstr "תלויות"
 #: src/components/milkdown-editor/plugins/doc-tags.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/BlockBrowserView.tsx
 msgid "Depends on"
 msgstr "תלוי ב-"
 
@@ -14206,6 +14274,14 @@ msgstr "מרחק"
 #: src/components/automations/automation-words.ts
 msgid "do nothing yet"
 msgstr "עדיין לא עושה דבר"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "doc"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "docs"
+msgstr ""
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
@@ -16798,6 +16874,10 @@ msgstr "סינונים ומגבלות"
 msgid "Final"
 msgstr "סופי"
 
+#: src/components/tags/TagSelector.tsx
+msgid "Find a block"
+msgstr ""
+
 #: src/components/automations/AutomationPage.tsx
 msgid "Find agent rules"
 msgstr "חפשו כללי סוכן"
@@ -17272,7 +17352,7 @@ msgstr "לוגו Flowpad.ai"
 msgid "Flowpad's assistant is fixing the app"
 msgstr "העוזר של Flowpad מתקן את האפליקציה"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Flowpad’s default namespace needs no prefix."
 msgstr ""
 
@@ -17427,7 +17507,7 @@ msgstr "הפורמטים לא ידועים"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
@@ -20133,7 +20213,7 @@ msgstr "הקבצים שלו עדיין לא נמצאים במחשב הזה"
 msgid "Its files live in git, and it is not linked to a repository yet. Publish it from the FlowPad desktop app to view and edit it here."
 msgstr "הקבצים שלו שמורים ב-git, והוא עדיין לא מקושר למאגר. ניתן לפרסם אותו מאפליקציית FlowPad למחשב כדי להציג ולערוך אותו כאן."
 
-#: src/components/automations/AutomationPage.tsx
+#: src/components/automations/automation-words.ts
 msgid "Its folder is removed too. Past runs stay in the history."
 msgstr "התיקייה שלה תימחק גם כן. ההרצות הקודמות יישארו בהיסטוריה."
 
@@ -21322,6 +21402,11 @@ msgstr "טוען נכסים…"
 msgid "Loading backlinks…"
 msgstr "טוען קישורים חוזרים…"
 
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Loading blocks…"
+msgstr ""
+
 #: src/components/git/BranchPicker.tsx
 msgid "Loading branches…"
 msgstr "טוען ענפים…"
@@ -21846,6 +21931,10 @@ msgstr "התנתקו"
 #: src/components/machine-overview/machine-overview.tsx
 msgid "Logs"
 msgstr "יומנים"
+
+#: src/components/tags/tag-browser-parts.tsx
+msgid "Look at"
+msgstr ""
 
 #: src/components/automations/TestPanel.tsx
 msgid "Looking for recent events…"
@@ -22955,6 +23044,10 @@ msgstr ""
 msgid "Most subtags"
 msgstr ""
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Most used"
+msgstr ""
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Mount"
 msgstr "נקודת עיגון"
@@ -23195,7 +23288,7 @@ msgstr "name@example.com"
 msgid "Names only, never values"
 msgstr "שמות בלבד, אף פעם לא ערכים"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Namespace {label}"
 msgstr ""
 
@@ -23777,7 +23870,7 @@ msgstr ""
 msgid "next {time}"
 msgstr ""
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Next {title}"
 msgstr ""
 
@@ -23987,6 +24080,19 @@ msgstr "אין קבצים מצורפים"
 #: src/components/milkdown-editor/side-windows/BacklinksTab.tsx
 msgid "No backlinks yet."
 msgstr "אין קישורים חוזרים עדיין."
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No block has the tag {tag}"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No block in this project has the tag {name}."
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No blocks in this project yet."
+msgstr ""
 
 #: src/components/favorites/FavoritesTreeMenu.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
@@ -24674,6 +24780,11 @@ msgstr "אין התאמות."
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "No matching access key on this account."
 msgstr "אין מפתח גישה תואם בחשבון הזה."
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/TagSelector.tsx
+msgid "No matching blocks"
+msgstr ""
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No matching conversations"
@@ -25733,6 +25844,7 @@ msgid "not found"
 msgstr "לא נמצא"
 
 #: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/tags/BlockBrowserView.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Not found"
@@ -26109,6 +26221,10 @@ msgstr "הערות · {0}"
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "nothing"
 msgstr "אין"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Nothing"
+msgstr ""
 
 #: src/components/assets/editor/wizard/WizardForm.tsx
 msgid "Nothing — this wizard is run by hand. Add a trigger asset under its agentic-assets/trigger/ folder to have it run itself."
@@ -26942,7 +27058,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tabs/SessionTabLine.tsx
 #: src/components/tabs/SessionTabLine.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
@@ -27337,6 +27453,11 @@ msgstr "פתיחת דסק עזרה"
 msgid "Open in"
 msgstr "פתיחה ב-"
 
+#. placeholder {0}: placed.doc_title
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Open in {0}"
+msgstr ""
+
 #: src/components/tabs/TabStrip.tsx
 msgid "Open in {from}"
 msgstr ""
@@ -27354,6 +27475,10 @@ msgstr "פתיחה בכרטיסיית דפדפן חדשה"
 #: src/components/display-toolbar/GenericDisplayToolbar.tsx
 msgid "Open in a new tab"
 msgstr "פתיחה בכרטיסייה חדשה"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Open in block browser"
+msgstr ""
 
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/entity-card/EntityCard.tsx
@@ -28427,7 +28552,7 @@ msgstr "שינויים, סביבה, שירותים"
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/project-home/ProjectHome.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Overview"
 msgstr "סקירה כללית"
 
@@ -28671,7 +28796,7 @@ msgstr "צ'אטים קודמים"
 msgid "Past questions"
 msgstr "שאלות קודמות"
 
-#: src/components/automations/AutomationPage.tsx
+#: src/components/automations/automation-words.ts
 #: src/components/automations/MessageRulePage.tsx
 msgid "Past runs stay in the history."
 msgstr "הרצות קודמות יישארו בהיסטוריה."
@@ -29547,7 +29672,7 @@ msgstr "הקודם"
 msgid "Previous {stepName}"
 msgstr ""
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Previous {title}"
 msgstr ""
 
@@ -30087,8 +30212,7 @@ msgstr "פרומפטים בתור לאגנט זה; השרת מזריק כל אח
 msgid "Properties"
 msgstr "מאפיינים"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
 msgid "proposed"
 msgstr "הוצע"
 
@@ -30108,8 +30232,7 @@ msgstr "פרוטוקול"
 msgid "Prove and connect"
 msgstr "הוכיחו וקשרו"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
 msgid "proven"
 msgstr "הוכח"
 
@@ -31095,6 +31218,11 @@ msgstr "רעננו פעילות"
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Refresh analysis"
 msgstr "רעננו ניתוח"
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Refresh blocks"
+msgstr ""
 
 #: src/components/docs-viewer/DocsNavigator.tsx
 msgid "Refresh docs"
@@ -33908,6 +34036,11 @@ msgstr "נאטמו במחשב הזה עבור ה-Flowpad של כל נמען — 
 msgid "Search"
 msgstr "חיפוש"
 
+#. placeholder {0}: number(entries.length)
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Search {0} blocks"
+msgstr ""
+
 #. placeholder {0}: channel.label
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Search {0} contacts"
@@ -33953,6 +34086,10 @@ msgstr "חפשו כל ישות. בחירה של אחת מכניסה [[wikilink]]
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Search assets…"
 msgstr "חפשו assets…"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Search blocks"
+msgstr ""
 
 #: src/components/hooks-view/HooksBrowser.tsx
 msgid "Search by event, command, matcher, path, scope, or plugin"
@@ -34319,6 +34456,10 @@ msgstr "בחרו את {label}"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Select {name}"
 msgstr "בחרו את {name}"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Select a block to open it"
+msgstr ""
 
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Select a context."
@@ -36673,6 +36814,10 @@ msgstr "במקום אחר"
 #~ msgid "soon"
 #~ msgstr ""
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Sort blocks"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Sort by added lines"
 msgstr "מיון לפי שורות שנוספו"
@@ -37200,8 +37345,7 @@ msgstr "מצב"
 #~ msgid "State: running"
 #~ msgstr "מצב: רץ"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
 msgid "stated"
 msgstr "הוצהר"
 
@@ -37976,6 +38120,7 @@ msgstr "תגית"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/milkdown-editor/plugins/doc-tags.ts
+#: src/components/tags/BlockBrowserView.tsx
 msgid "Tag"
 msgstr "תגית"
 
@@ -38039,6 +38184,7 @@ msgstr ""
 
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
+#: src/components/tags/tag-browser-parts.tsx
 #: src/i18n/type-labels.ts
 #: src/types/ViewType.ts
 msgid "Tags"
@@ -38048,7 +38194,7 @@ msgstr "תגיות"
 msgid "Tags are available on your desktop."
 msgstr ""
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Tags in this namespace start with --{ns}--."
 msgstr ""
 
@@ -38066,6 +38212,10 @@ msgstr ""
 
 #: src/components/conversation/TicketStatusControl.tsx
 msgid "Take it over first"
+msgstr ""
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Take off {tag}"
 msgstr ""
 
 #: src/components/tags/ClassifyTable.tsx
@@ -39171,6 +39321,14 @@ msgstr "המספר שלפני הנקודתיים בטוקן הבוט."
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
 msgstr "זה שכבר ביצעתם"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "The open project has no block with this tag"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "The open project has no blocks"
+msgstr ""
 
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
@@ -40393,6 +40551,10 @@ msgstr "לפרויקט זה אין תיקייה בדיסק, ולכן לא נית
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "This project has no hosted repository yet."
 msgstr "לפרויקט הזה אין עדיין מאגר מתארח."
+
+#: src/components/tags/TagSelector.tsx
+msgid "This project has no other blocks"
+msgstr ""
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "This project has no secret manager yet — Share secrets continues to set one up."
@@ -42209,7 +42371,11 @@ msgid "Use {picked}"
 msgstr ""
 
 #: src/routes/loaders/load-dock-pointer.ts
-msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+#~ msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+#~ msgstr ""
+
+#: src/routes/loaders/load-dock-pointer.ts
+msgid "Use /dock/tag/browse, /dock/tag/blocks or /dock/tag/graph, optionally followed by a dot-separated tag name."
 msgstr ""
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
@@ -42350,7 +42516,9 @@ msgstr "נכסים בשימוש"
 #: src/components/connections-manager.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/schema-tree/SchemaTreeView.tsx
+#: src/components/tags/BlockBrowserView.tsx
 msgid "Used by"
 msgstr "בשימוש על ידי"
 
@@ -42429,6 +42597,10 @@ msgstr "משתמש במפתח"
 #. placeholder {0}: s.credential
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Uses the {0} credential"
+msgstr ""
+
+#: src/components/tags/TagSelector.tsx
+msgid "uses this"
 msgstr ""
 
 #: src/components/project-home/ProjectMcpServers.tsx

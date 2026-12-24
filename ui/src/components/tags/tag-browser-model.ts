@@ -129,7 +129,7 @@ export function tagList(tag: TagBranch, type: string, sort: string) {
     });
 }
 
-type StatementCounts = Record<LwBasis | 'unmarked', number>;
+export type StatementCounts = Record<LwBasis | 'unmarked', number>;
 type StatementDoc = { heading: string; blocks: ({ tag: string } & StatementCounts)[] };
 
 /**
@@ -146,6 +146,13 @@ export function statementsAt(item: GraphNodePayload, tag: string) {
   }
   return { heading: doc.heading, counts, inBlock: here.length > 0 };
 }
+
+/** Whether a doc of the project has a block with the tag or under it (all tags: any block). */
+export const hasBlocks = (tag: TagBranch, projectId: string | undefined) =>
+  [...tag.items].some((item) => {
+    const said = item.properties?.project_id === projectId && statementsAt(item, tag.name);
+    return said && (!tag.name || said.inBlock);
+  });
 
 export function pageOf<T>(list: T[], requested: string | undefined, size: number) {
   const last = Math.max(1, Math.ceil(list.length / size));

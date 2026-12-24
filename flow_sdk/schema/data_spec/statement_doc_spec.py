@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from flow_sdk.schema.data_spec.lw_spec import StatementsBlockSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -34,3 +35,14 @@ class StatementDocSpec(DataSpec):
     #: The document's first ``#`` heading.
     heading: str = ""
     blocks: list[StatementBlockSummarySpec] = []
+
+
+class PlacedBlockSpec(DataSpec):
+    """A block with the doc it is written in, as the app reads a project's blocks: never stored."""
+
+    spec_kind: ClassVar[str] = "lw.statement_doc.placed"
+
+    #: The doc's row id, and the title it is shown by.
+    doc_id: str
+    doc_title: str = ""
+    block: StatementsBlockSpec

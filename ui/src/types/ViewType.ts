@@ -46,8 +46,8 @@ type LucideExportName = {
 export interface ViewerMeta {
   title: MessageDescriptor;
   /** A view whose pointer selects between screens with different names (the endpoints view: LLM or
-   *  Cloud APIs) names the one a pointer shows; `undefined` = `title`. */
-  titleFor?: (pointer: string) => MessageDescriptor | undefined;
+   *  Cloud APIs) says what differs for the one a pointer shows. Read through `viewerTitle` / `viewerIconName`. */
+  screenFor?: (pointer: string) => Partial<Pick<ViewerMeta, 'title' | 'iconName'>> | undefined;
   /**
    * Icon component name (a string, to keep JSX out of this shared module).
    *
@@ -310,6 +310,8 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.TAG]: {
     title: msg`Tags`,
     iconName: 'Tag',
+    screenFor: (pointer) =>
+      /^blocks(\/|$)/.test(pointer) ? { title: msg`Blocks`, iconName: 'flowpad.statements' } : undefined,
     tabLocation: 'dedicated',
     canAddAsTab: false,
     // <tag> in the pointer is in-view focus navigation — every focused
@@ -331,7 +333,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   // `api[/…]` is the Cloud APIs side of the same screen (`llm-endpoints-pointer`), named as its header is.
   [ViewType.LLM_ENDPOINTS]: {
     title: msg`LLM Endpoints`,
-    titleFor: (pointer) => (/^api(\/|$)/.test(pointer) ? msg`Cloud API Endpoints` : undefined),
+    screenFor: (pointer) => (/^api(\/|$)/.test(pointer) ? { title: msg`Cloud API Endpoints` } : undefined),
     iconName: 'Waypoints',
     tabLocation: 'dedicated',
     canAddAsTab: false,
@@ -648,8 +650,17 @@ export function viewerTitle(
 ): string | undefined {
   if (!viewType) return undefined;
   const meta = VIEWER_REGISTRY[viewType as ViewType];
-  const descriptor = (pointer ? meta?.titleFor?.(pointer) : undefined) ?? meta?.title;
+  const descriptor = (pointer ? meta?.screenFor?.(pointer)?.title : undefined) ?? meta?.title;
   return descriptor ? i18n._(descriptor) : undefined;
+}
+
+/** The view's glyph, as the screen its pointer shows is drawn. */
+export function viewerIconName(
+  viewType: ViewType | string | null | undefined,
+  pointer?: string | null,
+): ViewerMeta['iconName'] | undefined {
+  const meta = viewType ? VIEWER_REGISTRY[viewType as ViewType] : undefined;
+  return (pointer ? meta?.screenFor?.(pointer)?.iconName : undefined) ?? meta?.iconName;
 }
 
 /** Is this view a HOST tab (it draws its own nested strip of child tabs)? The one

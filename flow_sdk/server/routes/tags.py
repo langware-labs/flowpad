@@ -175,6 +175,16 @@ async def tag_names_route():
     return ApiSuccessResponse(data={"names": await tag_names()})
 
 
+@router.get("/api/v1/tags/blocks")
+async def project_blocks_route(project: Optional[str] = None):
+    """Every ``statements`` block of a project (``PlacedBlockSpec``), and the links between them that lead nowhere:
+    the links on a block and the block browser. Without ``project``: the blocks of docs that belong to none."""
+    from flow_sdk.tags.bindings import project_blocks  # noqa: PLC0415
+
+    blocks, missing = await project_blocks(project)
+    return ApiSuccessResponse(data={"blocks": [block.model_dump() for block in blocks], "missing": missing})
+
+
 @router.post("/api/v1/tags/relay")
 async def relay_tag(request: Request):
     """A tag another process of this instance emitted, for the app's bus and clients (``tags/relay.py``).

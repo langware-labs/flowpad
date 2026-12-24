@@ -125,7 +125,7 @@ class ViewType(StrEnum):
     # People-and-teams admin. The org WORLDVIEW is the same data drawn as a graph
     # and stays the advanced view; this is the plain screen.
     ORGANIZATION = "organization"  # /dock/hub/organization
-    TAG = "tag"  # /dock/tag/browse[/<dot.name>] or /dock/tag/graph[/<dot.name>]
+    TAG = "tag"  # /dock/tag/browse[/<dot.name>], /dock/tag/blocks[/<dot.name>] or /dock/tag/graph[/<dot.name>]
     SUBGRAPH = "subgraph"  # /dock/subgraph/<projection>[/<focusKey>]
     K_BROWSER = "k-browser"  # Docs knowledge browser - /dock/k-browser/<vfs|typeid>/<value>
     LENS = "lens"  # Lens viewer for specialized content (e.g. transcripts)
@@ -571,10 +571,18 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         _REQ,
         folds_pointer=True,
         label="Tags",
-        aliases=("tag browser", "tag graph", "taxonomy"),
-        pointer_form="browse[/<name>] or graph[/<name>]",
-        subplaces=(("browse", "Tag browser"), ("graph", "Tag graph")),
-        subplace_names=(("browse", ("tags", "tag browser", "taxonomy")), ("graph", ("tag graph",))),
+        aliases=("tag browser", "block browser", "tag graph", "taxonomy"),
+        pointer_form="browse[/<name>], blocks[/<name>] or graph[/<name>]",
+        subplaces=(
+            ("browse", "Tag browser"),
+            ("blocks", "Block browser: the statements blocks of the open project, and what depends on what"),
+            ("graph", "Tag graph"),
+        ),
+        subplace_names=(
+            ("browse", ("tags", "tag browser", "taxonomy")),
+            ("blocks", ("blocks", "block browser")),
+            ("graph", ("tag graph",)),
+        ),
     ),
     ViewType.SUBGRAPH: _m(_REQ, folds_pointer=True, label="Subgraph"),
     # Bare, it has no docs root to show: it opens on a folder (``vfs/<path>``).

@@ -47,6 +47,10 @@
   & .tb-namespace, & [aria-pressed=true], & .tb-parents [aria-current] {
     color:var(--tb-active); background:color-mix(in srgb,var(--tb-active) 10%,var(--tb-paper)); font-weight:600
   }
+  & .tb-switch {display:inline-flex; flex:none; gap:2px; padding:2px; border:1px solid var(--tb-line); border-radius:10px; color:var(--tb-muted); font-size:13px}
+  & .tb-switch button {padding:4px 10px; font-weight:550}
+  & .tb-brand .tb-switch :is(svg,.fp-icon) {width:15px; height:15px; flex:none}
+  & .tb-switch [aria-selected=true] {color:var(--tb-active); background:color-mix(in srgb,var(--tb-active) 10%,var(--tb-paper)); font-weight:600}
   & .tb-icon {padding:8px; color:var(--tb-muted)}
   & .tb-graph {color:var(--tb-active); border:1px solid var(--tb-line)}
   & .tb-icon svg {width:18px; height:18px}
@@ -123,6 +127,25 @@
   & .tb-item b, & .tb-item small {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:inherit; text-align:start}
   & .tb-item small {font-weight:450}
   &[data-overview=false] .tb-secondary {border-inline-start:1px solid var(--tb-line); padding-inline-start:10px}
+
+  /* A block between what it depends on and what uses it. */
+  &[data-block=true] {grid-template-columns:22% 41% 24%; padding-inline:2.5%}
+  &[data-block=true] .tb-secondary {border:0}
+  & .tb-none {align-self:flex-start; margin-block:auto; padding-inline:10px}
+  & .tb-row > span + small {flex:none}
+  & .tb-block {gap:8px; padding:20px 22px 16px; max-height:100%; border:1px solid var(--tb-line); border-radius:14px; background:color-mix(in srgb,var(--tb-hover) 38%,var(--tb-paper))}
+  & .tb-block > :is(h2,code,.tb-open) {flex:none}
+  & .tb-block .tb-hub {top:50%}
+  & .tb-block .tb-in {inset-inline:-6px auto}
+  & .tb-block ol {margin:6px 0 2px; min-height:0; overflow:auto; scrollbar-width:thin}
+  & .tb-block li {display:flex; align-items:flex-start; gap:9px; padding:9px 0; border-top:1px solid var(--tb-line); color:var(--tb-ink); font-size:13.5px; line-height:1.45}
+  & .tb-block li > [dir] {flex:1; min-width:0; overflow-wrap:anywhere; white-space:pre-line}
+  & .tb-num {flex:none; min-width:1.375rem; padding:0 .375rem; border-radius:999px; text-align:center; font-size:11px; font-weight:600; line-height:1.375rem; background:hsl(var(--primary) / .18)}
+  & .tb-basis {flex:none; padding:0 .375rem; border:1px solid var(--tb-line); border-radius:999px; color:var(--tb-muted); font-size:10px; line-height:1.25rem}
+  & .tb-basis[data-basis=stated] {color:hsl(142 60% 40%); border-color:hsl(142 60% 40% / .5)}
+  & .tb-basis[data-basis=proposed] {color:hsl(212 80% 52%); border-color:hsl(212 80% 52% / .5)}
+  & .tb-block .tb-open {align-self:flex-start; margin-inline-start:-6px; padding:6px 8px}
+  & .tb-open .fp-icon {width:16px; height:16px; flex:none}
 }
 @container (max-width: 1250px) {
   .tag-browser header {flex-wrap:wrap; gap:8px}
@@ -157,4 +180,8 @@
   .tb-map .tb-parents [aria-current]::after {border-top-style:solid}
   .tb-map[data-overview=false] .tb-curves {display:none}
   .tb-map[data-overview=false] .tb-row {border-bottom:1px solid var(--tb-line)}
+  .tag-browser .tb-map[data-block=true] {overflow-y:auto}
+  .tb-map[data-block=true] > section {flex:none}
+  .tb-map[data-overview=false] .tb-block {margin-block:12px; padding:14px 16px 12px; max-height:none}
+  .tb-map .tb-block .tb-hub {display:none}
 }

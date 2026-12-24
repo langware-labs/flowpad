@@ -18,24 +18,29 @@ import { t } from '@lingui/core/macro';
  * which may run over several lines, goes into the block's YAML as it is
  * (`lw-edit.ts`), and statements can be added and deleted there. A sentence cannot break a
  * tag or a dependency, so it needs no check against the rest of the project.
- * Everything else — tags, dependencies, issues, files — is written by
+ * What a block depends on is picked from the project's blocks, those that use it left out.
+ * Everything else — issues, files — is written by
  * `flow tag put` (the `langit` and `tagit` skills), which does that check, or
  * by hand on the Code tab.
  *
- * Everything a statements card shows is in the block. A
+ * Everything a statements card shows is in the block, except what uses it and which of its
+ * links lead nowhere: those the host knows (`BlockLinks`). A
  * `test_debug` card also asks the tag index where its bound tests are now.
  */
 
-import { Trash2 } from 'lucide-react';
+import { TriangleAlert, Trash2, Waypoints, X } from 'lucide-react';
 
+import { linkKind, tagBeside, usersOf } from '@src/components/tags/block-index';
+import type { BlockLinks } from '../host-services';
 import { registerFenceRenderer, type FenceChrome, type FenceRenderContext, type FenceRenderer } from '../registry';
 import { ensureBreadcrumbContext, peekBreadcrumbContext } from './breadcrumb-context';
 import { formatSiteLabel } from './breadcrumb-schema';
 import { applyCardEdit } from './card-edit';
-import { ADD_ICON, addButton, editable, el, iconButton, iconMarkup, keepAs, ownDirection } from './dom';
+import { ADD_ICON, addButton, editable, el, iconButton, iconMarkup, keepAs, keepFocus, ownDirection } from './dom';
 import { applyLwEdit, type LwEdit } from './lw-edit';
 import { addExceptions, followEdit, syncPanels, type Panel } from './lw-exceptions';
 import {
+  basisWords,
   LW_BASES,
   parseLwBlock,
   type LwBasis,
@@ -50,6 +55,9 @@ import { chipRow, fileNameChip, siteChip } from './site-chip';
 import { resolveRelPath } from './source-location';
 
 const DELETE_ICON = iconMarkup(Trash2);
+const LINKS_ICON = iconMarkup(Waypoints, 14);
+const UNLINK_ICON = iconMarkup(X, 11);
+const GONE_ICON = iconMarkup(TriangleAlert, 11);
 
 function section(label: string, body: HTMLElement): HTMLElement {
   const wrap = el('div', 'lw-card-section');
@@ -58,19 +66,88 @@ function section(label: string, body: HTMLElement): HTMLElement {
   return wrap;
 }
 
+/** A tag as a chip: a button that opens something, or only a label. */
+function tagChip(name: string, testId: string, open?: (chip: HTMLElement) => void): HTMLElement {
+  const chip = el(open ? 'button' : 'span', 'lw-card-tag-chip', name);
+  chip.setAttribute('data-testid', testId);
+  if (open) {
+    chip.setAttribute('type', 'button');
+    chip.addEventListener('click', () => open(chip));
+  }
+  return chip;
+}
+
 function dependsOn(label: string, tags: string[], ctx: FenceRenderContext): HTMLElement {
+  const { openTag } = ctx.host;
   const row = el('div', 'lw-card-chips');
-  tags.forEach((name) => {
-    const { openTag } = ctx.host;
-    const chip = el(openTag ? 'button' : 'span', 'lw-card-tag-chip', name);
-    if (openTag) {
-      chip.setAttribute('type', 'button');
-      chip.addEventListener('click', () => openTag(name));
-    }
-    chip.setAttribute('data-testid', 'lw-depends-on');
-    row.appendChild(chip);
-  });
+  row.append(...tags.map((name) => tagChip(name, 'lw-depends-on', openTag && (() => openTag(name)))));
   return section(label, row);
+}
+
+/** One end of a link of the block `self`. `repair` is what a click does when no block has the tag. */
+function linkChip(
+  tag: string,
+  self: string,
+  testId: string,
+  { host }: FenceRenderContext,
+  repair?: (chip: HTMLElement) => void,
+): HTMLElement {
+  const kind = linkKind(host.blocks?.index(), tag);
+  const missing = kind === 'missing';
+  const name = tagBeside(tag, self);
+  const open = { block: () => host.blocks?.open(tag), elsewhere: () => host.openTag?.(tag), missing: repair }[kind];
+  const chip = keepAs(tagChip(missing ? t`${name} · not found` : name, testId, open), `${testId}-${tag}`);
+  chip.title = missing ? t`No block has the tag ${tag}` : tag;
+  if (missing) {
+    chip.dataset.missing = 'true';
+    chip.insertAdjacentHTML('afterbegin', GONE_ICON);
+  }
+  return chip;
+}
+
+/** What the block depends on and what uses it, side by side. Nothing to show in a document that is only read: `null`. */
+function linksRow(block: LwBlock, links: BlockLinks, ctx: FenceRenderContext, edit: (change: LwEdit) => void): HTMLElement | null {
+  const users = usersOf(links.index(), block.tag);
+  if (!ctx.editable && !block.dependsOn.length && !users.length) return null;
+  const row = el('div', 'lw-card-section lw-links');
+  row.setAttribute('data-testid', 'lw-links');
+  const part = (label: string, chips: HTMLElement[]) => {
+    const list = el('div', 'lw-card-chips');
+    list.append(...chips);
+    row.appendChild(section(label, list));
+  };
+  const pick = (anchor: HTMLElement, was: string | null) =>
+    links.pick(anchor, block.tag, block.dependsOn, (now) => edit({ kind: 'link', was, now }));
+
+  const deps = block.dependsOn.map((tag) => {
+    const chip = linkChip(tag, block.tag, 'lw-depends-on', ctx, ctx.editable ? (at) => pick(at, tag) : undefined);
+    if (!ctx.editable) return chip;
+    const wrap = el('span', 'lw-link');
+    const offId = `lw-link-off-${tag}`;
+    const off = iconButton('lw-link-off', offId, t`Take off ${tag}`, UNLINK_ICON, () => edit({ kind: 'link', was: tag, now: null }));
+    wrap.append(chip, keepAs(off, offId));
+    return wrap;
+  });
+  if (ctx.editable) {
+    const add = keepAs(
+      iconButton('fence-render-action', 'lw-link-add', t`Add a dependency`, ADD_ICON, () => pick(add, null)),
+      'lw-link-add',
+    );
+    add.setAttribute('aria-haspopup', 'dialog');
+    deps.push(add);
+  }
+  if (deps.length) part(t`Depends on`, deps);
+  if (users.length) {
+    part(
+      t`Used by`,
+      users.map((tag) => linkChip(tag, block.tag, 'lw-used-by', ctx)),
+    );
+  }
+  const open = iconButton('fence-render-action lw-links-open', 'lw-links-open', t`Open in block browser`, LINKS_ICON, () =>
+    links.open(block.tag),
+  );
+  row.appendChild(keepAs(open, 'lw-links-open'));
+  return row;
 }
 
 function fileChip(file: LwFileRef, root: string | null, ctx: FenceRenderContext): HTMLElement {
@@ -91,7 +168,7 @@ function showBasis(select: HTMLSelectElement, basis: LwBasis): void {
 /** A statement's basis. With `pick` (an editable card) the badge is a dropdown that changes it. */
 function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HTMLElement | null {
   if (!statement.basis) return null;
-  const words = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` };
+  const words = basisWords();
   if (pick) {
     const select = el('select', 'lw-card-badge');
     select.setAttribute('data-testid', 'lw-basis');
@@ -351,6 +428,21 @@ function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderConte
   return rowsSection(t`Statements`, rows);
 }
 
+/** Draw the links of a card, in place of the ones it has: the statements under them are left as they are. */
+function drawLinks(card: HTMLElement, block: LwBlock, ctx: FenceRenderContext, edit: (change: LwEdit) => void): void {
+  const links = ctx.host.blocks;
+  if (!links) return;
+  const index = links.index();
+  const key = JSON.stringify([block.dependsOn.map((tag) => [tag, linkKind(index, tag)]), usersOf(index, block.tag)]);
+  if (card.dataset.links === key) return; // the list may be open at one of its buttons
+  card.dataset.links = key;
+  keepFocus(card, () => {
+    card.querySelector('.lw-links')?.remove();
+    const row = linksRow(block, links, ctx, edit);
+    if (row) card.prepend(row);
+  });
+}
+
 function buildCard(
   block: LwBlock,
   ctx: FenceRenderContext,
@@ -365,8 +457,9 @@ function buildCard(
   else if (ctx.view === VIEW.references) card.appendChild(referencesView(block, root, ctx));
   else if (ctx.view === VIEW.requirements) card.appendChild(requirementsView(block));
   else {
-    if (block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn, ctx));
+    if (!ctx.host.blocks && block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn, ctx));
     card.appendChild(statementsView(block, root, ctx, panels, edit));
+    drawLinks(card, block, ctx, edit);
   }
   return card;
 }
@@ -463,6 +556,10 @@ const sentenceKey = (text: string) => `sentence:${text}`;
 function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRenderContext, panels: Panel[]): void {
   const block = parse(kind, source);
   syncPanels(panels, block);
+  const relink = () => {
+    const card = host.querySelector<HTMLElement>('.lw-card');
+    if (card && !ctx.view) drawLinks(card, block, ctx, edit);
+  };
   const edit = (change: LwEdit) => {
     const next = edited(kind, source, change);
     if (next === source) return;
@@ -483,6 +580,15 @@ function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRe
       if (badge && basis) showBasis(badge, basis);
       return;
     }
+    if (change.kind === 'link') {
+      block.dependsOn = parse(kind, next).dependsOn;
+      source = next;
+      relink();
+      // On the new one, its way out in view; or, with it gone, in the document, so undo reaches the edit.
+      if (change.now == null) ctx.focusDocument?.();
+      else host.querySelector<HTMLElement>(`[data-keep="lw-depends-on-${change.now}"]`)?.focus();
+      return;
+    }
     draw(kind, next, host, ctx, panels);
     // The delete button is gone with its row: hand focus to the document, so undo reaches the edit.
     if (change.kind === 'delete' || change.kind === 'exception-delete') ctx.focusDocument?.();
@@ -500,6 +606,7 @@ function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRe
     }
   };
   host.replaceChildren(buildCard(block, ctx, panels, edit));
+  ctx.onBlocksChange?.(relink);
 }
 
 /** @internal exported for tests, which need the card without a NodeView. */

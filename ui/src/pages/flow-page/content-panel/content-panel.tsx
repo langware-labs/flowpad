@@ -201,6 +201,9 @@ const WorldView = lazyWebglView(() =>
 const TagBrowserView = lazy(() =>
   import('@src/components/tags/TagBrowserView').then((m) => ({ default: m.TagBrowserView })),
 );
+const BlockBrowserView = lazy(() =>
+  import('@src/components/tags/BlockBrowserView').then((m) => ({ default: m.BlockBrowserView })),
+);
 const TagGraphView = lazyWebglView(() =>
   import('@src/components/graph-view/TagGraphView').then((m) => ({ default: m.TagGraphView })),
 );
@@ -651,12 +654,14 @@ function ContentPanelBody({
             <WorldView />
           </Suspense>
         );
-      case ViewType.TAG:
+      case ViewType.TAG: {
+        const sub = DockPointer.parseTagPointer(currentDock?.pointer)?.sub;
         return (
           <Suspense fallback={<ScreenLoading />}>
-            {DockPointer.parseTagPointer(currentDock?.pointer)?.sub === 'browse' ? <TagBrowserView /> : <TagGraphView />}
+            {sub === 'browse' ? <TagBrowserView /> : sub === 'blocks' ? <BlockBrowserView /> : <TagGraphView />}
           </Suspense>
         );
+      }
       case ViewType.SUBGRAPH:
         return (
           <Suspense fallback={<ScreenLoading />}>

@@ -150,6 +150,22 @@ A block's tag opens the browser there, filtered to Statements; the pencil beside
 A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
 once there, so Back returns to the reading place.
 
+### Blocks: what a statement block depends on, and what uses it
+
+A block names the tags it builds on (`depends_on`, [lw.md](lw.md)). What uses it is never written: it is read from
+the other blocks. `GET /api/v1/tags/blocks?project=<id>` answers with every block of one project with its document,
+and the links that lead nowhere (`missing`); the index says which files hold blocks, the files say what is in them. A
+link to another project (`--<package>--.<tag>`) is never called missing. `useBlocks` reads it once per project and
+again when a document with blocks is saved; `block-index.ts` derives the rest (users, base blocks, blocks under a tag).
+
+- **On the block:** "Depends on" and "Used by". In Editor, **+** adds a block, **×** takes one off, and a click on a
+  link marked "not found" picks another in its place. A block that uses this one, directly or through others, cannot
+  be added: that would be a loop.
+- **In the block browser**, `/dock/tag/blocks[/<tag>]`: a block between what it depends on and what uses it. A tag no
+  block has shows the blocks under it, starting from the base blocks: those that depend on none of the others shown.
+- **Tags | Blocks** switches between the two browsers on the same tag, in one tab. A block is of the open project
+  only; the tag browser is of all of them. On the hub a block shows its dependencies as plain labels.
+
 ## Incoming message classification and automations
 
 Messages use the same `Entity.tags` field and Tag definitions as every other

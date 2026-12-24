@@ -22,7 +22,7 @@ import {
   WorldViewProjection,
   type AnyEntity,
 } from '@sdk';
-import { VIEWER_REGISTRY, viewerTitle } from '@src/types/ViewType';
+import { VIEWER_REGISTRY, viewerIconName, viewerTitle } from '@src/types/ViewType';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navigation/asset-doc-types';
 import { wikiAuthorityForPage } from '@src/components/wiki/resolve-wiki';
@@ -116,7 +116,7 @@ const VIEW_CRUMB_ICON = LayoutGrid;
  * must not invent a second glyph for it.
  */
 function viewIcon(dock: DockPointer | null): LucideIcon {
-  const iconName = dock?.viewType ? VIEWER_REGISTRY[dock.viewType as ViewType]?.iconName : null;
+  const iconName = viewerIconName(dock?.viewType, dock?.pointer);
   return iconName ? lucideByName(iconName) : VIEW_CRUMB_ICON;
 }
 
