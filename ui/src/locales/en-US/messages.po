@@ -3054,6 +3054,10 @@ msgstr "✓ Created when you publish · read-only · 30 days"
 msgid "✓ Request done"
 msgstr "✓ Request done"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "✓ Saved in the project"
+msgstr "✓ Saved in the project"
+
 #: src/components/conversation/SessionCard.tsx
 msgid "✓ Update sent to {guest}"
 msgstr "✓ Update sent to {guest}"

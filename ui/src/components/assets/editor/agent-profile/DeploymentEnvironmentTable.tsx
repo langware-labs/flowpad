@@ -80,6 +80,7 @@ export function DeploymentEnvironmentTable({
   rows,
   typed,
   refs,
+  savedInProject,
   projectId,
   disabled,
   madeAtLaunch,
@@ -92,6 +93,8 @@ export function DeploymentEnvironmentTable({
   rows: EnvRow[];
   typed: Record<string, string>;
   refs: Record<string, EnvRef>;
+  /** Variables the project holds a value for: the machine gets it unless one is set here. */
+  savedInProject: ReadonlySet<string>;
   projectId: string;
   disabled: boolean;
   /** Rows whose value the hub makes at Launch. */
@@ -148,6 +151,7 @@ export function DeploymentEnvironmentTable({
         {rows.map((row) => {
           const ref = refs[row.variable];
           const direct = !!typed[row.variable];
+          const saved = savedInProject.has(row.variable);
           return (
             <tr key={`${row.credential}.${row.variable}`} className="border-t">
               <td className="max-w-[14rem] py-1.5 pe-4 font-mono">
@@ -191,6 +195,10 @@ export function DeploymentEnvironmentTable({
                     <span className="text-muted-foreground">
                       <Trans>typed here</Trans>
                     </span>
+                  ) : saved ? (
+                    <span>
+                      <Trans>✓ Saved in the project</Trans>
+                    </span>
                   ) : (
                     <span className="text-muted-foreground">
                       <Trans>not set</Trans>
@@ -220,7 +228,7 @@ export function DeploymentEnvironmentTable({
                       onClick={() => setEditing(row)}
                       data-testid={`new-deployment-set-${row.variable}`}
                     >
-                      {ref || direct ? <Trans>Change</Trans> : <Trans>Set value</Trans>}
+                      {ref || direct || saved ? <Trans>Change</Trans> : <Trans>Set value</Trans>}
                     </Button>
                   )}
                 </div>

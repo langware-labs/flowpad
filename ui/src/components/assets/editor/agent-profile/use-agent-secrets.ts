@@ -71,13 +71,14 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
         : agent?.requirements;
     if (read !== reads.current) return;
     const required = requiredCredentials(needs);
-    if (!project || required.length === 0) {
+    if (!project || !(required.length > 0 || needs?.some((r) => r.kind === 'variable'))) {
+      setSetNames(new Set());
       setRows([]);
       return;
     }
     const [names, declared] = await Promise.all([
       project.secretNames().catch(() => [] as string[]),
-      !dataContext.caps.localFiles
+      !dataContext.caps.localFiles || required.length === 0
         ? Promise.resolve<DeclaredCredential[] | null>(null)
         : credentialsService
             .status(project.id)

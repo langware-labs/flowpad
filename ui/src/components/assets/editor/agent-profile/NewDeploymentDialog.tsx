@@ -201,20 +201,21 @@ export function NewDeploymentDialog({
     row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const isSet = (variable: string) =>
     !!typed[variable] || !!refs[variable] || rows.some((r) => r.variable === variable && madeAtLaunch(r));
-  // A credential whose every variable is set here (typed, named, or made at launch) is no longer "missing".
-  const covered = [...new Set(rows.map((r) => r.credential))].filter((name) =>
-    rows.filter((r) => r.credential === name).every((r) => isSet(r.variable)),
-  );
-  // What the project holds is read by every machine: only what it lacks is asked for here, and Publish still goes ahead.
-  const { rows: secrets } = useAgentSecrets(mainAgent);
+  // What the project holds goes to every machine of its agents: shown as such, never asked for again.
+  const { rows: secrets, setNames: savedInProject } = useAgentSecrets(mainAgent);
+  const hasValue = (variable: string) => isSet(variable) || savedInProject.has(variable);
+  // A credential completed here (typed, named, or made at launch) is no longer "missing".
+  const covered = [...new Set(rows.map((r) => r.credential))].filter((name) => {
+    const own = rows.filter((r) => r.credential === name);
+    return own.some((r) => isSet(r.variable)) && own.every((r) => hasValue(r.variable));
+  });
   const held = (secrets ?? []).filter((r) => r.status === 'set').map((r) => r.name);
   const missingNames = (secrets ?? []).map((r) => r.name).filter((n) => !held.includes(n) && !covered.includes(n));
   const secretsMissing = missingNames.length;
-  const asked = rows.filter((r) => isSet(r.variable) || r.kind === 'variable' || !held.includes(r.credential));
   const requiredLeft = rows.filter(
-    (r) => !r.optional && !isSet(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
+    (r) => !r.optional && !hasValue(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
   ).length;
-  const optionalLeft = asked.filter((r) => r.optional && !isSet(r.variable)).length;
+  const optionalLeft = rows.filter((r) => r.optional && !hasValue(r.variable)).length;
   const environmentValid = ENVIRONMENT_RE.test(environment) && !RESERVED_ENVIRONMENTS.has(environment);
   // The deploy's own refusal (409 `not_ready`): what that placement's machine still lacks. Never
   // asked ahead of a Launch — planning mints the hub's row for an environment, so it waits for one.
@@ -842,9 +843,10 @@ export function NewDeploymentDialog({
               </div>
               {!refused && (
                 <DeploymentEnvironmentTable
-                  rows={asked}
+                  rows={rows}
                   typed={typed}
                   refs={refs}
+                  savedInProject={savedInProject}
                   madeAtLaunch={madeAtLaunch}
                   canMakeKey={hubMakesKey}
                   onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}

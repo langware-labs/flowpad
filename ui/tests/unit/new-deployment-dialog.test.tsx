@@ -340,6 +340,35 @@ describe('New deployment', () => {
     );
   });
 
+  it('a value the project already holds is shown as saved, not asked for, and can be changed for this deployment', async () => {
+    const { project, deploy, requirements } = renderDialog(AGENT_ID);
+    const needs = [
+      { kind: 'credential', name: 'slack', vars: ['SLACK_TOKEN'], optional: false },
+      { kind: 'variable', name: 'REGION', vars: [], optional: false },
+      { kind: 'variable', name: 'GCP_KEY', vars: [], optional: false },
+    ];
+    (projectAgents.rows[0] as Agent).project_id = project.id;
+    vi.spyOn(Agent.prototype, 'currentRequirements').mockResolvedValue(needs as never);
+    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue(['SLACK_TOKEN', 'REGION']);
+    vi.spyOn(credentialsService, 'status').mockResolvedValue({
+      credentials: [{ name: 'slack', scope: 'project', vars: [{ env_var: 'SLACK_TOKEN' }] }],
+    } as never);
+    requirements.mockResolvedValue(needs as never);
+    pick('hourly', 'sm');
+    openEnvironment();
+    await waitFor(() =>
+      expect(screen.getByTestId('new-deployment-value-SLACK_TOKEN')).toHaveTextContent('Saved in the project'),
+    );
+    expect(screen.getByTestId('new-deployment-value-REGION')).toHaveTextContent('Saved in the project');
+    expect(screen.getByTestId('new-deployment-value-GCP_KEY')).toHaveTextContent('not set');
+    expect(screen.getByTestId('new-deployment-values-missing')).toHaveTextContent('1 required value missing');
+    await setDirect('SLACK_TOKEN', 'only-here');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ values: { slack: { SLACK_TOKEN: 'only-here' } } })),
+    );
+  });
+
   it('the main agent is the preset, else the project recommendation, else its only agent; with several, none', async () => {
     const { deploy } = renderDialog(AGENT_ID);
     pick('hourly', 'sm');

@@ -26,6 +26,7 @@ import {
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
+import { useAgentSecrets } from './use-agent-secrets';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
 const RUN_THERE = 'uv tool install flowpad && flow connect';
@@ -85,6 +86,7 @@ export function OwnMachineDeploy({
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
   const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
   const rows = useMemo(() => envRows(needs), [needs]);
+  const { setNames: savedInProject } = useAgentSecrets(agent);
   const hubMakesKey = useHubMakesCloudKey();
   const madeAtLaunch = (row: EnvRow) =>
     row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
@@ -293,6 +295,7 @@ export function OwnMachineDeploy({
               rows={rows}
               typed={typed}
               refs={refs}
+              savedInProject={savedInProject}
               projectId={project.id}
               disabled={busy}
               madeAtLaunch={madeAtLaunch}
