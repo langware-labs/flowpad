@@ -1,8 +1,10 @@
 """A released plugin used by another project, on the machine it is made on."""
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
+from flow_sdk.builtin import credential_resolver
 from flow_sdk.builtin.credential_resolver import credentials_in_scope
 from flow_sdk.builtin.credential_service import set_credential_values
 from flow_sdk.builtin.project import Project
@@ -28,6 +30,9 @@ async def dana(kit, tmp_path, monkeypatch):
     monkeypatch.setattr("flow_sdk.utils.git.find_local_repo_for_url", lambda url, within=None: str(kit.root))
     for name, value in {"COUNT": "1", "KEY_0": f"url.{kit.remote.as_uri()}.insteadOf", "VALUE_0": REPO}.items():
         monkeypatch.setenv(f"GIT_CONFIG_{name}", value)
+    # A cloud deployment another test left in the database keeps no key of this project, and cannot be asked.
+    here = await credential_resolver.known_placements()
+    monkeypatch.setattr(credential_resolver, "known_placements", AsyncMock(return_value=here[:1]))
     counted = []
 
     async def count(_project, before, after):

@@ -265,6 +265,7 @@ async def test_seven_per_id_registries_are_empty_after_use(tmp_path):
     import flow_sdk.builtin.rag_index as rag_index
     import flow_sdk.ingest.sync as ingest_sync
     import flow_sdk.server.routes.docs_graph as docs_graph
+    from flow_sdk.builtin.project import Project
 
     n = 3
     roots = []
@@ -287,9 +288,7 @@ async def test_seven_per_id_registries_are_empty_after_use(tmp_path):
                 pass
             await ingest_sync.sync_source(types.SimpleNamespace(id=key))
             await docs_graph.docs_graph_stamp(root=str(roots[i]))
-            await project_dependencies.resolve(
-                types.SimpleNamespace(id=key, fs_storage_mount_path=str(roots[i])), fetch=False
-            )
+            await project_dependencies.resolve(Project(id=key, name=key, fs_storage_mount_path=str(roots[i])), fetch=False)
             async with hub_repo_sync._lock(roots[i]):
                 pass
 

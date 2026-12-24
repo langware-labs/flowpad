@@ -209,14 +209,14 @@ async def left(project: "Project", before: dict[str, tuple[str, PluginPackageSpe
 async def count_use(project: "Project", before: Iterable[str], after: Iterable[str]) -> None:
     """Tell the hub which plugins this person has now, and which they have in no project of this machine any more.
     The hub keeps a number. With nobody signed in, or for a plugin that is not on the hub, nothing is counted."""
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.all_projects import get_cached_projects  # noqa: PLC0415
 
     had, has = set(filter(None, before)), set(filter(None, after))
     lost = had - has
     if lost:
-        others = [p for p in await Project.get_all() if str(p.id) != str(project.id)]
+        others = [p for p in await get_cached_projects() if str(p.id) != str(project.id)]
         lost -= {plugin.typeid for p in others for _folder, plugin in (await asyncio.to_thread(packages_of, p)).values()}
     for typeid, in_use in [*((t, True) for t in has - had), *((t, False) for t in lost)]:
         try:

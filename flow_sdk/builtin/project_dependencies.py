@@ -619,7 +619,9 @@ def safe_name(raw: str) -> str:
 async def _reread_links(project: "Project") -> None:
     """``project`` was loaded before its turn came, and the run before it may have written links since: going on
     without them would write them again as if Flowpad had not made those clones."""
-    now = await type(project).get_by_id(str(project.id))
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    now = await Project.get_by_id(str(project.id))
     if now is None or now is project:
         return
     for field in ("shared_context_entities", "private_context_entities_", "shared_context_entity_data", "private_context_entity_data"):
