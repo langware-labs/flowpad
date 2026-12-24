@@ -4,6 +4,7 @@
  * Mirrors the docstring of `flow_sdk/assets/project_manifest.py`; the shape is
  * the backend's, this file only names it.
  */
+import type { PublishedPlugin } from '../entities/agent-plugin';
 
 /** The types a manifest row may name in phase 1 (mirrors `PUBLISHABLE_TYPES`). */
 export const PUBLISHABLE_TYPES = ['skill', 'subagent', 'markdown', 'mcp'] as const;
@@ -77,6 +78,9 @@ export interface DirectoryRow extends PublishedRow {
   body_ref: BodyRef | null;
 }
 
+/** One published row and its publisher (`GET project/published_asset`), the shape an install is asked in. */
+export type PublishedAsset = InstallRequest;
+
 export interface DirectoryFacets {
   types: { type: string; count: number }[];
   projects: { id: string; name: string; count: number }[];
@@ -130,6 +134,8 @@ export interface InstallRequest extends PublishedRowBase {
   origin: Record<string, unknown> | null;
   source_project_id: string;
   source_project_name: string;
+  /** The release itself, when what is installed is a plugin. */
+  plugin?: PublishedPlugin;
 }
 
 /** One row of `deps.json` — a published row plus provenance. */
@@ -141,7 +147,8 @@ export interface DependencyRow extends PublishedRowBase {
 }
 
 export interface InstallPublishedResult {
-  installed: DependencyRow;
+  /** Null for a plugin: the project's `flow.json` names it. */
+  installed: DependencyRow | null;
   /** The DisplayTarget to open after the install (entity target, or a setup session). */
   show: Record<string, unknown> | null;
   posix_path: string;

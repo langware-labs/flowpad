@@ -5,17 +5,13 @@ import { msg } from '@lingui/core/macro';
 import type { ProjectSetupRequirement, SetupNodeResult, SetupTreeResult } from '@sdk';
 import { ArrowLeft, CheckCircle2, Loader2, XCircle, Pencil, Play, RotateCw, Square, Undo2, type LucideIcon } from 'lucide-react';
 import { AskForm } from '@src/components/ask/AskForm';
-import { CredentialDialog } from '@src/components/credentials/CredentialDialog';
-import { CredentialEditDialog } from '@src/components/credentials/CredentialEditDialog';
 import { CredentialTestButton } from '@src/components/credentials/CredentialTestButton';
-import { editDraft } from '@src/components/credentials/credential-draft';
-import { useCredentials } from '@src/components/credentials/use-credentials';
+import { EditDeclaredCredential } from '@src/components/credentials/EditDeclaredCredential';
 import { Badge, type BadgeProps } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { notify } from '@src/notifications';
 import { detailOf, iconOf, nameOf, pointerForRequirement } from './ProjectSetupDialog';
 import { rowId, rowKey, stepKind, usedByOf } from './setup-labels';
 import { countDrawn, stateGlyph } from './SetupTreeView';
@@ -299,8 +295,8 @@ export function ProjectSetupPage({ projectId, projectName }: { projectId: string
       </p>
 
       {editing && (
-        <EditCredential
-          req={editing}
+        <EditDeclaredCredential
+          typeid={editing.typeid}
           projectId={projectId}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -311,58 +307,6 @@ export function ProjectSetupPage({ projectId, projectName }: { projectId: string
         />
       )}
     </div>
-  );
-}
-
-/** A credential step's own form, over the credentials it reads (fetched only while it is open). */
-function EditCredential({
-  req,
-  projectId,
-  onClose,
-  onSaved,
-  onRefreshed,
-}: {
-  req: ProjectSetupRequirement;
-  projectId: string;
-  onClose: () => void;
-  onSaved: () => void;
-  /** A key was set or tested: the page's steps re-read. */
-  onRefreshed: () => void;
-}) {
-  const { t } = useLingui();
-  const { status, ready, refresh } = useCredentials(projectId);
-  // Keys first; the full definition form opens from Instructions → Edit.
-  const [definition, setDefinition] = useState(false);
-  const row = status.credentials.find((c) => c.typeid === req.typeid);
-  const draft = useMemo(() => (row ? editDraft(row) : null), [row]);
-  if (!ready || !row || !draft) return null;
-  if (!definition)
-    return (
-      <CredentialEditDialog
-        row={row}
-        status={status}
-        projectId={projectId}
-        onClose={onSaved}
-        onChanged={async () => {
-          await refresh();
-          onRefreshed();
-        }}
-        onEditDefinition={() => setDefinition(true)}
-      />
-    );
-  return (
-    <CredentialDialog
-      draft={draft}
-      projectId={projectId}
-      status={status}
-      onRefresh={refresh}
-      onClose={onClose}
-      onSaved={async (saved) => {
-        await refresh();
-        notify.success({ title: t`${saved.title} saved` });
-        onSaved();
-      }}
-    />
   );
 }
 

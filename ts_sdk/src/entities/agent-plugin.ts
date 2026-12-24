@@ -185,6 +185,57 @@ export interface PluginReleasePlan {
   repo: string;
 }
 
+/** One thing a person gets, as the page they install from says it. */
+export interface PublishedPluginPart extends PluginPartKey {
+  description: string;
+  /** A server: where it is; '' for one that runs on the person's machine. */
+  host: string;
+  /** A hook: when it runs, the tool it names, and the agents it runs in. */
+  event: string;
+  tool: string;
+  agents: PluginTarget[];
+}
+
+/** A release as Flowpad's directory shows it. */
+export interface PublishedPlugin {
+  typeid: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  /** `owner/repo`, and the branch the releases are on. */
+  repo: string;
+  branch: string;
+  released_at: string | null;
+  notes: string;
+  parts: PublishedPluginPart[];
+  /** The variables a person is asked for. */
+  asks: string[];
+  /** What to type in each agent. */
+  commands: Partial<Record<PluginTarget, string[]>>;
+}
+
+/** A variable a plugin takes from the person, and the project's credential that holds it. */
+export interface PluginAsk {
+  name: string;
+  credential: string;
+  entered: boolean;
+}
+
+/** A plugin a project uses: the release that is here, and the one after it. */
+export interface PluginPackage {
+  typeid: string;
+  name: string;
+  version: string;
+  counts: Partial<Record<PluginPartKind, number>>;
+  asks: PluginAsk[];
+  /** Its hooks and the servers it runs on this machine: off until the person turns them on here. */
+  runs: string[];
+  runs_on: boolean;
+  newer: string;
+  newer_notes: string;
+}
+
 export interface PluginSettingsPatch {
   name?: string;
   description?: string;

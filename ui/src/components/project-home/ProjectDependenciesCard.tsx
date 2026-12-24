@@ -5,7 +5,10 @@ import React, { useCallback, useState } from 'react';
 import { Download, Loader2, Package, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { EditDependencyDialog } from './EditDependencyDialog';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
-import type { DependencyState, Project } from '@sdk';
+import { AgentPlugin, type DependencyState, type Project } from '@sdk';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ItemChip } from '@src/components/items/ItemCard';
+import { packageSub, PluginPackageActions } from '@src/components/project-plugins/PluginPackage';
 import { Button } from '@src/components/ui/button';
 import { WikiButton } from '@src/components/wiki-tip';
 import { DEPENDENCIES_WIKI } from '@src/components/assets/dependency-sources';
@@ -26,7 +29,7 @@ interface ProjectDependenciesCardProps {
 export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = ({ project }) => {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { dependencies, warnings, update, install, remove, resolve } = useProjectDependencies(project);
+  const { dependencies, warnings, update, install, turnOn, remove, resolve, refetch } = useProjectDependencies(project);
   // The row whose action is running (`<name>` for install/remove, '*' for a resolve).
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<DependencyState | null>(null);
@@ -84,7 +87,9 @@ export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = (
       )}
       <ul className="flex flex-col gap-1">
         {dependencies.map((dep) => {
-          const Icon = dependencySourceIcon(dep.source);
+          // A plugin that is here says what it is and what it waits for, in place of where it comes from.
+          const plugin = dep.state === 'ready' ? dep.plugin : null;
+          const Icon = plugin ? iconForType(AgentPlugin.type) : dependencySourceIcon(dep.source);
           const rowBusy = busy === dep.name;
           const via = dep.via;
           const home = dependencyHomeDock(dep, project.id);
@@ -98,10 +103,24 @@ export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = (
             >
               <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{dep.name}</span>
-                <span className="truncate font-mono text-[11px] text-muted-foreground" title={dep.source}>
-                  {via ? `${dep.source} · ${t`via ${via}`}` : dep.source}
-                </span>
+                {plugin ? (
+                  <>
+                    <span className="flex items-center gap-2 truncate font-medium">
+                      {plugin.name}
+                      <ItemChip>{plugin.version}</ItemChip>
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground" title={dep.source} data-testid="plugin-package-sub">
+                      {packageSub(plugin)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="truncate font-medium">{dep.name}</span>
+                    <span className="truncate font-mono text-[11px] text-muted-foreground" title={dep.source}>
+                      {via ? `${dep.source} · ${t`via ${via}`}` : dep.source}
+                    </span>
+                  </>
+                )}
                 {dep.state !== 'ready' && dep.reason && (
                   <span className="text-xs text-muted-foreground" data-testid="dependency-reason">
                     {dep.reason}
@@ -157,8 +176,22 @@ export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = (
                   <Trans>Open</Trans>
                 </Button>
               )}
-              {(dep.state !== 'ready' || !dep.lifecycle || dep.lifecycle.state === 'ready') && (
-                <DependencyStateChip dependency={dep} />
+              {plugin ? (
+                <PluginPackageActions
+                  projectId={project.id}
+                  plugin={plugin}
+                  busy={rowBusy}
+                  disabled={busy !== null}
+                  onTurnOn={() => void run(dep.name, () => turnOn(dep.name), t`Could not turn it on`)}
+                  onUpdate={() =>
+                    void run(dep.name, () => resolve({ update: true, only: dep.name }), t`Could not update the package`)
+                  }
+                  onKeyEntered={() => void refetch()}
+                />
+              ) : (
+                (dep.state !== 'ready' || !dep.lifecycle || dep.lifecycle.state === 'ready') && (
+                  <DependencyStateChip dependency={dep} />
+                )
               )}
               <DependencyKindChip required={dep.required} local={dep.local} />
               {installable(dep) && (

@@ -11,6 +11,7 @@ function mockNav() {
   return {
     enterVibe: vi.fn(),
     openDock: vi.fn(),
+    openProject: vi.fn(),
   } as never;
 }
 
@@ -30,6 +31,12 @@ describe('openDisplayTarget', () => {
     const dock = (nav as { openDock: ReturnType<typeof vi.fn> }).openDock.mock.calls[0][0];
     expect(dock.viewType).toBe('app');
     expect(dock.pointer).toBe('service_endpoint-e1');
+  });
+
+  it('routes a project target to its home', () => {
+    const nav = mockNav();
+    openDisplayTarget({ kind: 'entity', type: 'project', id: 'p-1', typeid: 'project-p-1' }, nav);
+    expect((nav as { openProject: ReturnType<typeof vi.fn> }).openProject).toHaveBeenCalledWith('p-1');
   });
 
   it('no-ops on null / undefined', () => {

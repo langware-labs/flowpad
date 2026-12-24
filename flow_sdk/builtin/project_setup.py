@@ -209,10 +209,12 @@ class _Needs:
     sources: list[Any] = field(default_factory=list)
     #: Dependencies Flowpad cloned that are behind their remote — updates waiting, never a to-do.
     updates: int = 0
+    #: A package that is not on this machine may be the one that needs a derived credential.
+    unsure: bool = False
 
     def needs_credential(self, spec: Any) -> bool:
         """Whether a root still needs the credential row ``spec`` — what keeps a derived row alive."""
-        return str(spec.name) in self.packs
+        return self.unsure or str(spec.name) in self.packs
 
 
 async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
@@ -294,7 +296,28 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
                     note=f"the project needs {name}, and no credential declares it",
                 )
             )
+    await _needs_of_plugins(project, needs, known[0] if known else None)
     return needs
+
+
+async def _needs_of_plugins(project: "Project", needs: _Needs, pairs: Any) -> None:
+    """The keys the project's plugin packages ask the person for."""
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare  # noqa: PLC0415
+    from flow_sdk.builtin.project_dependencies import missing_packages  # noqa: PLC0415
+    from flow_sdk.plugins.package import packages_of  # noqa: PLC0415
+
+    plugins = await asyncio.to_thread(packages_of, project)
+    needs.unsure = await asyncio.to_thread(missing_packages, project)
+    if not any(plugin.asks for _folder, plugin in plugins.values()):
+        return
+    declared = declare(pairs if pairs is not None else await credentials_in_scope(project))
+    flow_json = str(Path(str(project.fs_storage_mount_path or "")) / "flow.json")
+    for name, (_folder, plugin) in plugins.items():
+        root = RootRef(typeid=str(project.typeid), kind=ROOT_DEPENDENCY, name=name, asset_ref=flow_json)
+        for ask in plugin.asks:
+            if ask.name in declared:
+                pack = str(declared[ask.name].spec.name)
+                needs.packs[pack] = _union([*needs.packs.get(pack, []), root], _by_typeid)
 
 
 def _own_needs(mount: str) -> dict[str, Any]:

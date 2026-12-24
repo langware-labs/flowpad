@@ -98,9 +98,24 @@ def _skills(root: Path) -> tuple[tuple[str, str, str], ...]:
     return tuple((name, str(fields.get("description") or ""), path) for name, fields, path in docs)
 
 
-def place(name: str, tree: "Tree", target: PluginTarget, under: Path) -> Loaded | None:
+def _no_programs(own: "Tree") -> "Tree":
+    """An agent's files without what starts by itself: the hooks, and the servers it would run on this machine."""
+    from flow_sdk.plugins.build import TreeFile  # noqa: PLC0415
+
+    out = {p: f for p, f in own.items() if p != "hooks/hooks.json"}
+    for path in out.keys() & {".mcp.json", "plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"}:
+        body = json.loads(out[path].data)
+        body.pop("hooks", None)
+        if path == ".mcp.json":
+            body["mcpServers"] = {n: s for n, s in body["mcpServers"].items() if not s.get("command")}
+        out[path] = TreeFile(json.dumps(body, indent=2).encode())
+    return out
+
+
+def place(name: str, tree: "Tree", target: PluginTarget, under: Path, *, programs: bool = True) -> Loaded | None:
     """Write ``target``'s copy of a plugin and say how it is loaded. None when it has nothing for this agent."""
     own, root = _for_session(target, tree), under / name
+    own = own if programs else _no_programs(own)
     if not own:
         return None
     _write(own, root)
@@ -112,12 +127,15 @@ def place(name: str, tree: "Tree", target: PluginTarget, under: Path) -> Loaded 
 
 
 async def load(process: "AgenticProcess", under: Path) -> tuple[Loaded, ...]:
-    """The plugins ``process`` has, written for its agent. One that cannot be read is left out: the session starts."""
+    """The plugins ``process`` has, written for its agent: the one it tries, else those its project uses. One that
+    cannot be read is left out: the session starts."""
     target = TARGETS.get(str(process.worker_type or ""))
     tried = (process.context_data or {}).get(TRYING) or {}
-    plugin_id = str(tried.get("id") or "")
-    if target is None or not plugin_id:
+    if target is None:
         return ()
+    if not tried.get("id"):
+        return await _packages(process, target, under)
+    plugin_id = str(tried["id"])
     from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
     from flow_sdk.plugins.build import build  # noqa: PLC0415
 
@@ -133,6 +151,25 @@ async def load(process: "AgenticProcess", under: Path) -> tuple[Loaded, ...]:
         logger.warning("plugin %s could not be loaded into %s", plugin_id, process.id, exc_info=True)
         return ()
     return (loaded,) if loaded else ()
+
+
+async def _packages(process: "AgenticProcess", target: PluginTarget, under: Path) -> tuple[Loaded, ...]:
+    """The version each package is on. What it starts by itself only where the person turned that on."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.plugins.package import packages_of  # noqa: PLC0415
+    from flow_sdk.plugins.release import tree_at  # noqa: PLC0415
+
+    project = await Project.get_by_id(process.project_id) if process.project_id else None
+    out = []
+    for name, (folder, plugin) in (await asyncio.to_thread(packages_of, project)).items() if project else ():
+        try:
+            tree = await asyncio.to_thread(tree_at, Path(folder), "HEAD")
+            loaded = await asyncio.to_thread(place, name, tree, target, under, programs=plugin.runs_on)
+        except (RuntimeError, OSError, ValueError):
+            logger.warning("the package %s could not be loaded into %s", name, process.id, exc_info=True)
+            continue
+        out += [loaded] if loaded else []
+    return tuple(out)
 
 
 def add_to(runtime: "ProcessHookRuntime", plugins: tuple[Loaded, ...]) -> "ProcessHookRuntime":

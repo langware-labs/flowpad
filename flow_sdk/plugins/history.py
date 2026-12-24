@@ -27,7 +27,7 @@ class Released:
     notes: str = ""
     author: str = ""
     at: datetime | None = None
-    #: ``source`` (the project's commit), and for a withdrawal ``withdraws`` / ``same_as`` / ``reason``.
+    #: ``plugin`` (its typeid), ``source`` (the project's commit), and for a withdrawal ``withdraws`` / ``same_as`` / ``reason``.
     facts: dict[str, str] = field(default_factory=dict)
 
 
@@ -47,10 +47,14 @@ def version_key(version: str) -> tuple[int, ...]:
 
 
 def releases(home: PluginHome) -> list[Released]:
-    """Every release this checkout knows, newest first. A tag that is not on the release branch is the
-    project's own and not a release."""
-    prefix, tracking = home.tag(""), f"refs/remotes/origin/{home.branch}"
-    listed = _sync(str(home.root), "for-each-ref", f"--merged={tracking}", f"--format={_FIELDS}", f"refs/tags/{prefix}*")
+    """Every release this checkout knows, newest first."""
+    return releases_on(home.root, home.branch, home.tag(""))
+
+
+def releases_on(root: Path, branch: str, prefix: str) -> list[Released]:
+    """The releases on ``branch``. A tag that is not on it is the project's own and not a release."""
+    tracking = f"refs/remotes/origin/{branch}"
+    listed = _sync(str(root), "for-each-ref", f"--merged={tracking}", f"--format={_FIELDS}", f"refs/tags/{prefix}*")
     out = []
     for row in filter(None, (r.strip("\n") for r in listed.split("\x1e"))):
         tag, at, author, contents = row.split("\x1f", 3)

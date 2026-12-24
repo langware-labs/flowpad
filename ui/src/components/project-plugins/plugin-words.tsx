@@ -15,6 +15,7 @@ import type {
   PluginStateName,
   PluginSummary,
   PluginTarget,
+  PublishedPluginPart,
 } from '@sdk';
 
 import flowpadIcon from '@src/assets/flowpad-icon.png';
@@ -72,7 +73,7 @@ export const kindName = (kind: string): string => i18n._(KINDS[kind as PluginPar
 export const partName = (part: { kind: string; name: string }): string =>
   part.kind === 'command' ? `/${part.name}` : part.name;
 
-function counted(kind: PluginPartKind, n: number): string {
+export function counted(kind: PluginPartKind, n: number): string {
   switch (kind) {
     case 'skill':
       return plural(n, { one: '# skill', other: '# skills' });
@@ -138,6 +139,28 @@ export function hookRuns({ event, tool }: { event?: string; tool?: string }): st
   if (event === 'Stop') return t`It runs when the agent finishes.`;
   return event ? t`It runs on ${event}.` : t`It runs by itself.`;
 }
+
+/** The same, in the middle of a line. */
+function hookWhen({ event, tool }: { event: string; tool: string }): string {
+  if (event === 'PreToolUse') return tool ? t`before ${tool}` : t`before every tool`;
+  if (event === 'PostToolUse') return tool ? t`after ${tool}` : t`after every tool`;
+  if (event === 'SessionStart') return t`when a session starts`;
+  if (event === 'UserPromptSubmit') return t`on every message`;
+  if (event === 'Stop') return t`when the agent finishes`;
+  return t`on ${event}`;
+}
+
+/** "mask-secrets, before send_reply, on Claude Code and Copilot"; a server that runs here says so. */
+export function startsWords(part: PublishedPluginPart): string {
+  const agents = t`on ${listOf(part.agents.filter((a) => a !== 'others').map(targetName))}`;
+  return [part.name, part.kind === 'hook' ? hookWhen(part) : t`a server on your computer`, agents].join(', ');
+}
+
+/** What a session starts of it by itself: a hook, and a server with no address of its own. */
+export const startsItself = (part: PublishedPluginPart) => part.kind === 'hook' || (part.kind === 'mcp' && !part.host);
+
+/** HELPDESK_KEY as a person says it: "helpdesk key". */
+export const keyWords = (name: string): string => name.replace(/_/g, ' ').toLowerCase();
 
 // ── states ──
 
@@ -359,6 +382,10 @@ export function refusalWords(code: string, message: string): string {
       return t`Use lowercase letters, digits, dots and dashes.`;
     case 'exists':
       return t`This project already has a plugin with this name.`;
+    case 'already_there':
+      return t`This project already uses it.`;
+    case 'same_project':
+      return t`This is the project that makes it. Pick another one.`;
     case 'busy':
       return t`A release is going out already.`;
     case 'version_taken':

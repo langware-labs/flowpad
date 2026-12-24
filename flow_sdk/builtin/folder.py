@@ -122,8 +122,15 @@ class Folder(Entity):
         return None
 
     @classmethod
+    async def find_for_origin(cls, origin_key: str) -> "Optional[Folder]":
+        existing = await cls.get_one({"origin_id": origin_key})
+        if existing is None and is_valid_entity_id(origin_key):
+            existing = await cls.get_by_id(origin_key)
+        return existing
+
+    @classmethod
     async def mint_for_origin(
-        cls, origin: FSOrigin, *, local_path: Optional[str] = None, adopt_id: Optional[str] = None
+        cls, origin: FSOrigin, *, local_path: Optional[str] = None, adopt_id: Optional[str] = None, variant: str = ""
     ) -> "Folder":
         """Find a folder by its origin handle, otherwise mint a UUID identity.
 
@@ -131,11 +138,10 @@ class Folder(Entity):
         those rows without requiring every origin's natural key to be a UUID.
         ``adopt_id``: the sender's id for a received folder — adopted when it is a valid entity id
         nothing here holds yet, so the chip and every shared ref name the same folder on both sides.
+        ``variant``: a second folder of the same origin that is not the same files (a plugin's release branch).
         """
-        origin_key = origin.key()
-        existing = await cls.get_one({"origin_id": origin_key})
-        if existing is None and is_valid_entity_id(origin_key):
-            existing = await cls.get_by_id(origin_key)
+        origin_key = f"{origin.key()}#{variant}" if variant else origin.key()
+        existing = await cls.find_for_origin(origin_key)
         if existing is not None:
             return existing
         # ``path`` (local cache) is set when the caller knows the local dir

@@ -5,6 +5,7 @@
 import type { IEntity } from '../IEntity';
 import type { IStakeholders } from '../models/ChatRoom';
 import type { GitOrigin } from '../models/GitOrigin';
+import type { PluginPackage } from './agent-plugin';
 import type { ConversationParticipant } from './conversation';
 
 export interface ProjectMember {
@@ -146,6 +147,8 @@ export interface DependencyState {
   behind?: number;
   /** Why the last "pull to latest" left this checkout where it was. */
   pull_error?: string | null;
+  /** What it is, when it is the release of a plugin. */
+  plugin?: PluginPackage | null;
 }
 
 /** A project's visual identity, from the `brand` block of

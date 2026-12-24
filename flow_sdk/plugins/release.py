@@ -226,7 +226,7 @@ class Run:
         if not pushed.ok:
             raise ReleaseStopped(pushed.message, f"push_{pushed.kind}")
         source = git_head(str(root))
-        notes = history.tag_message(release.notes, source=source, withdraws=release.withdraws, same_as=release.same_as, reason=release.why)
+        notes = history.tag_message(release.notes, plugin=self.typeid, source=source, withdraws=release.withdraws, same_as=release.same_as, reason=release.why)
         out = await self.repo.publish_tree(
             str(self.ledger.files(release.version)), branch=self.home.branch, tag=tag, tag_message=notes,
             message=f"{self.home.manifest.name} {release.version}\n\n{release.notes}\n\nSource: {source}",

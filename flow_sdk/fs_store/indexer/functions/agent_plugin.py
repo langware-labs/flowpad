@@ -16,12 +16,13 @@ def plugin_files(root: Path) -> list[Path]:
 
 
 def agent_plugin_fn(nodes: list[FSRef], opts: IndexerOptions) -> list[FSRef]:
-    """Register on REAL_PROJECT_CWD and CWD_ROOT -> AGENT_PLUGIN."""
+    """Register on REAL_PROJECT_CWD and CWD_ROOT -> AGENT_PLUGIN. A release a project uses is not one it makes."""
     from flow_sdk.assets.types.agent_plugin import PLUGIN_IDENTITY  # noqa: PLC0415
+    from flow_sdk.plugins.package import is_release  # noqa: PLC0415
 
     return [
         FSRef(path, record_type=RecordType.AGENT_PLUGIN, parent=node)
         for node in nodes
         for path in plugin_files(Path(node.path))
-        if PLUGIN_IDENTITY.accepts(path)
+        if PLUGIN_IDENTITY.accepts(path) and not is_release(path.parent)
     ]

@@ -19,6 +19,7 @@ import {
   EMPTY_PUBLISHED_DIRECTORY,
   EMPTY_PUBLISHED_VIEW,
   type InstallPublishedResult,
+  type PublishedAsset,
   type PublishedDirectory,
   type InstallRequest,
   type PublishedView,
@@ -971,6 +972,13 @@ export class Project extends APIEntity<Project> {
     return directory ?? EMPTY_PUBLISHED_DIRECTORY;
   }
 
+  /** One published row and its publisher, by typeid; null when nobody published it or the caller cannot see it. */
+  static async getPublishedAsset(typeid: string): Promise<PublishedAsset | null> {
+    const actionInfo = new ActionInfo('published_asset', Project.type, null, 'GET');
+    actionInfo.queryParameters = { typeid };
+    return dataManager.callAction<void, PublishedAsset | null>(actionInfo);
+  }
+
   /**
    * Drop one manifest row by typeid — for a `missing` row whose asset has no
    * local entity to toggle. Resolves to the typeids still listed.
@@ -1253,15 +1261,20 @@ export class Project extends APIEntity<Project> {
 
   /** Fetch / clone every required dependency that is missing (`update` also
    *  pulls the ones already here). */
-  async resolveDependencies(options: { update?: boolean } = {}): Promise<DependencyState[]> {
+  async resolveDependencies(options: { update?: boolean; only?: string } = {}): Promise<DependencyState[]> {
     return this.changingDependencies(async () => {
       const response = await this.post<({ dependencies: DependencyState[] } & ProjectContextPayload) | null>(
         'resolve-dependencies',
-        options.update ? { update: true } : undefined,
+        options.update ? { update: true, only: options.only ?? '' } : undefined,
       );
       this.adoptContext(response);
       return response?.dependencies ?? [];
     });
+  }
+
+  /** Let the hooks and local servers of plugin package `name` start by themselves on this machine. */
+  async turnOnPlugin(name: string): Promise<void> {
+    await this.changingDependencies(() => this.post('turn-on-plugin', { name }));
   }
 
   /** Bring in an OPTIONAL dependency — optional ones are never fetched on their own. */

@@ -9109,6 +9109,7 @@ class AgenticProcess(Entity):
     async def get_project(self) -> None:
         """Resolve project_id and workdir from DB ancestry."""
         from flow_sdk.builtin.project import Project
+        from flow_sdk.plugins.package import folders_only  # noqa: PLC0415
 
         if not self.project_id:
             if self.context_data.get("project_id"):
@@ -9147,7 +9148,9 @@ class AgenticProcess(Entity):
             if project:
                 if not self.workdir and project.fs_storage_mount_path:
                     self.workdir = str(project.fs_storage_mount_path)
+                # A plugin it uses is loaded as one (``plugins.session``), not as a folder of files.
                 context_dirs = list(getattr(project, "include_dirs", []) or [])
+                context_dirs = await asyncio.to_thread(folders_only, context_dirs) if context_dirs else []
                 locale = getattr(project, "locale", None)
         object.__setattr__(self, "_project_context_dirs", context_dirs)
         # Same fetch, same lifetime: the LANGUAGE system-prompt layer reads it

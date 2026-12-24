@@ -2947,6 +2947,17 @@ class Project(SetupSkippable, Entity):
         except PublishRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=400, data={"code": exc.code})
 
+    @classmethod
+    @action.get(action_name="published_asset")
+    async def published_asset_action(cls, typeid: str = "") -> "ApiResponse":
+        """`GET /project/published_asset?typeid=`: one published row and its publisher, as the hub answers it."""
+        from flow_sdk.builtin.project_manifest import PublishRefused, resolve_published_row  # noqa: PLC0415
+
+        try:
+            return ApiSuccessResponse(data=await resolve_published_row(typeid))
+        except PublishRefused as exc:
+            return ApiFailResponse(message=str(exc), status_code=404, data={"code": exc.code})
+
     @action.get(action_name="get-assets")
     async def get_assets_action(
         self,
@@ -3829,12 +3840,12 @@ class Project(SetupSkippable, Entity):
                 raise ValueError(f"{source!r} is not a data source in this project")
         return await project_dependencies.inspect_dependencies(self, asset=asset, sources=sources)
 
-    async def resolve_dependencies(self, *, update: bool = False) -> "list[DependencyState]":
+    async def resolve_dependencies(self, *, update: bool = False, only: str = "") -> "list[DependencyState]":
         """Fetch what is missing (clone, hub), link and index it. ``update`` fast-forwards
-        the clones Flowpad made; a checkout you made is never pulled."""
+        the clones Flowpad made (``only`` that one); a checkout you made is never pulled."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
-        return await project_dependencies.resolve(self, fetch=True, update=update)
+        return await project_dependencies.resolve(self, fetch=True, update=update, only=only)
 
     async def check_dependency_updates(self) -> "list[DependencyState]":
         """Fetch the remotes of the clones Flowpad made, so their ``behind`` counts are current."""
@@ -3944,14 +3955,18 @@ class Project(SetupSkippable, Entity):
         disk is never touched."""
         from flow_sdk.assets import flow_json  # noqa: PLC0415
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
+        from flow_sdk.plugins import package  # noqa: PLC0415
 
         if asset:
             return await project_dependencies.remove_from_asset(self, asset, name)
         if not self.fs_storage_mount_path:
             return []
+        plugins = await asyncio.to_thread(package.packages_of, self)
         if not project_dependencies.drop_local_package(str(self.id), name):
             flow_json.drop_dependency(Path(self.fs_storage_mount_path), name)
-        return await self.dependencies()
+        states = await self.dependencies()
+        await package.left(self, plugins)
+        return states
 
     async def update_dependency(
         self,
@@ -4125,8 +4140,8 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"dependencies": self._states(states), **self._context_payload()})
 
     @action.post(action_name="resolve-dependencies")
-    async def resolve_dependencies_action(self, update: bool = False) -> "ApiResponse":
-        states = await self.resolve_dependencies(update=update)
+    async def resolve_dependencies_action(self, update: bool = False, only: str = "") -> "ApiResponse":
+        states = await self.resolve_dependencies(update=update, only=only)
         return ApiSuccessResponse(data={"dependencies": self._states(states), **self._context_payload()})
 
     @action.post(action_name="check-dependency-updates")
@@ -4141,6 +4156,18 @@ class Project(SetupSkippable, Entity):
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=404)
         return ApiSuccessResponse(data={"dependency": state.model_dump(mode="json"), **self._context_payload()})
+
+    @action.post(action_name="turn-on-plugin")
+    async def turn_on_plugin_action(self, name: str = "") -> "ApiResponse":
+        """`POST /project/<id>/turn-on-plugin {name}`: let the hooks and local servers of plugin package ``name``
+        start by themselves on this machine. The person's choice, kept here and in no file of the project."""
+        from flow_sdk.plugins import package  # noqa: PLC0415
+
+        found = (await asyncio.to_thread(package.packages_of, self)).get(name)
+        if found is None:
+            return ApiFailResponse(message=f"{name!r} is not a plugin of this project", status_code=404)
+        package.turn_on(str(self.id), name, found[1].runs)
+        return ApiSuccessResponse(data={"dependencies": self._states(await self.dependencies())})
 
     @action.post(action_name="dismiss-dependency-warning")
     async def dismiss_dependency_warning_action(self, name: str = "") -> "ApiResponse":

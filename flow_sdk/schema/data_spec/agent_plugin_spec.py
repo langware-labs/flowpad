@@ -418,6 +418,32 @@ class ReleasePlanSpec(DataSpec):
     repo: str = ""
 
 
+class PluginAskSpec(DataSpec):
+    """A variable the plugin's servers take from the person, and the project's credential that holds it."""
+
+    name: str
+    credential: str = ""
+    entered: bool = False
+
+
+class PluginPackageSpec(DataSpec):
+    """A plugin a project uses: the release that is here, and the one after it."""
+
+    spec_kind: ClassVar[str] = "plugin.package"
+
+    typeid: str = ""
+    name: str
+    version: str
+    counts: dict[PartKind, int] = {}
+    asks: list[PluginAskSpec] = []
+    #: What starts by itself in a session: its hooks and the servers it runs on this machine. Off until the
+    #: person who uses it turns them on here: a project that names the plugin cannot.
+    runs: list[str] = []
+    runs_on: bool = False
+    newer: str = ""
+    newer_notes: str = ""
+
+
 class PublishedPartSpec(DataSpec):
     """One thing a person gets, as the page they install from says it."""
 
