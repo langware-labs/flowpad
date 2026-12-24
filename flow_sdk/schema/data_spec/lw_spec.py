@@ -31,7 +31,7 @@ Stdlib + pydantic only, like the rest of ``data_spec``.
 from __future__ import annotations
 
 import re
-from typing import Any, ClassVar, Literal, Optional, Union
+from typing import Any, ClassVar, Literal, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -206,42 +206,24 @@ BLOCK_SPECS: dict[str, type[_BlockSpec]] = {spec.kind: spec for spec in (Stateme
 BLOCK_KINDS = tuple(BLOCK_SPECS)
 
 
-class LwProblemSpec(DataSpec):
-    """Why a write was refused, and where: what ``flow tag put`` prints as ``path:line: message``."""
+class TagPutSpec(DataSpec):
+    """The body of the ``tag`` entity's ``put`` action: ``flow tag put``, naming a project and no doc."""
 
-    spec_kind: ClassVar[str] = "lw.problem"
+    spec_kind: ClassVar[str] = "lw.tag_put"
+
+    project_id: str
+    kind: Literal["statements", "test_debug"] = STATEMENTS
+    #: The whole block, as the command's ``--json``. ``put`` checks it, so its problems are the command's.
+    block: dict[str, Any]
+    #: The revision of the doc the caller read; None when it read that there is no doc.
+    expected_revision: Optional[str] = None
+
+
+class TagPutResultSpec(DataSpec):
+    """What a put wrote: the doc, its new revision, and the exceptions the old block held and the new one does not."""
+
+    spec_kind: ClassVar[str] = "lw.tag_put_result"
 
     path: str
-    line: int
-    message: str
-
-
-class RemovedExceptionSpec(DataSpec):
-    """An exception a write took away. Its owner granted it, so losing it is said."""
-
-    spec_kind: ClassVar[str] = "lw.removed_exception"
-
-    #: The text of the statement that held it.
-    statement: str
-    exception: ExceptionSpec
-
-
-class TagStatementsSpec(DataSpec):
-    """A tag's block in one project and the doc it is in: what the ``tag`` entity's statement actions answer.
-
-    No doc carries the tag: ``path`` and ``revision`` are None. The doc carries the tag and holds no
-    block for it: only ``block`` is None."""
-
-    spec_kind: ClassVar[str] = "lw.tag_statements"
-
-    tag: str
-    kind: Optional[Literal["statements", "test_debug"]] = None
-    block: Optional[Union[StatementsBlockSpec, TestDebugBlockSpec]] = None
-    #: The doc's file.
-    path: Optional[str] = None
-    #: The doc's entity, ``markdown-<id>``; None while it is not indexed.
-    typeid: Optional[str] = None
-    #: The doc's content revision: a write sends back the one it read.
-    revision: Optional[str] = None
-    #: Set by a put only.
-    removed_exceptions: list[RemovedExceptionSpec] = []
+    revision: str
+    removed_exceptions: list[ExceptionSpec] = []

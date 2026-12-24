@@ -19,21 +19,20 @@ CRUD is generic. Stream Inbox management adds explicit rename/delete actions so 
 message bindings and their automations change together, on the backend.
 """
 
-from __future__ import annotations
-
+import asyncio
 import uuid
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, Optional
+from pathlib import Path
+from typing import Any, Optional
 
 from pydantic import field_validator
 
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
+from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.lw_spec import TagPutResultSpec, TagPutSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.tags.grammar import normalize_tag
-
-if TYPE_CHECKING:
-    from flow_sdk.responses.response import ApiResponse
 
 
 class Tag(Entity):
@@ -128,42 +127,36 @@ class Tag(Entity):
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
 
-    @action.get(action_name="statements")
-    async def statements_action(self, project_id: str = "") -> "ApiResponse":
-        """`GET /tag/<id>/statements?project_id=` — the tag's block in the project's docs and the doc it is
-        in (``TagStatementsSpec``). No doc carries the tag: ``path`` and ``revision`` are null."""
-        from flow_sdk.builtin.tag_statements import read_statements
+    # ``body`` is built by the action dispatcher from this annotation, so this module has no ``annotations`` future.
+    @action.post(action_name="put")
+    async def put_action(self, body: TagPutSpec) -> ApiResponse:
+        """`POST /tag/<id>/put` — `flow tag put` for this tag in a project (``docs/lw.md``). A project whose docs
+        do not carry the tag gets a new doc. 400 with the command's ``problems`` when the block is refused, 409
+        when the doc is not at ``expected_revision``; nothing is written in either case."""
+        from flow_sdk.assets.document import DocumentConflict, content_revision
+        from flow_sdk.builtin.project import Project
+        from flow_sdk.fs_store.reindex import reindex_paths
+        from flow_sdk.lw.collection import put_in_project
 
-        return await read_statements(self, project_id)
-
-    @action.post(action_name="put-statements")
-    async def put_statements_action(
-        self,
-        project_id: str = "",
-        block: dict[str, Any] | None = None,
-        kind: str = "statements",
-        expected_revision: str | None = None,
-    ) -> "ApiResponse":
-        """`POST /tag/<id>/put-statements {project_id, block, kind?, expected_revision?}` — `flow tag put` for
-        this tag: ``block`` is the whole block (the command's ``--json``).
-
-        ``expected_revision`` is the ``revision`` the caller read; none means it read that no doc carries
-        the tag, and the doc is created in the project's ``docs`` folder. 409 ``stale_document`` when that is
-        no longer so, 400 ``statements_refused`` with the command's ``problems`` when the block is refused;
-        nothing is written in either case."""
-        from flow_sdk.builtin.tag_statements import put_statements
-
-        return await put_statements(self, project_id, kind, block, expected_revision)
-
-    @action.post(action_name="drop-statements")
-    async def drop_statements_action(
-        self, project_id: str = "", expected_revision: str | None = None
-    ) -> "ApiResponse":
-        """`POST /tag/<id>/drop-statements {project_id, expected_revision}` — `flow tag drop` for this tag.
-        The doc and its header stay. Refused as a put is."""
-        from flow_sdk.builtin.tag_statements import drop_statements
-
-        return await drop_statements(self, project_id, expected_revision)
+        project = await Project.get_by_id(body.project_id)
+        folder = Path(project.fs_storage_mount_path) if project and project.fs_storage_mount_path else None
+        if folder is None or not folder.is_dir():
+            return ApiFailResponse(message=f"Project {body.project_id} has no folder on this computer", status_code=404)
+        try:
+            done = await asyncio.to_thread(
+                put_in_project, folder, body.kind, self.name, body.block, self.title or self.name, body.expected_revision
+            )
+        except DocumentConflict as exc:
+            return ApiFailResponse(message=str(exc), status_code=409,
+                                   data={"code": "stale_document", "current_revision": exc.current_revision})
+        if done.problems:
+            problems = [str(problem) for problem in done.problems]
+            return ApiFailResponse(message="\n".join(problems), status_code=400, data={"problems": problems})
+        await reindex_paths([str(done.doc)])
+        # Read after indexing, which may write the doc's id into it: this is the revision the next put sends.
+        revision = content_revision(await asyncio.to_thread(done.doc.read_bytes))
+        removed = [exception for _statement, exception in done.removed]
+        return ApiSuccessResponse(data=TagPutResultSpec(path=str(done.doc), revision=revision, removed_exceptions=removed))
 
     @classmethod
     def _row_id_policy(cls, data: dict) -> str:

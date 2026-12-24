@@ -1,0 +1,99 @@
+"""`flow tag put` and the `tag` entity's `put` action are the same write: each case runs through both, on
+two identical projects, and the doc's bytes, the problems and the removed exceptions must be equal."""
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.assets.document import content_revision
+from flow_sdk.builtin.project import Project
+from flow_sdk.builtin.tag import Tag
+from flow_sdk.cli.commands.tag_cmd import tag_app
+from flow_sdk.schema.data_spec.lw_spec import TagPutSpec
+from flow_sdk.tags.bindings import all_doc_bindings
+
+DOC = f"""---
+id: {mint_uuid()}
+tags: [parity.base, --parity--.rules]
+---
+# Machines
+
+```statements
+tag: parity.base
+statements:
+  - text: A machine has one id.
+    exceptions:
+      - text: A test machine may have two.
+```
+
+```statements
+tag: --parity--.rules
+depends_on: [parity.base]
+statements:
+  - text: A test names its rules.
+```
+"""
+ONE = {"statements": [{"text": "One id.", "basis": "stated"}]}
+
+
+async def _project(root: Path, doc: str | None = DOC) -> Project:
+    root.mkdir()
+    if doc:
+        (root / "docs").mkdir()
+        (root / "docs" / "machines.md").write_bytes(doc.encode())
+    return await Project(id=mint_uuid(), name=f"parity-{mint_uuid()}", fs_storage_mount_path=str(root)).save()
+
+
+@pytest.mark.parametrize(("tag", "kind", "block", "ok"), [
+    ("parity.base", "statements", ONE, True),  # loses an exception
+    ("--parity--.rules", "statements", {**ONE, "requirements": [{"text": "x"}]}, True),
+    ("parity.base", "statements", {"statements": [{"id": "S1", "text": "x"}, {"text": " "}], "extra": 1}, False),
+    ("parity.base", "statements", {**ONE, "depends_on": ["nobody.has.this"]}, False),
+    ("parity.base", "test_debug", ONE, False),
+])
+async def test_the_action_does_what_the_command_does(tmp_path, tag, kind, block, ok):
+    project = await _project(tmp_path / "action")
+    (tmp_path / "command" / "docs").mkdir(parents=True)
+    by_action, by_command = (tmp_path / side / "docs" / "machines.md" for side in ("action", "command"))
+    by_command.write_bytes(DOC.encode())
+
+    command = CliRunner().invoke(tag_app, ["put", "--doc", str(by_command), "--kind", kind, "--tag", tag,
+                                           "--json", json.dumps(block), "--root", str(by_command.parent)])
+    body = TagPutSpec(project_id=project.id, kind=kind, block=block, expected_revision=content_revision(DOC.encode()))
+    answer = await Tag(name=tag).put_action(body)
+
+    assert (command.exit_code == 0) == (answer.status == "SUCCESS") == ok, command.output
+    assert by_action.read_bytes() == by_command.read_bytes()
+    printed = command.output.replace(str(by_command.resolve()), str(by_action.resolve())).splitlines()
+    if ok:
+        assert [line.split('": ', 1)[1] for line in printed[1:]] == [
+            json.dumps(e.model_dump(exclude_defaults=True)) for e in answer.data.removed_exceptions]
+    else:
+        assert printed == [*answer.data["problems"], "REFUSED: nothing written"]
+
+
+async def test_the_first_put_creates_the_doc_and_a_stale_one_is_refused(tmp_path):
+    project = await _project(tmp_path / "new", doc=None)
+    tag = Tag(name="--parity_new--.rules")
+
+    async def put(block, revision=None):
+        return await tag.put_action(TagPutSpec(project_id=project.id, block=block, expected_revision=revision))
+
+    assert (await put({"statements": []})).status_code == 400
+    assert not (tmp_path / "new" / "docs").exists()
+    first = (await put(ONE)).data
+    assert [Path(d["asset_ref"]) for d in await all_doc_bindings(tag.name)] == [Path(first.path)]
+    second = (await put({"statements": [{"text": "Two."}]}, first.revision)).data
+    written = Path(second.path).read_bytes()
+    for stale in (first.revision, None):
+        refused = await put(ONE, stale)
+        assert refused.status_code == 409 and refused.data["current_revision"] == second.revision
+    assert Path(second.path).read_bytes() == written
+
+
+def test_the_dispatcher_can_build_the_typed_body():
+    """It reads the annotation as it is: a string one (``from __future__ import annotations``) gets no body."""
+    assert Tag.put_action.__annotations__["body"] is TagPutSpec

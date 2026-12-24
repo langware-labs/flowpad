@@ -12,8 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator, NamedTuple, Optional
 
+from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.assets.document import DocumentConflict, content_revision
 from flow_sdk.assets.frontmatter import _extract_frontmatter, _yaml_load, merge_frontmatter
 from flow_sdk.assets.project_manifest import namespace_for, project_root_of
@@ -65,7 +66,7 @@ class Collection:
             return self
         if ns not in self._foreign:
             where = self.packages.get(ns) or self._declared_folder(ns) or root_for(ns)
-            self._foreign[ns] = load(docs_in(where)) if where else None
+            self._foreign[ns] = load(_docs_in(where)) if where else None
         return self._foreign[ns]
 
     def declares(self, ns: str) -> bool:
@@ -105,7 +106,7 @@ def short(path: Path) -> str:
         return str(path)
 
 
-def docs_in(project: Path) -> Path:
+def _docs_in(project: Path) -> Path:
     """Where a known project's statement docs sit: its ``docs`` subfolder, else the folder itself."""
     project = Path(project).resolve()
     return project / "docs" if (project / "docs").is_dir() else project
@@ -113,7 +114,7 @@ def docs_in(project: Path) -> Path:
 
 def docs_root(start: Path) -> Path:
     """Where a project's statement docs are looked for: its ``docs`` folder, else the project itself."""
-    return docs_in(project_root_of(start) or start)
+    return _docs_in(project_root_of(start) or start)
 
 
 def _tag_list(value: Any) -> list[str]:
@@ -291,18 +292,9 @@ def _write(doc: Path, text: str, newline: str) -> None:
     atomic_write(doc, text.replace("\n", newline).encode("utf-8"))
 
 
-def _refuse_stale(doc: Path, expected_revision: Optional[str]) -> None:
-    """Raise when ``doc`` is not the version the caller read. None: the caller did not say. Called under the doc's lock."""
-    if expected_revision is None:
-        return
-    current = content_revision(doc.read_bytes()) if doc.is_file() else None
-    if current != expected_revision:
-        raise DocumentConflict(doc, current)
-
-
 def put(
     doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None, removed: Optional[list] = None,
-    *, expected_revision: Optional[str] = None, starting_text: Optional[str] = None,
+    *, starting_text: Optional[str] = None, expected_revision: Optional[str] = None,
 ) -> list[Problem]:
     """Write one block into ``doc``: replace the block carrying ``tag``, or add it at the end, and
     list the tag in the doc's frontmatter ``tags``. The rest of the file is left as it is, line ends
@@ -310,8 +302,8 @@ def put(
     instead. Two writers of one doc take turns. ``removed`` collects each exception the block held and
     the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said.
 
-    ``expected_revision`` is the version of the doc the caller read; another one raises ``DocumentConflict``.
-    ``starting_text`` creates the doc: the block is added to that text, and a doc already there is a conflict."""
+    With ``starting_text`` a missing doc is created from it, and the doc must still be at ``expected_revision``
+    (None: there is no doc), else ``DocumentConflict``."""
     doc = Path(doc).resolve()
     if starting_text is None and not doc.is_file():
         return [Problem(doc, 1, "the doc does not exist; create it first")]
@@ -319,11 +311,11 @@ def put(
     if spec is None:
         return [Problem(doc, 1, p) for p in problems]
     with capsule_lock(doc):
-        if starting_text is not None and doc.exists():
-            raise DocumentConflict(doc, content_revision(doc.read_bytes()))
-        _refuse_stale(doc, expected_revision)
+        found_revision = content_revision(doc.read_bytes()) if doc.is_file() else None
+        if starting_text is not None and found_revision != expected_revision:
+            raise DocumentConflict(doc, found_revision)
         try:
-            text, newline = _read(doc) if starting_text is None else (starting_text, "\n")
+            text, newline = (starting_text, "\n") if starting_text is not None and found_revision is None else _read(doc)
         except UnicodeDecodeError:
             return [Problem(doc, 1, "the doc is not valid UTF-8")]
         current = next((b for b in parse_blocks(text, doc) if b.tag == tag), None)
@@ -347,14 +339,30 @@ def put(
         return found
 
 
-def remove(doc: Path, tag: str, root: Optional[Path] = None, *, expected_revision: Optional[str] = None) -> list[Problem]:
-    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it.
-    ``expected_revision`` as in ``put``."""
+class ProjectPut(NamedTuple):
+    doc: Path
+    problems: list[Problem]
+    removed: list
+
+
+def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectPut:
+    """``put`` for a caller that names a project and no doc: the doc that holds the tag's block, else the one
+    whose header lists the tag, else a new ``docs/<tag>.md``."""
+    collection = load(_docs_in(project))
+    block = collection.by_tag().get(tag)
+    doc = block.path if block else collection.doc_tags.get(tag, Path(project).resolve() / "docs" / f"{tag}.md")
+    starting_text = merge_frontmatter(f"# {title}\n", {"id": mint_uuid(), "title": title})
+    removed: list = []
+    problems = put(doc, kind, tag, body, collection.root, removed, starting_text=starting_text, expected_revision=expected_revision)
+    return ProjectPut(doc, problems, removed)
+
+
+def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
+    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it."""
     doc = Path(doc).resolve()
     if not doc.is_file():
         return [Problem(doc, 1, f"no block has the tag '{tag}' in this doc")]
     with capsule_lock(doc):
-        _refuse_stale(doc, expected_revision)
         try:
             text, newline = _read(doc)
         except UnicodeDecodeError:
