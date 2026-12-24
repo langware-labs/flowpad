@@ -55,10 +55,22 @@ def parent_pids() -> dict[int, int]:
 
     Asking each process for its parent re-reads the whole table per question on Windows. The numbers are as
     recorded: Windows gives a dead parent's pid out again, so check that a parent started before its child.
+
+    psutil's map is private, and on Linux it fails as a whole on one process it may not read (``/proc`` mounted
+    ``hidepid=1``). Then each process is asked, and one that cannot be read is left out.
     """
     import psutil
 
-    return dict(psutil._ppid_map())  # noqa: SLF001 -- psutil's own one-read map, what ``children()`` uses
+    try:
+        parents = dict(psutil._ppid_map())  # noqa: SLF001 -- psutil's own one-read map, what ``children()`` uses
+    except (AttributeError, psutil.Error):
+        parents = {}
+        for p in psutil.process_iter():
+            try:
+                parents[p.pid] = p.ppid()
+            except psutil.Error:
+                continue
+    return parents
 
 
 def wait_procs(

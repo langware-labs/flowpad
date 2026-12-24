@@ -175,7 +175,7 @@ def _parents() -> dict[int, int]:
     """``pid -> parent pid`` for every process, or empty when it cannot be read."""
     try:
         return parent_pids()
-    except Exception:  # noqa: BLE001 -- not there on this psutil: ancestors are simply not read
+    except Exception:  # noqa: BLE001 -- the table cannot be read: ancestors are simply not read
         return {}
 
 
