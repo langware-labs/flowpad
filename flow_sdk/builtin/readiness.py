@@ -130,10 +130,28 @@ def _in_a_fixed_order(wanted: list[RequirementSpec]) -> list[RequirementSpec]:
     )
 
 
+def _vars_read(req: RequirementSpec, row: Any) -> list[str]:
+    """The variables ``req`` reads of its credential ``row``: the ones it names, else every one a store holds."""
+    return list(req.vars) or [v.env_var for v in getattr(row, "vars", None) or [] if v.holds_value]
+
+
+async def _naming_their_variables(wanted: list[RequirementSpec], project: Any) -> list[RequirementSpec]:
+    """``wanted`` with the variables of each credential that names none: the hub places values by variable name."""
+    from flow_sdk.builtin.credential_service import credential_named  # noqa: PLC0415
+
+    out = []
+    for req in wanted:
+        if req.kind == REQUIREMENT_CREDENTIAL and not req.vars:
+            spec = await credential_named(req.name, project)
+            req = req.model_copy(update={"vars": spec.stored_var_names() if spec is not None else []})
+        out.append(req)
+    return out
+
+
 async def refresh_requirements(agent: "Agent") -> bool:
     """Keep the current requirements on the agent's row (never its file: they are computed from what it declares
     and owns); ``True`` when they changed."""
-    current = await requirements(agent)
+    current = await _naming_their_variables(await requirements(agent), await project_of(agent))
     if _in_a_fixed_order(current) == _in_a_fixed_order(agent.requirements or []):
         return False  # the sources are read in no fixed order: the same needs must not dirty the checkout
     agent.requirements = current or None
@@ -263,10 +281,14 @@ async def _connection_item(req: RequirementSpec, connector: str, scopes: list[st
         rows = []
     state, missing = coverage(rows, connector, scopes, group)
     if state == "connected":
-        return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=where, connection=connector)
+        return ReadinessItemSpec(
+            requirement=req, status=STATUS_VERIFIED, where=where, connection=connector, group=group, scopes=scopes
+        )
     named = connector + (f" --group {group}" if group else "")
     fix = f"reconnect {named}, granting {', '.join(missing)}" if missing else f"flow connections connect {named}"
-    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, where=where, connection=connector, fix=fix)
+    return ReadinessItemSpec(
+        requirement=req, status=STATUS_MISSING, where=where, connection=connector, group=group, scopes=scopes, fix=fix
+    )
 
 
 async def _payer_refused(agent: "Agent", endpoint_typeid: str) -> str:
@@ -454,24 +476,67 @@ def _values_item(
     return ReadinessItemSpec(requirement=req, status=STATUS_DECLARED, where=where, vars=list(names))
 
 
+def _connection_way(row: Any) -> Any:
+    """The connection a credential ``row`` signs in through here: chosen, or in use with no stored value ahead of it.
+    ``None``: it stands on stored values, or on a tool's sign-in."""
+    signin = getattr(row, "signin", None)
+    way = next((m.connection for m in row.methods if m.name == signin.method), None) if signin is not None else None
+    if way is None:
+        return None
+    if row.setup_choice == signin.method:
+        return way
+    # Not connected and something held: this computer may hold the value the source runs on, so it is asked for.
+    held = any(v.present for v in row.vars if not signin.met or (v.is_one_of and v.holds_value))
+    return None if held else way
+
+
+def _with_project_values(rows: dict[str, Any], wanted: list[RequirementSpec], held: set[str]) -> dict[str, Any]:
+    """``rows`` with each variable an agent's requirement reads marked present when the project's hub store holds it
+    (``held``): the hub puts exactly those on the agent's machine, under the deployment's own values."""
+    out = dict(rows)
+    for req in wanted:
+        if req.kind != REQUIREMENT_CREDENTIAL or (row := out.get(req.name)) is None:
+            continue
+        given = held.intersection(_vars_read(req, row))
+        out[req.name] = row.model_copy(
+            update={
+                "vars": [
+                    v.model_copy(update={"present": True, "store": "project"})
+                    if v.env_var in given and not v.present
+                    else v
+                    for v in row.vars
+                ]
+            }
+        )
+    return out
+
+
 async def readiness(
     agent: Optional["Agent"], deployment: Optional["Deployment"] = None, *, project: Any = None
 ) -> ReadinessSpec:
     """Does ``deployment`` (default: this computer) satisfy what it runs: its project's own credentials
-    and its main ``agent``'s requirements (``None``: a deployment with no agent)?"""
+    and its main ``agent``'s requirements (``None``: a deployment with no agent)? A cloud machine is given what
+    the project's hub store holds of the variables its agent reads, so those count as there."""
     import asyncio  # noqa: PLC0415
 
     from flow_sdk import permissions  # noqa: PLC0415
     from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
+    from flow_sdk.builtin.credential_store import _runs_on_this_machine  # noqa: PLC0415
+    from flow_sdk.builtin.project_secrets import set_names  # noqa: PLC0415
 
     deployment_id = str(deployment.id) if deployment is not None else ""
     project = project if project is not None else (await project_of(agent) if agent is not None else None)
     # A cloud machine uses a connection only through the owner's authorization for THAT deployment;
     # holding the connection on this computer is not enough.
     cloud = deployment is not None and deployment.remote and not deployment.is_local
+    # Asked from another machine: a deployment asked about on its own machine holds what the hub placed there.
+    elsewhere = cloud and not _runs_on_this_machine(deployment)
 
     status = await credentials_status(project, deployment_id)
     wanted = await requirements(agent, project) if agent is not None else []
+    rows = {row.name: row for row in status.credentials}  # user first, then project: the project's own wins
+    in_project = await set_names(project) if elsewhere and project is not None and wanted else set()
+    rows = _with_project_values(rows, wanted, in_project)
     # The project's own credentials are the deployment's too: the whole project runs on the box.
     named = {r.name for r in wanted}
     wanted += [
@@ -482,29 +547,45 @@ async def readiness(
     # Asked only when something is granted through a connection: most agents need no hub round trip.
     authorized = (
         {str(a.get("provider")) for a in await deployment.authorizations()}
-        if cloud and any(connection_of(req) for req in wanted)
+        if cloud and any(connection_of(req) or (elsewhere and _connection_way(rows.get(req.name))) for req in wanted)
         else set()
     )
-    rows = {row.name: row for row in status.credentials}  # user first, then project: the project's own wins
-    present = {v.env_var: (v.present, v.store) for row in status.credentials for v in row.vars}
-    one_of = {v.env_var: row for row in status.credentials for v in row.vars if v.is_one_of}
+    listed = [*status.credentials, *rows.values()]
+    present = {r.name: (True, "project") for r in wanted if r.kind == REQUIREMENT_VARIABLE and r.name in in_project}
+    present |= {v.env_var: (v.present, v.store) for row in listed for v in row.vars}
+    one_of = {v.env_var: row for row in listed for v in row.vars if v.is_one_of}
     # A cloud deployment's missing value is filled by copying this computer's ("use mine").
     use_mine = "use_mine" if cloud else ""
 
+    def authorized_there(held: ReadinessItemSpec) -> ReadinessItemSpec:
+        """``held``, a connection's item: a cloud machine also needs its owner's authorization to use it."""
+        if held.status == STATUS_MISSING:
+            return held
+        if held.connection in authorized:
+            return held.model_copy(update={"where": f"{held.where}, authorized for this deployment"})
+        return held.model_copy(
+            update={
+                "status": STATUS_MISSING,
+                "remedy": "authorize",
+                "fix": f"authorize {held.connection} for this deployment",
+            }
+        )
+
     def credential_item(req: RequirementSpec, row: Any, declared: list[str]) -> ReadinessItemSpec:
-        signin = getattr(row, "signin", None)
-        holds_any = any(present.get(v.env_var, (False,))[0] for v in getattr(row, "vars", []))
-        if signin is not None and not signin.met and signin.connection is not None and not holds_any:
-            # Nothing held, and the method it would sign in with is a connection: the need is that connection.
-            conn = signin.connection
+        if conn := _connection_way(row):
+            # The method it signs in with is a connection: the need is that connection, not a value.
             named = conn.provider + (f" --group {conn.group}" if conn.group else "")
-            return ReadinessItemSpec(
+            met = row.signin.met
+            held = ReadinessItemSpec(
                 requirement=req,
-                status=STATUS_MISSING,
+                status=STATUS_DECLARED if met else STATUS_MISSING,
                 where=f"connection {named}",
                 connection=conn.provider,
-                fix=f"flow connections connect {named}",
+                group=conn.group,
+                scopes=list(conn.scopes),
+                fix="" if met else f"flow connections connect {named}",
             )
+            return authorized_there(held) if elsewhere else held
         names = _needed_names(row, declared=declared)
         if not names and row.state == "connected":
             # Held with no stored value at all: a sign-in on this computer settles its ONE_OF group.
@@ -524,17 +605,7 @@ async def readiness(
             return await _tool_item(req, deployment if cloud else None)
         if grant := connection_of(req):
             held = await _connection_item(req, *grant)
-            if not cloud or held.status == STATUS_MISSING:
-                return held
-            if grant[0] in authorized:
-                return held.model_copy(update={"where": f"{held.where}, authorized for this deployment"})
-            return held.model_copy(
-                update={
-                    "status": STATUS_MISSING,
-                    "remedy": "authorize",
-                    "fix": f"authorize {grant[0]} for this deployment",
-                }
-            )
+            return authorized_there(held) if cloud else held
         mapping = permissions.mapping(req.name)
         if mapping is not None and mapping.mechanism == MECHANISM_API_KEY and mapping.api_key:
             if (row := one_of.get(mapping.api_key)) is not None:

@@ -44,7 +44,7 @@ vi.mock('@src/notifications', () => ({
 // What the hub publishes (`deployment/providers`); each test may narrow it.
 const published = vi.hoisted(() => ({ providers: ['e2b', 'gcp_vm'] as string[], isLoading: false }));
 // The project's agents for the main-agent pick-list.
-const projectAgents = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const projectAgents = vi.hoisted(() => ({ rows: [] as unknown[], extra: [] as unknown[] }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: projectAgents.rows }) }));
 // The endpoint each person of a private deployment is funded from.
 const llm = vi.hoisted(() => ({
@@ -75,6 +75,7 @@ afterEach(() => {
   published.isLoading = false;
   checklist.ready = null;
   checklist.pending = null;
+  projectAgents.extra = [];
 });
 
 /** Step 1: billing and size, then Next into step 2. */
@@ -98,10 +99,11 @@ async function setDirect(variable: string, value: string) {
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const OTHER_AGENT_ID = '44444444-4444-4444-8444-444444444444';
+const other = () => new Agent({ id: OTHER_AGENT_ID, name: 'other', enabled: true });
 
 function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null, fromAgent = false) {
   const project = new Project({ id: '66666666-6666-4666-8666-666666666666', name: 'proj' } as never);
-  projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true })];
+  projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true }), ...projectAgents.extra];
   const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment: { id: 'dep-1' } } as never);
   vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
   vi.spyOn(project, 'deployDefaults').mockResolvedValue({
@@ -208,7 +210,7 @@ describe('New deployment', () => {
     deploy.mockResolvedValue({ deployment_id: 'dep-3' } as never);
     pick('monthly', 'lg');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
-    await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-3'));
+    await waitFor(() => expect(onLaunched.mock.calls[0][0]).toBe('dep-3'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gcp_vm', machineSize: 'lg' }));
     // Status is said in the dialog, never as a notification.
@@ -290,7 +292,7 @@ describe('New deployment', () => {
     await waitFor(() => expect(screen.queryByTestId('new-deployment-retry')).toBeNull());
     // Done: the dialog closes by itself, and the page shows the new deployment.
     endDeploy(true);
-    await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-9'));
+    await waitFor(() => expect(onLaunched.mock.calls[0]?.[0]).toBe('dep-9'));
   });
 
   it('a deploy that ended with something to say (a channel that stayed behind) keeps it on screen until Done', async () => {
@@ -305,7 +307,7 @@ describe('New deployment', () => {
     expect(screen.queryByTestId('new-deployment-retry')).toBeNull();
     expect(onLaunched).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Done'));
-    expect(onLaunched).toHaveBeenCalledWith('dep-9');
+    expect(onLaunched.mock.calls[0]?.[0]).toBe('dep-9');
   });
 
   it('Back returns to step 1 with the pick kept', () => {
@@ -369,34 +371,41 @@ describe('New deployment', () => {
     );
   });
 
-  it('the main agent is the preset, else the project recommendation, else its only agent; with several, none', async () => {
-    const { deploy } = renderDialog(AGENT_ID);
-    pick('hourly', 'sm');
-    openSettings();
-    expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
-    fireEvent.click(screen.getByTestId('new-deployment-launch'));
-    await waitFor(() =>
-      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ mainAgentId: `agent-${AGENT_ID}` })),
-    );
-    cleanup();
-    const second = renderDialog(null, `agent-${AGENT_ID}`);
-    pick('hourly', 'sm');
-    openSettings();
-    await waitFor(() => expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief'));
-    cleanup();
+  it('one agent is the main agent without asking; with several the choice is on Who uses it', async () => {
     const only = renderDialog();
     pick('hourly', 'sm');
-    openSettings();
-    expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
+    expect(screen.queryByTestId('new-deployment-main-agent')).toBeNull();
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(only.deploy).toHaveBeenCalledWith(expect.objectContaining({ mainAgentId: `agent-${AGENT_ID}` })),
+    );
     cleanup();
-    const several = renderDialog();
-    projectAgents.rows = [...projectAgents.rows, new Agent({ id: OTHER_AGENT_ID, name: 'other', enabled: true })];
+    projectAgents.extra = [other()];
+    renderDialog();
     pick('hourly', 'sm');
-    openSettings();
     expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('No agent');
-    void second;
-    void only;
-    void several;
+    cleanup();
+    renderDialog(null, `agent-${AGENT_ID}`);
+    pick('hourly', 'sm');
+    await waitFor(() => expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief'));
+  });
+
+  it("from an agent's page that agent is picked, and another can be: its publish says which one it was", async () => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.releasePointerCapture = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+    const { default: userEvent } = await import('@testing-library/user-event');
+    projectAgents.extra = [other()];
+    const { deploy, onLaunched } = renderDialog(AGENT_ID, null, true);
+    expect(await screen.findByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
+    await userEvent.click(screen.getByTestId('new-deployment-main-agent'));
+    expect(screen.queryByRole('option', { name: 'No agent' })).toBeNull();
+    await userEvent.click(screen.getByRole('option', { name: 'other' }));
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ mainAgentId: `agent-${OTHER_AGENT_ID}` })),
+    );
+    await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-1', expect.objectContaining({ name: 'other' })));
   });
 
   it('a tag source names its ref; Launch waits for one', async () => {

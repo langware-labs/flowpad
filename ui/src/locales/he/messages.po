@@ -30039,6 +30039,7 @@ msgid "Publish and update"
 msgstr "פרסום ועדכון"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Publish anyway"
 msgstr "לפרסם בכל זאת"
 
@@ -38325,8 +38326,12 @@ msgstr "הסוכן דורש אותו והפרויקט הזה לא מצהיר ע�
 #~ msgstr "הסוכן דורש את גודל המודל הזה"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "The agent that answers every call on this machine."
-msgstr "הסוכן שעונה לכל שיחה במכונה הזו."
+#~ msgid "The agent that answers every call on this machine."
+#~ msgstr "הסוכן שעונה לכל שיחה במכונה הזו."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The agent that answers on this machine, and opens for whoever enters it."
+msgstr "הסוכן שעונה במכונה הזו, ונפתח לכל מי שנכנס אליה."
 
 #: src/pages/entry/launch-runner.ts
 msgid "The agent this link names isn't in the project's files."

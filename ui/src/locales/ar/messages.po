@@ -30039,6 +30039,7 @@ msgid "Publish and update"
 msgstr "نشر وتحديث"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Publish anyway"
 msgstr "النشر على أي حال"
 
@@ -38325,8 +38326,12 @@ msgstr "يتطلبه الوكيل ولا يصرّح به هذا المشروع،
 #~ msgstr "يتطلب الوكيل هذا الحجم من النموذج"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "The agent that answers every call on this machine."
-msgstr "الوكيل الذي يرد على كل مكالمة على هذا الجهاز."
+#~ msgid "The agent that answers every call on this machine."
+#~ msgstr "الوكيل الذي يرد على كل مكالمة على هذا الجهاز."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The agent that answers on this machine, and opens for whoever enters it."
+msgstr "الوكيل الذي يجيب على هذا الجهاز، ويُفتح لكل من يدخل إليه."
 
 #: src/pages/entry/launch-runner.ts
 msgid "The agent this link names isn't in the project's files."

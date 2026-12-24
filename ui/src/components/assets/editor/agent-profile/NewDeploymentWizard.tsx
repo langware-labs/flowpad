@@ -27,8 +27,8 @@ export function NewDeploymentWizard({
   onClose: () => void;
   /** Publishing began: from here a refresh belongs where it ends, not on step one. */
   onDeploying: () => void;
-  /** It was published: show where. */
-  onDeployed: () => void;
+  /** It was published: show where. The main agent, when the publish could pick another one. */
+  onDeployed: (mainAgent?: Agent | null) => void;
 }) {
   const { t } = useLingui();
   const [place, setPlace] = useState<Place | null>(null);
@@ -102,7 +102,7 @@ export function NewDeploymentWizard({
           open={place === Place.OwnMachine}
           onClose={() => setPlace(null)}
           onDeploying={onDeploying}
-          onDeployed={onDeployed}
+          onDeployed={() => onDeployed()}
         />
       )}
       {project && place === Place.Cloud && (
@@ -113,7 +113,7 @@ export function NewDeploymentWizard({
           open
           onOpenChange={(open) => !open && setPlace(null)}
           onLaunching={onDeploying}
-          onLaunched={onDeployed}
+          onLaunched={(_id, mainAgent) => onDeployed(mainAgent)}
         />
       )}
     </section>

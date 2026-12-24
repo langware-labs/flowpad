@@ -277,18 +277,13 @@ export interface AgentReadinessItem {
   missing: string[];
   /** The connection that grants it — what a cloud deployment's owner authorizes for its machine. */
   connection: string;
+  /** That connection's scope group at its provider, and the scopes a sign-in must cover. */
+  group: string;
+  scopes: string[];
   fix: string;
   /** The fix as a verb: `use_mine` (copy this computer's value), `authorize` (grant `connection`), or empty. */
   remedy: '' | 'use_mine' | 'authorize';
 }
-
-/** Mirrors `flow_sdk.schema.data_spec.requirement_spec.ADVISORY_KINDS`: a missing one never refuses a deploy. */
-export const ADVISORY_REQUIREMENT_KINDS: ReadonlySet<AgentRequirement['kind']> = new Set([
-  'funding',
-  'credential',
-  'variable',
-  'tool',
-]);
 
 export interface AgentReadiness {
   agent_id: string;

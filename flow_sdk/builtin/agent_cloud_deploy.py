@@ -81,6 +81,8 @@ class DeployRequest(DataSpec):
     #: The person agreed that this deploy commits and pushes the checkout's changes first; without it a deploy
     #: refuses them.
     commit_changes: bool = False
+    #: The person saw what the machine still lacks (the refusal) and publishes without it.
+    accept_missing: bool = False
     #: The agent that answers on the box (``agent-<uuid>`` or its id); absent: the project's ``main_agent``
     #: recommendation; ``""`` (given, empty): no agent.
     main_agent_id: Optional[str] = None
@@ -183,6 +185,7 @@ class DeployContext:
     values: Optional[dict[str, dict[str, str]]] = field(default=None, repr=False)
     references: dict[str, dict[str, Any]] = field(default_factory=dict)
     monitor_key: bool = False
+    accept_missing: bool = False
     source_kind: str = "commit"
     source_ref: Optional[str] = None
     #: ``DeployRequest.mode_fields``, sent with the hub's deploy.
@@ -443,17 +446,19 @@ async def _make_monitor_key(ctx: DeployContext) -> None:
 
 
 async def _check_readiness(ctx: DeployContext) -> str:
-    # The gate: the placement's store must hold every value the project and its main agent need before a
-    # machine is paid for (the hub checks the same names again). Funding and credentials are reported, never a refusal.
+    # The gate, before a machine is paid for: a connection the machine may not use refuses once, so the person sees
+    # what is missing, and is reported when they publish without it. Funding and credentials are only reported.
     from flow_sdk.builtin.readiness import NotReady, readiness  # noqa: PLC0415
 
     ctx.ready = await readiness(ctx.agent, ctx.deployment, project=ctx.project)
-    if not ctx.ready.ready:
+    if not ctx.ready.ready and not ctx.accept_missing:
         raise NotReady(ctx.ready, ctx.deployment)
     if ctx.agent is None:
         return ""
     tools = [i.fix for i in ctx.ready.advisories() if i.requirement.kind == REQUIREMENT_TOOL]
-    return "; ".join([*funding_warnings(ctx.agent, ctx.ready), *credential_warnings(ctx.ready), *tools])
+    without = [f"Published without {i.connection or i.requirement.name}: {i.fix}" for i in ctx.ready.items if i.blocks]
+    warnings = [*funding_warnings(ctx.agent, ctx.ready), *credential_warnings(ctx.ready), *tools, *without]
+    return "; ".join(dict.fromkeys(warnings))
 
 
 def funding_warnings(agent: "Agent", ready: "ReadinessSpec") -> list[str]:
@@ -579,7 +584,7 @@ DEPLOYMENT_STEPS = [
     DeployStep("plan", "Plan the deployment", _plan, inline=True),
     DeployStep("values", "Store the values you typed", _store_values, inline=True),
     DeployStep("monitor_key", "Make the read-only cloud key", _make_monitor_key, inline=True),
-    # The gate: a missing blocking item refuses the deploy before a machine is paid for; a missing secret warns.
+    # The gate: a missing blocking item refuses the deploy until the person accepts it; a missing secret warns.
     DeployStep("readiness", "Check what it needs", _check_readiness, inline=True),
     # A private deployment starts none: its people's machines start when they come.
     DeployStep("machine", "Make it available", _start),
@@ -627,12 +632,13 @@ async def run_deployment_steps(
     source_ref: Optional[str] = None,
     mode_fields: Optional[dict[str, Any]] = None,
     commit_changes: bool = False,
+    accept_missing: bool = False,
 ) -> dict[str, Any]:
     """``DEPLOYMENT_STEPS`` under *project*'s ``deploy`` activity, each as its child — running, then done or failed
     with its error — then the activity's end. The ``inline`` steps run first, a failure raised to the caller (and
     ending the activity); the rest run after this returns, a failure told only on the activity. ``deployment_id``
     names the planned placement the deploy is for; none plans a new one. ``commit_changes`` puts ``COMMIT_STEP``
-    first when the checkout has changes.
+    first when the checkout has changes; ``accept_missing`` goes on without what readiness would refuse.
 
     The answer: where the activity reports, and the placement it lands on. Single-flight per project: a deploy
     already running raises :class:`DeployRunning`. A main agent that runs on another machine raises
@@ -657,6 +663,7 @@ async def run_deployment_steps(
         values=values,
         references=dict(references or {}),
         monitor_key=monitor_key,
+        accept_missing=accept_missing,
         source_kind=source_kind,
         source_ref=source_ref,
         mode_fields=dict(mode_fields or {}),

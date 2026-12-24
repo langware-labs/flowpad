@@ -477,9 +477,12 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               setPublishing(true);
               show(null);
             }}
-            onDeployed={() => {
+            onDeployed={(mainAgent) => {
               setPublishing(false);
-              show(null);
+              // Its card is on the page of the agent it runs.
+              if (mainAgent && mainAgent.id !== agent.id)
+                navigation.openDock(DockPointer.forAssetEditorByTypeId(Agent.type, mainAgent.typeId));
+              else show(null);
             }}
           />
         ) : settingsTab ? (

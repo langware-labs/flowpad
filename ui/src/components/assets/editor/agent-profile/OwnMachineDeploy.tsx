@@ -204,6 +204,7 @@ export function OwnMachineDeploy({
         values: typedValues(needs, typed),
         references: referencedValues(rows, refs),
         monitorKey: rows.some(madeAtLaunch) || undefined,
+        acceptMissing: refused ? true : undefined,
       });
       const deploymentId = data.deployment?.id ?? data.deployment_id;
       setRefused(null);
@@ -360,10 +361,10 @@ export function OwnMachineDeploy({
             <>
               <Button
                 onClick={() => void deployOn(machine)}
-                disabled={refused?.readiness.ready === false || allocationBlocked}
+                disabled={allocationBlocked}
                 data-testid="own-machine-retry"
               >
-                <Trans>Try again</Trans>
+                {refused?.readiness.ready === false ? <Trans>Publish anyway</Trans> : <Trans>Try again</Trans>}
               </Button>
               {runThereBox}
               <Button variant="ghost" onClick={forget} data-testid="own-machine-another">

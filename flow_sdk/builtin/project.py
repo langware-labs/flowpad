@@ -3516,6 +3516,7 @@ class Project(SetupSkippable, Entity):
         deployment_id: Optional[str] = None,
         mode_fields: Optional[dict] = None,
         commit_changes: bool = False,
+        accept_missing: bool = False,
     ) -> dict:
         """Place this project on a machine with ``main_agent`` answering there. ``provider="local"`` is this
         computer's one local deployment (serving the main agent); any other runs ``DEPLOYMENT_STEPS``."""
@@ -3546,6 +3547,7 @@ class Project(SetupSkippable, Entity):
             source_ref=source_ref,
             mode_fields=mode_fields,
             commit_changes=commit_changes,
+            accept_missing=accept_missing,
         )
 
     @action.post(action_name="secrets_use_mine")
@@ -3563,7 +3565,8 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="deploy")
     async def deploy_action(self, body: DeployRequest) -> "ApiResponse":
         """`POST /project/<id>/deploy {provider, environment, machine_size, source_kind, source_ref,
-        main_agent_id, token_allocation, deployment_id, values, commit_changes}` — place this project on a machine.
+        main_agent_id, token_allocation, deployment_id, values, commit_changes,
+        accept_missing}` — place this project on a machine.
 
         ``main_agent_id`` absent: the project's ``mainAgent`` recommendation; ``""``: no agent. A cloud
         deploy publishes, plans and checks readiness (project credentials + the main agent's needs) before
@@ -3605,6 +3608,7 @@ class Project(SetupSkippable, Entity):
                 deployment_id=body.deployment_id,
                 mode_fields=body.mode_fields,
                 commit_changes=body.commit_changes,
+                accept_missing=body.accept_missing,
             )
         except DeployRunning as exc:
             return ApiFailResponse(status_code=409, message=str(exc), data={"code": "deploy_running"})

@@ -1,15 +1,8 @@
 import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { useState } from 'react';
-import { Check, Loader2, TriangleAlert, X } from 'lucide-react';
+import { Check, Loader2, TriangleAlert } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import {
-  ADVISORY_REQUIREMENT_KINDS,
-  credentialsService,
-  type AgentReadiness,
-  type AgentReadinessItem,
-  type Deployment,
-  type Project,
-} from '@sdk';
+import { credentialsService, type AgentReadiness, type AgentReadinessItem, type Deployment, type Project } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
@@ -54,10 +47,11 @@ interface DeploymentSecretsGateProps {
 }
 
 /**
- * What a cloud placement still lacks before its machine may start — the deploy's own refusal,
- * rendered. Each item's `remedy` says what fixes it: `use_mine` copies this computer's value into the
+ * What a cloud placement still lacks — the deploy's own refusal, rendered; the person fixes it here or publishes
+ * without it. Each item's `remedy` says what fixes it: `use_mine` copies this computer's value into the
  * placement's store (machine → hub, never through this page), `authorize` lets the placement's
- * machine use the connection. A credential's missing value can also be typed here. Each fix re-asks readiness once, so the list is always the hub's answer.
+ * machine use the connection. A credential's missing value can also be typed here, and a connection made here, once
+ * for all the items it grants. Each fix re-asks readiness once, so the list is always the hub's answer.
  */
 export function DeploymentSecretsGate({ project, deployment, readiness, onChange }: DeploymentSecretsGateProps) {
   const { t } = useLingui();
@@ -121,8 +115,14 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
     );
   };
 
+  /** The missing items the same connection grants. */
+  const grantedWith = (item: AgentReadinessItem) =>
+    readiness.items.filter((i) => i.status === 'missing' && i.connection === item.connection && i.group === item.group);
+
   const actionFor = (item: AgentReadinessItem) => {
     const key = item.requirement.name;
+    // One sign-in or authorization settles them all: only the first carries the button.
+    if (item.connection && grantedWith(item)[0] !== item) return undefined;
     const button = (label: string, testId: string, run: () => Promise<void>) => (
       <BusyButton
         label={label}
@@ -140,7 +140,12 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
     }
     if (item.remedy === 'authorize' && item.connection) {
       return button(t`Authorize`, `deployment-secret-authorize-${key}`, () =>
-        deployment.authorize(item.connection, item.requirement.kind === 'permission' ? [key] : []),
+        deployment.authorize(
+          item.connection,
+          grantedWith(item)
+            .filter((i) => i.requirement.kind === 'permission')
+            .map((i) => i.requirement.name),
+        ),
       );
     }
     if (item.connection && !item.remedy) {
@@ -148,7 +153,8 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
       return (
         <ConnectButton
           provider={item.connection}
-          group={item.requirement.group || undefined}
+          group={item.group || undefined}
+          scopes={item.scopes}
           size="sm"
           className="h-6 px-2 text-xs"
           disabled={busy !== null}
@@ -174,19 +180,15 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
       </p>
       {readiness.items.map((item) => {
         const missing = item.status === 'missing';
-        // The deploy goes ahead without an advisory one, so it reads as a warning.
-        const advisory = missing && ADVISORY_REQUIREMENT_KINDS.has(item.requirement.kind);
         const key = item.requirement.name;
         return (
           <div key={`${item.requirement.kind}:${key}`} className="flex flex-col gap-1">
             <div className="flex items-center gap-2 text-xs" data-testid={`deployment-secret-${key}`}>
-              {advisory ? (
+              {missing ? (
                 <TriangleAlert
                   className="h-3.5 w-3.5 text-amber-500"
                   data-testid={`deployment-secret-warning-${key}`}
                 />
-              ) : missing ? (
-                <X className="h-3.5 w-3.5 text-destructive" />
               ) : (
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
               )}

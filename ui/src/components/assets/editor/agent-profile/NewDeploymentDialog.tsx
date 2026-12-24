@@ -98,16 +98,16 @@ interface NewDeploymentDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The launch is on its way: what follows ends in `onLaunched`, or in an error said here. */
   onLaunching?: () => void;
-  /** Called with the new deployment's id once launched. */
-  onLaunched: (deploymentId?: string) => void | Promise<void>;
+  /** Called with the new deployment's id and its main agent once launched. */
+  onLaunched: (deploymentId?: string, mainAgent?: Agent | null) => void | Promise<void>;
 }
 
 /**
  * Publish a project to a cloud machine, in two steps: (1) how it bills and its size, with the price; (2) who uses it:
- * Shared (one machine for all) or Private (each person's own). What else it needs — its main agent (the project's
- * recommendation unless changed, or none), its source (a commit — the project's HEAD by default — a tag or a
- * release), environment, values and tokens — has a default and is one link away. Running on this computer is the
- * project's own switch.
+ * Shared (one machine for all) or Private (each person's own) and, when the project has several agents, which one is
+ * the main agent (the project's recommendation unless changed, or none). What else it needs — its source (a commit —
+ * the project's HEAD by default — a tag or a release), environment, values and tokens — has a default and is one link
+ * away. Running on this computer is the project's own switch.
  */
 export function NewDeploymentDialog({
   project,
@@ -283,7 +283,7 @@ export function NewDeploymentDialog({
     setFailed(false);
     setNote(null);
     onOpenChange(false);
-    void onLaunched(id);
+    void onLaunched(id, mainAgent);
   };
 
   const launch = async (confirmed?: DeploymentMove) => {
@@ -308,6 +308,8 @@ export function NewDeploymentDialog({
         // With a commit to make first, the HEAD read here is not the one that deploys: the backend names its own.
         sourceRef: sourceRef.trim() || (sourceKind === 'commit' && !pending ? headCommit || null : null),
         commitChanges: !!pending || undefined,
+        // Pressed again with the list of what is missing on the screen.
+        acceptMissing: refused ? true : undefined,
         mainAgentId,
         deploymentId: moving ?? refused?.deployment.id ?? progress?.deploymentId,
         confirmMove: moving ? true : undefined,
@@ -356,8 +358,7 @@ export function NewDeploymentDialog({
     ready === false ||
     !environmentValid ||
     !tokenAllocationComplete(tokenAllocation) ||
-    !!allocationProblem ||
-    refused?.readiness.ready === false;
+    !!allocationProblem;
 
   const segment = (on: boolean) =>
     cn(
@@ -375,7 +376,11 @@ export function NewDeploymentDialog({
   const launchButton = (
     <Button disabled={blocked} onClick={() => void launch()} data-testid="new-deployment-launch">
       {launching ? <Loader2 className="me-1.5 h-4 w-4 animate-spin" /> : <Rocket className="me-1.5 h-4 w-4" />}
-      {requiredLeft > 0 || (mainAgent && secretsMissing > 0) ? <Trans>Publish anyway</Trans> : <Trans>Publish</Trans>}
+      {requiredLeft > 0 || (mainAgent && secretsMissing > 0) || refused?.readiness.ready === false ? (
+        <Trans>Publish anyway</Trans>
+      ) : (
+        <Trans>Publish</Trans>
+      )}
     </Button>
   );
 
@@ -626,6 +631,46 @@ export function NewDeploymentDialog({
           </div>
         ) : step === DeployStep.Audience ? (
           <div className="flex flex-col gap-4" data-testid="new-deployment-audience">
+            {/* A project with one agent has nothing to choose: that one is the main agent. */}
+            {agents.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Label htmlFor="new-deployment-main-agent" className="text-xs">
+                  <Trans>Main agent</Trans>
+                </Label>
+                <Select
+                  value={mainAgentId ?? NO_AGENT}
+                  disabled={launching}
+                  onValueChange={(next) => {
+                    setMainChoice(next);
+                    setRefused(null);
+                  }}
+                >
+                  <SelectTrigger
+                    id="new-deployment-main-agent"
+                    className="h-8 w-56 text-xs"
+                    data-testid="new-deployment-main-agent"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!fromAgent && (
+                      <SelectItem value={NO_AGENT} className="text-xs">
+                        <Trans>No agent</Trans>
+                      </SelectItem>
+                    )}
+                    {agents.map((a) => (
+                      <SelectItem key={a.id} value={`${Agent.type}-${a.id}`} className="text-xs">
+                        {a.displayName}
+                        {`${Agent.type}-${a.id}` === recommended ? ` · ${t`recommended`}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <span className="basis-full text-xs text-muted-foreground">
+                  <Trans>The agent that answers on this machine, and opens for whoever enters it.</Trans>
+                </span>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t`Who uses it`}>
               {(
                 [
@@ -700,41 +745,6 @@ export function NewDeploymentDialog({
               className={cn('flex flex-col gap-3', setupTab !== SetupTab.Agent && 'hidden')}
               data-testid="new-deployment-tab-agent"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <Label htmlFor="new-deployment-main-agent" className="text-xs">
-                  <Trans>Main agent</Trans>
-                </Label>
-                <Select
-                  value={mainAgentId ?? NO_AGENT}
-                  disabled={launching}
-                  onValueChange={(next) => {
-                    setMainChoice(next);
-                    setRefused(null);
-                  }}
-                >
-                  <SelectTrigger
-                    id="new-deployment-main-agent"
-                    className="h-8 w-56 text-xs"
-                    data-testid="new-deployment-main-agent"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_AGENT} className="text-xs">
-                      <Trans>No agent</Trans>
-                    </SelectItem>
-                    {agents.map((a) => (
-                      <SelectItem key={a.id} value={`${Agent.type}-${a.id}`} className="text-xs">
-                        {a.name}
-                        {`${Agent.type}-${a.id}` === recommended ? ` · ${t`recommended`}` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <span className="basis-full text-xs text-muted-foreground">
-                  <Trans>The agent that answers every call on this machine.</Trans>
-                </span>
-              </div>
               {mainAgentId && <AgentModeFields value={agentMode} onChange={setAgentMode} disabled={launching} />}
               <TokenAllocationField
                 project={project}

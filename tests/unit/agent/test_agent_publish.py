@@ -2,11 +2,20 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.project import Project
 from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
 from flow_sdk.fs_store.type_id import TypeId
+
+
+@pytest.fixture(autouse=True)
+def hub(monkeypatch):
+    call = AsyncMock(return_value={})
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", call)
+    return call
 
 
 async def test_publish_is_idempotent(monkeypatch):

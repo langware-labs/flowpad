@@ -904,14 +904,16 @@ class Agent(Entity):
             publish_git_asset,  # noqa: PLC0415
         )
         from flow_sdk.builtin.readiness import refresh_requirements  # noqa: PLC0415
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
-        # What it needs travels with it: written first, so a git-backed project's clean-tree check
-        # (``sync_project_with_hub``) sees the agent.json that will be published.
         await refresh_requirements(self)
         project = await owning_project(self)
         if project is not None:
             await project.ensure_on_hub()
         await publish_git_asset(self, actor)
+        # Its file does not carry them, and the hub places values on its machines by these names.
+        needs = [r.model_dump(mode="json") for r in self.requirements or []]
+        await HubProxy.call("PUT", "agent", self.id, payload={"requirements": needs})
         return True
 
     @action.post(action_name="publish")

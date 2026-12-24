@@ -396,13 +396,15 @@ An agent's **requirements** (`AgentSpec.requirements`, `builtin/readiness.py`)
 are what it needs anywhere — a credential is named by an explicit object
 `{"kind": "credential", "name": "MY_API_KEY", "vars": ["MY_API_KEY"]}` (a bare string parses as kind
 `variable`): the credentials its data sources read, their
-permissions, each MCP server's `${VAR}`, and anything authored — written into
-`agent.json` when it is published, so they travel with it. **Readiness**
+permissions, each MCP server's `${VAR}`, and anything authored in its `dependencies` — kept on its row, never in
+`agent.json`, and sent to the hub's row when it is published (`Agent.ensure_on_hub`): the hub places the project's
+values on its machines by the variable names in them. **Readiness**
 (`GET agent/<id>/readiness?deployment_id=`) answers per requirement at one
 deployment: `verified` (an OAuth grant holding the mapped scopes), `declared` (a
 value present — what a key allows cannot be checked) or `missing`, with the one
 fix as a sentence and as a `remedy` a screen acts on (`use_mine`, `authorize`). At a cloud
-deployment a value counts only in its store, and a connection only when authorized for it.
+deployment a value counts in its store, or in the project's hub store for a variable the agent reads (the hub places
+it there), and a connection only when authorized for it — a credential whose method in use is a connection included.
 
 A cloud deployment also gets one **funding** item, asked of the hub (`Deployment.funding()` →
 `GET deployment/<id>/funding`). It names what pays for its model turns: its token allocation (the deploy
@@ -421,7 +423,9 @@ Settings > Environment, "Update all machines"). The deploy dialog shows one **Se
 **gates a cloud deploy** on the remaining blocking items: `agent_cloud_deploy.run_deployment_steps` publishes, plans the
 placement, and raises `NotReady` (HTTP 409, `code: not_ready`, with the readiness and the
 planned deployment) before any machine is paid for; the hub checks the same names again
-(`require`). The deploy dialog renders that refusal with Use mine / Authorize per item.
+(`require`). The deploy dialog renders that refusal with Use mine per item and one Connect or Authorize per
+connection, and "Publish anyway" sends the deploy again with `accept_missing`: it goes on, and its readiness step
+says what it went without.
 `flow agent deploy <agent> [--environment E]` exits 1 on it; `flow credentials check|set
 --deployment D` and `flow credentials diff <A|here> <B|here>` (which names each holds) work on
 one deployment's values.

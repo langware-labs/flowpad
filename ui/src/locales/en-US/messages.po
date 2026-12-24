@@ -30039,6 +30039,7 @@ msgid "Publish and update"
 msgstr "Publish and update"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Publish anyway"
 msgstr "Publish anyway"
 
@@ -38325,8 +38326,12 @@ msgstr "The agent requires it and this project does not declare it, so its machi
 #~ msgstr "The agent requires this model size"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "The agent that answers every call on this machine."
-msgstr "The agent that answers every call on this machine."
+#~ msgid "The agent that answers every call on this machine."
+#~ msgstr "The agent that answers every call on this machine."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The agent that answers on this machine, and opens for whoever enters it."
+msgstr "The agent that answers on this machine, and opens for whoever enters it."
 
 #: src/pages/entry/launch-runner.ts
 msgid "The agent this link names isn't in the project's files."
