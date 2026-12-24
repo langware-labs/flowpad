@@ -37,6 +37,7 @@ import { ensureBreadcrumbContext, peekBreadcrumbContext } from './breadcrumb-con
 import { formatSiteLabel } from './breadcrumb-schema';
 import { applyCardEdit } from './card-edit';
 import { ADD_ICON, addButton, editable, el, iconButton, iconMarkup, keepAs, keepFocus, ownDirection } from './dom';
+import { drawInline } from './inline-markdown';
 import { applyLwEdit, type LwEdit } from './lw-edit';
 import { addExceptions, followEdit, syncPanels, type Panel } from './lw-exceptions';
 import {
@@ -270,7 +271,7 @@ function issuesView(block: LwBlock, root: string | null, ctx: FenceRenderContext
     .map(({ statement, number }) =>
       row(
         'lw-issues-of',
-        el('span', 'lw-card-text lw-card-text-strong', statement.text),
+        drawInline(el('span', 'lw-card-text lw-card-text-strong'), statement.text),
         [verdictBadge(statement.issues.length)],
         statement.issues.map((issue) => issueLine(issue, false, { root, ctx })),
         number,
@@ -286,7 +287,7 @@ function referencesView(block: LwBlock, root: string | null, ctx: FenceRenderCon
     .map(({ statement, number }) =>
       row(
         'lw-references-of',
-        el('span', 'lw-card-text lw-card-text-strong', statement.text),
+        drawInline(el('span', 'lw-card-text lw-card-text-strong'), statement.text),
         [],
         [fileChips(statement, root, ctx)],
         number,
@@ -362,7 +363,7 @@ function statementsView(block: LwBlock, root: string | null, ctx: FenceRenderCon
             `lw-statement-text-${index}`,
             ctx.editable,
             (text) => edit({ kind: 'text', statement: index, text }),
-            { multiline: true },
+            { multiline: true, draw: drawInline },
           ),
           sentenceKey(statement.text),
         ),
@@ -414,7 +415,7 @@ function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderConte
   const rows = block.statements.map((statement, index) => {
     const node = row(
       'lw-statement',
-      el('span', 'lw-card-text', statement.text),
+      drawInline(el('span', 'lw-card-text'), statement.text),
       [basisBadge(statement), verdictBadge(statement.issues.length)],
       [
         ...statement.issues.map((issue) => issueLine(issue, true)),
@@ -575,7 +576,7 @@ function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRe
       Object.assign(statement, { text, basis });
       source = next;
       const field = host.querySelector<HTMLElement>(`[data-testid="lw-statement-text-${change.statement}"]`);
-      if (field) keepAs(field, sentenceKey(text)).textContent = text;
+      if (field) drawInline(keepAs(field, sentenceKey(text)), text);
       const badge = field?.closest('.lw-card-row')?.querySelector<HTMLSelectElement>('[data-testid="lw-basis"]');
       if (badge && basis) showBasis(badge, basis);
       return;

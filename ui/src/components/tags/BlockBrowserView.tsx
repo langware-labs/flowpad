@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronRight, RefreshCw, TriangleAlert } from 'lucide-react';
 import { dataContext, TypeId } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { drawInline } from '@src/components/milkdown-editor/plugins/fence-render/renderers/inline-markdown';
 import { basisWords } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -122,6 +123,16 @@ function BlockRows({
   });
 }
 
+/** Drawn once per text: a redraw would drop what is selected in it. */
+const Sentence = memo(({ text }: { text: string }) => (
+  <span
+    dir="auto"
+    ref={(node) => {
+      if (node) drawInline(node, text);
+    }}
+  />
+));
+
 /** The block itself: what it says, and the way to it in its doc. */
 function BlockCard({ placed }: { placed: PlacedBlock }) {
   const { t } = useLingui();
@@ -139,7 +150,7 @@ function BlockCard({ placed }: { placed: PlacedBlock }) {
         {statements.map(({ text, basis }, i) => (
           <li key={i}>
             <span className="tb-num">{number(i + 1)}</span>
-            <span dir="auto">{text}</span>
+            <Sentence text={text} />
             {basis && (
               <span className="tb-basis" data-basis={basis}>
                 {words[basis]}

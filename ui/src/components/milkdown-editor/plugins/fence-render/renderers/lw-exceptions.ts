@@ -15,6 +15,7 @@ import { Asterisk, Pencil, Trash2 } from 'lucide-react';
 
 import type { FenceRenderContext } from '../registry';
 import { addButton, el, iconButton, iconMarkup, keepAs, ownDirection } from './dom';
+import { drawInline } from './inline-markdown';
 import type { LwEdit } from './lw-edit';
 import { isAbout, type LwBlock, type LwException, type LwStatement } from './lw-schema';
 import { fileNameChip } from './site-chip';
@@ -214,8 +215,8 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
     const node = el('div', 'lw-exc-item');
     node.setAttribute('data-testid', 'lw-exception');
     const body = el('div', 'lw-exc-body');
-    body.appendChild(ownDirection(el('div', '', exception.text)));
-    if (exception.why) body.appendChild(ownDirection(el('div', 'lw-exc-why', exception.why)));
+    body.appendChild(ownDirection(drawInline(el('div', ''), exception.text)));
+    if (exception.why) body.appendChild(ownDirection(drawInline(el('div', 'lw-exc-why'), exception.why)));
     if (exception.about.length) {
       const chips = el('div', 'lw-card-chips');
       exception.about.forEach((where) => chips.appendChild(fileNameChip('lw-exception-file', where, root, ctx)));

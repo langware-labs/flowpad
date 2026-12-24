@@ -383,6 +383,53 @@ statements:
     expect(texts(host, 'lw-statement')[0]).toContain('<img src=x onerror=alert(1)> is text');
   });
 
+  describe('markdown in a sentence', () => {
+    const SOURCE = 'tag: a\nstatements:\n  - text: "The **id** is a *uuid*, see `a*b*c` and docs/**/*.md"\n';
+    const RAW = 'The **id** is a *uuid*, see `a*b*c` and docs/**/*.md';
+    const READ = 'The <strong>id</strong> is a <em>uuid</em>, see <code>a*b*c</code> and docs/**/*.md';
+    /** What is on screen: the hidden marks left out. */
+    const seen = (field: HTMLElement) => {
+      const copy = field.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[hidden]').forEach((mark) => mark.remove());
+      return copy.innerHTML;
+    };
+    const field = (editable: boolean, commit?: (next: string) => void) => {
+      const host = document.body.appendChild(render('statements', SOURCE, { editable, commit }));
+      return host.querySelector<HTMLElement>('[data-testid="lw-statement-text-0"]')!;
+    };
+
+    it('is formatted while read, and is the raw text while edited', () => {
+      expect(seen(field(false))).toBe(READ);
+      const commit = vi.fn();
+      const text = field(true, commit);
+      expect([seen(text), text.textContent]).toEqual([READ, RAW]);
+      text.focus();
+      expect(text.innerHTML).toBe(RAW);
+      text.blur();
+      expect(seen(text)).toBe(READ);
+      expect(commit).not.toHaveBeenCalled();
+
+      text.focus();
+      text.textContent = 'The `id`';
+      text.blur();
+      expect(commit.mock.calls[0][0]).toBe('tag: a\nstatements:\n  - text: "The `id`"\n');
+      expect(seen(text)).toBe('The <code>id</code>');
+    });
+
+    it('becomes raw when the mouse is released, on the word that was clicked; a double click selects that word', () => {
+      const text = field(true);
+      text.dispatchEvent(new MouseEvent('mousedown', { detail: 1 }));
+      text.focus();
+      expect(seen(text)).toBe(READ);
+      document.getSelection()!.collapse(text.querySelector('em')!.firstChild, 2);
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      const { anchorNode, anchorOffset } = document.getSelection()!;
+      expect([text.innerHTML, anchorNode, anchorOffset]).toEqual([RAW, text.firstChild, RAW.indexOf('uuid') + 2]);
+      text.dispatchEvent(new MouseEvent('mousedown', { detail: 2 }));
+      expect(document.getSelection()!.toString()).toBe('uuid');
+    });
+  });
+
   it('refuses a block that does not match the schema', () => {
     expect(() => render('statements', 'tag: a\nstatements:\n  - id: S1\n    text: x\n')).toThrow(/statements\.0/);
   });

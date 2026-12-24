@@ -257,6 +257,7 @@ blocks it depends on in other projects. To link to another project's page, see
 The editor draws each block as a card ([renderable-fences.md](renderable-fences.md)).
 
 - **Statements block.** The Statements tab lists each sentence and whether it was stated or proven.
+  Bold, italic and `code` in a statement or an exception are formatted; other markdown shows as typed.
   What violates the statements today is the block's **Issues** tab, and the files they are about its
   **References** tab, and what must be built its **Requirements** tab; each has a counter and is
   there only when the block has any. Each statement carries its number in the block, the same on
@@ -269,7 +270,7 @@ The editor draws each block as a card ([renderable-fences.md](renderable-fences.
   hover, and a click opens an empty form. An open list and half-typed text stay when the card is drawn
   again; if someone else changed the same exception meanwhile, the form says so. In a `test_debug`
   block they are read, not changed.
-- **Editing.** In Editor mode a click on a sentence makes it editable in place. A statement may run
+- **Editing.** In Editor mode a click on a sentence makes it editable in place, as its raw markdown. A statement may run
   over several lines: Enter is a new line, a click away or Cmd/Ctrl+Enter keeps the change, Escape
   drops it, and the typed text goes into the block as it is. A `proposed` statement whose sentence is edited
   becomes `stated`. A click on a statement's badge changes its
