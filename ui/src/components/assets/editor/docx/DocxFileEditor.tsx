@@ -69,11 +69,7 @@ export const DocxFileEditor = forwardRef<OfficeFileEditorHandle, OfficeFileEdito
         try {
           const { bytes: taken, handle: expected } = takeDocument(editor);
           const paragraphs = editor.getParagraphs();
-          const docx = await library.module.applyCommentAction(
-            await taken,
-            action(paragraphs),
-            paragraphs,
-          );
+          const docx = await library.module.applyCommentAction(await taken, action(paragraphs), paragraphs);
           const { replaceDocument: outcome } = editor.exec({ type: 'replaceDocument', docx, expected });
           if (outcome?.ok) return true;
           setCommentError(

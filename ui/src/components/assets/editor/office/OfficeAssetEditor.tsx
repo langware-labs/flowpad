@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -10,7 +9,7 @@ import {
 } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
-import { FSRef } from '@sdk';
+import type { FSRef } from '@sdk';
 import { basename, dirname } from '@src/components/asset-manager/asset-row-helpers';
 import { Badge } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';

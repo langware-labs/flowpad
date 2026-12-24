@@ -1,9 +1,5 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import {
-  OfficeAssetEditor,
-  OfficeNotice,
-  type OfficeAssetEditorProps,
-} from '../office/OfficeAssetEditor';
+import { OfficeAssetEditor, OfficeNotice, type OfficeAssetEditorProps } from '../office/OfficeAssetEditor';
 import type { DocxReview } from './docx-comments';
 import { DocxFileEditor } from './DocxFileEditor';
 

@@ -210,7 +210,7 @@ export function useOfficeDocument<E extends OfficeEditor, Library, Review>(
         const { bytes: exported, handle } = takeDocument(editor);
         const saved = asBytes(await exported);
         if (!dirtyRef.current) return;
-        await file.writeBlob(new Blob([saved], { type: latest.current.options.mime }));
+        await file.writeBlob(new Blob([saved as Uint8Array<ArrayBuffer>], { type: latest.current.options.mime }));
         stored.current = saved;
         onSaveError?.(null);
         // Once left, the editor no longer knows its document: compare with what was kept.

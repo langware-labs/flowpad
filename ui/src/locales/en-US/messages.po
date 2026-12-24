@@ -11342,7 +11342,7 @@ msgstr "Could not open this calendar file: {error}"
 msgid "Could not open this document: {error}"
 msgstr "Could not open this document: {error}"
 
-#: src/components/assets/editor/office/OfficeAssetEditor.tsx
+#: src/components/assets/editor/office/office-editors.tsx
 msgid "Could not open this document: {path}"
 msgstr "Could not open this document: {path}"
 

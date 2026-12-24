@@ -139,42 +139,42 @@ export const PptxSurface = memo(function PptxSurface(props: PptxSurfaceProps) {
   );
   return (
     <div ref={root} className="h-full w-full">
-    <PptxEditor
-      document={bytes}
-      mode={readOnly ? 'view' : 'edit'}
-      colorMode={dark ? 'dark' : 'light'}
-      fonts={fonts}
-      openFailure={false}
-      menu={
-        !readOnly && {
-          children: (
-            <PptxEditor.Menu.Insert>
-              <PptxEditor.Menu.ChartInsert hidden />
-            </PptxEditor.Menu.Insert>
-          ),
+      <PptxEditor
+        document={bytes}
+        mode={readOnly ? 'view' : 'edit'}
+        colorMode={dark ? 'dark' : 'light'}
+        fonts={fonts}
+        openFailure={false}
+        menu={
+          !readOnly && {
+            children: (
+              <PptxEditor.Menu.Insert>
+                <PptxEditor.Menu.ChartInsert hidden />
+              </PptxEditor.Menu.Insert>
+            ),
+          }
         }
-      }
-      toolbar={
-        !readOnly && {
-          children: [
-            <PptxEditor.Toolbar.ChartInsert key="insert" hidden />,
-            <PptxEditor.Toolbar.Group key="chart" id="chart" hidden />,
-            <PptxEditor.Toolbar.Action
-              key="comment"
-              label={t`Comment`}
-              icon={<MessageSquarePlus className="h-4 w-4" />}
-              onSelect={onComment}
-            />,
-          ],
+        toolbar={
+          !readOnly && {
+            children: [
+              <PptxEditor.Toolbar.ChartInsert key="insert" hidden />,
+              <PptxEditor.Toolbar.Group key="chart" id="chart" hidden />,
+              <PptxEditor.Toolbar.Action
+                key="comment"
+                label={t`Comment`}
+                icon={<MessageSquarePlus className="h-4 w-4" />}
+                onSelect={onComment}
+              />,
+            ],
+          }
         }
-      }
-      contextMenu={!readOnly && contextMenu}
-      notesPane={canHaveNotes && { className: NOTES }}
-      onChange={(editor) => setCanHaveNotes(hasNotesMaster(editor))}
-      className="h-full w-full"
-    >
-      <Bridge root={root} onEditor={props.onEditor} onEdit={props.onEdit} onOpenFailure={props.onOpenFailure} />
-    </PptxEditor>
+        contextMenu={!readOnly && contextMenu}
+        notesPane={canHaveNotes && { className: NOTES }}
+        onChange={(editor) => setCanHaveNotes(hasNotesMaster(editor))}
+        className="h-full w-full"
+      >
+        <Bridge root={root} onEditor={props.onEditor} onEdit={props.onEdit} onOpenFailure={props.onOpenFailure} />
+      </PptxEditor>
     </div>
   );
 });
