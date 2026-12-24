@@ -295,6 +295,7 @@ def _write(doc: Path, text: str, newline: str) -> None:
 def put(
     doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None, removed: Optional[list] = None,
     *, starting_text: Optional[str] = None, expected_revision: Optional[str] = None,
+    written: Optional[list[bytes]] = None,
 ) -> list[Problem]:
     """Write one block into ``doc``: replace the block carrying ``tag``, or add it at the end, and
     list the tag in the doc's frontmatter ``tags``. The rest of the file is left as it is, line ends
@@ -303,7 +304,7 @@ def put(
     the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said.
 
     With ``starting_text`` a missing doc is created from it, and the doc must still be at ``expected_revision``
-    (None: there is no doc), else ``DocumentConflict``."""
+    (None: there is no doc), else ``DocumentConflict``. ``written`` collects the doc's bytes as this put left them."""
     doc = Path(doc).resolve()
     if starting_text is None and not doc.is_file():
         return [Problem(doc, 1, "the doc does not exist; create it first")]
@@ -333,6 +334,8 @@ def put(
         found = [p for p in check(load(root or docs_root(doc), {doc: new_text}), only=doc) if p.path == doc]
         if not found:
             _write(doc, new_text, newline)
+            if written is not None:
+                written.append(doc.read_bytes())
             if removed is not None and current:
                 kept = {e.text for s in spec.statements for e in s.exceptions}
                 removed.extend((s, e) for s in current.items for e in s.exceptions if e.text not in kept)
@@ -343,18 +346,24 @@ class ProjectPut(NamedTuple):
     doc: Path
     problems: list[Problem]
     removed: list
+    #: The doc's bytes as the put left them; empty when it was refused.
+    written: bytes
 
 
 def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectPut:
     """``put`` for a caller that names a project and no doc: the doc that holds the tag's block, else the one
-    whose header lists the tag, else a new ``docs/<tag>.md``."""
+    whose header lists the tag, else a new ``docs/<tag>.md``. A project that keeps its blocks outside a
+    ``docs`` folder gets the new doc beside them: once ``docs`` exists, only it is read."""
     collection = load(_docs_in(project))
     block = collection.by_tag().get(tag)
-    doc = block.path if block else collection.doc_tags.get(tag, Path(project).resolve() / "docs" / f"{tag}.md")
+    home = collection.root if collection.blocks else Path(project).resolve() / "docs"
+    doc = block.path if block else collection.doc_tags.get(tag, home / f"{tag}.md")
     starting_text = merge_frontmatter(f"# {title}\n", {"id": mint_uuid(), "title": title})
     removed: list = []
-    problems = put(doc, kind, tag, body, collection.root, removed, starting_text=starting_text, expected_revision=expected_revision)
-    return ProjectPut(doc, problems, removed)
+    written: list[bytes] = []
+    problems = put(doc, kind, tag, body, collection.root, removed,
+                   starting_text=starting_text, expected_revision=expected_revision, written=written)
+    return ProjectPut(doc, problems, removed, written[0] if written else b"")
 
 
 def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:

@@ -248,10 +248,12 @@ blocks it depends on in other projects. To link to another project's page, see
 is `{project_id, kind?, block, expected_revision?}`: it names a project and no doc.
 
 - The doc is the one that holds the tag's block, else the one whose header lists the tag, else a new `docs/<tag>.md`.
+  As for the commands, a project with a `docs` folder is read only there; one that keeps its blocks elsewhere gets the new doc at its root.
 - `expected_revision` is the revision of the doc that was read, as `readDocument()` or the last put answered it;
-  null says there was no doc. Another revision is a 409 with `current_revision`.
+  null says there was no doc. Another revision is a 409 with the doc's `path` and `current_revision`.
 - A refused block is a 400 whose `problems` are the lines the command prints. A refused put writes nothing.
-- The answer is `{path, revision, removed_exceptions}`. The doc is indexed by then, so the tag's context lists it.
+- The answer is `{path, revision, removed_exceptions}`. The doc is indexed by then, so the tag's context lists it; when indexing
+  failed, the answer carries a `not_indexed` warning.
 
 ## Who writes it
 

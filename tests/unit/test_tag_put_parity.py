@@ -94,6 +94,32 @@ async def test_the_first_put_creates_the_doc_and_a_stale_one_is_refused(tmp_path
     assert Path(second.path).read_bytes() == written
 
 
+async def test_a_new_doc_does_not_hide_blocks_kept_outside_docs(tmp_path):
+    project = await _project(tmp_path / "flat", doc=None)
+    (tmp_path / "flat" / "design.md").write_bytes(DOC.encode())
+    body = TagPutSpec(project_id=project.id, block={**ONE, "depends_on": ["parity.base"]})
+    first = await Tag(name="parity.flat").put_action(body)
+    again = await Tag(name="parity.flat").put_action(body.model_copy(update={"expected_revision": first.data.revision}))
+    assert again.status == "SUCCESS", again.message
+
+
+async def test_a_write_during_indexing_is_not_in_the_answered_revision(tmp_path, monkeypatch):
+    from flow_sdk.fs_store import reindex
+
+    project = await _project(tmp_path / "raced")
+    tag, indexing = Tag(name="parity.base"), reindex.reindex_paths
+
+    async def raced(paths):
+        doc = Path(paths[0])
+        doc.write_bytes(doc.read_bytes() + b"\nSomeone else's line.\n")
+        return await indexing(paths)
+
+    monkeypatch.setattr(reindex, "reindex_paths", raced)
+    body = TagPutSpec(project_id=project.id, block=ONE, expected_revision=content_revision(DOC.encode()))
+    first = await tag.put_action(body)
+    assert (await tag.put_action(body.model_copy(update={"expected_revision": first.data.revision}))).status_code == 409
+
+
 def test_the_dispatcher_can_build_the_typed_body():
     """It reads the annotation as it is: a string one (``from __future__ import annotations``) gets no body."""
     assert Tag.put_action.__annotations__["body"] is TagPutSpec

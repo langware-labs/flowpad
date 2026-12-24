@@ -133,7 +133,7 @@ class Tag(Entity):
         """`POST /tag/<id>/put` — `flow tag put` for this tag in a project (``docs/lw.md``). A project whose docs
         do not carry the tag gets a new doc. 400 with the command's ``problems`` when the block is refused, 409
         when the doc is not at ``expected_revision``; nothing is written in either case."""
-        from flow_sdk.assets.document import DocumentConflict, content_revision
+        from flow_sdk.assets.document import DocumentConflict, read_document_bytes
         from flow_sdk.builtin.project import Project
         from flow_sdk.fs_store.reindex import reindex_paths
         from flow_sdk.lw.collection import put_in_project
@@ -148,15 +148,19 @@ class Tag(Entity):
             )
         except DocumentConflict as exc:
             return ApiFailResponse(message=str(exc), status_code=409,
-                                   data={"code": "stale_document", "current_revision": exc.current_revision})
+                                   data={"code": "stale_document", "path": str(exc.path), "current_revision": exc.current_revision})
         if done.problems:
             problems = [str(problem) for problem in done.problems]
             return ApiFailResponse(message="\n".join(problems), status_code=400, data={"problems": problems})
-        await reindex_paths([str(done.doc)])
-        # Read after indexing, which may write the doc's id into it: this is the revision the next put sends.
-        revision = content_revision(await asyncio.to_thread(done.doc.read_bytes))
+        indexed = await reindex_paths([str(done.doc)])
+        warnings = [{"error_code": "not_indexed", "message": f"{path} is written but not indexed"} for path in indexed.skipped]
+        # Indexing may write the doc's id into it. Any other difference is someone else's write: the caller has
+        # not seen it, so it gets the revision of its own put and its next one is refused.
+        ours, now = read_document_bytes(done.written), read_document_bytes(await asyncio.to_thread(done.doc.read_bytes))
+        only_id = now.body == ours.body and {**now.fields, "id": None} == {**ours.fields, "id": None}
         removed = [exception for _statement, exception in done.removed]
-        return ApiSuccessResponse(data=TagPutResultSpec(path=str(done.doc), revision=revision, removed_exceptions=removed))
+        result = TagPutResultSpec(path=str(done.doc), revision=(now if only_id else ours).revision, removed_exceptions=removed)
+        return ApiSuccessResponse(data=result, warnings=warnings or None)
 
     @classmethod
     def _row_id_policy(cls, data: dict) -> str:
