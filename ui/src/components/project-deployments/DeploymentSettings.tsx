@@ -19,7 +19,7 @@ import { Input } from '@src/components/ui/input';
 
 import { useSourceLabel } from './DeploymentContext';
 import { DeploymentVersionNote } from './DeploymentVersionNote';
-import { hubDeploymentKey, useDeploymentUpdate, useUpdateSource } from './use-deployment-update';
+import { hubDeploymentKey, takesUpdates, useDeploymentUpdate, useUpdateSource } from './use-deployment-update';
 
 interface DeploymentSettingsProps {
   project: Project;
@@ -38,6 +38,7 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
   const [now, setNow] = useState(false);
   const [nothingNew, setNothingNew] = useState(false);
   const local = deployment.isLocal;
+  const updatable = takesUpdates(deployment);
   const queryClient = useQueryClient();
   /** A row held on the hub only is not pushed here. */
   const refresh = () => queryClient.invalidateQueries({ queryKey: hubDeploymentKey(deployment.id) });
@@ -66,38 +67,44 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
               </span>
             }
             sub={
-              <DeploymentVersionNote
-                local={localVersion}
-                newer={publish}
-                nothingNew={nothingNew && !deployment.pending_upgrade}
-              />
+              updatable ? (
+                <DeploymentVersionNote
+                  local={localVersion}
+                  newer={publish}
+                  nothingNew={nothingNew && !deployment.pending_upgrade}
+                />
+              ) : (
+                <Trans>A new user's machine starts on the version published last. Publish again to change it.</Trans>
+              )
             }
           >
-            <span className="flex flex-col items-end gap-1.5">
-              <Button
-                size="sm"
-                variant={publish ? 'default' : 'outline'}
-                disabled={locked}
-                onClick={() => void update()}
-                data-testid="project-deployment-update"
-              >
-                {updating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {publish ? <Trans>Publish and update</Trans> : <Trans>Update</Trans>}
-              </Button>
-              <label
-                className="flex items-center gap-1.5 text-xs text-muted-foreground"
-                title={t`Waits only for an answer being given, not until the agent has been quiet for 10 minutes`}
-              >
-                <Checkbox
-                  className="h-3.5 w-3.5 rounded-[3px]"
-                  checked={now}
+            {updatable && (
+              <span className="flex flex-col items-end gap-1.5">
+                <Button
+                  size="sm"
+                  variant={publish ? 'default' : 'outline'}
                   disabled={locked}
-                  onCheckedChange={(checked) => setNow(checked === true)}
-                  data-testid="project-deployment-update-now"
-                />
-                <Trans>Update now</Trans>
-              </label>
-            </span>
+                  onClick={() => void update()}
+                  data-testid="project-deployment-update"
+                >
+                  {updating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {publish ? <Trans>Publish and update</Trans> : <Trans>Update</Trans>}
+                </Button>
+                <label
+                  className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                  title={t`Waits only for an answer being given, not until the agent has been quiet for 10 minutes`}
+                >
+                  <Checkbox
+                    className="h-3.5 w-3.5 rounded-[3px]"
+                    checked={now}
+                    disabled={locked}
+                    onCheckedChange={(checked) => setNow(checked === true)}
+                    data-testid="project-deployment-update-now"
+                  />
+                  <Trans>Update now</Trans>
+                </label>
+              </span>
+            )}
           </SettingsLine>
         </SettingsGroup>
       )}
@@ -133,30 +140,32 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
               </span>
             </SettingsLine>
           ) : (
-            <SettingsLine label={<Trans>Run a specific commit</Trans>}>
-              <Input
-                className="h-8 w-36 font-mono text-xs"
-                value={ref}
-                placeholder={
-                  (deployment.source_kind === 'commit'
-                    ? (deployment.source_revision ?? deployment.source_ref)?.slice(0, 8)
-                    : deployment.source_ref) ?? deployment.source_kind
-                }
-                aria-label={t`Run a specific commit`}
-                disabled={locked}
-                onChange={(e) => setRef(e.target.value)}
-                data-testid="project-deployment-update-ref"
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={locked || !ref.trim()}
-                onClick={() => void update(ref.trim())}
-                data-testid="project-deployment-update-to-ref"
-              >
-                <Trans>Update</Trans>
-              </Button>
-            </SettingsLine>
+            updatable && (
+              <SettingsLine label={<Trans>Run a specific commit</Trans>}>
+                <Input
+                  className="h-8 w-36 font-mono text-xs"
+                  value={ref}
+                  placeholder={
+                    (deployment.source_kind === 'commit'
+                      ? (deployment.source_revision ?? deployment.source_ref)?.slice(0, 8)
+                      : deployment.source_ref) ?? deployment.source_kind
+                  }
+                  aria-label={t`Run a specific commit`}
+                  disabled={locked}
+                  onChange={(e) => setRef(e.target.value)}
+                  data-testid="project-deployment-update-ref"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={locked || !ref.trim()}
+                  onClick={() => void update(ref.trim())}
+                  data-testid="project-deployment-update-to-ref"
+                >
+                  <Trans>Update</Trans>
+                </Button>
+              </SettingsLine>
+            )
           )}
           <DeploymentHealth deployment={deployment} />
         </SettingsGroup>

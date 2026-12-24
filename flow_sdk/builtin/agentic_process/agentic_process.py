@@ -54,8 +54,8 @@ from flow_sdk.builtin.agentic_process.cli_drivers import (
     WorkerSpawnError,
     apply_worker_env,
     apply_worker_secret_env,
-    get_driver,
     clear_spawn_latch,
+    get_driver,
     latch_spawn_failure,
     latch_turn_failure,
 )
@@ -111,6 +111,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     WorkerStatus,
     is_turn_over,
     running_background_tasks,
+    wakes_the_agent,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
 from flow_sdk.utils.process_tree import CAN_KILLPG
@@ -141,6 +142,7 @@ async def _owner_name(owner: str) -> str:
     except Exception:  # noqa: BLE001 -- a name is a nicety; the tab is still another's
         row = None
     return str(getattr(row, "name", "") or owner.partition("-")[0].replace("_", " "))
+
 
 #: toplog tag for `flow show`: who showed what, when, why, and on which page.
 SHOW_TAG = "flow_show"
@@ -834,7 +836,9 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
         # ``cli_crashed`` is latched under the same phase for a worker that did start.
         failure = proc.launch_failure or {}
         if failure.get("phase") == "spawn" and failure.get("code") != "cli_crashed":
-            return PromptResult.not_yet(failure.get("detail") or "The agent could not start.", ran=False, executor=executor)
+            return PromptResult.not_yet(
+                failure.get("detail") or "The agent could not start.", ran=False, executor=executor
+            )
         # "The agent ended error." on its own names no cause — error_reason is the one
         # sentence (a model an endpoint's chain refused, a budget exceeded, an auth
         # failure) that actually explains why, when the transcript carries one.
@@ -1183,7 +1187,11 @@ class AgenticProcess(Entity):
                 "status",
                 current,
                 nxt,
-                also={"dismissed": False, "needs_you": self._needs_you(nxt, False), "turn_cut": self._turn_cut_after(nxt)},
+                also={
+                    "dismissed": False,
+                    "needs_you": self._needs_you(nxt, False),
+                    "turn_cut": self._turn_cut_after(nxt),
+                },
             )
             if swapped:
                 self._project_status(nxt, False)
@@ -1230,7 +1238,9 @@ class AgenticProcess(Entity):
                 return False
             return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
         if raw is WorkerStatus.ERROR:
-            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=turn_error_reason(self._worker_status_detail(raw)))
+            return await self.transition(
+                StatusEvent.TURN_FAILED, notify=False, reason=turn_error_reason(self._worker_status_detail(raw))
+            )
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
@@ -1292,9 +1302,7 @@ class AgenticProcess(Entity):
 
     async def _set_reminder_at(self, at: datetime | None) -> None:
         self.reminder_at = at
-        await self._db.update_existing_data_fields(
-            self.id, self.type, {"reminder_at": at.isoformat() if at else None}
-        )
+        await self._db.update_existing_data_fields(self.id, self.type, {"reminder_at": at.isoformat() if at else None})
         await self.notify_updated()
 
     async def session_browser(self, *, ordered: bool = False) -> str:
@@ -1407,7 +1415,9 @@ class AgenticProcess(Entity):
             if body.get("target"):  # an open tab, maybe held by nobody yet: its row first
                 from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
-                row = await self.use_tab(await browser_tabs.row_for(await self.session_browser(ordered=True), str(body["target"])))
+                row = await self.use_tab(
+                    await browser_tabs.row_for(await self.session_browser(ordered=True), str(body["target"]))
+                )
             elif "new" in body:
                 row = await self.use_tab(new=str(body.get("new") or ""))
             else:
@@ -1432,8 +1442,14 @@ class AgenticProcess(Entity):
         tabs = []
         for page in await asyncio.to_thread(browser_tabs.tabs_of, browser):
             row = held.get(page["target"])
-            tabs.append({**page, "owner": row.owner if row else "", "mine": bool(row and row.owner == me),
-                         "owner_name": await _owner_name(row.owner) if row and row.owner and row.owner != me else ""})
+            tabs.append(
+                {
+                    **page,
+                    "owner": row.owner if row else "",
+                    "mine": bool(row and row.owner == me),
+                    "owner_name": await _owner_name(row.owner) if row and row.owner and row.owner != me else "",
+                }
+            )
         return ApiSuccessResponse(data={"browser": browser, "tabs": tabs})
 
     @action.post(action_name="remind")
@@ -3167,12 +3183,15 @@ class AgenticProcess(Entity):
     async def forked(self, *, visible: bool = False, owner: Any = None) -> "AgenticProcess":
         """A saved sibling that starts from this session's history (the provider's own fork). It takes
         the history and the context, never the callbacks: those keep calling this session."""
+        from flow_sdk.builtin.agent_run import held_harness  # noqa: PLC0415
+
         # The fork establishes its own name from its prompt/provider evidence.
         new_proc = AgenticProcess.fork(
             session_id=self.session_id,
             workdir=self.workdir,
             worker_type=self.worker_type,
             cli_config=self.cli_config,
+            context_data=held_harness(self),
             project_id=self.project_id,
             visible=visible,
             # A chat (headless) fork stays headless: its first prompt boots the
@@ -5917,7 +5936,10 @@ class AgenticProcess(Entity):
                                     emitted = len(entries)
                                     # A stopped turn has no completion marker (Claude, Codex): this stream
                                     # would hold its lock, and the session read ``working``, until inactivity.
-                                    if user_turn_landed.is_set() and self.fetch_worker_status() is WorkerStatus.INTERRUPTED:
+                                    if (
+                                        user_turn_landed.is_set()
+                                        and self.fetch_worker_status() is WorkerStatus.INTERRUPTED
+                                    ):
                                         provider_turn_complete = True
                                     if provider_turn_complete:
                                         logger.info(
@@ -7177,12 +7199,15 @@ class AgenticProcess(Entity):
     #: Worker-section snapshot fields that describe the ACTIVE TRANSPORT, not
     #: user launch config. PTY⇄CLI switches intentionally change them without
     #: requiring a restart (codex: interactive TUI runs without ``--json`` /
-    #: ``--ephemeral``), so BOTH restart comparators — the ``_restart_snapshot``
-    #: hash behind ``restart_required`` and the ``_diff_snapshot_fields`` diff
-    #: behind ``restart-info`` — must ignore them, or a transport switch lights
+    #: ``--ephemeral``; claude: without ``--output-format`` / ``--verbose``),
+    #: so BOTH restart comparators — the ``_restart_snapshot`` hash behind
+    #: ``restart_required`` and the ``_diff_snapshot_fields`` diff behind
+    #: ``restart-info`` — must ignore them, or a transport switch lights
     #: a phantom restart glow (QA issue R03). Kept beside the snapshot builders
     #: so a new transport-derived field is added here, not inside a comparator.
-    TRANSPORT_DERIVED_WORKER_FIELDS: ClassVar[frozenset[str]] = frozenset({"ephemeral", "json_stream"})
+    TRANSPORT_DERIVED_WORKER_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {"ephemeral", "json_stream", "output_format", "verbose"}
+    )
 
     @classmethod
     def _comparable_restart_payload(cls, payload: dict[str, Any] | None) -> dict[str, Any]:
@@ -7380,11 +7405,10 @@ class AgenticProcess(Entity):
     def _generic_restart_snapshot_payload(self, driver: WorkerDriver | None) -> dict[str, Any]:
         worker_type: Any = driver.name if driver is not None else self.worker_type
         hook_events = tuple(sorted(set(self.process_hook_events or [])))
+        from flow_sdk.builtin.agentic_process.browser_choice import unapplied  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (  # noqa: PLC0415
             mcp_snapshot as _mcp_snapshot,
         )
-
-        from flow_sdk.builtin.agentic_process.browser_choice import unapplied  # noqa: PLC0415
 
         hook_snapshot = {}
         # Vendor-neutral by construction, so no driver seam: attaching or
@@ -7577,6 +7601,14 @@ class AgenticProcess(Entity):
         if stored is not None:
             self.shared_context_entities = stored.shared_context_entities
 
+    def _hold_enforced_model(self) -> None:
+        """A session as an agent that enforces its model runs on it, whoever asked for another."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import enforced_model  # noqa: PLC0415
+
+        model = enforced_model(self)
+        if model and (self.cli_config or {}).get("model") != model:
+            self.cli_config = {**(self.cli_config or {}), "model": model}
+
     async def save(self, owner=None, notify: bool = True):
         """Override to maintain ``restart_required`` automatically.
 
@@ -7593,6 +7625,7 @@ class AgenticProcess(Entity):
         """
         await self._preserve_latest_display_pin()
         await self._take_given_tab()
+        self._hold_enforced_model()
         if (
             not self.hub_route  # a route row's hash belongs to the worker's own tier
             and not self._is_in_start_lifecycle()
@@ -8089,7 +8122,9 @@ class AgenticProcess(Entity):
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
         if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
-            self._project_status(ss.from_remote(descriptor["status"]), False)  # a new status, not looked at yet; the worker's machine decided it
+            self._project_status(
+                ss.from_remote(descriptor["status"]), False
+            )  # a new status, not looked at yet; the worker's machine decided it
             changed = True
         for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:
@@ -9235,6 +9270,7 @@ class AgenticProcess(Entity):
         leading edge in :meth:`_broadcast_pty_turn_start` already reads a finished tail and sends
         nothing. On a session resting after an earlier turn the end then moves nothing either
         (``ready.done`` -> ``ready.done``), and a client waiting for this turn waits forever.
+        The end of background work starts such a turn too, and it is a short one.
         """
         from flow_sdk.transcript_analyzer.entry import EntryKind  # noqa: PLC0415
 
@@ -9245,7 +9281,7 @@ class AgenticProcess(Entity):
             return
 
         def prompted_since_last_look(entry: Any) -> bool:
-            if entry.kind is not EntryKind.USER_MESSAGE or getattr(entry, "is_meta", False):
+            if entry.kind is not EntryKind.USER_MESSAGE or (entry.is_meta and not wakes_the_agent(entry.text)):
                 return False
             try:
                 return datetime.fromisoformat(str(entry.timestamp)) > last_look
@@ -9581,7 +9617,7 @@ class AgenticProcess(Entity):
         # The slice clamps to [] when wm > len (a truncated/rotated transcript)
         # — safer than re-scanning all, which would re-reindex the whole history.
         t_scan = time.monotonic()
-        tail = entries[max(wm - tf.before.entries, 0):]
+        tail = entries[max(wm - tf.before.entries, 0) :]
         touched = list(_iter_touched_paths(tail))
         # Read by the turn-end caller: a shell command may have removed files no entry names.
         _TAIL_RAN_SHELL[str(self.id)] = _ran_shell_command(tail)
@@ -10243,7 +10279,9 @@ class AgenticProcess(Entity):
                     elif proc.status == ss.STARTING or (
                         ss.worker_up(proc.status)
                         and worker_lifetime < INSTANT_EXIT_WINDOW_SECONDS
-                        and not (exit_code == 0 and (ss.is_working(proc.status) or ss.is_interrupted(proc.status)))  # it took a turn: ``/exit``, not a failed start
+                        and not (
+                            exit_code == 0 and (ss.is_working(proc.status) or ss.is_interrupted(proc.status))
+                        )  # it took a turn: ``/exit``, not a failed start
                     ):
                         # Failed start — either the worker died before the spawn
                         # completed, or it exited within the instant-exit window.

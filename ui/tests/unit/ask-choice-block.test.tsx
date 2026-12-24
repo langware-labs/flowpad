@@ -21,7 +21,11 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@sdk/client', () => ({ default: { get: h.get, post: h.post } }));
 vi.mock('@sdk/react/hooks', () => ({
-  useOAuthFlowComplete: (provider: string, handler: (payload: { provider: string; status: string; requester?: string }) => void, enabled = true) => {
+  useOAuthFlowComplete: (
+    provider: string,
+    handler: (payload: { provider: string; status: string; requester?: string }) => void,
+    enabled = true,
+  ) => {
     if (enabled) h.flowDone[provider] = handler;
     else delete h.flowDone[provider];
   },
@@ -44,16 +48,48 @@ import { AskChoiceBlock } from '@src/components/ask/AskChoiceBlock';
 import { AskForm } from '@src/components/ask/AskForm';
 
 const LOGIN = 'gcloud auth application-default login';
-const KEY_FILE = { value: 'GOOGLE_APPLICATION_CREDENTIALS', label: 'Service account key', hint: 'A JSON key file', secret: true, file: false, command: '' };
-const GCLOUD = { value: 'GCLOUD_ADC', label: 'Sign in with gcloud', hint: 'Uses your own Google account', secret: false, file: false, command: LOGIN };
-const GOOGLE = {
-  value: 'GMAIL_GOOGLE', label: 'Sign in with Google', hint: 'Nothing to copy', secret: false, file: false, command: '',
-  provider: 'google', scopes: ['https://mail.google.com/'],
+const KEY_FILE = {
+  value: 'GOOGLE_APPLICATION_CREDENTIALS',
+  label: 'Service account key',
+  hint: 'A JSON key file',
+  secret: true,
+  file: false,
+  command: '',
 };
-const APP_PASSWORD = { value: 'GMAIL_APP_PASSWORD', label: 'App password', hint: '', secret: true, file: false, command: '' };
+const GCLOUD = {
+  value: 'GCLOUD_ADC',
+  label: 'Sign in with gcloud',
+  hint: 'Uses your own Google account',
+  secret: false,
+  file: false,
+  command: LOGIN,
+};
+const GOOGLE = {
+  value: 'GMAIL_GOOGLE',
+  label: 'Sign in with Google',
+  hint: 'Nothing to copy',
+  secret: false,
+  file: false,
+  command: '',
+  provider: 'google',
+  scopes: ['https://mail.google.com/'],
+};
+const APP_PASSWORD = {
+  value: 'GMAIL_APP_PASSWORD',
+  label: 'App password',
+  hint: '',
+  secret: true,
+  file: false,
+  command: '',
+};
 const QUESTION = {
-  id: 'q1', op: 'ask-google-cloud', prompt: 'Google Cloud', fields: 'string', auto: true,
-  guide: 'Create a key under **IAM**.', choices: [KEY_FILE, GCLOUD],
+  id: 'q1',
+  op: 'ask-google-cloud',
+  prompt: 'Google Cloud',
+  fields: 'string',
+  auto: true,
+  guide: 'Create a key under **IAM**.',
+  choices: [KEY_FILE, GCLOUD],
 };
 
 afterEach(() => {
@@ -79,7 +115,8 @@ describe('AskChoiceBlock', () => {
     expect(await screen.findByTestId('ask-choice-oauth-waiting')).toBeInTheDocument();
     expect(onAnswer).not.toHaveBeenCalled();
 
-    const { requester } = h.connect.mock.calls[0][3];
+    const { requester, scopes } = h.connect.mock.calls[0][3];
+    expect(scopes, 'a held grant that lacks one of them is asked again').toEqual(GOOGLE.scopes);
     h.flowDone.google({ provider: 'google', status: 'success', requester: 'another screen' });
     expect(onAnswer).not.toHaveBeenCalled();
     h.flowDone.google({ provider: 'google', status: 'success', requester });
@@ -126,13 +163,34 @@ describe('AskChoiceBlock', () => {
 
   it('a way of several values draws an input per field and answers them together, one line each', () => {
     const onAnswer = vi.fn();
-    const ADDRESS = { value: 'GMAIL_ADDRESS', label: 'Gmail address', hint: '', secret: false, file: false, command: '' };
-    const PASSWORD = { ...APP_PASSWORD, hint: 'Needs 2-Step Verification.', help_url: 'https://myaccount.google.com/apppasswords' };
-    const paired = { value: 'app_password', label: 'App password', hint: '', secret: true, file: false, command: '', fields: [ADDRESS, PASSWORD] };
+    const ADDRESS = {
+      value: 'GMAIL_ADDRESS',
+      label: 'Gmail address',
+      hint: '',
+      secret: false,
+      file: false,
+      command: '',
+    };
+    const PASSWORD = {
+      ...APP_PASSWORD,
+      hint: 'Needs 2-Step Verification.',
+      help_url: 'https://myaccount.google.com/apppasswords',
+    };
+    const paired = {
+      value: 'app_password',
+      label: 'App password',
+      hint: '',
+      secret: true,
+      file: false,
+      command: '',
+      fields: [ADDRESS, PASSWORD],
+    };
     render(<AskChoiceBlock choices={[paired, GOOGLE]} onAnswer={onAnswer} />);
 
     expect(screen.getByLabelText('Gmail address')).toBeInTheDocument();
-    expect(screen.getByTestId('ask-choice-help-GMAIL_APP_PASSWORD')).toHaveTextContent('Create one at myaccount.google.com/apppasswords');
+    expect(screen.getByTestId('ask-choice-help-GMAIL_APP_PASSWORD')).toHaveTextContent(
+      'Create one at myaccount.google.com/apppasswords',
+    );
     expect(screen.getByText('Needs 2-Step Verification.')).toBeInTheDocument();
     expect(screen.getByTestId('ask-choice-submit')).toHaveTextContent('Continue');
     fireEvent.change(screen.getByTestId('ask-choice-input-GMAIL_ADDRESS'), { target: { value: 'me@gmail.com' } });

@@ -1,30 +1,22 @@
-import { cloudManager, getPublicAccess, type Agent } from '@sdk';
+import { cloudManager, getPublicAccess, setPublicAccess, type Agent, type PublicDeploymentSetup } from '@sdk';
 import { useEffect, useRef, useState } from 'react';
 
 /** The visitor stamp `visitor-sandbox` is reached through on the hub. */
-export const VISITOR_RUNNER_ROLE = 'runner';
+const VISITOR_RUNNER_ROLE = 'runner';
 
-/**
- * The "launch a new sandbox running this agent" link (`<hub>/launch?agent=<id>`).
- *
- * `/launch` is served by the hub's app origin, not this computer's local backend, so the
- * origin is `cloudAppUrl` — the account's hub (dev/staging/prod), read off `cloud/status`.
- */
-export function agentLaunchLink(agent: Agent): string | null {
-  const hubUrl = cloudManager.cloudAppUrl;
-  if (!hubUrl) return null;
-  return `${hubUrl.replace(/\/+$/, '')}${agentLaunchPath(agent)}`;
-}
+/** What sharing starts on: each person's budget, and how many machines may be open at once. */
+export const DEFAULT_CAP_USD = 2;
+export const DEFAULT_MAX_DEPLOYMENTS = 5;
 
-/** The launch page's path on the hub app, for a router navigation inside it. */
+/** The launch page's path on the hub app (`/launch?agent=<id>`), for a router navigation inside it. */
 export function agentLaunchPath(agent: Pick<Agent, 'id'>): string {
   return `/launch?agent=${encodeURIComponent(agent.id)}`;
 }
 
 /**
- * The role the `visitor` audience holds on the agent: the Share dialog's two switches and the invite codes
- * write the same one stamp. null until the hub
- * reports one — an unread or unreadable grant (not the owner, or a hub without the API) shows as private.
+ * The role the `visitor` audience holds on the agent: the public link and the invite codes write the same one stamp.
+ * null until the hub reports one — an unread or unreadable grant (not the owner, or a hub without the API) shows as
+ * private.
  * Not read until `published`: the stamp lives on the hub row, which an unpublished agent does not have.
  * The third value is whether the hub reported one: the stamp is written whole, so a change made before that would
  * drop the roles it already holds.
@@ -58,4 +50,31 @@ export function useVisitorRole(
   }, [agent.id, published]);
 
   return [role, setRole, known];
+}
+
+/** `<hub>/open-pc/<agent id>` — the page visitors open; served by the hub's app origin. */
+export function openPcLink(agent: Agent): string | null {
+  const hubUrl = cloudManager.cloudAppUrl;
+  if (!hubUrl) return null;
+  return `${hubUrl.replace(/\/+$/, '')}/open-pc/${encodeURIComponent(agent.id)}`;
+}
+
+/**
+ * Turn invites on (or update their settings). Visitors reach `visitor-sandbox` only through the `runner` stamp
+ * (hub policies.json, agent role `runner`): keep whatever the owner already stamped (e.g. public `reader`) and add
+ * `runner`. Answers the visitor stamp as it is now.
+ */
+export async function turnOnPublicDeployments(
+  agent: Agent,
+  setup: PublicDeploymentSetup,
+  role: string | null,
+): Promise<string | null> {
+  await agent.enablePublicDeployments(setup);
+  const held = (role ?? '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter(Boolean);
+  if (held.includes(VISITOR_RUNNER_ROLE)) return role;
+  const access = await setPublicAccess(agent.typeId, 'visitor', [...held, VISITOR_RUNNER_ROLE]);
+  return access.roles.join(', ') || null;
 }

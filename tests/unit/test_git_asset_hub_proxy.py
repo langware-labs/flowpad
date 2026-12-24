@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import subprocess
 from types import SimpleNamespace
 
 import pytest
 from starlette.requests import Request
 
+from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.builtin.agent import Agent
+from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
 from flow_sdk.request_context.request_info import RequestInfo
 from flow_sdk.server.routes._hub_reflect import Route, decide, is_git_backed_remote_fs
 
@@ -89,6 +93,39 @@ async def test_git_backed_asset_files_go_to_the_hub_without_being_asked(monkeypa
     route, gp, entity = await decide(method, path, False, target=asset)
 
     assert route is Route.PROXY and entity is asset and gp.rest == ["fs", "write", "agent.md"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("folder", "remote", "expected"),
+    [
+        ("project", None, Route.LOCAL),
+        ("project", "https://github.com/acme/movies.git", Route.LOCAL),
+        ("project", "https://hub.example/api/v1/graph/git_repo/1/git", Route.PROXY),  # a member's checkout
+        ("elsewhere", None, Route.PROXY),
+    ],
+)
+async def test_a_published_agent_is_edited_in_its_authors_folder(monkeypatch, tmp_path, folder, remote, expected):
+    """The next publish makes the hub's copy a copy of this folder: an edit made only on the hub would be lost."""
+    monkeypatch.setattr("flow_sdk.server.routes._hub_reflect.is_local_mode", lambda: False)
+    mount, home = tmp_path / "project", tmp_path / folder / "agentic-assets" / "agent" / "movie"
+    mount.mkdir()
+    home.mkdir(parents=True)
+    (home / "agent.json").write_text("{}")
+    if remote:
+        for args in (["init", "-q"], ["remote", "add", "origin", remote]):
+            subprocess.run(["git", "-C", str(mount), *args], check=True)
+
+    async def project(_entity):
+        return SimpleNamespace(fs_storage_mount_path=str(mount))
+
+    monkeypatch.setattr("flow_sdk.builtin.asset_publishing.owning_project", project)
+    agent = Agent(id=mint_uuid(), name="movie", remote=True, asset_ref=str(home))
+    agent.origin = HubRepoOrigin(repo=f"git_repo-{mint_uuid()}", rel_path="agentic-assets/agent/movie")
+
+    route, _, _ = await decide("POST", f"/api/v1/graph/agent/{agent.id}/fs/document/agent.json", False, target=agent)
+
+    assert route is expected
 
 
 @pytest.mark.asyncio

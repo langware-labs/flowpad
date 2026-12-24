@@ -13,7 +13,7 @@ import { notify } from '@src/notifications';
 interface AgentDeployChecklistProps {
   /** Its main agent, when it has one: its published version is the last row. */
   agent?: Agent | null;
-  /** Whether Launch may go: only a missing cloud sign-in holds it back. */
+  /** Whether Publish may go: only a missing cloud sign-in holds it back. */
   onReadinessChange?: (ready: boolean) => void;
   /** What the deploy has to commit and push first, as it is read. */
   onPendingChange?: (pending: PendingWork | null) => void;
@@ -102,7 +102,7 @@ export function AgentDeployChecklist({ agent, onReadinessChange, onPendingChange
       {!cloudAuthed && (
         <>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-            <Trans>Before you can deploy</Trans>
+            <Trans>Before you can publish</Trans>
           </p>
           <StepList
             steps={[
@@ -132,7 +132,7 @@ export function AgentDeployChecklist({ agent, onReadinessChange, onPendingChange
       {pending && (
         <div data-testid="agent-deploy-commits">
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-            <LaunchCommits pending={pending} listed />
+            <LaunchCommits pending={pending} />
           </p>
           {pending.uncommitted > 0 && (
             <div
@@ -166,10 +166,10 @@ export function AgentDeployChecklist({ agent, onReadinessChange, onPendingChange
         <p className="mt-2 text-xs text-muted-foreground" data-testid="agent-deploy-uploads">
           {version.git_native ? (
             <Trans>
-              A deploy uploads this project's commits to Flowpad cloud — the whole repository, not only the agent.
+              Publishing uploads this project's commits to Flowpad cloud — the whole repository, not only the agent.
             </Trans>
           ) : (
-            <Trans>A deploy uploads this project to Flowpad cloud.</Trans>
+            <Trans>Publishing uploads this project to Flowpad cloud.</Trans>
           )}
         </p>
       )}
@@ -177,36 +177,70 @@ export function AgentDeployChecklist({ agent, onReadinessChange, onPendingChange
   );
 }
 
-/** "Launch also commits and pushes your 2 changes." — beside Launch, and (`listed`) over the files it takes. */
-export function LaunchCommits({ pending, listed = false }: { pending: PendingWork; listed?: boolean }) {
+/** "Publish commits and pushes these 2 changes", over the files it takes. */
+function LaunchCommits({ pending }: { pending: PendingWork }) {
   const { uncommitted, unpushed, hasRemote } = pending;
   if (uncommitted === 0)
-    return listed ? (
-      <Plural value={unpushed} one="Launch pushes this 1 commit" other="Launch pushes these # commits" />
+    return <Plural value={unpushed} one="Publishing pushes this 1 commit" other="Publishing pushes these # commits" />;
+  if (!hasRemote)
+    return (
+      <Plural value={uncommitted} one="Publishing commits this 1 change" other="Publishing commits these # changes" />
+    );
+  return (
+    <Plural
+      value={uncommitted}
+      one="Publishing commits and pushes this 1 change"
+      other="Publishing commits and pushes these # changes"
+    />
+  );
+}
+
+/**
+ * Beside Publish, in one sentence: what it does besides publishing, and nothing it will not do. `links`: the project
+ * is not on Flowpad cloud yet. Whole sentences, never joined parts: a translation orders them its own way.
+ */
+export function LaunchAlso({ pending, links }: { pending: PendingWork | null; links: boolean }) {
+  if (!pending) return links ? <Trans>Publishing also links this project to Flowpad cloud.</Trans> : null;
+  const { uncommitted, unpushed, hasRemote } = pending;
+  if (uncommitted === 0)
+    return links ? (
+      <Plural
+        value={unpushed}
+        one="Publishing also pushes your 1 commit and links this project to Flowpad cloud."
+        other="Publishing also pushes your # commits and links this project to Flowpad cloud."
+      />
     ) : (
-      <Plural value={unpushed} one="Launch also pushes your 1 commit." other="Launch also pushes your # commits." />
+      <Plural
+        value={unpushed}
+        one="Publishing also pushes your 1 commit."
+        other="Publishing also pushes your # commits."
+      />
     );
   if (!hasRemote)
-    return listed ? (
-      <Plural value={uncommitted} one="Launch commits this 1 change" other="Launch commits these # changes" />
+    return links ? (
+      <Plural
+        value={uncommitted}
+        one="Publishing also commits your 1 change and links this project to Flowpad cloud."
+        other="Publishing also commits your # changes and links this project to Flowpad cloud."
+      />
     ) : (
       <Plural
         value={uncommitted}
-        one="Launch also commits your 1 change."
-        other="Launch also commits your # changes."
+        one="Publishing also commits your 1 change."
+        other="Publishing also commits your # changes."
       />
     );
-  return listed ? (
+  return links ? (
     <Plural
       value={uncommitted}
-      one="Launch commits and pushes this 1 change"
-      other="Launch commits and pushes these # changes"
+      one="Publishing also commits and pushes your 1 change, and links this project to Flowpad cloud."
+      other="Publishing also commits and pushes your # changes, and links this project to Flowpad cloud."
     />
   ) : (
     <Plural
       value={uncommitted}
-      one="Launch also commits and pushes your 1 change."
-      other="Launch also commits and pushes your # changes."
+      one="Publishing also commits and pushes your 1 change."
+      other="Publishing also commits and pushes your # changes."
     />
   );
 }

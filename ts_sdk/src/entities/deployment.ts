@@ -42,7 +42,7 @@ export type DeploymentIdentity = 'none' | 'agent' | 'deployment' | 'user';
 export type DeploymentSourceKind = 'tag' | 'release' | 'commit';
 
 /** The main agent's launch overrides on one deployment — `PLACE_OVERRIDABLE_FIELDS` in the backend. */
-export const MAIN_AGENT_OVERRIDE_FIELDS = ['worker_type', 'model', 'permission_mode', 'effort', 'mcp_servers'] as const;
+export const MAIN_AGENT_OVERRIDE_FIELDS = ['worker_type', 'model', 'provider', 'permission_mode', 'effort', 'mcp_servers'] as const;
 export type MainAgentOverrideField = (typeof MAIN_AGENT_OVERRIDE_FIELDS)[number];
 export type MainAgentOverrides = Partial<Record<Exclude<MainAgentOverrideField, 'mcp_servers'>, string | null>> & {
   mcp_servers?: string[] | null;
@@ -460,6 +460,8 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
       query: new QueryFilter({
         type: Deployment.type,
         match: new ExpressionNode({ main_agent_id: `agent-${agentId}` }),
+        // Whose it is, for the role chip on its card.
+        expand: ['permissions'],
       }),
       name: 'Deployment.forMainAgent',
     });
@@ -499,6 +501,11 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
   /** Start a paused machine again. */
   async resume(): Promise<Deployment> {
     return new Deployment((await this.post('resume')) as IDeployment);
+  }
+
+  /** The address of the caller's own machine of this private deployment, made on their first visit (hub only). */
+  async openOwnMachine(): Promise<string> {
+    return (await this.post<{ workspace_url: string }>('open')).workspace_url;
   }
 
   /**

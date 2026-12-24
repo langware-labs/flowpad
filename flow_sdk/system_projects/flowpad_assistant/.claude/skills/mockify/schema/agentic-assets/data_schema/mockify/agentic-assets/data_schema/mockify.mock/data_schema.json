@@ -41,9 +41,21 @@
       "shape": "?string",
       "description": "When the person approved the mock (ISO 8601). Absent on a mock that is not approved."
     },
-    "journey": {
-      "shape": "?[mockify.step]",
-      "description": "LEGACY: the screens as a flat list. New mocks write `tree`; `scripts/tree.py from-journey` converts."
+    "screens": {
+      "shape": [
+        "mockify.screen"
+      ],
+      "description": "Every screen, once each. How often and in what order it is shown is the tree's business."
+    },
+    "tree": {
+      "shape": [
+        "mockify.node"
+      ],
+      "description": "The walk: a flat list of nodes, each one screen with one button highlighted. The order is what Next and Back follow; `parent` makes a side path. Numbers are computed, never stored."
+    },
+    "vars": {
+      "shape": "?[mockify.var]",
+      "description": "The state the journey changes."
     },
     "test_md": {
       "shape": "?string",
@@ -55,23 +67,19 @@
     },
     "device": {
       "shape": "?enum:desktop|iphone|android",
-      "description": "The screen this step is shown on: desktop (default), iphone (390x844) or android (412x915). A phone step is laid out at its device width, inside a device frame. The journey's default screen; a step's own device wins."
+      "description": "The mock's default screen: desktop (default), iphone (390x844) or android (412x915). A phone screen is laid out at its device width, inside a device frame. A screen's own device wins."
     },
     "persona": {
       "shape": "?string",
-      "description": "The journey's default persona (a `personas` id); a step's own persona wins."
+      "description": "The mock's default persona (a `personas` id); a screen's own persona wins."
     },
     "personas": {
       "shape": "?[mockify.persona]",
-      "description": "Who appears in the journey. Needed as soon as two people's screens are in one mock; every step then names its persona."
-    },
-    "tree": {
-      "shape": "?mockify.tree",
-      "description": "The mock tree: screens, actions and vars. What the page is built from and what Next / Back walk."
+      "description": "Who appears in the mock. Needed as soon as two people's screens are in one mock; every screen then names its persona."
     },
     "guide": {
       "shape": "?bool",
-      "description": "true: a guide someone follows, not a design someone reviews. Every screen has `do`; the page opens with the guide bar and reads no Flowpad data."
+      "description": "true: a guide someone follows, not a design someone reviews. Every node has `do`; the page opens with the guide bar and reads no Flowpad data."
     }
   }
 }

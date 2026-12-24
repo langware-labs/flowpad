@@ -47,7 +47,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 from flow_sdk._compat import StrEnum
-from flow_sdk.utils.process_tree import wait_procs
 from flow_sdk.builtin.agentic_process.cli_drivers.auth_probe import (
     DeviceLoginSpec,
     WorkerAuthResult,
@@ -63,6 +62,7 @@ from flow_sdk.builtin.compute_node import ComputeNode
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 from flow_sdk.flowpad_types.vendors import default_vendor, vendor_or_none
 from flow_sdk.transcript_analyzer import TranscriptDescriptor
+from flow_sdk.utils.process_tree import wait_procs
 
 if TYPE_CHECKING:
     from flow_sdk.assets.directory import AssetDir
@@ -692,25 +692,6 @@ def shell_secret_env(command_env: dict[str, str], resolved_env: dict[str, str]) 
     return injected
 
 
-#: The agent's own phone number (``Agent.phone``) in its session's environment, e.g. for its WhatsApp channel.
-AGENT_PHONE_ENV = "AGENT_PHONE"
-
-
-async def _agent_phone(process: "AgenticProcess") -> str | None:
-    """The phone number of the agent this session runs as: the agent it was opened for, else its deployment's."""
-    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
-    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
-
-    target = str(getattr(process, "target_typeid_str", "") or "")
-    deployment_id = str(getattr(process, "deployment_id", "") or "")
-    agent = None
-    if target.startswith("agent-"):
-        agent = await Agent.get_by_id(target.removeprefix("agent-"))
-    elif deployment_id and (deployment := await Deployment.get_by_id(deployment_id)) is not None:
-        agent = await deployment.main_agent()
-    return agent.phone.e164 if agent is not None and agent.phone else None
-
-
 async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess") -> dict[str, str]:
     """Resolve declared credentials (user scope + the process's project) into
     this transient worker env.
@@ -732,8 +713,6 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     # except one an MCP server's ``${VAR}`` names: its credential (vault first) is
     # the authority there. The CLI expands ``${VAR}``; no config file gets a value.
     await apply_credential_env(env, project, process=process)
-    if phone := await _agent_phone(process):
-        env.setdefault(AGENT_PHONE_ENV, phone)
 
     # API-key auth (harness in "api" mode): inject the provider env block + key.
     # Lazy import avoids a cycle with the driver registry. This wins over device

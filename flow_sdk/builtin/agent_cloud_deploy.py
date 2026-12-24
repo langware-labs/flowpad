@@ -49,6 +49,11 @@ DEPLOY_ACTIVITY = "deploy"
 #: ``token_allocation`` not given: leave the deployment's as it is.
 _UNSET = object()
 
+#: What each person of a new private deployment may spend when the deploy names no budget: the publish dialog's own
+#: defaults (``DEFAULT_CAP_USD`` / ``DEFAULT_PERSON_MODEL`` in the UI).
+PERSON_CAP_USD_PER_DAY = 2
+PERSON_MODEL = "md"
+
 
 class DeployRequest(DataSpec):
     """Where to deploy a project and how. ``provider``: ``local`` is this computer, any other the hub's name for a
@@ -81,6 +86,8 @@ class DeployRequest(DataSpec):
     #: The person agreed that this deploy commits and pushes the checkout's changes first; without it a deploy
     #: refuses them.
     commit_changes: bool = False
+    #: The person saw what the machine still lacks (the refusal) and publishes without it.
+    accept_missing: bool = False
     #: The agent that answers on the box (``agent-<uuid>`` or its id); absent: the project's ``main_agent``
     #: recommendation; ``""`` (given, empty): no agent.
     main_agent_id: Optional[str] = None
@@ -183,6 +190,7 @@ class DeployContext:
     values: Optional[dict[str, dict[str, str]]] = field(default=None, repr=False)
     references: dict[str, dict[str, Any]] = field(default_factory=dict)
     monitor_key: bool = False
+    accept_missing: bool = False
     source_kind: str = "commit"
     source_ref: Optional[str] = None
     #: ``DeployRequest.mode_fields``, sent with the hub's deploy.
@@ -214,7 +222,8 @@ async def _share_dependencies(ctx: DeployContext) -> None:
 
 async def _continuable(ctx: DeployContext) -> list["Deployment"]:
     """This project's placements with the same main agent on the provider and in the environment this deploy names.
-    A placement of another agent (or of none) is never one of them, nor is one person's copy of a private template.
+    A placement of another agent (or of none) is never one of them, nor is one person's copy of a private template,
+    nor one that others use differently: publishing Shared beside a private deployment leaves that one as it is.
 
     On the person's own machine (``node_id``): the placement already on it, else one planned for an own machine and on
     none yet (a deploy refused or taken back). Naming any other would put it there."""
@@ -225,6 +234,7 @@ async def _continuable(ctx: DeployContext) -> list["Deployment"]:
     node_id = ctx.mode_fields.get("node_id")
     provider = ComputeProviderType.USER_MACHINE.value if node_id else ctx.provider or DEFAULT_CLOUD_PROVIDER
     environment = ctx.environment or DEFAULT_CLOUD_ENVIRONMENT
+    mode = ctx.mode_fields.get("agent_mode")
     rows = [
         row
         for row in await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
@@ -232,6 +242,7 @@ async def _continuable(ctx: DeployContext) -> list["Deployment"]:
         and (row.environment or DEFAULT_ENVIRONMENT) == environment
         and row.main_agent_id == _main_typeid(ctx)
         and not row.template_deployment_id
+        and (mode is None or row.agent_mode == mode)
     ]
     if node_id:
         return [r for r in rows if r.compute_node_id == node_id] or [r for r in rows if r.compute_node_id is None]
@@ -318,6 +329,23 @@ def _main_typeid(ctx: DeployContext) -> Optional[str]:
     return str(ctx.agent.typeid) if ctx.agent is not None else None
 
 
+async def _person_allocation(ctx: DeployContext, deployment_id: Optional[str]) -> Any:
+    """The budget a plan sends. A new private deployment asked for without one (the CLI) gets the publish dialog's
+    default for each person, from the first budget the caller may allocate from: without it everyone spends the
+    owner's own default budget, and one person can use it up for all. One that exists keeps what it has."""
+    from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
+
+    private = ctx.agent is not None and ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE
+    if ctx.token_allocation is not _UNSET or deployment_id or not private:
+        return ctx.token_allocation
+    source = next((e for e in await fetch_hub_llm_endpoints() if e.enabled and e.can_allocate), None)
+    if source is None:
+        return _UNSET
+    return TokenAllocationSpec(
+        source=str(source.typeid), cost_usd_per_day=PERSON_CAP_USD_PER_DAY, model=ctx.agent.model or PERSON_MODEL
+    )
+
+
 async def _plan(ctx: DeployContext) -> None:
     # The hub makes a new placement for a plan that names none: a redeploy names the one it continues.
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -326,7 +354,7 @@ async def _plan(ctx: DeployContext) -> None:
         return await ctx.project.plan_deployment(
             ctx.environment,
             provider=ctx.provider,
-            token_allocation=ctx.token_allocation,
+            token_allocation=await _person_allocation(ctx, deployment_id),
             deployment_id=deployment_id,
             main_agent=ctx.agent,
             mode_fields=ctx.mode_fields,
@@ -440,17 +468,19 @@ async def _make_monitor_key(ctx: DeployContext) -> None:
 
 
 async def _check_readiness(ctx: DeployContext) -> str:
-    # The gate: the placement's store must hold every value the project and its main agent need before a
-    # machine is paid for (the hub checks the same names again). Funding and credentials are reported, never a refusal.
+    # The gate, before a machine is paid for: a connection the machine may not use refuses once, so the person sees
+    # what is missing, and is reported when they publish without it. Funding and credentials are only reported.
     from flow_sdk.builtin.readiness import NotReady, readiness  # noqa: PLC0415
 
     ctx.ready = await readiness(ctx.agent, ctx.deployment, project=ctx.project)
-    if not ctx.ready.ready:
+    if not ctx.ready.ready and not ctx.accept_missing:
         raise NotReady(ctx.ready, ctx.deployment)
     if ctx.agent is None:
         return ""
     tools = [i.fix for i in ctx.ready.advisories() if i.requirement.kind == REQUIREMENT_TOOL]
-    return "; ".join([*funding_warnings(ctx.agent, ctx.ready), *credential_warnings(ctx.ready), *tools])
+    without = [f"Published without {i.connection or i.requirement.name}: {i.fix}" for i in ctx.ready.items if i.blocks]
+    warnings = [*funding_warnings(ctx.agent, ctx.ready), *credential_warnings(ctx.ready), *tools, *without]
+    return "; ".join(dict.fromkeys(warnings))
 
 
 def funding_warnings(agent: "Agent", ready: "ReadinessSpec") -> list[str]:
@@ -527,6 +557,42 @@ async def _start_machine(ctx: DeployContext) -> Optional[str]:
     return _UPGRADE_WAITS if (answer.get("deployment") or {}).get("pending_upgrade") else None
 
 
+async def _start(ctx: DeployContext) -> Optional[str]:
+    said = [await _start_machine(ctx), await _answer_channels(ctx)]
+    return " ".join(filter(None, said)) or None
+
+
+async def _answer_channels(ctx: DeployContext) -> Optional[str]:
+    """The channels connected before the agent was published are answered from where it now runs — except one a person
+    paused, and one something answers already (a deployment on this computer, another place). The deployment stands
+    either way: what stayed behind is said, and a person moves it from the channel's own page."""
+    from flow_sdk.builtin.agent_serve import serving_deployments  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
+
+    if ctx.agent is None:
+        return None
+    stayed = []
+    try:
+        agent = str(ctx.agent.typeid)
+        here = any(str(d.main_agent_id or "") == agent for d in await serving_deployments())
+        for channel in await ctx.agent.channels():
+            if channel.status == SourceStatus.DISABLED:
+                continue
+            try:
+                where = await channel.answer_from(str(ctx.deployment.id), answered_here=here)
+            except Exception:  # noqa: BLE001 -- said above
+                logger.warning("channel %s still delivers where it did", channel.id, exc_info=True)
+                where = "could not be moved"
+            if where:
+                stayed.append(f"{channel.name or channel.provider} ({where})")
+    except Exception:  # noqa: BLE001 -- said above
+        logger.warning("could not read the channels of %s", ctx.agent.id, exc_info=True)
+        return "Could not check its channels: open each one to see where it is delivered."
+    if not stayed:
+        return None
+    return f"Not answered by this deployment: {', '.join(stayed)}. To move a channel, open it and change Delivered to."
+
+
 #: First, only when the person asked for it and the project's checkout has something to commit or push.
 COMMIT_STEP = DeployStep(
     "commit", "Commit and push your changes", lambda ctx: ctx.project.commit_and_push(), inline=True
@@ -540,9 +606,10 @@ DEPLOYMENT_STEPS = [
     DeployStep("plan", "Plan the deployment", _plan, inline=True),
     DeployStep("values", "Store the values you typed", _store_values, inline=True),
     DeployStep("monitor_key", "Make the read-only cloud key", _make_monitor_key, inline=True),
-    # The gate: a missing blocking item refuses the deploy before a machine is paid for; a missing secret warns.
+    # The gate: a missing blocking item refuses the deploy until the person accepts it; a missing secret warns.
     DeployStep("readiness", "Check what it needs", _check_readiness, inline=True),
-    DeployStep("machine", "Start a machine", _start_machine),
+    # A private deployment starts none: its people's machines start when they come.
+    DeployStep("machine", "Make it available", _start),
 ]
 
 
@@ -587,12 +654,13 @@ async def run_deployment_steps(
     source_ref: Optional[str] = None,
     mode_fields: Optional[dict[str, Any]] = None,
     commit_changes: bool = False,
+    accept_missing: bool = False,
 ) -> dict[str, Any]:
     """``DEPLOYMENT_STEPS`` under *project*'s ``deploy`` activity, each as its child — running, then done or failed
     with its error — then the activity's end. The ``inline`` steps run first, a failure raised to the caller (and
     ending the activity); the rest run after this returns, a failure told only on the activity. ``deployment_id``
     names the planned placement the deploy is for; none plans a new one. ``commit_changes`` puts ``COMMIT_STEP``
-    first when the checkout has changes.
+    first when the checkout has changes; ``accept_missing`` goes on without what readiness would refuse.
 
     The answer: where the activity reports, and the placement it lands on. Single-flight per project: a deploy
     already running raises :class:`DeployRunning`. A main agent that runs on another machine raises
@@ -617,6 +685,7 @@ async def run_deployment_steps(
         values=values,
         references=dict(references or {}),
         monitor_key=monitor_key,
+        accept_missing=accept_missing,
         source_kind=source_kind,
         source_ref=source_ref,
         mode_fields=dict(mode_fields or {}),

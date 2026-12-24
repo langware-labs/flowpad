@@ -104,7 +104,7 @@ def remove(name: Annotated[str, typer.Argument(help="The dependency's name.")], 
 
 @dep_app.command("sync")
 def sync(
-    update: Annotated[bool, typer.Option("--update", help="Fast-forward the clones Flowpad made.")] = False,
+    update: Annotated[bool, typer.Option("--update", help="Pull the clones Flowpad made and the Local folders to latest.")] = False,
     project: ProjectOpt = None,
 ) -> None:
     """Fetch every dependency that is missing here, link and index it."""

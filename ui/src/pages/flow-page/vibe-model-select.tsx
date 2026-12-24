@@ -82,7 +82,7 @@ export function VibeModelSelect({
     >
       <SelectTrigger
         aria-label={t`Model`}
-        title={pinnedSize ? t`The agent requires this model size` : labelFor(selected)}
+        title={pinnedSize ? t`Set by the agent` : labelFor(selected)}
         data-testid={testId}
         className={cn(
           'h-7 w-auto min-w-[142px] shrink-0 rounded-md border-input bg-background px-2 text-xs shadow-none',

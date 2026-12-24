@@ -11,6 +11,9 @@ export const providerIcon = (provider: string) =>
     return <FlowIcon icon={`brands.${provider}`} className={className} />;
   };
 
+/** What `useAgentChannels` answers when the hub could not be read: nothing to list, and not "none". */
+export const UNREAD_CHANNELS: AgentChannels = { deployments: [], webhooks: [], connections: [] };
+
 /** `agent.channels()` for one agent, read once per agent id; `null` while loading. */
 export function useAgentChannels(agent: Agent | null | undefined): AgentChannels | null {
   const [wired, setWired] = useState<AgentChannels | null>(null);
@@ -23,7 +26,7 @@ export function useAgentChannels(agent: Agent | null | undefined): AgentChannels
     agentRef.current
       .channels()
       .then((data) => live && setWired(data))
-      .catch(() => live && setWired({ deployments: [], webhooks: [], connections: [] }));
+      .catch(() => live && setWired(UNREAD_CHANNELS));
     return () => {
       live = false;
     };

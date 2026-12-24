@@ -400,7 +400,13 @@ export class OAuthService {
     provider: string,
     targetEntity?: TypeId,
     sharedEntityVarName?: string,
-    options: OAuthFlowAsk & { reauthorize?: boolean; source?: string; account?: string; addAccount?: boolean } = {},
+    options: OAuthFlowAsk & {
+      reauthorize?: boolean;
+      source?: string;
+      scopes?: string[];
+      account?: string;
+      addAccount?: boolean;
+    } = {},
   ): Promise<OauthFlow | null> {
     try {
       // FlowpadCloud is owned by cloudManager — route there instead of going through
@@ -424,6 +430,8 @@ export class OAuthService {
       if (options.reauthorize) query.reauthorize = 'true';
       // The use point this connect is for: its scope group and the scopes it needs come from it.
       if (options.source) query.source = options.source;
+      // Named by a caller with no source to read them off: a held grant that lacks one runs the consent again.
+      if (options.scopes?.length) query.scopes = options.scopes.join(' ');
       if (options.group) query.group = options.group;
       // Which of the person's accounts to reconnect, or: sign in with another one beside them.
       if (options.account) query.account = options.account;

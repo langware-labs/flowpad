@@ -92,8 +92,9 @@ export function useWarnings() {
     if (!started) return;
     void refreshProjectReadiness(projectId);
     // Fetching dependency remotes is network work: in the background, after the readiness read.
-    void checkProjectUpdatesOnce(projectId);
-  }, [projectId, started]);
+    // The hub holds no checkouts, so it has nothing to fetch and no such action.
+    void checkProjectUpdatesOnce(isDesktop ? projectId : null);
+  }, [isDesktop, projectId, started]);
   // Markdown sync (syncmd): read when the project or the folders of its packages change, and again
   // whenever git status is checked. The row is watched below (`useProjectStatus`), and updated in place.
   const packageFolders = JSON.stringify(context.project?.include_dirs ?? []);

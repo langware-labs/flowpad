@@ -166,16 +166,12 @@ export function DataSourceDialog({
   seedRef.current = specFor;
   // A group's tile opens its ways to connect; any other tile, its form. A channel a driver offers on
   // its own opens the driver's form already set to it, under the channel's name.
-  const pickTile = (p: DataDriver, offer?: DriverOffer) => {
-    const grouped = !!p.group && !offer;
+  const pickTile = (p: DataDriver, offer?: DriverOffer, picked = false) => {
+    const grouped = !!p.group && !offer && !picked;
     const draft = grouped ? emptyDraft() : emptyDraft(p);
     setGroup(grouped ? p.group : '');
     setPlacePick(null);
-    setDraft(
-      offer
-        ? { ...draft, name: offer.title, fields: { ...draft.fields, ...offer.preset } }
-        : draft,
-    );
+    setDraft(offer ? { ...draft, name: offer.title, fields: { ...draft.fields, ...offer.preset } } : draft);
     setStep(grouped ? 'choice' : 'form');
     // A channel that only needs a sign-in asks nothing on a form: picking it adds it, and its setup follows.
     setAutoAdd(variant === 'channel' && !p.group && !!p.sign_in_title);
@@ -185,7 +181,8 @@ export function DataSourceDialog({
   initialRef.current = initial;
   useEffect(() => {
     if (!open) return;
-    if (!editing && initialRef.current) pickTile(initialRef.current.spec, initialRef.current.offer);
+    if (!editing && initialRef.current)
+      pickTile(initialRef.current.spec, initialRef.current.offer, initialRef.current.picked);
     else {
       setDraft(editing ? draftFrom(editing, seedRef.current(editing.provider)) : emptyDraft());
       setGroup('');
@@ -205,7 +202,8 @@ export function DataSourceDialog({
   // The channel this source is one of, when its driver offers it as a choice of its own: the form then
   // asks only for that channel's fields.
   const offer = offerOf(spec, draft.fields);
-  const asked = ([key, field]: [string, SpecConfigField]) => !field.advanced && (!offer || !!offer.fields?.includes(key));
+  const asked = ([key, field]: [string, SpecConfigField]) =>
+    !field.advanced && (!offer || !!offer.fields?.includes(key));
   // The tile the form is on, by the key `sourceChoices` gave it.
   const chosenKey = offer ? `${draft.provider}:${offer.key}` : group || draft.provider;
   // The agent the cloud creates this account for — no form, nothing to validate. The
@@ -215,11 +213,9 @@ export function DataSourceDialog({
   const byWizard = setUpByWizard(spec, !!editing);
   // Asked only where there is a choice to make: a new source of a person, on a machine that has project folders,
   // whose driver can be saved in one (a calendar is always its person's).
-  const asksPlace =
-    !editing && !ownerAgentId && dataContext.caps.localFiles && spec?.supports_projects !== false;
+  const asksPlace = !editing && !ownerAgentId && dataContext.caps.localFiles && spec?.supports_projects !== false;
   // A message channel is the person's own; any other data source is the project's.
-  const place =
-    asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
+  const place = asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
   // Where the new source will be saved, shown under "Saved for": the backend names it (scope root + folder).
   const [savedAt, setSavedAt] = useState<{ path: string; folder: string } | null>(null);
   const placeProjectId = asksPlace && place === 'project' ? (project?.typeId?.id ?? '') : '';
@@ -413,9 +409,7 @@ export function DataSourceDialog({
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
           {/* A field that starts on its own default is never left empty: no star. */}
-          {required && startsAs === undefined && (
-            <span className="ms-1 text-destructive">*</span>
-          )}
+          {required && startsAs === undefined && <span className="ms-1 text-destructive">*</span>}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here

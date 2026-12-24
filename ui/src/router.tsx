@@ -54,6 +54,7 @@ const EntityLanding = lazy(() => import('@src/pages/entry/EntityLanding'));
 const ProjectShareLanding = lazy(() => import('@src/pages/entry/ProjectShareLanding'));
 const DiagnosisRequestLanding = lazy(() => import('@src/pages/entry/DiagnosisRequestLanding'));
 const ServiceEndpointLanding = lazy(() => import('@src/pages/entry/ServiceEndpointLanding'));
+const DeploymentLanding = lazy(() => import('@src/pages/entry/DeploymentLanding'));
 const HubOnly = lazy(() => import('@src/pages/entry/entry-shell').then((m) => ({ default: m.HubOnly })));
 
 /**
@@ -111,7 +112,13 @@ function RootLayout() {
   return (
     <App>
       <TabSwitchPaintLogger />
-      <Suspense fallback={<div className="h-screen"><ScreenLoading /></div>}>
+      <Suspense
+        fallback={
+          <div className="h-screen">
+            <ScreenLoading />
+          </div>
+        }
+      >
         <Outlet />
       </Suspense>
       <WizardHost />
@@ -230,6 +237,15 @@ export const router = createBrowserRouter(
           </HubOnly>
         }
       />
+      {/* Where an accepted invitation to a deployment lands: the person's own machine, when it is a private one. */}
+      <Route
+        path="deployment/:deploymentId"
+        element={
+          <HubOnly>
+            <DeploymentLanding />
+          </HubOnly>
+        }
+      />
       {/* Generic landing for the hub's post-accept `/<type>/<id>`; the static routes around it outrank it. */}
       <Route
         path=":entityType/:entityId"
@@ -243,11 +259,7 @@ export const router = createBrowserRouter(
       <Route element={<AgentLayout />} errorElement={<ErrorScreen />}>
         <Route element={<FlowPage />}>
           <Route index element={null} loader={loadHomePage} />
-          <Route
-            path="dock"
-            loader={loadAgentApp}
-            shouldRevalidate={shouldRevalidateDock}
-          >
+          <Route path="dock" loader={loadAgentApp} shouldRevalidate={shouldRevalidateDock}>
             <Route index element={<Navigate to="/" replace />} />
             {/* A legacy slug → its canonical asset route; `markdown/<id>` is rewritten by the loader. */}
             <Route path="skills" element={<SkillsRedirect />} />

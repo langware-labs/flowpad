@@ -83,7 +83,7 @@ def project_for(root: Path) -> str:
 
 def stamp_kinds(root: Path, ns: str) -> None:
     """Flowpad re-reads a kind only when ITS file text changes. A kind's namespace comes from the enclosing folder and
-    mockify.mock embeds mockify.step, so a namespace move or a changed step would leave the others compiled the old
+    mockify.mock embeds mockify.screen, so a namespace move or a changed screen would leave the others compiled the old
     way (rows then refused, or a kind not found by its bare name). Stamping one hash of the namespace and every kind
     into each kind's description changes every file whenever any of it does.
     WORKAROUND: the server fix (declared.py rebuilds the kinds that refer to a changed kind, and re-reads on a
@@ -153,7 +153,7 @@ def ensure(repo: Path) -> None:
     project_id = project_for(root)
     installed = install(root, force=True)   # the kinds follow the skill: a field added since is picked up
     stamp_kinds(root, new_ns)
-    # Until clean: a kind that names another (mock -> tree -> screen -> action) may compile before it, so a pass
+    # Until clean: a kind that names another (mock -> screen -> button) may compile before it, so a pass
     # can leave some for the next. Stop when a pass fixes nothing more -- what is left then is a real error.
     left = float("inf")
     while True:

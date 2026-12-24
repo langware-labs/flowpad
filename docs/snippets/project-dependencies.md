@@ -111,7 +111,9 @@ does after its pull — indexes a dependency again when its git commit is no lon
 was last indexed at, whoever moved it (a `git pull` you ran in the folder counts). What the
 new commit added or changed shows up; a record whose file left the dependency's folder leaves
 the index. A checkout that did not move is not walked. A git checkout is only read: no id is
-written into its files, so indexing never makes its next pull refuse. A `file:` folder outside
+written into its files, so indexing never makes its next pull refuse. A Local package that is a git checkout (a folder, or a project from the hub) is checked for
+updates and pulled like a clone Flowpad made — on its current branch, only when asked, and never over local changes or unpushed
+commits; any other checkout you made is never pulled. A `file:` folder outside
 git is yours to mint ids in; it has no commit to compare, so it is indexed when it is linked.
 
 A required dependency that is not `ready` is a warning when the project opens (`await

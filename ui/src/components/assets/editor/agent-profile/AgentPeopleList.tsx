@@ -39,7 +39,7 @@ function PersonRow({ person }: { person: AgentPerson }) {
 }
 
 /**
- * A private deployment's people, on the agent's Deployments tab: one row per person who has talked to the agent,
+ * A private deployment's people, on its page: one row per person who has talked to the agent,
  * each with their own machine. Read from `agent/<id>/channels` (`people`), which only the provider may read.
  */
 export function AgentPeopleList({ people }: { people: AgentPerson[] }) {

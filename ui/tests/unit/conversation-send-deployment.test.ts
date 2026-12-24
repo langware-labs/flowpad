@@ -8,8 +8,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dataManager, teamAsParticipant } from '@sdk';
-import { deploymentParticipant } from '@sdk/entities/conversation';
-import { createConversationForShare, hasRemoteParticipant } from '@sdk/entities/conversation-send';
+import { Conversation, deploymentParticipant } from '@sdk/entities/conversation';
+import {
+  createConversationForShare,
+  hasRemoteParticipant,
+  ownDeploymentConversation,
+} from '@sdk/entities/conversation-send';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -76,7 +80,41 @@ describe('createConversationForShare with a team', () => {
     const { conversation_id } = await createConversationForShare({ members: [TEAM], title: 't' } as never);
 
     expect(calls.map((c) => c.body)).toEqual([
-      { principal: `team-${D1}`, invitation_targets: [{ typeid: `conversation-${conversation_id}`, roles: ['reader', 'runner'] }] },
+      {
+        principal: `team-${D1}`,
+        invitation_targets: [{ typeid: `conversation-${conversation_id}`, roles: ['reader', 'runner'] }],
+      },
     ]);
+  });
+});
+
+describe('ownDeploymentConversation', () => {
+  const ME = { type: 'user', user_id: 'u1' };
+  const AGENT = { type: 'identity', subject_typeid: `deployment-${D1}` };
+
+  /** The caller's conversations named after the deployment, each with who is in it. */
+  const having = (...rosters: object[][]) =>
+    vi
+      .spyOn(Conversation, 'query')
+      .mockResolvedValue(
+        rosters.map((members, i) => ({ id: `c${i}`, fetchMembers: () => Promise.resolve(members) })) as never,
+      );
+
+  it('returns to the conversation the person already has with the agent', async () => {
+    const calls = backend();
+    having([ME, { type: 'user', user_id: 'u2' }], [ME, AGENT]);
+
+    expect(await ownDeploymentConversation(D1, 'helper')).toBe('c1');
+    expect(calls).toEqual([]);
+  });
+
+  it('starts one when the agent is only in a group with others', async () => {
+    const calls = backend();
+    having([ME, AGENT, { type: 'user', user_id: 'u2' }]);
+
+    const id = await ownDeploymentConversation(D1, 'helper');
+
+    expect(id).not.toBe('c0');
+    expect(calls.map((c) => c.body.principal)).toEqual([`deployment-${D1}`]);
   });
 });

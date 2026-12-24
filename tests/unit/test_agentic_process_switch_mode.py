@@ -27,6 +27,7 @@ from flow_sdk.fs_store.record_paths import (
     set_default_records_root,
 )
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
+from tests.unit._graph_client import call_local
 from tests.utils.harness_installed import funding_not_under_test  # noqa: F401 — a fixture
 
 # Spawn mechanics, not funding: CI has no vendor CLI signed in (tests/utils/harness_installed.py).
@@ -309,6 +310,7 @@ def _background_transcript(path, *, finished: bool):
                     }
                 ]
             },
+            "toolUseResult": {"backgroundTaskId": "b1"},
         },
     ]
     if finished:
@@ -352,3 +354,34 @@ async def test_switch_to_cli_waits_for_background_tasks(tmp_path, finished):
         assert isinstance(resp, ApiFailResponse)
         assert resp.status_code == 409
         assert resp.message == BACKGROUND_TASKS_RUNNING
+
+
+@pytest.mark.asyncio
+async def test_a_background_task_the_agent_stopped_does_not_hold_the_switch():
+    """The agent ends its own background task with ``TaskStop``, and Claude Code writes no
+    task-notification for that: only the stop's own result says the task is gone. No patches:
+    a saved process, its transcript in the Claude home, and the request the toggle sends."""
+    import json
+
+    from flow_sdk.builtin.agentic_process.agentic_process import BACKGROUND_TASKS_RUNNING
+    from flow_sdk.instance_settings import get_instance_settings
+
+    folder = get_instance_settings().claude_projects_dir / "-stopped-task"
+    folder.mkdir(parents=True, exist_ok=True)
+    transcript = _background_transcript(folder / f"{uuid.uuid4()}.jsonl", finished=False)
+    proc = await _proc(visible=True, pty_mode=True, worker_type="claude_code", session_id=transcript.stem).save()
+    switch = ("POST", f"agentic_process/{proc.id}/switch-mode", {"mode": "cli"})
+
+    resp = await call_local(*switch)
+    assert (resp.status_code, resp.json()["message"]) == (409, BACKGROUND_TASKS_RUNNING), resp.text
+
+    stop = {"type": "tool_use", "id": "toolu_stop", "name": "TaskStop", "input": {"task_id": "b1"}}
+    stopped = {"message": "Successfully stopped task: b1 (sleep 30)", "task_id": "b1", "task_type": "local_bash"}
+    result = {"type": "tool_result", "tool_use_id": "toolu_stop", "content": json.dumps(stopped)}
+    with transcript.open("a") as f:
+        f.write(json.dumps({"type": "assistant", "message": {"content": [stop]}}) + "\n")
+        f.write(json.dumps({"type": "user", "message": {"content": [result]}, "toolUseResult": stopped}) + "\n")
+
+    resp = await call_local(*switch)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["pty_mode"] is False

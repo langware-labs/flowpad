@@ -118,6 +118,8 @@ export interface SourceChoice {
   spec: DataDriver;
   /** Set when the choice is one channel a driver offers (`DataDriver.offers`), not the driver itself. */
   offer?: DriverOffer;
+  /** `spec` is the way already picked among its group's: the dialog opens on its form, not on the ways. */
+  picked?: boolean;
 }
 
 /** The offer a source of `spec` was made from: the one whose every preset value its config holds. */

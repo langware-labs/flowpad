@@ -169,6 +169,19 @@ async function main() {
       'abandoning it strands the same lock the quit bug stranded');
   }
 
+  // ── the exit waits for the relaunch, and a relaunch that fails still exits ──
+  for (const fails of [false, true]) {
+    const order = [];
+    const sd = createShutdown({
+      uvManager: { stop: async () => { sd.requestRelaunch(); } },
+      log: { info() {}, warn() {}, error() {} },
+      exit: () => order.push('exit'),
+      relaunch: async () => { await null; order.push('relaunch'); if (fails) throw new Error('no installer'); },
+    });
+    await sd.run();
+    eq(order, ['relaunch', 'exit'], `relaunch ${fails ? 'failed' : 'finished'}, then exit`);
+  }
+
   // ── with no stop in flight the reopen relaunches straight away ────────────
   {
     const order = [];

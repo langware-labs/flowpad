@@ -24,11 +24,19 @@ import type { SteerStatus } from './flow-message';
 
 /** A hub compute provider a cloud deployment lands on, by the hub's own name — sent to the hub as-is. */
 export type CloudDeployProvider = string;
+import type { DriverDependency } from './data-driver';
 import { DataSource, type IDataSource } from './data-source';
 import { AgentMailbox, type IAgentMailbox } from './agent-mailbox';
 import { Trigger } from './trigger';
 
 export { AGENT_AVATAR_FILE, AGENT_AVATAR_REF } from './agent-avatar';
+
+/** The harness settings an agent recommends or enforces — `HarnessField` in agent_spec.py. */
+export enum HarnessField {
+  Worker = 'worker_type',
+  Model = 'model',
+  Provider = 'provider',
+}
 
 /** Whether the text an agent's turn ends with goes back to the person: never, always, or only while no person attends. */
 export enum AgentReplyMode {
@@ -112,6 +120,8 @@ export type PublicDeploymentMode = 'link' | 'code';
 export interface PublicDeploymentSettings {
   allow_visitor_deployment: boolean;
   mode: PublicDeploymentMode;
+  /** The private deployment people get their machines from; absent on a setup made before one was named. */
+  deployment_id?: string | null;
   max_deployments: number | null;
   wrong_code_limit_per_hour: number;
   llm_source: string | null;
@@ -121,6 +131,8 @@ export interface PublicDeploymentSettings {
 /** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. */
 export interface PublicDeploymentSetup {
   mode: PublicDeploymentMode;
+  /** The private deployment being shared: every machine it opens is a copy of this one. */
+  deployment_id?: string;
   max_deployments: number | null;
   wrong_code_limit_per_hour?: number;
   /** Required: every public box is funded, so a visitor is never asked for a token source. */
@@ -266,18 +278,13 @@ export interface AgentReadinessItem {
   missing: string[];
   /** The connection that grants it — what a cloud deployment's owner authorizes for its machine. */
   connection: string;
+  /** That connection's scope group at its provider, and the scopes a sign-in must cover. */
+  group: string;
+  scopes: string[];
   fix: string;
   /** The fix as a verb: `use_mine` (copy this computer's value), `authorize` (grant `connection`), or empty. */
   remedy: '' | 'use_mine' | 'authorize';
 }
-
-/** Mirrors `flow_sdk.schema.data_spec.requirement_spec.ADVISORY_KINDS`: a missing one never refuses a deploy. */
-export const ADVISORY_REQUIREMENT_KINDS: ReadonlySet<AgentRequirement['kind']> = new Set([
-  'funding',
-  'credential',
-  'variable',
-  'tool',
-]);
 
 export interface AgentReadiness {
   agent_id: string;
@@ -346,6 +353,10 @@ export class Agent extends APIEntity<Agent> {
   worker_type?: string;
   /** A tier (`sm`/`md`/`lg`) or a concrete model id. */
   model?: string;
+  /** Whose models it runs on (`LMApiProvider`); unset = whatever funds the run. */
+  provider?: string | null;
+  /** Which of the harness fields that are set whoever runs it cannot change; the rest are recommendations. */
+  enforced?: HarnessField[] | null;
   permission_mode?: string;
   effort?: string;
   /** Cloud box size (`sm`/`md`/`lg`) the hub deploys this agent onto. */
@@ -388,7 +399,10 @@ export class Agent extends APIEntity<Agent> {
   shipped?: boolean;
   /** The project holding this agent; null for one in the user scope, which cannot be deployed to the cloud. */
   project_id?: string | null;
-  /** What the agent needs wherever it runs (`agent.json` → `requirements`): credentials by name, never a value. */
+  /** What the agent declares it needs, by handle (`agent.json` → `dependencies`). */
+  dependencies: Record<string, DriverDependency>;
+  /** What it needs wherever it runs, as of its last publish: credentials by name, never a value. What it needs now is
+   *  `currentRequirements()`. */
   requirements?: AgentRequirement[] | null;
   /** Where the hub keeps this agent's files. A published agent lives in its project's
    *  hub-hosted repository (`kind: 'hub_repo'`, the agent's folder as `rel_path`); an
@@ -422,8 +436,6 @@ export class Agent extends APIEntity<Agent> {
    *  (`{wizard}`). The first place is the session's active display. Opened and
    *  repaired by the backend (`Agent.use`); the frontend only renders them. */
   auto_open?: ({ viewType: string; pointer: string } | { op: string } | { wizard: string })[] | null;
-  /** The agent's own phone number (agent.json `phone`) — declaration only. */
-  phone?: PhoneNumberWire | null;
 
   constructor(entity: Partial<Agent> = {}) {
     super(entity);
@@ -435,6 +447,8 @@ export class Agent extends APIEntity<Agent> {
 
     this.worker_type = entity.worker_type;
     this.model = entity.model;
+    this.provider = entity.provider;
+    this.enforced = entity.enforced;
     this.permission_mode = entity.permission_mode;
     this.effort = entity.effort;
     this.machine_size = entity.machine_size;
@@ -460,6 +474,7 @@ export class Agent extends APIEntity<Agent> {
     this.asset_ref = entity.asset_ref;
     this.shipped = entity.shipped;
     this.project_id = entity.project_id ?? null;
+    this.dependencies = entity.dependencies ?? {};
     this.requirements = entity.requirements ?? null;
     this.git_origin = entity.git_origin;
 
@@ -470,7 +485,6 @@ export class Agent extends APIEntity<Agent> {
     this.vibe_only = entity.vibe_only ?? false;
     this.starter_prompts = entity.starter_prompts ?? [];
     this.auto_open = entity.auto_open ?? null;
-    this.phone = entity.phone ?? null;
   }
 
   /**
@@ -625,9 +639,10 @@ export class Agent extends APIEntity<Agent> {
    * `prepareAgentSession` does, after the vibe embed) BEFORE sending your own
    * prompt, or the auto prompt runs second.
    */
-  async use(projectId?: string | null, autoPrompt = false): Promise<AgentUseResult> {
+  async use(projectId?: string | null, autoPrompt = false, workerType?: string): Promise<AgentUseResult> {
     return (await this.post('use', {
       project_id: projectId ?? null,
+      ...(workerType ? { worker_type: workerType } : {}),
       ...autoPromptBody(autoPrompt),
       ...launchSurfaceField(),
     })) as AgentUseResult;
@@ -840,6 +855,11 @@ export class Agent extends APIEntity<Agent> {
   async assistantSkillCatalog(): Promise<AssistantSkillChoice[]> {
     const answer = await this.get<unknown>('assistant_skill_catalog');
     return Array.isArray(answer) ? (answer as AssistantSkillChoice[]) : [];
+  }
+
+  /** What this agent needs now, from what it declares and owns — before a publish too. A desktop action. */
+  async currentRequirements(): Promise<AgentRequirement[]> {
+    return (await this.get<AgentRequirement[] | null>('requirements')) ?? [];
   }
 
   /** Whether this agent already auto-launched in its project (the once-only mark is set). */
@@ -1097,12 +1117,6 @@ export interface AgentScheduleFields {
 }
 
 /** The launch settings a place may override — `PLACE_OVERRIDABLE_FIELDS` in agent_spec.py. */
-/** `PhoneNumberSpec` — digits only; the backend strips `+`, separators and one trunk `0`. */
-export interface PhoneNumberWire {
-  country_code: string;
-  number: string;
-}
-
 /** `agent/<id>/channels`: what an agent is wired to, names and states only. */
 export interface AgentChannels {
   deployments: {

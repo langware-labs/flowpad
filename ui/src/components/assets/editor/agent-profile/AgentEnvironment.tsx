@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, dataContext, type Agent, type Project } from '@sdk';
+import { credentialsService, dataContext, type Agent, type Deployment, type Project } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import {
@@ -16,47 +16,60 @@ import { Input } from '@src/components/ui/input';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
-import { SettingsGroup, SettingsLine } from '@src/components/settings/settings-card';
+import { takesUpdates } from '@src/components/project-deployments/use-deployment-update';
+import { SettingsLine } from '@src/components/settings/settings-card';
 
-import { AgentPhoneFields } from './AgentProfileFields';
-import { placedOn, type Placed, type SecretRow } from './project-secrets';
+import { type DeclaredCredential, placedOn, type Placed, projectCredentials, type SecretRow } from './project-secrets';
 import type { AgentSecrets } from './use-agent-secrets';
+
+/** What to do with a variable whose value the project already holds, for another of its agents. */
+enum HeldValue {
+  Use = 'use',
+  Replace = 'replace',
+}
 
 interface AgentEnvironmentProps {
   agent: Agent;
   /** `useAgentSecrets(agent)`, held by the editor so the Settings tab's badge counts before it is opened. */
   secrets: AgentSecrets;
-  phone?: { country_code: string; number: string } | null;
-  /** Saves the agent's phone number; absent where the agent is read-only (the hub page). */
-  onPhone?: (value: { country_code: string; number: string } | undefined) => void;
+  /** Makes the agent require a credential of its project; absent where the agent is read-only. */
+  onRequire?: (credential: DeclaredCredential) => Promise<boolean>;
 }
 
 /**
  * The agent's environment: one row per Credential it requires — set (and on how many of its machines), without a
- * value, or not declared by the project — and its own phone number. A credential's value is written here, never
- * read. Shown on the hub page too.
+ * value, or not declared by the project. A value is written here, never read. Shown on the hub page too.
  */
-export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnvironmentProps) {
+export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironmentProps) {
   const { t } = useLingui();
   const hub = !dataContext.caps.localFiles;
   const { project, rows, setNames, reload } = secrets;
   const [placed, setPlaced] = useState<Record<string, Placed>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [phoneOpen, setPhoneOpen] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});
-  // After a value changed: which machines get it.
-  const [changed, setChanged] = useState<{ name: string; vars: string[] } | null>(null);
+  // After a value changed, or a variable was added: which machines get it. `machines`: 0 when that was not read.
+  const [changed, setChanged] = useState<Pick<MachinesDialogProps, 'name' | 'vars' | 'machines' | 'added'> | null>(
+    null,
+  );
 
-  const readPlaced = useCallback(async () => {
-    const cloud = (await agent.deployments()).filter((d) => !d.isLocal);
-    return placedOn(rows ?? [], await Promise.all(cloud.map((d) => d.secretsInventory())));
-  }, [agent, rows]);
+  // Read again as the tab opens: a channel connected since the page did may need a credential of its own.
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const readPlaced = useCallback(
+    async (of: SecretRow[]) => {
+      const cloud = (await agent.deployments()).filter((d) => !d.isLocal);
+      return placedOn(of, await Promise.all(cloud.map((d) => d.secretsInventory())));
+    },
+    [agent],
+  );
 
   useEffect(() => {
     if (!rows || rows.length === 0) return;
     let alive = true;
-    void readPlaced()
+    void readPlaced(rows)
       .then((now) => alive && setPlaced(now))
       .catch(() => {});
     return () => {
@@ -67,9 +80,17 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
   /** Ask which machines get a new value. They are read again: the agent may have been deployed since this opened. */
   const askWhichMachines = async (row: SecretRow, vars: string[]) => {
     // Unread is not "none": asking once too often is better than a machine left on the old value.
-    const now = await readPlaced().catch(() => null);
-    if (now) setPlaced(now);
-    if (!now || (now[row.name]?.of ?? 0) > 0) setChanged({ name: row.name, vars });
+    const now = await readPlaced([row]).catch(() => null);
+    if (now) setPlaced((all) => ({ ...all, ...now }));
+    const machines = now?.[row.name]?.of ?? 0;
+    if (!now || machines > 0) setChanged({ name: row.name, vars, machines });
+  };
+
+  /** A variable the agent did not have is part of its next version, which its machines take with an update: one that
+   *  does not know the variable refuses its value. */
+  const askWhoUpdates = async (row: SecretRow, vars: string[]) => {
+    const added = (await agent.deployments().catch(() => [])).filter((d) => takesUpdates(d) && d.computeNodeId);
+    if (added.length > 0) setChanged({ name: row.name, vars, machines: added.length, added });
   };
 
   const act = async (key: string, run: () => Promise<unknown>) => {
@@ -107,6 +128,29 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
       setEditing(null);
       if (values.length > 0) await askWhichMachines(row, values);
     });
+
+  /** A variable the agent did not have: its value in the project's store, its credential, then the agent's need.
+   *  False, with nothing written, when the project holds a value for it and the person has not said what to do. */
+  const add = async (name: string, value: string, asHeld?: HeldValue) => {
+    if (!project || !onRequire) return true;
+    const held = (await project.secretNames()).includes(name);
+    if (held && !asHeld) return false;
+    if (!held || asHeld === HeldValue.Replace) await project.setSecret(name, value, held);
+    const declared = projectCredentials(await credentialsService.status(project.id));
+    let credential = declared.find((c) => c.vars.includes(name));
+    if (!credential) {
+      credential = { name, vars: [name] };
+      await credentialsService.save({
+        scope: 'project',
+        project_id: project.id,
+        manifest: { name, setup: t`Set the value in the agent's Settings, under Environment.`, vars: { [name]: {} } },
+      });
+    }
+    if (!(await onRequire(credential))) throw new Error(t`The agent could not be saved.`);
+    await reload();
+    await askWhoUpdates({ ...credential, status: 'set' }, [name]);
+    return true;
+  };
 
   const copyMine = (row: SecretRow) =>
     project &&
@@ -211,9 +255,8 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
     );
   };
 
-  const phoneLabel = phone ? `+${phone.country_code} ${phone.number}` : t`Not set`;
   return (
-    <SettingsGroup title={<Trans>Environment</Trans>} testId="agent-env">
+    <div className="flex flex-col divide-y rounded-md border" data-testid="agent-env">
       {rows ? (
         rows.map(rowFor)
       ) : (
@@ -221,40 +264,15 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       )}
-      <SettingsLine
-        label={<span className="font-mono text-xs">AGENT_PHONE</span>}
-        help={t`The agent's own phone number, for WhatsApp. Not a secret, so it is shown.`}
-        testId="agent-env-phone"
-        below={
-          phoneOpen && (
-            <AgentPhoneFields
-              value={phone}
-              onSave={(next) => {
-                onPhone?.(next);
-                setPhoneOpen(false);
-              }}
-              onCancel={() => setPhoneOpen(false)}
-            />
-          )
-        }
-      >
-        <span className={phone ? 'text-xs' : 'text-xs text-muted-foreground'}>{phoneLabel}</span>
-        {onPhone && !phoneOpen && (
-          <Button size="sm" variant="ghost" onClick={() => setPhoneOpen(true)} data-testid="agent-env-phone-change">
-            {phone ? <Trans>Change</Trans> : <Trans>Set value</Trans>}
-          </Button>
-        )}
-      </SettingsLine>
-      {changed && project && (
-        <MachinesDialog
-          project={project}
-          name={changed.name}
-          vars={changed.vars}
-          machines={placed[changed.name]?.of ?? 0}
-          onClose={() => setChanged(null)}
+      {rows && (
+        <AddVariable
+          first={rows.length === 0}
+          taken={rows.flatMap((r) => r.vars)}
+          onAdd={onRequire && project ? add : undefined}
         />
       )}
-    </SettingsGroup>
+      {changed && project && <MachinesDialog project={project} {...changed} onClose={() => setChanged(null)} />}
+    </div>
   );
 }
 
@@ -264,17 +282,28 @@ interface MachinesDialogProps {
   vars: string[];
   /** How many the agent has; 0 when that could not be read. */
   machines: number;
+  /** The agent did not have this variable: the deployments that run without it, not on an old value. */
+  added?: Deployment[];
   onClose: () => void;
 }
 
-/** A value changed: re-place it on every machine (paused ones at their next start), or only on new ones. */
-export function MachinesDialog({ project, name, vars, machines, onClose }: MachinesDialogProps) {
+/** Publish this computer's version of the agent, then bring every one of its *deployments* to it. */
+async function updateAll([first, ...rest]: Deployment[]) {
+  await first.update({ publish: true, commitChanges: true, now: true });
+  await Promise.all(rest.map((d) => d.update({ now: true })));
+}
+
+/** A value changed: re-place it on every machine (paused ones at their next start), or only on new ones. A variable
+ *  that was added reaches a machine with the agent's new version. */
+export function MachinesDialog({ project, name, vars, machines, added, onClose }: MachinesDialogProps) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
   const pick = async (scope: 'all' | 'new') => {
     setBusy(true);
     try {
+      // Also when it was added: a value replaced for all of the project's agents is an old one on the others' machines.
       await project.credentialsChanged(vars, scope);
+      if (added && scope === 'all') await updateAll(added);
       onClose();
     } catch (e) {
       notify.error({
@@ -290,13 +319,17 @@ export function MachinesDialog({ project, name, vars, machines, onClose }: Machi
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent data-testid="agent-env-machines-dialog">
         <DialogHeader>
-          <DialogTitle>{t`New value for ${name}. Which machines get it?`}</DialogTitle>
+          <DialogTitle>
+            {added ? t`${name} was added. Which machines get it?` : t`New value for ${name}. Which machines get it?`}
+          </DialogTitle>
           <DialogDescription>
-            {machines === 0
-              ? t`Its machines may have the old value. Paused ones get it when they next start.`
-              : machines === 1
-                ? t`1 machine has the old value. A paused one gets it when it next starts.`
-                : t`${machines} machines have the old value. Paused ones get it when they next start.`}
+            {added
+              ? t`The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes.`
+              : machines === 0
+                ? t`Its machines may have the old value. Paused ones get it when they next start.`
+                : machines === 1
+                  ? t`1 machine has the old value. A paused one gets it when it next starts.`
+                  : t`${machines} machines have the old value. Paused ones get it when they next start.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
@@ -316,4 +349,148 @@ export function MachinesDialog({ project, name, vars, machines, onClose }: Machi
       </DialogContent>
     </Dialog>
   );
+}
+
+const VARIABLE_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** The last row: a variable of one's own, typed in place. */
+function AddVariable({
+  first,
+  taken,
+  onAdd,
+}: {
+  /** There is no variable yet: the row says so. */
+  first: boolean;
+  /** Variables listed already: changed on their own row. */
+  taken: string[];
+  /** Answers false, with nothing written, when the project already holds a value for it. */
+  onAdd?: (name: string, value: string, asHeld?: HeldValue) => Promise<boolean>;
+}) {
+  const { t } = useLingui();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The name the project already holds a value for: the person says which value the agent gets.
+  const [held, setHeld] = useState<string | null>(null);
+  const close = () => {
+    setOpen(false);
+    setName('');
+    setValue('');
+    setError(null);
+    setHeld(null);
+  };
+  const save = async (asHeld?: HeldValue) => {
+    const key = name.trim();
+    if (!onAdd || busy || !key || !value) return;
+    if (!VARIABLE_RE.test(key)) return setError(t`Letters, digits and _ only, not starting with a digit.`);
+    if (taken.includes(key)) return setError(t`${key} is already in the list: change it there.`);
+    setBusy(true);
+    setError(null);
+    try {
+      if (await onAdd(key, value, asHeld)) close();
+      else setHeld(key);
+    } catch (e) {
+      setError(errorMessage(e, t`It failed.`));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (open)
+    return (
+      <form
+        className="px-3 py-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        data-testid="agent-env-add-form"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            autoFocus
+            autoComplete="off"
+            className="h-8 min-w-32 flex-1 font-mono text-xs"
+            placeholder={t`NAME`}
+            aria-label={t`Name`}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setHeld(null);
+            }}
+            data-testid="agent-env-add-name"
+          />
+          <Input
+            type="password"
+            autoComplete="off"
+            className="h-8 min-w-32 flex-1 font-mono text-xs"
+            placeholder={t`Value`}
+            aria-label={t`Value`}
+            title={t`Write-only: it cannot be shown again.`}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            data-testid="agent-env-add-value"
+          />
+          {!held && (
+            <Button size="sm" type="submit" disabled={busy || !name.trim() || !value} data-testid="agent-env-add-save">
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <Trans>Save</Trans>
+            </Button>
+          )}
+          <Button size="sm" type="button" variant="ghost" onClick={close} data-testid="agent-env-add-cancel">
+            <Trans>Cancel</Trans>
+          </Button>
+        </div>
+        {held && (
+          <div className="mt-2 flex flex-wrap items-center gap-2" role="alert" data-testid="agent-env-add-held">
+            <span className="text-xs">
+              <Trans>This project already has a value for {held}, and its other agents may use it.</Trans>
+            </span>
+            <Button
+              size="sm"
+              type="button"
+              disabled={busy}
+              onClick={() => void save(HeldValue.Use)}
+              data-testid="agent-env-add-use"
+            >
+              <Trans>Use the existing value</Trans>
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void save(HeldValue.Replace)}
+              data-testid="agent-env-add-replace"
+            >
+              <Trans>Replace it for all of them</Trans>
+            </Button>
+          </div>
+        )}
+        {error && (
+          <p className="mt-1.5 text-xs text-destructive" role="alert" data-testid="agent-env-add-error">
+            {error}
+          </p>
+        )}
+      </form>
+    );
+
+  const button = onAdd && (
+    <Button size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="agent-env-add">
+      <Plus className="h-4 w-4" />
+      <Trans>Add variable</Trans>
+    </Button>
+  );
+  if (first)
+    return (
+      <div className="flex min-h-12 items-center gap-3 px-3 py-2">
+        <span className="min-w-0 flex-1 text-xs text-muted-foreground" data-testid="agent-env-empty">
+          <Trans>No variables yet</Trans>
+        </span>
+        {button}
+      </div>
+    );
+  return button ? <div className="px-1 py-1">{button}</div> : null;
 }

@@ -9,7 +9,6 @@ import {
   InboundWebhooks,
   Onboarding,
   type OnboardingChannel,
-  type OnboardingMethod,
   accountChainBody,
   createHelpDeskAgent,
   HelpDeskAgentPermissions,
@@ -17,74 +16,20 @@ import {
   linkChainBody,
   TypeId,
 } from '@sdk';
-import { CheckCircle2, ExternalLink, LifeBuoy, Loader2, Mail, X } from 'lucide-react';
+import { CheckCircle2, ExternalLink, LifeBuoy, Loader2, X } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
 import { Textarea } from '@src/components/ui/textarea';
 import { AllowedSendersEditor } from '@src/components/agents/AllowedSendersEditor';
-import { PROVIDER_TITLE } from '@src/components/inbound/inbound-model';
-import { FlowIcon } from '@sdk/react/FlowIcon';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
-import flowpadIcon from '@src/assets/flowpad-icon.png';
 import { workspaceServiceUrl } from '@src/hooks/use-sandboxes';
 import { notify } from '@src/notifications';
 import { deployedMachine } from './deployed-machine';
+import { CHANNEL_TITLE, ChannelIcon, type ConnectOption, ConnectOptions, LinkCode, OPTIONS } from './connect-options';
 import { type DeskAgentChoice, DeskInstructionsStep, DeskLaunchStep } from './DeskAgentSteps';
 
-/** One way to connect a channel: Flowpad's own bot/number/app, or the person's own. */
-type Option = { id: string; method: OnboardingMethod; title: string; hint: string; disabled?: boolean };
-
-/** In picker order: email first. */
-const OPTIONS: Record<OnboardingChannel, Option[]> = {
-  email: [
-    {
-      id: 'agent_email',
-      method: 'flowpad',
-      title: 'Agent email address',
-      hint: 'Flowpad gives it its own address. It answers from there.',
-    },
-    { id: 'own_gmail', method: 'own', title: 'Your Gmail', hint: '', disabled: true },
-  ],
-  slack: [
-    {
-      id: 'flowpad_app',
-      method: 'flowpad',
-      title: 'Flow Slack bot',
-      hint: 'Add the Flowpad bot to Slack. It replies as the bot.',
-    },
-    { id: 'own_bot', method: 'own', title: 'Your own bot', hint: 'A Slack app you create. It replies as your bot.' },
-    {
-      id: 'own_app',
-      method: 'own',
-      title: 'Me agent',
-      hint: 'It replies as you, with your Slack login, in one channel.',
-    },
-  ],
-  whatsapp: [
-    { id: 'flowpad_bot', method: 'flowpad', title: 'Flow WhatsApp bot', hint: 'Message our number from your phone.' },
-    { id: 'meta_api', method: 'own', title: 'Meta API', hint: 'Your own WhatsApp Business number on Meta Cloud API.' },
-    { id: 'custom_api', method: 'own', title: 'Custom API', hint: 'Any Meta-compatible API.' },
-  ],
-  telegram: [
-    { id: 'flowpad_bot', method: 'flowpad', title: 'Flow bot', hint: 'Open our bot and press Start.' },
-    { id: 'own_bot', method: 'own', title: 'Your own bot', hint: 'Paste the token BotFather gave you.' },
-  ],
-};
-
-/** The channels' names: the Channels screen's provider titles, plus email (no provider). */
-const CHANNEL_TITLE: Record<OnboardingChannel, string> = { email: 'Email', ...PROVIDER_TITLE } as Record<
-  OnboardingChannel,
-  string
->;
-const SUPPORT_EMAIL = 'support@langware.ai';
-
-/** A channel's mark: its brand icon, or a mail glyph for email (no brand). */
-function ChannelIcon({ channel, className }: { channel: OnboardingChannel; className: string }) {
-  if (channel === 'email') return <Mail aria-hidden className={cn(className, 'text-primary')} />;
-  return <FlowIcon icon={`brands.${channel}`} className={className} />;
-}
 /** Throws unless the channel set-up's last step (verify) reports the channel ready. */
 const assertReady = (answer: ChannelSetupResult) => {
   const last = answer.results.at(-1);
@@ -162,7 +107,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: Card
   useEffect(() => onActiveChange?.(step !== 'channel'), [step, onActiveChange]);
   const [prompt, setPrompt] = useState('');
   const [channel, setChannel] = useState<OnboardingChannel>('slack');
-  const [option, setOption] = useState<Option | null>(null);
+  const [option, setOption] = useState<ConnectOption | null>(null);
   const [made, setMade] = useState<CreatedAgent | null>(null);
   const [deployed, setDeployed] = useState<DeployedAgent | null>(null);
   const [phases, setPhases] = useState<Record<string, number>>({});
@@ -670,65 +615,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: Card
 
       {!desk && step === 'type' && (
         <div className="flex flex-col gap-3">
-          <div className="flex gap-3">
-            {OPTIONS[channel].map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                data-testid={`first-agent-option-${o.id}`}
-                disabled={o.disabled}
-                aria-disabled={o.disabled}
-                onClick={() => setOption(o)}
-                className={cn(
-                  'flex flex-1 flex-col gap-1 rounded-lg border p-3 text-left',
-                  o.disabled
-                    ? 'cursor-not-allowed border-border bg-background opacity-60'
-                    : option?.id === o.id
-                      ? 'border-primary/50 bg-primary/10'
-                      : 'border-border bg-background hover:bg-accent',
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  {o.method === 'flowpad' ? (
-                    // Flowpad's own bot: the Flow logo with the channel as a sub icon.
-                    <span className="relative h-6 w-6 shrink-0">
-                      <img src={flowpadIcon} alt="" className="h-6 w-6 rounded-sm" />
-                      <ChannelIcon
-                        channel={channel}
-                        className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-card"
-                      />
-                    </span>
-                  ) : o.id === 'own_gmail' ? (
-                    <FlowIcon icon="brands.gmail" className="h-6 w-6 shrink-0" />
-                  ) : (
-                    <ChannelIcon channel={channel} className="h-6 w-6 shrink-0" />
-                  )}
-                  <span
-                    className={cn('text-sm font-semibold', option?.id === o.id ? 'text-primary' : 'text-foreground')}
-                  >
-                    {o.title}
-                  </span>
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {o.disabled ? (
-                    <Trans>
-                      Contact{' '}
-                      <a
-                        className="text-primary underline"
-                        href={`mailto:${SUPPORT_EMAIL}`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {SUPPORT_EMAIL}
-                      </a>{' '}
-                      to enable
-                    </Trans>
-                  ) : (
-                    o.hint
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
+          <ConnectOptions channel={channel} selected={option?.id ?? null} onSelect={setOption} />
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={() => setStep('instructions')}>
               ← <Trans>Back</Trans>
@@ -841,21 +728,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: Card
                     </Trans>
                   </p>
                 )}
-                {claim && claim.status !== 'active' && (
-                  <>
-                    <p className="flex flex-wrap items-center gap-1 text-muted-foreground">
-                      <Trans>Then send this to the Flowpad bot:</Trans>{' '}
-                      <code data-testid="first-agent-code" className="rounded bg-muted px-1">
-                        link {claim.code}
-                      </code>{' '}
-                      <CopyButton value={`link ${claim.code}`} />
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      <Loader2 className="mr-1 inline h-3 w-3 animate-spin" />
-                      <Trans>Waiting for your message…</Trans>
-                    </p>
-                  </>
-                )}
+                {claim && claim.status !== 'active' && <LinkCode code={claim.code ?? ''} />}
               </div>
             </>
           )}

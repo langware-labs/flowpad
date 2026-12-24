@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { dataContext, type Deployment, type IDeployment, type LocalVersion } from '@sdk';
+import { AgentMode, dataContext, type Deployment, type IDeployment, type LocalVersion } from '@sdk';
 
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -34,13 +34,18 @@ export function useDeploymentUpdate(deployment: Deployment) {
   return { update, updating };
 }
 
+/** Whether an update has one machine to bring. A private deployment has none: each person's machine starts on the
+ *  version published last, so publishing again is what brings a new one. */
+export const takesUpdates = (deployment: Deployment): boolean =>
+  !deployment.isLocal && deployment.agent_mode !== AgentMode.Private;
+
 /** Every deployment's local-version read: invalidated when the agent's files change. */
 export const LOCAL_VERSION_KEY = ['deployment-local-version'];
 
 const localVersionQuery = (deployment: Deployment) => ({
   queryKey: [...LOCAL_VERSION_KEY, deployment.id, deployment.source_revision, deployment.pending_upgrade?.commit],
   queryFn: () => deployment.localVersion(),
-  enabled: !deployment.isLocal && dataContext.caps.localFiles,
+  enabled: takesUpdates(deployment) && dataContext.caps.localFiles,
   refetchOnWindowFocus: true,
 });
 
@@ -59,6 +64,7 @@ export enum UpdateState {
 }
 
 function updateState(deployment: Deployment, local: LocalVersion | null): UpdateState {
+  if (!takesUpdates(deployment)) return UpdateState.Current;
   const upgrade = deployment.pending_upgrade;
   if (upgrade?.now || upgrade?.started_at) return UpdateState.Running;
   // It runs nothing yet (a first deploy on its way): that deploy brings the version.

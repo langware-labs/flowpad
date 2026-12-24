@@ -51,7 +51,6 @@ from typing import ClassVar, Literal, Optional, Union
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
-from flow_sdk.fs_store.origin.fs_origin import is_safe_rel_path
 from flow_sdk.schema.data_spec.asset_setup_spec import LoadResult
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.data_spec.value_ref import parse_ref as parse_kind_id
@@ -128,19 +127,19 @@ def parse_source(source: str) -> DependencySource:
     """
     raw = str(source or "").strip()
     if raw.startswith("git+"):
-        url, _, branch = raw[len("git+"):].partition("#")
+        url, _, branch = raw[len("git+") :].partition("#")
         from flow_sdk.utils.git_identity import parse_git_origin_url  # noqa: PLC0415
 
         if not url or parse_git_origin_url(url) is None:
             raise ValueError(f"{raw!r}: not a recognizable git URL")
         return DependencySource(kind="git", target=url, branch=branch.strip())
     if raw.startswith("hub:"):
-        project_id = raw[len("hub:"):].strip()
+        project_id = raw[len("hub:") :].strip()
         if not is_valid_entity_id(project_id):
             raise ValueError(f"{raw!r}: a hub source names a project id (uuid)")
         return DependencySource(kind="hub", target=project_id)
     if raw.startswith("file:"):
-        path = raw[len("file:"):].strip()
+        path = raw[len("file:") :].strip()
         if not path:
             raise ValueError(f"{raw!r}: a file source names a folder")
         return DependencySource(kind="file", target=path)
@@ -148,7 +147,9 @@ def parse_source(source: str) -> DependencySource:
     if parsed is not None:
         form, type_name, entity_id = parsed
         return DependencySource(kind="ref", target=raw, ref_form=form, ref_type=type_name, ref_id=entity_id)
-    raise ValueError(f"{raw!r}: a dependency is an id (<type>-<uuid> or <kind>.id.<uuid>), or starts with git+, hub: or file:")
+    raise ValueError(
+        f"{raw!r}: a dependency is an id (<type>-<uuid> or <kind>.id.<uuid>), or starts with git+, hub: or file:"
+    )
 
 
 def expand_file_target(target: str, *, base: Optional[Path] = None) -> Path:
@@ -211,7 +212,9 @@ class AssetFlowJsonSpec(DataSpec):
             _dependency_name(name)
             located = entry.strip() if isinstance(entry, str) else entry.source
             if located and parse_source(located).kind != "ref" and not cls.locations:
-                raise ValueError(f"{name!r}: an asset depends on an id (<type>-<uuid> or <kind>.id.<uuid>), not a location")
+                raise ValueError(
+                    f"{name!r}: an asset depends on an id (<type>-<uuid> or <kind>.id.<uuid>), not a location"
+                )
         return value
 
     @model_validator(mode="after")
@@ -231,10 +234,16 @@ class AssetFlowJsonSpec(DataSpec):
                 if isinstance(entry, str):
                     out.append(FlowDependency(name=name, source=entry.strip(), required=required))
                 elif entry.located:
-                    out.append(FlowDependency(
-                        name=name, source=entry.located, path=entry.path, required=required,
-                        label=entry.label, description=entry.description,
-                    ))
+                    out.append(
+                        FlowDependency(
+                            name=name,
+                            source=entry.located,
+                            path=entry.path,
+                            required=required,
+                            label=entry.label,
+                            description=entry.description,
+                        )
+                    )
         return out
 
     def declared(self) -> dict[str, "DependencySpec"]:
@@ -257,8 +266,11 @@ class AssetFlowJsonSpec(DataSpec):
         value: Union[str, DependencySpec]
         if dep.label or dep.description:
             value = DependencySpec(
-                ref=dep.source if dep.is_ref else "", source="" if dep.is_ref else dep.source,
-                path=dep.path, label=dep.label, description=dep.description,
+                ref=dep.source if dep.is_ref else "",
+                source="" if dep.is_ref else dep.source,
+                path=dep.path,
+                label=dep.label,
+                description=dep.description,
             )
         elif dep.path != ".":
             value = DependencySpec(source=dep.source, path=dep.path)
@@ -280,6 +292,7 @@ class AssetFlowJsonSpec(DataSpec):
     def to_document(self) -> dict:
         """The on-disk form: camelCase keys, empty sections left out, string entries
         where there is nothing but the target — what a person would have written."""
+
         def entry(v: Union[str, DependencySpec]) -> Union[str, dict]:
             if isinstance(v, str):
                 return v
@@ -372,7 +385,7 @@ class DependencyState(DataSpec):
     lifecycle: Optional[LoadResult] = None
     #: A required, not-ready dependency whose warning was dismissed until the next restart.
     dismissed: bool = False
-    #: A git checkout Flowpad cloned: how many commits its branch is behind its remote, as of
+    #: A git checkout Flowpad cloned, or a Local package's folder: how many commits its branch is behind its remote, as of
     #: the last fetch (cached refs; ``check-dependency-updates`` refreshes them in the background).
     behind: int = 0
     #: Why the last "pull to latest" left this checkout where it was (local changes, no remote…).

@@ -5,15 +5,30 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
+from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.schema.data_spec import AssetDocumentSpec
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.io.native import Text
-from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 
 #: The launch settings a deployment may override for its main agent (``Deployment.main_agent_overrides``).
-PLACE_OVERRIDABLE_FIELDS: tuple[str, ...] = ("worker_type", "model", "permission_mode", "effort", "mcp_servers")
+PLACE_OVERRIDABLE_FIELDS: tuple[str, ...] = (
+    "worker_type",
+    "model",
+    "provider",
+    "permission_mode",
+    "effort",
+    "mcp_servers",
+)
+
+
+class HarnessField(StrEnum):
+    """The harness settings an agent either recommends or enforces (``AgentSpec.enforced``)."""
+
+    WORKER_TYPE = "worker_type"
+    MODEL = "model"
+    PROVIDER = "provider"
 
 
 class AgentReplyMode(StrEnum):
@@ -50,6 +65,11 @@ class AgentSpec(AssetDocumentSpec):
     color: Optional[str] = None
     worker_type: Optional[str] = None
     model: Optional[str] = None
+    #: Whose models the agent runs on; unset, whatever funds the run.
+    provider: Optional[LMApiProvider] = None
+    #: The harness settings nobody running the agent may change. A setting with a value that is not listed here is a
+    #: recommendation: where a run starts, theirs to change.
+    enforced: Optional[list[HarnessField]] = None
     permission_mode: Optional[str] = None
     effort: Optional[str] = None
     machine_size: Optional[str] = None
@@ -85,8 +105,6 @@ class AgentSpec(AssetDocumentSpec):
     #: What every new session as this agent opens with: a place, a ``navigate`` op that can repair
     #: it (``{"op": name}``) or a wizard (``{"wizard": name}``); the first place is the active one.
     auto_open: Optional[list[AutoOpenEntry]] = None
-    #: The agent's own phone number (the one its WhatsApp channel answers on), `AGENT_PHONE` in its sessions.
-    phone: Optional[PhoneNumberSpec] = None
     #: What this asset needs, in the one dependency shape (``dependency_spec``).
     dependencies: Dependencies = Field(default_factory=dict)
     input: Optional[ShapeForm] = None

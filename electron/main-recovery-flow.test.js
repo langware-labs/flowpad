@@ -125,6 +125,7 @@ function load(opts = {}) {
     lastLaunch() { return null; }
     hasLaunchedBackend() { return uv.starts > 0; }
     repairedRuntimePython() { return null; }
+    preparedEngine() { return null; }
   }
 
   const origLoad = Module._load;
@@ -178,19 +179,35 @@ function load(opts = {}) {
   // ── reopened while quitting: with an update downloaded, Windows reopens through the installer, never beside it ──
   {
     const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
-    const reopen = (platform, downloaded) => {
+    const reopen = async (platform, { version, gone, install = 'starts' } = {}) => {
       const env = load();
       env.t.setupElectronAutoUpdater();
       let relaunches = 0;
       env.electron.app.relaunch = () => { relaunches++; };
-      if (downloaded) env.autoUpdater.emit('update-downloaded', { version: '0.2.48' });
+      env.electron.autoUpdater = new EventEmitter();
+      env.autoUpdater.quitAndInstall = (...a) => {
+        env.autoUpdater.quits.push(a);
+        if (install === 'throws') throw new Error('spawn EPERM');
+        if (install === 'ignored') return; // electron-updater only logs a second call
+        if (install === 'fails') process.nextTick(() => env.autoUpdater.emit('error', new Error('spawn EPERM')));
+        setImmediate(() => env.electron.autoUpdater.emit('before-quit-for-update'));
+      };
+      const file = path.join(env.HOME, 'Flowpad-Setup.exe');
+      if (!gone) fs.writeFileSync(file, '');
+      if (version) env.autoUpdater.emit('update-downloaded', { version, downloadedFile: file });
       Object.defineProperty(process, 'platform', { value: platform, configurable: true });
-      try { env.t.relaunchApp(); } finally { Object.defineProperty(process, 'platform', realPlatform); }
-      return [relaunches, env.autoUpdater.quits];
+      try { await env.t.relaunchApp(); } finally { Object.defineProperty(process, 'platform', realPlatform); }
+      return [relaunches, env.autoUpdater.quits.length, env.autoUpdater.autoInstallOnAppQuit];
     };
-    eq(reopen('win32', true), [0, [[true, true]]], 'Windows, update downloaded: install, then the installer reopens the app');
-    eq(reopen('win32', false), [1, []], 'Windows, nothing downloaded: a plain relaunch');
-    eq(reopen('darwin', true), [1, []], 'macOS: unchanged');
+    const version = '0.2.48';
+    eq(await reopen('win32', { version }), [0, 1, true], 'Windows, update downloaded: install, then the installer reopens the app');
+    eq(await reopen('win32'), [1, 0, false], 'Windows, nothing downloaded: a plain relaunch');
+    eq(await reopen('win32', { version: '0.2.47' }), [1, 0, false], 'Windows, the download is not newer: a plain relaunch');
+    eq(await reopen('win32', { version, gone: true }), [1, 0, false], 'the installer file is gone: reopened without it');
+    for (const install of ['throws', 'fails', 'ignored']) {
+      eq(await reopen('win32', { version, install }), [1, 1, false], `the install ${install}: reopened, and the exit does not install beside it`);
+    }
+    eq(await reopen('darwin', { version }), [1, 0, true], 'macOS: unchanged');
   }
 
   // ── a page slow to come back after sleep is asked about, not closed; any other hang restarts by itself ──
@@ -214,14 +231,16 @@ function load(opts = {}) {
         clock += asleepMs;
         await env.t.onRendererHung({ silentMs: 18000, source: 'heartbeat', probes: [] });
       } finally { Date.now = realNow; }
-      return [asked, killed.length];
+      const dir = path.join(env.HOME, '.flow', 'logs', 'main_desktop', 'renderer-failures');
+      return [asked, killed.length, fs.existsSync(dir) ? fs.readdirSync(dir).length : 0];
     };
     const QUESTION = ['Flowpad is not responding yet.'];
-    eq(await hang({ beats: [0, 1000, 470000], answer: 0 }), [QUESTION, 0], 'after sleep, Wait keeps the window');
-    eq(await hang({ beats: [0, 1000, 470000], answer: 1 }), [QUESTION, 1], 'after sleep, Restart window restarts it');
-    eq(await hang({ beats: [0, 1000], asleepMs: 470000, answer: 0 }), [QUESTION, 0], 'no beat at all since the sleep: asked too');
-    eq(await hang({ beats: [0, 470000], beatWhileAsking: true }), [QUESTION, 0], 'the page answers: the question closes by itself');
-    eq(await hang({ beats: [0, 470000, 1000], answer: 0 }), [[], 1], 'it ran normally since: a real hang, restarted without asking');
+    eq(await hang({ beats: [0, 1000, 470000], answer: 0 }), [QUESTION, 0, 0], 'after sleep, Wait keeps the window');
+    eq(await hang({ beats: [0, 1000, 470000], answer: 1 }), [QUESTION, 1, 1], 'after sleep, Restart window restarts it');
+    eq(await hang({ beats: [0, 1000], asleepMs: 470000, answer: 0 }), [QUESTION, 0, 0], 'no beat at all since the sleep: asked too');
+    eq(await hang({ beats: [0, 470000], beatWhileAsking: true }), [QUESTION, 0, 0], 'the page answers: the question closes by itself');
+    eq(await hang({ beats: [0, 470000, 1000], answer: 0 }), [[], 1, 1], 'it ran normally since: a real hang, restarted without asking');
+    eq(await hang({ beats: [0, 470000, ...Array(13).fill(10000)], answer: 0 }), [[], 1, 1], 'slow beats for over two minutes since: a real hang too');
   }
 
   // ── 1: a fatal record for the unchanged runtime → no start at all ────────

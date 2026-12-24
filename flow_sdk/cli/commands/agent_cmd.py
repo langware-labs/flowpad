@@ -3,6 +3,7 @@
     flow agent deploy researcher                     # production, on an e2b machine
     flow agent deploy researcher --environment staging
     flow agent deploy researcher --provider gcp_vm   # on a provider the hub offers
+    flow agent deploy tutor --mode private           # each person gets a machine of their own
     flow agent providers                             # the providers the hub offers
     flow agent schedule researcher "<prompt>" --name brief --cron "0 4 * * *" --deliver-to me@example.com
     flow agent schedules researcher                  # list them
@@ -42,6 +43,7 @@ from flow_sdk.cli.commands._common import (
 )
 from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
+from flow_sdk.worldview.models import DeployMode
 
 agent_app = typer.Typer(
     name="agent", help="Deploy an agent to a machine of its own.", add_completion=False, no_args_is_help=True
@@ -125,6 +127,14 @@ def deploy(
     machine_size: Annotated[
         Optional[DeployMachineSize], typer.Option("--machine-size", help="The cloud machine's size for this deploy.")
     ] = None,
+    mode: Annotated[
+        Optional[DeployMode],
+        typer.Option(
+            "--mode",
+            help="Who uses it: shared (one machine answers everyone) or private (each person gets their own). "
+            "Left out: a new deployment is shared, one that exists keeps its mode.",
+        ),
+    ] = None,
     value: Annotated[
         Optional[list[str]],
         typer.Option(
@@ -149,6 +159,8 @@ def deploy(
         body["deployment_id"] = deployment
     if machine_size:
         body["machine_size"] = machine_size.value
+    if mode:
+        body["agent_mode"] = mode.value
     if value:
         body["values"] = _values_from_env(value)
 
@@ -312,6 +324,7 @@ def deployments(agent: Annotated[str, typer.Argument(help="The agent's name or i
                     "environment": r.get("environment"),
                     "status": r.get("status"),
                     "main_agent_id": r.get("main_agent_id"),
+                    "mode": r.get("agent_mode"),
                 }
                 for r in (rows if isinstance(rows, list) else [])
                 if isinstance(r, dict)

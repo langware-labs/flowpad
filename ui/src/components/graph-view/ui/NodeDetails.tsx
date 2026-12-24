@@ -17,9 +17,9 @@ import { paletteForTheme, type EdgeKind } from '../graph/themeColors';
 // Lazy: only rendered when an Agent node is selected in the graph panel; pulling
 // it in eagerly drags the entire agent-profile / deployment / quick-create graph
 // into every Tag Graph load.
-const AgentPlacesColumn = lazy(() =>
-  import('@src/components/assets/editor/agent-profile/AgentPlacesColumn').then((m) => ({
-    default: m.AgentPlacesColumn,
+const AgentPublished = lazy(() =>
+  import('@src/components/assets/editor/agent-profile/AgentPublished').then((m) => ({
+    default: m.AgentPublished,
   })),
 );
 
@@ -48,7 +48,7 @@ function AgentDeploymentLinks({ id }: { id: string }) {
   return (
     <div className="section" data-testid="worldview-agent-deployments">
       <Suspense fallback={null}>
-        <AgentPlacesColumn agent={agent} />
+        <AgentPublished agent={agent} />
       </Suspense>
     </div>
   );
@@ -62,7 +62,12 @@ function ProjectDeploymentLink({ id }: { id: string }) {
   if (!pointer) return null;
   return (
     <div className="section" data-testid="worldview-project-deployment">
-      <Button size="sm" variant="outline" onClick={() => navigation.openDock(pointer)} data-testid="worldview-open-deployment">
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => navigation.openDock(pointer)}
+        data-testid="worldview-open-deployment"
+      >
         <Trans>Open deployment</Trans>
       </Button>
     </div>

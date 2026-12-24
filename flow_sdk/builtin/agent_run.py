@@ -37,6 +37,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from flow_sdk.schema.data_spec.agent_spec import HarnessField
+
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.deployment import Deployment
@@ -140,6 +142,60 @@ def definition_stamp(agent, overrides=None) -> str:
     return hashlib.sha256(json.dumps([document, declared], sort_keys=True, default=str).encode()).hexdigest()
 
 
+#: On a process's ``context_data``: what the agent it runs as recommends or enforces of the harness.
+HARNESS_CONTEXT = ("agent_model", "agent_provider", "agent_enforced")
+
+
+def harness_context(agent, model: "str | None") -> dict[str, Any]:
+    """``HARNESS_CONTEXT`` of a session that runs *agent* on *model*."""
+    said = (model, str(agent.provider) if agent.provider else None, sorted(agent.enforced_harness()))
+    return {k: v for k, v in zip(HARNESS_CONTEXT, said) if v}
+
+
+def held_harness(process) -> dict[str, Any]:
+    """``HARNESS_CONTEXT`` as *process* holds it, for a session that goes on from it (a fork)."""
+    held = process.context_data or {}
+    return {k: held[k] for k in HARNESS_CONTEXT if k in held}
+
+
+#: On a process's ``context_data``: what the agent gave of the things a person can change in the session
+#: (:func:`person_choices`), so a session that follows its agent later can tell the person's choice from the agent's.
+AGENT_GAVE = "agent_gave"
+#: The launch switches a person can change in a session (the Debug menu's, and its worktree).
+PERSON_SWITCHES = ("permission_mode", "chrome", "debug", "worktree")
+
+
+def person_choices(cli_config, assistant, mcp_servers) -> dict[str, Any]:
+    """What a person can change in a session, as it is now: its switches, the assistant, its MCP servers' names."""
+    return {
+        "switches": {name: cli_config[name] for name in PERSON_SWITCHES if name in (cli_config or {})},
+        "assistant": assistant,
+        "mcp": [server.name for server in mcp_servers or []],
+    }
+
+
+def keep_choices(process, before) -> None:
+    """Put back on *process*, just brought to its agent's definition, what the person had changed in it: each thing
+    *before* (the process as it was) held otherwise than the agent gave it. A session that does not say what its agent
+    gave keeps all it held: a switch the person turned off never comes back on by itself."""
+    held = person_choices(before.cli_config, before.load_flowpad_assistant, before.mcp_servers)
+    given = (before.context_data or {}).get(AGENT_GAVE) or {"switches": {}, "assistant": None, "mcp": []}
+    switched = {k: v for k, v in held["switches"].items() if k not in given["switches"] or given["switches"][k] != v}
+    process.cli_config = {**(process.cli_config or {}), **switched}
+    if held["assistant"] != given["assistant"]:
+        process.load_flowpad_assistant = held["assistant"]
+    removed = set(given["mcp"]) - set(held["mcp"])
+    servers = [s for s in process.mcp_servers or [] if s.name not in removed]
+    named = {s.name for s in servers} | set(given["mcp"])
+    process.mcp_servers = [*servers, *(s for s in before.mcp_servers or [] if s.name not in named)]
+
+
+def place_overrides(agent, overrides) -> dict[str, Any]:
+    """The *overrides* a launch of *agent* takes: those with a value, minus what the agent enforces."""
+    enforced = agent.enforced_harness()
+    return {k: v for k, v in (overrides or {}).items() if v is not None and k not in enforced}
+
+
 async def create_agentic_process_from_agent(agent, prompt: str = "", *, overrides=None, **options) -> "AgenticProcess":
     """Project *agent* onto an AgenticProcess. Not saved, not started.
 
@@ -153,10 +209,11 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     from flow_sdk.builtin.agent import worker_type_value  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process.agentic_process import selected_worker_type  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.model_tiers import NATIVE_MODEL, is_model_tier  # noqa: PLC0415
     from flow_sdk.flowpad_types.enums import ProcessKind  # noqa: PLC0415
 
     stamp = definition_stamp(agent, overrides)
-    overrides = {k: v for k, v in (overrides or {}).items() if v is not None}
+    overrides = place_overrides(agent, overrides)
     place_mcp = overrides.get("mcp_servers")
     if overrides:
         agent = agent.model_copy(update={k: v for k, v in overrides.items() if k != "mcp_servers"})
@@ -166,6 +223,15 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     # enum value). Applying it to only one is how you get a codex-flavoured
     # options bundle handed to a claude process.
     worker_override = options.pop("worker_type", None)
+    enforced = agent.enforced_harness()
+    if HarnessField.WORKER_TYPE in enforced:
+        worker_override = None
+    own_worker = agent.worker_type or await selected_worker_type()
+    if worker_override and worker_type_value(worker_override) != worker_type_value(own_worker):
+        # A size is every worker's; a model named by hand is only the agent's own worker's.
+        portable = not agent.model or is_model_tier(agent.model) or agent.model == NATIVE_MODEL
+        if not portable and HarnessField.MODEL not in enforced:
+            agent = agent.model_copy(update={"model": None})
     # Transport, not identity: a chat surface streams JSON, a one-shot run
     # prints. Goes through the constructor (see ``to_agent_options``).
     opts = agent.to_agent_options(worker_type=worker_override, output_format=options.pop("output_format", None))
@@ -180,8 +246,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         context_data["instructions"] = "\n\n".join(p for p in (agent.system_prompt.strip(), existing) if p)
     context_data.setdefault("launched_by_agent", agent.name)
     context_data[DEFINITION] = stamp
-    if opts.model:
-        context_data["agent_model"] = opts.model
+    context_data.update(harness_context(agent, opts.model))
     # The agent's own skills (``<agent>/skills/<name>/SKILL.md``) reach its session; a project skill of the
     # same name replaces one (``process_projection.link_mounted_skills``).
     if agent.asset_ref:
@@ -242,6 +307,9 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
             p for p in (str(context_data.get("instructions") or "").strip(), home_line(home)) if p
         )
 
+    assistant = cos_options.get("load_flowpad_assistant", agent.load_flowpad_assistant)
+    mcp_servers = await _place_mcp_specs(agent, place_mcp)
+    context_data[AGENT_GAVE] = person_choices(cli_config, assistant, mcp_servers)
     process = AgenticProcess(
         name=options.pop("name", None) or f"{agent.name}: {prompt[:40]}",
         workdir=options.pop("workdir", None),
@@ -251,9 +319,9 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         # interactive worker pass pty_mode=True and start it themselves.
         pty_mode=options.pop("pty_mode", False),
         process_type=options.pop("process_type", ProcessKind.EXECUTION.value),
-        worker_type=worker_type_value(worker_override or agent.worker_type or await selected_worker_type()),
+        worker_type=worker_type_value(worker_override or own_worker),
         project_id=acting_project_id,
-        load_flowpad_assistant=cos_options.get("load_flowpad_assistant", agent.load_flowpad_assistant),
+        load_flowpad_assistant=assistant,
         assistant_skills=cos_options.get("assistant_skills", agent.assistant_skills),
         additional_dirs=additional_dirs,
         # The agent's MCP assets, resolved from its folder. Set on the
@@ -262,7 +330,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         # still add its own on top; ``resolved_mcp_servers`` dedupes by name.
         # Reads the folder AFTER the attach above, which is what puts the
         # editor's declared ids there.
-        mcp_servers=await _place_mcp_specs(agent, place_mcp),
+        mcp_servers=mcp_servers,
         cli_config=cli_config,
         instruction_content=prompt,
         context_data=context_data,

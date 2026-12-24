@@ -78,11 +78,7 @@ export function DeskWelcomeSettings({ deskId, row }: { deskId: string; row: stri
 function DeskAgentRows({ deskId, row }: { deskId: string; row: string }) {
   const [deployOpen, setDeployOpen] = useState(false);
   const sources = useDeskSources();
-  const owner = sources.find(
-    (s) =>
-      deskOf(s) === deskId &&
-      (s.owner ?? '').startsWith(`${Agent.type}-`),
-  )?.owner;
+  const owner = sources.find((s) => deskOf(s) === deskId && (s.owner ?? '').startsWith(`${Agent.type}-`))?.owner;
   const { data: agent } = useEntity<Agent>(owner ? new TypeId(owner) : null);
   const projectId = agent?.project_id ?? null;
   const projectTypeId = useMemo(() => (projectId ? new TypeId(Project.type, projectId) : null), [projectId]);
@@ -122,12 +118,12 @@ function DeskAgentRows({ deskId, row }: { deskId: string; row: string }) {
           <StatePill state={deploymentRowState(placed)} />
         ) : (
           <span className="text-xs text-muted-foreground">
-            <Trans>Not deployed</Trans>
+            <Trans>Not published</Trans>
           </span>
         )}
         {project && (
           <Button size="sm" variant="outline" onClick={() => setDeployOpen(true)} data-testid="help-desk-deploy-agent">
-            <Trans>Deploy</Trans>
+            <Trans>Publish</Trans>
           </Button>
         )}
       </div>

@@ -9,13 +9,14 @@ import { type ReactNode, useState } from 'react';
 
 import { channelLabel } from '@src/components/conversation/channel-attribution';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { StatePill } from '@src/components/items/ItemCard';
+import { ItemChip, StatePill } from '@src/components/items/ItemCard';
 import { deploymentRowState } from '@src/components/items/item-state';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
+import { deploymentMode } from './deployment-card';
 import { UpdateState, useCommitsNotice, useUpdateInOnePress } from './use-deployment-update';
 
 /** "Email, Slack": the channels people reach it on, or an empty string. */
@@ -84,6 +85,7 @@ export function CloudDeploymentRow({
   const state = deploymentRowState(deployment);
   const version = useUpdateInOnePress(deployment);
   const commits = useCommitsNotice(deployment);
+  const mode = deploymentMode(deployment);
   const resume = async () => {
     setBusy(true);
     try {
@@ -100,7 +102,12 @@ export function CloudDeploymentRow({
     <RowShell
       Icon={iconForType(Deployment.type)}
       name={deployment.name}
-      state={<StatePill state={state} />}
+      state={
+        <>
+          <StatePill state={state} />
+          {mode && <ItemChip>{mode}</ItemChip>}
+        </>
+      }
       sub={[
         ...(context ?? []),
         channelsLine(deployment),

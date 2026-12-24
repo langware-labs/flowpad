@@ -157,7 +157,7 @@ export function SetValuePanel({
             {row.hubMade ? (
               <Trans>Paste a JSON key of a read-only service account from your own cloud project.</Trans>
             ) : (
-              <Trans>Sent with the Launch. A secret manager is safer.</Trans>
+              <Trans>Sent when you publish. A secret manager is safer.</Trans>
             )}
           </p>
           {problem && <p className="text-xs text-destructive">{problem}</p>}

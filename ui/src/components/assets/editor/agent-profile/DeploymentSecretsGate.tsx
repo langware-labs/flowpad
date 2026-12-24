@@ -1,24 +1,14 @@
-import { ConnectButton } from '@src/components/oauth/ConnectButton';
-import { useEffect, useState } from 'react';
-import { Check, Loader2, TriangleAlert, X } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Loader2, TriangleAlert } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import {
-  ADVISORY_REQUIREMENT_KINDS,
-  credentialsService,
-  type Agent,
-  type AgentReadiness,
-  type AgentReadinessItem,
-  type Deployment,
-  type Project,
-} from '@sdk';
+import { credentialsService, type AgentReadiness, type AgentReadinessItem, type Deployment, type Project } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
-import { deploySecretMarks } from './project-secrets';
-import { useAgentSecrets } from './use-agent-secrets';
+import { ConnectHere, connectionName } from './ConnectHere';
 
 interface BusyButtonProps {
   label: string;
@@ -58,10 +48,11 @@ interface DeploymentSecretsGateProps {
 }
 
 /**
- * What a cloud placement still lacks before its machine may start — the deploy's own refusal,
- * rendered. Each item's `remedy` says what fixes it: `use_mine` copies this computer's value into the
+ * What a cloud placement still lacks — the deploy's own refusal, rendered; the person fixes it here or publishes
+ * without it. Each item's `remedy` says what fixes it: `use_mine` copies this computer's value into the
  * placement's store (machine → hub, never through this page), `authorize` lets the placement's
- * machine use the connection. A credential's missing value can also be typed here. Each fix re-asks readiness once, so the list is always the hub's answer.
+ * machine use the connection. A credential's missing value can also be typed here, and a connection made here, once
+ * for all the items it grants. Each fix re-asks readiness once, so the list is always the hub's answer.
  */
 export function DeploymentSecretsGate({ project, deployment, readiness, onChange }: DeploymentSecretsGateProps) {
   const { t } = useLingui();
@@ -125,6 +116,27 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
     );
   };
 
+  /** The missing items the same connection grants. */
+  const grantedWith = (item: AgentReadinessItem) =>
+    readiness.items.filter((i) => i.status === 'missing' && i.connection === item.connection && i.group === item.group);
+
+  // One sign-in or authorization settles all a connection grants: one row for them, its first missing item's.
+  const shown = readiness.items.filter(
+    (item) =>
+      !item.connection ||
+      item ===
+        (grantedWith(item)[0] ??
+          readiness.items.find((i) => i.connection === item.connection && i.group === item.group)),
+  );
+
+  /** What a missing item says. A terminal command is the CLI's fix: here the row's own button or field is. */
+  const missingText = (item: AgentReadinessItem) => {
+    const command = item.fix.startsWith('flow ');
+    if (exhausted(item)) return command ? t`Not on this computer either` : t`Not on this computer either — ${item.fix}`;
+    if (!command) return item.fix;
+    return item.connection ? t`${connectionName(item)} is not connected` : t`not set`;
+  };
+
   const actionFor = (item: AgentReadinessItem) => {
     const key = item.requirement.name;
     const button = (label: string, testId: string, run: () => Promise<void>) => (
@@ -144,21 +156,22 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
     }
     if (item.remedy === 'authorize' && item.connection) {
       return button(t`Authorize`, `deployment-secret-authorize-${key}`, () =>
-        deployment.authorize(item.connection, item.requirement.kind === 'permission' ? [key] : []),
+        deployment.authorize(
+          item.connection,
+          grantedWith(item)
+            .filter((i) => i.requirement.kind === 'permission')
+            .map((i) => i.requirement.name),
+        ),
       );
     }
     if (item.connection && !item.remedy) {
       // Not connected on this computer: Connect here, the same button every sign-in uses; then re-ask readiness.
       return (
-        <ConnectButton
-          provider={item.connection}
-          group={item.requirement.group || undefined}
-          size="sm"
-          className="h-6 px-2 text-xs"
+        <ConnectHere
+          to={item}
           disabled={busy !== null}
           testId={`deployment-secret-connect-${key}`}
-          onGranted={() => void fix(key, async () => undefined)}
-          onError={(e) => notify.error({ title: t`Could not connect ${key}`, message: errorMessage(e, t`It failed.`), forceToast: true })}
+          onGranted={() => void fix(key, () => Promise.resolve())}
         />
       );
     }
@@ -170,27 +183,24 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
       <p className="text-xs font-medium text-muted-foreground">
         <Trans>What the {readiness.environment} machine still needs</Trans>
       </p>
-      {readiness.items.map((item) => {
+      {shown.map((item) => {
         const missing = item.status === 'missing';
-        // The deploy goes ahead without an advisory one, so it reads as a warning.
-        const advisory = missing && ADVISORY_REQUIREMENT_KINDS.has(item.requirement.kind);
         const key = item.requirement.name;
+        const text = missing ? missingText(item) : item.where;
         return (
           <div key={`${item.requirement.kind}:${key}`} className="flex flex-col gap-1">
             <div className="flex items-center gap-2 text-xs" data-testid={`deployment-secret-${key}`}>
-              {advisory ? (
+              {missing ? (
                 <TriangleAlert
                   className="h-3.5 w-3.5 text-amber-500"
                   data-testid={`deployment-secret-warning-${key}`}
                 />
-              ) : missing ? (
-                <X className="h-3.5 w-3.5 text-destructive" />
               ) : (
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
               )}
-              <span className="font-mono">{key}</span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground" title={missing ? item.fix : item.where}>
-                {!missing ? item.where : exhausted(item) ? t`Not on this computer either — ${item.fix}` : item.fix}
+              {item.connection ? <span>{connectionName(item)}</span> : <span className="font-mono">{key}</span>}
+              <span className="min-w-0 flex-1 truncate text-muted-foreground" title={text}>
+                {text}
               </span>
               {missing && actionFor(item)}
             </div>
@@ -198,62 +208,6 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
           </div>
         );
       })}
-    </div>
-  );
-}
-
-interface DeploySecretsLineProps {
-  agent: Agent;
-  /** How many required credentials have no value in the project yet: a deploy goes ahead, warned. */
-  onMissing?: (missing: number) => void;
-  /** The same, by credential name: so a value typed or named in the table can take its credential off the list. */
-  onMissingNames?: (names: string[]) => void;
-  /** Credentials the deploy dialog already covers (typed, named in a vault, or made at launch): never "missing". */
-  covered?: string[];
-}
-
-/**
- * The deploy dialog's one Secrets line: each credential the agent requires, ✓ when the project holds its value,
- * ⚠ missing when not. Never a refusal — a value set later reaches the machines then.
- */
-export function DeploySecretsLine({ agent, onMissing, onMissingNames, covered = [] }: DeploySecretsLineProps) {
-  const { t } = useLingui();
-  const { rows } = useAgentSecrets(agent);
-  const base = deploySecretMarks(rows ?? []);
-  const marks = base.marks.map((m) => (covered.includes(m.name) ? { ...m, ok: true } : m));
-  const missing = marks.filter((m) => !m.ok).length;
-  useEffect(() => {
-    if (!rows) return;
-    onMissing?.(missing);
-    onMissingNames?.(marks.filter((m) => !m.ok).map((m) => m.name));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` is rebuilt every render; `missing` and `rows` pin it.
-  }, [rows, missing, onMissing, onMissingNames]);
-  if (marks.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="new-deployment-secrets">
-      <span>
-        <Trans>Secrets:</Trans>
-      </span>
-      {marks.map((row) => (
-        <span key={row.name} data-testid={`new-deployment-secret-${row.name}`}>
-          <span className="font-mono">{row.name}</span>{' '}
-          {row.ok ? (
-            <span
-              className="text-emerald-700 dark:text-emerald-400"
-              title={t`From the project. Invite machines get it too — anyone with an invite code can read it on their machine.`}
-            >
-              ✓
-            </span>
-          ) : (
-            <span
-              className="text-amber-500"
-              title={t`No value in the project yet — set it in the agent's Settings, under Environment; machines get it then.`}
-            >
-              {t`⚠ missing`}
-            </span>
-          )}
-        </span>
-      ))}
     </div>
   );
 }

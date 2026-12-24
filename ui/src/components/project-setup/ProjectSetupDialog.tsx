@@ -24,9 +24,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { notify } from '@src/notifications';
 import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
@@ -236,8 +238,9 @@ export function ProjectSetupDialog({
 
   const running = setup.running;
 
-  // Done: a Close button counting down, and the dialog closes itself after 5 seconds.
-  const done = open && !!readiness?.ready && !running;
+  // Done: a Close button counting down, and the dialog closes itself after 5 seconds. Not while package
+  // updates wait: they are what the person opened it for.
+  const done = open && !!readiness?.ready && !running && !readiness.updates;
   const [closeIn, setCloseIn] = useState(5);
   useEffect(() => {
     if (!done) return;
@@ -794,7 +797,7 @@ function RequirementRow({
               className="h-6 px-2 text-xs"
               testId={`project-setup-connect-${rowId}`}
               onGranted={() => onConnected?.()}
-              onError={(e) => void withNotify(() => Promise.reject(e), t`Could not connect ${name}`)}
+              onError={(e) => notify.error({ title: errorMessage(e, t`Could not connect ${name}`) })}
             />
           </span>
         )}

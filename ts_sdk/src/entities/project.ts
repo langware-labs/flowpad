@@ -313,7 +313,7 @@ export interface ProjectReadiness {
   skipped?: ProjectSetupRequirement[];
   /** What no credential declares: shown, never runnable. */
   gaps: ProjectSetupRequirement[];
-  /** Dependencies Flowpad cloned that are behind their remote. Never part of `ready`. */
+  /** Dependencies (cloned by Flowpad, or Local) that are behind their remote. Never part of `ready`. */
   updates?: number;
   /** What is set up already (not skipped): the Project setup page lists it as Ready. */
   set_up?: ProjectSetupRequirement[];
@@ -814,7 +814,8 @@ export class Project extends APIEntity<Project> {
 
   /**
    * The deployment this project will have before it has a machine, and whether it is ready — each missing value
-   * can be filled or a connection authorized before `deploy`, which is refused (409 `not_ready`) until it is.
+   * can be filled or a connection authorized before `deploy`, which is refused (409 `not_ready`) until it is, or
+   * until `acceptMissing`.
    */
   async planDeployment(args: ProjectDeployArgs = {}): Promise<AgentPlannedDeployment> {
     const body = projectDeployBody(args);
@@ -1383,7 +1384,7 @@ export class Project extends APIEntity<Project> {
   }
 
   /** Is this project ready here (`GET project/<id>/setup-requirements`)? Static: callers hold an id. */
-  /** Fetch the remotes of the clones Flowpad made, so each dependency's `behind` is current, and
+  /** Fetch the remotes of the clones Flowpad made and of Local packages, so each dependency's `behind` is current, and
    *  tell the dependency listeners when that found something (a checkout behind its remote, or a
    *  pull that failed). Fetching only ever moves `behind` up, so a clean answer changes nothing a
    *  listener shows — announcing it anyway made every project open read its dependencies twice.
@@ -1970,6 +1971,8 @@ export interface ProjectDeployArgs {
   confirmMove?: boolean;
   /** Commit and push the project's changes first, as a step of the deploy; without it a deploy refuses them. */
   commitChanges?: boolean;
+  /** The person saw what the machine still lacks (409 `not_ready`) and publishes without it. */
+  acceptMissing?: boolean;
 }
 
 export const AGENT_CHANNELS = ['email', 'slack', 'chat_api'] as const;
@@ -2002,6 +2005,7 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.references && Object.keys(args.references).length ? { references: args.references } : {}),
     ...(args.monitorKey ? { monitor_key: true } : {}),
     ...(args.commitChanges ? { commit_changes: true } : {}),
+    ...(args.acceptMissing ? { accept_missing: true } : {}),
     ...(args.agentMode ? { agent_mode: args.agentMode } : {}),
     ...(args.channels ? { channels: args.channels } : {}),
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),

@@ -1,0 +1,37 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "id": {
+      "shape": "string",
+      "description": "Unique in the mock: the #id deep link, and what a comment is saved on."
+    },
+    "screen": {
+      "shape": "string",
+      "description": "The screen it shows. Many nodes may show one screen."
+    },
+    "highlight": {
+      "shape": "?string",
+      "description": "The button that glows: the way to the next node, so it opens that node's screen. Absent: the way on is the bar's Next."
+    },
+    "parent": {
+      "shape": "?string",
+      "description": "The node whose side path this one is on, listed before it. Absent: on the main path."
+    },
+    "when": {
+      "shape": "?string",
+      "description": "When a side path happens, e.g. 'if denied'. On its first node."
+    },
+    "set": {
+      "shape": "?[string]",
+      "description": "What pressing the button changes, as `var=value` (desk=on). It holds from the next node, to the end of this path."
+    },
+    "do": {
+      "shape": "?string",
+      "description": "Guide only: the instruction the reader follows here, in their language and their words (\"Press the Claude row\"). The guide bar's title and the callout beside the control."
+    },
+    "skip": {
+      "shape": "?string",
+      "description": "Guide only: this step does not always apply -- the question that says when it does not (\"Already signed in?\"). The guide bar then offers to skip to the next step without one."
+    }
+  }
+}

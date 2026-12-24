@@ -2,7 +2,8 @@ import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
 import { SettingsCheckbox } from '@src/components/entity-execution-panel/ExecutionSettingsPopover';
 import { SessionRunsAsSwitch } from '@src/components/terminal/interactive-terminal/SessionRunsAsSwitch';
 import { useVibeSwitch } from '@src/components/view-mode/use-vibe-switch';
-import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
+import { startAgentSession } from '@src/components/agents/use-agent-launcher';
+import { useLaunchingAgent, useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
 import {
   continueVibeSessionForProject,
   createVibeProcessForProject,
@@ -17,7 +18,7 @@ import { VibeWorkerSelect } from './vibe-worker-select';
 import { VibeDocChip } from './vibe-doc-chip';
 import { normalizeWorkerType, type WorkerType } from '@src/components/workers/worker-types';
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
-import { AgenticProcess, ProcessKind, toplog } from '@sdk';
+import { AgenticProcess, HarnessField, ProcessKind, toplog } from '@sdk';
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
@@ -41,12 +42,7 @@ function VibeModeSetting({ processId }: { processId: string }) {
   const { t } = useLingui();
   const { inVibe, toggle } = useVibeSwitch({ processId }, { workspace: true });
   return (
-    <SettingsCheckbox
-      label={t`Vibe mode`}
-      checked={inVibe}
-      onChange={toggle}
-      testId="execution-settings-vibe-mode"
-    />
+    <SettingsCheckbox label={t`Vibe mode`} checked={inVibe} onChange={toggle} testId="execution-settings-vibe-mode" />
   );
 }
 
@@ -60,6 +56,9 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
   // A vibe-only agent's session has no tabs and no surface switch: New / Recent
   // replace this session in place instead of opening a tab beside it.
   const vibeOnlyAgent = useVibeOnlyAgent(process?.id);
+  // Another worker is still this agent: the chat it moves to is opened as the agent too.
+  const launchingAgent = useLaunchingAgent(process);
+  const workerEnforced = !!launchingAgent?.worker_type && !!launchingAgent.enforced?.includes(HarnessField.Worker);
   const [pendingWorkerSwitch, setPendingWorkerSwitch] = useState<{
     workerType: WorkerType;
     sourceProcess: AgenticProcess;
@@ -161,7 +160,19 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
         targetVfsPath: pending.sourceProcess.target_typeid_str ?? undefined,
       };
       try {
-        if (intent === 'continue') {
+        if (launchingAgent) {
+          const goingOn = intent === 'continue';
+          const message = goingOn ? await pending.sourceProcess.continuationPrompt() : null;
+          const processId = await startAgentSession(launchingAgent, pending.projectId, {
+            workerType: pending.workerType,
+            autoPrompt: !goingOn,
+          });
+          await navigation.enterVibe({ processId });
+          if (message) {
+            const moved = await AgenticProcess.getById<AgenticProcess>(processId);
+            moved?.prompt(message).catch((e) => console.error('[Vibe] prompt failed', e));
+          }
+        } else if (intent === 'continue') {
           await continueVibeSessionForProject({
             ...options,
             sourceProcess: pending.sourceProcess,
@@ -173,11 +184,13 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
       } catch (error) {
         console.error('[Vibe] Failed to switch worker:', error);
         notify.error({ title: t`Could not start`, message: t`Failed to start the build session.` });
+        // An empty chat switches without asking: left pending, it would be tried again and again.
+        if (pending.empty) setPendingWorkerSwitch(null);
       } finally {
         setWorkerSwitchIntent(null);
       }
     },
-    [navigation, pendingWorkerSwitch, t, workerSwitchIntent],
+    [launchingAgent, navigation, pendingWorkerSwitch, t, workerSwitchIntent],
   );
 
   // An empty chat has no conversation to continue, so "Continue this conversation"
@@ -234,9 +247,10 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
             value={normalizeWorkerType(value)}
             onChange={(next) => onChange(next)}
             disabled={disabled || !project?.id}
+            setByAgent={workerEnforced}
           />
         )}
-        onActiveWorkerChange={handleActiveWorkerChange}
+        onActiveWorkerChange={workerEnforced ? undefined : handleActiveWorkerChange}
         initialProcessId={process?.id ?? null}
         promptContext={promptContext ? { label: t`Working on ${promptContext.label}`, text: promptContext.text } : null}
         onPromptContextConsumed={promptContext ? () => consume(promptContext.key) : undefined}

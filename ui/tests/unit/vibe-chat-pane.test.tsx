@@ -38,7 +38,10 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
     },
   }),
 }));
-vi.mock('@src/hooks/use-launching-agent', () => ({ useVibeOnlyAgent: () => mocks.vibeOnlyAgent }));
+vi.mock('@src/hooks/use-launching-agent', () => ({
+  useLaunchingAgent: () => null,
+  useVibeOnlyAgent: () => mocks.vibeOnlyAgent,
+}));
 vi.mock('@src/components/entity-execution-panel', () => ({
   EntityExecutionPanel: (props: Record<string, unknown>) => {
     mocks.panelProps = props;
@@ -204,9 +207,21 @@ describe('VibeChatPane', () => {
     fireEvent.click(screen.getByTestId('switch-worker-empty'));
 
     expect(screen.queryByTestId('vibe-worker-switch-dialog')).toBeNull();
-    await waitFor(() => expect(mocks.createProcess).toHaveBeenCalledWith(expect.objectContaining({ workerType: 'copilot' })));
+    await waitFor(() =>
+      expect(mocks.createProcess).toHaveBeenCalledWith(expect.objectContaining({ workerType: 'copilot' })),
+    );
     expect(mocks.createProcess.mock.calls[0][0]).not.toHaveProperty('model');
     expect(mocks.continueProcess).not.toHaveBeenCalled();
+  });
+
+  it('a worker switch that fails in an empty chat is not tried again by itself', async () => {
+    mocks.createProcess.mockRejectedValue(new Error('no worker binary'));
+    render(<VibeChatPane process={hostProcess()} />);
+    fireEvent.click(screen.getByTestId('switch-worker-empty'));
+    await waitFor(() => expect(mocks.createProcess).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(mocks.createProcess).toHaveBeenCalledTimes(1);
+    mocks.createProcess.mockResolvedValue({});
   });
 
   it('starts a blank selected-worker chat with the source target', async () => {

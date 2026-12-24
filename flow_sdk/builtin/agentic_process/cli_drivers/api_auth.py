@@ -33,6 +33,7 @@ from flow_sdk.builtin.agentic_process.model_tiers import (
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.flowpad_types.vendors import vendor_or_none
 from flow_sdk.preferences import DEFAULT_LLM_SIZE, NATIVE_MODEL, PREF_LLM_DEFAULT_SIZE, read_instance_pref
+from flow_sdk.schema.data_spec.agent_spec import HarnessField
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -78,6 +79,8 @@ class ApiAuthSpec:
     base_env: dict[str, str]
     supported_providers: tuple[LMApiProvider, ...]
     default_provider: LMApiProvider
+    #: Whose models this harness's own login runs on; ``None`` when the login is no provider's (copilot).
+    device_provider: LMApiProvider | None = None
     config_overrides: tuple[tuple[str, str], ...] = ()  # codex `-c key=val` pairs
     provider_key: str = ""  # the ``model_providers.<name>`` those overrides declare
     model_env_vars: tuple[str, ...] = ()  # extra env vars that also carry the slug
@@ -192,15 +195,21 @@ def _claude_vertex_binding(endpoint, key: str, slug: str) -> WorkerApiAuth:
             "CLAUDE_CODE_USE_VERTEX": "1",
             "ANTHROPIC_VERTEX_PROJECT_ID": config.project_id,
             "CLOUD_ML_REGION": config.location,
-            "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "ANTHROPIC_BASE_URL": "",
-            "CLAUDE_CODE_OAUTH_TOKEN": "", "GOOGLE_API_KEY": "",
-            "CLAUDE_CODE_USE_BEDROCK": "", "CLAUDE_CODE_USE_FOUNDRY": "",
+            "ANTHROPIC_API_KEY": "",
+            "ANTHROPIC_AUTH_TOKEN": "",
+            "ANTHROPIC_BASE_URL": "",
+            "CLAUDE_CODE_OAUTH_TOKEN": "",
+            "GOOGLE_API_KEY": "",
+            "CLAUDE_CODE_USE_BEDROCK": "",
+            "CLAUDE_CODE_USE_FOUNDRY": "",
             "CLAUDE_CODE_SKIP_VERTEX_AUTH": "",
-            "ANTHROPIC_SMALL_FAST_MODEL": "", "CLAUDE_CODE_SUBAGENT_MODEL": "",
+            "ANTHROPIC_SMALL_FAST_MODEL": "",
+            "CLAUDE_CODE_SUBAGENT_MODEL": "",
             "GOOGLE_CLOUD_PROJECT": config.project_id,
             **{
                 f"ANTHROPIC_DEFAULT_{alias.upper()}_MODEL": vertex_model(endpoint.tiers.get(tier, ""))
-                if is_claude(endpoint.tiers.get(tier, "")) else ""
+                if is_claude(endpoint.tiers.get(tier, ""))
+                else ""
                 for alias, tier in CLAUDE_CLI_ALIASES.items()
             },
         },
@@ -267,18 +276,27 @@ def _claude_anthropic_binding(endpoint, key: str, slug: str) -> WorkerApiAuth:
     base = endpoint.base_url.rstrip("/").removesuffix("/v1")
     return WorkerApiAuth(
         env={
-            "ANTHROPIC_API_KEY": key, "ANTHROPIC_BASE_URL": base,
-            "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": "",
-            "CLAUDE_CODE_USE_VERTEX": "", "CLAUDE_CODE_USE_BEDROCK": "",
-            "CLAUDE_CODE_USE_FOUNDRY": "", "ANTHROPIC_MODEL": slug,
-            "ANTHROPIC_DEFAULT_HAIKU_MODEL": slug, "ANTHROPIC_DEFAULT_SONNET_MODEL": slug,
+            "ANTHROPIC_API_KEY": key,
+            "ANTHROPIC_BASE_URL": base,
+            "ANTHROPIC_AUTH_TOKEN": "",
+            "CLAUDE_CODE_OAUTH_TOKEN": "",
+            "CLAUDE_CODE_USE_VERTEX": "",
+            "CLAUDE_CODE_USE_BEDROCK": "",
+            "CLAUDE_CODE_USE_FOUNDRY": "",
+            "ANTHROPIC_MODEL": slug,
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL": slug,
+            "ANTHROPIC_DEFAULT_SONNET_MODEL": slug,
             "ANTHROPIC_DEFAULT_OPUS_MODEL": slug,
-            "ANTHROPIC_SMALL_FAST_MODEL": slug, "CLAUDE_CODE_SUBAGENT_MODEL": slug,
-            "GOOGLE_APPLICATION_CREDENTIALS": "", "GOOGLE_API_KEY": "",
-            "CLAUDE_CODE_SKIP_VERTEX_AUTH": "", "ANTHROPIC_VERTEX_PROJECT_ID": "",
+            "ANTHROPIC_SMALL_FAST_MODEL": slug,
+            "CLAUDE_CODE_SUBAGENT_MODEL": slug,
+            "GOOGLE_APPLICATION_CREDENTIALS": "",
+            "GOOGLE_API_KEY": "",
+            "CLAUDE_CODE_SKIP_VERTEX_AUTH": "",
+            "ANTHROPIC_VERTEX_PROJECT_ID": "",
             "CLOUD_ML_REGION": "",
         },
-        model_slug=slug, token_env_var="ANTHROPIC_API_KEY",
+        model_slug=slug,
+        token_env_var="ANTHROPIC_API_KEY",
     )
 
 
@@ -288,7 +306,9 @@ def _codex_openai_binding(endpoint, key: str, slug: str) -> WorkerApiAuth:
     base = endpoint.dialect.openai_base(endpoint.base_url)
     return WorkerApiAuth(
         env={"OPENAI_API_KEY": key, "OPENAI_BASE_URL": ""},
-        model_slug=slug, token_env_var="OPENAI_API_KEY", provider_key=provider,
+        model_slug=slug,
+        token_env_var="OPENAI_API_KEY",
+        provider_key=provider,
         config_overrides=[
             ("model_provider", provider),
             (f"model_providers.{provider}.name", "OpenAI"),
@@ -312,15 +332,31 @@ CLAUDE_API_AUTH_SPEC = ApiAuthSpec(
         "DISABLE_INTERLEAVED_THINKING": "1",
     },
     # Direct vendors use their own factories, never the static OpenRouter recipe.
-    supported_providers=(LMApiProvider.OPENROUTER, LMApiProvider.FLOWPAD, LMApiProvider.VERTEX, LMApiProvider.ANTHROPIC),
+    supported_providers=(
+        LMApiProvider.OPENROUTER,
+        LMApiProvider.FLOWPAD,
+        LMApiProvider.VERTEX,
+        LMApiProvider.ANTHROPIC,
+    ),
     local_bindings={LMApiProvider.VERTEX: _claude_vertex_binding, LMApiProvider.ANTHROPIC: _claude_anthropic_binding},
-    local_env_vars=("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK",
-                    "CLAUDE_CODE_USE_FOUNDRY", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-                    "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
-                    "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
-                    "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "CLAUDE_CODE_SKIP_VERTEX_AUTH",
-                    "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"),
+    local_env_vars=(
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_API_KEY",
+        "CLAUDE_CODE_SKIP_VERTEX_AUTH",
+        "ANTHROPIC_VERTEX_PROJECT_ID",
+        "CLOUD_ML_REGION",
+    ),
     default_provider=LMApiProvider.OPENROUTER,
+    device_provider=LMApiProvider.ANTHROPIC,
     model_env_vars=(
         "ANTHROPIC_MODEL",
         "ANTHROPIC_DEFAULT_HAIKU_MODEL",
@@ -344,6 +380,7 @@ CODEX_API_AUTH_SPEC = ApiAuthSpec(
     local_bindings={LMApiProvider.OPENAI: _codex_openai_binding},
     local_env_vars=("OPENAI_API_KEY", "OPENAI_BASE_URL"),
     default_provider=LMApiProvider.OPENROUTER,
+    device_provider=LMApiProvider.OPENAI,
     # OpenRouter serves an OpenAI Responses-compatible endpoint; codex 0.144
     # dropped the chat wire, so wire_api must be "responses".
     config_overrides=(
@@ -501,6 +538,12 @@ def default_size() -> str:
     return size if isinstance(size, str) and is_model_tier(size) else DEFAULT_LLM_SIZE
 
 
+def enforced_model(process: "AgenticProcess") -> str | None:
+    """The model the agent this session runs as enforces, or ``None`` when the person may pick."""
+    held = process.context_data or {}
+    return held.get("agent_model") if HarnessField.MODEL in (held.get("agent_enforced") or []) else None
+
+
 def _resume_native_model(process: "AgenticProcess", model: str | None, *, resume: bool | None) -> bool:
     """Let an interactive session restore its own selection, including on a switch to chat."""
     if resume is None:
@@ -510,14 +553,15 @@ def _resume_native_model(process: "AgenticProcess", model: str | None, *, resume
         return False
     if not model:
         return True
-    # A newly edited request or a model required by the launching agent still applies.
-    if (process.context_data or {}).get("agent_model") == model:
+    # A newly edited request or a model the launching agent enforces still applies.
+    if enforced_model(process) == model:
         return False
     return (process.last_started_snapshot or {}).get("worker", {}).get("model") == model
 
 
-def _slug_for(worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: str | None,
-              default_model: str | None = None) -> str:
+def _slug_for(
+    worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: str | None, default_model: str | None = None
+) -> str:
     """The model a funded spawn runs: the slug the ENDPOINT declares for the size, never a code default.
 
     A size (``sm``/``md``/``lg``, the harness's own word for one such as claude's ``haiku``, or nothing
@@ -540,7 +584,10 @@ def _slug_for(worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: 
 
 
 async def resolve_worker_api_auth(
-    process: "AgenticProcess", *, include_device: bool = False, resume: bool | None = None,
+    process: "AgenticProcess",
+    *,
+    include_device: bool = False,
+    resume: bool | None = None,
 ) -> WorkerApiAuth | None:
     """Materialize the spawn binding for whichever ``LLMSource`` funds *process*.
 
@@ -825,8 +872,14 @@ def managed_env_vars() -> tuple[str, ...]:
     names: set[str] = set()
     for spec in _SPECS.values():
         names.update(
-            {spec.token_env_var, spec.pointer_env, *spec.base_env, *spec.model_env_vars, *spec.prompt_model_env_vars,
-             *spec.local_env_vars}
+            {
+                spec.token_env_var,
+                spec.pointer_env,
+                *spec.base_env,
+                *spec.model_env_vars,
+                *spec.prompt_model_env_vars,
+                *spec.local_env_vars,
+            }
         )
         if spec.hub_endpoint_binding is not None:
             # The URL is never read back -- only the variable NAMES are -- so any well-formed

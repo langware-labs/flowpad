@@ -1,7 +1,7 @@
 /**
  * The deploy dialogs' Environment table: one row per value the machine needs — name and type from the agent's
- * declared requirements, and where its value comes from (typed here, or a key in a secret manager). Shared by the
- * cloud machine dialog and "Your own machine".
+ * declared requirements, and where its value comes from (typed here, or a key in a secret manager) — and one per
+ * connection, made right here. Shared by the cloud machine dialog and "Your own machine".
  */
 import { useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -10,7 +10,9 @@ import { Deployment, type AgentRequirement } from '@sdk';
 import { Button } from '@src/components/ui/button';
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
+import { ConnectHere, connectionName } from './ConnectHere';
 import { SetValuePanel, ValueSource } from './SetValuePanel';
+import type { SignIn } from './use-environment-needs';
 
 /** A value named by where it lives instead of typed: the project's vault and the key in it. */
 export interface EnvRef {
@@ -78,8 +80,11 @@ export function useHubMakesCloudKey(): boolean {
 
 export function DeploymentEnvironmentTable({
   rows,
+  signIns,
+  onConnected,
   typed,
   refs,
+  savedInProject,
   projectId,
   disabled,
   madeAtLaunch,
@@ -90,8 +95,13 @@ export function DeploymentEnvironmentTable({
   onRef,
 }: {
   rows: EnvRow[];
+  signIns: SignIn[];
+  /** A connection was made here: what is needed is read again. */
+  onConnected: () => void;
   typed: Record<string, string>;
   refs: Record<string, EnvRef>;
+  /** Variables the project holds a value for: the machine gets it unless one is set here. */
+  savedInProject: ReadonlySet<string>;
   projectId: string;
   disabled: boolean;
   /** Rows whose value the hub makes at Launch. */
@@ -107,7 +117,7 @@ export function DeploymentEnvironmentTable({
   onRef: (variable: string, ref: EnvRef | null) => void;
 }) {
   const [editing, setEditing] = useState<EnvRow | null>(null);
-  if (rows.length === 0) return null;
+  if (rows.length + signIns.length === 0) return null;
   if (editing) {
     return (
       <SetValuePanel
@@ -148,6 +158,7 @@ export function DeploymentEnvironmentTable({
         {rows.map((row) => {
           const ref = refs[row.variable];
           const direct = !!typed[row.variable];
+          const saved = savedInProject.has(row.variable);
           return (
             <tr key={`${row.credential}.${row.variable}`} className="border-t">
               <td className="max-w-[14rem] py-1.5 pe-4 font-mono">
@@ -171,7 +182,7 @@ export function DeploymentEnvironmentTable({
                   {madeAtLaunch(row) ? (
                     <span className="flex flex-col gap-0.5">
                       <span>
-                        <Trans>✓ Created at launch · read-only · 30 days</Trans>
+                        <Trans>✓ Created when you publish · read-only · 30 days</Trans>
                       </span>
                       <button
                         type="button"
@@ -191,6 +202,10 @@ export function DeploymentEnvironmentTable({
                     <span className="text-muted-foreground">
                       <Trans>typed here</Trans>
                     </span>
+                  ) : saved ? (
+                    <span>
+                      <Trans>✓ Saved in the project</Trans>
+                    </span>
                   ) : (
                     <span className="text-muted-foreground">
                       <Trans>not set</Trans>
@@ -208,7 +223,7 @@ export function DeploymentEnvironmentTable({
                       }}
                       data-testid={`new-deployment-hub-key-${row.variable}`}
                     >
-                      <Trans>Use the key made at launch</Trans>
+                      <Trans>Use the key made when you publish</Trans>
                     </button>
                   )}
                   {madeAtLaunch(row) ? null : (
@@ -220,8 +235,40 @@ export function DeploymentEnvironmentTable({
                       onClick={() => setEditing(row)}
                       data-testid={`new-deployment-set-${row.variable}`}
                     >
-                      {ref || direct ? <Trans>Change</Trans> : <Trans>Set value</Trans>}
+                      {ref || direct || saved ? <Trans>Change</Trans> : <Trans>Set value</Trans>}
                     </Button>
+                  )}
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+        {signIns.map((signIn) => {
+          const id = [signIn.connection, signIn.group].filter(Boolean).join('-');
+          return (
+            <tr key={id} className="border-t">
+              <td className="max-w-[14rem] truncate py-1.5 pe-4">{connectionName(signIn)}</td>
+              <td className="py-1.5 text-muted-foreground">
+                <Trans>connection</Trans>
+                {signIn.optional ? <Trans> · optional</Trans> : <Trans> · required</Trans>}
+              </td>
+              <td className="py-1.5" data-testid={`new-deployment-connection-${id}`}>
+                <div className="flex items-center gap-2">
+                  {signIn.connected ? (
+                    <Trans>✓ Connected</Trans>
+                  ) : (
+                    <>
+                      <span className="text-muted-foreground">
+                        <Trans>not connected</Trans>
+                      </span>
+                      <ConnectHere
+                        to={signIn}
+                        variant="outline"
+                        disabled={disabled}
+                        testId={`new-deployment-connect-${id}`}
+                        onGranted={onConnected}
+                      />
+                    </>
                   )}
                 </div>
               </td>

@@ -47,6 +47,7 @@ msgid " · only this port"
 msgstr " · only this port"
 
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 msgid " · optional"
 msgstr " · optional"
 
@@ -54,6 +55,7 @@ msgstr " · optional"
 msgid " · paused"
 msgstr " · paused"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 msgid " · required"
 msgstr " · required"
@@ -500,6 +502,11 @@ msgstr "{0, plural, one {# item} other {# items}}"
 msgid "{0, plural, one {# layout} other {# layouts}}"
 msgstr "{0, plural, one {# layout} other {# layouts}}"
 
+#. placeholder {0}: codes.length
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "{0, plural, one {# link is ready. Copy it now — it won't be shown again.} other {# links are ready. Copy them now — they won't be shown again.}}"
+msgstr "{0, plural, one {# link is ready. Copy it now — it won't be shown again.} other {# links are ready. Copy them now — they won't be shown again.}}"
+
 #. placeholder {0}: (g.contacts ?? []).length
 #. placeholder {0}: g.contacts.length
 #. placeholder {0}: membersOf(g).length
@@ -720,6 +727,11 @@ msgstr "{0} callbacks"
 #~ msgid "{0} cannot pay for its next turn"
 #~ msgstr "{0} cannot pay for its next turn"
 
+#. placeholder {0}: WORKER_LABELS[values.worker_type as keyof typeof WORKER_LABELS] ?? values.worker_type
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+msgid "{0} cannot use it"
+msgstr "{0} cannot use it"
+
 #. placeholder {0}: changed.size
 #. placeholder {0}: status.files.length
 #: src/components/conversation/FormAnswersCard.tsx
@@ -918,6 +930,11 @@ msgstr "{0} is issuing your LLM calls. Close this window (⌘W) — you're done 
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} is linked. Your agent goes live as soon as its machine is ready."
 
+#. placeholder {0}: connectionName(item)
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+msgid "{0} is not connected"
+msgstr "{0} is not connected"
+
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "{0} is not for this worker"
 #~ msgstr "{0} is not for this worker"
@@ -953,6 +970,13 @@ msgstr "{0} is not signed in on this machine. <0>Open it</0>"
 #: src/hooks/use-sandboxes.ts
 msgid "{0} is now running FlowPad {1}."
 msgstr "{0} is now running FlowPad {1}."
+
+#. placeholder {0}: agent.displayName
+#. placeholder {0}: mainAgent?.displayName ?? project.name
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "{0} is published."
+msgstr "{0} is published."
 
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -1039,10 +1063,9 @@ msgstr "{0} left of {1}."
 msgid "{0} left to fill: {1}"
 msgstr "{0} left to fill: {1}"
 
-#. placeholder {0}: invite.deployments.length
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-msgid "{0} machines in use"
-msgstr "{0} machines in use"
+#~ msgid "{0} machines in use"
+#~ msgstr "{0} machines in use"
 
 #. placeholder {0}: runExisting.data
 #: src/components/automations/MessageRulePage.tsx
@@ -1128,11 +1151,9 @@ msgstr "{0} now has access, but the invite message wasn't sent."
 msgid "{0} of {1}"
 msgstr "{0} of {1}"
 
-#. placeholder {0}: invite.deployments.length
-#. placeholder {1}: invite.settings.max_deployments
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-msgid "{0} of {1} machines in use"
-msgstr "{0} of {1} machines in use"
+#~ msgid "{0} of {1} machines in use"
+#~ msgstr "{0} of {1} machines in use"
 
 #. placeholder {0}: s.count
 #. placeholder {1}: s.total
@@ -1523,6 +1544,7 @@ msgstr "{asked} · ended"
 #~ msgstr "{asker} asked you for help"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "{attention} credentials need attention"
 msgstr "{attention} credentials need attention"
 
@@ -1894,6 +1916,10 @@ msgstr "{issues, plural, one {# issue} other {# issues}}"
 msgid "{job} failed: {subject}"
 msgstr "{job} failed: {subject}"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{key} is already in the list: change it there."
+msgstr "{key} is already in the list: change it there."
+
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid "{known}/{total} coverage"
 msgstr "{known}/{total} coverage"
@@ -1918,6 +1944,11 @@ msgstr "{label} — not while the agent is working"
 msgid "{label} docs"
 msgstr "{label} docs"
 
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "{label} is connected: pause, set up or remove it"
+msgstr "{label} is connected: pause, set up or remove it"
+
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "{label} is off on this hub"
@@ -2161,6 +2192,10 @@ msgstr "{name} was added, but another desk answers first"
 msgid "{name} was added, but its guides cannot be opened"
 msgstr "{name} was added, but its guides cannot be opened"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added. Which machines get it?"
+msgstr "{name} was added. Which machines get it?"
+
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "{name} was shared with you"
 msgstr "{name} was shared with you"
@@ -2291,7 +2326,6 @@ msgid "{projectName} shared"
 msgstr "{projectName} shared"
 
 #: src/components/agent-resources/AgentWebhooksSection.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "{provider} connection"
 msgstr "{provider} connection"
 
@@ -2543,20 +2577,52 @@ msgstr "{typeLabel} · shared by {sender}"
 #~ msgstr "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
-msgstr "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
+#~ msgid "{uncommitted, plural, one {Launch also commits and pushes your 1 change, and links this project to Flowpad cloud.} other {Launch also commits and pushes your # changes, and links this project to Flowpad cloud.}}"
+#~ msgstr "{uncommitted, plural, one {Launch also commits and pushes your 1 change, and links this project to Flowpad cloud.} other {Launch also commits and pushes your # changes, and links this project to Flowpad cloud.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
-msgstr "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
+#~ msgid "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
+#~ msgstr "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
-msgstr "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
+#~ msgid "{uncommitted, plural, one {Launch also commits your 1 change and links this project to Flowpad cloud.} other {Launch also commits your # changes and links this project to Flowpad cloud.}}"
+#~ msgstr "{uncommitted, plural, one {Launch also commits your 1 change and links this project to Flowpad cloud.} other {Launch also commits your # changes and links this project to Flowpad cloud.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
-msgstr "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
+#~ msgid "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
+#~ msgstr "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
+#~ msgstr "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
+#~ msgstr "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Publishing also commits and pushes your 1 change, and links this project to Flowpad cloud.} other {Publishing also commits and pushes your # changes, and links this project to Flowpad cloud.}}"
+msgstr "{uncommitted, plural, one {Publishing also commits and pushes your 1 change, and links this project to Flowpad cloud.} other {Publishing also commits and pushes your # changes, and links this project to Flowpad cloud.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Publishing also commits and pushes your 1 change.} other {Publishing also commits and pushes your # changes.}}"
+msgstr "{uncommitted, plural, one {Publishing also commits and pushes your 1 change.} other {Publishing also commits and pushes your # changes.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Publishing also commits your 1 change and links this project to Flowpad cloud.} other {Publishing also commits your # changes and links this project to Flowpad cloud.}}"
+msgstr "{uncommitted, plural, one {Publishing also commits your 1 change and links this project to Flowpad cloud.} other {Publishing also commits your # changes and links this project to Flowpad cloud.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Publishing also commits your 1 change.} other {Publishing also commits your # changes.}}"
+msgstr "{uncommitted, plural, one {Publishing also commits your 1 change.} other {Publishing also commits your # changes.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Publishing commits and pushes this 1 change} other {Publishing commits and pushes these # changes}}"
+msgstr "{uncommitted, plural, one {Publishing commits and pushes this 1 change} other {Publishing commits and pushes these # changes}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Publishing commits this 1 change} other {Publishing commits these # changes}}"
+msgstr "{uncommitted, plural, one {Publishing commits this 1 change} other {Publishing commits these # changes}}"
 
 #: src/components/project-deployments/DeploymentVersionNote.tsx
 msgid "{uncommitted, plural, one {Update commits and pushes # changed file.} other {Update commits and pushes # changed files.}}"
@@ -2579,12 +2645,28 @@ msgstr "{unopened} new"
 #~ msgstr "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
-msgstr "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
+#~ msgid "{unpushed, plural, one {Launch also pushes your 1 commit and links this project to Flowpad cloud.} other {Launch also pushes your # commits and links this project to Flowpad cloud.}}"
+#~ msgstr "{unpushed, plural, one {Launch also pushes your 1 commit and links this project to Flowpad cloud.} other {Launch also pushes your # commits and links this project to Flowpad cloud.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
-msgstr "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+#~ msgid "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
+#~ msgstr "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+#~ msgstr "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{unpushed, plural, one {Publishing also pushes your 1 commit and links this project to Flowpad cloud.} other {Publishing also pushes your # commits and links this project to Flowpad cloud.}}"
+msgstr "{unpushed, plural, one {Publishing also pushes your 1 commit and links this project to Flowpad cloud.} other {Publishing also pushes your # commits and links this project to Flowpad cloud.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{unpushed, plural, one {Publishing also pushes your 1 commit.} other {Publishing also pushes your # commits.}}"
+msgstr "{unpushed, plural, one {Publishing also pushes your 1 commit.} other {Publishing also pushes your # commits.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{unpushed, plural, one {Publishing pushes this 1 commit} other {Publishing pushes these # commits}}"
+msgstr "{unpushed, plural, one {Publishing pushes this 1 commit} other {Publishing pushes these # commits}}"
 
 #: src/components/project-deployments/DeploymentVersionNote.tsx
 msgid "{unpushed, plural, one {Update pushes # commit.} other {Update pushes # commits.}}"
@@ -2881,8 +2963,8 @@ msgid "<0>{PORT_TOKEN}</0> is the port it is started on."
 msgstr "<0>{PORT_TOKEN}</0> is the port it is started on."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
-msgid "<0>{recipient}</0> is not a member"
-msgstr "<0>{recipient}</0> is not a member"
+#~ msgid "<0>{recipient}</0> is not a member"
+#~ msgstr "<0>{recipient}</0> is not a member"
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "<0>{senderName}</0> shared <1>{taskTitle}</1> with you, but we couldn't find a local clone of the repository. Clone it to see the task."
@@ -2958,8 +3040,8 @@ msgstr "● Your turn"
 #~ msgstr "⚠ {0} — required, not set"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
-msgid "⚠ missing"
-msgstr "⚠ missing"
+#~ msgid "⚠ missing"
+#~ msgstr "⚠ missing"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "⚠ No value"
@@ -2990,8 +3072,16 @@ msgid "✓ {who} closed this ticket · {time}"
 msgstr "✓ {who} closed this ticket · {time}"
 
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
-msgid "✓ Created at launch · read-only · 30 days"
-msgstr "✓ Created at launch · read-only · 30 days"
+msgid "✓ Connected"
+msgstr "✓ Connected"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+#~ msgid "✓ Created at launch · read-only · 30 days"
+#~ msgstr "✓ Created at launch · read-only · 30 days"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "✓ Created when you publish · read-only · 30 days"
+msgstr "✓ Created when you publish · read-only · 30 days"
 
 #: src/components/help/help-request.tsx
 #~ msgid "✓ Fixed — ask {asker} to check"
@@ -3000,6 +3090,10 @@ msgstr "✓ Created at launch · read-only · 30 days"
 #: src/components/help/help-request.tsx
 msgid "✓ Request done"
 msgstr "✓ Request done"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "✓ Saved in the project"
+msgstr "✓ Saved in the project"
 
 #: src/components/conversation/SessionCard.tsx
 msgid "✓ Update sent to {guest}"
@@ -3035,24 +3129,22 @@ msgstr "🤖 Prompt - Query AI (Claude Haiku)"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "$ per person"
 msgstr "$ per person"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "$ per user"
-msgstr "$ per user"
+#~ msgid "$ per user"
+#~ msgstr "$ per user"
 
-#. placeholder {0}: invite.settings.cap_usd
 #. placeholder {0}: saved.capUsd ?? 0
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "${0} per person"
 msgstr "${0} per person"
 
-#. placeholder {0}: cap ?? 0
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "${0} per user"
-msgstr "${0} per user"
+#~ msgid "${0} per user"
+#~ msgstr "${0} per user"
 
 #. placeholder {0}: person.cap_usd_per_day
 #: src/components/assets/editor/agent-profile/AgentPeopleList.tsx
@@ -3108,6 +3200,7 @@ msgstr "1 credential missing — it can be set later in the agent's Settings."
 #~ msgstr "1 credential missing — it can be set later on the Env tab."
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "1 credential needs attention"
 msgstr "1 credential needs attention"
 
@@ -3356,12 +3449,12 @@ msgid "a decision flow: short questions and outcomes, with state and notes besid
 msgstr "a decision flow: short questions and outcomes, with state and notes beside it"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "A deploy uploads this project to Flowpad cloud."
-msgstr "A deploy uploads this project to Flowpad cloud."
+#~ msgid "A deploy uploads this project to Flowpad cloud."
+#~ msgstr "A deploy uploads this project to Flowpad cloud."
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "A deploy uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
-msgstr "A deploy uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
+#~ msgid "A deploy uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
+#~ msgstr "A deploy uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
 
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "A deployment"
@@ -3498,6 +3591,10 @@ msgstr "A new operation. Everything you send under this name, and every machine'
 msgid "A new project folder — everything you create is scoped to it"
 msgstr "A new project folder — everything you create is scoped to it"
 
+#: src/components/project-deployments/DeploymentSettings.tsx
+msgid "A new user's machine starts on the version published last. Publish again to change it."
+msgstr "A new user's machine starts on the version published last. Publish again to change it."
+
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "A passkey cannot be created on this page. Open the Flowpad hub in your browser."
 msgstr "A passkey cannot be created on this page. Open the Flowpad hub in your browser."
@@ -3563,7 +3660,7 @@ msgstr "A restart turns every tag off except the ones on by default. Turn this o
 msgid "A room is the conversation: nobody else to add"
 msgstr "A room is the conversation: nobody else to add"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "A sandbox of your own, ready in about a minute."
 msgstr "A sandbox of your own, ready in about a minute."
@@ -3644,7 +3741,7 @@ msgstr "a worker runs it"
 msgid "A workspace is a folder of related projects. It starts empty."
 msgstr "A workspace is a folder of related projects. It starts empty."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Abilities"
 msgstr "Abilities"
 
@@ -3652,7 +3749,7 @@ msgstr "Abilities"
 msgid "about"
 msgstr "about"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/wizard/WizardForm.tsx
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
 #: src/components/automations/RunDetail.tsx
@@ -3797,7 +3894,7 @@ msgstr "Account"
 msgid "Account key"
 msgstr "Account key"
 
-#: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
+#: src/components/assets/editor/agent-profile/use-model-sizes.ts
 #: src/pages/flow-page/vibe-model-select.tsx
 msgid "Accurate"
 msgstr "Accurate"
@@ -3898,7 +3995,7 @@ msgstr "Activity"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/conversation/AddPeopleButton.tsx
@@ -4045,13 +4142,21 @@ msgstr "Add an agent…"
 msgid "Add an exception"
 msgstr "Add an exception"
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Add an LLM endpoint you administer first (LLM Endpoints): each person is paid for from it."
+msgstr "Add an LLM endpoint you administer first (LLM Endpoints): each person is paid for from it."
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
-msgstr "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
+#~ msgid "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
+#~ msgstr "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Add an LLM endpoint you administer first (LLM Endpoints): visitors are funded from it."
 msgstr "Add an LLM endpoint you administer first (LLM Endpoints): visitors are funded from it."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Add an LLM endpoint you administer: without one, people's own copies open with no model budget."
+msgstr "Add an LLM endpoint you administer: without one, people's own copies open with no model budget."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Add and set up"
@@ -4274,7 +4379,7 @@ msgstr "Add people"
 msgid "Add people — pick a person or type an email"
 msgstr "Add people — pick a person or type an email"
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 msgid "Add people by name or email…"
 msgstr "Add people by name or email…"
 
@@ -4314,7 +4419,7 @@ msgstr "Add service"
 msgid "Add someone first"
 msgstr "Add someone first"
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Add someone to share with."
 msgstr "Add someone to share with."
 
@@ -4348,8 +4453,8 @@ msgid "Add tag…"
 msgstr "Add tag…"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Add the people you picked, or remove them"
-msgstr "Add the people you picked, or remove them"
+#~ msgid "Add the people you picked, or remove them"
+#~ msgstr "Add the people you picked, or remove them"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Add this key under Connections"
@@ -4410,6 +4515,7 @@ msgstr "Add translation"
 msgid "Add Trigger"
 msgstr "Add Trigger"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 msgid "Add variable"
@@ -4534,6 +4640,7 @@ msgstr "Admin"
 msgid "Admins"
 msgstr "Admins"
 
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/automations/AutomationsNavigator.tsx
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/automations/BusView.tsx
@@ -4579,7 +4686,7 @@ msgid "After"
 msgstr "After"
 
 #. placeholder {0}: seconds / 60
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "After {0} min idle"
 msgstr "After {0} min idle"
 
@@ -4592,6 +4699,7 @@ msgstr "Age"
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/graph-workflows/panels/RunsPanel.tsx
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
+#: src/components/llm-sources/llm-source-visuals.ts
 #: src/components/project-setup/setup-labels.ts
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "agent"
@@ -4657,6 +4765,11 @@ msgstr "Agent funding"
 #: src/i18n/type-labels.ts
 msgid "Agent Hook"
 msgstr "Agent Hook"
+
+#: src/components/assets/editor/agent-profile/AgentInstructions.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+msgid "Agent instructions"
+msgstr "Agent instructions"
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Agent is public"
@@ -4982,6 +5095,10 @@ msgstr "All tasks"
 msgid "All types"
 msgstr "All types"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "All users work with the same agent."
+msgstr "All users work with the same agent."
+
 #: src/components/token-plan/AllocateDialog.tsx
 msgid "Allocate"
 msgstr "Allocate"
@@ -5131,7 +5248,7 @@ msgstr "Already installed in a project — uninstall first"
 msgid "Already installed?"
 msgstr "Already installed?"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Already launched in this project"
 msgstr "Already launched in this project"
 
@@ -5141,8 +5258,8 @@ msgid "Already not installed: {0}"
 msgstr "Already not installed: {0}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Already on — open it to change who can open it."
-msgstr "Already on — open it to change who can open it."
+#~ msgid "Already on — open it to change who can open it."
+#~ msgstr "Already on — open it to change who can open it."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -5205,7 +5322,7 @@ msgstr "Also share the secret values, through a <0/> or by <1/>."
 msgid "Also to"
 msgstr "Also to"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Always"
 msgstr "Always"
@@ -5243,12 +5360,12 @@ msgid "An address, a name, or @domain"
 msgstr "An address, a name, or @domain"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "An agent for me and other team members, like a QA agent."
-msgstr "An agent for me and other team members, like a QA agent."
+#~ msgid "An agent for me and other team members, like a QA agent."
+#~ msgstr "An agent for me and other team members, like a QA agent."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "An agent for my personal use, like a daily-brief agent."
-msgstr "An agent for my personal use, like a daily-brief agent."
+#~ msgid "An agent for my personal use, like a daily-brief agent."
+#~ msgstr "An agent for my personal use, like a daily-brief agent."
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 #~ msgid "An agent is repairing the app"
@@ -5430,8 +5547,8 @@ msgid "Announcements shown at startup"
 msgstr "Announcements shown at startup"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Another code"
-msgstr "Another code"
+#~ msgid "Another code"
+#~ msgstr "Another code"
 
 #: src/components/inbound/InboundView.tsx
 msgid "Another computer"
@@ -5523,7 +5640,7 @@ msgstr "Answered, off the queue"
 msgid "Answers"
 msgstr "Answers"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Answers fast and hands longer work to its staff as tasks."
 msgstr "Answers fast and hands longer work to its staff as tasks."
 
@@ -5610,13 +5727,21 @@ msgstr "Anyone with the link"
 msgid "Anyone with the link can join as a member. It's on your clipboard — it can't be shown again."
 msgstr "Anyone with the link can join as a member. It's on your clipboard — it can't be shown again."
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Anyone with the link can run it"
-msgstr "Anyone with the link can run it"
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Anyone with the link can open it, and gets their own machine."
+msgstr "Anyone with the link can open it, and gets their own machine."
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Anyone with the link can open it."
+msgstr "Anyone with the link can open it."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Anyone with the link can view"
-msgstr "Anyone with the link can view"
+#~ msgid "Anyone with the link can run it"
+#~ msgstr "Anyone with the link can run it"
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#~ msgid "Anyone with the link can view"
+#~ msgstr "Anyone with the link can view"
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Anyone with the link can view this agent — remove to make it private again"
@@ -5627,8 +5752,8 @@ msgstr "Anyone with the link can view"
 #~ msgstr "Anyone with the link can view this agent."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Anyone with the link gets their own machine."
-msgstr "Anyone with the link gets their own machine."
+#~ msgid "Anyone with the link gets their own machine."
+#~ msgstr "Anyone with the link gets their own machine."
 
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Anyone you share with can open, use and delete this sandbox."
@@ -6373,8 +6498,8 @@ msgstr "At most {0} — what this source has left."
 #~ msgstr "At most <0>{0}</0> at once"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "At most machines at once"
-msgstr "At most machines at once"
+#~ msgid "At most machines at once"
+#~ msgstr "At most machines at once"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Atlas controls"
@@ -6591,7 +6716,7 @@ msgstr "Auto-launch failed: {reason}. Open the project again to retry."
 msgid "auto-login off"
 msgstr "auto-login off"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "Auto-pause"
 msgstr "Auto-pause"
 
@@ -6773,9 +6898,9 @@ msgstr "AWS region for Bedrock"
 
 #: src/components/ask/AskView.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
@@ -6920,7 +7045,7 @@ msgstr "Backup DB"
 msgid "bad"
 msgstr "bad"
 
-#: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
+#: src/components/assets/editor/agent-profile/use-model-sizes.ts
 #: src/pages/flow-page/vibe-model-select.tsx
 msgid "Balanced"
 msgstr "Balanced"
@@ -6965,8 +7090,12 @@ msgid "Before a tool runs, when a turn ends. Written as code."
 msgstr "Before a tool runs, when a turn ends. Written as code."
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Before you can deploy"
-msgstr "Before you can deploy"
+#~ msgid "Before you can deploy"
+#~ msgstr "Before you can deploy"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "Before you can publish"
+msgstr "Before you can publish"
 
 #: src/i18n/pref-labels.ts
 msgid "Behavior"
@@ -7040,8 +7169,8 @@ msgstr "Blocked"
 msgid "Blocked by: "
 msgstr "Blocked by: "
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Blocked tools"
 msgstr "Blocked tools"
 
@@ -7300,7 +7429,6 @@ msgstr "buffer row"
 msgid "Buffer terminal sync updates"
 msgstr "Buffer terminal sync updates"
 
-#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Build"
 msgstr "Build"
@@ -7559,8 +7687,8 @@ msgid "Can decrypt"
 msgstr "Can decrypt"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Can view"
-msgstr "Can view"
+#~ msgid "Can view"
+#~ msgstr "Can view"
 
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Can’t find what you need? Send us a question and a person will get back to you."
@@ -7605,9 +7733,9 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
@@ -7906,7 +8034,6 @@ msgid "Chain"
 msgstr "Chain"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
-#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
@@ -8068,6 +8195,7 @@ msgstr "Changes queued on this doc"
 #~ msgstr "Changes saved"
 
 #: src/components/asset-counters/channel-project-counters.tsx
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/data-sources/MessageChannelsList.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -8104,6 +8232,7 @@ msgstr "Channel: {name}"
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/channel-project-counters.tsx
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/data-sources/DataSourcesView.tsx
 #: src/components/inbound/InboundView.tsx
@@ -8121,7 +8250,7 @@ msgstr "Channels"
 msgid "Channels, contacts and more"
 msgstr "Channels, contacts and more"
 
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
+#: src/components/assets/editor/agent-profile/AgentInstructions.tsx
 msgid "Channels: added by Flowpad, read-only"
 msgstr "Channels: added by Flowpad, read-only"
 
@@ -8233,8 +8362,8 @@ msgstr "check again"
 msgid "Check again"
 msgstr "Check again"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Check channels every"
 msgstr "Check channels every"
 
@@ -8344,8 +8473,8 @@ msgstr "Checking permissions…"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
-msgid "Checking project membership…"
-msgstr "Checking project membership…"
+#~ msgid "Checking project membership…"
+#~ msgstr "Checking project membership…"
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Checking the app…"
@@ -8398,8 +8527,8 @@ msgstr "checks pass"
 msgid "Checks this computer when you send"
 msgstr "Checks this computer when you send"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Chief of Staff"
 msgstr "Chief of Staff"
 
@@ -8503,8 +8632,8 @@ msgid "Choose the LLM endpoint people spend"
 msgstr "Choose the LLM endpoint people spend"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Choose the LLM endpoint users spend"
-msgstr "Choose the LLM endpoint users spend"
+#~ msgid "Choose the LLM endpoint users spend"
+#~ msgstr "Choose the LLM endpoint users spend"
 
 #: src/pages/hub-home/NewSandboxDialog.tsx
 msgid "Choose the project it loads, and any asset packages to bring with it."
@@ -9251,7 +9380,7 @@ msgstr "Cloud hub"
 msgid "Cloud link prompt when sharing"
 msgstr "Cloud link prompt when sharing"
 
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 msgid "Cloud machine"
 msgstr "Cloud machine"
 
@@ -9744,6 +9873,7 @@ msgstr "Confirm: {0}"
 msgid "Confirm: Delete"
 msgstr "Confirm: Delete"
 
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager/flowpad-connection-row.tsx
@@ -9774,11 +9904,16 @@ msgstr "Connect {0}"
 msgid "Connect {group}"
 msgstr "Connect {group}"
 
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Connect {label}"
 msgstr "Connect {label}"
+
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "Connect {title}"
+msgstr "Connect {title}"
 
 #: src/pages/hub-home/ConnectMachineDialog.tsx
 msgid "Connect {where}"
@@ -9800,11 +9935,20 @@ msgstr "Connect a shell"
 msgid "Connect an LLM source, then install the tools Flowpad needs. Runs once on first launch."
 msgstr "Connect an LLM source, then install the tools Flowpad needs. Runs once on first launch."
 
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "Connect bot"
+msgstr "Connect bot"
+
 #. placeholder {0}: CHANNEL_TITLE[channel]
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Connect Flow to {0}"
 msgstr "Connect Flow to {0}"
+
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "Connect Flow to {title}"
+msgstr "Connect Flow to {title}"
 
 #: src/components/git/ConnectGithubButton.tsx
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
@@ -9850,6 +9994,8 @@ msgstr "connected"
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/account/user-info.tsx
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/connections-manager/connection-state-visual.ts
 #: src/components/connections-manager/credential-rows-view.tsx
 #: src/components/data-sources/channel-browser.ts
@@ -9904,6 +10050,10 @@ msgstr "Connecting"
 msgid "Connecting…"
 msgstr "Connecting…"
 
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "connection"
+msgstr "connection"
+
 #: src/components/project-setup/setup-labels.ts
 msgid "Connection"
 msgstr "Connection"
@@ -9949,7 +10099,7 @@ msgstr "Console"
 msgid "Consumption"
 msgstr "Consumption"
 
-#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/first-agent/connect-options.tsx
 msgid "Contact <0>{SUPPORT_EMAIL}</0> to enable"
 msgstr "Contact <0>{SUPPORT_EMAIL}</0> to enable"
 
@@ -10145,6 +10295,8 @@ msgstr "Convert to Excalidraw"
 msgid "Converted to an Excalidraw board"
 msgstr "Converted to an Excalidraw board"
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/GitRepoChip.tsx
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
@@ -10207,7 +10359,7 @@ msgid "Copilot tab"
 msgstr "Copilot tab"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/code-editor/EditorPane.tsx
@@ -10243,6 +10395,10 @@ msgstr "Copy a link or download this {entityType} as a portable bundle."
 #: src/notifications/ErrorDetailsDialog.tsx
 msgid "Copy all"
 msgstr "Copy all"
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Copy all links"
+msgstr "Copy all links"
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-viewer/PTYViewer.tsx
@@ -10327,8 +10483,7 @@ msgstr "Copy join code"
 #~ msgstr "Copy launch link"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
@@ -10421,6 +10576,11 @@ msgstr "Copy the folder path of {name}"
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Copy the full error"
 msgstr "Copy the full error"
+
+#. placeholder {0}: c.code
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Copy the link of {0}"
+msgstr "Copy the link of {0}"
 
 #. placeholder {0}: installCommand(item.typeid)
 #: src/pages/discover-page/discover-page.tsx
@@ -10657,12 +10817,12 @@ msgstr "Could not change where the project runs"
 #~ msgstr "Could not change whether the agent runs here."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Could not change who can run it"
-msgstr "Could not change who can run it"
+#~ msgid "Could not change who can run it"
+#~ msgstr "Could not change who can run it"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Could not change who can view it"
-msgstr "Could not change who can view it"
+#~ msgid "Could not change who can view it"
+#~ msgstr "Could not change who can view it"
 
 #. placeholder {0}: managerLabel(m)
 #: src/components/credentials/SecretVaultPicker.tsx
@@ -10708,9 +10868,10 @@ msgid "Could not connect {0}"
 msgstr "Could not connect {0}"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
-msgid "Could not connect {key}"
-msgstr "Could not connect {key}"
+#~ msgid "Could not connect {key}"
+#~ msgstr "Could not connect {key}"
 
+#: src/components/assets/editor/agent-profile/ConnectHere.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Could not connect {name}"
 msgstr "Could not connect {name}"
@@ -10748,8 +10909,8 @@ msgid "Could not create {createAs}"
 msgstr "Could not create {createAs}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Could not create a code"
-msgstr "Could not create a code"
+#~ msgid "Could not create a code"
+#~ msgstr "Could not create a code"
 
 #: src/components/rag/RagView.tsx
 msgid "Could not create an index"
@@ -10985,12 +11146,12 @@ msgid "Could not launch the agent"
 msgstr "Could not launch the agent"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Could not launch the deployment"
-msgstr "Could not launch the deployment"
+#~ msgid "Could not launch the deployment"
+#~ msgstr "Could not launch the deployment"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Could not launch: {launchError}"
-msgstr "Could not launch: {launchError}"
+#~ msgid "Could not launch: {launchError}"
+#~ msgstr "Could not launch: {launchError}"
 
 #: src/components/entity-actions/CloudAssetPublishButton.tsx
 msgid "Could not link asset to cloud"
@@ -11130,6 +11291,10 @@ msgstr "Could not load your token plan."
 #~ msgid "Could not make the agent public"
 #~ msgstr "Could not make the agent public"
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Could not make the codes."
+msgstr "Could not make the codes."
+
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not mark it done"
 msgstr "Could not mark it done"
@@ -11146,9 +11311,13 @@ msgstr "Could not move the project"
 msgid "Could not move the tab"
 msgstr "Could not move the tab"
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Could not name the codes."
+msgstr "Could not name the codes."
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Could not name the invite"
-msgstr "Could not name the invite"
+#~ msgid "Could not name the invite"
+#~ msgstr "Could not name the invite"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "Could not name the invites"
@@ -11270,7 +11439,6 @@ msgstr "Could not open this message"
 msgid "Could not pause the deployment"
 msgstr "Could not pause the deployment"
 
-#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 #: src/components/assets/editor/PublishedToggle.tsx
 msgid "Could not publish"
 msgstr "Could not publish"
@@ -11282,6 +11450,10 @@ msgstr "Could not publish {title}"
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Could not publish to vault {vault}."
 msgstr "Could not publish to vault {vault}."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Could not publish: {launchError}"
+msgstr "Could not publish: {launchError}"
 
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Could not reach {title}."
@@ -11306,6 +11478,15 @@ msgstr "Could not read {what}: {message}"
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "Could not read classification settings"
 #~ msgstr "Could not read classification settings"
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Could not read how this agent is shared."
+msgstr "Could not read how this agent is shared."
+
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "Could not read its channels. Reload the page to try again."
+msgstr "Could not read its channels. Reload the page to try again."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Could not read remote control on this machine."
@@ -11338,8 +11519,8 @@ msgid "Could not read the snippet"
 msgstr "Could not read the snippet"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Could not read this agent's deployments."
-msgstr "Could not read this agent's deployments."
+#~ msgid "Could not read this agent's deployments."
+#~ msgstr "Could not read this agent's deployments."
 
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Could not read this budget's history."
@@ -11361,9 +11542,13 @@ msgstr "Could not read this project's vaults."
 msgid "Could not read this run."
 msgstr "Could not read this run."
 
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+msgid "Could not read where this agent is published."
+msgstr "Could not read where this agent is published."
+
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Could not read who can use the link. Open Share again to retry."
-msgstr "Could not read who can use the link. Open Share again to retry."
+#~ msgid "Could not read who can use the link. Open Share again to retry."
+#~ msgstr "Could not read who can use the link. Open Share again to retry."
 
 #: src/routes/loaders/process-load-error-resolution.ts
 msgid "Could not recover this session's project."
@@ -11385,7 +11570,7 @@ msgstr "Could not reject the message"
 msgid "Could not release the message"
 msgstr "Could not release the message"
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -11498,7 +11683,7 @@ msgstr "Could not request access"
 #~ msgid "Could not reset auto-launch"
 #~ msgstr "Could not reset auto-launch"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Could not reset it"
 msgstr "Could not reset it"
 
@@ -11527,6 +11712,7 @@ msgstr "Could not restart"
 msgid "Could not restart the session"
 msgstr "Could not restart the session"
 
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not resume the deployment"
@@ -11690,6 +11876,10 @@ msgstr "Could not save the snippet"
 msgid "Could not save the vault."
 msgstr "Could not save the vault."
 
+#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
+#~ msgid "Could not save to the hub"
+#~ msgstr "Could not save to the hub"
+
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Could not save to the project"
 msgstr "Could not save to the project"
@@ -11741,7 +11931,7 @@ msgstr "Could not set up Git"
 msgid "Could not set up vault {vault}"
 msgstr "Could not set up vault {vault}"
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not share"
 msgstr "Could not share"
@@ -11930,6 +12120,10 @@ msgstr "Could not turn off public deployments"
 msgid "Could not turn on public deployments"
 msgstr "Could not turn on public deployments"
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Could not turn the link on."
+msgstr "Could not turn the link on."
+
 #. placeholder {0}: req.name
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
@@ -12090,6 +12284,7 @@ msgstr "Couldn't load what this link points at."
 msgid "Couldn’t load your repos."
 msgstr "Couldn’t load your repos."
 
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "Couldn't open a sandbox."
@@ -12102,6 +12297,10 @@ msgstr "Couldn't open a terminal"
 #: src/components/tags/TagBrowserView.tsx
 msgid "Couldn’t open item. Refresh tags and try again."
 msgstr "Couldn’t open item. Refresh tags and try again."
+
+#: src/pages/entry/DeploymentLanding.tsx
+msgid "Couldn't open the conversation."
+msgstr "Couldn't open the conversation."
 
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "Couldn't open the help desk"
@@ -12209,8 +12408,8 @@ msgid "Count: {counter}"
 msgstr "Count: {counter}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
-msgid "Country code"
-msgstr "Country code"
+#~ msgid "Country code"
+#~ msgstr "Country code"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -12912,8 +13111,9 @@ msgstr "DeepAgents Session"
 msgid "default"
 msgstr "default"
 
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
 #: src/components/data-sources/ChannelBrowserLine.tsx
@@ -13008,7 +13208,7 @@ msgstr "Default permission mode"
 msgid "Default RAG"
 msgstr "Default RAG"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Default: the channel decides. Only while alone: until someone on the team picks the conversation up."
 msgstr "Default: the channel decides. Only while alone: until someone on the team picks the conversation up."
 
@@ -13561,24 +13761,24 @@ msgstr "Depends on"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
-msgid "Deploy"
-msgstr "Deploy"
+#~ msgid "Deploy"
+#~ msgstr "Deploy"
 
 #: src/components/items/home-tabs.tsx
 #~ msgid "Deploy an agent"
 #~ msgstr "Deploy an agent"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Deploy failed."
-msgstr "Deploy failed."
+#~ msgid "Deploy failed."
+#~ msgstr "Deploy failed."
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Deploy here"
-msgstr "Deploy here"
+#~ msgid "Deploy here"
+#~ msgstr "Deploy here"
 
 #: src/components/agent-resources/AgentSchedulesSection.tsx
-msgid "Deploy the agent first — a schedule runs on a deployment"
-msgstr "Deploy the agent first — a schedule runs on a deployment"
+#~ msgid "Deploy the agent first — a schedule runs on a deployment"
+#~ msgstr "Deploy the agent first — a schedule runs on a deployment"
 
 #: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #~ msgid "Deploy…"
@@ -13589,12 +13789,12 @@ msgid "Deployed"
 msgstr "Deployed"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Deployed agent"
-msgstr "Deployed agent"
+#~ msgid "Deployed agent"
+#~ msgstr "Deployed agent"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
-msgid "Deploying…"
-msgstr "Deploying…"
+#~ msgid "Deploying…"
+#~ msgstr "Deploying…"
 
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -13613,24 +13813,15 @@ msgstr "Deployment details"
 msgid "Deployment WorldView"
 msgstr "Deployment WorldView"
 
-#: src/components/asset-counters/agent-counters.tsx
-#: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/app-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 #: src/components/home-tiles/HomeTiles.tsx
-#: src/components/project-deployments/ProjectDeploymentsPage.tsx
-#: src/components/project-deployments/ProjectDeploymentsPage.tsx
-#: src/components/project-home/ProjectHomeMenu.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/components/webapp-viewer/webapp-terminal-panel.tsx
 #: src/i18n/type-labels.ts
-#: src/navigation/asset-doc-types.ts
 msgid "Deployments"
 msgstr "Deployments"
 
@@ -13673,8 +13864,8 @@ msgstr "Describe the logical application, service, resource, or content and its 
 
 #: src/components/api-keys-view/api-keys-view.tsx
 #: src/components/artifacts/artifact-form.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/chart/C4ChartView.tsx
@@ -14306,10 +14497,10 @@ msgstr "done"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/automations/automation-words.ts
 #: src/components/automations/AutomationsList.tsx
@@ -14709,17 +14900,18 @@ msgstr "e.g., \"Read\", \"Edit|Write\", \"*\" (leave empty for all tools)"
 msgid "e.g., /path/to/script.sh or if [[ \"$tool_input\" == *.md ]]; then echo '{\"permissionDecision\": \"allow\"}'; fi"
 msgstr "e.g., /path/to/script.sh or if [[ \"$tool_input\" == *.md ]]; then echo '{\"permissionDecision\": \"allow\"}'; fi"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "each channel's own pace"
 msgstr "each channel's own pace"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Each code opens its own machine. Give one code to each user."
 msgstr "Each code opens its own machine. Give one code to each user."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Each gets a machine of their own, up to ${cap} from {sourceName}"
-msgstr "Each gets a machine of their own, up to ${cap} from {sourceName}"
+#~ msgid "Each gets a machine of their own, up to ${cap} from {sourceName}"
+#~ msgstr "Each gets a machine of their own, up to ${cap} from {sourceName}"
 
 #: src/components/inbound/RouteCheck.tsx
 msgid "Each hop, without sending a message."
@@ -14947,6 +15139,7 @@ msgstr "Effort"
 msgid "Element"
 msgstr "Element"
 
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -15202,6 +15395,10 @@ msgstr "Endpoints appear here once the hub allocates one to you, or somebody sha
 msgid "Ends"
 msgstr "Ends"
 
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+msgid "Enforced"
+msgstr "Enforced"
+
 #: src/components/version-popover/version-popover.tsx
 #: src/i18n/pref-labels.ts
 msgid "Engine"
@@ -15322,7 +15519,8 @@ msgstr "Env files"
 msgid "Env:"
 msgstr "Env:"
 
-#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
@@ -15645,6 +15843,10 @@ msgstr "Every team and budget inside {0} is deleted with it. This cannot be undo
 msgid "Every team you manage already has a budget."
 msgstr "Every team you manage already has a budget."
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Every user works on their own private copy."
+msgstr "Every user works on their own private copy."
+
 #: src/components/automations/automation-words.ts
 msgid "Every weekday at {time}"
 msgstr "Every weekday at {time}"
@@ -15677,6 +15879,15 @@ msgstr "Everyone in {teamName} now has access."
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Everyone in {teamName} will get the project you pick."
 msgstr "Everyone in {teamName} will get the project you pick."
+
+#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
+msgid "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
+msgstr "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
+
+#. placeholder {0}: keys.join(', ')
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
+msgstr "Everyone you let in can read these keys on their machine: <0>{0}</0>"
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -15979,8 +16190,8 @@ msgstr "External terminal"
 msgid "Extra directories Claude can access"
 msgstr "Extra directories Claude can access"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Extra folders"
 msgstr "Extra folders"
 
@@ -16478,7 +16689,7 @@ msgstr "Fallbacks"
 msgid "Family"
 msgstr "Family"
 
-#: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
+#: src/components/assets/editor/agent-profile/use-model-sizes.ts
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 #: src/i18n/pref-labels.ts
 #: src/pages/flow-page/vibe-model-select.tsx
@@ -16829,6 +17040,10 @@ msgstr "fingerprint: {0}"
 #~ msgid "Finish adding the key in your browser, then come back here."
 #~ msgstr "Finish adding the key in your browser, then come back here."
 
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "Finish connecting {label}"
+msgstr "Finish connecting {label}"
+
 #: src/components/project-home/ProjectGitShareToggle.tsx
 msgid "Finish installing the FlowPad GitHub App on {repo}, then"
 msgstr "Finish installing the FlowPad GitHub App on {repo}, then"
@@ -16841,6 +17056,7 @@ msgstr "Finish later"
 msgid "Finish setting up Flowpad"
 msgstr "Finish setting up Flowpad"
 
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/setup-wizard/SetupStagesButton.tsx
 msgid "Finish setup"
 msgstr "Finish setup"
@@ -16862,8 +17078,8 @@ msgid "Finish the setup above first."
 msgstr "Finish the setup above first."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Finish the setup in Settings › Code first."
-msgstr "Finish the setup in Settings › Code first."
+#~ msgid "Finish the setup in Settings › Code first."
+#~ msgstr "Finish the setup in Settings › Code first."
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 msgid "finishing"
@@ -16910,8 +17126,8 @@ msgstr "first delivery received"
 msgid "First indexed"
 msgstr "First indexed"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "First message"
 msgstr "First message"
 
@@ -16924,7 +17140,7 @@ msgstr "First message in {0}"
 #~ msgid "First message to send when a session starts…"
 #~ msgstr "First message to send when a session starts…"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "First message to send…"
 msgstr "First message to send…"
 
@@ -16960,7 +17176,6 @@ msgstr "Fit Atlas"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/diagnose/diagnosis-details.tsx
-#: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Fix"
 msgstr "Fix"
 
@@ -17084,8 +17299,8 @@ msgstr "Flowpad agent"
 msgid "FlowPad API Key"
 msgstr "FlowPad API Key"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/floating-chat/AssistantPopoutView.tsx
 #: src/components/floating-chat/FloatingChatWindow.tsx
 #: src/components/floating-chat/FloatingChatWindow.tsx
@@ -17330,7 +17545,7 @@ msgid "Folder name"
 msgstr "Folder name"
 
 #. placeholder {0}: agent.name
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Folder name: <0>{0}</0>"
 msgstr "Folder name: <0>{0}</0>"
 
@@ -17548,8 +17763,8 @@ msgstr "From service-account JSON"
 #~ msgstr "From the agent"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
-msgid "From the project. Invite machines get it too — anyone with an invite code can read it on their machine."
-msgstr "From the project. Invite machines get it too — anyone with an invite code can read it on their machine."
+#~ msgid "From the project. Invite machines get it too — anyone with an invite code can read it on their machine."
+#~ msgstr "From the project. Invite machines get it too — anyone with an invite code can read it on their machine."
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/breadcrumb.ts
 msgid "From the tag index"
@@ -17694,7 +17909,7 @@ msgstr "GCP region for Vertex AI"
 msgid "General"
 msgstr "General"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "general worker"
 msgstr "general worker"
 
@@ -17709,6 +17924,10 @@ msgstr "Generate {keyName}"
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Generate an API key to authenticate API requests to FlowPad"
 msgstr "Generate an API key to authenticate API requests to FlowPad"
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Generate codes"
+msgstr "Generate codes"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Generate FlowPad API Key"
@@ -17744,8 +17963,8 @@ msgid "Generic options"
 msgstr "Generic options"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Get an invite code"
-msgstr "Get an invite code"
+#~ msgid "Get an invite code"
+#~ msgstr "Get an invite code"
 
 #: src/pages/entry/entry-shell.tsx
 msgid "Get FlowPad at flowpad.ai →"
@@ -18233,6 +18452,10 @@ msgstr "Happened again"
 #~ msgid "Happy with it? Deploy… puts it on a machine that keeps running."
 #~ msgstr "Happy with it? Deploy… puts it on a machine that keeps running."
 
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+msgid "Harness"
+msgstr "Harness"
+
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "Harness · sessions"
 msgstr "Harness · sessions"
@@ -18394,8 +18617,8 @@ msgid "Helpers used"
 msgstr "Helpers used"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Here is the code — give it to one user"
-msgstr "Here is the code — give it to one user"
+#~ msgid "Here is the code — give it to one user"
+#~ msgstr "Here is the code — give it to one user"
 
 #: src/pages/flow-page/vibe-new-chat.tsx
 #: src/pages/home-landing/HomeLanding.tsx
@@ -18773,6 +18996,10 @@ msgstr "How privacy modes work"
 msgid "How should it connect to {0}?"
 msgstr "How should it connect to {0}?"
 
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+#~ msgid "How should it connect to {title}?"
+#~ msgstr "How should it connect to {title}?"
+
 #: src/components/data-sources/source-parts.tsx
 msgid "How to finish setup"
 msgstr "How to finish setup"
@@ -19098,7 +19325,7 @@ msgstr "In Progress"
 msgid "In progress..."
 msgstr "In progress..."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "In seconds."
 msgstr "In seconds."
 
@@ -19569,9 +19796,6 @@ msgstr "instruction (agent prompt)"
 msgid "instruction ref"
 msgstr "instruction ref"
 
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -19762,7 +19986,6 @@ msgstr "Invite {label} as"
 msgid "Invite by email…"
 msgstr "Invite by email…"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "Invite code"
 msgstr "Invite code"
@@ -19772,11 +19995,8 @@ msgstr "Invite code"
 #~ msgid "Invite code only"
 #~ msgstr "Invite code only"
 
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Invite codes"
 msgstr "Invite codes"
 
@@ -19896,8 +20116,8 @@ msgid "It cannot be removed from the project"
 msgstr "It cannot be removed from the project"
 
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
-msgid "It did not start on this computer."
-msgstr "It did not start on this computer."
+#~ msgid "It did not start on this computer."
+#~ msgstr "It did not start on this computer."
 
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -19958,8 +20178,9 @@ msgstr "It failed without saying why."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+#: src/components/assets/editor/agent-profile/ConnectHere.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/credentials-view/CredentialView.tsx
 msgid "It failed."
@@ -19970,8 +20191,8 @@ msgid "It gets the changed file paths in its environment when a file starts it."
 msgstr "It gets the changed file paths in its environment when a file starts it."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "It has no chat yet. Try again in a moment."
-msgstr "It has no chat yet. Try again in a moment."
+#~ msgid "It has no chat yet. Try again in a moment."
+#~ msgstr "It has no chat yet. Try again in a moment."
 
 #: src/components/automations/AutomationPage.tsx
 msgid "It has not run yet. Use Run once now on the Setup tab to try it."
@@ -20138,8 +20359,8 @@ msgid "its launch names it"
 msgstr "its launch names it"
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-msgid "Its machine may use it"
-msgstr "Its machine may use it"
+#~ msgid "Its machine may use it"
+#~ msgstr "Its machine may use it"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Its machines may have the old value. Paused ones get it when they next start."
@@ -20398,7 +20619,6 @@ msgstr "kind"
 #: src/components/artifacts/artifact-form.tsx
 #: src/components/asset-counters/app-counters.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/chart/C4ChartView.tsx
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
@@ -20478,7 +20698,6 @@ msgid "lapsed"
 msgstr "lapsed"
 
 #: src/components/agent-resources/AgentWebhooksSection.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "Lapsed"
 msgstr "Lapsed"
 
@@ -20657,8 +20876,6 @@ msgstr "Latest on GitHub"
 msgid "Latest on PyPI"
 msgstr "Latest on PyPI"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -20668,8 +20885,8 @@ msgid "Launch"
 msgstr "Launch"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Launch — share the link"
-msgstr "Launch — share the link"
+#~ msgid "Launch — share the link"
+#~ msgstr "Launch — share the link"
 
 #. placeholder {0}: sandbox?.name || t`sandbox`
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -20689,20 +20906,20 @@ msgid "Launch agent"
 msgstr "Launch agent"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Launch also links this project to Flowpad cloud."
-msgstr "Launch also links this project to Flowpad cloud."
+#~ msgid "Launch also links this project to Flowpad cloud."
+#~ msgstr "Launch also links this project to Flowpad cloud."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Launch anyway"
-msgstr "Launch anyway"
+#~ msgid "Launch anyway"
+#~ msgstr "Launch anyway"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Launch bot"
 msgstr "Launch bot"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Launch failed."
-msgstr "Launch failed."
+#~ msgid "Launch failed."
+#~ msgstr "Launch failed."
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "Launch in cloud"
@@ -20728,10 +20945,9 @@ msgstr "Launch workspace"
 msgid "Launched subagent"
 msgstr "Launched subagent"
 
-#. placeholder {0}: mainAgent?.displayName ?? project.name
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Launching {0}…"
-msgstr "Launching {0}…"
+#~ msgid "Launching {0}…"
+#~ msgstr "Launching {0}…"
 
 #: src/pages/entry/LaunchLanding.tsx
 msgid "Launching runs the steps below against your account."
@@ -20757,7 +20973,6 @@ msgstr "Learn about duplicates"
 msgid "Learn about your data"
 msgstr "Learn about your data"
 
-#: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/top-nav-bar/RuntimeChip.tsx
 #: src/components/wiki-tip/WikiTip.tsx
@@ -20861,6 +21076,10 @@ msgstr "Let other participants see when messages are delivered or read."
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Letters, digits and _ only"
 msgstr "Letters, digits and _ only"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Letters, digits and _ only, not starting with a digit."
+msgstr "Letters, digits and _ only, not starting with a digit."
 
 #: src/components/hooks/EventListPanel.tsx
 msgid "Level"
@@ -21037,7 +21256,6 @@ msgid "linked"
 msgstr "linked"
 
 #: src/components/agent-resources/AgentWebhooksSection.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "Linked"
 msgstr "Linked"
 
@@ -21236,8 +21454,8 @@ msgid "LLM Indexers"
 msgstr "LLM Indexers"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "LLM source — users spend it"
-msgstr "LLM source — users spend it"
+#~ msgid "LLM source — users spend it"
+#~ msgstr "LLM source — users spend it"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #~ msgid "LLM source users spend"
@@ -21647,7 +21865,7 @@ msgstr "Loading..."
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Loads the assistant and the skills you pick. Off: the agent runs without it."
 msgstr "Loads the assistant and the skills you pick. Off: the agent runs without it."
 
@@ -21905,10 +22123,9 @@ msgstr "Machine size"
 msgid "Machine type"
 msgstr "Machine type"
 
-#. placeholder {0}: sizeLine(oneCode.machine_size ?? size)
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Machine: {0}"
-msgstr "Machine: {0}"
+#~ msgid "Machine: {0}"
+#~ msgstr "Machine: {0}"
 
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
@@ -21921,6 +22138,7 @@ msgid "Machines"
 msgstr "Machines"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Machines at once, at most"
 msgstr "Machines at once, at most"
 
@@ -22051,6 +22269,10 @@ msgstr "Manage assets"
 #: src/components/ai-config-view/ai-config-view.tsx
 msgid "Manage LLM providers and CLI integrations"
 msgstr "Manage LLM providers and CLI integrations"
+
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+msgid "Manage sharing"
+msgstr "Manage sharing"
 
 #: src/components/api-keys-view/api-keys-view.tsx
 msgid "Manage your FlowPad API keys for authenticating API requests"
@@ -22541,8 +22763,8 @@ msgid "Message the setup wizard..."
 msgstr "Message the setup wizard..."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Message this deployed agent…"
-msgstr "Message this deployed agent…"
+#~ msgid "Message this deployed agent…"
+#~ msgstr "Message this deployed agent…"
 
 #: src/i18n/type-labels.ts
 msgid "Message Thread"
@@ -22724,7 +22946,6 @@ msgid "model"
 msgstr "model"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
@@ -22786,6 +23007,11 @@ msgstr "Model per tier"
 msgid "Model pinned to {0}"
 msgstr "Model pinned to {0}"
 
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+#: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
+msgid "Model provider"
+msgstr "Model provider"
+
 #. placeholder {0}: source.lm_provider
 #: src/components/credentials-view/CredentialView.tsx
 msgid "model provider · {0}"
@@ -22795,7 +23021,7 @@ msgstr "model provider · {0}"
 msgid "model size"
 msgstr "model size"
 
-#: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Model size"
 msgstr "Model size"
 
@@ -22985,7 +23211,7 @@ msgstr "Move step {number} down"
 msgid "Move step {number} up"
 msgstr "Move step {number} up"
 
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Move the agent into a project to try it here."
 msgstr "Move the agent into a project to try it here."
 
@@ -23044,8 +23270,8 @@ msgid "My tasks"
 msgstr "My tasks"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "My team"
-msgstr "My team"
+#~ msgid "My team"
+#~ msgstr "My team"
 
 #: src/components/artifacts/artifact-form.tsx
 msgid "My web application"
@@ -23071,6 +23297,7 @@ msgstr "name"
 #: src/components/account/secrets-section.tsx
 #: src/components/api-keys-view/api-keys-view.tsx
 #: src/components/artifacts/artifact-form.tsx
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/mcp/McpViewer.tsx
@@ -23108,6 +23335,7 @@ msgstr "name"
 msgid "Name"
 msgstr "Name"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 msgid "NAME"
@@ -23126,7 +23354,7 @@ msgid "name · kind · build folder · file"
 msgstr "name · kind · build folder · file"
 
 #: src/components/assets/editor/agent-profile/FreshCodes.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/token-plan/AllocateDialog.tsx
 #: src/components/token-plan/RenameButton.tsx
 msgid "Name (optional)"
@@ -23138,9 +23366,8 @@ msgid "Name *"
 msgstr "Name *"
 
 #. placeholder {0}: c.code
-#. placeholder {0}: oneCode.code
 #: src/components/assets/editor/agent-profile/FreshCodes.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Name for {0}"
 msgstr "Name for {0}"
 
@@ -23221,8 +23448,8 @@ msgid "Needs a look"
 msgstr "Needs a look"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Needs an LLM endpoint you administer: each person's machine is paid from it."
-msgstr "Needs an LLM endpoint you administer: each person's machine is paid from it."
+#~ msgid "Needs an LLM endpoint you administer: each person's machine is paid from it."
+#~ msgstr "Needs an LLM endpoint you administer: each person's machine is paid from it."
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "needs attention"
@@ -23269,7 +23496,6 @@ msgstr "Needs setup: {0}"
 msgid "Needs setup: {owed}"
 msgstr "Needs setup: {owed}"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Needs the agent's project on this hub."
 msgstr "Needs the agent's project on this hub."
@@ -23326,7 +23552,7 @@ msgstr "Network errors"
 msgid "never"
 msgstr "never"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Never"
 msgstr "Never"
@@ -23491,12 +23717,12 @@ msgstr "New dataset"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "New deployment"
-msgstr "New deployment"
+#~ msgid "New deployment"
+#~ msgstr "New deployment"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "New deployment — where will it run?"
-msgstr "New deployment — where will it run?"
+#~ msgid "New deployment — where will it run?"
+#~ msgstr "New deployment — where will it run?"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #~ msgid "New deployment — who will use it?"
@@ -23748,8 +23974,8 @@ msgstr "Newer"
 msgid "Newest first"
 msgstr "Newest first"
 
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
@@ -24096,6 +24322,10 @@ msgstr "No channel reaches this agent yet. Give it its built-in email to start."
 #: src/components/inbound/InboundView.tsx
 msgid "No channels yet. Add one: messages arrive at the hub and go where its rules say — anything else is ignored."
 msgstr "No channels yet. Add one: messages arrive at the hub and go where its rules say — anything else is ignored."
+
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "No channels yet. Connect one in the Flowpad app, on the computer this agent is built on."
+msgstr "No channels yet. Connect one in the Flowpad app, on the computer this agent is built on."
 
 #: src/components/assets/editor/chart/useOpenChart.ts
 msgid "No chart named “{ref}” in this project"
@@ -24541,7 +24771,7 @@ msgid "No languages found."
 msgstr "No languages found."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/token-plan/FundingChain.tsx
 #: src/components/token-plan/SourceSummary.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
@@ -24616,7 +24846,7 @@ msgstr "No machine is waiting on that code. Check the code, or run flow connect 
 msgid "No machine to open a terminal on"
 msgstr "No machine to open a terminal on"
 
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 msgid "No machine yet"
 msgstr "No machine yet"
 
@@ -25283,7 +25513,7 @@ msgstr "No such time zone."
 msgid "No tab"
 msgstr "No tab"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "No tabs, and no switch to Chat or Terminal."
 msgstr "No tabs, and no switch to Chat or Terminal."
 
@@ -25307,6 +25537,10 @@ msgstr "No tags — add one"
 #: src/components/tags/MessageTags.tsx
 msgid "No tags yet"
 msgstr "No tags yet"
+
+#: src/components/tags/MessageTags.tsx
+#~ msgid "No tags yet — tick one below"
+#~ msgstr "No tags yet — tick one below"
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
@@ -25445,12 +25679,16 @@ msgid "No value discovered"
 msgstr "No value discovered"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
-msgid "No value in the project yet — set it in the agent's Settings, under Environment; machines get it then."
-msgstr "No value in the project yet — set it in the agent's Settings, under Environment; machines get it then."
+#~ msgid "No value in the project yet — set it in the agent's Settings, under Environment; machines get it then."
+#~ msgstr "No value in the project yet — set it in the agent's Settings, under Environment; machines get it then."
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #~ msgid "No value in the project yet — set it on the agent's Env tab; machines get it then."
 #~ msgstr "No value in the project yet — set it on the agent's Env tab; machines get it then."
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "No variables yet"
+msgstr "No variables yet"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "No vault yet"
@@ -25536,8 +25774,8 @@ msgstr "nodes"
 msgid "Non-empty"
 msgstr "Non-empty"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentHealth.tsx
 #: src/components/data-sources/DataDriversView.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -25646,9 +25884,9 @@ msgstr "Not checked yet"
 msgid "Not configured: git to {0} asks for a username or fails."
 msgstr "Not configured: git to {0} asks for a username or fails."
 
-#: src/components/footer/BrowserChip.tsx
-#~ msgid "not connected"
-#~ msgstr "not connected"
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "not connected"
+msgstr "not connected"
 
 #: src/components/account/hub-status-visuals.ts
 #: src/components/connections-manager/connection-state-visual.ts
@@ -25675,7 +25913,6 @@ msgstr "Not deleted"
 #~ msgid "Not delivered"
 #~ msgstr "Not delivered"
 
-#: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/components/items/item-state.ts
 msgid "Not deployed"
 msgstr "Not deployed"
@@ -25689,12 +25926,12 @@ msgstr "Not deployed"
 #~ msgstr "Not deployed yet — launch one to give this project a machine of its own."
 
 #: src/components/project-deployments/ProjectDeploymentsPage.tsx
-msgid "Not deployed yet. Deploy it to give this project a machine of its own."
-msgstr "Not deployed yet. Deploy it to give this project a machine of its own."
+#~ msgid "Not deployed yet. Deploy it to give this project a machine of its own."
+#~ msgstr "Not deployed yet. Deploy it to give this project a machine of its own."
 
 #: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
-msgid "Not deployed yet. It runs nowhere until you deploy it."
-msgstr "Not deployed yet. It runs nowhere until you deploy it."
+#~ msgid "Not deployed yet. It runs nowhere until you deploy it."
+#~ msgstr "Not deployed yet. It runs nowhere until you deploy it."
 
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 msgid "Not done."
@@ -25779,7 +26016,7 @@ msgstr "Not installed on this computer: {0}"
 msgid "Not known yet for this machine. Click to turn them on."
 msgstr "Not known yet for this machine. Click to turn them on."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Not launched yet in this project"
 msgstr "Not launched yet in this project"
 
@@ -25823,6 +26060,10 @@ msgstr "Not Now"
 msgid "Not on this computer"
 msgstr "Not on this computer"
 
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+msgid "Not on this computer either"
+msgstr "Not on this computer either"
+
 #. placeholder {0}: item.fix
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 msgid "Not on this computer either — {0}"
@@ -25846,6 +26087,7 @@ msgstr "Not picked up"
 msgid "not priced"
 msgstr "not priced"
 
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "Not published"
 msgstr "Not published"
@@ -25853,6 +26095,14 @@ msgstr "Not published"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Not published yet"
 #~ msgstr "Not published yet"
+
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+msgid "Not published yet."
+msgstr "Not published yet."
+
+#: src/components/project-deployments/ProjectDeploymentsPage.tsx
+msgid "Not published yet. Publish it to give this project a machine of its own."
+msgstr "Not published yet. Publish it to give this project a machine of its own."
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Not pushed yet"
@@ -25956,10 +26206,10 @@ msgid "Not sent yet"
 msgstr "Not sent yet"
 
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 msgid "not set"
 msgstr "not set"
 
-#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Not set"
@@ -26341,7 +26591,7 @@ msgstr "Nothing to show."
 #~ msgid "Nothing to talk to yet."
 #~ msgstr "Nothing to talk to yet."
 
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Nothing to talk to yet. Write its instructions first."
 msgstr "Nothing to talk to yet. Write its instructions first."
 
@@ -26447,6 +26697,7 @@ msgid "Number"
 msgstr "Number"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Number of codes"
 msgstr "Number of codes"
 
@@ -26553,7 +26804,6 @@ msgstr "oldest in Git history"
 msgid "on"
 msgstr "on"
 
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/automations/blocks/WhenBlock.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -26695,7 +26945,7 @@ msgstr "once per machine"
 #~ msgid "Once per project, the first time it is opened. Enabling this turns off auto-launch for the other agents in this project."
 #~ msgstr "Once per project, the first time it is opened. Enabling this turns off auto-launch for the other agents in this project."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Once per project, the first time it is opened. Only one agent in a project can do this. Reset: it opens again next time."
 msgstr "Once per project, the first time it is opened. Only one agent in a project can do this. Reset: it opens again next time."
 
@@ -26708,8 +26958,8 @@ msgstr "Once, on {date} at {time}"
 #~ msgstr "One agent reads each conversation and proposes its tag. A new tag needs the main agent’s approval."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "One click — a new code for one user."
-msgstr "One click — a new code for one user."
+#~ msgid "One click — a new code for one user."
+#~ msgstr "One click — a new code for one user."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "One decision, nothing runs."
@@ -26728,8 +26978,8 @@ msgid "One line: what this project uses it for"
 msgstr "One line: what this project uses it for"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "One machine per user. You hand out the codes."
-msgstr "One machine per user. You hand out the codes."
+#~ msgid "One machine per user. You hand out the codes."
+#~ msgstr "One machine per user. You hand out the codes."
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "One mailbox per agent; it answers the senders you allow."
@@ -26830,12 +27080,12 @@ msgid "Only its row is on the hub: the publishing project isn't linked to the cl
 msgstr "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Only me"
-msgstr "Only me"
+#~ msgid "Only me"
+#~ msgstr "Only me"
 
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
-msgid "Only me: it answers your Flowpad messages only. Pick My team to turn channels on."
-msgstr "Only me: it answers your Flowpad messages only. Pick My team to turn channels on."
+#~ msgid "Only me: it answers your Flowpad messages only. Pick My team to turn channels on."
+#~ msgstr "Only me: it answers your Flowpad messages only. Pick My team to turn channels on."
 
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "Only my teams"
@@ -26878,7 +27128,7 @@ msgstr "Only this device"
 msgid "Only this port"
 msgstr "Only this port"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Only while alone"
 msgstr "Only while alone"
 
@@ -27129,8 +27379,8 @@ msgstr "Open analysis"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Open as a full chat"
-msgstr "Open as a full chat"
+#~ msgid "Open as a full chat"
+#~ msgstr "Open as a full chat"
 
 #: src/components/version-popover/diagnosis-report-modal.tsx
 msgid "Open as a tab"
@@ -27506,7 +27756,6 @@ msgstr "Open Log File"
 msgid "Open Logs Folder"
 msgstr "Open Logs Folder"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/conversation/ItReplyLine.tsx
 msgid "Open machine"
 msgstr "Open machine"
@@ -27944,8 +28193,8 @@ msgstr "Open trigger.json"
 msgid "Open what it returned"
 msgstr "Open what it returned"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Open when the project opens"
 msgstr "Open when the project opens"
 
@@ -28028,9 +28277,13 @@ msgstr "Opened existing project"
 msgid "Opening {0}…"
 msgstr "Opening {0}…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening {name}…"
 msgstr "Opening {name}…"
+
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "Opening {title}…"
+msgstr "Opening {title}…"
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Opening task…"
@@ -28062,7 +28315,7 @@ msgstr "Opening your invite…"
 msgid "Opening your project…"
 msgstr "Opening your project…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening your sandbox…"
 msgstr "Opening your sandbox…"
 
@@ -28094,8 +28347,8 @@ msgid "Opens in"
 msgstr "Opens in"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Opens the student page in a new tab with this code filled in"
-msgstr "Opens the student page in a new tab with this code filled in"
+#~ msgid "Opens the student page in a new tab with this code filled in"
+#~ msgstr "Opens the student page in a new tab with this code filled in"
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 msgid "Operation"
@@ -28204,6 +28457,7 @@ msgid "Or write your own"
 msgstr "Or write your own"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Or your own codes, one per line (CODE, name):"
 msgstr "Or your own codes, one per line (CODE, name):"
 
@@ -28876,6 +29130,7 @@ msgstr "Pending: {0}"
 #: src/components/calendar-view/NewEventDialog.tsx
 #: src/components/contact-picker/ContactsDialog.tsx
 #: src/components/organization/org-detail-panel.tsx
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/project-home/ProjectHome.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
 #: src/navigation/asset-doc-types.ts
@@ -28894,6 +29149,10 @@ msgstr "People are added in {channel}, not here."
 msgid "People ask it like a contact. You and your team answer."
 msgstr "People ask it like a contact. You and your team answer."
 
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+msgid "People can open their own copy of this agent."
+msgstr "People can open their own copy of this agent."
+
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
 #~ msgstr "People outside the project can run it from the Launch link only with a public deployment, which needs a token source. Add one, then turn it on under Deployments."
@@ -28901,6 +29160,10 @@ msgstr "People ask it like a contact. You and your team answer."
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
 #~ msgstr "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
+
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "People who write to it on {title} reach this agent."
+msgstr "People who write to it on {title} reach this agent."
 
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "People without their own limit get this."
@@ -28915,8 +29178,8 @@ msgstr "People you add here can see this organization. An admin can run its team
 #~ msgstr "People you share with can view this agent and its files, and run it in their own box when it is public. They can't edit, deploy or share it on."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
-msgstr "People you share with can view this agent and its files. They can't edit, deploy or share it on."
+#~ msgid "People you share with can view this agent and its files. They can't edit, deploy or share it on."
+#~ msgstr "People you share with can view this agent and its files. They can't edit, deploy or share it on."
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "per day · resets {at} UTC"
@@ -28966,8 +29229,8 @@ msgid "Personal note, actionable item"
 msgstr "Personal note, actionable item"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
-msgid "Phone number"
-msgstr "Phone number"
+#~ msgid "Phone number"
+#~ msgstr "Phone number"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Phone number — recorded on the agent's card, not yet used to route messages"
@@ -29001,6 +29264,10 @@ msgstr "Pick a flow from the left menu, or create one with “+ New flow”."
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Pick a group in any conversation to add all its members at once."
 msgstr "Pick a group in any conversation to add all its members at once."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Pick a main agent first."
+msgstr "Pick a main agent first."
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Pick a message"
@@ -29591,7 +29858,9 @@ msgstr "primary"
 msgid "Priority"
 msgstr "Priority"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
+#: src/components/project-deployments/deployment-card.tsx
 msgid "Private"
 msgstr "Private"
 
@@ -29894,8 +30163,8 @@ msgid "Project requirements"
 msgstr "Project requirements"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
-msgid "Project role"
-msgstr "Project role"
+#~ msgid "Project role"
+#~ msgstr "Project role"
 
 #: src/components/machine-overview/node-secrets.tsx
 msgid "Project secrets on this machine"
@@ -30212,8 +30481,9 @@ msgstr "PTY write-sequence anchor: seq = write sequence number, Δ = row offset 
 #~ msgid "Public access removed"
 #~ msgstr "Public access removed"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Public link"
 msgstr "Public link"
 
@@ -30221,11 +30491,21 @@ msgstr "Public link"
 msgid "Public repos are already open to everyone."
 msgstr "Public repos are already open to everyone."
 
-#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/PublishedToggle.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/helpdesk/DeskWelcomeSettings.tsx
+#: src/components/project-deployments/ProjectDeploymentsPage.tsx
 msgid "Publish"
 msgstr "Publish"
+
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+msgid "Publish — where will it run?"
+msgstr "Publish — where will it run?"
 
 #: src/components/project-home/PublishProjectDialog.tsx
 msgid "Publish {name} to the cloud before inviting people — invitees get the project from there."
@@ -30235,34 +30515,63 @@ msgstr "Publish {name} to the cloud before inviting people — invitees get the 
 msgid "Publish and update"
 msgstr "Publish and update"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Publish anyway"
+msgstr "Publish anyway"
+
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
-msgid "Publish failed."
-msgstr "Publish failed."
+#~ msgid "Publish failed."
+#~ msgstr "Publish failed."
+
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Publish here"
+msgstr "Publish here"
+
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+msgid "Publish it"
+msgstr "Publish it"
 
 #: src/components/asset-counters/agent-counters.tsx
 msgid "Publish it from the desktop app"
 msgstr "Publish it from the desktop app"
 
+#: src/components/agent-resources/AgentSchedulesSection.tsx
+msgid "Publish the agent first — a schedule runs where it is published"
+msgstr "Publish the agent first — a schedule runs where it is published"
+
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-msgid "Publish the agent first to let visitors open it."
-msgstr "Publish the agent first to let visitors open it."
+#~ msgid "Publish the agent first to let visitors open it."
+#~ msgstr "Publish the agent first to let visitors open it."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Publish the agent first, then share it."
-msgstr "Publish the agent first, then share it."
+#~ msgid "Publish the agent first, then share it."
+#~ msgstr "Publish the agent first, then share it."
 
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Publish this agent to share it"
 #~ msgstr "Publish this agent to share it"
 
-#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
+#: src/components/asset-counters/agent-counters.tsx
+#: src/components/asset-counters/agent-counters.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/PublishedToggle.tsx
+#: src/components/project-deployments/ProjectDeploymentsPage.tsx
+#: src/components/project-deployments/ProjectDeploymentsPage.tsx
+#: src/components/project-home/ProjectHomeMenu.tsx
 #: src/components/project-home/ProjectPublishedButton.tsx
 #: src/lib/publish-state.ts
+#: src/navigation/asset-doc-types.ts
 #: src/pages/discover-page/discover-page.tsx
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "Published"
 msgstr "Published"
+
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "Published agent"
+msgstr "Published agent"
 
 #: src/components/project-home/ProjectPublishedButton.tsx
 msgid "Published assets of this project"
@@ -30300,6 +30609,38 @@ msgstr "Published version. Edit it on the author's computer."
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #~ msgid "Published when you deploy"
 #~ msgstr "Published when you deploy"
+
+#. placeholder {0}: mainAgent?.displayName ?? project.name
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Publishing {0}…"
+msgstr "Publishing {0}…"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "Publishing also links this project to Flowpad cloud."
+msgstr "Publishing also links this project to Flowpad cloud."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Publishing failed."
+msgstr "Publishing failed."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#~ msgid "Publishing started and keeps running in the background."
+#~ msgstr "Publishing started and keeps running in the background."
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "Publishing uploads this project to Flowpad cloud."
+msgstr "Publishing uploads this project to Flowpad cloud."
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "Publishing uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
+msgstr "Publishing uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
+
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "Publishing…"
+msgstr "Publishing…"
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 #: src/components/status-bar/GitPullButton.tsx
@@ -30675,7 +31016,6 @@ msgstr "Reads through {name}. Click to change."
 msgid "ready"
 msgstr "ready"
 
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
@@ -30892,6 +31232,7 @@ msgstr "Recipients with access to the repo open it from Git; everyone else gets 
 msgid "recommended"
 msgstr "recommended"
 
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Recommended"
@@ -31334,7 +31675,7 @@ msgstr "Remove"
 #. placeholder {0}: c.label
 #. placeholder {0}: m.name || m.email || ''
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/conversation/ParticipantsLine.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -31817,6 +32158,10 @@ msgstr "Replace existing"
 msgid "Replace it"
 msgstr "Replace it"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Replace it for all of them"
+msgstr "Replace it for all of them"
+
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "Replace the stored key"
@@ -31872,7 +32217,7 @@ msgstr "replied"
 msgid "Replied"
 msgstr "Replied"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Replies"
 msgstr "Replies"
 
@@ -32149,7 +32494,7 @@ msgstr "reset"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Reset"
@@ -32406,6 +32751,7 @@ msgstr "Results"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/automations/BusStream.tsx
 #: src/components/chats-navigator/ChatsNavigator.tsx
 #: src/components/data-sources/SourceMenu.tsx
@@ -32465,7 +32811,6 @@ msgstr "Resumed — it polls on the next tick."
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
-#: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingTaskDialog.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
@@ -32793,7 +33138,6 @@ msgid "Rules"
 msgstr "Rules"
 
 #: src/components/ask/AskChoiceBlock.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
@@ -32914,6 +33258,10 @@ msgstr "Run at"
 #: src/components/graph-context/RunAutomationPanel.tsx
 msgid "Run automation"
 msgstr "Run automation"
+
+#: src/components/tags/MessageTags.tsx
+#~ msgid "Run automations"
+#~ msgstr "Run automations"
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
@@ -33413,9 +33761,9 @@ msgstr "Sandbox upgraded"
 #: src/components/asset-manager/AssetManagerButton.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -33524,6 +33872,10 @@ msgstr "Save on this machine"
 #~ msgid "Save preferences"
 #~ msgstr "Save preferences"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#~ msgid "Save the agent to the hub first, then share it."
+#~ msgstr "Save the agent to the hub first, then share it."
+
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "Save the current asset changes as a version before running improvement."
 msgstr "Save the current asset changes as a version before running improvement."
@@ -33539,6 +33891,10 @@ msgstr "Save this task into the project as a folder, where git tracks it"
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "Save to"
 msgstr "Save to"
+
+#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
+#~ msgid "Save to hub"
+#~ msgstr "Save to hub"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Save value"
@@ -33601,6 +33957,10 @@ msgstr "Saved to My project"
 msgid "Saved to project"
 msgstr "Saved to project"
 
+#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
+#~ msgid "Saved to the hub"
+#~ msgstr "Saved to the hub"
+
 #: src/components/conversation/SealedTypedCard.tsx
 msgid "Saved to your credentials"
 msgstr "Saved to your credentials"
@@ -33620,6 +33980,10 @@ msgstr "Saving moves this schedule: it is deleted where it runs now and created 
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Saving the recording"
 msgstr "Saving the recording"
+
+#: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
+#~ msgid "Saving to the hub failed."
+#~ msgstr "Saving to the hub failed."
 
 #: src/components/account/secrets-section.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
@@ -33648,8 +34012,8 @@ msgstr "Say how to get these values — AI Assist follows it"
 msgid "Say it the way you’d tell a colleague. Each new message is read and decided on. Your own and your agents’ messages are never caught."
 msgstr "Say it the way you’d tell a colleague. Each new message is read and decided on. Your own and your agents’ messages are never caught."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Say this first"
 msgstr "Say this first"
 
@@ -34223,8 +34587,8 @@ msgid "Secrets enabled"
 msgstr "Secrets enabled"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
-msgid "Secrets:"
-msgstr "Secrets:"
+#~ msgid "Secrets:"
+#~ msgstr "Secrets:"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "secured transfer"
@@ -34533,12 +34897,16 @@ msgid "Send a message first — no transcript yet"
 msgstr "Send a message first — no transcript yet"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Send a message to the agent."
-msgstr "Send a message to the agent."
+#~ msgid "Send a message to the agent."
+#~ msgstr "Send a message to the agent."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Send a message to this deployed agent."
-msgstr "Send a message to this deployed agent."
+msgid "Send a message to this agent."
+msgstr "Send a message to this agent."
+
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+#~ msgid "Send a message to this deployed agent."
+#~ msgstr "Send a message to this deployed agent."
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Send a new code"
@@ -34603,8 +34971,8 @@ msgstr "Send securely"
 #~ msgid "Send the agent a message; Enter sends"
 #~ msgstr "Send the agent a message; Enter sends"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Send the agent's answer to the person"
 msgstr "Send the agent's answer to the person"
 
@@ -34737,7 +35105,7 @@ msgstr "Sent along"
 msgid "Sent as a new reply; the first stays in the thread."
 msgstr "Sent as a new reply; the first stays in the thread."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Sent to the agent as the first message of every new session."
 msgstr "Sent to the agent as the first message of every new session."
 
@@ -34758,8 +35126,12 @@ msgid "Sent via FlowPad"
 msgstr "Sent via FlowPad"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "Sent with the Launch. A secret manager is safer."
-msgstr "Sent with the Launch. A secret manager is safer."
+msgid "Sent when you publish. A secret manager is safer."
+msgstr "Sent when you publish. A secret manager is safer."
+
+#: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+#~ msgid "Sent with the Launch. A secret manager is safer."
+#~ msgstr "Sent with the Launch. A secret manager is safer."
 
 #. placeholder {0}: labelForType(sent[1])
 #: src/notifications/renderDesktopNotification.ts
@@ -35074,6 +35446,16 @@ msgstr "Set budget"
 msgid "Set budget · {scopeName}"
 msgstr "Set budget · {scopeName}"
 
+#: src/components/workers/WorkerTypeSelect.tsx
+#: src/pages/flow-page/vibe-model-select.tsx
+msgid "Set by the agent"
+msgstr "Set by the agent"
+
+#. placeholder {0}: agentValue(field)
+#: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
+msgid "Set by the agent: {0}"
+msgstr "Set by the agent: {0}"
+
 #: src/components/llm-endpoints/PricesList.tsx
 msgid "Set by the owner of each root. A call that matches no row is free. A call is booked when its answer is delivered; a refused or failed call costs nothing."
 msgstr "Set by the owner of each root. A call that matches no row is free. A call is booked when its answer is delivered; a refused or failed call costs nothing."
@@ -35094,6 +35476,10 @@ msgstr "Set for this deployment"
 msgid "Set it"
 msgstr "Set it"
 
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#~ msgid "Set number"
+#~ msgstr "Set number"
+
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Set project"
@@ -35103,6 +35489,7 @@ msgstr "Set project"
 #~ msgid "Set public"
 #~ msgstr "Set public"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Set the value in the agent's Settings, under Environment."
 msgstr "Set the value in the agent's Settings, under Environment."
@@ -35190,7 +35577,6 @@ msgid "Set up project"
 msgstr "Set up project"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
-#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 msgid "Set value"
 msgstr "Set value"
@@ -35238,6 +35624,8 @@ msgid "Setting up…"
 msgstr "Setting up…"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
@@ -35254,8 +35642,8 @@ msgid "Settings"
 msgstr "Settings"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Settings — how many, and who pays"
-msgstr "Settings — how many, and who pays"
+#~ msgid "Settings — how many, and who pays"
+#~ msgstr "Settings — how many, and who pays"
 
 #: src/components/terminal/interactive-terminal/RestartChangesList.tsx
 msgid "Settings changed since this session started."
@@ -35353,6 +35741,8 @@ msgid "Several times a day"
 msgstr "Several times a day"
 
 #: src/components/artifacts/artifact-card.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/entity-actions/ShareButton.tsx
@@ -35369,7 +35759,10 @@ msgstr "Several times a day"
 msgid "Share"
 msgstr "Share"
 
+#. placeholder {0}: deployment.name
 #. placeholder {0}: sandbox?.name || 'sandbox'
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Share {0}"
 msgstr "Share {0}"
@@ -35380,8 +35773,8 @@ msgid "Share {0} over Git"
 msgstr "Share {0} over Git"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "Share {agentName}"
-msgstr "Share {agentName}"
+#~ msgid "Share {agentName}"
+#~ msgstr "Share {agentName}"
 
 #: src/components/organization/budgets/OrgSharePanel.tsx
 msgid "Share {orgName}"
@@ -35480,14 +35873,16 @@ msgid "Share with team"
 msgstr "Share with team"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
-msgid "Share without project membership"
-msgstr "Share without project membership"
+#~ msgid "Share without project membership"
+#~ msgstr "Share without project membership"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
-msgid "Share…"
-msgstr "Share…"
+#~ msgid "Share…"
+#~ msgstr "Share…"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
+#: src/components/project-deployments/deployment-card.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/terminal/project-list-menu.tsx
 msgid "Shared"
@@ -35574,6 +35969,9 @@ msgstr "Shared with you · not part of an organization of yours"
 msgid "Shared with you as a reader — you can open it, not change it."
 msgstr "Shared with you as a reader — you can open it, not change it."
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/organization/tabs/GeneralTab.tsx
 #: src/i18n/pref-labels.ts
 msgid "Sharing"
@@ -35970,10 +36368,9 @@ msgstr "Shown"
 msgid "Shown at approval"
 msgstr "Shown at approval"
 
-#. placeholder {0}: maskCode(oneCode.last4)
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Shown once — the hub keeps only {0}."
-msgstr "Shown once — the hub keeps only {0}."
+#~ msgid "Shown once — the hub keeps only {0}."
+#~ msgstr "Shown once — the hub keeps only {0}."
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 msgid "Shown, not enforced: only the hub keeps a spending ledger."
@@ -36113,8 +36510,13 @@ msgid "Sign in to share this task."
 msgstr "Sign in to share this task."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Sign in to the hub to deploy to a cloud machine."
-msgstr "Sign in to the hub to deploy to a cloud machine."
+#~ msgid "Sign in to the hub to deploy to a cloud machine."
+#~ msgstr "Sign in to the hub to deploy to a cloud machine."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Sign in to the hub to publish to a cloud machine."
+msgstr "Sign in to the hub to publish to a cloud machine."
 
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Sign in to view access."
@@ -36327,7 +36729,6 @@ msgstr "Since (optional)"
 msgid "size"
 msgstr "size"
 
-#: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/browseable-tree/adapters/fsFolderRoot.tsx
@@ -36830,8 +37231,8 @@ msgstr "Spinner Verbs"
 msgid "Spreadsheets"
 msgstr "Spreadsheets"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Staff"
 msgstr "Staff"
 
@@ -36915,7 +37316,7 @@ msgstr "Starred"
 msgid "Starred chats"
 msgstr "Starred chats"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 #: src/components/assets/editor/chart/FlowchartChartView.tsx
@@ -37039,6 +37440,10 @@ msgstr "Start over"
 msgid "Start room"
 msgstr "Start room"
 
+#: src/components/tags/MessageTags.tsx
+#~ msgid "Start the automations on the tags it adds"
+#~ msgstr "Start the automations on the tags it adds"
+
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/tabs/SessionTabLine.tsx
@@ -37066,8 +37471,8 @@ msgid "Start with an empty chat or carry this conversation into the new worker. 
 msgstr "Start with an empty chat or carry this conversation into the new worker. The current chat stays in Recent."
 
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-msgid "start, replies, abilities"
-msgstr "start, replies, abilities"
+#~ msgid "start, replies, abilities"
+#~ msgstr "start, replies, abilities"
 
 #: src/components/collaboration/RoomHeader.tsx
 msgid "started"
@@ -37124,8 +37529,8 @@ msgid "Starting a machine — this takes a minute."
 msgstr "Starting a machine — this takes a minute."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Starting it on this computer…"
-msgstr "Starting it on this computer…"
+#~ msgid "Starting it on this computer…"
+#~ msgstr "Starting it on this computer…"
 
 #: src/journey/JourneyStepLive.tsx
 msgid "Starting login…"
@@ -37309,8 +37714,8 @@ msgstr "Status: sending"
 msgid "Status: the support agent was busy"
 msgstr "Status: the support agent was busy"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Stay in Vibe"
 msgstr "Stay in Vibe"
 
@@ -37334,12 +37739,15 @@ msgid "Step {0}"
 msgstr "Step {0}"
 
 #. placeholder {0}: at + 1
-#. placeholder {1}: STEPS.length
 #. placeholder {1}: WIZARD.length
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Step {0} of {1}"
 msgstr "Step {0} of {1}"
+
+#. placeholder {0}: steps.length
+#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+msgid "Step 1 of {0}"
+msgstr "Step 1 of {0}"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
@@ -38539,6 +38947,10 @@ msgstr "The agent · a person approves its answers"
 msgid "The Agent bundle is not available."
 msgstr "The Agent bundle is not available."
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "The agent could not be saved."
+msgstr "The agent could not be saved."
+
 #: src/components/automations/MessageRulePage.tsx
 #~ msgid "The agent gets the message and can reply in the conversation. Only agents that can run on this computer are offered."
 #~ msgstr "The agent gets the message and can reply in the conversation. Only agents that can run on this computer are offered."
@@ -38564,12 +38976,16 @@ msgid "The agent requires it and this project does not declare it, so its machin
 msgstr "The agent requires it and this project does not declare it, so its machines start without it"
 
 #: src/pages/flow-page/vibe-model-select.tsx
-msgid "The agent requires this model size"
-msgstr "The agent requires this model size"
+#~ msgid "The agent requires this model size"
+#~ msgstr "The agent requires this model size"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "The agent that answers every call on this machine."
-msgstr "The agent that answers every call on this machine."
+#~ msgid "The agent that answers every call on this machine."
+#~ msgstr "The agent that answers every call on this machine."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The agent that answers on this machine, and opens for whoever enters it."
+msgstr "The agent that answers on this machine, and opens for whoever enters it."
 
 #: src/pages/entry/launch-runner.ts
 msgid "The agent this link names isn't in the project's files."
@@ -38587,9 +39003,13 @@ msgstr "The agent writes this credential's test."
 msgid "The agent's machine may use it"
 msgstr "The agent's machine may use it"
 
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
+#~ msgid "The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE."
+#~ msgstr "The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE."
+
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
-msgid "The agent's own phone number, for WhatsApp. Not a secret, so it is shown."
-msgstr "The agent's own phone number, for WhatsApp. Not a secret, so it is shown."
+#~ msgid "The agent's own phone number, for WhatsApp. Not a secret, so it is shown."
+#~ msgstr "The agent's own phone number, for WhatsApp. Not a secret, so it is shown."
 
 #: src/components/terminal/interactive-terminal/PlanInteractionBar.tsx
 msgid "The agent's plan is ready — approve it in the terminal."
@@ -38693,6 +39113,10 @@ msgstr "The browser was removed from this session. Select one to give it back."
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "The budget is used up. It cannot answer new messages."
 msgstr "The budget is used up. It cannot answer new messages."
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The budget it has now stays, unless you set one here."
+msgstr "The budget it has now stays, unless you set one here."
 
 #: src/components/voice/CallControls.tsx
 msgid "The call failed."
@@ -38809,8 +39233,8 @@ msgid "The deployment failed."
 msgstr "The deployment failed."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "The deployment started and keeps running in the background."
-msgstr "The deployment started and keeps running in the background."
+#~ msgid "The deployment started and keeps running in the background."
+#~ msgstr "The deployment started and keeps running in the background."
 
 #: src/components/version-popover/version-popover.tsx
 msgid "The desktop update could not be started."
@@ -38970,6 +39394,11 @@ msgstr "The hub could not reach this machine. It may be paused or still starting
 msgid "The hub did not accept the request."
 msgstr "The hub did not accept the request."
 
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "The hub did not give a code."
+msgstr "The hub did not give a code."
+
 #: src/components/conversation/AttachmentDownloadWarning.tsx
 msgid "the hub has no usable copy; only the sender can upload it again"
 msgstr "the hub has no usable copy; only the sender can upload it again"
@@ -38986,9 +39415,6 @@ msgstr "The hub makes this call itself, down this endpoint's chain. A vendor OAu
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "The hub refused the change."
 msgstr "The hub refused the change."
 
@@ -39113,6 +39539,14 @@ msgstr "The machine is off, or Flowpad is closed on it."
 #~ msgid "The machine will show this code."
 #~ msgstr "The machine will show this code."
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+#~ msgid "The machines it already runs on do not have it. Paused ones get it when they next start."
+#~ msgstr "The machines it already runs on do not have it. Paused ones get it when they next start."
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes."
+msgstr "The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes."
+
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
 msgstr "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
@@ -39141,6 +39575,10 @@ msgstr "The model declined this request: write it another way"
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "The most specific rule wins: in a group the group, else the sender, else everything else"
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "The names were not saved. Press Done again to close without them."
+msgstr "The names were not saved. Press Done again to close without them."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
@@ -39372,6 +39810,7 @@ msgid "The shared changes are now in your project."
 msgstr "The shared changes are now in your project."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "The sign-in did not finish."
 
@@ -39395,7 +39834,7 @@ msgstr "The source was not removed."
 msgid "The start command; a handling whose action is “restart” restarts it without an agent."
 msgstr "The start command; a handling whose action is “restart” restarts it without an agent."
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "The sub-agents it hands work to. The general worker is always there."
 msgstr "The sub-agents it hands work to. The general worker is always there."
 
@@ -39536,7 +39975,7 @@ msgstr "Then — when a message lands here"
 msgid "Then install it:"
 msgstr "Then install it:"
 
-#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/first-agent/connect-options.tsx
 msgid "Then send this to the Flowpad bot:"
 msgstr "Then send this to the Flowpad bot:"
 
@@ -39618,13 +40057,12 @@ msgid "They get the invitation as a message."
 msgstr "They get the invitation as a message."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "They open the link and type the code."
-msgstr "They open the link and type the code."
+#~ msgid "They open the link and type the code."
+#~ msgstr "They open the link and type the code."
 
-#. placeholder {0}: Math.max(maxAtOnce - inUse, 0)
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "They open the link and type the code. {0} of {maxAtOnce} machines left."
-msgstr "They open the link and type the code. {0} of {maxAtOnce} machines left."
+#~ msgid "They open the link and type the code. {0} of {maxAtOnce} machines left."
+#~ msgstr "They open the link and type the code. {0} of {maxAtOnce} machines left."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "They reported"
@@ -39700,9 +40138,18 @@ msgstr "this agent"
 #~ msgid "This agent has no project on the hub."
 #~ msgstr "This agent has no project on the hub."
 
+#. placeholder {0}: elsewhere.name
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "This agent is already shared from <0>{0}</0>. Turn sharing off there to share it from here."
+msgstr "This agent is already shared from <0>{0}</0>. Turn sharing off there to share it from here."
+
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "This agent is gone"
 msgstr "This agent is gone"
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+msgid "This agent is shared from another of its deployments. The people it was shared with are listed there."
+msgstr "This agent is shared from another of its deployments. The people it was shared with are listed there."
 
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "This agent isn't ready to open yet: {why} Tell whoever gave you the code."
@@ -39711,6 +40158,10 @@ msgstr "This agent isn't ready to open yet: {why} Tell whoever gave you the code
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "This agent isn't ready to open yet. Tell whoever gave you the code."
 msgstr "This agent isn't ready to open yet. Tell whoever gave you the code."
+
+#: src/pages/entry/OpenPcLanding.tsx
+msgid "This agent isn't shared anymore. Ask whoever gave you the link."
+msgstr "This agent isn't shared anymore. Ask whoever gave you the link."
 
 #: src/routes/loaders/load-agent-stream-inbox.ts
 msgid "This Agent no longer exists."
@@ -39935,6 +40386,10 @@ msgstr "This credential no longer exists."
 #: src/components/version-popover/version-popover.tsx
 msgid "This desktop is already the newest version."
 msgstr "This desktop is already the newest version."
+
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
+msgid "This destroys every person's machine in it, with their runs and chats. The codes and the link stop working."
+msgstr "This destroys every person's machine in it, with their runs and chats. The codes and the link stop working."
 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "This destroys the cloud machine. Its runs and chats on that machine are lost."
@@ -40341,6 +40796,10 @@ msgstr "this project"
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "This project"
 msgstr "This project"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "This project already has a value for {held}, and its other agents may use it."
+msgstr "This project already has a value for {held}, and its other agents may use it."
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
@@ -41359,8 +41818,11 @@ msgstr "Trusted"
 msgid "Try"
 msgstr "Try"
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
@@ -41371,6 +41833,7 @@ msgstr "Try"
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx
@@ -41391,8 +41854,7 @@ msgstr "Try auto install"
 msgid "Try auto install (types the command in a terminal)"
 msgstr "Try auto install (types the command in a terminal)"
 
-#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
-#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try it"
 msgstr "Try it"
@@ -41402,8 +41864,8 @@ msgid "Try it on recent messages"
 msgstr "Try it on recent messages"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Try your agent before you deploy"
-msgstr "Try your agent before you deploy"
+#~ msgid "Try your agent before you deploy"
+#~ msgstr "Try your agent before you deploy"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -41878,7 +42340,7 @@ msgstr "Up to date"
 msgid "Upcoming"
 msgstr "Upcoming"
 
-#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/hooks-view/HookEditor.tsx
 #: src/components/project-deployments/DeploymentRow.tsx
@@ -42031,7 +42493,7 @@ msgstr "Updates & Maintenance"
 msgid "Updating plan"
 msgstr "Updating plan"
 
-#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/project-deployments/DeploymentRow.tsx
@@ -42294,9 +42756,17 @@ msgstr "Use suggestion"
 msgid "Use the default home"
 msgstr "Use the default home"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Use the existing value"
+msgstr "Use the existing value"
+
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
-msgid "Use the key made at launch"
-msgstr "Use the key made at launch"
+#~ msgid "Use the key made at launch"
+#~ msgstr "Use the key made at launch"
+
+#: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
+msgid "Use the key made when you publish"
+msgstr "Use the key made when you publish"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Use the project default in this session"
@@ -42483,6 +42953,8 @@ msgstr "Validation pattern"
 
 #: src/components/account/secrets-section.tsx
 #: src/components/api-keys-view/api-keys-view.tsx
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
@@ -42963,7 +43435,6 @@ msgid "waiting for the first signed delivery…"
 msgstr "waiting for the first signed delivery…"
 
 #: src/components/agent-resources/AgentWebhooksSection.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "Waiting for the link"
 msgstr "Waiting for the link"
 
@@ -43001,7 +43472,7 @@ msgstr "Waiting for your answer"
 msgid "waiting for your message…"
 msgstr "waiting for your message…"
 
-#: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/first-agent/connect-options.tsx
 msgid "Waiting for your message…"
 msgstr "Waiting for your message…"
 
@@ -43138,7 +43609,6 @@ msgid "Webhook URL"
 msgstr "Webhook URL"
 
 #: src/components/agent-resources/AgentWebhooksSection.tsx
-#: src/components/assets/editor/agent-profile/AgentPlacesColumn.tsx
 msgid "Webhooks & connections"
 msgstr "Webhooks & connections"
 
@@ -43177,7 +43647,7 @@ msgstr "Welcome bookmark + feed entry re-created."
 msgid "Welcome bookmark + feed entry, seeded on first run. Status: {onboardingStatus}"
 msgstr "Welcome bookmark + feed entry, seeded on first run. Status: {onboardingStatus}"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "Welcome! Tell the user what this agent can do and how to start…"
 msgstr "Welcome! Tell the user what this agent can do and how to start…"
 
@@ -43260,7 +43730,7 @@ msgstr "What is an optional package?"
 msgid "What is the call for? (optional)"
 msgstr "What is the call for? (optional)"
 
-#: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "What is this agent for?"
 msgstr "What is this agent for?"
 
@@ -43355,6 +43825,10 @@ msgstr "What the {0} machine still needs"
 msgid "What the check found on this computer: status, findings, versions."
 msgstr "What the check found on this computer: status, findings, versions."
 
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+msgid "What this agent recommends, or enforces, for whoever runs it. All optional."
+msgstr "What this agent recommends, or enforces, for whoever runs it. All optional."
+
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "What this machine's assistants are funded by right now"
 msgstr "What this machine's assistants are funded by right now"
@@ -43397,12 +43871,12 @@ msgid "What would you like to work on?"
 msgstr "What would you like to work on?"
 
 #: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
-msgid "Whatever I get"
-msgstr "Whatever I get"
+#~ msgid "Whatever I get"
+#~ msgstr "Whatever I get"
 
 #: src/components/assets/editor/agent-profile/AgentModelSizeField.tsx
-msgid "Whatever I get: works with any model your budget gives. A size: the agent does not start without it."
-msgstr "Whatever I get: works with any model your budget gives. A size: the agent does not start without it."
+#~ msgid "Whatever I get: works with any model your budget gives. A size: the agent does not start without it."
+#~ msgstr "Whatever I get: works with any model your budget gives. A size: the agent does not start without it."
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "Whatever the budget gives"
@@ -43596,6 +44070,7 @@ msgid "Who can ask"
 msgstr "Who can ask"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Who can open it"
 msgstr "Who can open it"
 
@@ -43651,6 +44126,14 @@ msgstr "Who was given how much, and by whom"
 #: src/components/token-plan/MembersTable.tsx
 msgid "Who's spending"
 msgstr "Who's spending"
+
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+msgid "Whoever runs it can change it"
+msgstr "Whoever runs it can change it"
+
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+msgid "Whoever runs it can’t change it"
+msgstr "Whoever runs it can’t change it"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/hooks/use-allocate-agent-mailbox.ts
@@ -43745,6 +44228,10 @@ msgstr "Wipes the machine and starts it fresh from the agent's project. Anything
 msgid "With"
 msgstr "With"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Without a token allocation, people's own copies open with no model budget."
+msgstr "Without a token allocation, people's own copies open with no model budget."
+
 #: src/pages/hub-home/AutoLoginField.tsx
 msgid "Without signing in, this sandbox can't draw on your token plan — its coding assistants will each need their own login inside the box."
 msgstr "Without signing in, this sandbox can't draw on your token plan — its coding assistants will each need their own login inside the box."
@@ -43804,6 +44291,10 @@ msgstr "Worker reading"
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Worker started · reading new messages"
 msgstr "Worker started · reading new messages"
+
+#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
+msgid "Worker type"
+msgstr "Worker type"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Worker: {workerLabel}"
@@ -43978,6 +44469,7 @@ msgstr "Write what the agent should do when it runs."
 msgid "Write what the agent should do."
 msgstr "Write what the agent should do."
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Write-only: it cannot be shown again."
@@ -44221,6 +44713,10 @@ msgstr "You don't have permission for this action. Contact your admin if this se
 msgid "You don't have this repo yet."
 msgstr "You don't have this repo yet."
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "You hand out the codes."
+msgstr "You hand out the codes."
+
 #: src/pages/entry/MessageLanding.tsx
 msgid "You have a message"
 msgstr "You have a message"
@@ -44374,8 +44870,8 @@ msgid "your Claude Code"
 msgstr "your Claude Code"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Your code"
-msgstr "Your code"
+#~ msgid "Your code"
+#~ msgstr "Your code"
 
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Your diagnosis request came back"
@@ -44387,8 +44883,8 @@ msgid "Your display name"
 msgstr "Your display name"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
-msgid "Your first message starts it on this computer."
-msgstr "Your first message starts it on this computer."
+#~ msgid "Your first message starts it on this computer."
+#~ msgstr "Your first message starts it on this computer."
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "your Flowpad"
@@ -44548,8 +45044,8 @@ msgid "Your time zone"
 msgstr "Your time zone"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "your tokens"
-msgstr "your tokens"
+#~ msgid "your tokens"
+#~ msgstr "your tokens"
 
 #: src/pages/entry/InstallLanding.tsx
 msgid "Your workspace is ready"

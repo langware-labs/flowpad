@@ -340,7 +340,7 @@ class TurnEngine:
         existing = await self.processes_of(session)
         return next((p for p in existing if not is_session_error(str(getattr(p, "status", "")))), None)
 
-    async def _follow_definition(self, process, context: Optional[dict]) -> bool:
+    async def follow_definition(self, process, context: Optional[dict] = None) -> bool:
         """Bring a session made with an earlier definition of the agent to the one it has NOW -- its prompt, model,
         tools, skills and servers -- keeping what was said in it. Whether anything changed.
 
@@ -350,33 +350,51 @@ class TurnEngine:
         from flow_sdk.builtin.agent import worker_type_value  # noqa: PLC0415
         from flow_sdk.builtin.agent_run import (  # noqa: PLC0415
             DEFINITION,
+            HARNESS_CONTEXT,
             create_agentic_process_from_agent,
             definition_stamp,
+            place_overrides,
         )
+        from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import enforced_model  # noqa: PLC0415
 
         current = await type(self.agent).get_by_id(str(self.agent.id)) or self.agent
         overrides = self.deployment.overrides_for(current)
         held = dict(process.context_data or {})
         pinned, requested = held.get("agent_model"), (process.cli_config or {}).get("model")
-        if held.get(DEFINITION) == definition_stamp(current, overrides):
-            if not pinned or requested == pinned:
+        stamp = definition_stamp(current, overrides)
+        if held.get(DEFINITION) == stamp:
+            if enforced_model(process) in (None, requested):
                 return False
             process.cli_config = {**(process.cli_config or {}), "model": pinned}
             return True
-        stamp = definition_stamp(current, overrides)
-        moved = worker_type_value(overrides.get("worker_type") or current.worker_type) != process.worker_type
+        overrides = place_overrides(current, overrides)
+        named = overrides.get("worker_type") or current.worker_type
+        moved = bool(named) and worker_type_value(named) != process.worker_type
         if moved:
-            current = current.model_copy(update={"model": None, "cli_options": {}})
-            overrides = {k: v for k, v in overrides.items() if k not in ("worker_type", "model", "cli_options")}
+            # The worker, model and provider it names now are another worker's: this session keeps its own.
+            current = current.model_copy(
+                update={"worker_type": None, "model": None, "provider": held.get("agent_provider"), "cli_options": {}}
+            )
+            overrides = {
+                k: v for k, v in overrides.items() if k not in ("worker_type", "model", "provider", "cli_options")
+            }
+        before = process.cli_config or {}
         fresh = await create_agentic_process_from_agent(
-            current, overrides=overrides, context_data=dict(context or {}), worker_type=process.worker_type
+            current,
+            overrides=overrides,
+            context_data=dict(context or {}),
+            worker_type=process.worker_type,
+            project_id=process.project_id,
+            output_format=before.get("output_format"),
         )
         fresh.context_data[DEFINITION] = stamp
-        held.pop("instructions", None)
-        held.pop("agent_model", None)
+        for name in ("instructions", *HARNESS_CONTEXT):
+            held.pop(name, None)
         process.context_data = {**held, **fresh.context_data}
-        config = dict(fresh.cli_config or {})
-        if requested and (moved or requested != pinned) and not fresh.context_data.get("agent_model"):
+        # Which vendor session it goes on with is the session's, not the definition's.
+        session = {k: before[k] for k in ("session_id", "resume", "fork_session_id") if before.get(k)}
+        config = {**(fresh.cli_config or {}), **session}
+        if requested and (moved or requested != pinned) and not enforced_model(fresh):
             config["model"] = requested  # the person's own choice, or the one this session's worker knows
         if config.get("allowed_tools"):
             config["allowed_tools"] = [*config["allowed_tools"], *(held.get(GRANTED) or [])]
@@ -401,7 +419,7 @@ class TurnEngine:
             changed = any(getattr(process, k) != v for k, v in wanted.items())
             for k, v in wanted.items():
                 setattr(process, k, v)
-            if await self._follow_definition(process, context) or changed:
+            if await self.follow_definition(process, context) or changed:
                 await process.save()
             return process
         options: dict[str, Any] = {"visible": False, "pty_mode": False}
@@ -1450,7 +1468,11 @@ async def answer_one(
     ap = process or (await engine.find_process(session) if attended is not None and engine.deployment else None)
     if attended and await silenced_on(source, thread):
         await note_attendance(ap, attended)
-        console.info("✗ %s  %s — the agent is switched off on this conversation, not answered", source.channel or source.provider, who)
+        console.info(
+            "✗ %s  %s — the agent is switched off on this conversation, not answered",
+            source.channel or source.provider,
+            who,
+        )
         return await skip_message(message)
     if not await before_turn(engine, ap, attended):
         await _hold_failed(
@@ -1725,7 +1747,9 @@ def turn_header(driver_cls, message, attended: Optional[bool]) -> Optional[str]:
     if attended is None:
         return untrusted_header(driver_cls, message)
     channel = channel_class(driver_cls)
-    return TEAM_HEADER if channel is not None and channel.team_author(getattr(message, "data", None)) else CUSTOMER_HEADER
+    return (
+        TEAM_HEADER if channel is not None and channel.team_author(getattr(message, "data", None)) else CUSTOMER_HEADER
+    )
 
 
 def steer_body(text: str) -> str:

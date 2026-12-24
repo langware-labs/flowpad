@@ -1,6 +1,7 @@
 """A cloud deployment keeps its values in the hub store; "use mine" copies this computer's values there;
 a missing value warns and the deploy proceeds; deleting a credential reaches the hub.
 The hub is an in-memory double (``tests/utils/fake_hub_store``). No network."""
+
 from __future__ import annotations
 
 import json
@@ -33,18 +34,27 @@ def hub(monkeypatch):
 
 
 async def _agent(project) -> Agent:
-    agent = Agent(name="cloud-agent", project_id=str(project.id),
-                  dependencies={"stripe": DependencySpec(credential="stripe", vars={"STRIPE_KEY": "STRIPE_KEY"})})
+    agent = Agent(
+        name="cloud-agent",
+        project_id=str(project.id),
+        dependencies={"stripe": DependencySpec(credential="stripe", vars={"STRIPE_KEY": "STRIPE_KEY"})},
+    )
     await agent.save()
     return agent
 
 
 async def _stripe_here(project) -> None:
-    await save_credential(scope="project", project_id=str(project.id),
-                          manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"}, values={"STRIPE_KEY": VALUE})
+    await save_credential(
+        scope="project",
+        project_id=str(project.id),
+        manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"},
+        values={"STRIPE_KEY": VALUE},
+    )
 
 
-async def test_a_planned_cloud_deployment_keeps_its_values_in_the_hub_and_keeps_that_across_adoptions(home, project, hub):
+async def test_a_planned_cloud_deployment_keeps_its_values_in_the_hub_and_keeps_that_across_adoptions(
+    home, project, hub
+):
     agent = await _agent(project)
 
     deployment = await plan_for(agent, "production", provider="e2b")
@@ -84,6 +94,50 @@ async def test_a_missing_value_warns_the_deploy_proceeds_and_use_mine_fills_it_l
     assert hub.values[deployment_id] == {"STRIPE_KEY": VALUE}
 
 
+async def test_a_value_in_the_projects_hub_store_counts_for_what_the_agent_reads(home, project, hub):
+    agent = await _agent(project)
+    agent.dependencies["unnamed"] = DependencySpec(credential="mailer")  # names no variable: all of the credential's
+    await agent.save()
+    await _stripe_here(project)
+    for name in ("mailer", "other"):
+        await save_credential(
+            scope="project",
+            project_id=str(project.id),
+            values={},
+            manifest={"name": name, "vars": {f"{name.upper()}_KEY": {}}, "setup": "x"},
+        )
+    deployment = await plan_for(agent, "production", provider="e2b")
+    hub.values[str(project.id)] = {"STRIPE_KEY": VALUE, "MAILER_KEY": VALUE, "OTHER_KEY": VALUE}
+
+    items = {i.requirement.name: i for i in (await readiness(agent, deployment)).items}
+
+    assert (items["stripe"].status, items["stripe"].where) == ("declared", "project")
+    assert items["mailer"].status == "declared"
+    assert items["other"].status == "missing", "the hub places only what the agent reads"
+
+
+async def test_publishing_tells_the_hub_which_variables_the_agent_reads(home, project, hub, monkeypatch):
+    await save_credential(
+        scope="project",
+        project_id=str(project.id),
+        values={},
+        manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"},
+    )
+    agent = Agent(
+        name="reads", project_id=str(project.id), dependencies={"stripe": DependencySpec(credential="stripe")}
+    )
+    await agent.save()
+    monkeypatch.setattr("flow_sdk.builtin.project.Project.ensure_on_hub", AsyncMock(return_value=False))
+    monkeypatch.setattr("flow_sdk.builtin.asset_publishing.publish_git_asset", AsyncMock())
+    told = AsyncMock(return_value={})
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", told)
+
+    await agent.ensure_on_hub("user-1", force=True)
+
+    (sent,) = [c for c in told.await_args_list if c.args[:3] == ("PUT", "agent", agent.id)]
+    assert [(r["name"], r["vars"]) for r in sent.kwargs["payload"]["requirements"]] == [("stripe", ["STRIPE_KEY"])]
+
+
 async def test_a_protected_deployment_refuses_use_mine(home, project, hub):
     agent = await _agent(project)
     await _stripe_here(project)
@@ -119,8 +173,11 @@ async def test_an_oauth_need_on_a_cloud_deployment_needs_the_owners_authorizatio
     from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec
     from tests.utils.connection_rows import fake_connections
 
-    agent = Agent(name="cloud-slack", project_id=str(project.id),
-                  dependencies={"slack": DependencySpec(connection={"provider": "slack"})})
+    agent = Agent(
+        name="cloud-slack",
+        project_id=str(project.id),
+        dependencies={"slack": DependencySpec(connection={"provider": "slack"})},
+    )
     await agent.save()
     fake_connections(monkeypatch, {"slack": ConnectionSpec(provider="slack", display_name="Slack", connected=True)})
     deployment = await plan_for(agent, "production", provider="e2b")
@@ -157,8 +214,17 @@ async def test_flow_credentials_check_and_set_take_a_deployment(home, project, h
     check = ("credentials", "check", "stripe", "--project", str(project.id), "--deployment", deployment)
 
     missing = await run_flow(*check)
-    set_ = await run_flow("credentials", "set", "stripe", "--stdin", "--project", str(project.id),
-                          "--deployment", deployment, input=f"STRIPE_KEY={VALUE}\n")
+    set_ = await run_flow(
+        "credentials",
+        "set",
+        "stripe",
+        "--stdin",
+        "--project",
+        str(project.id),
+        "--deployment",
+        deployment,
+        input=f"STRIPE_KEY={VALUE}\n",
+    )
     ready = await run_flow(*check)
 
     assert (missing.exit_code, ready.exit_code) == (1, 0), (missing.stdout, set_.stdout, ready.stdout)
@@ -215,13 +281,23 @@ async def test_changing_an_allocation_names_its_deployment_and_a_new_deployment_
     """The deployment panel's "Change allocation" (`POST project/<id>/plan_deployment` naming the row's
     `deployment_id`) lands on that row; the same request naming none is a new deployment's, and plans a new one."""
     agent = await _agent(project)
-    allocation = {"source": f"llm_endpoint-{'5' * 8}-5555-4555-8555-{'5' * 12}", "cost_usd_per_day": 0.1,
-                  "model": "openai/gpt-5"}
+    allocation = {
+        "source": f"llm_endpoint-{'5' * 8}-5555-4555-8555-{'5' * 12}",
+        "cost_usd_per_day": 0.1,
+        "model": "openai/gpt-5",
+    }
     _request(monkeypatch, {"environment": "production", "provider": "e2b"})
     existing = (await _plan_over_rest(agent)).data["deployment"]
 
-    _request(monkeypatch, {"environment": "production", "provider": "e2b", "token_allocation": allocation,
-                           "deployment_id": existing["id"]})
+    _request(
+        monkeypatch,
+        {
+            "environment": "production",
+            "provider": "e2b",
+            "token_allocation": allocation,
+            "deployment_id": existing["id"],
+        },
+    )
     changed = (await _plan_over_rest(agent)).data["deployment"]
     _request(monkeypatch, {"environment": "production", "provider": "e2b", "token_allocation": allocation})
     new = (await _plan_over_rest(agent)).data["deployment"]
@@ -236,9 +312,11 @@ async def test_changing_an_allocation_names_its_deployment_and_a_new_deployment_
 async def test_use_mine_never_copies_an_llm_provider_key(home, project, hub):
     """A deployment is hub-funded: the key a laptop pays its own model calls with stays on the laptop."""
     agent = await _agent(project)
-    await save_credential(scope="user", manifest={"name": "openrouter", "vars": {"OPENROUTER_API_KEY": {}},
-                                                  "setup": "x", "lm_provider": "openrouter"},
-                          values={"OPENROUTER_API_KEY": "sk-or-mine"})
+    await save_credential(
+        scope="user",
+        manifest={"name": "openrouter", "vars": {"OPENROUTER_API_KEY": {}}, "setup": "x", "lm_provider": "openrouter"},
+        values={"OPENROUTER_API_KEY": "sk-or-mine"},
+    )
     deployment = await plan_for(agent, "production", provider="e2b")
 
     result = await use_mine(str(deployment.id), ["OPENROUTER_API_KEY"])
@@ -259,7 +337,9 @@ async def test_a_cloud_deployment_that_cannot_pay_for_a_turn_is_still_ready_and_
     hub.funding[str(deployment.id)]["exhausted"] = "limit 'cost_usd_per_day' used up on cloud-agent tokens"
     spent = await readiness(agent, deployment)
 
-    assert unknown.ready and not [i for i in unknown.items if i.requirement.kind == "funding"], "a hub that cannot say blocks nothing"
+    assert unknown.ready and not [i for i in unknown.items if i.requirement.kind == "funding"], (
+        "a hub that cannot say blocks nothing"
+    )
     (item,) = [i for i in funded.items if i.requirement.kind == "funding"]
     assert funded.ready and item.status == "verified" and item.where == "cloud-agent tokens (its token allocation)"
     (item,) = [i for i in spent.items if i.requirement.kind == "funding"]
@@ -299,7 +379,9 @@ async def test_a_slack_source_on_its_bot_token_deploys_without_a_user_token(home
     agent = Agent(name="cloud-slack-bot", project_id=str(project.id))
     await agent.save()
     await make_data_source("slack", name="Slack bot", owner=f"agent-{agent.id}").save()
-    await save_credential(scope="project", project_id=str(project.id), manifest=_slack_credential(), values={"SLACK_BOT_TOKEN": VALUE})
+    await save_credential(
+        scope="project", project_id=str(project.id), manifest=_slack_credential(), values={"SLACK_BOT_TOKEN": VALUE}
+    )
     monkeypatch.setattr(Agent, "ensure_on_hub", _published)  # publishing is the git path's; not under test here
     monkeypatch.setattr("flow_sdk.builtin.project.Project.ensure_on_hub", AsyncMock(return_value=False))
     deployment = await plan_for(agent, "production", provider="e2b")
@@ -309,3 +391,44 @@ async def test_a_slack_source_on_its_bot_token_deploys_without_a_user_token(home
     assert copied["copied"] == ["SLACK_BOT_TOKEN"], f"the token the source runs on is what gets copied: {copied}"
     await deploy_ended(agent, "user-1", "production", provider="e2b", deployment_id=str(deployment.id))
     assert len(hub.deploys) == 1
+
+
+async def test_a_slack_sign_in_is_connected_then_authorized_or_published_without(home, project, hub, monkeypatch):
+    from flow_sdk.builtin.credential import Credential, write_setup_choice
+    from flow_sdk.builtin.readiness import NotReady
+    from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec
+
+    await DataDriver.find("slack")
+    agent = Agent(name="cloud-slack-signin", project_id=str(project.id))
+    await agent.save()
+    await make_data_source("slack", name="Slack", owner=f"agent-{agent.id}").save()
+    credential = _slack_credential()
+    await save_credential(scope="project", project_id=str(project.id), manifest=credential, values={})
+    await write_setup_choice(await Credential.get("slack_channel", project), "signin")
+    monkeypatch.setattr(Agent, "ensure_on_hub", _published)
+    monkeypatch.setattr("flow_sdk.builtin.project.Project.ensure_on_hub", AsyncMock(return_value=False))
+    deployment = await plan_for(agent, "production", provider="e2b")
+    # The hub made its Request URL: a value of the credential, and no way to sign in.
+    hub.values[str(deployment.id)] = {"SLACK_WEBHOOK_URL": "https://hub.test/hook"}
+    scopes = credential["signin_methods"]["signin"]["connection"]["scopes"]
+
+    grants = AsyncMock(return_value=[])
+    monkeypatch.setattr("flow_sdk.core.connections.specs._list_connection_specs_local", grants)
+    before = (await readiness(agent, deployment)).items
+    assert {(i.status, i.connection, i.remedy) for i in before} == {("missing", "slack", "")}
+    assert all(i.scopes == scopes and not i.missing for i in before), "what to sign in with, and nothing to type"
+
+    with pytest.raises(NotReady):
+        await deploy_ended(agent, "user-1", "production", provider="e2b", deployment_id=str(deployment.id))
+    ended = await deploy_ended(
+        agent, "user-1", "production", provider="e2b", deployment_id=str(deployment.id), accept_missing=True
+    )
+    assert len(hub.deploys) == 1 and "Published without slack" in ended.model_dump_json()
+
+    grants.return_value = [
+        ConnectionSpec(provider="slack", display_name="Slack", connected=True, granted_scopes=scopes)
+    ]
+    connected = (await readiness(agent, deployment)).items
+    assert {(i.status, i.remedy) for i in connected} == {("missing", "authorize")}, "the machine may not use it yet"
+    await deployment.authorize("slack")
+    assert (await readiness(agent, deployment)).ready

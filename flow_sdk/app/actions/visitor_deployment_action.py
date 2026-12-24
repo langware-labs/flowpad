@@ -18,6 +18,7 @@ from fastapi import HTTPException
 
 from flow_sdk.actions import action
 from flow_sdk.core.entity.entity_model import Entity
+from flow_sdk.responses.response import ApiSuccessResponse
 
 _OFFLINE_DETAIL = "Setting up visitor trials requires Flowpad Cloud and a published agent."
 
@@ -45,13 +46,21 @@ async def disable_public_deployments(self: Entity):
 
 @action.get(action_name="public_deployments", types=["agent"])
 async def public_deployments(self: Entity):
-    """The public-deployment settings, invite codes and boxes — hub-only."""
+    """The public-deployment settings, invite codes and boxes — hub-only. An agent the hub does not have shares nothing."""
+    if not self.remote:
+        return ApiSuccessResponse(data={"settings": None, "codes": [], "deployments": []})
     raise HTTPException(status_code=409, detail=_PUBLIC_OFFLINE_DETAIL)
 
 
 @action.post(action_name="add_public_codes", types=["agent"])
 async def add_public_codes(self: Entity):
     """Mint invite codes — hub-only."""
+    raise HTTPException(status_code=409, detail=_PUBLIC_OFFLINE_DETAIL)
+
+
+@action.post(action_name="rename_public_code", types=["agent"])
+async def rename_public_code(self: Entity):
+    """Say who one invite code is for — hub-only."""
     raise HTTPException(status_code=409, detail=_PUBLIC_OFFLINE_DETAIL)
 
 
