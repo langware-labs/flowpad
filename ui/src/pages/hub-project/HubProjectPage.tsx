@@ -5,6 +5,8 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { hubProjectAssetDock, isProjectGitSub } from '@src/lib/hub-page-url';
 import { HubProjectGitView } from './HubProjectGitView';
 import { ProjectHome } from '@src/components/project-home/ProjectHome';
+import { ProjectPlugins } from '@src/components/project-plugins/ProjectPlugins';
+import { useProjectPlugins } from '@src/components/project-plugins/use-plugin';
 import { AssetMode } from '@src/navigation/asset-doc-types';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -34,6 +36,7 @@ function HubProjectAssets({ projectId }: { projectId: string }) {
   const assets = queries
     .flatMap((query) => query.data ?? [])
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const { data: plugins } = useProjectPlugins(projectId);
   const isLoading = queries.some((query) => query.isLoading);
 
   if (isLoading)
@@ -43,7 +46,7 @@ function HubProjectAssets({ projectId }: { projectId: string }) {
       </p>
     );
   if (!assetTypes.length || !assets.length) {
-    return (
+    return plugins?.length ? null : (
       <p className="text-sm text-muted-foreground">
         <Trans>No published assets yet.</Trans>
       </p>
@@ -108,7 +111,12 @@ export function HubProjectPage() {
       setupPage={setupPage}
       deploymentsPage={deploymentsPage}
       pluginsPage={pluginsPage}
-      cloudContent={<HubProjectAssets projectId={projectId} />}
+      cloudContent={
+        <div className="flex flex-col gap-6">
+          <HubProjectAssets projectId={projectId} />
+          <ProjectPlugins projectId={projectId} />
+        </div>
+      }
     />
   );
 }

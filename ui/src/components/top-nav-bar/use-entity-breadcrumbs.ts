@@ -278,10 +278,10 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     [dataSourcesRoute],
   );
   const { data: pageSource } = useEntity<DataSource>(sourceTypeId);
-  // One plugin's page, among its project's plugins: `<project> › <plugin>`.
+  // One plugin's page, among its project's plugins: `<project> › <plugin>`. The hub keeps its release, not the row.
   const pluginTypeId = useMemo(() => {
     const id = dock?.projectLandingPage ? dock.options?.[PROJECT_PLUGIN_PARAM] : null;
-    return id ? new TypeId(AgentPlugin.type, id) : null;
+    return id && dataContext.caps.localFiles ? new TypeId(AgentPlugin.type, id) : null;
   }, [dockKey, dock?.options?.[PROJECT_PLUGIN_PARAM]]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: pagePlugin } = useEntity<AgentPlugin>(pluginTypeId);
   // A conversation read on its source's page: `Data sources › <source> › <conversation>`.

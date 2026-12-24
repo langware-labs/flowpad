@@ -2,7 +2,7 @@ import { Trans } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { Download, KeyRound, Webhook, type LucideIcon } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
-import { AgentPlugin, Project, type PluginPartKind, type PublishedPlugin } from '@sdk';
+import { AgentPlugin, dataContext, Project, type PluginPartKind, type PublishedPlugin } from '@sdk';
 
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { InstallButton } from '@src/components/install/InstallButton';
@@ -23,14 +23,13 @@ import {
 import { Button } from '@src/components/ui/button';
 import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { CopyableCommand } from '@src/components/version-popover/version-popover';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 
 const KINDS: PluginPartKind[] = ['skill', 'mcp', 'subagent', 'command'];
 
 /** A released plugin as the person who may install it reads it: how to get it in their agent, what they get, what it
  *  asks for and what starts by itself. One page on the hub and the desktop; only Install differs, because the hub
  *  hands it to the person's desktop. */
-export function PluginDiscoverBody({ typeid, notFound }: { typeid: string; notFound: ReactNode }) {
+export function PublishedPluginView({ typeid, notFound }: { typeid: string; notFound: ReactNode }) {
   const { data: row, isLoading } = useQuery({
     queryKey: ['published-asset', typeid],
     queryFn: () => Project.getPublishedAsset(typeid),
@@ -68,13 +67,13 @@ export function PluginDiscoverBody({ typeid, notFound }: { typeid: string; notFo
           </p>
           {plugin.description && <p className="mt-2 text-sm">{plugin.description}</p>}
         </div>
-        {isHubOnly() ? (
-          <InstallButton project={publisher} typeid={typeid} name={plugin.name} />
-        ) : (
+        {dataContext.caps.localFiles ? (
           <Button size="sm" onClick={() => openInstallRequest(row)} data-testid="install-button">
             <Download />
             <Trans>Install</Trans>
           </Button>
+        ) : (
+          <InstallButton project={publisher} typeid={typeid} name={plugin.name} />
         )}
       </header>
       <InYourAgent commands={plugin.commands} />

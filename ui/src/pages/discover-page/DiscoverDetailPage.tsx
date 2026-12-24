@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { DiscoverChrome } from './DiscoverChrome';
 import { DiscoverHeaderStrip, DiscoverRow, StateChip } from './DiscoverRow';
-import { PluginDiscoverBody } from './PluginDiscoverBody';
+import { PublishedPluginView } from '@src/components/project-plugins/PublishedPluginView';
 import { ProvenanceLink } from './ProvenanceLink';
 import { bodyCopyKey, fromDirectoryRow, installCommand, type BodyCopyKey, type DiscoverItem } from './discover-model';
 import { useDiscoverBody } from './use-discover-body';
@@ -47,7 +47,7 @@ export default function DiscoverDetailPage() {
   if (!typeid.startsWith(`${AgentPlugin.type}-`)) return <AssetDetail typeid={typeid} />;
   return (
     <DetailFrame projectId={dataContext.project?.id ?? null}>
-      <PluginDiscoverBody typeid={typeid} notFound={<NotFound />} />
+      <PublishedPluginView typeid={typeid} notFound={<NotFound />} />
     </DetailFrame>
   );
 }

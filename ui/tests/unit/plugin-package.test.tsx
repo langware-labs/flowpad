@@ -15,7 +15,7 @@ import { installRequestStore } from '@src/components/install/install-request-sto
 import { ProjectDependenciesCard } from '@src/components/project-home/ProjectDependenciesCard';
 import { packageSub } from '@src/components/project-plugins/PluginPackage';
 import { TooltipProvider } from '@src/components/ui/tooltip';
-import { PluginDiscoverBody } from '@src/pages/discover-page/PluginDiscoverBody';
+import { PublishedPluginView } from '@src/components/project-plugins/PublishedPluginView';
 
 const TYPEID = 'agent_plugin-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const part = (kind: string, name: string, more = {}) => ({ kind, name, description: '', host: '', event: '', tool: '', agents: [], ...more });
@@ -81,7 +81,7 @@ describe('the page a plugin is installed from', () => {
     vi.spyOn(Project, 'getPublishedAsset').mockResolvedValue(ROW);
     show(
       <>
-        <PluginDiscoverBody typeid={TYPEID} notFound="gone" />
+        <PublishedPluginView typeid={TYPEID} notFound="gone" />
         <AddAssetDialogRoot />
       </>,
     );
@@ -100,7 +100,7 @@ describe('the page a plugin is installed from', () => {
 
   it('is not a plugin nobody published', async () => {
     vi.spyOn(Project, 'getPublishedAsset').mockRejectedValue(new Error('404'));
-    show(<PluginDiscoverBody typeid={TYPEID} notFound="gone" />);
+    show(<PublishedPluginView typeid={TYPEID} notFound="gone" />);
     expect(await screen.findByText('gone')).toBeInTheDocument();
   });
 });
