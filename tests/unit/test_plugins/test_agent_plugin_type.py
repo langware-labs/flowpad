@@ -4,7 +4,8 @@ import uuid
 
 import pytest
 
-from flow_sdk.assets.identity_carrier import NotWritable
+from flow_sdk.assets import AssetFolder
+from flow_sdk.assets.identity_carrier import UnclaimedPath
 from flow_sdk.assets.types.agent_plugin import extract_agent_plugin, read_manifest
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.functions.agent_plugin import agent_plugin_fn
@@ -33,10 +34,12 @@ def test_the_id_goes_into_flowpads_block_and_every_other_key_stays(tmp_path, inf
     }
 
 
-def test_another_tools_plugin_json_is_never_written_into(tmp_path, info):
+@pytest.mark.parametrize("text", ['{"type": "panel", "id": "grafana-clock"}', "{ // half typed", "[]"])
+def test_a_plugin_json_that_is_not_ours_is_no_asset_and_never_written_into(tmp_path, info, text):
     path = tmp_path / "plugin.json"
-    path.write_text('{"type": "panel", "id": "grafana-clock"}')
-    with pytest.raises(NotWritable):
+    path.write_text(text)
+    assert AssetFolder(path=tmp_path).assets() == []  # and the rest of the folder still scans
+    with pytest.raises(UnclaimedPath):
         resolve_id(info, path)
     assert read_manifest(path) is None
     assert extract_agent_plugin(FSRef(path), str(uuid.uuid4())) == []

@@ -25,6 +25,7 @@ from flow_sdk.assets.identity_carrier import (
     ForeignId,
     Found,
     IdentityCarrier,
+    JsonExtension,
     NotWritable,
     UnclaimedPath,
     Unstamped,
@@ -620,6 +621,8 @@ class TypeInfo:
             return f"{path.name} is the main document of {', '.join(sorted(owners))}"
         if layout.kind not in (LayoutKind.FILE, LayoutKind.MAIN_FILE):
             return f"not shaped as a {self.type_name} ({self.shape})"
+        if isinstance(self.carrier, JsonExtension) and not self.carrier.accepts(path):
+            return f"{path.name} does not say it is one: another tool's file of that name, or not readable"
         return None
 
     def read_id(self, ref: Any) -> str | None:

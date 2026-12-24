@@ -14,10 +14,10 @@ _IN_ORDER = (*FOLDERS.items(), (PluginTarget.OTHERS, ""))
 
 
 def read_tree(folder: Path) -> Tree:
-    """A release's files on disk."""
+    """The files of a release Flowpad wrote (the ledger's copy, never a checkout: :func:`release.tree_at` reads one)."""
     return {
         p.relative_to(folder).as_posix(): TreeFile(p.read_bytes(), bool(p.stat().st_mode & 0o100))
-        for p in sorted(folder.glob("**/*")) if p.is_file() and ".git" not in p.relative_to(folder).parts
+        for p in sorted(folder.rglob("*")) if p.is_file()
     }
 
 

@@ -110,12 +110,11 @@ class PluginPlacesSpec(AssetDocumentSpec):
 
 
 class FlowpadBlockSpec(AssetDocumentSpec):
-    """``extensions["ai.flowpad"]``. ``parts`` is None on a manifest made elsewhere: its parts are what the
-    standard folders beside it hold."""
+    """``extensions["ai.flowpad"]``; the plugin's id is in it too, as its carrier (``PLUGIN_IDENTITY``). ``parts``
+    is None on a manifest made elsewhere: its parts are what the standard folders beside it hold."""
 
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
-    id: str = ""
     parts: list[PluginPartRef] | None = None
     made_for: list[PluginTarget] = Field(default_factory=lambda: list(PluginTarget))
     places: PluginPlacesSpec = Field(default_factory=PluginPlacesSpec)
