@@ -22,7 +22,6 @@ from flow_sdk.core.auth.custom import local_signin
 from flow_sdk.core.auth.models import SignupInfo
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.db.drivers.db_driver import DBResetProfile, get_db_driver
-from flow_sdk.fs_store.path_utils import resolve_paths_once
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info, get_current_service_config
@@ -412,23 +411,19 @@ class ApiJSONResponse(JSONResponse):
         (FLOWPAD-2438). ``json.dumps`` walks them in C and calls the encoder only for a value it cannot
         write itself (a model, a date). Two things only the full walk handles, so they still take it: a
         key that is not a JSON key (a UUID), and a ``_sa*`` key, which the encoder leaves out.
-
-        Each path is resolved once per body: a project's computed fields each asked the disk about the same
-        folder, 2.0-2.8 s for a list of 176 projects on Windows (FLOWPAD-2448).
         """
         if isinstance(content, ApiResponse):
             envelope = content.model_copy(update={"data": None}).model_dump()
             envelope["data"] = content.data
             content = envelope
         dumps = partial(json.dumps, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-        with resolve_paths_once():
-            try:
-                text = dumps(content, default=jsonable_encoder)
-                needs_walk = '{"_sa' in text or ',"_sa' in text
-            except TypeError:
-                needs_walk = True
-            if needs_walk:
-                text = dumps(jsonable_encoder(content))
+        try:
+            text = dumps(content, default=jsonable_encoder)
+            needs_walk = '{"_sa' in text or ',"_sa' in text
+        except TypeError:
+            needs_walk = True
+        if needs_walk:
+            text = dumps(jsonable_encoder(content))
         return text
 
     def render(self, content) -> bytes:

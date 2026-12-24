@@ -19,15 +19,15 @@ sites:
     note: FAILING? read this tag's rules before editing - a project's folder is resolved once per response; never raise the limit
 proven: 2026-12-23 · FLOWPAD-2448
 statements:
-  - text: While one response is written, `canonical_posix_path` asks the disk about each path once.
-  - text: Nothing is kept after the response, so a folder that was moved or relinked is seen by the next one.
+  - text: While one project is serialized, `canonical_posix_path` asks the disk about each path once.
+  - text: Nothing is kept after the project is serialized, so a folder that was moved or relinked is seen by the next one.
   - text: The lookup count is the exact guard. The time limit also depends on how busy the machine is.
   - text: The limit is 1 s, approved by the user on 2026-12-24. Do not raise it again without approval.
 ```
 
 ## Expected behavior
 
-`ApiJSONResponse.encode_text` (`flow_sdk/server/routes/graph.py`) writes the body inside `resolve_paths_once()`
+`Project.api_json_serializer` (`flow_sdk/builtin/project.py`) serializes a project inside `resolve_paths_once()`
 (`flow_sdk/fs_store/path_utils.py`). A project's `hidden`, `folder_name_mismatch` and `context_roots` all need its
 folder's canonical path, and share one lookup.
 
@@ -43,6 +43,7 @@ review. The limit was 0.5 s then.
 
 ## Failure modes
 
-- **The lookup count is above 1.** A computed field resolves the folder without `canonical_posix_path`, or the body
-  is written outside `resolve_paths_once()`.
+- **The lookup count is above 1.** A computed field resolves the folder without `canonical_posix_path`, the
+  project is serialized outside `resolve_paths_once()`, or the response is encoded twice (the full walk in
+  `ApiJSONResponse.encode_text`).
 - **Only the time fails.** Check how busy the machine is, then profile the render.

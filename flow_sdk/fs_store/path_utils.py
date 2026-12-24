@@ -61,8 +61,8 @@ _RESOLVED_PATHS: ContextVar[dict[str, str] | None] = ContextVar("resolved_paths"
 def resolve_paths_once() -> Iterator[None]:
     """Inside this block ``canonical_posix_path`` asks the disk about each path once.
 
-    For one synchronous piece of work that asks about the same folders again and again, such as writing a
-    response: several fields of a project row are computed from its folder. Nothing is kept after the block,
+    For one synchronous piece of work that asks about the same folders again and again, such as serializing a
+    project: several of its fields are computed from its folder. Nothing is kept after the block,
     so a folder that is moved or relinked is seen by the next one.
     """
     if _RESOLVED_PATHS.get() is not None:
