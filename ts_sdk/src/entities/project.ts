@@ -1265,7 +1265,7 @@ export class Project extends APIEntity<Project> {
     return this.changingDependencies(async () => {
       const response = await this.post<({ dependencies: DependencyState[] } & ProjectContextPayload) | null>(
         'resolve-dependencies',
-        options.update ? { update: true, only: options.only ?? '' } : undefined,
+        options.update ? { update: true, ...(options.only && { only: options.only }) } : undefined,
       );
       this.adoptContext(response);
       return response?.dependencies ?? [];
