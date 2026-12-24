@@ -4623,7 +4623,7 @@ msgid "After"
 msgstr "After"
 
 #. placeholder {0}: seconds / 60
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "After {0} min idle"
 msgstr "After {0} min idle"
 
@@ -6620,7 +6620,7 @@ msgstr "Auto-launch failed: {reason}. Open the project again to retry."
 msgid "auto-login off"
 msgstr "auto-login off"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "Auto-pause"
 msgstr "Auto-pause"
 

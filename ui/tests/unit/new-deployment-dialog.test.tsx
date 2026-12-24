@@ -217,6 +217,28 @@ describe('New deployment', () => {
     expect(notify.info).not.toHaveBeenCalled();
   });
 
+  it("auto-pause is chosen beside the machine, from an agent's page too; a monthly machine has none", async () => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.releasePointerCapture = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { deploy } = renderDialog(AGENT_ID, null, true);
+    fireEvent.click(screen.getByTestId('new-deployment-back'));
+    expect(screen.getByTestId('new-deployment-idle')).toHaveTextContent('After 15 min idle');
+    await userEvent.click(screen.getByTestId('new-deployment-idle'));
+    await userEvent.click(screen.getByRole('option', { name: 'After 5 min idle' }));
+    pick('hourly', 'sm');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ idlePauseSeconds: 300 })));
+    cleanup();
+    const monthly = renderDialog(AGENT_ID);
+    fireEvent.click(screen.getByTestId('new-deployment-billing-monthly'));
+    expect(screen.queryByTestId('new-deployment-idle')).toBeNull();
+    pick('monthly', 'sm');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(monthly.deploy.mock.calls[0][0]?.idlePauseSeconds).toBeUndefined());
+  });
+
   it('a checklist not ready blocks Launch on "Who uses it" too, and lists right there what to finish', async () => {
     checklist.ready = false;
     renderDialog(AGENT_ID);

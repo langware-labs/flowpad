@@ -30,6 +30,7 @@ import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-poin
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 
 import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './AgentModeFields';
+import { AutoPauseField, DEFAULT_IDLE_SECONDS } from './AutoPauseField';
 import type { ActivityProgressSpec } from '@sdk/activity';
 import { useWatch } from '@sdk/react/hooks';
 
@@ -103,8 +104,8 @@ interface NewDeploymentDialogProps {
 }
 
 /**
- * Publish a project to a cloud machine, in two steps: (1) how it bills and its size, with the price; (2) who uses it:
- * Shared (one machine for all) or Private (each person's own) and, when the project has several agents, which one is
+ * Publish a project to a cloud machine, in two steps: (1) how it bills, its size and when it pauses, with the price;
+ * (2) who uses it: Shared (one machine for all) or Private (each person's own) and, with several agents, which one is
  * the main agent (the project's recommendation unless changed, or none). What else it needs — its source (a commit —
  * the project's HEAD by default — a tag or a release), environment, values and tokens — has a default and is one link
  * away. Running on this computer is the project's own switch.
@@ -140,6 +141,7 @@ export function NewDeploymentDialog({
   const [step, setStep] = useState<DeployStep>(fromAgent ? DeployStep.Audience : DeployStep.Machine);
   const [billing, setBilling] = useState<MachineBilling>('hourly');
   const [size, setSize] = useState<ComputeNodeSize>(ComputeNodeSize.SMALL);
+  const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS);
   const [launching, setLaunching] = useState(false);
   // Why the last Launch failed, shown beside Launch (a failure is not a notification).
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -304,6 +306,8 @@ export function NewDeploymentDialog({
         provider: machine.provider,
         tokenAllocation,
         machineSize: machine.size,
+        // A monthly machine never pauses on its own.
+        idlePauseSeconds: shownBilling === 'hourly' ? idleSeconds : undefined,
         sourceKind,
         // With a commit to make first, the HEAD read here is not the one that deploys: the backend names its own.
         sourceRef: sourceRef.trim() || (sourceKind === 'commit' && !pending ? headCommit || null : null),
@@ -321,7 +325,6 @@ export function NewDeploymentDialog({
               identity: 'deployment' as const,
               agentMode: agentMode.mode,
               channels: agentMode.channels,
-              idlePauseSeconds: agentMode.idleSeconds,
             }
           : {}),
       });
@@ -565,7 +568,7 @@ export function NewDeploymentDialog({
             ) : (
               <>
                 <div className="flex items-center gap-3">
-                  <Label className="w-14 text-xs text-muted-foreground">
+                  <Label className="w-20 text-xs text-muted-foreground">
                     <Trans>Billing</Trans>
                   </Label>
                   <div className="flex gap-1 rounded-md bg-muted p-1" role="radiogroup" aria-label={t`Billing`}>
@@ -588,7 +591,7 @@ export function NewDeploymentDialog({
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Label className="w-14 text-xs text-muted-foreground">
+                  <Label className="w-20 text-xs text-muted-foreground">
                     <Trans>Size</Trans>
                   </Label>
                   <div className="flex flex-1 gap-2" role="radiogroup" aria-label={t`Size`}>
@@ -616,6 +619,7 @@ export function NewDeploymentDialog({
                     ))}
                   </div>
                 </div>
+                {shownBilling === 'hourly' && <AutoPauseField value={idleSeconds} onChange={setIdleSeconds} />}
                 <div className="text-center" data-testid="new-deployment-price">
                   <span className="text-xl font-semibold">{price}</span>
                 </div>

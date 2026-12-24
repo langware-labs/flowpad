@@ -4623,7 +4623,7 @@ msgid "After"
 msgstr ""
 
 #. placeholder {0}: seconds / 60
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "After {0} min idle"
 msgstr "بعد {0} دقيقة من الخمول"
 
@@ -6620,7 +6620,7 @@ msgstr "فشل التشغيل التلقائي: {reason}. أعيدوا فتح ا
 msgid "auto-login off"
 msgstr "تسجيل الدخول التلقائي معطّل"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "Auto-pause"
 msgstr "إيقاف مؤقت تلقائي"
 

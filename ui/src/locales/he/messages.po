@@ -4623,7 +4623,7 @@ msgid "After"
 msgstr ""
 
 #. placeholder {0}: seconds / 60
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "After {0} min idle"
 msgstr "לאחר {0} דקות חוסר פעילות"
 
@@ -6620,7 +6620,7 @@ msgstr "ההפעלה האוטומטית נכשלה: {reason}. פתחו את הפ
 msgid "auto-login off"
 msgstr "כניסה אוטומטית כבויה"
 
-#: src/components/assets/editor/agent-profile/AgentModeFields.tsx
+#: src/components/assets/editor/agent-profile/AutoPauseField.tsx
 msgid "Auto-pause"
 msgstr "השהיה אוטומטית"
 

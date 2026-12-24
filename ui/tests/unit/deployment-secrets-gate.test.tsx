@@ -348,6 +348,7 @@ describe('the new deployment dialog', () => {
       provider: 'e2b',
       tokenAllocation: null,
       machineSize: 'sm',
+      idlePauseSeconds: 900,
       sourceKind: 'commit',
       sourceRef: null,
       mainAgentId: null,
