@@ -59,7 +59,12 @@ export const useReleasePlan = (pluginId: string) =>
 
 /** How many people have it in a project; null when nobody can say. */
 export const usePeopleUsing = (pluginId: string, enabled: boolean) =>
-  useQuery({ queryKey: [...ofPlugin(pluginId), 'use'], queryFn: () => AgentPlugin.peopleUsing(pluginId), enabled });
+  useQuery({
+    queryKey: [...ofPlugin(pluginId), 'use'],
+    queryFn: () => AgentPlugin.peopleUsing(pluginId),
+    enabled,
+    ...FRESH,
+  });
 
 /** After an action: every page of this plugin reads again, without waiting for the news of it. */
 export function useRefreshPlugin(projectId: string, pluginId: string) {

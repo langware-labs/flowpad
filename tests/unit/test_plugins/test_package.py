@@ -52,7 +52,7 @@ async def _plugin(project):
 
 
 @pytest.mark.long
-async def test_a_project_gets_the_release_and_nothing_of_the_makers_project(kit, dana):
+async def test_a_project_gets_the_release_and_nothing_of_the_makers_project(kit, dana, tmp_path):
     state = await _add(dana)
     folder = Path(state.local_path)
     assert folder != kit.root and not (folder / "agentic-assets").exists()
@@ -60,6 +60,15 @@ async def test_a_project_gets_the_release_and_nothing_of_the_makers_project(kit,
     assert state.plugin.typeid == "agent_plugin" and dana.counted == [([], ["agent_plugin"])]
     # Its files are a plugin of the session, not one more folder to read, and not a plugin this project makes.
     assert package.folders_only(dana.include_dirs) == []
+    # Another project of the same person uses the same copy, and is told of a new version too.
+    (tmp_path / "sales").mkdir()
+    sales = Project(name=unique_project_name("sales"), fs_storage_mount_path=str(tmp_path / "sales"))
+    await sales.save()
+    assert Path((await _add(sales)).local_path) == folder
+    (kit.root / ".claude/skills/draft-reply/SKILL.md").open("a").write("\nBe brief.\n")
+    git_cmd(kit.root, "commit", "-qam", "Shorter replies")
+    await kit.go(kit.fresh("1.0.1", "Shorter replies."))
+    assert [s.plugin.newer for s in await sales.check_dependency_updates()] == ["1.0.1"]
     # The maker's project, asked for as it is, is still the maker's checkout.
     source = await dana.add_dependency(f"git+{REPO}#main", name="kit-source")
     assert Path(source.local_path) == kit.root and source.plugin is None

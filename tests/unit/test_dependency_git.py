@@ -360,6 +360,19 @@ async def test_an_update_check_counts_commits_behind_and_pull_brings_them_in(tmp
     assert (Path(state.local_path) / "NEWS.md").is_file()
 
 
+async def test_a_page_opened_before_the_clone_was_there_does_not_disown_it(tmp_path: Path, vendor_repo: str) -> None:
+    """A listing holds the project as it was when its request came, and waits while the add clones. It used to go on
+    without the link the add wrote, and save the clone as one the person made: never looked at for updates again."""
+    project = await _project(tmp_path, "customer-a")
+    page = await Project.get_by_id(project.id)
+    await project.add_dependency(vendor_repo)
+    assert page is not project and page.include_dirs == []
+    assert [s.state for s in await page.dependencies()] == ["ready"]
+
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+    assert [s.behind for s in await page.check_dependency_updates()] == [1]
+
+
 async def test_a_pull_that_would_lose_local_changes_says_so(tmp_path: Path, vendor_repo: str) -> None:
     """A conflicting local edit is kept, and the row says why the checkout stayed behind —
     before this, a failed pull was only logged and the row read plain "ready"."""

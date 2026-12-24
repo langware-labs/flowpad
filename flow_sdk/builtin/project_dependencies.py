@@ -241,7 +241,8 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
         # dependency itself), or an earlier clone that no project registered yet. Adopting it
         # needs no network, so a status read finds it too.
         repo = target if here else None
-    made = False
+    # A plugin's release is only ever checked out by Flowpad: whichever project asked for it, it is ours to update.
+    cloned = cloned or (repo is not None and await asyncio.to_thread(is_release, repo))
     pull_error = None
     if repo is None:
         if not fetch:
@@ -249,7 +250,7 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
         result = await git_clone(origin.clone_url(), str(target), branch=branch or None, token=await _github_token())
         if not result.ok:
             raise _NotReady("unreachable", f"could not clone {origin.clone_url()}: {result.detail}")
-        repo, made = target, True
+        repo, cloned = target, True
     elif update and cloned:
         if _has_local_changes(await _checkout_status(repo)):
             # ``pull --autostash`` would replay them onto the new commits and leave conflict markers in
@@ -273,7 +274,7 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
     if folder.path != path:
         folder.path = path
         await folder.save()
-    return _Found(folder, path, "git", True, cloned=made or cloned, note=note, pull_error=pull_error)
+    return _Found(folder, path, "git", True, cloned=cloned, note=note, pull_error=pull_error)
 
 
 async def _file(target: str, base: Path) -> _Found:
@@ -615,6 +616,16 @@ def safe_name(raw: str) -> str:
     return (name or "dependency")[:64]
 
 
+async def _reread_links(project: "Project") -> None:
+    """``project`` was loaded before its turn came, and the run before it may have written links since: going on
+    without them would write them again as if Flowpad had not made those clones."""
+    now = await type(project).get_by_id(str(project.id))
+    if now is None or now is project:
+        return
+    for field in ("shared_context_entities", "private_context_entities_", "shared_context_entity_data", "private_context_entity_data"):
+        setattr(project, field, getattr(now, field))
+
+
 async def resolve(
     project: "Project",
     *,
@@ -638,6 +649,7 @@ async def resolve(
         return []
     lock = keyed_loop_lock(_LOCKS, str(project.id))
     async with lock:
+        await _reread_links(project)
         before = await asyncio.to_thread(package.packages_of, project)
         states = await _resolve(project, Path(root_str), fetch=fetch, install=install, update=update, only=only, index=index)
         states = await package.with_plugins(project, states, settle=fetch)
