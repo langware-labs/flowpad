@@ -15,6 +15,8 @@ import { ProjectLanguageCard } from './ProjectLanguageCard';
 import { ProjectDataSources } from './ProjectDataSources';
 import { ProjectApps } from './ProjectApps';
 import { ProjectMcpServers } from './ProjectMcpServers';
+import { ProjectPlugins } from '@src/components/project-plugins/ProjectPlugins';
+import { ProjectPluginsPage } from '@src/components/project-plugins/ProjectPluginsPage';
 import { ProjectDependenciesCard } from './ProjectDependenciesCard';
 import { QuickCreateModal } from '@src/components/quick-create/QuickCreateModal';
 import { Button } from '@src/components/ui/button';
@@ -49,6 +51,8 @@ interface ProjectHomeProps {
   setupPage?: boolean;
   /** Draw the project's Deployments page (`/dock/project/<id>/project-deployments`). */
   deploymentsPage?: boolean;
+  /** Draw the plugins the project makes (`/dock/project/<id>/project-plugins`). */
+  pluginsPage?: boolean;
   /** Open on the People tab (`/dock/project/<id>/project-people`): members beside stakeholders. */
   peoplePage?: boolean;
   /** Hub-owned body rendered inside the shared Project Home shell. When set,
@@ -119,6 +123,7 @@ const Overview: React.FC<{ project: Project | null; panelProps: PanelHandlers; d
       {/* The project's flow.json dependencies — not on the terminal empty state. */}
       {project && dependencies && <ProjectDependenciesCard project={project} />}
       {project && <ProjectDataSources projectId={project.id} />}
+      {project && dependencies && <ProjectPlugins projectId={project.id} />}
       <QuickCreateModal
         open={newOpen}
         onOpenChange={setNewOpen}
@@ -155,6 +160,7 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
   createOnly = false,
   setupPage = false,
   deploymentsPage = false,
+  pluginsPage = false,
   peoplePage = false,
   cloudContent,
 }) => {
@@ -261,6 +267,8 @@ export const ProjectHome: React.FC<ProjectHomeProps> = ({
               hands them over instead of its asset list. */}
           {deploymentsPage && resolvedProject ? (
             <ProjectDeploymentsPage project={resolvedProject} />
+          ) : pluginsPage && resolvedProject ? (
+            <ProjectPluginsPage project={resolvedProject} />
           ) : setupPage && projectId ? (
             <ProjectSetupPage projectId={projectId} projectName={resolvedProject?.name ?? project?.name ?? ''} />
           ) : cloudMode ? (

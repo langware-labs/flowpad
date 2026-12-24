@@ -1110,6 +1110,12 @@
       "url": "/dock/assets/project-deployments"
     },
     {
+      "name": "assets project-plugins",
+      "view_type": "assets",
+      "pointer": "project-plugins",
+      "url": "/dock/assets/project-plugins"
+    },
+    {
       "name": "lens transcript",
       "view_type": "lens",
       "pointer": "claude/transcript/6ba7b810-9dad-41d1-80b4-00c04fd430c8",

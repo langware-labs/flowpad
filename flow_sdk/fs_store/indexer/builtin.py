@@ -88,6 +88,7 @@ def register_discovery_functions(idx: FSIndexer) -> None:
     observers belong to the parent index phase, not to every fresh scan child.
     Both paths share this exact walker graph.
     """
+    from flow_sdk.fs_store.indexer.functions.agent_plugin import agent_plugin_fn
     from flow_sdk.fs_store.indexer.functions.claude_hook import (
         claude_hook_files_extras_fn,
         claude_hook_files_fn,
@@ -163,6 +164,7 @@ def register_discovery_functions(idx: FSIndexer) -> None:
     idx.add_function(RecordType.REAL_PROJECT_CWD, project_folder_walker_fn, RecordType.FOLDER)
     idx.add_function(RecordType.REAL_PROJECT_CWD, claude_hook_files_fn, RecordType.CLAUDE_HOOK_SOURCE)
     idx.add_function(RecordType.REAL_PROJECT_CWD, mcp_source_files_fn, RecordType.MCP_SERVER_SOURCE)
+    idx.add_function(RecordType.REAL_PROJECT_CWD, agent_plugin_fn, RecordType.AGENT_PLUGIN)
 
     # SYSTEM_ROOT (flowpad_assistant) expanders
     idx.add_function(RecordType.SYSTEM_ROOT, project_folder_walker_fn, RecordType.FOLDER)
@@ -173,6 +175,7 @@ def register_discovery_functions(idx: FSIndexer) -> None:
     # auto-launch — because ``repo_assets_fn`` below runs for this root too.
     idx.add_function(RecordType.CWD_ROOT, project_folder_walker_fn, RecordType.FOLDER)
     idx.add_function(RecordType.CWD_ROOT, mcp_source_files_fn, RecordType.MCP_SERVER_SOURCE)
+    idx.add_function(RecordType.CWD_ROOT, agent_plugin_fn, RecordType.AGENT_PLUGIN)
 
     # Repo assets: the recursive agentic-assets/<type> hierarchy. One walker
     # discovers the whole nested tree per scope root (in-function recursion), so

@@ -297,6 +297,9 @@ class EntityType(StrEnum):
     #: The command line of one cloud provider, signed in on this machine: a folder asset,
     #: ``agentic-assets/cloud_driver/<name>/``.
     CLOUD_DRIVER = "cloud_driver"
+    #: A plugin a project makes and releases for coding agents: a ``plugin.json`` at its root or in
+    #: ``plugins/<name>/``. ``PLUGIN`` is a Claude Code plugin installed on this machine.
+    AGENT_PLUGIN = "agent_plugin"
     # One thread of ingested cloud messages (a Gmail thread, a Slack
     # `thread_ts`). MANY threads may point at ONE conversation — that is the
     # merge seam, and why the conversation id is not derived from the thread.

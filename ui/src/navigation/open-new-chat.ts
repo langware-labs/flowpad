@@ -19,8 +19,8 @@ import { notify } from '@src/notifications';
 export interface OpenNewChatOptions {
   workerType?: 'claude_code' | 'codex' | 'copilot' | 'opencode';
   projectId?: string;
-  /** Working directory; defaults to the active project's mount path. */
-  cwd?: string;
+  /** Working directory; defaults to the active project's mount path. `null`: the backend picks it. */
+  cwd?: string | null;
   /** The surface to open in; defaults to the last picked Chat | Terminal. */
   mode?: ViewMode;
   /** The session's first prompt — typed into a terminal, sent as the first turn of a chat. */
@@ -29,6 +29,10 @@ export interface OpenNewChatOptions {
   targetVfsPath?: string;
   /** Entity TypeIds the session starts with in its context. */
   sharedContextEntities?: string[];
+  /** What else the session carries (`context_data`). */
+  contextData?: Record<string, unknown>;
+  /** The tab's name; the session names itself without one. */
+  title?: string;
 }
 
 /**
@@ -89,7 +93,7 @@ export async function openNewChat(
     {
       // `?? undefined`: a project with no mount path has `null` there, and `workdir`
       // is an optional string — undefined drops off the wire, null would be sent.
-      workdir: options.cwd || project?.fs_storage_mount_path || undefined,
+      workdir: options.cwd === null ? undefined : options.cwd || project?.fs_storage_mount_path || undefined,
       ...(projectId ? { projectId } : {}),
       ...(options.workerType ? { workerType: options.workerType } : {}),
       processType: ProcessKind.Chat,
@@ -98,6 +102,7 @@ export async function openNewChat(
       // without one: a target is an attachment key, and a bare literal shared
       // by every project-less chat would collide them into one bucket.
       ...(target ? { targetVfsPath: target } : {}),
+      ...(options.contextData ? { contextData: options.contextData } : {}),
       ...(options.sharedContextEntities?.length ? { sharedContextEntities: options.sharedContextEntities } : {}),
       // Headless surfaces stream the transcript as JSON; a PTY has no such stream.
       ...(ptyMode ? {} : { outputFormat: 'stream-json' as const }),
@@ -106,6 +111,7 @@ export async function openNewChat(
       watchProcess: false,
       visible: ptyMode,
       pty_mode: ptyMode,
+      ...(options.title ? { title: options.title } : {}),
       // A PTY takes its first prompt at launch; a headless chat is prompted
       // below, once its persona is embedded.
       ...(ptyMode && options.prompt ? { launchPrompt: options.prompt } : {}),

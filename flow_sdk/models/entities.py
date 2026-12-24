@@ -34,6 +34,7 @@ from flow_sdk.builtin.data_driver import DataDriver  # noqa: F401
 from flow_sdk.builtin.secret_manager import SecretManager  # noqa: F401
 from flow_sdk.builtin.browser_driver import BrowserDriver  # noqa: F401
 from flow_sdk.builtin.cloud_driver import CloudDriver  # noqa: F401
+from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: F401
 
 try:
     from flow_sdk.builtin.workspace import Workspace  # noqa: F401

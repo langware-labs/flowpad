@@ -6,6 +6,7 @@ import {
 import {
   PROJECT_DEPLOY_MAIN_AGENT_PARAM,
   PROJECT_DEPLOYMENT_PARAM,
+  PROJECT_PLUGIN_PARAM,
   UUID_SOURCE,
   pointerForWebUrl,
   webUrlFromPointer,
@@ -1414,6 +1415,27 @@ export class DockPointer implements IDockPointer {
   static forProjectPeople(projectId: string, layout: Layout = Layout.DOCK): DockPointer {
     return DockPointer.rebaseAssetsOntoProject(
       new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_PEOPLE, undefined, layout),
+      projectId,
+    );
+  }
+
+  /** The project's plugins, rebased onto `/dock/project/<projectId>/project-plugins`: on one plugin's page
+   *  (`pluginId`), and there on one of its tabs. */
+  static forProjectPlugins(
+    projectId: string,
+    opts: { pluginId?: string | null; tab?: string | null } = {},
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    const options: Record<string, string> = {};
+    if (opts.pluginId) options[PROJECT_PLUGIN_PARAM] = opts.pluginId;
+    if (opts.tab) options.tab = opts.tab;
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_PLUGINS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
       projectId,
     );
   }

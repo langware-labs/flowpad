@@ -1204,6 +1204,42 @@ class Project(SetupSkippable, Entity):
         credential, state (ok / needs_credential / vault_sealed / unlinked). Never a value."""
         return ApiSuccessResponse(data={"servers": await self.mcp_server_rows()})
 
+    @action.get(action_name="plugins")
+    async def plugins_action(self) -> "ApiResponse":
+        """`GET /project/<id>/plugins` — the plugins this project makes, as its home lists them."""
+        from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
+
+        rows = await asyncio.gather(*(p.summary() for p in await AgentPlugin.of_project(str(self.id))))
+        return ApiSuccessResponse(data={"plugins": [r.model_dump(mode="json") for r in rows]})
+
+    @action.get(action_name="plugin-parts")
+    async def plugin_parts_action(self) -> "ApiResponse":
+        """`GET /project/<id>/plugin-parts` — what the project has that a plugin could carry."""
+        from flow_sdk.plugins.parts import candidates  # noqa: PLC0415
+
+        root = self.fs_storage_mount_path
+        found = await asyncio.to_thread(candidates, Path(root)) if root else []
+        return ApiSuccessResponse(data={"parts": [c.model_dump(mode="json") for c in found]})
+
+    @action.post(action_name="create-plugin")
+    async def create_plugin_action(self, name: str, parts: list[dict[str, str]]) -> "ApiResponse":
+        """`POST /project/<id>/create-plugin {name, parts: [{kind, name}]}` — a new plugin of these parts."""
+        from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
+        from flow_sdk.plugins.checks import name_ok  # noqa: PLC0415
+        from flow_sdk.plugins.edit import create  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.agent_plugin_spec import PartKind  # noqa: PLC0415
+
+        root = self.fs_storage_mount_path
+        if not root or not name_ok(name):
+            return ApiFailResponse(message="A plugin's name is lowercase letters, digits, dots and dashes.", status_code=422, data={"code": "name_invalid"})
+        chosen = [(PartKind(p["kind"]), str(p["name"])) for p in parts]
+        try:
+            path = await asyncio.to_thread(create, Path(root), name, chosen)
+        except FileExistsError as exc:
+            return ApiFailResponse(message=str(exc), status_code=409, data={"code": "exists"})
+        row = await AgentPlugin.index_file(path, str(self.id))
+        return ApiSuccessResponse(data={"id": str(row.id)})
+
     @action.post(action_name="mcp-check")
     async def mcp_check_action(self, name: str = "") -> "ApiResponse":
         """`POST /project/<id>/mcp-check {name}` — resolve the server's credential, then one MCP

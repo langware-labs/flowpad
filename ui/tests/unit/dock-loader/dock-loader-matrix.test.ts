@@ -100,6 +100,7 @@ const worldRows: Row[] = [
     name: 'project: the project deployments page, on a deployment / with a main agent preset',
     url: `/dock/project/${P}/project-deployments?deployment=${PROC}&deploy_main_agent=${PROC}`,
   },
+  { name: 'project: a plugin the project makes, on its checks', url: `/dock/project/${P}/project-plugins?plugin=${PROC}&tab=checks` },
   { name: 'vibe: an agentic process as the Vibe host (aligned to its project)', url: `/dock/vibe/agentic_process-${PROC}` },
   {
     name: 'vibe: an agentic process as the Vibe host (scoped)',

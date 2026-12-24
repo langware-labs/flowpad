@@ -6,6 +6,7 @@ import { LayoutGrid, type LucideIcon } from 'lucide-react';
 import {
   AgenticProcess,
   Agent,
+  AgentPlugin,
   Conversation,
   DataDriver,
   DataSource,
@@ -13,6 +14,7 @@ import {
   Organization,
   PageId,
   Project,
+  PROJECT_PLUGIN_PARAM,
   tabManager,
   User,
   TypeId,
@@ -276,6 +278,12 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     [dataSourcesRoute],
   );
   const { data: pageSource } = useEntity<DataSource>(sourceTypeId);
+  // One plugin's page, among its project's plugins: `<project> › <plugin>`.
+  const pluginTypeId = useMemo(() => {
+    const id = dock?.projectLandingPage ? dock.options?.[PROJECT_PLUGIN_PARAM] : null;
+    return id ? new TypeId(AgentPlugin.type, id) : null;
+  }, [dockKey, dock?.options?.[PROJECT_PLUGIN_PARAM]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: pagePlugin } = useEntity<AgentPlugin>(pluginTypeId);
   // A conversation read on its source's page: `Data sources › <source> › <conversation>`.
   const sourceConvTypeId = useMemo(
     () =>
@@ -729,6 +737,18 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
       return out;
     }
 
+    if (pluginTypeId) {
+      out.push({
+        key: pluginTypeId.toString(),
+        typeId: pluginTypeId,
+        label: pagePlugin?.name || labelForType(AgentPlugin.type),
+        Icon: iconForType(AgentPlugin.type),
+        pointer: null,
+        kind: 'current',
+      });
+      return out;
+    }
+
     if (dataSourcesRoute?.section === 'drivers' && dock) {
       out.push({
         key: 'data-sources',
@@ -837,6 +857,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   }, [
     dataSourcesRoute,
     pageSource,
+    pluginTypeId,
+    pagePlugin?.name,
     sourceConvTypeId,
     sourceConv,
     localUser,

@@ -675,6 +675,7 @@ export function AssetsBrowsePage() {
                 spawnProjectId={scopeProjectId}
                 setupPage={effectivePointer === (AssetMode.PROJECT_SETUP as string)}
                 deploymentsPage={effectivePointer === (AssetMode.PROJECT_DEPLOYMENTS as string)}
+                pluginsPage={effectivePointer === (AssetMode.PROJECT_PLUGINS as string)}
                 peoplePage={effectivePointer === (AssetMode.PROJECT_PEOPLE as string)}
               />
             </Suspense>

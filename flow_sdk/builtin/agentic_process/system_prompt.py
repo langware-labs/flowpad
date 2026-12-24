@@ -67,6 +67,7 @@ class LayerKey(StrEnum):
     CREDENTIALS = "credentials"
     SECRET_MANAGER = "secret_manager"
     SUBJECT = "subject"
+    PLUGINS = "plugins"
 
 
 class PromptLayer(DataSpec):
@@ -136,6 +137,7 @@ async def compose_layers(
         VIBE_PERSONA_NAME,
         ProcessAssets,
     )
+    from flow_sdk.plugins.session import layer as plugins_layer  # noqa: PLC0415
 
     data = process.context_data or {}
     agents = agents or {}
@@ -174,6 +176,7 @@ async def compose_layers(
         (LayerKey.CREDENTIALS, await _credentials_layer(process)),
         (LayerKey.SECRET_MANAGER, await _secret_manager_layer(process)),
         (LayerKey.SUBJECT, subject_layer(process.target_typeid_str) if is_app_launch(data) else ""),
+        (LayerKey.PLUGINS, plugins_layer(process.__dict__.get("_plugins") or ())),
     )
     stripped = ((key, text.strip()) for key, text in candidates)
     return [PromptLayer(key=key, text=text) for key, text in stripped if text]

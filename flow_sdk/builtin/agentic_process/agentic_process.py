@@ -8581,6 +8581,8 @@ class AgenticProcess(Entity):
             assets_str = str(assets_path)
             if assets_str not in dirs:
                 dirs.append(assets_str)
+        # The skills of the plugins this session has, for an agent that reads folders of them.
+        dirs += [d for p in self.__dict__.get("_plugins") or () for d in p.skill_roots]
         # The run's input folder — pasted files and a ``run(input=…)`` DataSpec — is mounted, not just
         # named in a prompt, so the worker can read it under its own permissions.
         from flow_sdk.builtin.agentic_process.process_io import input_dir  # noqa: PLC0415

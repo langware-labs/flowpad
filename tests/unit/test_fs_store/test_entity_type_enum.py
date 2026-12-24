@@ -239,6 +239,8 @@ EXPECTED = {
     "QA_TEST_EXECUTION": "qa_test_execution",
     # A cloud API endpoint (6cf67ba61) — additive member, no existing value changed.
     "API_ENDPOINT": "api_endpoint",
+    # A plugin a project makes and releases — additive member, no existing value changed.
+    "AGENT_PLUGIN": "agent_plugin",
 }
 
 

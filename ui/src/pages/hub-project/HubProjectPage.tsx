@@ -91,13 +91,15 @@ export function HubProjectPage() {
   if (isProjectGitSub(assetSubPointer)) {
     return <ProjectHome spawnProjectId={projectId} cloudContent={<HubProjectGitView projectId={projectId} />} />;
   }
-  // The project's own pages (Setup, Deployments) are pages of Project Home, as on the desk's AssetsPage —
+  // The project's own pages (Setup, Deployments, Plugins) are pages of Project Home, as on the desk's AssetsPage —
   // not asset editors: handed to the editor router they rendered "Invalid asset pointer".
   const setupPage = assetSubPointer === (AssetMode.PROJECT_SETUP as string);
   const deploymentsPage = assetSubPointer === (AssetMode.PROJECT_DEPLOYMENTS as string);
+  const pluginsPage = assetSubPointer === (AssetMode.PROJECT_PLUGINS as string);
   // Approved exception to "one view on the hub and the desktop" (2026-12-07): the People tab is the desktop's,
   // because stakeholders stay on a person's machine and the hub holds none. Its URL shows the project page here.
-  if (assetSubPointer && !setupPage && !deploymentsPage && assetSubPointer !== (AssetMode.PROJECT_PEOPLE as string)) {
+  const ownPage = setupPage || deploymentsPage || pluginsPage;
+  if (assetSubPointer && !ownPage && assetSubPointer !== (AssetMode.PROJECT_PEOPLE as string)) {
     return <AssetEditorRouter pointer={assetSubPointer} hubReflect />;
   }
   return (
@@ -105,6 +107,7 @@ export function HubProjectPage() {
       spawnProjectId={projectId}
       setupPage={setupPage}
       deploymentsPage={deploymentsPage}
+      pluginsPage={pluginsPage}
       cloudContent={<HubProjectAssets projectId={projectId} />}
     />
   );
