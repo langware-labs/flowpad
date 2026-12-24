@@ -14,6 +14,7 @@ import { basename, dirname } from '@src/components/asset-manager/asset-row-helpe
 import { Badge } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { AssetEditorHeader } from '../AssetEditorHeader';
+import { FileConflictNotice } from '../file-conflict';
 import { useAssetReadOnly } from '../read-only';
 import type { OfficeThread } from './CommentsPanel';
 import type { OfficeKind } from './OfficeFrame';
@@ -53,6 +54,7 @@ export function OfficeAssetEditor<Review extends { threads: readonly OfficeThrea
   const editorRef = useRef<OfficeFileEditorHandle | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   // null until the person chooses: a document that has comments then shows them.
   const [commentsChoice, setCommentsChoice] = useState<boolean | null>(null);
@@ -114,6 +116,12 @@ export function OfficeAssetEditor<Review extends { threads: readonly OfficeThrea
           </>
         }
       />
+      {conflict && (
+        <FileConflictNotice
+          onDiscard={() => editorRef.current?.discard()}
+          onOverwrite={() => void editorRef.current?.save(true)}
+        />
+      )}
       <div className="min-h-0 flex-1">
         <FileEditor
           ref={editorRef}
@@ -127,6 +135,7 @@ export function OfficeAssetEditor<Review extends { threads: readonly OfficeThrea
           review={review}
           onReview={setReview}
           onSaveError={setSaveError}
+          onConflict={setConflict}
         />
       </div>
     </div>

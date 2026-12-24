@@ -109,3 +109,20 @@ test('a comment stays on its words when the document is edited before it is subm
   await save(page, 'docx');
   expect(await commentedText(-1)).toBe('Closing');
 });
+
+test('an agent changed the file meanwhile: Save asks, Discard shows its version to edit on', async ({ page }) => {
+  const agentsText = 'Written by the agent meanwhile.';
+  await typeBefore(page, 'The', 'Note: ');
+  fs.writeFileSync(file, await makeDocx(`<w:p><w:r><w:t>${agentsText}</w:t></w:r></w:p>`));
+  await page.getByTestId('docx-save').click();
+  await expect(page.getByTestId('file-conflict')).toBeVisible();
+  expect(await bodyText()).toBe(agentsText); // nothing written yet
+  await expect.poll(() => wordBox(page, 'Preface')).not.toBeNull();
+
+  await page.getByTestId('file-conflict-discard').click();
+  await expect.poll(() => wordBox(page, 'meanwhile')).not.toBeNull();
+  await expect(page.getByTestId('file-conflict')).toHaveCount(0);
+  await typeBefore(page, 'Written', 'Then: ');
+  await save(page, 'docx');
+  expect(await bodyText()).toBe(`PrefaceThen: ${agentsText}`);
+});

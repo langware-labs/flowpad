@@ -226,6 +226,44 @@ describe('SpreadsheetAssetEditor', () => {
     await waitFor(() => expect(mounts).toHaveLength(2));
     expect(valueInB6(mounts[1])).toBe(shown);
     expect(!!screen.queryByTestId('dirty-marker')).toBe(!!more);
+    fireEvent.click(screen.getByTestId('xlsx-save')); // our own save is not a change by someone else
+    await waitFor(async () => expect(await cellValue(state.bytes, 'B6')).toBe(shown));
+  });
+
+  describe('the file was changed by someone else while it has unsaved edits', () => {
+    /** B6 = 4 is typed, the file is replaced by another workbook, and Save is pressed. */
+    async function saveOver() {
+      const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+      show(fsRef);
+      await waitFor(() => expect(mounts).toHaveLength(1));
+      typeIntoB6(mounts[0], 4);
+      state.bytes = fixtureBytes('styles.xlsx');
+      fireEvent.click(screen.getByTestId('xlsx-save'));
+      await screen.findByTestId('file-conflict');
+      expect(state.writes).toHaveLength(0);
+      expect(screen.getByTestId('dirty-marker')).toBeTruthy();
+      return state;
+    }
+
+    it('Save writes nothing and asks; Overwrite then writes the edits', async () => {
+      const state = await saveOver();
+      fireEvent.click(screen.getByTestId('file-conflict-overwrite'));
+      await waitFor(() => expect(screen.queryByTestId('dirty-marker')).toBeNull());
+      expect(screen.queryByTestId('file-conflict')).toBeNull();
+      expect(await sheetNames(state.bytes)).toEqual(['Invoice']);
+      expect(await cellValue(state.bytes, 'B6')).toBe(4);
+    });
+
+    it('Discard shows the file as it is now, with nothing left to save', async () => {
+      const state = await saveOver();
+      fireEvent.click(screen.getByTestId('file-conflict-discard'));
+      await waitFor(() => expect(mounts).toHaveLength(2));
+      expect(mounts[0].disposed).toBe(true);
+      expect(mounts[1].data.sheets[mounts[1].data.sheetOrder[0]].name).toBe('Styles');
+      expect(screen.queryByTestId('file-conflict')).toBeNull();
+      expect(screen.queryByTestId('dirty-marker')).toBeNull();
+      expect(state.writes).toHaveLength(0);
+    });
   });
 
   describe('editing while a save is writing the file', () => {
@@ -315,7 +353,7 @@ describe('UniverXlsxEditor', () => {
     expect(state.writes).toHaveLength(1);
 
     rerender(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="2" />); // the save moved updated_date
-    await waitFor(() => expect(readBlob).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(readBlob).toHaveBeenCalledTimes(3)); // opening, the save's own check, this
     await act(async () => {});
     expect(mounts).toHaveLength(1);
 

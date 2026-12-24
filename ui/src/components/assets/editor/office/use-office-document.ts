@@ -10,6 +10,7 @@ import {
 import type { FSRef } from '@sdk';
 import { useFileWatch } from '@sdk/react/hooks';
 import { errorMessage } from '@src/lib/error-message';
+import { changedOnDisk, readBytes, sameBytes } from '../file-conflict';
 
 /** Quiet time after an edit before the comments are read again. */
 const REVIEW_READ_MS = 400;
@@ -23,8 +24,10 @@ export interface OfficeEditor {
 }
 
 export interface OfficeFileEditorHandle {
-  /** Write the document back into the file. Resolves once the file is stored. */
-  save(): Promise<void>;
+  /** Write the document back into the file; `overwrite`: also over a change someone else made. */
+  save(overwrite?: boolean): Promise<void>;
+  /** Drop the edits and show the file as it is now. */
+  discard(): void;
 }
 
 export interface OfficeFileEditorProps<Review> {
@@ -40,6 +43,8 @@ export interface OfficeFileEditorProps<Review> {
   review: Review | null;
   onReview: (review: Review) => void;
   onSaveError?: (message: string | null) => void;
+  /** True when a save was held back because someone else changed the file; false once that is settled. */
+  onConflict?: (conflict: boolean) => void;
 }
 
 type DocumentHandle = ReturnType<OfficeEditor['getDocumentHandle']>;
@@ -53,25 +58,23 @@ const sameDocument = (a: DocumentHandle, b: DocumentHandle) => a.loadId === b.lo
  */
 export const takeDocument = (editor: OfficeEditor) => ({ bytes: editor.save(), handle: editor.getDocumentHandle() });
 
-/** Documents left with unsaved edits, by file. Opening the file again shows them, until they are saved. */
-const unsaved = new Map<string, ReturnType<typeof takeDocument>>();
+/**
+ * Documents left with unsaved edits, by file, with the file they were made on. Opening the file
+ * again shows them, until they are saved.
+ */
+const unsaved = new Map<string, ReturnType<typeof takeDocument> & { stored: Uint8Array | null }>();
 
 export const messageOf = (err: unknown) => errorMessage(err, String(err));
 
 const asBytes = (data: ArrayBuffer | Uint8Array) => (data instanceof Uint8Array ? data : new Uint8Array(data));
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
 
 /**
  * The file behind an Office editor (Word, PowerPoint): read, watched on disk, written back.
  *
  * Works as the .xlsx editor does: saving is explicit (Save, Cmd/Ctrl-S); the file is re-read
  * when it changes on disk unless there are unsaved edits, and the echo of our own save changes
- * nothing on screen. Edits left unsaved are there when the file is opened again.
+ * nothing on screen. Edits left unsaved are there when the file is opened again. A save never writes
+ * over a change someone else made meanwhile: it reports a conflict, and the person decides.
  */
 export function useOfficeDocument<E extends OfficeEditor, Library, Review>(
   props: OfficeFileEditorProps<Review>,
@@ -110,8 +113,11 @@ export function useOfficeDocument<E extends OfficeEditor, Library, Review>(
   const setDirty = useCallback((dirty: boolean) => {
     if (dirtyRef.current === dirty) return;
     dirtyRef.current = dirty;
-    const { fsRef: file, onDirtyChange } = latest.current.props;
-    if (!dirty) unsaved.delete(file.vpath);
+    const { fsRef: file, onDirtyChange, onConflict } = latest.current.props;
+    if (!dirty) {
+      unsaved.delete(file.vpath);
+      onConflict?.(false);
+    }
     onDirtyChange?.(dirty);
   }, []);
 
@@ -120,7 +126,7 @@ export function useOfficeDocument<E extends OfficeEditor, Library, Review>(
     () => () => {
       const editor = editorRef.current;
       if (!editor || !dirtyRef.current) return;
-      unsaved.set(latest.current.props.fsRef.vpath, takeDocument(editor));
+      unsaved.set(latest.current.props.fsRef.vpath, { ...takeDocument(editor), stored: stored.current });
     },
     [],
   );
@@ -140,16 +146,16 @@ export function useOfficeDocument<E extends OfficeEditor, Library, Review>(
   const [diskChange, setDiskChange] = useState(0);
   useFileWatch(fsRef.watchId, path, () => setDiskChange((n) => n + 1));
   useEffect(() => {
-    // Unsaved edits win over a change on disk; the next save writes over it.
+    // Unsaved edits stay on screen over a change on disk; the next save asks which one to keep.
     if (dirtyRef.current) return;
     let cancelled = false;
     const kept = unsaved.get(fsRef.vpath);
-    (kept?.bytes ?? fsRef.readBlob().then((blob) => blob.arrayBuffer()))
+    (kept?.bytes ?? readBytes(fsRef))
       .then((data) => {
         const next = asBytes(data);
         if (cancelled || dirtyRef.current || (stored.current && sameBytes(stored.current, next))) return;
+        stored.current = kept ? kept.stored : next;
         if (kept) setDirty(true);
-        else stored.current = next;
         setError(null);
         setBytes(next);
       })
@@ -198,34 +204,49 @@ export function useOfficeDocument<E extends OfficeEditor, Library, Review>(
     reviewTimer.current = setTimeout(() => void readReview(), REVIEW_READ_MS);
   }, [readReview, setDirty]);
 
-  const save = useCallback(async () => {
-    // One write at a time; a second press waits for the first and saves what came after it.
-    await saving.current;
-    const editor = editorRef.current;
-    const { fsRef: file, readOnly, onSaveError } = latest.current.props;
-    if (!editor || readOnly) return;
-    const write = async () => {
-      try {
-        // The editor reports a keystroke a moment after it: export first, then ask whether anything changed.
-        const { bytes: exported, handle } = takeDocument(editor);
-        const saved = asBytes(await exported);
-        if (!dirtyRef.current) return;
-        await file.writeBlob(new Blob([saved as Uint8Array<ArrayBuffer>], { type: latest.current.options.mime }));
-        stored.current = saved;
-        onSaveError?.(null);
-        // Once left, the editor no longer knows its document: compare with what was kept.
-        const kept = editorRef.current === editor ? undefined : unsaved.get(file.vpath);
-        if (sameDocument(handle, kept?.handle ?? editor.getDocumentHandle())) setDirty(false);
-      } catch (err) {
-        onSaveError?.(messageOf(err));
-      }
-    };
-    saving.current = write();
-    await saving.current;
-    saving.current = null;
+  const discard = useCallback(() => {
+    stored.current = null; // whatever the file holds now is shown, even what these edits were made on
+    setDirty(false);
+    setDiskChange((n) => n + 1);
   }, [setDirty]);
 
-  useImperativeHandle(ref, () => ({ save }), [save]);
+  const save = useCallback(
+    async (overwrite = false) => {
+      // One write at a time; a second press waits for the first and saves what came after it.
+      await saving.current;
+      const editor = editorRef.current;
+      const { fsRef: file, readOnly, onSaveError, onConflict } = latest.current.props;
+      if (!editor || readOnly) return;
+      const write = async () => {
+        try {
+          // The editor reports a keystroke a moment after it: export first, then ask whether anything changed.
+          const { bytes: exported, handle } = takeDocument(editor);
+          const saved = asBytes(await exported);
+          if (!dirtyRef.current) return;
+          if (!overwrite && (await changedOnDisk(file, stored.current))) {
+            onConflict?.(true);
+            return;
+          }
+          await file.writeBlob(new Blob([saved as Uint8Array<ArrayBuffer>], { type: latest.current.options.mime }));
+          stored.current = saved;
+          onSaveError?.(null);
+          onConflict?.(false);
+          // Once left, the editor no longer knows its document: compare with what was kept.
+          const kept = editorRef.current === editor ? undefined : unsaved.get(file.vpath);
+          if (kept) kept.stored = saved;
+          if (sameDocument(handle, kept?.handle ?? editor.getDocumentHandle())) setDirty(false);
+        } catch (err) {
+          onSaveError?.(messageOf(err));
+        }
+      };
+      saving.current = write();
+      await saving.current;
+      saving.current = null;
+    },
+    [setDirty],
+  );
+
+  useImperativeHandle(ref, () => ({ save, discard }), [save, discard]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

@@ -83,12 +83,15 @@ const bytes = (...values: number[]) => new Uint8Array(values);
 
 let files = 0;
 function fakeFile(initial: Uint8Array) {
-  const file = { bytes: initial, writes: 0, write: () => Promise.resolve() };
+  const file = { bytes: initial, writes: 0, write: () => Promise.resolve(), missing: false };
   const fsRef = {
     path: '/p/docs/a.docx',
     vpath: `compute_node-1/p/docs/${++files}.docx`,
     watchId: 'compute_node-1',
-    readBlob: () => Promise.resolve({ arrayBuffer: () => Promise.resolve(file.bytes.slice().buffer) }),
+    readBlob: () =>
+      file.missing
+        ? Promise.reject(Object.assign(new Error('gone'), { response: { status: 404 } }))
+        : Promise.resolve({ arrayBuffer: () => Promise.resolve(file.bytes.slice().buffer) }),
     writeBlob: async (blob: Blob) => {
       await file.write();
       file.bytes = new Uint8Array(await blobBytes(blob));
@@ -177,6 +180,9 @@ describe('docx editor', () => {
     await show(fsRef);
     expect([...h.surface!.bytes]).toEqual(shown);
     expect(!!screen.queryByTestId('dirty')).toBe(!!more);
+    file.write = () => Promise.resolve();
+    pressSave(); // our own save is not a change by someone else
+    await waitFor(() => expect([...file.bytes]).toEqual(shown));
   });
 
   it('Cmd-S right after a keystroke saves it, though the editor has not reported it yet', async () => {
@@ -228,6 +234,52 @@ describe('docx editor', () => {
     file.bytes = bytes(9);
     await act(() => Promise.resolve(h.diskChanged()));
     expect([...h.surface!.bytes]).toEqual([7]);
+  });
+
+  describe('the file was changed by someone else while it has unsaved edits', () => {
+    /** Edits [8] over a file that now holds [9], and presses Save. */
+    const saveOver = async (leaveFirst = false) => {
+      const { file, fsRef } = fakeFile(bytes(1));
+      const leave = await show(fsRef);
+      edit(bytes(8));
+      if (leaveFirst) leave();
+      file.bytes = bytes(9);
+      if (leaveFirst) await show(fsRef);
+      pressSave();
+      await screen.findByTestId('file-conflict');
+      expect(file.writes).toBe(0);
+      expect(screen.getByTestId('dirty')).toBeInTheDocument();
+      return file;
+    };
+
+    it.each([
+      ['', false],
+      [', also when it was left in between', true],
+    ])('Save writes nothing and asks; Overwrite then writes the edits%s', async (_, leaveFirst) => {
+      const file = await saveOver(leaveFirst);
+      fireEvent.click(screen.getByTestId('file-conflict-overwrite'));
+      await waitFor(() => expect([...file.bytes]).toEqual([8]));
+      await waitFor(() => expect(screen.queryByTestId('file-conflict')).toBeNull());
+      expect(screen.queryByTestId('dirty')).toBeNull();
+    });
+
+    it('Discard shows the file as it is now, with nothing left to save', async () => {
+      const file = await saveOver();
+      fireEvent.click(screen.getByTestId('file-conflict-discard'));
+      await waitFor(() => expect([...h.surface!.bytes]).toEqual([9]));
+      expect(screen.queryByTestId('file-conflict')).toBeNull();
+      expect(screen.queryByTestId('dirty')).toBeNull();
+      expect(file.writes).toBe(0);
+    });
+
+    it('a deleted file is written again without asking', async () => {
+      const file = await open();
+      edit(bytes(8));
+      file.missing = true;
+      pressSave();
+      await waitFor(() => expect([...file.bytes]).toEqual([8]));
+      expect(screen.queryByTestId('file-conflict')).toBeNull();
+    });
   });
 
   describe('a comment being written on "charlie" while the document is edited', () => {
