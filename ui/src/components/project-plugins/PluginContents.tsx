@@ -79,10 +79,16 @@ function PartRow({ part, grid }: { part: PluginPart; grid: React.CSSProperties }
   const gone = part.change === 'gone';
   const mark = { '': '', new: t`New`, changed: t`Changed`, gone: t`Gone` }[part.change];
   return (
-    <div className="grid min-h-[34px] items-center border-t px-3 text-sm" style={grid} data-testid={`plugin-part-row-${part.name}`}>
+    <div
+      className="grid min-h-[34px] items-center border-t px-3 text-sm"
+      style={grid}
+      data-testid={`plugin-part-row-${part.name}`}
+    >
       <span className="flex min-w-0 items-center gap-2" title={part.description || undefined}>
         <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className={cn('truncate font-medium', gone && 'text-muted-foreground line-through')}>{partName(part)}</span>
+        <span className={cn('truncate font-medium', gone && 'text-muted-foreground line-through')}>
+          <bdi>{partName(part)}</bdi>
+        </span>
         <span className="shrink-0 text-xs text-muted-foreground">{kindName(part.kind)}</span>
         {mark && <ItemChip>{mark}</ItemChip>}
       </span>
@@ -97,7 +103,11 @@ function Cell({ part, cell }: { part: PluginPart; cell: PluginCell }) {
   const [open, setOpen] = useState(false);
   if (cell.carry === 'as_is') {
     return (
-      <span className="flex justify-center text-emerald-500" title={t`Works as it is`} data-testid={`plugin-cell-${cell.target}`}>
+      <span
+        className="flex justify-center text-emerald-500"
+        title={t`Works as it is`}
+        data-testid={`plugin-cell-${cell.target}`}
+      >
         <Check className="h-4 w-4" />
       </span>
     );

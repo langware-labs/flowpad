@@ -65,7 +65,11 @@ export function PublishedPluginView({ typeid, notFound }: { typeid: string; notF
               <Trans>Released {when(plugin.released_at)}</Trans>
             </span>
           </p>
-          {plugin.description && <p className="mt-2 text-sm">{plugin.description}</p>}
+          {plugin.description && (
+            <p className="mt-2 text-sm">
+              <bdi>{plugin.description}</bdi>
+            </p>
+          )}
         </div>
         {dataContext.caps.localFiles ? (
           <Button size="sm" onClick={() => openInstallRequest(row)} data-testid="install-button">
@@ -80,7 +84,7 @@ export function PublishedPluginView({ typeid, notFound }: { typeid: string; notF
       <WhatYouGet plugin={plugin} />
       {plugin.notes && (
         <Titled title={<Trans>New in {plugin.version}</Trans>}>
-          <p className="whitespace-pre-line text-sm leading-6" data-testid="discover-plugin-notes">
+          <p dir="auto" className="whitespace-pre-line text-sm leading-6" data-testid="discover-plugin-notes">
             {plugin.notes}
           </p>
         </Titled>
@@ -101,7 +105,10 @@ function Titled({ title, children }: { title: ReactNode; children: ReactNode }) 
 function InYourAgent({ commands }: { commands: PublishedPlugin['commands'] }) {
   return (
     <Titled title={<Trans>In your agent</Trans>}>
-      <ul className="flex flex-col divide-y rounded-lg border border-border bg-card" data-testid="discover-plugin-commands">
+      <ul
+        className="flex flex-col divide-y rounded-lg border border-border bg-card"
+        data-testid="discover-plugin-commands"
+      >
         {TARGETS.filter((target) => commands[target]?.length).map((target) => (
           <li key={target} className="flex items-start gap-3 px-3 py-2.5" data-testid={`discover-plugin-${target}`}>
             <span className="flex w-32 shrink-0 items-center gap-2 pt-1 text-sm font-medium">
@@ -109,7 +116,9 @@ function InYourAgent({ commands }: { commands: PublishedPlugin['commands'] }) {
               {targetName(target)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-              {commands[target]?.map((command) => <CopyableCommand key={command} command={command} />)}
+              {commands[target]?.map((command) => (
+                <CopyableCommand key={command} command={command} />
+              ))}
             </span>
           </li>
         ))}
@@ -122,7 +131,10 @@ function WhatYouGet({ plugin }: { plugin: PublishedPlugin }) {
   const starts = plugin.parts.filter(startsItself);
   return (
     <Titled title={<Trans>What you get</Trans>}>
-      <ul className="flex flex-col divide-y rounded-lg border border-border bg-card" data-testid="discover-plugin-parts">
+      <ul
+        className="flex flex-col divide-y rounded-lg border border-border bg-card"
+        data-testid="discover-plugin-parts"
+      >
         {KINDS.map((kind) => {
           const parts = plugin.parts.filter((part) => part.kind === kind);
           if (!parts.length) return null;

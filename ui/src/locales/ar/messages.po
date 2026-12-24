@@ -21799,6 +21799,11 @@ msgstr "مباشر"
 msgid "Live"
 msgstr "مباشر"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgctxt "a released version"
+msgid "Live"
+msgstr "متاح"
+
 #: src/components/voice/CallControls.tsx
 msgid "Live — speak now"
 msgstr "مباشر — يُرجى التحدث الآن"
@@ -24009,7 +24014,7 @@ msgstr "بحاجة إلى قيم"
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "بانتظارك"
 
 #: src/components/project-setup/SetupTreeView.tsx
 msgid "Needs you — above"
@@ -32158,6 +32163,11 @@ msgstr "إصدار"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/conversation/GuestMessageLine.tsx
+msgid "Release"
+msgstr "إصدار"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgctxt "to release a plugin"
 msgid "Release"
 msgstr "إصدار"
 
@@ -45813,6 +45823,11 @@ msgstr "مفتاح المزوّد الخاص بكم. يُحتسب الاستخد
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "اختياركم على هذا الحاسوب"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgctxt "a plugin"
+msgid "What it does"
+msgstr "ما الذي تفعله"
 
 #. placeholder {0}: plugin.newer
 #: src/components/project-plugins/PluginPackage.tsx

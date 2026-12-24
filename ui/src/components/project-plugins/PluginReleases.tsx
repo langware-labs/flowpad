@@ -1,3 +1,4 @@
+import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Check, ChevronDown, Circle, ExternalLink, Loader2, MoreHorizontal, Tag, X } from 'lucide-react';
@@ -34,6 +35,7 @@ import {
   byUrgency,
   dayOf,
   isProblem,
+  LIVE,
   placeName,
   placePill,
   PlaceIcon,
@@ -84,23 +86,31 @@ export function PluginReleases({ projectId, plugin }: { projectId: string; plugi
 
 function Earlier({ release, live }: { release: PluginRelease; live: boolean }) {
   const page = release.places.find((p) => p.id === 'github')?.url;
+  const day = dayOf(release.released_at);
   return (
     <li className="flex items-center gap-3 px-3 py-3" data-testid={`plugin-release-${release.version}`}>
       <Tag className="h-4 w-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-sm font-medium">
           {release.version}
-          {live && <StatePill state="running" label={t`Live`} />}
+          {live && <StatePill state="running" label={i18n._(LIVE)} />}
           {release.withdrawn && <StatePill state="off" label={t`Withdrawn`} />}
         </span>
         <span className="block truncate text-xs text-muted-foreground" title={release.notes}>
-          {[dayOf(release.released_at), release.withdrawn || release.notes.split('\n')[0]].filter(Boolean).join(' · ')}
+          {day && `${day} · `}
+          <bdi>{release.withdrawn || release.notes.split('\n')[0]}</bdi>
         </span>
       </span>
       {page && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={t`More`} title={t`More`}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground"
+              aria-label={t`More`}
+              title={t`More`}
+            >
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -130,7 +140,10 @@ function Newest({
   const refresh = useRefreshPlugin(projectId, plugin.id);
   const [busy, setBusy] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  const { data: people } = usePeopleUsing(plugin.id, release.places.some((p) => p.id === 'flowpad' && p.state === 'live'));
+  const { data: people } = usePeopleUsing(
+    plugin.id,
+    release.places.some((p) => p.id === 'flowpad' && p.state === 'live'),
+  );
   const act = async (run: () => Promise<unknown>, failure: string) => {
     setBusy(true);
     try {
@@ -162,7 +175,7 @@ function Newest({
             ) : broken ? (
               <StatePill state="attention" label={t`Live in ${liveIn} of ${release.places.length}`} />
             ) : (
-              !going && <StatePill state="running" label={t`Live`} />
+              !going && <StatePill state="running" label={i18n._(LIVE)} />
             )}
           </span>
           <span className="block text-xs text-muted-foreground">
@@ -304,11 +317,14 @@ function PlaceRow({
     act(() => AgentPlugin.mark(plugin.id, release.version, id, live, reason), t`Could not save it`);
   const retry = () => act(() => AgentPlugin.retry(plugin.id, release.version, id), t`Could not try again`);
   const downloadAndOpen = () =>
-    act(async () => {
-      const { path, name } = await AgentPlugin.package(plugin.id, release.version);
-      downloadFile({ name, content: (await fsManager.download(LOCAL_COMPUTE_NODE, path, { asBlob: true })) as Blob });
-      openExternal(place.url);
-    }, t`Could not make the file`);
+    act(
+      async () => {
+        const { path, name } = await AgentPlugin.package(plugin.id, release.version);
+        downloadFile({ name, content: (await fsManager.download(LOCAL_COMPUTE_NODE, path, { asBlob: true })) as Blob });
+        openExternal(place.url);
+      },
+      t`Could not make the file`,
+    );
   // A directory answers a person, not Flowpad: whoever sees its page says it here.
   const answered = place.state === 'scanning' || place.code === 'submit';
 
@@ -346,13 +362,25 @@ function PlaceRow({
           </Button>
         )}
         {place.code === 'upload' && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void downloadAndOpen()} data-testid="plugin-place-upload">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void downloadAndOpen()}
+            data-testid="plugin-place-upload"
+          >
             <ExternalLink className="h-3.5 w-3.5" />
             <Trans>Download and open</Trans>
           </Button>
         )}
         {(problem || ['merge_install_files', 'sign_in', 'share_project', 'no_answer'].includes(place.code)) && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void retry()} data-testid="plugin-place-retry">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void retry()}
+            data-testid="plugin-place-retry"
+          >
             <Trans>Try again</Trans>
           </Button>
         )}
@@ -366,13 +394,15 @@ function PlaceRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => void mark(true)} data-testid="plugin-place-mark-live">
-                <Trans>Live</Trans>
+                {i18n._(LIVE)}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setRefusing(true)} data-testid="plugin-place-mark-refused">
                 <Trans>Not accepted…</Trans>
               </DropdownMenuItem>
               {place.url && (
-                <DropdownMenuItem onSelect={() => (place.code === 'in_review' ? void downloadAndOpen() : openExternal(place.url))}>
+                <DropdownMenuItem
+                  onSelect={() => (place.code === 'in_review' ? void downloadAndOpen() : openExternal(place.url))}
+                >
                   <ExternalLink />
                   {place.code === 'in_review' ? <Trans>Download and open again</Trans> : <Trans>Open its page</Trans>}
                 </DropdownMenuItem>

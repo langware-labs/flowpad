@@ -18,7 +18,16 @@ import { TooltipProvider } from '@src/components/ui/tooltip';
 import { PublishedPluginView } from '@src/components/project-plugins/PublishedPluginView';
 
 const TYPEID = 'agent_plugin-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const part = (kind: string, name: string, more = {}) => ({ kind, name, description: '', host: '', event: '', tool: '', agents: [], ...more });
+const part = (kind: string, name: string, more = {}) => ({
+  kind,
+  name,
+  description: '',
+  host: '',
+  event: '',
+  tool: '',
+  agents: [],
+  ...more,
+});
 
 const PLUGIN = {
   typeid: TYPEID,
@@ -37,7 +46,9 @@ const PLUGIN = {
     part('hook', 'mask-secrets', { event: 'PreToolUse', tool: 'send_reply', agents: ['claude', 'copilot'] }),
   ],
   asks: ['HELPDESK_KEY'],
-  commands: { claude: ['claude plugin marketplace add northwind/support-kit', 'claude plugin install support-kit@northwind'] },
+  commands: {
+    claude: ['claude plugin marketplace add northwind/support-kit', 'claude plugin install support-kit@northwind'],
+  },
 } as unknown as PublishedPlugin;
 const ROW = {
   typeid: TYPEID,
@@ -89,7 +100,9 @@ describe('the page a plugin is installed from', () => {
     for (const words of ['2 skills', '1 MCP server', 'helpdesk, at mcp.northwind.example', 'Your own helpdesk key'])
       expect(parts).toHaveTextContent(words);
     expect(parts).toHaveTextContent('mask-secrets, before send_reply, on Claude Code and Copilot');
-    expect(screen.getByTestId('discover-plugin-claude')).toHaveTextContent('claude plugin install support-kit@northwind');
+    expect(screen.getByTestId('discover-plugin-claude')).toHaveTextContent(
+      'claude plugin install support-kit@northwind',
+    );
     expect(screen.queryByTestId('discover-plugin-codex')).toBeNull();
     // What Install agrees to is said again before it is pressed.
     await userEvent.click(screen.getByTestId('install-button'));
@@ -108,11 +121,18 @@ describe('the page a plugin is installed from', () => {
 describe('its row in the project', () => {
   const row = (plugin: Partial<PluginPackage>) => {
     const dependency = {
-      name: 'support-kit', source: 'git+https://github.com/northwind/support-kit#release', required: true, path: '.',
-      state: 'ready', local_path: '/w/support-kit', plugin: { ...HERE, ...plugin },
+      name: 'support-kit',
+      source: 'git+https://github.com/northwind/support-kit#release',
+      required: true,
+      path: '.',
+      state: 'ready',
+      local_path: '/w/support-kit',
+      plugin: { ...HERE, ...plugin },
     } as DependencyState;
     const project = {
-      id: '0f3c2a1b-4d5e-4f60-8a7b-9c0d1e2f3a4c', include_dirs: [], context_dir_infos: [],
+      id: '0f3c2a1b-4d5e-4f60-8a7b-9c0d1e2f3a4c',
+      include_dirs: [],
+      context_dir_infos: [],
       dependencies: vi.fn(() => Promise.resolve({ dependencies: [dependency], warnings: [], resolving: false })),
       resolveDependencies: vi.fn(() => Promise.resolve([])),
       turnOnPlugin: vi.fn(() => Promise.resolve()),
@@ -138,9 +158,13 @@ describe('its row in the project', () => {
 
   it('updates this plugin and no other package', async () => {
     const project = row({ newer: '1.5.0', newer_notes: 'triage-ticket suggests an owner.\nMore.' });
-    expect(await screen.findByTestId('plugin-package-sub')).toHaveTextContent('1.5.0 is out: triage-ticket suggests an owner.');
+    expect(await screen.findByTestId('plugin-package-sub')).toHaveTextContent(
+      '1.5.0 is out: triage-ticket suggests an owner.',
+    );
     await userEvent.click(screen.getByTestId('plugin-package-update'));
-    await waitFor(() => expect(project.resolveDependencies).toHaveBeenCalledWith({ update: true, only: 'support-kit' }));
+    await waitFor(() =>
+      expect(project.resolveDependencies).toHaveBeenCalledWith({ update: true, only: 'support-kit' }),
+    );
   });
 
   it('says nothing after the version when a release has no notes', () => {

@@ -75,7 +75,13 @@ export function ReleaseDialog({
   };
   const release = () =>
     act(
-      () => AgentPlugin.release(plugin.id, version, notes, (plan?.places ?? []).filter((p) => !off.has(p))),
+      () =>
+        AgentPlugin.release(
+          plugin.id,
+          version,
+          notes,
+          (plan?.places ?? []).filter((p) => !off.has(p)),
+        ),
       () => {
         onClose();
         onStarted();
@@ -116,7 +122,9 @@ export function ReleaseDialog({
                     onClick={() => setPicked(b)}
                     className={cn(
                       'flex flex-1 flex-col gap-0.5 rounded-md border px-3 py-2 text-start',
-                      b === bump ? 'border-primary bg-primary/10' : 'border-border text-muted-foreground hover:bg-muted/60',
+                      b === bump
+                        ? 'border-primary bg-primary/10'
+                        : 'border-border text-muted-foreground hover:bg-muted/60',
                     )}
                     data-testid={`plugin-version-${b}`}
                   >
@@ -146,7 +154,10 @@ export function ReleaseDialog({
                 {plan.places.map((place) => (
                   <li key={place}>
                     <label
-                      className={cn('flex items-center gap-3 px-3 py-2', place !== 'github' && 'cursor-pointer hover:bg-muted/60')}
+                      className={cn(
+                        'flex items-center gap-3 px-3 py-2',
+                        place !== 'github' && 'cursor-pointer hover:bg-muted/60',
+                      )}
                       title={place === 'github' ? t`The others install from it` : undefined}
                     >
                       <Checkbox

@@ -46,7 +46,13 @@ export function PluginPackageActions({
   return (
     <>
       {ask ? (
-        <Button size="sm" variant="outline" disabled={disabled} onClick={() => setEntering(ask.credential)} data-testid="plugin-package-key">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => setEntering(ask.credential)}
+          data-testid="plugin-package-key"
+        >
           <KeyRound />
           <Trans>Enter your {keyWords(ask.name)}</Trans>
         </Button>

@@ -47,7 +47,8 @@ export function TryPluginBar({ process }: { process: AgenticProcess }) {
       <span className="min-w-0 flex-1 truncate">
         {plugin.changes ? (
           <Trans>
-            Trying {name} with its {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })}
+            Trying {name} with its{' '}
+            {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })}
           </Trans>
         ) : (
           <Trans>Trying {name}</Trans>
@@ -56,7 +57,12 @@ export function TryPluginBar({ process }: { process: AgenticProcess }) {
       {agent && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" disabled={busy || plugin.agents.length < 2} data-testid="try-plugin-agent">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || plugin.agents.length < 2}
+              data-testid="try-plugin-agent"
+            >
               <TargetIcon target={agent} className="h-3.5 w-3.5" />
               {targetName(agent)}
               <ChevronDown className="h-3 w-3" />
@@ -66,7 +72,11 @@ export function TryPluginBar({ process }: { process: AgenticProcess }) {
             {plugin.agents
               .filter((other) => other !== agent)
               .map((other) => (
-                <DropdownMenuItem key={other} onSelect={() => void switchTo(other)} data-testid={`try-plugin-in-${other}`}>
+                <DropdownMenuItem
+                  key={other}
+                  onSelect={() => void switchTo(other)}
+                  data-testid={`try-plugin-in-${other}`}
+                >
                   <TargetIcon target={other} />
                   {targetName(other)}
                 </DropdownMenuItem>

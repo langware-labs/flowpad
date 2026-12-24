@@ -35,7 +35,10 @@ export function PartPicker({
     );
   }
   return (
-    <ul className="flex max-h-[45vh] flex-col divide-y overflow-y-auto rounded-md border" data-testid="plugin-parts-picker">
+    <ul
+      className="flex max-h-[45vh] flex-col divide-y overflow-y-auto rounded-md border"
+      data-testid="plugin-parts-picker"
+    >
       {all.map((part) => {
         const id = partId(part);
         const Icon = partIcon(part.kind);
@@ -49,7 +52,12 @@ export function PartPicker({
                 data-testid={`plugin-part-${id}`}
               />
               <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className={cn('min-w-0 flex-1 truncate text-sm', !(part.fits && chosen.has(id)) && 'text-muted-foreground')}>
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate text-sm',
+                  !(part.fits && chosen.has(id)) && 'text-muted-foreground',
+                )}
+              >
                 {partName(part)}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">

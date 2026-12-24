@@ -47,7 +47,10 @@ export function NewPluginDialog({ open, onOpenChange, projectId }: Props) {
 function NewPluginForm({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const { navigation } = useDockNavigation();
   const { project } = useProject(new TypeId(Project.type, projectId));
-  const { data: plugins } = useQuery({ queryKey: ['project-plugins', projectId], queryFn: () => AgentPlugin.listForProject(projectId) });
+  const { data: plugins } = useQuery({
+    queryKey: ['project-plugins', projectId],
+    queryFn: () => AgentPlugin.listForProject(projectId),
+  });
   const { data: all } = useQuery({
     queryKey: ['plugin-parts', projectId],
     queryFn: () => AgentPlugin.candidates(projectId),
@@ -102,7 +105,12 @@ function NewPluginForm({ projectId, onClose }: { projectId: string; onClose: () 
         <Button size="sm" variant="outline" onClick={onClose}>
           <Trans>Cancel</Trans>
         </Button>
-        <Button size="sm" disabled={!name.trim() || !all || busy} onClick={() => void create()} data-testid="new-plugin-create">
+        <Button
+          size="sm"
+          disabled={!name.trim() || !all || busy}
+          onClick={() => void create()}
+          data-testid="new-plugin-create"
+        >
           <Trans>Create plugin</Trans>
         </Button>
       </DialogFooter>

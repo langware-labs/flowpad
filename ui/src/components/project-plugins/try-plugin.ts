@@ -36,12 +36,7 @@ export function triedIn(process: AgenticProcess): TriedPlugin | null {
 }
 
 /** A session with the plugin as its files are now, in a folder of its own: nothing is installed. */
-export const tryPlugin = (
-  navigation: NavigationActions,
-  projectId: string,
-  plugin: TriedPlugin,
-  agent: TryAgent,
-) =>
+export const tryPlugin = (navigation: NavigationActions, projectId: string, plugin: TriedPlugin, agent: TryAgent) =>
   openNewChatOrExplain(navigation, {
     projectId,
     cwd: null,

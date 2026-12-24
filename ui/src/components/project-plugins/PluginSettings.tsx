@@ -92,7 +92,7 @@ export function PluginSettings({ project, plugin }: { project: Project; plugin: 
             <Trans>Rename…</Trans>
           </Button>
         </div>
-        <Field label={t`What it does`}>
+        <Field label={t({ message: 'What it does', context: 'a plugin' })}>
           <Input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -136,7 +136,11 @@ export function PluginSettings({ project, plugin }: { project: Project; plugin: 
         <ul className="flex flex-col divide-y rounded-md border">
           <PlaceSetting
             id="github"
-            sub={plugin.repo ? t`${plugin.repo}. The others install from it.` : t`The project has no GitHub repository yet.`}
+            sub={
+              plugin.repo
+                ? t`${plugin.repo}. The others install from it.`
+                : t`The project has no GitHub repository yet.`
+            }
             control={
               <span className="text-xs text-muted-foreground">
                 <Trans>Always</Trans>

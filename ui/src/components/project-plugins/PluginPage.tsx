@@ -89,7 +89,9 @@ export function PluginPage({ project, pluginId }: { project: Project; pluginId: 
             </span>
             {plugin.version && <ItemChip>{plugin.version}</ItemChip>}
           </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">{plugin.description}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            <bdi>{plugin.description}</bdi>
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <TryPlugin projectId={projectId} plugin={plugin} />
@@ -97,7 +99,7 @@ export function PluginPage({ project, pluginId }: { project: Project; pluginId: 
           <span title={why || undefined}>
             <Button size="sm" disabled={!!why} onClick={() => setReleasing(true)} data-testid="plugin-release">
               <Tag className="h-3.5 w-3.5" />
-              <Trans>Release</Trans>
+              <Trans context="to release a plugin">Release</Trans>
             </Button>
           </span>
           <DropdownMenu modal={false}>
@@ -151,7 +153,9 @@ export function PluginPage({ project, pluginId }: { project: Project; pluginId: 
           <TabsTrigger value="checks" data-testid="plugin-tab-checks">
             <Trans>Checks</Trans>
             {plugin.to_fix > 0 && (
-              <span className="ms-1.5 rounded-full bg-amber-500/15 px-1.5 text-[11px] text-amber-500">{plugin.to_fix}</span>
+              <span className="ms-1.5 rounded-full bg-amber-500/15 px-1.5 text-[11px] text-amber-500">
+                {plugin.to_fix}
+              </span>
             )}
           </TabsTrigger>
           <TabsTrigger value="releases" data-testid="plugin-tab-releases">
@@ -188,7 +192,12 @@ function TryPlugin({ projectId, plugin }: { projectId: string; plugin: PluginVie
   if (!agents.length || !plugin.parts.length) return null;
   const run = async (agent: TryAgent) => {
     setBusy(true);
-    await tryPlugin(navigation, projectId, { id: plugin.id, name: plugin.name, changes: plugin.changes, agents }, agent);
+    await tryPlugin(
+      navigation,
+      projectId,
+      { id: plugin.id, name: plugin.name, changes: plugin.changes, agents },
+      agent,
+    );
     setBusy(false);
   };
   return (

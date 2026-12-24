@@ -30,7 +30,9 @@ export function ProjectPlugins({ projectId }: { projectId: string }) {
   if (!plugins.length) return null;
   return (
     <section data-testid="project-home-plugins">
-      <h3 className="mb-2 text-sm font-semibold">{plugins.length === 1 ? <Trans>Plugin</Trans> : <Trans>Plugins</Trans>}</h3>
+      <h3 className="mb-2 text-sm font-semibold">
+        {plugins.length === 1 ? <Trans>Plugin</Trans> : <Trans>Plugins</Trans>}
+      </h3>
       <ul className="flex flex-col divide-y rounded-md border">
         {byNeed(plugins).map((plugin) => (
           <RowShell

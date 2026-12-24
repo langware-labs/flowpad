@@ -21799,6 +21799,11 @@ msgstr "חי"
 msgid "Live"
 msgstr "בזמן אמת"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgctxt "a released version"
+msgid "Live"
+msgstr "פעיל"
+
 #: src/components/voice/CallControls.tsx
 msgid "Live — speak now"
 msgstr "פעיל — דברו עכשיו"
@@ -24009,7 +24014,7 @@ msgstr "נדרשים ערכים"
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Needs you"
-msgstr ""
+msgstr "מחכה לכם"
 
 #: src/components/project-setup/SetupTreeView.tsx
 msgid "Needs you — above"
@@ -32160,6 +32165,11 @@ msgstr "גרסה"
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Release"
 msgstr "גרסה"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgctxt "to release a plugin"
+msgid "Release"
+msgstr "שחרור"
 
 #. placeholder {0}: plugin.name
 #: src/components/project-plugins/ReleaseDialog.tsx
@@ -45813,6 +45823,11 @@ msgstr "מפתח הספק שלכם. השימוש מחויב בחשבון הספ�
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "הבחירה שלכם במחשב הזה"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgctxt "a plugin"
+msgid "What it does"
+msgstr "מה הוא עושה"
 
 #. placeholder {0}: plugin.newer
 #: src/components/project-plugins/PluginPackage.tsx

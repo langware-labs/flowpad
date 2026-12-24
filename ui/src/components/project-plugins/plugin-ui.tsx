@@ -31,7 +31,17 @@ export function Heads({ children, action, testId }: { children: ReactNode; actio
 }
 
 /** A titled part of a page, with what can be done to all of it. */
-export function Section({ title, action, children, className }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({
+  title,
+  action,
+  children,
+  className,
+}: {
+  title: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <section className={className}>
       <div className="mb-2 flex items-center justify-between gap-3">

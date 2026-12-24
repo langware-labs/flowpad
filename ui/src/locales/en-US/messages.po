@@ -21799,6 +21799,11 @@ msgstr "live"
 msgid "Live"
 msgstr "Live"
 
+#: src/components/project-plugins/plugin-words.tsx
+msgctxt "a released version"
+msgid "Live"
+msgstr "Live"
+
 #: src/components/voice/CallControls.tsx
 msgid "Live — speak now"
 msgstr "Live — speak now"
@@ -32158,6 +32163,11 @@ msgstr "release"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/conversation/GuestMessageLine.tsx
+msgid "Release"
+msgstr "Release"
+
+#: src/components/project-plugins/PluginPage.tsx
+msgctxt "to release a plugin"
 msgid "Release"
 msgstr "Release"
 
@@ -45813,6 +45823,11 @@ msgstr "Your own provider key. Usage is billed to your provider account."
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "Your pick on this computer"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgctxt "a plugin"
+msgid "What it does"
+msgstr "What it does"
 
 #. placeholder {0}: plugin.newer
 #: src/components/project-plugins/PluginPackage.tsx

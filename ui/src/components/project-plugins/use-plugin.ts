@@ -37,7 +37,12 @@ export function useProjectPlugins(projectId: string) {
 /** One plugin's page. */
 export function usePluginView(projectId: string, pluginId: string) {
   useLive(projectId);
-  return useQuery({ queryKey: [...ofPlugin(pluginId), 'view'], queryFn: () => AgentPlugin.view(pluginId), retry: false, ...FRESH });
+  return useQuery({
+    queryKey: [...ofPlugin(pluginId), 'view'],
+    queryFn: () => AgentPlugin.view(pluginId),
+    retry: false,
+    ...FRESH,
+  });
 }
 
 export const usePluginChecks = (pluginId: string) =>

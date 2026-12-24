@@ -3,7 +3,14 @@ import { useState } from 'react';
 import { AgentPlugin, type PluginRelease } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@src/components/ui/dialog';
 import { Textarea } from '@src/components/ui/textarea';
 import { describeApiError } from '@src/lib/error-message';
 
@@ -31,7 +38,8 @@ export function WithdrawDialog({
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState('');
   const { version } = release;
-  const before = releases.slice(releases.findIndex((r) => r.version === version) + 1).find((r) => !r.withdrawn)?.version ?? '';
+  const before =
+    releases.slice(releases.findIndex((r) => r.version === version) + 1).find((r) => !r.withdrawn)?.version ?? '';
   const next = oneUp(version);
   const withdraw = async () => {
     setBusy(true);

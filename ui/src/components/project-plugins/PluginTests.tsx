@@ -77,7 +77,10 @@ export function PluginTests({ projectId, pluginId }: { projectId: string; plugin
     }
   };
 
-  const last = data.results.flatMap((r) => r.ran_at ?? []).sort().at(-1);
+  const last = data.results
+    .flatMap((r) => r.ran_at ?? [])
+    .sort()
+    .at(-1);
   const count = plural(data.cases, { one: '# case', other: '# cases' });
   const busy = starting || data.running;
   const problem = refused || (data.running ? '' : testsWords(data.error));

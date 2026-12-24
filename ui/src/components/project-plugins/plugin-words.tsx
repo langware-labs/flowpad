@@ -45,7 +45,9 @@ export function TargetIcon({ target, className = 'h-4 w-4' }: { target: PluginTa
 /** "Codex, OpenCode and Others", in the reader's language. */
 export const listOf = (names: string[]): string =>
   // en-GB: "a, b and c", as the app writes it, with no comma before the "and".
-  new Intl.ListFormat(i18n.locale.startsWith('en') ? 'en-GB' : i18n.locale || undefined, { type: 'conjunction' }).format(names);
+  new Intl.ListFormat(i18n.locale.startsWith('en') ? 'en-GB' : i18n.locale || undefined, {
+    type: 'conjunction',
+  }).format(names);
 
 const targetsOf = (csv: string): string =>
   listOf(
@@ -110,7 +112,9 @@ export function reasonWords(part: PluginPart, target: PluginTarget, reason: Plug
       return [t`People on ${agent} add ${name} themselves.`, t`${agent} sets up its servers in its own settings.`];
     case 'no_keys':
       return [
-        target === 'others' ? t`People on other agents add ${name} themselves.` : t`People on ${agent} add ${name} themselves.`,
+        target === 'others'
+          ? t`People on other agents add ${name} themselves.`
+          : t`People on ${agent} add ${name} themselves.`,
         t`${name} needs a key, and a plugin has no way to ask for one there.`,
       ];
     case 'directory_refuses_hooks':
@@ -169,8 +173,11 @@ interface PillWords {
   label: MessageDescriptor;
 }
 
+/** A version people can install. */
+export const LIVE = msg({ message: 'Live', context: 'a released version' });
+
 const PLUGIN_STATES: Record<PluginStateName, PillWords> = {
-  live: { state: 'running', label: msg`Live` },
+  live: { state: 'running', label: LIVE },
   not_released: { state: 'off', label: msg`Not released` },
   releasing: { state: 'starting', label: msg`Releasing` },
   needs_attention: { state: 'attention', label: msg`Needs attention` },
@@ -183,7 +190,7 @@ const PLACE_STATES: Record<PluginPlaceState, PillWords> = {
   scanning: { state: 'starting', label: msg`Being scanned` },
   running: { state: 'starting', label: msg`Going out` },
   waiting: { state: 'off', label: msg`Waiting` },
-  live: { state: 'running', label: msg`Live` },
+  live: { state: 'running', label: LIVE },
   skipped: { state: 'off', label: msg`Not sent` },
 };
 
@@ -209,7 +216,8 @@ export const isProblem = (place: PluginReleasePlace) => place.state === 'not_acc
 
 /** What needs somebody first, then the released ones, then the ones nobody has yet. */
 export const byNeed = (plugins: PluginSummary[]): PluginSummary[] => {
-  const rank = (p: PluginSummary) => (p.state === 'needs_attention' ? 0 : p.to_fix && p.version ? 1 : p.version ? 2 : 3);
+  const rank = (p: PluginSummary) =>
+    p.state === 'needs_attention' ? 0 : p.to_fix && p.version ? 1 : p.version ? 2 : 3;
   return [...plugins].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 };
 
@@ -231,7 +239,11 @@ export function PlaceIcon({ id, className = 'h-4 w-4' }: { id: PluginPlaceId; cl
 }
 
 /** One place of a release, in a sentence. `people`: how many use it, when Flowpad can say. */
-export function placeWords(place: PluginReleasePlace, release: PluginRelease, people: number | null | undefined): string {
+export function placeWords(
+  place: PluginReleasePlace,
+  release: PluginRelease,
+  people: number | null | undefined,
+): string {
   const { facts, detail, id } = place;
   const { version } = release;
   const has = facts.has ?? '';
@@ -313,15 +325,27 @@ export function checkWords({ code, facts }: PluginCheck): CheckWords {
     case 'skill_header':
       return { title: t`${facts.skill} does not say what it is`, sub: t`Its SKILL.md is missing: ${facts.missing}.` };
     case 'install_files':
-      return { title: t`${facts.file} cannot be read`, sub: t`People install from it. Fix it or delete it, and a release writes a new one.` };
+      return {
+        title: t`${facts.file} cannot be read`,
+        sub: t`People install from it. Fix it or delete it, and a release writes a new one.`,
+      };
     case 'no_description':
-      return { title: t`It does not say what it does`, sub: t`Write one line under Settings. People see it before they install.` };
+      return {
+        title: t`It does not say what it does`,
+        sub: t`Write one line under Settings. People see it before they install.`,
+      };
     case 'readme_short':
       return facts.words === '0'
         ? { title: t`There is no README`, sub: t`The Claude directory asks for ${facts.asked} words.` }
-        : { title: t`The README is too short`, sub: t`It has ${facts.words} words. The Claude directory asks for ${facts.asked}.` };
+        : {
+            title: t`The README is too short`,
+            sub: t`It has ${facts.words} words. The Claude directory asks for ${facts.asked}.`,
+          };
     case 'claude_directory':
-      return { title: facts.title || facts.message, sub: [facts.title ? facts.message : '', facts.fix].filter(Boolean).join(' ') };
+      return {
+        title: facts.title || facts.message,
+        sub: [facts.title ? facts.message : '', facts.fix].filter(Boolean).join(' '),
+      };
     case 'no_license':
       return { title: t`There is no license`, sub: t`People cannot tell what they may do with it.` };
     case 'hook_not_everywhere':
