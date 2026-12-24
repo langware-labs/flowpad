@@ -118,6 +118,32 @@ export interface PluginChecks {
   fixed: PluginFix[];
 }
 
+/** A case the plugin did not pass: its skill was not picked, or the answer was not a good one. */
+export interface PluginMiss {
+  prompt: string;
+  skill: string;
+  picked: boolean;
+  why: string;
+}
+
+/** What one agent made of the test cases. No `ran_at`: not run yet. */
+export interface PluginTest {
+  target: PluginTarget;
+  ran_at: string | null;
+  cases: number;
+  passed: number;
+  without: number;
+  missed: PluginMiss[];
+  error: string;
+}
+
+export interface PluginTests {
+  cases: number;
+  results: PluginTest[];
+  running: boolean;
+  error: string;
+}
+
 export type PluginReleaseStep = 'checked' | 'written' | PluginPlaceId;
 
 export interface PluginReleasePlace {
@@ -230,6 +256,9 @@ export class AgentPlugin extends APIEntity<AgentPlugin> {
 
   static view = (id: string) => AgentPlugin.ask<PluginView>(id, 'view');
   static checks = (id: string) => AgentPlugin.ask<PluginChecks>(id, 'checks');
+  static tests = (id: string) => AgentPlugin.ask<PluginTests>(id, 'tests');
+  /** Runs on the person's own plan, so only when they ask. */
+  static runTests = (id: string) => AgentPlugin.tell<PluginTests>(id, 'run-tests', {});
   static releasePlan = (id: string) => AgentPlugin.ask<PluginReleasePlan>(id, 'release-plan');
   static releases = async (id: string) =>
     (await AgentPlugin.ask<{ releases: PluginRelease[] }>(id, 'releases')).releases;

@@ -34,6 +34,7 @@ export function ReleaseDialog({
   const { data: plan } = useReleasePlan(plugin.id);
   const [picked, setPicked] = useState<PluginVersionBump | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
+  const [kept, setKept] = useState<string[]>([]);
   const [off, setOff] = useState<ReadonlySet<PluginPlaceId>>(new Set());
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState('');
@@ -43,7 +44,9 @@ export function ReleaseDialog({
 
   const bump = picked ?? suggested ?? 'new';
   const version = plan?.versions[bump] ?? '';
-  const notes = typed ?? plan?.notes ?? '';
+  // Kept for now is not kept for good: the people who use it hear that before it goes.
+  const later = kept.length > 0 ? [t`${listOf(kept)} will go away in a later version.`] : [];
+  const notes = typed ?? [plan?.notes ?? '', ...later].filter(Boolean).join('\n');
   const bumpWords: Record<PluginVersionBump, string> = {
     first: t`The first release`,
     fix: t`A fix`,
@@ -81,6 +84,8 @@ export function ReleaseDialog({
   const keepAll = (gone: PluginPart[]) =>
     act(async () => {
       for (const part of gone) await AgentPlugin.keep(plugin.id, part);
+      setTyped(null);
+      setKept(gone.map(partName));
     });
 
   return (

@@ -43,6 +43,9 @@ export function usePluginView(projectId: string, pluginId: string) {
 export const usePluginChecks = (pluginId: string) =>
   useQuery({ queryKey: [...ofPlugin(pluginId), 'checks'], queryFn: () => AgentPlugin.checks(pluginId), ...FRESH });
 
+export const usePluginTests = (pluginId: string) =>
+  useQuery({ queryKey: [...ofPlugin(pluginId), 'tests'], queryFn: () => AgentPlugin.tests(pluginId), ...FRESH });
+
 export const usePluginReleases = (pluginId: string) =>
   useQuery({ queryKey: [...ofPlugin(pluginId), 'releases'], queryFn: () => AgentPlugin.releases(pluginId), ...FRESH });
 

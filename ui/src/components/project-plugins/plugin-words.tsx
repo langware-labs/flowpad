@@ -373,6 +373,20 @@ export function refusalWords(code: string, message: string): string {
   }
 }
 
+/** Why the last test run gave no results. */
+export function testsWords(error: string): string {
+  switch (error) {
+    case 'no_cases':
+      return t`There is no skill to write a test case for.`;
+    case 'no_agent':
+      return t`None of its agents is signed in on this computer.`;
+    case 'stopped':
+      return t`Flowpad was closed while the tests ran. Run them again.`;
+    default:
+      return error;
+  }
+}
+
 // ── when ──
 
 const relative = (n: number, unit: Intl.RelativeTimeFormatUnit) =>

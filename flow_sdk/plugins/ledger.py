@@ -5,7 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from flow_sdk.instances.atomic import read_json, write_json_atomic
-from flow_sdk.schema.data_spec.agent_plugin_spec import PluginCheckSpec, PluginFixSpec, PluginReleaseSpec
+from flow_sdk.schema.data_spec.agent_plugin_spec import (
+    PluginCheckSpec,
+    PluginFixSpec,
+    PluginReleaseSpec,
+    PluginTestsSpec,
+)
 
 
 class Ledger:
@@ -49,6 +54,15 @@ class Ledger:
 
     def save_fixes(self, fixes: list[PluginFixSpec]) -> None:
         self._write("fixes.json", {"fixes": [f.model_dump(mode="json") for f in fixes]})
+
+    # ── tests ──
+
+    def tests(self) -> PluginTestsSpec:
+        return PluginTestsSpec.model_validate(read_json(self.folder / "tests.json") or {})
+
+    def save_tests(self, tests: PluginTestsSpec) -> PluginTestsSpec:
+        self._write("tests.json", tests.model_dump(mode="json"))
+        return tests
 
     # ── the Claude directory's answer about these exact files ──
 

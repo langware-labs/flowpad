@@ -21,6 +21,8 @@ from flow_sdk.schema.data_spec.agent_plugin_spec import (
     PluginReleaseSpec,
     PluginSummarySpec,
     PluginTarget,
+    PluginTestSpec,
+    PluginTestsSpec,
     PublishedPluginSpec,
     ReleasePlaceSpec,
 )
@@ -149,7 +151,7 @@ class AgentPlugin(Entity):
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         try:
-            said = await HubProxy.call("GET", "project", str(self.project_id), "plugin_use", params={"typeid": str(self.typeid)}, quiet=True)
+            said = await HubProxy.call("GET", "project", str(self.project_id), "plugin_people", params={"typeid": str(self.typeid)}, quiet=True)
         except HubError:
             said = {}
         return ApiSuccessResponse(data={"people": (said or {}).get("people")})
@@ -245,6 +247,69 @@ class AgentPlugin(Entity):
             return _refused(str(refused), refused.code)
         await self.notify_updated()
         return await self.checks_action()
+
+    # ── tests ──
+
+    async def _tests(self, look: "Look") -> PluginTestsSpec:
+        """The last results, one row for each agent this machine has; a run that is gone (Flowpad was restarted) is stopped."""
+        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+        from flow_sdk.core.compute_op import durable  # noqa: PLC0415
+        from flow_sdk.plugins import cases  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.compute_call_spec import CallState  # noqa: PLC0415
+
+        held = look.ledger.tests()
+        call = durable.read(look.ledger.calls, held.call_id) if held.call_id else None
+        if held.running and (call is None or call.state is not CallState.RUNNING):
+            said = call.error if call is not None and call.state is CallState.FAILED else ""
+            held = look.ledger.save_tests(held.model_copy(update={"running": False, "error": said or "stopped"}))
+        known = {r.target: r for r in held.results}
+        ours = [t for t in look.home.manifest.flowpad.made_for if t in cases.WORKERS]
+        here = await asyncio.gather(*(AgenticProcess.is_installed(cases.WORKERS[t]) for t in ours))
+        rows = [known.get(t) or PluginTestSpec(target=t) for t, there in zip(ours, here, strict=True) if there or t in known]
+        return held.model_copy(update={"cases": len(await asyncio.to_thread(cases.read, look.home)), "results": rows})
+
+    @core_action.get(action_name="tests")
+    async def tests_action(self):
+        """`GET /agent_plugin/<id>/tests`: what each agent made of the test cases, last time."""
+        return ApiSuccessResponse(data=(await self._tests(await self.look())).model_dump(mode="json"))
+
+    @core_action.post(action_name="run-tests")
+    async def run_tests_action(self):
+        """`POST /agent_plugin/<id>/run-tests`: run the cases, with the plugin and without it, in every agent that can
+        run here. It uses the person's own plan, so only they start it. Answers at once; the page follows it."""
+        from flow_sdk.core.compute_op import durable  # noqa: PLC0415
+        from flow_sdk.plugins import cases  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
+
+        look = await self.look()
+        if (await self._tests(look)).running:
+            return _refused("The tests are running already.", "running")
+
+        async def keep(result: PluginTestSpec) -> None:
+            held = look.ledger.tests()
+            look.ledger.save_tests(held.model_copy(update={"results": [*(r for r in held.results if r.target != result.target), result]}))
+            await self.notify_updated()
+
+        async def execute(_identity: str, _attach) -> ReturnedValue:
+            await ready.wait()
+            error = ""
+            try:
+                await cases.run(str(self.id), look.home, look.parts, keep)
+            except (RuntimeError, OSError, ValueError) as exc:
+                error = str(exc) or type(exc).__name__
+            look.ledger.save_tests(look.ledger.tests().model_copy(update={"running": False, "error": error}))
+            await self.notify_updated()
+            return ReturnedValue.refused(error) if error else ReturnedValue.satisfied(value=True)
+
+        ready = asyncio.Event()
+        call = durable.start(
+            look.ledger.calls, block=str(self.typeid), project_id=self.project_id,
+            input={"tests": True}, input_present=True, execute=execute,
+        )
+        look.ledger.save_tests(look.ledger.tests().model_copy(update={"call_id": call.call_id, "running": True, "error": ""}))
+        ready.set()
+        await self.notify_updated()
+        return await self.tests_action()
 
     # ── releasing ──
 

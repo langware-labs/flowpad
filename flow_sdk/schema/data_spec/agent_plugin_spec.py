@@ -269,6 +269,78 @@ class PluginChecksSpec(DataSpec):
     fixed: list[PluginFixSpec] = []
 
 
+# ── tests ───────────────────────────────────────────────────────────────────
+
+
+class PluginCaseSpec(DataSpec):
+    """One test case: what a person asks, the skill that should answer, and what a good answer has."""
+
+    spec_kind: ClassVar[str] = "plugin.case"
+
+    name: str = ""
+    prompt: str
+    skill: str = ""
+    expect: str = ""
+
+
+class PluginCasesSpec(DataSpec):
+    spec_kind: ClassVar[str] = "plugin.cases"
+
+    cases: list[PluginCaseSpec]
+
+
+class CaseVerdictSpec(DataSpec):
+    spec_kind: ClassVar[str] = "plugin.case_verdict"
+
+    name: str
+    fits: bool
+    why: str = ""
+
+
+class CaseVerdictsSpec(DataSpec):
+    spec_kind: ClassVar[str] = "plugin.case_verdicts"
+
+    verdicts: list[CaseVerdictSpec]
+
+
+class PluginMissSpec(DataSpec):
+    """A case the plugin did not pass: its skill was not picked, or the answer was not a good one (``why``)."""
+
+    spec_kind: ClassVar[str] = "plugin.miss"
+
+    prompt: str
+    skill: str = ""
+    picked: bool = True
+    why: str = ""
+
+
+class PluginTestSpec(DataSpec):
+    """What one agent made of the cases, with the plugin and without it. No ``ran_at``: not run yet."""
+
+    spec_kind: ClassVar[str] = "plugin.test"
+
+    target: PluginTarget
+    ran_at: datetime | None = None
+    cases: int = 0
+    passed: int = 0
+    without: int = 0
+    missed: list[PluginMissSpec] = []
+    error: str = ""
+
+
+class PluginTestsSpec(DataSpec):
+    spec_kind: ClassVar[str] = "plugin.tests"
+
+    cases: int = 0
+    #: One for each agent the plugin is made for and Flowpad can run.
+    results: list[PluginTestSpec] = []
+    #: The run going on now, as a call of its own.
+    call_id: str = ""
+    running: bool = False
+    #: ``no_cases``, ``no_agent``, ``stopped``, or what the run said.
+    error: str = ""
+
+
 # ── releases ────────────────────────────────────────────────────────────────
 
 

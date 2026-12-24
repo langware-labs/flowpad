@@ -92,6 +92,7 @@ async def test_a_plugin_from_its_first_file_to_a_version_taken_back(kit):
     assert tree("1.0.2") == tree("1.0.0") != tree("1.0.1")
 
 
+@pytest.mark.long  # 2.1s, two real releases to a bare repository
 async def test_a_part_taken_away_is_brought_back(kit):
     support_kit.write_server(kit.root, "Bearer ${HELPDESK_KEY}")
     plugin, parts = await _make(kit)

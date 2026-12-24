@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from flow_sdk.assets.document import read_document
-from flow_sdk.schema.data_spec.agent_plugin_spec import PluginTarget
+from flow_sdk.schema.data_spec.agent_plugin_spec import PartKind, PluginTarget
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -28,7 +28,9 @@ logger = logging.getLogger(__name__)
 
 #: ``context_data``: the plugin a session tries, ``{id, name, changes}``.
 TRYING = "plugin"
-_TARGETS = {
+#: In it: only what the agent reads, so no server and no hook. A test runs this way.
+QUIET = "quiet"
+TARGETS = {
     "claude_code": PluginTarget.CLAUDE,
     "codex": PluginTarget.CODEX,
     "copilot": PluginTarget.COPILOT,
@@ -111,8 +113,9 @@ def place(name: str, tree: "Tree", target: PluginTarget, under: Path) -> Loaded 
 
 async def load(process: "AgenticProcess", under: Path) -> tuple[Loaded, ...]:
     """The plugins ``process`` has, written for its agent. One that cannot be read is left out: the session starts."""
-    target = _TARGETS.get(str(process.worker_type or ""))
-    plugin_id = str(((process.context_data or {}).get(TRYING) or {}).get("id") or "")
+    target = TARGETS.get(str(process.worker_type or ""))
+    tried = (process.context_data or {}).get(TRYING) or {}
+    plugin_id = str(tried.get("id") or "")
     if target is None or not plugin_id:
         return ()
     from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
@@ -123,7 +126,8 @@ async def load(process: "AgenticProcess", under: Path) -> tuple[Loaded, ...]:
         if plugin is None:
             return ()
         look = await plugin.look()
-        tree = await asyncio.to_thread(build, look.home, look.parts, version=look.home.manifest.version or "0.0.0")
+        parts = [p for p in look.parts if not (tried.get(QUIET) and p.kind in (PartKind.MCP, PartKind.HOOK))]
+        tree = await asyncio.to_thread(build, look.home, parts, version=look.home.manifest.version or "0.0.0")
         loaded = await asyncio.to_thread(place, look.home.manifest.name, tree, target, under)
     except (OSError, ValueError):
         logger.warning("plugin %s could not be loaded into %s", plugin_id, process.id, exc_info=True)

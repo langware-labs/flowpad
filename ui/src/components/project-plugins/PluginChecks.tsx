@@ -12,6 +12,7 @@ import { cn } from '@src/lib/utils';
 
 import { Refused, Section } from './plugin-ui';
 import { checkWords, fixWords, passedWords, placeName, refusalWords } from './plugin-words';
+import { PluginTests } from './PluginTests';
 import { usePluginChecks, useRefreshPlugin } from './use-plugin';
 
 const MARKS = {
@@ -20,7 +21,14 @@ const MARKS = {
   ok: { Icon: CircleCheck, tone: 'text-emerald-600' },
 };
 
-function CheckRow({ mark, title, sub, chip, control, testId }: {
+function CheckRow({
+  mark,
+  title,
+  sub,
+  chip,
+  control,
+  testId,
+}: {
   mark: keyof typeof MARKS;
   title: ReactNode;
   sub: ReactNode;
@@ -78,91 +86,108 @@ export function PluginChecks({ projectId, plugin }: { projectId: string; plugin:
   const fixable = toFix.filter((c) => c.fixable).length;
 
   return (
-    <Section
-      title={toFix.length ? <Trans>{toFix.length} to fix</Trans> : <Trans>Nothing to fix</Trans>}
-      action={
-        fixable > 0 && (
-          <Button size="sm" disabled={busy} onClick={() => void act(() => AgentPlugin.fix(plugin.id))} data-testid="plugin-fix">
-            <Wrench className="h-3.5 w-3.5" />
-            {fixable < toFix.length ? (
-              <Trans>Fix {fixable} for me</Trans>
-            ) : fixable === 1 ? (
-              <Trans>Fix it</Trans>
-            ) : fixable === 2 ? (
-              <Trans>Fix both</Trans>
-            ) : (
-              <Trans>Fix all</Trans>
-            )}
-          </Button>
-        )
-      }
-    >
-      <div className="flex flex-col gap-2">
-        {refused && <Refused>{refused}</Refused>}
-        <ul className="flex flex-col divide-y overflow-hidden rounded-md border">
-          {toFix.map((check, i) => {
-            const words = checkWords(check);
-            const blocks = check.level === 'blocks';
-            const place = check.place ? placeName(check.place) : '';
-            return (
+    <div className="flex flex-col gap-6">
+      <Section
+        title={toFix.length ? <Trans>{toFix.length} to fix</Trans> : <Trans>Nothing to fix</Trans>}
+        action={
+          fixable > 0 && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => void act(() => AgentPlugin.fix(plugin.id))}
+              data-testid="plugin-fix"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              {fixable < toFix.length ? (
+                <Trans>Fix {fixable} for me</Trans>
+              ) : fixable === 1 ? (
+                <Trans>Fix it</Trans>
+              ) : fixable === 2 ? (
+                <Trans>Fix both</Trans>
+              ) : (
+                <Trans>Fix all</Trans>
+              )}
+            </Button>
+          )
+        }
+      >
+        <div className="flex flex-col gap-2">
+          {refused && <Refused>{refused}</Refused>}
+          <ul className="flex flex-col divide-y overflow-hidden rounded-md border">
+            {toFix.map((check, i) => {
+              const words = checkWords(check);
+              const blocks = check.level === 'blocks';
+              const place = check.place ? placeName(check.place) : '';
+              return (
+                <CheckRow
+                  key={`${check.code}-${i}`}
+                  mark={blocks ? 'bad' : 'warn'}
+                  {...words}
+                  chip={blocks ? t`Blocks the release` : t`${place} refuses it`}
+                  testId={`plugin-check-${check.code}`}
+                />
+              );
+            })}
+            {data.fixed.map((fix) => (
+              <CheckRow
+                key={`${fix.code}-${fix.path}`}
+                mark="ok"
+                {...fixWords(fix)}
+                control={
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void act(() => AgentPlugin.undoFix(plugin.id, fix))}
+                    data-testid={`plugin-undo-${fix.code}`}
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                    <Trans>Undo</Trans>
+                  </Button>
+                }
+                testId={`plugin-fixed-${fix.code}`}
+              />
+            ))}
+            {notes.map((check, i) => (
               <CheckRow
                 key={`${check.code}-${i}`}
-                mark={blocks ? 'bad' : 'warn'}
-                {...words}
-                chip={blocks ? t`Blocks the release` : t`${place} refuses it`}
+                mark="warn"
+                {...checkWords(check)}
                 testId={`plugin-check-${check.code}`}
               />
-            );
-          })}
-          {data.fixed.map((fix) => (
-            <CheckRow
-              key={`${fix.code}-${fix.path}`}
-              mark="ok"
-              {...fixWords(fix)}
-              control={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void act(() => AgentPlugin.undoFix(plugin.id, fix))}
-                  data-testid={`plugin-undo-${fix.code}`}
+            ))}
+            {passed.length > 0 && (
+              <li>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm text-muted-foreground hover:bg-muted/60"
+                  aria-expanded={showPassed}
+                  onClick={() => setShowPassed(!showPassed)}
+                  data-testid="plugin-checks-passed"
                 >
-                  <Undo2 className="h-3.5 w-3.5" />
-                  <Trans>Undo</Trans>
-                </Button>
-              }
-              testId={`plugin-fixed-${fix.code}`}
-            />
-          ))}
-          {notes.map((check, i) => (
-            <CheckRow key={`${check.code}-${i}`} mark="warn" {...checkWords(check)} testId={`plugin-check-${check.code}`} />
-          ))}
-          {passed.length > 0 && (
-            <li>
-              <button
-                type="button"
-                className="flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm text-muted-foreground hover:bg-muted/60"
-                aria-expanded={showPassed}
-                onClick={() => setShowPassed(!showPassed)}
-                data-testid="plugin-checks-passed"
-              >
-                <CircleCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-                <span className="flex-1">
-                  {passed.length === 1 ? <Trans>1 more check passed</Trans> : <Trans>{passed.length} more checks passed</Trans>}
-                </span>
-                <ChevronDown className={cn('h-4 w-4 transition-transform', showPassed && 'rotate-180')} />
-              </button>
-              {showPassed && (
-                <ul className="flex flex-col gap-1 pb-3 pe-3 ps-10 text-xs text-muted-foreground">
-                  {passed.map((c) => (
-                    <li key={c.code}>{passedWords(c.code)}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          )}
-        </ul>
-      </div>
-    </Section>
+                  <CircleCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span className="flex-1">
+                    {passed.length === 1 ? (
+                      <Trans>1 more check passed</Trans>
+                    ) : (
+                      <Trans>{passed.length} more checks passed</Trans>
+                    )}
+                  </span>
+                  <ChevronDown className={cn('h-4 w-4 transition-transform', showPassed && 'rotate-180')} />
+                </button>
+                {showPassed && (
+                  <ul className="flex flex-col gap-1 pb-3 pe-3 ps-10 text-xs text-muted-foreground">
+                    {passed.map((c) => (
+                      <li key={c.code}>{passedWords(c.code)}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
+          </ul>
+        </div>
+      </Section>
+      <PluginTests projectId={projectId} pluginId={plugin.id} />
+    </div>
   );
 }
