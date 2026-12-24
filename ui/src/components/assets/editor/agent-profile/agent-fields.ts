@@ -34,8 +34,7 @@ export type AgentDocumentPatch = Partial<
     | 'auto_launch_prompt'
     | 'vibe_only'
     | 'auto_open'
-    | 'phone'
-    | 'requirements'
+    | 'dependencies'
     | 'system_prompt'
   >
 >;

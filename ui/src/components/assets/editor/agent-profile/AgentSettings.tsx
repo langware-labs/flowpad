@@ -2,16 +2,7 @@
  * The agent's settings, a tab per subject: who it is, its instructions, where people reach it, what runs it, its
  * environment, and what is rarely changed (how it starts, how it replies, what it can do).
  */
-import {
-  Agent,
-  AgentReplyMode,
-  type AgentRequirement,
-  dataContext,
-  QueryRequest,
-  SubAgent,
-  TypeId,
-  Project,
-} from '@sdk';
+import { Agent, AgentReplyMode, dataContext, QueryRequest, SubAgent, TypeId, Project } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
@@ -32,8 +23,8 @@ import { AgentChannelsTab } from './AgentChannelsTab';
 import { AgentEnvironment } from './AgentEnvironment';
 import { AgentHarnessTab } from './AgentHarnessTab';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
-import { AgentPhoneFields, AgentPickList, AgentTextInput, namesOf } from './AgentProfileFields';
-import { needsAttention } from './project-secrets';
+import { AgentPickList, AgentTextInput, namesOf } from './AgentProfileFields';
+import { needsAttention, withCredential } from './project-secrets';
 import type { AgentSecrets } from './use-agent-secrets';
 
 /** The reply-mode segment for an agent with no `reply_mode` of its own: its channel's driver decides. */
@@ -153,13 +144,7 @@ export function AgentSettings({
             onRequire={
               readOnly
                 ? undefined
-                : ({ name, vars }) =>
-                    save({
-                      requirements: [
-                        ...(profile.requirements ?? []),
-                        { kind: 'credential', name, vars } as AgentRequirement,
-                      ],
-                    })
+                : (credential) => save({ dependencies: withCredential(profile.dependencies, credential) })
             }
           />
         </TabsContent>
@@ -342,8 +327,6 @@ function StartSettings({ agent, save, profile }: GroupProps) {
 /** Whether its last words reach the person, and how often it looks at its channels. */
 function RepliesSettings({ profile, save }: Pick<GroupProps, 'profile' | 'save'>) {
   const { t } = useLingui();
-  const [phoneOpen, setPhoneOpen] = useState(false);
-  const phone = profile.phone;
   return (
     <SettingsGroup title={<Trans>Replies</Trans>}>
       <SettingsLine
@@ -376,30 +359,6 @@ function RepliesSettings({ profile, save }: Pick<GroupProps, 'profile' | 'save'>
             void save({ poll_interval_seconds: n });
           }}
         />
-      </SettingsLine>
-      <SettingsLine
-        label={<Trans>Phone number</Trans>}
-        help={t`The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE.`}
-        testId="agent-phone"
-        below={
-          phoneOpen && (
-            <AgentPhoneFields
-              value={phone}
-              onSave={(next) => {
-                void save({ phone: next });
-                setPhoneOpen(false);
-              }}
-              onCancel={() => setPhoneOpen(false)}
-            />
-          )
-        }
-      >
-        {phone && <span className="text-xs">{`+${phone.country_code} ${phone.number}`}</span>}
-        {!phoneOpen && (
-          <Button size="sm" variant="ghost" onClick={() => setPhoneOpen(true)} data-testid="agent-phone-change">
-            {phone ? <Trans>Change</Trans> : <Trans>Set number</Trans>}
-          </Button>
-        )}
       </SettingsLine>
     </SettingsGroup>
   );

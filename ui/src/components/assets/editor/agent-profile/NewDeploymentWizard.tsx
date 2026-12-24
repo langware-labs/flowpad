@@ -20,10 +20,13 @@ enum Place {
 export function NewDeploymentWizard({
   agent,
   onClose,
+  onDeploying,
   onDeployed,
 }: {
   agent: Agent;
   onClose: () => void;
+  /** Publishing began: from here a refresh belongs where it ends, not on step one. */
+  onDeploying: () => void;
   /** It was published: show where. */
   onDeployed: () => void;
 }) {
@@ -98,6 +101,7 @@ export function NewDeploymentWizard({
           project={project}
           open={place === Place.OwnMachine}
           onClose={() => setPlace(null)}
+          onDeploying={onDeploying}
           onDeployed={onDeployed}
         />
       )}
@@ -108,6 +112,7 @@ export function NewDeploymentWizard({
           fromAgent
           open
           onOpenChange={(open) => !open && setPlace(null)}
+          onLaunching={onDeploying}
           onLaunched={onDeployed}
         />
       )}

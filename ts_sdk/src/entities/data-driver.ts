@@ -120,7 +120,7 @@ export interface DriverProfile {
   detail?: string;
 }
 
-/** One need of a driver (``DependencySpec``): a connection, or a credential by name or inline. */
+/** One need of a driver or an agent (``DependencySpec``): a connection, or a credential by name or inline. */
 export interface DriverDependency {
   connection?: { provider?: string; group?: string; scopes?: string[]; write_scopes?: string[] } | null;
   credential?: string | Record<string, unknown> | null;

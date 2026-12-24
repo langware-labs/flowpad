@@ -90,12 +90,16 @@ it('a read asked for before the variable was added does not take its row away', 
   vi.spyOn(credentialsService, 'status').mockResolvedValue({
     credentials: [{ name: 'stripe', scope: 'project', vars: [{ env_var: 'STRIPE_KEY' }] }],
   } as never);
-  const agent = (requirements: object[]) =>
-    new Agent({
+  // Worked out now, not the row's own list, which is empty until the agent is published.
+  const agent = (needs: object[]) => {
+    const of = new Agent({
       id: '33333333-3333-4333-8333-333333333333',
       project_id: '44444444-4444-4444-8444-444444444444',
-      requirements,
+      updated_date: `2026-12-24T10:00:0${needs.length}Z`,
     } as never);
+    vi.spyOn(of, 'currentRequirements').mockResolvedValue(needs as never);
+    return of;
+  };
   const { result, rerender } = renderHook((props: { agent: Agent }) => useAgentSecrets(props.agent), {
     initialProps: { agent: agent([]) },
   });

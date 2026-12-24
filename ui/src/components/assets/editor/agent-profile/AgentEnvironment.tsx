@@ -52,6 +52,11 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
     null,
   );
 
+  // Read again as the tab opens: a channel connected since the page did may need a credential of its own.
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
   const readPlaced = useCallback(
     async (of: SecretRow[]) => {
       const cloud = (await agent.deployments()).filter((d) => !d.isLocal);

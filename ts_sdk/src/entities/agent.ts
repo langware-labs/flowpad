@@ -23,6 +23,7 @@ import type { SteerStatus } from './flow-message';
 
 /** A hub compute provider a cloud deployment lands on, by the hub's own name — sent to the hub as-is. */
 export type CloudDeployProvider = string;
+import type { DriverDependency } from './data-driver';
 import { DataSource, type IDataSource } from './data-source';
 import { AgentMailbox, type IAgentMailbox } from './agent-mailbox';
 import { Trigger } from './trigger';
@@ -389,7 +390,10 @@ export class Agent extends APIEntity<Agent> {
   shipped?: boolean;
   /** The project holding this agent; null for one in the user scope, which cannot be deployed to the cloud. */
   project_id?: string | null;
-  /** What the agent needs wherever it runs (`agent.json` → `requirements`): credentials by name, never a value. */
+  /** What the agent declares it needs, by handle (`agent.json` → `dependencies`). */
+  dependencies: Record<string, DriverDependency>;
+  /** What it needs wherever it runs, as of its last publish: credentials by name, never a value. What it needs now is
+   *  `currentRequirements()`. */
   requirements?: AgentRequirement[] | null;
   /** Where the hub keeps this agent's files. A published agent lives in its project's
    *  hub-hosted repository (`kind: 'hub_repo'`, the agent's folder as `rel_path`); an
@@ -423,8 +427,6 @@ export class Agent extends APIEntity<Agent> {
    *  (`{wizard}`). The first place is the session's active display. Opened and
    *  repaired by the backend (`Agent.use`); the frontend only renders them. */
   auto_open?: ({ viewType: string; pointer: string } | { op: string } | { wizard: string })[] | null;
-  /** The agent's own phone number (agent.json `phone`) — declaration only. */
-  phone?: PhoneNumberWire | null;
 
   constructor(entity: Partial<Agent> = {}) {
     super(entity);
@@ -463,6 +465,7 @@ export class Agent extends APIEntity<Agent> {
     this.asset_ref = entity.asset_ref;
     this.shipped = entity.shipped;
     this.project_id = entity.project_id ?? null;
+    this.dependencies = entity.dependencies ?? {};
     this.requirements = entity.requirements ?? null;
     this.git_origin = entity.git_origin;
 
@@ -473,7 +476,6 @@ export class Agent extends APIEntity<Agent> {
     this.vibe_only = entity.vibe_only ?? false;
     this.starter_prompts = entity.starter_prompts ?? [];
     this.auto_open = entity.auto_open ?? null;
-    this.phone = entity.phone ?? null;
   }
 
   /**
@@ -846,6 +848,11 @@ export class Agent extends APIEntity<Agent> {
     return Array.isArray(answer) ? (answer as AssistantSkillChoice[]) : [];
   }
 
+  /** What this agent needs now, from what it declares and owns — before a publish too. A desktop action. */
+  async currentRequirements(): Promise<AgentRequirement[]> {
+    return (await this.get<AgentRequirement[] | null>('requirements')) ?? [];
+  }
+
   /** Whether this agent already auto-launched in its project (the once-only mark is set). */
   async autoLaunchState(): Promise<AgentAutoLaunchState> {
     return this.get<AgentAutoLaunchState>('auto_launch_state');
@@ -1101,12 +1108,6 @@ export interface AgentScheduleFields {
 }
 
 /** The launch settings a place may override — `PLACE_OVERRIDABLE_FIELDS` in agent_spec.py. */
-/** `PhoneNumberSpec` — digits only; the backend strips `+`, separators and one trunk `0`. */
-export interface PhoneNumberWire {
-  country_code: string;
-  number: string;
-}
-
 /** `agent/<id>/channels`: what an agent is wired to, names and states only. */
 export interface AgentChannels {
   deployments: {

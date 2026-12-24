@@ -7615,7 +7615,6 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
@@ -7912,7 +7911,6 @@ msgstr "שרשרת"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -12198,8 +12196,8 @@ msgid "Count: {counter}"
 msgstr "ספירה: {counter}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
-msgid "Country code"
-msgstr "קידומת מדינה"
+#~ msgid "Country code"
+#~ msgstr "קידומת מדינה"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -28765,8 +28763,8 @@ msgstr "הערה אישית, פריט שניתן לביצוע"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
-msgid "Phone number"
-msgstr "מספר טלפון"
+#~ msgid "Phone number"
+#~ msgstr "מספר טלפון"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Phone number — recorded on the agent's card, not yet used to route messages"
@@ -30156,6 +30154,7 @@ msgstr "הפרסום מעלה את הפרויקט הזה לענן של Flowpad."
 msgid "Publishing uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
 msgstr "הפרסום מעלה את ה-commits של הפרויקט לענן של Flowpad — כל הריפו, לא רק הסוכן."
 
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Publishing…"
@@ -33240,7 +33239,6 @@ msgstr "ארגז החול שודרג"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -34924,8 +34922,8 @@ msgid "Set it"
 msgstr "הגדירו"
 
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
-msgid "Set number"
-msgstr "הגדרת מספר"
+#~ msgid "Set number"
+#~ msgstr "הגדרת מספר"
 
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationRoute.tsx
@@ -38343,8 +38341,8 @@ msgid "The agent's machine may use it"
 msgstr "המכונה של הסוכן רשאית להשתמש בו"
 
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
-msgid "The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE."
-msgstr "המספר של הסוכן, ל-WhatsApp. הסשנים שלו קוראים אותו כ-AGENT_PHONE."
+#~ msgid "The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE."
+#~ msgstr "המספר של הסוכן, ל-WhatsApp. הסשנים שלו קוראים אותו כ-AGENT_PHONE."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #~ msgid "The agent's own phone number, for WhatsApp. Not a secret, so it is shown."

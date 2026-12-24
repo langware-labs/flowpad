@@ -8,6 +8,7 @@ import {
   projectCredentials,
   requiredCredentials,
   secretRows,
+  withCredential,
 } from '@src/components/assets/editor/agent-profile/project-secrets';
 
 const req = (name: string, vars: string[], kind: AgentRequirement['kind'] = 'credential'): AgentRequirement => ({
@@ -26,6 +27,20 @@ const XHOSTD = { name: 'xhostd', vars: ['XHOSTD_TOKEN'] };
 const inventory = (placed: string[], held: string[] = placed): DeploymentSecretsInventory => ({
   secrets: held.map((name) => ({ name, ...(placed.includes(name) ? { placed: { ts: 1, event: 'placed' } } : {}) })),
   authorizations: [],
+});
+
+it("an added variable is one of the agent's dependencies, and never takes the place of another need", () => {
+  const stripe = { name: 'stripe', vars: ['STRIPE_KEY'] };
+  const declared = { credential: 'stripe', vars: { STRIPE_KEY: 'STRIPE_KEY' } };
+  const e2b = { credential: 'e2b', why: 'for testing' };
+  const added = withCredential({ e2b }, stripe);
+  expect(added).toEqual({ e2b, stripe: declared });
+  expect(withCredential(added, stripe)).toBe(added);
+  const connection = { connection: { provider: 'stripe' } };
+  expect(withCredential({ stripe: connection }, stripe)).toEqual({
+    stripe: connection,
+    'stripe-credential': declared,
+  });
 });
 
 describe('the Environment rows', () => {

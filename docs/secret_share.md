@@ -139,7 +139,7 @@ the authorizations — names only; the cloud place's **Secrets** tab shows it.
 ## An agent's project — one secret store, every placement
 
 The **names** are the project's Credential assets (`agentic-assets/credential/<name>/credential.json`, value-free);
-an agent requires them by name in `agent.json` `requirements`. The **values** live in one place: the project's
+an agent requires them by name in `agent.json` `dependencies` (`{"e2b": {"credential": "e2b"}}`). The **values** live in one place: the project's
 secret store on the hub (the Project row's env vars, `project/<id>/env-var`, `builtin/project_secrets.py`) —
 write-only, read back as names; the owner and project admins write it. A deployment may override a value on top
 (its **Settings**, under Credentials: Change / Reset to project).

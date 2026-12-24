@@ -53,18 +53,24 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
     () => (projectId ? (Project.getByIdFromCache<Project>(projectId) ?? new Project({ id: projectId })) : null),
     [projectId],
   );
-  const required = useMemo(() => requiredCredentials(agent?.requirements), [agent?.requirements]);
   const [rows, setRows] = useState<SecretRow[] | null>(null);
   const [setNames, setSetNames] = useState<Set<string>>(new Set());
 
-  // Read by what is required NOW, and only the newest read is shown: a caller that just added one holds a `reload`
+  // Read for the agent as it is NOW, and only the newest read is shown: a caller that just added one holds a `reload`
   // from before it, whose answer would hide the added row.
-  const wanted = useRef({ project, required });
-  wanted.current = { project, required };
+  const wanted = useRef({ project, agent });
+  wanted.current = { project, agent };
   const reads = useRef(0);
   const reload = useCallback(async () => {
-    const { project, required } = wanted.current;
+    const { project, agent } = wanted.current;
     const read = ++reads.current;
+    // The row's own list is from the last publish. On this computer what it needs is worked out now.
+    const needs =
+      project && agent && dataContext.caps.localFiles
+        ? await agent.currentRequirements().catch(() => agent.requirements)
+        : agent?.requirements;
+    if (read !== reads.current) return;
+    const required = requiredCredentials(needs);
     if (!project || required.length === 0) {
       setRows([]);
       return;
@@ -85,7 +91,7 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
 
   useEffect(() => {
     void reload();
-  }, [reload, project, required]);
+  }, [reload, project, agent?.id, agent?.updated_date, agent?.requirements]);
 
   return { project, rows, setNames, reload };
 }

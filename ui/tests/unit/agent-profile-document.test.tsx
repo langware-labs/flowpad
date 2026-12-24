@@ -20,8 +20,8 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentPublished', () => ({
   AgentPublished: () => <div data-testid="agent-published" />,
 }));
 vi.mock('@src/components/assets/editor/agent-profile/NewDeploymentWizard', () => ({
-  NewDeploymentWizard: ({ onDeployed }: { onDeployed: () => void }) => (
-    <button data-testid="publish-card" onClick={onDeployed} />
+  NewDeploymentWizard: (on: { onDeploying: () => void; onDeployed: () => void }) => (
+    <button data-testid="publish-card" onFocus={on.onDeploying} onClick={on.onDeployed} />
   ),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({
@@ -58,6 +58,7 @@ vi.mock('@src/components/milkdown-editor/MilkdownEditor', () => ({
   ),
 }));
 // The editor's open tab lives in the URL (`?tab=`): a dock whose option a tab press sets.
+const url = vi.hoisted(() => ({ options: {} as Record<string, string | null> }));
 vi.mock('@src/navigation/useDockNavigation', async () => {
   const { useState } = await import('react');
   type Dock = { options: Record<string, string | null>; withOption: (k: string, v: string | null) => Dock };
@@ -65,6 +66,7 @@ vi.mock('@src/navigation/useDockNavigation', async () => {
   return {
     useDockNavigation: () => {
       const [currentDock, openDock] = useState(() => dock({}));
+      url.options = currentDock.options;
       return { navigation: { openDock }, currentDock };
     },
   };
@@ -289,6 +291,10 @@ describe('Who may publish', () => {
     await openSettings('harness');
     fireEvent.click(screen.getByTestId('agent-deploy'));
     expect(screen.getByTestId('agent-deploy')).toBeDisabled();
+    expect(url.options.deploy).toBe('1');
+    // Publishing: its dialog stays, and a refresh from here opens where it is published, not step one.
+    fireEvent.focus(screen.getByTestId('publish-card'));
+    expect(url.options.deploy).toBeNull();
     fireEvent.click(screen.getByTestId('publish-card'));
     expect(await screen.findByTestId('agent-published')).toBeInTheDocument();
   });

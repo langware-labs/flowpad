@@ -11,7 +11,6 @@ from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.io.native import Text
-from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 
 #: The launch settings a deployment may override for its main agent (``Deployment.main_agent_overrides``).
 PLACE_OVERRIDABLE_FIELDS: tuple[str, ...] = (
@@ -105,8 +104,6 @@ class AgentSpec(AssetDocumentSpec):
     #: What every new session as this agent opens with: a place, a ``navigate`` op that can repair
     #: it (``{"op": name}``) or a wizard (``{"wizard": name}``); the first place is the active one.
     auto_open: Optional[list[AutoOpenEntry]] = None
-    #: The agent's own phone number (the one its WhatsApp channel answers on), `AGENT_PHONE` in its sessions.
-    phone: Optional[PhoneNumberSpec] = None
     #: What this asset needs, in the one dependency shape (``dependency_spec``).
     dependencies: Dependencies = Field(default_factory=dict)
     input: Optional[ShapeForm] = None

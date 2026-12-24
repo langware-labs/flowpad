@@ -2,7 +2,8 @@
  * Where the agent was published: a card per deployment it is the main agent of, each opening that deployment's page in
  * its PROJECT. A private one is shared from here; what a card can do besides (resume, update) is on it too.
  */
-import { AgentMode, dataContext, type Agent, type Deployment } from '@sdk';
+import { AgentMode, dataContext, Project, type Agent, type Deployment } from '@sdk';
+import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -20,6 +21,7 @@ import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
 import { errorMessage } from '@src/lib/error-message';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
+import { useActivitySpec } from '@src/store/activity-store';
 
 import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
 import { ShareDeploymentDialog } from './ShareDeploymentDialog';
@@ -41,6 +43,9 @@ export function AgentPublished({
   const published = (places ?? []).filter((p) => !p.is_local && !isPublicPlace(p.deployment)).map((p) => p.deployment);
   // An admin may see that it runs somewhere without being let into the deployment itself.
   const wired = useAgentChannels(dataContext.caps.localFiles ? null : agent);
+  // A publish still on its way, its dialog closed or lost to a refresh (the page watches the project it reports on).
+  const deploy = useActivitySpec('deploy', agent.project_id ? `${Project.type}-${agent.project_id}` : null);
+  const publishing = !!onPublish && !!deploy && !isTerminal(deploy);
   const unlisted = published.length === 0 ? (wired?.deployments ?? []).filter((d) => !isPublicPlace(d)) : [];
 
   return (
@@ -61,6 +66,11 @@ export function AgentPublished({
         </p>
       ) : places === null ? (
         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+      ) : published.length + unlisted.length === 0 && publishing ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="agent-publishing">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <Trans>Publishing…</Trans>
+        </p>
       ) : published.length + unlisted.length === 0 ? (
         <p className="text-sm text-muted-foreground" data-testid="agent-published-empty">
           <Trans>Not published yet.</Trans>{' '}

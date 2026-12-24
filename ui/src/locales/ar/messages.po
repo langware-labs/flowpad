@@ -7615,7 +7615,6 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
@@ -7912,7 +7911,6 @@ msgstr "السلسلة"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentSettings.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -12198,8 +12196,8 @@ msgid "Count: {counter}"
 msgstr "العدد: {counter}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
-msgid "Country code"
-msgstr "رمز الدولة"
+#~ msgid "Country code"
+#~ msgstr "رمز الدولة"
 
 #: src/components/machine-overview/logs-viewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -28765,8 +28763,8 @@ msgstr "ملاحظة شخصية، عنصر قابل للتنفيذ"
 
 #: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
-msgid "Phone number"
-msgstr "رقم الهاتف"
+#~ msgid "Phone number"
+#~ msgstr "رقم الهاتف"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Phone number — recorded on the agent's card, not yet used to route messages"
@@ -30156,6 +30154,7 @@ msgstr "يرفع النشر هذا المشروع إلى سحابة Flowpad."
 msgid "Publishing uploads this project's commits to Flowpad cloud — the whole repository, not only the agent."
 msgstr "يرفع النشر commits هذا المشروع إلى سحابة Flowpad — المستودع كله، وليس الوكيل فقط."
 
+#: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Publishing…"
@@ -33240,7 +33239,6 @@ msgstr "تمت ترقية البيئة المعزولة"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
-#: src/components/assets/editor/agent-profile/AgentProfileFields.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -34924,8 +34922,8 @@ msgid "Set it"
 msgstr "تعيين"
 
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
-msgid "Set number"
-msgstr "تعيين رقم"
+#~ msgid "Set number"
+#~ msgstr "تعيين رقم"
 
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/conversation/ConversationRoute.tsx
@@ -38343,8 +38341,8 @@ msgid "The agent's machine may use it"
 msgstr "يجوز لجهاز الوكيل استخدامه"
 
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
-msgid "The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE."
-msgstr "رقم الوكيل الخاص، لـ WhatsApp. تقرؤه جلساته باسم AGENT_PHONE."
+#~ msgid "The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE."
+#~ msgstr "رقم الوكيل الخاص، لـ WhatsApp. تقرؤه جلساته باسم AGENT_PHONE."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #~ msgid "The agent's own phone number, for WhatsApp. Not a secret, so it is shown."

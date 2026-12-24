@@ -53,7 +53,6 @@ from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, HarnessField
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
-from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
@@ -346,14 +345,6 @@ class Agent(Entity):
         "``vfs/project-<id>/<path>``), a ``navigate`` op in the agent's project that repairs it when it "
         'cannot be used yet (``{"op": name}``), or a wizard (``{"wizard": name}``). The first place '
         "is the session's active display, the rest open beside it.",
-    )
-
-    # ── contact ───────────────────────────────────────────────────────────
-    # Never enters `to_agent_options`: its sessions read it as `AGENT_PHONE` (`apply_worker_secret_env`).
-    phone: Optional[PhoneNumberSpec] = APIField(
-        default=None,
-        description="The agent's own phone number — country code and national number — the one its "
-        "WhatsApp channel answers on. The agent's sessions read it as AGENT_PHONE.",
     )
 
     # ── requirements ──────────────────────────────────────────────────────

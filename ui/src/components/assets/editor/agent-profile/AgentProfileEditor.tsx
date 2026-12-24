@@ -127,7 +127,10 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // back. Someone who may not publish has only the settings to see.
   const asked = currentDock?.options?.[SETTINGS_TAB_OPTION];
   const settingsTab = isSettingsTab(asked) ? asked : canDeploy ? null : SettingsTab.About;
-  const publishOpen = canDeploy && !!currentDock?.options?.[PUBLISH_OPTION];
+  // While a publish runs its dialog stays, but the URL is already where it ends: a refresh in the middle shows what was
+  // published, not step one again.
+  const [publishing, setPublishing] = useState(false);
+  const publishOpen = canDeploy && (publishing || !!currentDock?.options?.[PUBLISH_OPTION]);
   const show = (tab: SettingsTab | null, publish = false) =>
     currentDock &&
     navigation.openDock(
@@ -464,7 +467,21 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
         )}
         {canDeploy && <AgentDeployWatch agent={agent} reload={reloadPlaces} />}
         {publishOpen ? (
-          <NewDeploymentWizard agent={agent} onClose={() => show(settingsTab)} onDeployed={() => show(null)} />
+          <NewDeploymentWizard
+            agent={agent}
+            onClose={() => {
+              setPublishing(false);
+              show(settingsTab);
+            }}
+            onDeploying={() => {
+              setPublishing(true);
+              show(null);
+            }}
+            onDeployed={() => {
+              setPublishing(false);
+              show(null);
+            }}
+          />
         ) : settingsTab ? (
           <AgentSettings
             agent={agent}

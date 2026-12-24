@@ -45,7 +45,8 @@ real people can reach it, so this topic is the one where the user's go matters m
 1. Get the agent working in a chat first (`topics/chat.md`) — a deployment only
    changes where it runs, not how it behaves.
 2. List what it needs in `dependencies` (credentials, connections and tools, by name —
-   `modes/build.md` step 3.6; limit what it may run, step 3.7).
+   `modes/build.md` step 3.6; limit what it may run, step 3.7). A phone number it must know is a
+   credential with that variable too: an agent has no phone field.
    A read-only cloud (GCP) key the hub can make for the deployment: mark that credential
    `"hub_made": true` without asking, and never tell the person a key will be made for them. The deploy
    dialog decides who is offered one: the hub's own team sees "Created when you publish", everyone else sets a

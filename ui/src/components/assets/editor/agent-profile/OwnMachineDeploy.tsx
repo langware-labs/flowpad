@@ -52,12 +52,15 @@ export function OwnMachineDeploy({
   project,
   open,
   onClose,
+  onDeploying,
   onDeployed,
 }: {
   agent: Agent;
   project: Project;
   open: boolean;
   onClose: () => void;
+  /** The deploy is on its way: what follows ends in `onDeployed`, or in an error said here. */
+  onDeploying?: () => void;
   onDeployed: (deploymentId: string | undefined) => void;
 }) {
   const { t } = useLingui();
@@ -188,6 +191,7 @@ export function OwnMachineDeploy({
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
       if (move) return setAsking({ ...move, nodeId: target.nodeId });
+      onDeploying?.();
       const data = await project.deploy({
         nodeId: target.nodeId,
         deploymentId: target.deploymentId,

@@ -96,6 +96,8 @@ interface NewDeploymentDialogProps {
   fromAgent?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The launch is on its way: what follows ends in `onLaunched`, or in an error said here. */
+  onLaunching?: () => void;
   /** Called with the new deployment's id once launched. */
   onLaunched: (deploymentId?: string) => void | Promise<void>;
 }
@@ -113,6 +115,7 @@ export function NewDeploymentDialog({
   fromAgent = false,
   open,
   onOpenChange,
+  onLaunching,
   onLaunched,
 }: NewDeploymentDialogProps) {
   const { t } = useLingui();
@@ -293,6 +296,7 @@ export function NewDeploymentDialog({
         if (move) return setAsking(move);
       }
       setMovingId(moving);
+      onLaunching?.();
       // The size travels with the deploy: writing it into a definition would dirty the checkout being deployed.
       const data = await project.deploy({
         environment,

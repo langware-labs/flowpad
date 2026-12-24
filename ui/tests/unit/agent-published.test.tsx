@@ -4,7 +4,7 @@
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Agent, AgentMode, cloudManager, dataManager, Deployment } from '@sdk';
 
@@ -26,6 +26,7 @@ vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
 }));
 
 import { AgentPublished } from '@src/components/assets/editor/agent-profile/AgentPublished';
+import { __resetActivityStoreForTest, handleActivitySnapshot } from '@src/store/activity-store';
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const PROJECT_ID = '44444444-4444-4444-8444-444444444444';
@@ -75,13 +76,26 @@ function show(...rows: Deployment[]) {
   nav.rows = rows;
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AgentPublished agent={new Agent({ id: AGENT_ID, name: 'brief', project_id: PROJECT_ID } as never)} />
+      <AgentPublished
+        agent={new Agent({ id: AGENT_ID, name: 'brief', project_id: PROJECT_ID } as never)}
+        onPublish={() => undefined}
+      />
     </QueryClientProvider>,
   );
 }
 const body = (action: string) => calls.find(([name]) => name === action)?.[1];
 
 describe('Published', () => {
+  it('a publish still on its way, after a refresh, is said instead of "Not published yet"', async () => {
+    const deploy = { activity_id: 'a', path: 'deploy', subject_entity: `project-${PROJECT_ID}`, children: [] };
+    handleActivitySnapshot({ ...deploy, seq: 1, state: 'running' } as never);
+    show();
+    expect(await screen.findByTestId('agent-publishing')).toBeInTheDocument();
+    act(() => handleActivitySnapshot({ ...deploy, seq: 2, state: 'completed' } as never));
+    expect(screen.getByTestId('agent-published-empty')).toBeInTheDocument();
+    __resetActivityStoreForTest();
+  });
+
   it('a card opens its deployment in the project; this computer is not one, and Share is for private only', async () => {
     show(deployment(AgentMode.Shared, 'planned'), deployment(AgentMode.Shared, 'running', true));
     const card = await screen.findByTestId('hub-items-card');

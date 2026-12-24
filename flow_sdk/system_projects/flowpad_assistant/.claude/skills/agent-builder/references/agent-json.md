@@ -55,7 +55,6 @@ put the boundary in the prompt (and `permission_mode`) instead.
 | `subagents` | Names of the SubAgents a chief of staff may hand work to | yes | chat |
 | `input` | The shape the caller must pass in (a shape form, below) | yes | typed |
 | `output` | The shape the agent must write back (a shape form, below) | yes | typed |
-| `phone` | The agent's own phone number, for its WhatsApp channel | declared | deployed |
 | `dependencies` | What it needs, by name — never values: a credential (`{"credential": "jira"}`), a connection (`{"connection": {"provider": "github", "scopes": ["repo"]}}`), a command-line tool (`{"kind": "tool", "match": "gcloud"}`). A credential that is a read-only cloud key may carry `"hub_made": true`: the hub then creates it at Launch (30-day, read-only, for the hub's own team only — anyone else pastes or uploads a key of their own cloud) and the deploy dialog asks for nothing | yes | deployed |
 | `machine_size` | `sm` / `md` / `lg` — sizes a hub cloud machine; a local launch ignores it | yes | deployed |
 | `max_turns` | Turn cap | declared | — |
