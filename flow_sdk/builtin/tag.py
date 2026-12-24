@@ -30,7 +30,7 @@ from pydantic import field_validator
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.lw_spec import TagDropSpec, TagPutSpec, TagStatementsSpec, TagWriteResultSpec
+from flow_sdk.schema.data_spec.lw_spec import TagDropSpec, TagPutSpec, TagWriteResultSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.tags.grammar import normalize_tag
 
@@ -133,20 +133,13 @@ class Tag(Entity):
     @action.get(action_name="statements")
     async def statements_action(self, project_id: str) -> ApiResponse:
         """`GET /tag/<id>/statements?project_id=` — the tag's block in a project and the doc it is in."""
-        from flow_sdk.assets.document import content_revision
+        from flow_sdk.builtin.remote_worker_session import project_folder
         from flow_sdk.lw.collection import read_in_project
 
-        folder = await self._find_project_folder(project_id)
+        folder = await project_folder(project_id)
         if folder is None:
             return ApiFailResponse(message=f"Project {project_id} has no folder on this computer", status_code=404)
-        found = await asyncio.to_thread(read_in_project, folder, self.name)
-        block = found.block if found else None
-        return ApiSuccessResponse(data=TagStatementsSpec(
-            kind=block.kind if block else None,
-            block=block.spec if block else None,
-            path=str(found.doc) if found else None,
-            revision=content_revision(found.raw) if found else None,
-        ))
+        return ApiSuccessResponse(data=await asyncio.to_thread(read_in_project, Path(folder), self.name))
 
     # ``body`` is built by the action dispatcher from this annotation, so this module has no ``annotations`` future.
     @action.post(action_name="put")
@@ -167,24 +160,17 @@ class Tag(Entity):
         return await self._write_statements(
             body.project_id, lambda folder: drop_in_project(folder, self.name, body.expected_revision))
 
-    @staticmethod
-    async def _find_project_folder(project_id: str) -> Optional[Path]:
-        from flow_sdk.builtin.project import Project
-
-        project = await Project.get_by_id(project_id)
-        folder = Path(project.fs_storage_mount_path) if project and project.fs_storage_mount_path else None
-        return folder if folder and folder.is_dir() else None
-
     async def _write_statements(self, project_id: str, write: "Callable[[Path], ProjectWrite]") -> ApiResponse:
         """Run ``write`` on the project's folder, index the doc it wrote, and answer."""
         from flow_sdk.assets.document import DocumentConflict, read_document_bytes
+        from flow_sdk.builtin.remote_worker_session import project_folder
         from flow_sdk.fs_store.reindex import reindex_paths
 
-        folder = await self._find_project_folder(project_id)
+        folder = await project_folder(project_id)
         if folder is None:
             return ApiFailResponse(message=f"Project {project_id} has no folder on this computer", status_code=404)
         try:
-            done = await asyncio.to_thread(write, folder)
+            done = await asyncio.to_thread(write, Path(folder))
         except DocumentConflict as exc:
             return ApiFailResponse(message=str(exc), status_code=409,
                                    data={"code": "stale_document", "path": str(exc.path), "current_revision": exc.current_revision})

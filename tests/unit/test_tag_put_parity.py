@@ -14,6 +14,7 @@ from flow_sdk.builtin.tag import Tag
 from flow_sdk.cli.commands.tag_cmd import tag_app
 from flow_sdk.schema.data_spec.lw_spec import TagDropSpec, TagPutSpec
 from flow_sdk.tags.bindings import all_doc_bindings
+from tests.unit.agent._seed import seed_project
 
 DOC = f"""---
 id: {mint_uuid()}
@@ -40,11 +41,10 @@ ONE = {"statements": [{"text": "One id.", "basis": "stated"}]}
 
 
 async def _create_stub_project(root: Path, doc: str | None = DOC) -> Project:
-    root.mkdir()
     if doc:
-        (root / "docs").mkdir()
+        (root / "docs").mkdir(parents=True)
         (root / "docs" / "machines.md").write_bytes(doc.encode())
-    return await Project(id=mint_uuid(), name=f"parity-{mint_uuid()}", fs_storage_mount_path=str(root)).save()
+    return await seed_project(root)
 
 
 @pytest.mark.parametrize(("tag", "kind", "block", "ok"), [

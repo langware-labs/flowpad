@@ -22,7 +22,7 @@ from flow_sdk.capsules.atomic import atomic_write, capsule_lock
 from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.operations.namespace_roots import root_for
 from flow_sdk.lw.blocks import Block, parse_blocks, render_block, validate
-from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS
+from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS, TagStatementsSpec
 from flow_sdk.tags.grammar import namespace_from_name, split_namespace
 
 
@@ -134,13 +134,19 @@ def _docs(root: Path) -> list[Path]:
     return [path.resolve() for _dir, _subdirs, files in gitignore_walk(root) for path in files if path.suffix.casefold() == ".md"]
 
 
-def load(root: Path, overrides: Optional[dict[Path, str]] = None, packages: Optional[dict[str, Path]] = None) -> Collection:
-    """Read every doc under ``root``. ``overrides`` stands in for file contents not written yet."""
+def load(
+    root: Path, overrides: Optional[dict[Path, str]] = None, packages: Optional[dict[str, Path]] = None,
+    containing: str = "",
+) -> Collection:
+    """Read every doc under ``root``. ``overrides`` stands in for file contents not written yet. ``containing``
+    parses only the docs with that text in them: enough to find one tag, not to check anything."""
     overrides = {p.resolve(): t for p, t in (overrides or {}).items()}
     collection = Collection(Path(root).resolve(), packages=dict(packages or {}))
     for path in sorted(set(_docs(collection.root)) | set(overrides)):
         # A doc that is not valid UTF-8 is still a doc: its readable part is read, never a crash.
         text = overrides[path] if path in overrides else path.read_text(encoding="utf-8", errors="replace")
+        if containing not in text:
+            continue
         front = _front(text)
         # ``tag`` is the doc's own tag; ``tags`` is every tag the index binds the doc to.
         for tag in _tag_list(front.get("tag")) + _tag_list(front.get("tags")):
@@ -288,8 +294,11 @@ def _read(doc: Path) -> tuple[str, str]:
     return raw.replace("\r\n", "\n"), newline
 
 
-def _write(doc: Path, text: str, newline: str) -> None:
-    atomic_write(doc, text.replace("\n", newline).encode("utf-8"))
+def _write(doc: Path, text: str, newline: str, written: Optional[list[bytes]] = None) -> None:
+    data = text.replace("\n", newline).encode("utf-8")
+    atomic_write(doc, data)
+    if written is not None:
+        written.append(data)
 
 
 def put(
@@ -303,8 +312,8 @@ def put(
     instead. Two writers of one doc take turns. ``removed`` collects each exception the block held and
     the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said.
 
-    With ``starting_text`` a missing doc is created from it, and the doc must still be at ``expected_revision``
-    (None: there is no doc), else ``DocumentConflict``. ``written`` collects the doc's bytes as this put left them."""
+    With ``starting_text`` a missing doc is created from it. With it or ``expected_revision``, the doc must still
+    be at that revision (None: there is no doc), else ``DocumentConflict``. ``written`` collects the doc's bytes as this put left them."""
     doc = Path(doc).resolve()
     if starting_text is None and not doc.is_file():
         return [Problem(doc, 1, "the doc does not exist; create it first")]
@@ -313,7 +322,7 @@ def put(
         return [Problem(doc, 1, p) for p in problems]
     with capsule_lock(doc):
         found_revision = content_revision(doc.read_bytes()) if doc.is_file() else None
-        if starting_text is not None and found_revision != expected_revision:
+        if (starting_text is not None or expected_revision is not None) and found_revision != expected_revision:
             raise DocumentConflict(doc, found_revision)
         try:
             text, newline = (starting_text, "\n") if starting_text is not None and found_revision is None else _read(doc)
@@ -333,9 +342,7 @@ def put(
             new_text = merge_frontmatter(new_text, {"tags": tags + [tag]})
         found = [p for p in check(load(root or docs_root(doc), {doc: new_text}), only=doc) if p.path == doc]
         if not found:
-            _write(doc, new_text, newline)
-            if written is not None:
-                written.append(doc.read_bytes())
+            _write(doc, new_text, newline, written)
             if removed is not None and current:
                 kept = {e.text for s in spec.statements for e in s.exceptions}
                 removed.extend((s, e) for s in current.items for e in s.exceptions if e.text not in kept)
@@ -350,49 +357,49 @@ class ProjectWrite(NamedTuple):
     written: bytes
 
 
-class ProjectBlock(NamedTuple):
-    doc: Path
-    raw: bytes
-    block: Optional[Block]
-
-
-def _doc_with_tag(collection: Collection, tag: str) -> Optional[Path]:
-    """The doc that holds the tag's block, else the one whose header lists the tag."""
+def _doc_with_tag(root: Path, tag: str) -> Optional[Path]:
+    """The doc under ``root`` that holds the tag's block, else the one whose header lists the tag."""
+    collection = load(root, containing=tag)
     block = collection.by_tag().get(tag)
     return block.path if block else collection.doc_tags.get(tag)
 
 
-def read_in_project(project: Path, tag: str) -> Optional[ProjectBlock]:
-    """The tag's doc in the project and its block there; None when no doc has the tag."""
-    doc = _doc_with_tag(load(_docs_in(project)), tag)
-    raw = doc.read_bytes() if doc else b""
+def read_in_project(project: Path, tag: str) -> TagStatementsSpec:
+    """The tag's doc in the project and its block there."""
+    doc = _doc_with_tag(_docs_in(project), tag)
+    if doc is None:
+        return TagStatementsSpec()
+    raw = doc.read_bytes()
     text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
-    return ProjectBlock(doc, raw, next((b for b in parse_blocks(text, doc) if b.tag == tag), None)) if doc else None
+    block = next((b for b in parse_blocks(text, doc) if b.tag == tag), None)
+    return TagStatementsSpec(kind=block.kind if block else None, block=block.spec if block else None,
+                             path=str(doc), revision=content_revision(raw))
 
 
 def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectWrite:
     """``put`` for a caller that names a project and no doc: the tag's doc, else a new ``docs/<tag>.md``. A
     project that keeps its blocks outside a ``docs`` folder gets the new doc beside them: once ``docs``
     exists, only it is read."""
-    collection = load(_docs_in(project))
-    home = collection.root if collection.blocks else Path(project).resolve() / "docs"
-    doc = _doc_with_tag(collection, tag) or home / f"{tag}.md"
+    root, docs = _docs_in(project), Path(project).resolve() / "docs"
+    doc = _doc_with_tag(root, tag)
+    if doc is None:
+        doc = (docs if docs.is_dir() or not load(root).blocks else root) / f"{tag}.md"
     starting_text = merge_frontmatter(f"# {title}\n", {"id": mint_uuid(), "title": title})
     removed: list = []
     written: list[bytes] = []
-    problems = put(doc, kind, tag, body, collection.root, removed,
+    problems = put(doc, kind, tag, body, root, removed,
                    starting_text=starting_text, expected_revision=expected_revision, written=written)
     return ProjectWrite(doc, problems, removed, written[0] if written else b"")
 
 
 def drop_in_project(project: Path, tag: str, expected_revision: str) -> ProjectWrite:
     """``remove`` for a caller that names a project and no doc."""
-    collection = load(_docs_in(project))
-    doc = _doc_with_tag(collection, tag)
+    root = _docs_in(project)
+    doc = _doc_with_tag(root, tag)
     if doc is None:
-        raise DocumentConflict(collection.root, None)
+        raise DocumentConflict(root, None)
     written: list[bytes] = []
-    problems = remove(doc, tag, collection.root, expected_revision=expected_revision, written=written)
+    problems = remove(doc, tag, root, expected_revision=expected_revision, written=written)
     return ProjectWrite(doc, problems, [], written[0] if written else b"")
 
 
@@ -423,7 +430,5 @@ def remove(
         before, after = lines[:current.line - 1], lines[current.end_line:]
         while before and after and not before[-1].strip() and not after[0].strip():
             after = after[1:]
-        _write(doc, "\n".join(before + after), newline)
-        if written is not None:
-            written.append(doc.read_bytes())
+        _write(doc, "\n".join(before + after), newline, written)
         return []

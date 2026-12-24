@@ -65,12 +65,9 @@ export interface StatementsBlock {
   requirements?: { text: string }[];
 }
 
-export interface TestDebugBlock {
-  tag?: string;
-  depends_on?: string[];
+export interface TestDebugBlock extends Omit<StatementsBlock, 'requirements'> {
   sites?: { rel_path: string; line?: number | null; note?: string | null }[];
   proven?: string | null;
-  statements: Statement[];
 }
 
 /** What `Tag.statements` answers; all null when no doc in the project has the tag. */
