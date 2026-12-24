@@ -38,6 +38,23 @@ def test_codex_is_told_the_skills_and_given_the_server(tree, tmp_path):
     assert "Use when a ticket comes in." in said and str(loaded.root / "skills/triage-ticket/SKILL.md") in said
 
 
+def test_a_server_of_the_plugins_own_starts_in_the_plugins_folder_in_codex(tmp_path):
+    """Codex fills in no variable: ``${PLUGIN_ROOT}/servers/…`` reached the server's command line as it is."""
+    root = support_kit.write_project(tmp_path / "kit")
+    (root / "tools").mkdir()
+    (root / "tools/desk.py").write_text("print()")
+    desk = {"command": "python3", "args": ["tools/desk.py"], "env": {"DESK_KEY": "${DESK_KEY}"}}
+    (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"desk": desk}}))
+    home = PluginHome.at(support_kit.write_plugin(root, parts=[{"kind": "mcp", "path": ".mcp.json", "name": "desk"}]))
+    tree = build(home, parts_of(home), version="1.0.0")
+    assert json.loads(tree["codex/.mcp.json"].data)["mcpServers"]["desk"] == {
+        "command": "python3", "args": ["servers/desk/desk.py"], "cwd": ".", "env_vars": ["DESK_KEY"],
+    }
+    loaded = session.place("kit", tree, PluginTarget.CODEX, tmp_path)
+    assert dict(loaded.config_overrides)["mcp_servers.desk.cwd"] == str(loaded.root)
+    assert (loaded.root / "servers/desk/desk.py").is_file()
+
+
 def test_opencode_is_given_a_folder_of_skills(tree, tmp_path):
     loaded = session.place("support-kit", tree, PluginTarget.OPENCODE, tmp_path)
     assert loaded.skill_roots == (str(loaded.root),) and not loaded.plugin_dirs

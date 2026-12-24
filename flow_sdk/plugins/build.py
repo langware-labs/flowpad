@@ -114,12 +114,16 @@ def _codex_server(body: Mapping[str, Any]) -> dict | None:
         return out
     if not all(plain(str(t)) for t in (body.get("command"), *(body.get("args") or ()))):
         return None
-    out = {"command": str(body.get("command") or ""), "args": [str(a) for a in body.get("args") or ()]}
+    # It does not fill in the plugin's folder either: a server that runs a file of the plugin starts in that folder.
+    here = lambda text: text.replace(f"${{{_PLUGIN_ROOT}}}/", "").replace(f"${{{_PLUGIN_ROOT}}}", ".")  # noqa: E731
+    out = {"command": here(str(body.get("command") or "")), "args": [here(str(a)) for a in body.get("args") or ()]}
+    if any(_PLUGIN_ROOT in text for text in _texts(body)):
+        out["cwd"] = "."
     for name, value in (body.get("env") or {}).items():
         if str(value) == f"${{{name}}}":
             out.setdefault("env_vars", []).append(name)
         elif plain(str(value)):
-            out.setdefault("env", {})[name] = str(value)
+            out.setdefault("env", {})[name] = here(str(value))
         else:
             return None
     return out

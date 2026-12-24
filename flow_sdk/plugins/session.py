@@ -89,7 +89,10 @@ def _codex_servers(root: Path) -> tuple[tuple[str, Any], ...]:
     file = root / ".mcp.json"
     if not file.is_file():
         return ()
-    servers = json.loads(file.read_text(encoding="utf-8").replace("${PLUGIN_ROOT}", str(root)))["mcpServers"]
+    servers = json.loads(file.read_text(encoding="utf-8"))["mcpServers"]
+    for body in servers.values():
+        if "cwd" in body:
+            body["cwd"] = str(root / body["cwd"])
     return tuple((f"mcp_servers.{name}.{key}", value) for name, body in servers.items() for key, value in body.items() if key != "type")
 
 
