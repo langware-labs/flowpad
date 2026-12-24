@@ -15,6 +15,7 @@ import { AskForHelpHost } from '@src/components/help/AskForHelpHost';
 import '@src/tabs/agentic-process-tab-adapter';
 import { router } from './router';
 import { NavigationActions } from '@src/navigation/NavigationActions';
+import { skipSubFrameLoading } from '@src/navigation/skip-sub-frame-loading';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { reportError, startSentryReaction } from '@src/telemetry/sentry';
 import { desktopShell } from './hooks/use-mobile';
@@ -99,12 +100,17 @@ async function init() {
   await initLocale();
   trackKeyboardInset();
 
+  const viewRouter = skipSubFrameLoading(router);
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
         <LocaleProviders>
           <RouterProvider
-            router={router}
+            router={viewRouter}
+            // A navigation commits at once. As a React transition it kept the page being left on screen, and
+            // clickable, for up to half a second after the URL had moved.
+            unstable_useTransitions={false}
             onError={(error) => {
               console.error('Error loading session:', error);
               reportError(error, 'router');

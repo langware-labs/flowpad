@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Cast, Menu } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GraphContext, type TypeId } from '@sdk';
-import { usePrimaryContentReady } from '@sdk/react/primary-content';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { chromeEntityActionClassName, wideClusterButtonAttrs } from '@src/components/entity-actions/action-button-styles';
 import { ContextMenuButton, contextMenuAvailable } from '@src/components/entity-actions/ContextMenuButton';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -23,10 +23,51 @@ import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popov
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { REMOTE_CONTROL_ASSERTION_PARAM, REMOTE_CONTROL_PARAM } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
-import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useCurrentDock, useNavigationActions } from '@src/navigation/useDockNavigation';
 import { RecordScreenMenuItem } from './RecordScreenButton';
 
 const DETAIL = 'shrink-0 text-[11px] text-muted-foreground';
+
+/**
+ * A link that asks for the panel (`remote-control=open`), with or without the fingerprint answer that turns
+ * remote control on (`remote-control-assertion`): act once, and take both options off the address with ONE
+ * history replace — Back, a reload or a restored tab must not hand the answer in again.
+ *
+ * Its own component so that only it, not the menu, re-renders on a route change.
+ */
+function RemoteControlQueryBridge({
+  showRemoteControl,
+  confirm,
+  onOpen,
+}: {
+  showRemoteControl: boolean;
+  confirm: (assertion: string) => Promise<unknown>;
+  onOpen: () => void;
+}) {
+  const navigation = useNavigationActions();
+  const dock = useCurrentDock();
+  const asked = dock?.remoteControlOpen === true;
+  const assertion = dock?.remoteControlAssertion ?? null;
+  const handedIn = useRef<string | null>(null);
+  useEffect(() => {
+    if (!asked && !assertion) return;
+    if (showRemoteControl) {
+      if (assertion && handedIn.current !== assertion) {
+        handedIn.current = assertion;
+        // The panel opens once the machine answered: opening reads the status, and that read must come after.
+        void confirm(assertion).finally(onOpen);
+      } else if (!assertion) {
+        onOpen();
+      }
+    }
+    navigation.replaceDock(
+      navigation.here.withOption(REMOTE_CONTROL_PARAM, null).withOption(REMOTE_CONTROL_ASSERTION_PARAM, null),
+    );
+    // On arrival only — not on every new `navigation` / `remoteControl` identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, assertion]);
+  return null;
+}
 
 /**
  * The bar's last button: the actions that do not earn a button of their own — Record screen,
@@ -47,7 +88,6 @@ export function TopBarMoreMenu({
   contextTitle?: string;
 }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [contextOpen, setContextOpen] = useState(false);
   const [remoteControlOpen, setRemoteControlOpen] = useState(false);
@@ -60,7 +100,7 @@ export function TopBarMoreMenu({
   const label = t`More`;
 
   const showRemoteControl = !isHubOnly();
-  const primaryReady = usePrimaryContentReady();
+  const primaryReady = useAfterPrimaryContent();
   const remoteControl = useRemoteControl();
   const { status, reload } = remoteControl;
   // The menu row and the bar's icon say "on" / "off" from the machine's own state (a local call, never the hub):
@@ -73,33 +113,15 @@ export function TopBarMoreMenu({
     }
   }, [showRemoteControl, primaryReady, reload]);
 
-  // A link that asks for the panel (`remote-control=open`), with or without the fingerprint answer that turns
-  // remote control on (`remote-control-assertion`): act once, and take both options off the address with ONE
-  // history replace — Back, a reload or a restored tab must not hand the answer in again.
-  const dock = useCurrentDock();
-  const asked = dock?.remoteControlOpen === true;
-  const assertion = dock?.remoteControlAssertion ?? null;
-  const handedIn = useRef<string | null>(null);
-  useEffect(() => {
-    if (!asked && !assertion) return;
-    if (showRemoteControl) {
-      if (assertion && handedIn.current !== assertion) {
-        handedIn.current = assertion;
-        // The panel opens once the machine answered: opening reads the status, and that read must come after.
-        void remoteControl.confirm(assertion).finally(() => setRemoteControlOpen(true));
-      } else if (!assertion) {
-        setRemoteControlOpen(true);
-      }
-    }
-    navigation.replaceDock(
-      navigation.here.withOption(REMOTE_CONTROL_PARAM, null).withOption(REMOTE_CONTROL_ASSERTION_PARAM, null),
-    );
-    // On arrival only — not on every new `navigation` / `remoteControl` identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked, assertion]);
+  const openRemoteControl = useCallback(() => setRemoteControlOpen(true), []);
 
   return (
     <>
+      <RemoteControlQueryBridge
+        showRemoteControl={showRemoteControl}
+        confirm={remoteControl.confirm}
+        onOpen={openRemoteControl}
+      />
       {/* While this machine is open to remote control, the bar says so: a glowing chip, first in the row, with
           the time left and Lock now. A click on its text opens the panel. Gone the moment it is locked again.
           `me-2`: the ring and the glow reach outside the chip, and must not lie on the next icon. */}

@@ -37,6 +37,8 @@ class _Process:
 
     #: How the worker ended (None: it idled, the way a good run ends).
     worker = None
+    #: Why the worker could not start (None: it started).
+    launch_failure = None
 
     def fetch_worker_status(self):
         from flow_sdk.transcript_analyzer.worker_status import WorkerStatus  # noqa: PLC0415

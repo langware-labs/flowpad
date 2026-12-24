@@ -55,6 +55,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers import (
     apply_worker_env,
     apply_worker_secret_env,
     get_driver,
+    clear_spawn_latch,
     latch_spawn_failure,
     latch_turn_failure,
 )
@@ -203,8 +204,8 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
-# Gap between typing and Enter for TUIs that don't submit on paste (codex/copilot);
-# mirrors Shell.write_then_submit's submit_delay. claude submits on paste → no gap.
+# Gap between typing and Enter for TUIs that don't submit on paste (claude/codex/copilot);
+# mirrors Shell.write_then_submit's submit_delay. A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
 
 # Classification threshold (nothing waits on this): a worker that exits less
@@ -829,6 +830,11 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
+        # A refused spawn is not a turn that failed: nothing ran, and the latch holds why.
+        # ``cli_crashed`` is latched under the same phase for a worker that did start.
+        failure = proc.launch_failure or {}
+        if failure.get("phase") == "spawn" and failure.get("code") != "cli_crashed":
+            return PromptResult.not_yet(failure.get("detail") or "The agent could not start.", ran=False, executor=executor)
         # "The agent ended error." on its own names no cause — error_reason is the one
         # sentence (a model an endpoint's chain refused, a budget exceeded, an auth
         # failure) that actually explains why, when the transcript carries one.
@@ -4610,10 +4616,8 @@ class AgenticProcess(Entity):
             if isinstance(staged, ApiFailResponse):
                 return staged
         if await self._is_live_pty():
-            # Rich TUIs (codex/copilot, ``pty_submits_on_paste=False``) treat an
-            # Enter glued to the just-typed text as literal input and never
-            # submit — the input box must settle first. claude submits on paste,
-            # so it needs no gap. Same per-vendor trait ``write_then_submit`` uses.
+            # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
+            # the typed text as input, so the box settles first, as in ``write_then_submit``.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
             turn_cut.note_press(str(self.shell_id))
@@ -4687,7 +4691,8 @@ class AgenticProcess(Entity):
     async def send(self, data: str | bytes) -> None:
         """Write text or raw bytes to the live PTY stdin.
 
-        - str: sent via shell.write() (bracketed paste + \\r)
+        - str: submitted as a prompt — ``shell.write()`` (text + \\r in one write), or
+          ``shell.write_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
         - bytes: sent directly to the PTY without modification (use for control
           sequences like b"\\x1b" where appending \\r would break the intent)
 
@@ -4698,8 +4703,10 @@ class AgenticProcess(Entity):
             raise ValueError("No shell linked — call start_pty() first")
         if isinstance(data, bytes):
             await shell.write_raw(data)
-        else:
+        elif self.driver.pty_submits_on_paste:
             await shell.write(data)
+        else:
+            await shell.write_then_submit(data)
 
     async def stream_transcript(self, timeout: float = 300, poll_interval: float = 0.2):
         """Async-iterate JSONL transcript entries as the worker writes them.
@@ -5155,6 +5162,7 @@ class AgenticProcess(Entity):
         # therefore cannot pass a check-before-register gap while this request
         # resolves project context, instruction assets, or secret environment.
         try:
+            await clear_spawn_latch(self)
             await self.reconcile_name(first_prompt=message)
             # Resume ONLY when the worker actually has a resumable session on
             # disk for this id — NOT merely "session_id is set".
@@ -5678,10 +5686,8 @@ class AgenticProcess(Entity):
                     if wm_descriptor is not None:
                         await self._persist_transcript_session_id(wm_descriptor)
 
-                    # Route the message into the PTY worker. claude submits a
-                    # paste with a trailing \r fine; copilot / codex TUIs treat
-                    # it as literal text and need the discrete paste-settle-Enter
-                    # path — a per-vendor trait owned by the driver.
+                    # A TUI that does not submit a paste with a trailing \r (claude, codex, copilot)
+                    # needs the discrete paste-settle-Enter path: a driver trait.
                     submits_on_paste = self.driver.pty_submits_on_paste
                     # ``needs_initial_type``: the nudge loop must TYPE the message
                     # before pressing Enter (copilot/codex cold start, whose CLI

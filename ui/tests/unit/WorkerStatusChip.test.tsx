@@ -21,6 +21,7 @@ const openLens = vi.fn();
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => null,
   useDockNavigation: () => ({ navigation: { openShellProcess, openLens } }),
+  useNavigationActions: () => ({ openShellProcess, openLens }),
 }));
 
 // Worker-count assertions own their inputs; live indexing activities are covered

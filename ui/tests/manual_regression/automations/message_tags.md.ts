@@ -246,22 +246,28 @@ test('message tag and automation links resolve exact entities; back/reload retai
 });
 
 test('tag removals affect only the chosen tag, persist, and preserve the message body', async ({ page }, info) => {
+  await graph('post', `flow_message/${messageId}/set-tags`, { tags: tagNames });
+  await openMessage(page);
   for (const [index, screen, action] of [[0, 'removed-refund', 'remove-refund'], [1, 'relabelled', 'remove-today'],
     [2, 'removed-action-required', 'remove-action-required'], [3, 'removed-receipt', 'remove-receipt']] as const) {
-    await graph('post', `flow_message/${messageId}/set-tags`, { tags: tagNames });
-    await openMessage(page);
+    if (index > 0) {
+      await graph('post', `flow_message/${messageId}/set-tags`, { tags: tagNames });
+    }
     await picker(page);
+    const removeButton = page.getByTestId('message-tags-picker').getByRole('button', { name: `Remove tag ${tagNames[index]}`, exact: true });
+    await expect(removeButton).toBeVisible();
     await coverage.action('tag-picker', action, async () => {
-      await page.getByTestId('message-tags-picker').getByRole('button', { name: `Remove tag ${tagNames[index]}`, exact: true }).click();
+      await removeButton.click();
       await expect.poll(async () => (await message()).tags).toEqual(tagNames.filter((_, item) => item !== index));
     });
     await page.keyboard.press('Escape');
     await expect(page.getByTestId(`message-bubble-${messageId}`)).toContainText(body);
     await coverage.screen(screen, page, info);
-    await page.reload();
-    await expect(tags(page)).toBeVisible();
-    expect((await message()).tags).not.toContain(tagNames[index]);
   }
+  await page.reload();
+  await expect(tags(page)).toBeVisible();
+  await expect(tags(page).locator(`[data-message-tag="${tagNames[3]}"]`)).toHaveCount(0);
+  expect((await message()).tags).not.toContain(tagNames[3]);
   await picker(page);
   await coverage.action('tag-picker', 'clear', async () => {
     for (const name of (await message()).tags) {

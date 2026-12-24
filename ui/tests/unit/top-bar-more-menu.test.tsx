@@ -39,6 +39,7 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: nav }),
+  useNavigationActions: () => nav,
   useCurrentDock: () => nav.current,
 }));
 // The panel itself is `remote-control-panel.test.tsx`; here only where it is mounted and what the row says.

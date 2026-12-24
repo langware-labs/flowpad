@@ -346,3 +346,27 @@ def test_opencode_never_emits_add_dir():
     cmd = OpenCodeAgentOptions(workdir="/repo", add_dirs=["/repo/assets"])
     assert "--add-dir" not in cmd.cli_cmd(instruction="hi")
     assert "--add-dir" not in cmd.to_shell_string(instruction="hi")
+
+
+@pytest.mark.parametrize("vendor, expected", [("claude_code", "write_then_submit"), ("opencode", "write")])
+async def test_sending_a_prompt_to_a_terminal_follows_the_vendors_submit_trait(vendor, expected, monkeypatch):
+    """``send(str)`` glued ``\\r`` to the text for every vendor: Claude reads that as a paste and never submits."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+
+    wrote: list[str] = []
+
+    class _Shell:
+        async def write(self, text):
+            wrote.append("write")
+
+        async def write_then_submit(self, text):
+            wrote.append("write_then_submit")
+
+    async def shell(self):
+        return _Shell()
+
+    monkeypatch.setattr(AgenticProcess, "shell", shell)
+
+    await AgenticProcess(worker_type=vendor, pty_mode=True).send("hello")
+
+    assert wrote == [expected]

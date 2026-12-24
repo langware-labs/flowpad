@@ -23,7 +23,7 @@ describe('NavigationActions.openDock — served page', () => {
     window.history.pushState({}, '', `/dock/hub/conversation/${CONVERSATION}`);
     seedBootstrap({ supported_pages: supportedPages });
     const navigate = vi.fn();
-    new NavigationActions(navigate, null).openDock(DockPointer.forConversation(CONVERSATION, { messageId: MESSAGE }));
+    new NavigationActions(navigate).openDock(DockPointer.forConversation(CONVERSATION, { messageId: MESSAGE }));
     return String(navigate.mock.calls[0][0]).split('?')[0];
   }
 

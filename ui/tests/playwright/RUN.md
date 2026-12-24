@@ -15,7 +15,9 @@ npx playwright test tests/playwright/trace-gutter.spec.ts -g "renders trace-gutt
 ```
 
 ## Env vars
-`markdown-comments` and `trace-gutter` read none; their URL is hard-coded. `spreadsheet-xlsx` and `docx-editor` read `FLOWPAD_UI_URL` (default `http://localhost:4097`):
+`trace-gutter.spec.ts` resolves the frontend origin from `APP_URL`, `VITE_PORT`, `FLOW_INSTANCE` (`launcher.json` / `.env.<name>.local`), or `.env.local` (falling back to `http://localhost:4097`). `markdown-comments.spec.ts` hard-codes `http://localhost:4098`.
+
+`spreadsheet-xlsx` and `docx-editor` read `FLOWPAD_UI_URL` (default `http://localhost:4097`):
 
 ```bash
 FLOWPAD_UI_URL=http://localhost:<frontend port> npx playwright test tests/playwright/spreadsheet-xlsx.spec.ts
@@ -26,7 +28,7 @@ It copies the fixtures of `tests/fixtures/xlsx/` into a temp folder and opens th
 `docx-editor` writes its own document into a temp folder, and expects the interface in English. Run it against a built UI: on a dev server the editor loads as hundreds of separate modules, and on a busy machine that alone can pass the 5 s expect limit.
 
 ## Pitfalls
-- Hard-coded ports 4097/4098: if your instance uses other ports, edit locally (do not commit) or proxy 4097.
+- `markdown-comments.spec.ts` hard-codes port 4098; `trace-gutter.spec.ts` defaults to 4097 when no `APP_URL`/`VITE_PORT`/`FLOW_INSTANCE` is set.
 - With no config the project list is Playwright's default; if Playwright reports "no browsers", install chromium as above.
 - Do not treat the permissive assertions as proof of a feature.
 

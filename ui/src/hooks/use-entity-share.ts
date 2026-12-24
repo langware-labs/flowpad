@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useEntity } from '@sdk/react/hooks';
 import { AgenticProcess, TypeId } from '@sdk';
-import { useDockNavigation } from '@src/navigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 
 export interface UseEntityShareResult {
   /** Resolve the entity's deep-link URL and write it to the clipboard. */
@@ -31,7 +31,7 @@ function resolveDockPointer(entity: any) {
  */
 export function useEntityShare(typeId: TypeId | null): UseEntityShareResult {
   const { data: entity } = useEntity<any>(typeId);
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
 
   const isAgenticProcess = useMemo(
     () => typeId?.type === AgenticProcess.type,

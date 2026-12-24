@@ -57,7 +57,7 @@ async def test_load_refuses_an_asset_owned_by_a_different_project(tmp_path):
     assert load_state(str(provider.id)) is None
 
 
-async def test_relative_provider_home_is_resolved_in_add_and_list_payloads(tmp_path):
+async def test_relative_provider_home_is_resolved_in_add_and_list_payloads(tmp_path, monkeypatch):
     import json
 
     from flow_sdk.assets.project_manifest import set_home_page
@@ -65,6 +65,9 @@ async def test_relative_provider_home_is_resolved_in_add_and_list_payloads(tmp_p
     from flow_sdk.fs_store.reindex import reindex_paths
     from flow_sdk.fs_store.type_id import TypeId
 
+    # A @local compute node left by an earlier test makes the add index the provider; by default
+    # that scan starts a new Python process, which alone can outlast this file's cap.
+    monkeypatch.setenv("FLOWPAD_INDEX_SCAN_MODE", "thread")
     consumer = await seed_project(tmp_path / "consumer")
     root = tmp_path / "portable-provider"
     provider = await seed_project(root)

@@ -361,10 +361,28 @@ async def test_no_double_delivery_when_turn_already_landed():
     assert shell.submitted == []
 
 
-async def test_claude_gated_delivery_uses_its_paste_submit_contract():
+async def test_claude_gated_delivery_uses_discrete_enter_contract():
+    """Claude Code's TUI treats a single-write ``text + '\\r'`` as a paste with
+    an embedded invisible CR and blocks submission on the next Enter
+    ('Removed 1 invisible character · review and press Enter to send').
+    Gated delivery must therefore send text, settle, then a discrete Enter."""
     shell = _FakeShell()
     shell.release_composer()
     proc = _fake_process(shell, driver=ClaudeDriver())
+
+    ok = await proc._typed_pty_delivery(MARKER, landed=asyncio.Event())
+
+    assert ok is True
+    assert shell.submitted == [MARKER]
+    assert shell.write_modes == ["discrete-enter"]
+
+
+async def test_paste_on_submit_driver_uses_single_write_contract():
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode import OpenCodeDriver
+
+    shell = _FakeShell()
+    shell.release_composer()
+    proc = _fake_process(shell, driver=OpenCodeDriver())
 
     ok = await proc._typed_pty_delivery(MARKER, landed=asyncio.Event())
 
@@ -576,7 +594,7 @@ class _HangShell:
         self.submitted.append(text)
         self._land_user_row(text)
 
-    async def write_then_submit(self, text: str) -> None:  # pragma: no cover - claude uses write()
+    async def write_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self._land_user_row(text)
 
@@ -599,7 +617,7 @@ class _NeverReadyDriver:
 
     name = "claude"
     pty_composer_ready_pattern = re.compile(r"THIS_MARKER_NEVER_APPEARS_IN_OUTPUT")
-    pty_submits_on_paste = True  # claude contract: single paste-with-Enter write
+    pty_submits_on_paste = False  # claude contract: text, settle, discrete Enter
 
     def transcript_descriptor(self, proc):
         raise NotImplementedError  # force the transcript_path fallback

@@ -1839,7 +1839,8 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // this client already targets Hub directly, so reflecting again is neither
     // meaningful nor part of the Hub API contract.
     const headers: Record<string, string> = {};
-    if (actionInfo.hubReflect && !isHubOnly()) headers['Hub-Reflect'] = 'true';
+    if ((actionInfo.hubReflect || actionInfo.hubOnly) && !isHubOnly())
+      headers['Hub-Reflect'] = actionInfo.hubOnly ? 'only' : 'true';
     // Name this tab as the initiator, so the server answers back to it alone
     // (flow_sdk/core/oauth/flows.py). Scoped to the calls that ask for it: a
     // custom header on every request would cost a CORS preflight each time.

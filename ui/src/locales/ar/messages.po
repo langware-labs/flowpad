@@ -11031,6 +11031,10 @@ msgstr "تعذّر تحميل هذه المهمة. يُرجى المحاولة �
 msgid "Could not load usage."
 msgstr "تعذّر تحميل بيانات الاستخدام."
 
+#: src/components/home-tiles/HomeTiles.tsx
+msgid "Could not load your agents and deployments from Flowpad Cloud."
+msgstr ""
+
 #: src/components/notifications-view/NotificationsView.tsx
 msgid "Could not load your email rules."
 msgstr "تعذّر تحميل قواعد البريد الإلكتروني الخاصة بكم."
@@ -32170,6 +32174,7 @@ msgstr "استُؤنِف — سيتم الفحص في الدورة التالي�
 #: src/components/conversation/SessionEventLine.tsx
 #: src/components/graph-view/webglSupport.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
+#: src/components/home-tiles/HomeTiles.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx

@@ -351,10 +351,12 @@ const SURFACES: Surface[] = [
     open: async (page, kinds) => {
       processId = await seedChat(turnFor(kinds));
       await page.goto(`/dock/shell/agentic_process-${processId}?viewMode=standard`);
+      await expect(page.getByTestId('simple-chat-pane')).toBeVisible();
       await expect(assistantTurn(page)).toContainText('k01');
     },
     reopen: async (page) => {
       await navigateInApp(page, `/dock/shell/agentic_process-${processId}?viewMode=standard`);
+      await expect(page.getByTestId('simple-chat-pane')).toBeVisible();
       await expect(assistantTurn(page)).toContainText('k01');
     },
   }),

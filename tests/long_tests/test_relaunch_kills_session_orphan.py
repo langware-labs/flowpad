@@ -56,9 +56,22 @@ async def _poll(predicate, deadline: float, interval: float = 0.25):
     return None
 
 
+def _pinned_config_dir() -> Path | None:
+    from flow_sdk.instance_settings import get_instance_settings
+    from flow_sdk.instance_settings.base_settings import pinned_claude_config_dir
+
+    return pinned_claude_config_dir(get_instance_settings().claude_home)
+
+
+def _claude_config_dir() -> Path:
+    """The Claude config dir a Flowpad worker actually uses (matching ``apply_worker_env``)."""
+    pinned = _pinned_config_dir()
+    return pinned if pinned is not None else Path(os.environ["HOME"]) / ".claude"
+
+
 def _find_transcript(session_id: str) -> Path | None:
-    """Locate the session JSONL under the (real) ``~/.claude/projects``."""
-    root = Path(os.environ["HOME"]) / ".claude" / "projects"
+    """Locate the session JSONL under the Claude config dir the worker writes to."""
+    root = _claude_config_dir() / "projects"
     if not root.is_dir():
         return None
     hits = list(root.glob(f"*/{session_id}.jsonl"))
@@ -131,6 +144,7 @@ async def test_relaunch_kills_session_orphan(bootstrapped_client, tmp_path):
                 f"worker never wrote a transcript for session {session_id}\n"
                 f"worker cmdline: {worker_cmdline}\n"
                 f"HOME={os.environ['HOME']}\n"
+                f"claude_config_dir={_claude_config_dir()}\n"
                 f"pty tail:\n{read_pty_stream(process.shell_id)[-2000:]}"
             )
 
@@ -142,11 +156,19 @@ async def test_relaunch_kills_session_orphan(bootstrapped_client, tmp_path):
         # A worker this instance spawned carries its FLOW_INSTANCE (the sweep only takes this
         # instance's own workers: ``Shell._is_this_instances``), and so did the incident's orphan.
         from flow_sdk.instance_settings import get_instance_settings
+        from flow_sdk.instance_settings.base_settings import ENV_CLAUDE_CONFIG_DIR
+
+        orphan_env = {**os.environ, "FLOW_INSTANCE": get_instance_settings().instance_name}
+        pinned = _pinned_config_dir()
+        if pinned is not None:
+            orphan_env[ENV_CLAUDE_CONFIG_DIR] = str(pinned)
+        else:
+            orphan_env.pop(ENV_CLAUDE_CONFIG_DIR, None)
 
         orphan = subprocess.Popen(
             [claude_exe, "--resume", session_id],
             cwd=str(tmp_path),
-            env={**os.environ, "FLOW_INSTANCE": get_instance_settings().instance_name},
+            env=orphan_env,
             stdin=slave,
             stdout=slave,
             stderr=slave,

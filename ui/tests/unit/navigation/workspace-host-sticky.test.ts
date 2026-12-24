@@ -27,7 +27,7 @@ function navigateFrom(fromUrl: string, target: DockPointer): string {
   NavigationActions.resetPendingNavigationForTests();
   window.history.pushState({}, '', fromUrl);
   const navigate = vi.fn();
-  new NavigationActions(navigate, DockPointer.fromUrl(fromUrl)).openDock(target);
+  new NavigationActions(navigate).openDock(target);
   return String(navigate.mock.calls[0][0]);
 }
 

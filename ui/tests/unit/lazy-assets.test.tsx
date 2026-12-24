@@ -97,7 +97,7 @@ it('a primary consumer demand-loads its asset before its own readiness', async (
     const resource = useLazyAsset(LazyAsset.AssetCatalog);
     usePrimaryContentPending(resource.isLoading);
     return resource;
-  }, { wrapper: ({ children }) => <PrimaryContentProvider navigationKey="one"><PrimaryContentRegion>{children}</PrimaryContentRegion></PrimaryContentProvider> });
+  }, { wrapper: ({ children }) => <PrimaryContentProvider><PrimaryContentRegion>{children}</PrimaryContentRegion></PrimaryContentProvider> });
   await waitFor(() => expect(call).toHaveBeenCalledOnce());
   expect(view.result.current.isPending).toBe(true);
   await act(async () => { pending.resolve({ types: [] }); await pending.promise; });
@@ -110,7 +110,7 @@ it('a background hook issues no read while the primary view is pending', () => {
   const view = renderHook(() => {
     usePrimaryContentPending(true);
     return useLazyAsset(LazyAsset.AssetCatalog, undefined, { priority: 'background' });
-  }, { wrapper: ({ children }) => <PrimaryContentProvider navigationKey="one"><PrimaryContentRegion>{children}</PrimaryContentRegion></PrimaryContentProvider> });
+  }, { wrapper: ({ children }) => <PrimaryContentProvider><PrimaryContentRegion>{children}</PrimaryContentRegion></PrimaryContentProvider> });
   expect(view.result.current.isPending).toBe(true);
   expect(call).not.toHaveBeenCalled();
   view.unmount();

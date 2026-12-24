@@ -23,6 +23,7 @@ vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: row
 vi.mock('@sdk/react/hooks', () => ({ useAuth: () => ({ cloudUser: { id: ME } }) }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: () => undefined } }),
+  useNavigationActions: () => ({ openDock: () => undefined }),
 }));
 
 import { LiveSessionsChip } from '@src/components/footer/LiveSessionsChip';

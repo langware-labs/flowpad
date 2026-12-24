@@ -11031,6 +11031,10 @@ msgstr "Could not load this task. Try again in a moment."
 msgid "Could not load usage."
 msgstr "Could not load usage."
 
+#: src/components/home-tiles/HomeTiles.tsx
+msgid "Could not load your agents and deployments from Flowpad Cloud."
+msgstr "Could not load your agents and deployments from Flowpad Cloud."
+
 #: src/components/notifications-view/NotificationsView.tsx
 msgid "Could not load your email rules."
 msgstr "Could not load your email rules."
@@ -32170,6 +32174,7 @@ msgstr "Resumed — it polls on the next tick."
 #: src/components/conversation/SessionEventLine.tsx
 #: src/components/graph-view/webglSupport.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
+#: src/components/home-tiles/HomeTiles.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx

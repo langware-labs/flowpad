@@ -31,7 +31,7 @@ from typing import (
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
+from sqlalchemy import and_, asc, case, delete, desc, exists, false, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -2477,10 +2477,14 @@ class SQLiteDBDriver(DBDriver):
         if op == QueryOp.LIKE and isinstance(value, str):
             return text(f"{path} LIKE :{pname}").bindparams(**{pname: f"%{value}%"})
         if op == QueryOp.IN and isinstance(value, list):
+            if not value:
+                return false()
             params = {f"{pname}_{i}": str(v) for i, v in enumerate(value)}
             placeholders = ", ".join(f":{pname}_{i}" for i in range(len(value)))
             return text(f"{path} IN ({placeholders})").bindparams(**params)
         if op == QueryOp.NIN and isinstance(value, list):
+            if not value:
+                return true()
             params = {f"{pname}_{i}": str(v) for i, v in enumerate(value)}
             placeholders = ", ".join(f":{pname}_{i}" for i in range(len(value)))
             return text(f"{path} NOT IN ({placeholders})").bindparams(**params)
@@ -3364,6 +3368,24 @@ class SQLiteDBDriver(DBDriver):
             query = query.where(cond)
         async with self._session_ctx(write=False) as session:
             return [value for (value,) in (await session.execute(query)).all() if value is not None]
+
+    async def get_all_across_types(
+        self, entity_types: Sequence[str], match: ExpressionNode
+    ) -> List[DBBaseRecord]:
+        """See the base: single ``WHERE type IN (...) AND <match>`` query across types."""
+        types = list(entity_types)
+        if not types:
+            return []
+        query = select(EntitySchema).where(EntitySchema.type.in_(types))
+        sql_cond, fully_sql = self._expr_to_sql(match, [0]) if match is not None else (None, True)
+        if sql_cond is not None:
+            query = query.where(sql_cond)
+        async with self._session_ctx(write=False) as session:
+            schemas = (await session.execute(query)).scalars().all()
+            entities = await self._hydrate(schemas, "get_all_across_types")
+        if not fully_sql and match is not None:
+            entities = [e for e in entities if self._entity_matches_filter(e, QueryFilter(type=e.type, match=match))]
+        return entities
 
     async def get_all_rows(
         self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None

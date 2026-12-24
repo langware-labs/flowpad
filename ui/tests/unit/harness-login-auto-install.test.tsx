@@ -31,7 +31,7 @@ vi.mock('@src/components/wiki-tip/wiki-modal', () => ({ openWikiModal: h.openWik
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@sdk/react/hooks', () => ({
   useEntity: () => ({ data: h.capability }),
-  usePrimaryContentReady: () => false,
+  useAfterPrimaryContent: () => false,
 }));
 vi.mock('@sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sdk')>();

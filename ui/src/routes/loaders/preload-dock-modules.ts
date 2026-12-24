@@ -87,6 +87,16 @@ export function preloadDockModules(requestUrl: URL): void {
     return;
   }
 
+  if (topView === 'conversation') {
+    void import('@src/components/conversation').catch(swallow);
+    return;
+  }
+
+  if (topView === 'stream_inbox') {
+    void import('@src/components/stream-inbox-view/StreamInboxView').catch(swallow);
+    return;
+  }
+
   if (topView === 'web-app') {
     void import('@src/components/webapp-viewer').catch(swallow);
     if (isVibe) {

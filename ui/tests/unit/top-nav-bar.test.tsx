@@ -43,6 +43,7 @@ const dock = vi.hoisted(() => ({ current: { tabHash: 'h1' } as Record<string, un
 const goHome = vi.hoisted(() => vi.fn());
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock, goHome }, currentDock: dock.current }),
+  useNavigationActions: () => ({ openDock, goHome }),
 }));
 /** The active project, when there is one — drives the project button's presence. */
 const activeProject = vi.hoisted(() => ({

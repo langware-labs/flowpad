@@ -56,6 +56,16 @@ class TestInstanceSettings(BaseInstanceSettings):
         """New workspaces' default parent — follows ``user_home`` like ``workspace_root``."""
         return self.user_home / "Flowpad"
 
+    def child_env(self) -> dict[str, str]:
+        """Also hands the child this sandbox.
+
+        The sandbox defaults to ``<tempdir>/flowpad-test-<pid>`` when ``FLOWPAD_TEST_SANDBOX`` is
+        unset. Exporting the parent's sandbox alongside ``FLOW_INSTANCE=test`` keeps spawned
+        children on the same ``.flow`` tree instead of minting an isolated
+        ``flowpad-test-<child_pid>`` directory.
+        """
+        return {**super().child_env(), ENV_FLOWPAD_TEST_SANDBOX: str(self.user_home)}
+
     @classmethod
     def from_env(cls) -> "TestInstanceSettings":
         sandbox = cls._resolve_sandbox()

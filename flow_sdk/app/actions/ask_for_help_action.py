@@ -1361,13 +1361,28 @@ async def _open_person_ask(conv: Conversation, opening: FlowMessage) -> None:
         from flow_sdk.tasks.identity import local_email, local_user_id  # noqa: PLC0415
 
         task.reporter_id, task.reporter = task.reporter_as(local_user_id(), local_email())
-        await assign_on_hub(task, email=email, user_id=user_id, message=opening.text, someone_typeid=None)
+        # conv.share() below sends the invitation email; withhold the task-invite one so a person ask
+        # does not double-email or fail inline on POST /task/<id>/members before the share.
+        await assign_on_hub(
+            task,
+            email=email,
+            user_id=user_id,
+            message=opening.text,
+            someone_typeid=None,
+            notify_by_email=False,
+        )
     if not await resolve_hub_credential():
         raise HubError(0, "signed out", kind=HubFailureKind.SIGNED_OUT)
     members = conv.members or []
     emails = [m["email"] for m in members if m.get("email")]
     user_ids = [m["user_id"] for m in members if m.get("user_id") and not m.get("email")]
-    await conv.share(recipients=emails or None, recipient_user_ids=user_ids or None, deliver_messages=False)
+    # The invitation email is the only one this person gets, so it carries the ask itself.
+    await conv.share(
+        recipients=emails or None,
+        recipient_user_ids=user_ids or None,
+        deliver_messages=False,
+        invitation={"message": opening.text} if opening.text else None,
+    )
 
 
 async def _my_email() -> Optional[str]:

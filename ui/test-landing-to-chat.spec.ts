@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-const APP_URL = 'http://localhost:4097';
-const BACKEND_URL = 'http://localhost:9007';
+const APP_URL = process.env.APP_URL || `http://localhost:${process.env.VITE_PORT || '4097'}`;
+const BACKEND_URL = process.env.API_URL || `http://localhost:${process.env.LOCAL_SERVER_PORT || '9007'}`;
 
 test.setTimeout(120000); // 2 minutes timeout
 
@@ -21,7 +21,7 @@ test('Start new chat from landing page', async ({ page }) => {
   });
 
   console.log('Step 1: Navigate to landing page');
-  await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${APP_URL}/dock/home`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(3000); // Wait for initial render
 
   console.log('Step 2: Validate landing page is visible');
@@ -66,7 +66,7 @@ test('Start new chat from landing page', async ({ page }) => {
   await page.waitForTimeout(2000);
 
   // Re-locate chat input after potential navigation
-  chatInput = page.locator('textarea[placeholder*="work on" i], textarea[placeholder*="message" i], textarea[placeholder*="chat" i], textarea').first();
+  chatInput = page.locator('textarea[placeholder*="work on" i]').first();
   await chatInput.waitFor({ state: 'visible', timeout: 5000 });
 
   await chatInput.fill('Hello, can you help me?');
@@ -81,13 +81,13 @@ test('Start new chat from landing page', async ({ page }) => {
   console.log('URL before send:', urlBeforeSend);
 
   // Find and click the send button (arrow icon)
-  const sendButton = page.locator('button[type="submit"], button:has(svg)').last();
+  const sendButton = page.locator('[data-testid="session-input-submit"]').first();
   await sendButton.click();
 
-  console.log('Step 6: Wait for URL to change to shell path');
-  // Wait for URL to change to shell path (e.g., /dock/shell/<id>)
+  console.log('Step 6: Wait for URL to change to session path');
+  // Wait for URL to change to vibe/shell path (e.g., /dock/vibe/<id> or /dock/shell/<id>)
   try {
-    await page.waitForURL(/\/(dock\/shell|flow)\/[a-zA-Z0-9_-]+/, { timeout: 10000 });
+    await page.waitForURL(/\/(dock\/(vibe|shell)|flow)\/[a-zA-Z0-9_-]+/, { timeout: 10000 });
   } catch (e) {
     console.warn('Navigation did not occur within timeout');
   }
@@ -105,7 +105,7 @@ test('Start new chat from landing page', async ({ page }) => {
 
   console.log('Step 7: Validate user message appears in chat');
   // Wait for user message to appear
-  const userMessage = page.locator('text="Hello, can you help me?"');
+  const userMessage = page.locator('text="Hello, can you help me?"').first();
   await userMessage.waitFor({ state: 'visible', timeout: 5000 });
   console.log('User message is visible');
 
@@ -137,7 +137,7 @@ test('Start new chat from landing page', async ({ page }) => {
   console.log('Screenshot saved: /tmp/test-step-4-ai-response.png');
 
   console.log('Step 10: Validate chat input is empty and ready');
-  const chatInputAfter = page.locator('textarea[placeholder*="message" i], textarea[placeholder*="chat" i], textarea').first();
+  const chatInputAfter = page.locator('textarea[placeholder*="message" i]').first();
   const inputValue = await chatInputAfter.inputValue();
 
   if (inputValue === '') {
@@ -160,8 +160,8 @@ test('Start new chat from landing page', async ({ page }) => {
   networkErrors.forEach(err => console.error(err));
 
   // Assertions (soft - we're diagnosing)
-  if (!urlAfterSend.match(/\/(dock\/shell|flow)\/[a-zA-Z0-9_-]+/)) {
-    console.error('FAIL: URL did not change to shell path');
+  if (!urlAfterSend.match(/\/(dock\/(vibe|shell)|flow)\/[a-zA-Z0-9_-]+/)) {
+    console.error('FAIL: URL did not change to session path');
   }
   if (consoleErrors.length > 0) {
     console.error('FAIL: Console errors detected');

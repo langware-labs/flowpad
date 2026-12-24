@@ -92,12 +92,17 @@ PASS when:
 - Missing `member_id`/`name` → `status=FAIL` with
   `"member_id and name are required"`.
 
-### 5. Create a minimal AgenticProcess on a ComputeNode
+### 5. Create a minimal AgenticProcess entity
+
+Seed a persisted `AgenticProcess` via the generic graph create route (this
+contract test runs no LLM turn, whereas `compute_node/<id>/createProcess`
+enforces the LLM funding preflight and rejects with HTTP 400 when no coding
+agent or provider key is configured):
 
 ```bash
-curl -sS -X POST "$HUB/api/v1/graph/compute_node/$NODE_ID/createProcess" \
+curl -sS -X POST "$HUB/api/v1/graph/agentic_process" \
   -H 'Content-Type: application/json' \
-  -d "{\"context\":{\"project_id\":\"$PROJ_ID\"},\"visible\":true}"
+  -d "{\"project_id\":\"$PROJ_ID\",\"worker_type\":\"claude_code\",\"visible\":false,\"pty_mode\":false}"
 ```
 
 PASS when:
