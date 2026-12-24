@@ -468,6 +468,10 @@ def _own_identities(root: Path, project_id: Optional[str] = None) -> set[str]:
         own = GitOrigin.from_url(url, rel_path=".") if url else None
         if own is not None:
             out.add(f"git:{own.key()}")
+            # A subfolder project is also its repository plus its own path.
+            subfolder = GitOrigin.from_url(url, rel_path=Path(root).resolve().relative_to(repo).as_posix())
+            if subfolder is not None:
+                out.add(f"git:{subfolder.key()}")
     except Exception:  # noqa: BLE001
         pass
     return out

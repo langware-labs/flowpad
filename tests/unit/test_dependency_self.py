@@ -38,14 +38,18 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-async def _resolve(folder: Path, notes: Path) -> tuple[Project, dict[str, DependencyState]]:
-    """Resolve a project at ``folder`` that names its own repository and an unrelated folder, as opening it does."""
+async def _project(folder: Path, flow_json: dict) -> Project:
     folder.mkdir(exist_ok=True)
-    notes.mkdir()
-    dependencies = {"q": f"git+{REPO_URL}", "notes": f"file:{notes}"}
-    (folder / "flow.json").write_text(json.dumps({"dependencies": dependencies}), encoding="utf-8")
+    (folder / "flow.json").write_text(json.dumps(flow_json), encoding="utf-8")
     project = Project(name=unique_project_name("self"), fs_storage_mount_path=str(folder))
     await project.save()
+    return project
+
+
+async def _resolve(folder: Path, notes: Path) -> tuple[Project, dict[str, DependencyState]]:
+    """Resolve a project at ``folder`` that names its own repository and an unrelated folder, as opening it does."""
+    notes.mkdir()
+    project = await _project(folder, {"dependencies": {"q": f"git+{REPO_URL}", "notes": f"file:{notes}"}})
     states = await project_dependencies.resolve(project, fetch=True)
     return project, {state.name: state for state in states}
 
@@ -57,3 +61,10 @@ async def test_a_project_that_names_its_own_repository_is_no_error(checkout: Pat
     assert (states["q"].state, states["q"].local_path) == ("ready", None), states["q"]
     assert project_dependencies.warnings_for(str(project.id), list(states.values())) == []
     assert project.include_dirs == [canonical_posix_path(str(tmp_path / "notes"))], "the other dependency still links"
+
+
+async def test_a_subfolder_project_that_names_itself_by_path_is_no_error(checkout: Path) -> None:
+    itself = {"source": f"git+{REPO_URL}", "path": "qa_developer"}
+    project = await _project(checkout / "qa_developer", {"dependencies": {"q": itself}})
+    [state] = await project_dependencies.resolve(project, fetch=False)
+    assert (state.state, state.local_path) == ("ready", None), state
