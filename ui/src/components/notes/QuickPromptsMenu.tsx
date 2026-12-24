@@ -116,7 +116,7 @@ export function QuickPromptsMenu({
       <PopoverContent
         side="top"
         align="start"
-        className="w-max min-w-80 max-w-[70vw] p-0"
+        className="w-max min-w-80 max-w-[min(36rem,70vw)] p-0"
         data-testid="quick-prompts-popover"
       >
         <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
@@ -243,7 +243,7 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
       {editing ? (
         <textarea
           autoFocus
-          rows={Math.min(6, (note.content ?? '').split('\n').length)}
+          rows={1}
           defaultValue={note.content ?? ''}
           data-testid="quick-prompt-edit-input"
           onBlur={() => setEditing(false)}
@@ -254,11 +254,12 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
             if (text && text !== (note.content ?? '').trim()) void saveNote(note, { content: text });
             setEditing(false);
           }}
-          className="min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-xs text-foreground outline-none"
+          className="max-h-40 min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-xs text-foreground outline-none [field-sizing:content]"
         />
       ) : (
         <button
           type="button"
+          title={note.content ?? undefined}
           onClick={onRun}
           data-testid="quick-prompt-run"
           className="flex min-w-0 flex-1 items-center text-start"
