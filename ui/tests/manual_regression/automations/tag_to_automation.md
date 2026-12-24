@@ -15,6 +15,7 @@ one of them failed; Noa's with no tag.
 ## 1. By hand
 - Tom's tag opens a menu with **Create new automation** and the wand. No "You have …" line. **Advanced** is closed.
 - Advanced holds Add tag, Classify, the tag list, Edit tags… and Done. Closing and opening the menu closes it again.
+- In a short window the menu goes where there is room: only the tag list scrolls, and Done is in view.
 - Create new automation → the tag is filled in, no step yet, the helper is one line at the bottom.
 - Add step lists Mark as read, Archive, Run a script, Run an agent, Prompt. Archive → Save.
 - Back in the Stream Inbox, the menu open, "You have 1 automation". It is on.
@@ -32,6 +33,7 @@ one of them failed; Noa's with no tag.
 
 ## 4. A failed automation
 - Dana's menu: "You have 3 automations"; the list says which one failed, and opens its run, then the automation.
+  In a short window this menu too stays whole and in view.
 - "Why did it fail?" → the script's own error, and a fix in the form. The saved automation has not changed.
 - Save: back in the Stream Inbox, with the menu of Dana's tag open.
 

@@ -554,7 +554,7 @@ export function AutomationRunList({
         : DockPointer.forAutomations({ trigger: entry.trigger_id, ...context }),
     );
   return (
-    <ul className="max-h-64 overflow-auto pt-1" data-testid="conversation-automations">
+    <ul className="mt-2 max-h-64 overflow-auto pt-1" data-testid="conversation-automations">
       {[...new Set([...tags, ...entries.map((entry) => entry.tag)])].map((group) => (
         <Fragment key={group}>
           <li className="flex items-center gap-1 px-1 pt-1 text-[11px] text-muted-foreground" data-testid={`automation-tag-group-${group}`}>
@@ -642,7 +642,13 @@ function QuickMenu({ message, children }: { message: FlowMessage; children: Reac
         // The menu opens with nothing focused; the card it turns into focuses its own field.
         onOpenAutoFocus={(e) => e.preventDefault()}
         align="end"
-        className={cn('p-3', automating ? 'w-96' : 'w-72')}
+        collisionPadding={8}
+        // Capped by the room on the LARGER side (24px: the gaps to the row and to the window's edge, on both sides).
+        // Capped by the side it is on, a menu that grows always fits there, so it never moves to where there is room.
+        className={cn(
+          'max-h-[max(var(--radix-popover-content-available-height),var(--vvh)_-_var(--radix-popover-content-available-height)_-_var(--radix-popover-trigger-height)_-_24px)] p-3',
+          automating ? 'w-96' : 'flex flex-col',
+        )}
         data-testid="message-tags-picker"
       >
         {automating ? (
@@ -696,7 +702,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
   const AdvancedChevron = advancedOpen ? ChevronDown : ChevronRight;
   return (
     <>
-      <div className="mb-2 flex min-h-6 flex-wrap items-center gap-1" data-testid="message-picker-tags">
+      <div className="mb-2 flex min-h-6 shrink-0 flex-wrap items-center gap-1" data-testid="message-picker-tags">
         {tags.length ? (
           tags.map((name) => (
             <AssignedTag key={name} message={message} name={name} onRemove={() => void mutate(name, true)} />
@@ -709,7 +715,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
         )}
       </div>
       {automationCount > 0 && (
-        <div className="mb-2">
+        <div className={cn('mb-2', listOpen && 'flex min-h-0 flex-col')}>
           <button
             type="button"
             aria-expanded={listOpen}
@@ -724,9 +730,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
             <ListChevron className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
           {listOpen && (
-            <div className="mt-2">
-              <AutomationRunList entries={automations.rows} onRun={automations.run} context={context} tags={tags} />
-            </div>
+            <AutomationRunList entries={automations.rows} onRun={automations.run} context={context} tags={tags} />
           )}
         </div>
       )}
@@ -760,7 +764,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
         aria-expanded={advancedOpen}
         data-testid="message-tags-advanced"
         onClick={() => setSection(advancedOpen ? null : 'advanced')}
-        className="mt-2 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="mt-2 flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground"
       >
         <AdvancedChevron className="size-3.5" />
         <Trans>Advanced</Trans>

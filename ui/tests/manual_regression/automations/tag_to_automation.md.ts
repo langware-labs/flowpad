@@ -3,7 +3,7 @@
  * Run it with `MESSAGE_TAGS_SPECS=tag_to_automation bash scripts/test_message_tags_browser.sh`.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiContext } from '../_shared/api';
 import { dismissSetupModal } from '../triggers/helpers';
 import { graphOf, telegramDouble, type Arrived, type Graph } from './telegram-double';
@@ -32,6 +32,12 @@ async function menu(page: Page, message: Arrived) {
   const open = page.getByTestId('message-tags-picker');
   await expect(open).toBeVisible();
   return open;
+}
+/** The menu fits under its row in this window, but not once a part of it opens. */
+const SHORT = { width: 1440, height: 600 };
+async function menuFits(open: Locator, last: string) {
+  await expect.poll(() => open.evaluate((el) => el.scrollHeight - el.clientHeight), 'the menu itself does not scroll').toBe(0);
+  await expect(open.getByTestId(last)).toBeInViewport({ ratio: 1 });
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -72,14 +78,18 @@ test.afterAll(async () => {
 });
 
 test('1 · by hand: the tag, Create new automation, Archive, Save, and back in the Stream Inbox', async ({ page }) => {
+  const full = page.viewportSize()!;
+  await page.setViewportSize(SHORT);
   let open = await menu(page, tom);
   await expect(open.getByTestId('message-tags-automations')).toHaveCount(0);
   await expect(open.getByTestId('message-tags-tree')).toHaveCount(0);
   await open.getByTestId('message-tags-advanced').click();
   await expect(open.getByTestId('message-tags-tree')).toBeVisible();
   await expect(open.getByTestId('message-tags-manage')).toBeVisible();
+  await menuFits(open, 'message-tags-close');
   await open.getByTestId('message-tags-close').click();
   await expect(open).toHaveCount(0);
+  await page.setViewportSize(full);
   open = await menu(page, tom);
   await expect(open.getByTestId('message-tags-tree'), 'Advanced starts closed every time').toHaveCount(0);
 
@@ -143,11 +153,15 @@ test('3 · with the helper: it fills in the form, and only Save saves', async ({
 });
 
 test('4 · a failed automation: from the tag to why it failed, and a fix to save', async ({ page }) => {
+  const full = page.viewportSize()!;
+  await page.setViewportSize(SHORT);
   const open = await menu(page, dana);
   await expect(open.getByTestId('message-tags-automations')).toHaveText('You have 3 automations');
   await open.getByTestId('message-tags-automations').click();
   const failed = open.locator('li').filter({ hasText: failing.name });
   await expect(failed).toContainText('Failed');
+  await menuFits(open, 'message-tags-advanced');
+  await page.setViewportSize(full);
   await failed.getByRole('button').first().click();
   await page.getByTestId('run-detail-automation').click();
   await expect(page.getByTestId('message-rule-page')).toHaveAttribute('data-automation-id', failing.id);
