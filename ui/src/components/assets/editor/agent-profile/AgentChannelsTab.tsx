@@ -1,5 +1,5 @@
 /** Where people can reach the agent: every message channel, connected or with its Connect. */
-import { type Agent, type DataSource, type OnboardingChannel, TypeId } from '@sdk';
+import { type Agent, type DataSource, TypeId } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
@@ -9,7 +9,12 @@ import { useMemo, useState } from 'react';
 import { UNREAD_CHANNELS, useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
-import { offerOf, type SourceChoice, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
+import {
+  groupMembers,
+  offerOf,
+  type SourceChoice,
+  useSourceSpecs,
+} from '@src/components/data-sources/use-source-specs';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { PROVIDER_TITLE } from '@src/components/inbound/inbound-model';
 import { openSourceSetup } from '@src/components/setup-wizard/source-setup-store';
@@ -18,7 +23,6 @@ import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { lucideByName } from '@src/lib/lucide-by-name';
-import { OPTIONS } from '@src/pages/hub-home/first-agent/connect-options';
 
 import { AgentConnectDialog } from './AgentConnectDialog';
 
@@ -77,14 +81,15 @@ function LocalChannels({ agent }: { agent: Agent }) {
       return offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>) === choice.offer;
     return source.provider === choice.spec.name || (!!spec?.group && spec.group === choice.label);
   };
-  /** The chat channels Flowpad has a bot on connect through it first; every other one opens its own form. */
+  /** A channel one of whose ways links a bot of ours (its driver declares a `connect` stage) offers that way first;
+   *  every other channel opens its own form. */
   const wizardOf = (choice: SourceChoice) => {
-    const channel = choice.label.toLowerCase() as OnboardingChannel;
-    if (!(channel in OPTIONS)) return null;
-    const ways = specs.filter((s) => s.group === choice.label);
+    if (choice.offer) return null;
+    const ways = groupMembers(specs, choice.label);
     const bot = ways.find((s) => s.setup_wizards.some((stage) => stage.stage === 'connect'));
-    const own = ways.find((s) => s !== bot) ?? (choice.spec !== bot ? choice.spec : null);
-    return bot && own ? { channel, bot, own: { ...choice, spec: own, picked: true } } : null;
+    const others = ways.filter((s) => s !== bot && s.listed);
+    const own = others.length > 0 || choice.spec === bot ? others : [choice.spec];
+    return bot && own.length > 0 ? { choice, bot, own } : null;
   };
 
   if (loading) return null;

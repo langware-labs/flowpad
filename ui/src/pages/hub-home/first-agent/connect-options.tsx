@@ -17,8 +17,6 @@ export type ConnectOption = {
   title: string;
   hint: string;
   disabled?: boolean;
-  /** The driver's setting that makes this way what it is: its form opens on it. */
-  field?: string;
 };
 
 /** In picker order: email first. */
@@ -50,7 +48,7 @@ export const OPTIONS: Record<OnboardingChannel, ConnectOption[]> = {
   whatsapp: [
     { id: 'flowpad_bot', method: 'flowpad', title: 'Flow WhatsApp bot', hint: 'Message our number from your phone.' },
     { id: 'meta_api', method: 'own', title: 'Meta API', hint: 'Your own WhatsApp Business number on Meta Cloud API.' },
-    { id: 'custom_api', method: 'own', title: 'Custom API', hint: 'Any Meta-compatible API.', field: 'base_url' },
+    { id: 'custom_api', method: 'own', title: 'Custom API', hint: 'Any Meta-compatible API.' },
   ],
   telegram: [
     { id: 'flowpad_bot', method: 'flowpad', title: 'Flow bot', hint: 'Open our bot and press Start.' },

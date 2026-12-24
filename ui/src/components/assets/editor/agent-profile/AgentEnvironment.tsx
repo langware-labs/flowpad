@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, dataContext, type Agent, type Project } from '@sdk';
+import { credentialsService, dataContext, type Agent, type Deployment, type Project } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import {
@@ -16,6 +16,7 @@ import { Input } from '@src/components/ui/input';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
+import { takesUpdates } from '@src/components/project-deployments/use-deployment-update';
 import { SettingsLine } from '@src/components/settings/settings-card';
 
 import { type DeclaredCredential, placedOn, type Placed, projectCredentials, type SecretRow } from './project-secrets';
@@ -77,12 +78,19 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
   }, [readPlaced, rows]);
 
   /** Ask which machines get a new value. They are read again: the agent may have been deployed since this opened. */
-  const askWhichMachines = async (row: SecretRow, vars: string[], added = false) => {
+  const askWhichMachines = async (row: SecretRow, vars: string[]) => {
     // Unread is not "none": asking once too often is better than a machine left on the old value.
     const now = await readPlaced([row]).catch(() => null);
     if (now) setPlaced((all) => ({ ...all, ...now }));
     const machines = now?.[row.name]?.of ?? 0;
-    if (!now || machines > 0) setChanged({ name: row.name, vars, machines, added });
+    if (!now || machines > 0) setChanged({ name: row.name, vars, machines });
+  };
+
+  /** A variable the agent did not have is part of its next version, which its machines take with an update: one that
+   *  does not know the variable refuses its value. */
+  const askWhoUpdates = async (row: SecretRow, vars: string[]) => {
+    const added = (await agent.deployments().catch(() => [])).filter((d) => takesUpdates(d) && d.computeNodeId);
+    if (added.length > 0) setChanged({ name: row.name, vars, machines: added.length, added });
   };
 
   const act = async (key: string, run: () => Promise<unknown>) => {
@@ -140,7 +148,7 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
     }
     if (!(await onRequire(credential))) throw new Error(t`The agent could not be saved.`);
     await reload();
-    await askWhichMachines({ ...credential, status: 'set' }, [name], true);
+    await askWhoUpdates({ ...credential, status: 'set' }, [name]);
     return true;
   };
 
@@ -274,19 +282,28 @@ interface MachinesDialogProps {
   vars: string[];
   /** How many the agent has; 0 when that could not be read. */
   machines: number;
-  /** The agent did not have this variable: its machines run without it, not on an old value. */
-  added?: boolean;
+  /** The agent did not have this variable: the deployments that run without it, not on an old value. */
+  added?: Deployment[];
   onClose: () => void;
 }
 
-/** A value changed: re-place it on every machine (paused ones at their next start), or only on new ones. */
+/** Publish this computer's version of the agent, then bring every one of its *deployments* to it. */
+async function updateAll([first, ...rest]: Deployment[]) {
+  await first.update({ publish: true, commitChanges: true, now: true });
+  await Promise.all(rest.map((d) => d.update({ now: true })));
+}
+
+/** A value changed: re-place it on every machine (paused ones at their next start), or only on new ones. A variable
+ *  that was added reaches a machine with the agent's new version. */
 export function MachinesDialog({ project, name, vars, machines, added, onClose }: MachinesDialogProps) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
   const pick = async (scope: 'all' | 'new') => {
     setBusy(true);
     try {
+      // Also when it was added: a value replaced for all of the project's agents is an old one on the others' machines.
       await project.credentialsChanged(vars, scope);
+      if (added && scope === 'all') await updateAll(added);
       onClose();
     } catch (e) {
       notify.error({
@@ -307,7 +324,7 @@ export function MachinesDialog({ project, name, vars, machines, added, onClose }
           </DialogTitle>
           <DialogDescription>
             {added
-              ? t`The machines it already runs on do not have it. Paused ones get it when they next start.`
+              ? t`The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes.`
               : machines === 0
                 ? t`Its machines may have the old value. Paused ones get it when they next start.`
                 : machines === 1

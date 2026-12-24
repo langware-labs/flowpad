@@ -348,7 +348,6 @@ describe('the new deployment dialog', () => {
     expect(deploy).toHaveBeenCalledWith({
       environment: 'production',
       provider: 'e2b',
-      tokenAllocation: null,
       machineSize: 'sm',
       idlePauseSeconds: 900,
       sourceKind: 'commit',

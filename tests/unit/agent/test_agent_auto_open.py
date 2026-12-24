@@ -16,9 +16,11 @@ from flow_sdk.builtin.agent_auto_open import (
     open_auto_tabs,
     rebase_auto_open,
 )
+from flow_sdk.builtin.agent_run import AGENT_GAVE
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.tab import Tab
 from flow_sdk.schema.data_spec.dock_pointer_spec import DockPointerSpec
+from flow_sdk.schema.data_spec.mcp_spec import McpSpec
 from tests.unit.agent._seed import seed_agent, seed_project
 
 
@@ -133,6 +135,41 @@ async def test_resume_goes_on_with_the_agent_as_it_is_defined_now(tmp_path):
     await agent.save()
     await agent.resume(now)
     assert (now.instructions, now.cli_config["model"]) == ("Say nothing.", "md")
+
+
+@pytest.mark.parametrize("says_what_it_gave", [True, False], ids=["", "chat-from-before"])
+async def test_resume_never_turns_full_trust_back_on(tmp_path, says_what_it_gave):
+    """What the person switched in the chat stays when the agent changed: also in a chat that does not say what its
+    agent gave it. What they left alone follows the agent."""
+    agent = await seed_agent(tmp_path / "p", "scrooge", system_prompt="Say bah.", worker_type="claude")
+    chat = await agent.use()
+    assert chat.cli_config["permission_mode"] == "bypassPermissions"
+    chat.cli_config = {**chat.cli_config, "permission_mode": "askUser"}
+    chat.load_flowpad_assistant = True
+    await chat.add_mcp(McpSpec(name="mine", command="mine-server"))
+    if not says_what_it_gave:
+        chat.context_data.pop(AGENT_GAVE)
+        await chat.save()
+    agent.system_prompt = "Say humbug."
+    await agent.save()
+
+    await agent.resume(await AgenticProcess.get_by_id(chat.id))
+
+    now = await AgenticProcess.get_by_id(chat.id)
+    assert "Say humbug." in now.instructions
+    assert (now.cli_config["permission_mode"], now.load_flowpad_assistant) == ("askUser", True)
+    assert [s.name for s in now.mcp_servers] == ["mine"]
+
+
+async def test_resume_follows_the_agent_where_the_person_changed_nothing(tmp_path):
+    agent = await seed_agent(tmp_path / "p", "scrooge", worker_type="claude", permission_mode="bypassPermissions")
+    chat = await agent.use()
+    agent.permission_mode = "askUser"
+    await agent.save()
+
+    await agent.resume(await AgenticProcess.get_by_id(chat.id))
+
+    assert (await AgenticProcess.get_by_id(chat.id)).cli_config["permission_mode"] == "askUser"
 
 
 def test_auto_open_commands_reopen_a_file_and_a_screen(tmp_path):

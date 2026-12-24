@@ -30,6 +30,7 @@ import {
 import { saveCodeNames } from './FreshCodes';
 import { parseOwnCodes } from './InviteCodesDialog';
 import { SharePeople, SharePeopleDone } from './SharePeople';
+import { useAgentSecrets } from './use-agent-secrets';
 import { useSharePeople } from './use-share-people';
 
 enum ShareStep {
@@ -242,6 +243,7 @@ export function ShareDeploymentDialog({
               <Trans>Who can open it</Trans>
             </p>
             <SharePeople people={people} />
+            <KeysTheyCanRead agent={agent} deployment={deployment} />
             {elsewhere ? (
               <p className="text-sm" data-testid="share-elsewhere">
                 <Trans>
@@ -418,6 +420,32 @@ export function ShareDeploymentDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The keys every machine this deployment opens is given: whoever is let in can read them there. */
+function KeysTheyCanRead({ agent, deployment }: { agent: Agent; deployment: Deployment }) {
+  const { rows } = useAgentSecrets(agent);
+  const [stored, setStored] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void deployment
+      .secretsInventory()
+      .then(({ secrets }) => alive && setStored(secrets.map((s) => s.name)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [deployment]);
+  const fromProject = (rows ?? []).filter((r) => r.status === 'set').flatMap((r) => r.vars);
+  const keys = [...new Set([...fromProject, ...stored])];
+  if (keys.length === 0) return null;
+  return (
+    <p className="text-xs text-amber-500" data-testid="share-keys-notice">
+      <Trans>
+        Everyone you let in can read these keys on their machine: <span className="font-mono">{keys.join(', ')}</span>
+      </Trans>
+    </p>
   );
 }
 

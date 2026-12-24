@@ -1,20 +1,10 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Mail } from 'lucide-react';
-import { AGENT_CHANNELS, AgentMode, type AgentChannel } from '@sdk';
+import { AGENT_CHANNELS, type AgentChannel } from '@sdk';
 import { Label } from '@src/components/ui/label';
 import { Switch } from '@src/components/ui/switch';
 import slackMark from '../../../../../../flow_sdk/server/icons/brands/assets/slack.svg';
-
-export interface AgentModeValue {
-  mode: AgentMode;
-  channels: AgentChannel[];
-}
-
-export const DEFAULT_AGENT_MODE: AgentModeValue = {
-  mode: AgentMode.Shared,
-  channels: [...AGENT_CHANNELS],
-};
 
 function ChannelMark({ channel }: { channel: AgentChannel }) {
   if (channel === 'email') return <Mail className="size-4" />;
@@ -40,15 +30,12 @@ export function AgentModeFields({
   onChange,
   disabled,
 }: {
-  value: AgentModeValue;
-  onChange: (next: AgentModeValue) => void;
+  value: AgentChannel[];
+  onChange: (next: AgentChannel[]) => void;
   disabled?: boolean;
 }) {
   const toggle = (channel: AgentChannel, on: boolean) =>
-    onChange({
-      ...value,
-      channels: on ? [...new Set([...value.channels, channel])] : value.channels.filter((c) => c !== channel),
-    });
+    onChange(on ? [...new Set([...value, channel])] : value.filter((c) => c !== channel));
   return (
     <div className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-3" data-testid="new-deployment-agent-mode">
       <Label className="self-start pt-2 text-xs text-muted-foreground">
@@ -67,7 +54,7 @@ export function AgentModeFields({
               <ChannelMark channel={channel} />
               <span className="flex-1">{channelLabel(channel)}</span>
               <Switch
-                checked={value.channels.includes(channel)}
+                checked={value.includes(channel)}
                 onCheckedChange={(on) => toggle(channel, on)}
                 disabled={disabled}
                 aria-label={channelLabel(channel)}

@@ -81,8 +81,10 @@ export function OwnMachineDeploy({
   const [refs, setRefs] = useState<Record<string, EnvRef>>({});
   // A hub-made key the person chose to supply themselves instead.
   const [ownKeys, setOwnKeys] = useState<string[]>([]);
-  // `null`: unchecked — the agent spends its owner's capped default, as a cloud deployment does.
-  const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
+  // `undefined`: not touched — a deployment that exists keeps its budget; `null`, unchecked, gives it up for the
+  // owner's capped default.
+  const [chosenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null | undefined>(undefined);
+  const tokenAllocation = chosenAllocation ?? null;
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
   const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
   const { setNames: savedInProject } = useAgentSecrets(agent);
@@ -188,7 +190,7 @@ export function OwnMachineDeploy({
         confirmMove: target.move,
         mainAgentId: agent.typeId.toString(),
         identity: 'deployment',
-        tokenAllocation,
+        tokenAllocation: chosenAllocation,
         values: typedValues(needs, typed),
         references: referencedValues(rows, refs),
         monitorKey: rows.some(madeAtLaunch) || undefined,

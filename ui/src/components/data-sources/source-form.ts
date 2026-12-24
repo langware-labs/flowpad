@@ -296,8 +296,7 @@ export function validateDraft(
   if (!draft.name.trim()) problems.push('Name is required.');
   if (!spec) problems.push(t`Unknown provider ${draft.provider}.`);
 
-  for (const [key, field] of specFields(spec)) {
-    if (!config && !required.includes(key)) continue;
+  for (const [key, field] of config ? specFields(spec) : []) {
     if (key === 'allowed_senders' && draft.open_to_all) continue;
     const raw = (draft.fields[key] ?? '').trim();
     const label = field.label || key;

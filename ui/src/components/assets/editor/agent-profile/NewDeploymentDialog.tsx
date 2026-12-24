@@ -1,10 +1,12 @@
 import { SEGMENTED_ACTIVE } from '@src/components/ui/segmented';
 import {
+  AGENT_CHANNELS,
   Agent,
   AgentMode,
   ComputeNodeSize,
   QueryRequest,
   ComputeProviderType,
+  type AgentChannel,
   type AgentTokenAllocation,
   type CloudDeployProvider,
   type DeploymentSourceKind,
@@ -28,13 +30,14 @@ import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 
-import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './AgentModeFields';
+import { AgentModeFields } from './AgentModeFields';
 import { AutoPauseField, DEFAULT_IDLE_SECONDS } from './AutoPauseField';
 import type { ActivityProgressSpec } from '@sdk/activity';
 import { useWatch } from '@sdk/react/hooks';
 
 import { DEFAULT_CAP_USD } from './agent-public-access';
 import { useAgentSecrets } from './use-agent-secrets';
+import { useCurrentDeployment } from './use-current-deployment';
 import { useEnvironmentNeeds } from './use-environment-needs';
 import { AgentDeployChecklist, LaunchAlso, type PendingWork } from './AgentDeployChecklist';
 import { DeployProgress } from './DeployProgress';
@@ -141,7 +144,8 @@ export function NewDeploymentDialog({
   const [step, setStep] = useState<DeployStep>(fromAgent ? DeployStep.Audience : DeployStep.Machine);
   const [billing, setBilling] = useState<MachineBilling>('hourly');
   const [size, setSize] = useState<ComputeNodeSize>(ComputeNodeSize.SMALL);
-  const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS);
+  // `undefined`, here and for the channels and the budget: not touched, so the deployment this goes on with keeps its own.
+  const [chosenIdle, setIdleSeconds] = useState<number | undefined>(undefined);
   const [launching, setLaunching] = useState(false);
   // Why the last Launch failed, shown beside Launch (a failure is not a notification).
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -170,23 +174,38 @@ export function NewDeploymentDialog({
   // Named in the Environment table by where they live (a vault key): read at Launch, never typed here.
   const [refs, setRefs] = useState<Record<string, EnvRef>>({});
   const [ownKeys, setOwnKeys] = useState<string[]>([]);
-  const [agentMode, setAgentMode] = useState<AgentModeValue>(DEFAULT_AGENT_MODE);
+  // The hub publishes which providers a deployment may use; only their billings are offered.
+  const { providers, isLoading: providersLoading } = useDeployProviders();
+  const billings = BILLINGS.filter((b) => providers.includes(BILLING_PROVIDER[b]));
+  const shownBilling = billings.includes(billing) ? billing : (billings[0] ?? billing);
+  const machine = { provider: BILLING_PROVIDER[shownBilling], size };
+  const price = MACHINE_SIZE_PRICE[shownBilling][size];
+  const [mode, setMode] = useState(AgentMode.Shared);
+  const [chosenChannels, setChannels] = useState<AgentChannel[] | undefined>(undefined);
   // Private opens a machine per person, each on a budget of its own; there is no agent to be private without one.
-  const isPrivate = agentMode.mode === AgentMode.Private && !!mainAgentId;
+  const isPrivate = mode === AgentMode.Private && !!mainAgentId;
+  const { current, reading } = useCurrentDeployment(project, mainAgent?.id ?? null, {
+    mode,
+    provider: machine.provider,
+    environment,
+  });
+  const channels = chosenChannels ?? AGENT_CHANNELS.filter((c) => current?.channels?.includes(c) ?? true);
+  const idleSeconds = chosenIdle ?? current?.idle_pause_seconds ?? DEFAULT_IDLE_SECONDS;
   const { endpoints, isLoading: endpointsLoading } = useLlmEndpoints();
   const personSource = useMemo(() => fundingSources(endpoints)[0], [endpoints]);
   // `null`: unchecked — the deployed agent spends its owner's capped default. `undefined`: not touched — a private
   // one still gives each person a budget, or their machines would open with none.
   const [chosenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null | undefined>(undefined);
+  const newPrivate = isPrivate && current === null;
   const tokenAllocation = useMemo<AgentTokenAllocation | null>(() => {
     if (chosenAllocation !== undefined) return chosenAllocation;
-    if (!isPrivate || !personSource) return null;
+    if (!newPrivate || !personSource) return null;
     return {
       source: endpointTypeId(personSource.id),
       cost_usd_per_day: DEFAULT_CAP_USD,
       model: mainAgent?.model || DEFAULT_PERSON_MODEL,
     };
-  }, [chosenAllocation, isPrivate, personSource, mainAgent?.model]);
+  }, [chosenAllocation, newPrivate, personSource, mainAgent?.model]);
   // The Setup step by topic. Every section stays mounted — the checklist reports readiness for Launch
   // from whichever tab is showing — only the one in view is drawn.
   const [setupTab, setSetupTab] = useState<SetupTab>(SetupTab.Agent);
@@ -245,12 +264,6 @@ export function NewDeploymentDialog({
     setSetupTab(SetupTab.Values);
     setStep(DeployStep.Setup);
   }, [refused]);
-  // The hub publishes which providers a deployment may use; only their billings are offered.
-  const { providers, isLoading: providersLoading } = useDeployProviders();
-  const billings = BILLINGS.filter((b) => providers.includes(BILLING_PROVIDER[b]));
-  const shownBilling = billings.includes(billing) ? billing : (billings[0] ?? billing);
-  const machine = { provider: BILLING_PROVIDER[shownBilling], size };
-  const price = MACHINE_SIZE_PRICE[shownBilling][size];
 
   useEffect(() => {
     if (!cloud) return;
@@ -303,10 +316,11 @@ export function NewDeploymentDialog({
       const data = await project.deploy({
         environment,
         provider: machine.provider,
-        tokenAllocation,
+        // What was not touched is sent for a new deployment only: one that exists keeps what it has.
+        tokenAllocation: chosenAllocation === undefined && !newPrivate ? undefined : tokenAllocation,
         machineSize: machine.size,
         // A monthly machine never pauses on its own.
-        idlePauseSeconds: shownBilling === 'hourly' ? idleSeconds : undefined,
+        idlePauseSeconds: shownBilling === 'hourly' && (chosenIdle || current === null) ? idleSeconds : undefined,
         sourceKind,
         // With a commit to make first, the HEAD read here is not the one that deploys: the backend names its own.
         sourceRef: sourceRef.trim() || (sourceKind === 'commit' && !pending ? headCommit || null : null),
@@ -322,8 +336,8 @@ export function NewDeploymentDialog({
         ...(mainAgentId
           ? {
               identity: 'deployment' as const,
-              agentMode: agentMode.mode,
-              channels: agentMode.channels,
+              agentMode: mode,
+              channels: chosenChannels ?? (current === null && !moving ? channels : undefined),
             }
           : {}),
       });
@@ -356,7 +370,7 @@ export function NewDeploymentDialog({
     launching ||
     !cloud ||
     billings.length === 0 ||
-    (isPrivate && endpointsLoading) ||
+    (isPrivate && (endpointsLoading || reading)) ||
     ready === false ||
     !environmentValid ||
     !tokenAllocationComplete(tokenAllocation) ||
@@ -434,7 +448,7 @@ export function NewDeploymentDialog({
       <Trans>The token allocation cannot work — see Agent.</Trans>,
       'text-destructive',
     )
-  ) : isPrivate && !tokenAllocation && !endpointsLoading ? (
+  ) : isPrivate && !tokenAllocation && !endpointsLoading && (newPrivate || chosenAllocation === null) ? (
     <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-person-unfunded">
       {personSource ? (
         <Trans>Without a token allocation, people's own copies open with no model budget.</Trans>
@@ -685,15 +699,15 @@ export function NewDeploymentDialog({
                   key={value}
                   type="button"
                   role="radio"
-                  aria-checked={agentMode.mode === value}
+                  aria-checked={mode === value}
                   disabled={launching || (value === AgentMode.Private && !mainAgentId)}
                   title={value === AgentMode.Private && !mainAgentId ? t`Pick a main agent first.` : undefined}
                   className={cn(
                     'flex flex-col items-start gap-1 rounded-md border p-3 text-start transition-colors disabled:opacity-50',
-                    agentMode.mode === value ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
+                    mode === value ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
                   )}
                   onClick={() => {
-                    setAgentMode((now) => ({ ...now, mode: value }));
+                    setMode(value);
                     setRefused(null);
                   }}
                   data-testid={`new-deployment-audience-${value}`}
@@ -748,7 +762,7 @@ export function NewDeploymentDialog({
               className={cn('flex flex-col gap-3', setupTab !== SetupTab.Agent && 'hidden')}
               data-testid="new-deployment-tab-agent"
             >
-              {mainAgentId && <AgentModeFields value={agentMode} onChange={setAgentMode} disabled={launching} />}
+              {mainAgentId && <AgentModeFields value={channels} onChange={setChannels} disabled={launching} />}
               <TokenAllocationField
                 project={project}
                 mainAgent={mainAgent}
@@ -760,6 +774,11 @@ export function NewDeploymentDialog({
                 onChange={setTokenAllocation}
                 disabled={launching}
               />
+              {current && chosenAllocation === undefined && (
+                <p className="text-xs text-muted-foreground" data-testid="new-deployment-allocation-kept">
+                  <Trans>The budget it has now stays, unless you set one here.</Trans>
+                </p>
+              )}
             </div>
             <div
               className={cn('flex flex-col gap-3', setupTab !== SetupTab.Code && 'hidden')}

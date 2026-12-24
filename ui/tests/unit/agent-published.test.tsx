@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Agent, AgentMode, cloudManager, dataManager, Deployment } from '@sdk';
+import { Agent, AgentMode, cloudManager, credentialsService, dataManager, Deployment, Project } from '@sdk';
 
 const nav = vi.hoisted(() => ({ openDock: vi.fn(), rows: [] as unknown[] }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
@@ -45,6 +45,15 @@ const deployment = (mode: AgentMode, state = 'running', local = false) =>
     status: { sync_state: 'current', provider_state: state },
   } as never);
 
+/** One this computer has changes for. */
+const running = (mode: AgentMode) => {
+  const behind = deployment(mode);
+  behind.source_revision = 'a'.repeat(40);
+  const localVersion = vi.spyOn(behind, 'localVersion');
+  localVersion.mockResolvedValue({ commit: 'b', newer: 0, uncommitted: 2, unpushed: 0 });
+  return { behind, localVersion };
+};
+
 let settings: Record<string, unknown> | null;
 let calls: [string, Record<string, unknown>][];
 let namesRefused: boolean;
@@ -62,6 +71,9 @@ beforeEach(() => {
     if (action === 'rename_public_code' && namesRefused) return Promise.reject(new Error('the hub is offline'));
     if (action === 'add_public_codes')
       return Promise.resolve({ codes: [{ id: 'c1', code: 'ABCD-EFGH', last4: 'EFGH', name: '' }] });
+    if (action === 'requirements')
+      return Promise.resolve([{ kind: 'credential', name: 'stripe', vars: ['STRIPE_KEY'] }]);
+    if (action === 'secrets') return Promise.resolve({ secrets: [{ name: 'OWN_KEY' }] });
     if (action === 'public_deployments') return Promise.resolve({ settings, codes: [], deployments: [] });
     return Promise.resolve({ audience: 'visitor', roles: ['reader'] });
   });
@@ -111,9 +123,7 @@ describe('Published', () => {
   });
 
   it('a machine behind has its own Update, which says that it commits', async () => {
-    const behind = deployment(AgentMode.Private);
-    behind.source_revision = 'a'.repeat(40);
-    vi.spyOn(behind, 'localVersion').mockResolvedValue({ commit: 'b', newer: 0, uncommitted: 2, unpushed: 0 });
+    const { behind } = running(AgentMode.Shared);
     const update = vi.spyOn(behind, 'update').mockResolvedValue({ pending_upgrade: { send_id: 's' } } as never);
     show(behind);
     const button = await screen.findByTestId('item-action-update');
@@ -122,6 +132,14 @@ describe('Published', () => {
     expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true, now: true });
     await waitFor(() => expect(button).toBeDisabled());
     expect(nav.openDock).not.toHaveBeenCalled();
+  });
+
+  it('a private deployment has no one machine to bring, so it offers no Update', async () => {
+    const { behind, localVersion } = running(AgentMode.Private);
+    show(behind);
+    expect(await screen.findByTestId('item-action-share')).toBeInTheDocument();
+    expect(screen.queryByTestId('item-action-update')).toBeNull();
+    expect(localVersion).not.toHaveBeenCalled();
   });
 });
 
@@ -157,6 +175,14 @@ describe('Shared before it had a deployment to share from', () => {
 });
 
 describe('Share a private deployment', () => {
+  it('says which keys everyone let in can read, before anyone is', async () => {
+    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue(['STRIPE_KEY']);
+    vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);
+    show(deployment(AgentMode.Private));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY'));
+  });
+
   it('names the hub refuses do not hold the person on the codes: a second Done leaves without them', async () => {
     namesRefused = true;
     show(deployment(AgentMode.Private));

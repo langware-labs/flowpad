@@ -158,6 +158,38 @@ def held_harness(process) -> dict[str, Any]:
     return {k: held[k] for k in HARNESS_CONTEXT if k in held}
 
 
+#: On a process's ``context_data``: what the agent gave of the things a person can change in the session
+#: (:func:`person_choices`), so a session that follows its agent later can tell the person's choice from the agent's.
+AGENT_GAVE = "agent_gave"
+#: The launch switches a person can change in a session (the Debug menu's, and its worktree).
+PERSON_SWITCHES = ("permission_mode", "chrome", "debug", "worktree")
+
+
+def person_choices(cli_config, assistant, mcp_servers) -> dict[str, Any]:
+    """What a person can change in a session, as it is now: its switches, the assistant, its MCP servers' names."""
+    return {
+        "switches": {name: cli_config[name] for name in PERSON_SWITCHES if name in (cli_config or {})},
+        "assistant": assistant,
+        "mcp": [server.name for server in mcp_servers or []],
+    }
+
+
+def keep_choices(process, before) -> None:
+    """Put back on *process*, just brought to its agent's definition, what the person had changed in it: each thing
+    *before* (the process as it was) held otherwise than the agent gave it. A session that does not say what its agent
+    gave keeps all it held: a switch the person turned off never comes back on by itself."""
+    held = person_choices(before.cli_config, before.load_flowpad_assistant, before.mcp_servers)
+    given = (before.context_data or {}).get(AGENT_GAVE) or {"switches": {}, "assistant": None, "mcp": []}
+    switched = {k: v for k, v in held["switches"].items() if k not in given["switches"] or given["switches"][k] != v}
+    process.cli_config = {**(process.cli_config or {}), **switched}
+    if held["assistant"] != given["assistant"]:
+        process.load_flowpad_assistant = held["assistant"]
+    removed = set(given["mcp"]) - set(held["mcp"])
+    servers = [s for s in process.mcp_servers or [] if s.name not in removed]
+    named = {s.name for s in servers} | set(given["mcp"])
+    process.mcp_servers = [*servers, *(s for s in before.mcp_servers or [] if s.name not in named)]
+
+
 def place_overrides(agent, overrides) -> dict[str, Any]:
     """The *overrides* a launch of *agent* takes: those with a value, minus what the agent enforces."""
     enforced = agent.enforced_harness()
@@ -275,6 +307,9 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
             p for p in (str(context_data.get("instructions") or "").strip(), home_line(home)) if p
         )
 
+    assistant = cos_options.get("load_flowpad_assistant", agent.load_flowpad_assistant)
+    mcp_servers = await _place_mcp_specs(agent, place_mcp)
+    context_data[AGENT_GAVE] = person_choices(cli_config, assistant, mcp_servers)
     process = AgenticProcess(
         name=options.pop("name", None) or f"{agent.name}: {prompt[:40]}",
         workdir=options.pop("workdir", None),
@@ -286,7 +321,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         process_type=options.pop("process_type", ProcessKind.EXECUTION.value),
         worker_type=worker_type_value(worker_override or own_worker),
         project_id=acting_project_id,
-        load_flowpad_assistant=cos_options.get("load_flowpad_assistant", agent.load_flowpad_assistant),
+        load_flowpad_assistant=assistant,
         assistant_skills=cos_options.get("assistant_skills", agent.assistant_skills),
         additional_dirs=additional_dirs,
         # The agent's MCP assets, resolved from its folder. Set on the
@@ -295,7 +330,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         # still add its own on top; ``resolved_mcp_servers`` dedupes by name.
         # Reads the folder AFTER the attach above, which is what puts the
         # editor's declared ids there.
-        mcp_servers=await _place_mcp_specs(agent, place_mcp),
+        mcp_servers=mcp_servers,
         cli_config=cli_config,
         instruction_content=prompt,
         context_data=context_data,

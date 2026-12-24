@@ -3553,6 +3553,10 @@ msgstr "פעולה חדשה. כל מה שתשלחו בשם הזה, וכל תשו
 msgid "A new project folder — everything you create is scoped to it"
 msgstr "תיקיית פרויקט חדשה — כל מה שייווצר בה ישויך אליה"
 
+#: src/components/project-deployments/DeploymentSettings.tsx
+msgid "A new user's machine starts on the version published last. Publish again to change it."
+msgstr "המכונה של משתמש חדש מתחילה מהגרסה שפורסמה אחרונה. כדי לשנות אותה, מפרסמים שוב."
+
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "A passkey cannot be created on this page. Open the Flowpad hub in your browser."
 msgstr "לא ניתן ליצור passkey בדף הזה. יש לפתוח את ה-hub של Flowpad בדפדפן."
@@ -15658,6 +15662,11 @@ msgstr "כל מי שבצוות {teamName} יקבל את הפרויקט שתבח�
 msgid "Everyone you add works with the same agent, on the same machine. To talk to it, they start a new conversation and pick {0}."
 msgstr "כל מי שתוסיפו עובד עם אותו סוכן, על אותה מכונה. כדי לדבר איתו פותחים שיחה חדשה ובוחרים {0}."
 
+#. placeholder {0}: keys.join(', ')
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
+msgstr "כל מי שיקבל גישה יוכל לקרוא את המפתחות האלה במכונה שלו: <0>{0}</0>"
+
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Everyone's budget inside {0} is deleted with it. This cannot be undone."
@@ -18736,8 +18745,8 @@ msgid "How should it connect to {0}?"
 msgstr "איך להתחבר אל {0}?"
 
 #: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
-msgid "How should it connect to {title}?"
-msgstr "איך לחבר אותו אל {title}?"
+#~ msgid "How should it connect to {title}?"
+#~ msgstr "איך לחבר אותו אל {title}?"
 
 #: src/components/data-sources/source-parts.tsx
 msgid "How to finish setup"
@@ -38455,6 +38464,10 @@ msgstr ""
 msgid "The budget is used up. It cannot answer new messages."
 msgstr "התקציב נגמר. אין אפשרות לענות להודעות חדשות."
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "The budget it has now stays, unless you set one here."
+msgstr "התקציב הנוכחי נשאר, אלא אם מגדירים כאן אחר."
+
 #: src/components/voice/CallControls.tsx
 msgid "The call failed."
 msgstr "השיחה נכשלה."
@@ -38872,8 +38885,12 @@ msgstr ""
 #~ msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
-msgid "The machines it already runs on do not have it. Paused ones get it when they next start."
-msgstr "במכונות שהוא כבר פועל בהן הוא חסר. מכונות מושהות יקבלו אותו בהפעלה הבאה."
+#~ msgid "The machines it already runs on do not have it. Paused ones get it when they next start."
+#~ msgstr "במכונות שהוא כבר פועל בהן הוא חסר. מכונות מושהות יקבלו אותו בהפעלה הבאה."
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes."
+msgstr "למכונות שהסוכן כבר רץ עליהן אין אותו. עדכון שלהן מפרסם את הגרסה הזו של הסוכן, ועושה commit ו-push לשינויים שלך."
 
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."

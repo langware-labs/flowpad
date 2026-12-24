@@ -175,29 +175,6 @@ it('offers no "Open to all" in the form', () => {
   expect(screen.queryByLabelText('Open to all')).toBeNull();
 });
 
-it('opened on one setting of the driver asks for it, also where a guided setup asks for the rest', () => {
-  const driver = spec({
-    name: 'own',
-    title: 'Your own bot',
-    setup_wizards: WIZARD,
-    config: {
-      base_url: { type: FieldType.TEXT, label: 'API base URL', advanced: true },
-      number: { type: FieldType.TEXT, label: 'Number' },
-    },
-  } as never);
-  hoisted.specs = [driver];
-  const own = { key: 'own', label: 'Your own bot', iconName: '', spec: driver, picked: true };
-  render(
-    <TooltipProvider>
-      <DataSourceDialog open onOpenChange={vi.fn()} initial={own as never} variant="channel" focus="base_url" />
-    </TooltipProvider>,
-  );
-  expect(screen.getByLabelText(/API base URL/)).toBeInTheDocument();
-  expect(screen.queryByLabelText(/Number/)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Add and set up' }));
-  expect(screen.getByText('API base URL is required.')).toBeInTheDocument();
-});
-
 /** A channel a multi-channel driver offers as its own choice: a tile like any other, whose form is the
  *  driver's own, already set to that channel and asking only for what the channel needs. */
 describe("a driver's offered channel", () => {

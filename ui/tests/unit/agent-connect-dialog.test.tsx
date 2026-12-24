@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent, DataSource, OnboardingChannel } from '@sdk';
+import { Agent, DataDriver, DataSource } from '@sdk';
 import { ExitCode } from '@sdk/models/ReturnedValue';
 import { AgentConnectDialog } from '@src/components/assets/editor/agent-profile/AgentConnectDialog';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -12,9 +12,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const driver = (name: string, title: string) => new DataDriver({ name, title } as never);
+const bot = driver('our_bot', 'Flow — no setup');
+const own = driver('own_bot', 'Your own bot');
+
 /** Opens the dialog and connects; `linked`: what the hub answers once asked whether the bot is linked. */
 function connect(linked: boolean) {
   vi.spyOn(window, 'open').mockReturnValue(null);
+  vi.spyOn(DataDriver.prototype, 'profile').mockResolvedValue({} as never);
   const save = vi.spyOn(DataSource.prototype, 'save').mockResolvedValue(undefined as never);
   const remove = vi.spyOn(DataSource.prototype, 'delete').mockResolvedValue(undefined as never);
   const step = vi
@@ -30,13 +35,15 @@ function connect(linked: boolean) {
     <TooltipProvider>
       <AgentConnectDialog
         agent={new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'crm' })}
-        channel={'telegram' as OnboardingChannel}
-        bot={{ name: 'flowpad_telegram', default_name: 'Flow bot' } as never}
-        own={{} as never}
+        choice={{ key: 'Chat', label: 'Chat', iconName: '', spec: own }}
+        bot={bot}
+        own={[own]}
         onClose={vi.fn()}
       />
     </TooltipProvider>,
   );
+  // The ways are the drivers' own, Flowpad's bot first and picked.
+  expect(screen.getAllByTestId(/^group-member-(?!icon)/).map((way) => way.textContent)).toEqual([bot.title, own.title]);
   fireEvent.click(screen.getByTestId('agent-connect-go'));
   return { save, remove, step, leave: unmount };
 }

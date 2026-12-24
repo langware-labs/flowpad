@@ -21,7 +21,7 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentPublished', () => ({
 }));
 vi.mock('@src/components/assets/editor/agent-profile/NewDeploymentWizard', () => ({
   NewDeploymentWizard: (on: { onDeploying: () => void; onDeployed: () => void }) => (
-    <button data-testid="publish-card" onFocus={on.onDeploying} onClick={on.onDeployed} />
+    <button data-testid="publish-card" onFocus={on.onDeploying} onClick={() => on.onDeployed()} />
   ),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({

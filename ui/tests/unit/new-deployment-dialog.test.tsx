@@ -44,7 +44,7 @@ vi.mock('@src/notifications', () => ({
 // What the hub publishes (`deployment/providers`); each test may narrow it.
 const published = vi.hoisted(() => ({ providers: ['e2b', 'gcp_vm'] as string[], isLoading: false }));
 // The project's agents for the main-agent pick-list.
-const projectAgents = vi.hoisted(() => ({ rows: [] as unknown[], extra: [] as unknown[] }));
+const projectAgents = vi.hoisted(() => ({ rows: [] as unknown[], extra: [] as unknown[], deployed: [] as unknown[] }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: projectAgents.rows }) }));
 // The endpoint each person of a private deployment is funded from.
 const llm = vi.hoisted(() => ({
@@ -76,6 +76,7 @@ afterEach(() => {
   checklist.ready = null;
   checklist.pending = null;
   projectAgents.extra = [];
+  projectAgents.deployed = [];
 });
 
 /** Step 1: billing and size, then Next into step 2. */
@@ -97,15 +98,16 @@ async function setDirect(variable: string, value: string) {
   fireEvent.click(screen.getByTestId('set-value-save'));
 }
 
+const PROJECT_ID = '66666666-6666-4666-8666-666666666666';
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const OTHER_AGENT_ID = '44444444-4444-4444-8444-444444444444';
 const other = () => new Agent({ id: OTHER_AGENT_ID, name: 'other', enabled: true });
 
 function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null, fromAgent = false) {
-  const project = new Project({ id: '66666666-6666-4666-8666-666666666666', name: 'proj' } as never);
+  const project = new Project({ id: PROJECT_ID, name: 'proj' } as never);
   projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true }), ...projectAgents.extra];
   const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment: { id: 'dep-1' } } as never);
-  vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+  vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue(projectAgents.deployed as never);
   vi.spyOn(project, 'deployDefaults').mockResolvedValue({
     environment: 'production',
     environments: ['production'],
@@ -187,7 +189,6 @@ describe('New deployment', () => {
         expect.objectContaining({
           environment: 'production',
           provider: 'e2b',
-          tokenAllocation: null,
           machineSize: 'md',
           sourceKind: 'commit',
           sourceRef: 'abc123', // the project's HEAD, when no source is typed
@@ -564,6 +565,7 @@ describe('New deployment', () => {
     const { deploy } = renderDialog(AGENT_ID);
     pick('hourly', 'sm');
     fireEvent.click(screen.getByTestId('new-deployment-audience-private'));
+    await waitFor(() => expect(screen.getByTestId('new-deployment-launch')).toBeEnabled());
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
       expect(deploy).toHaveBeenCalledWith(
@@ -579,9 +581,44 @@ describe('New deployment', () => {
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
       expect(shared.deploy).toHaveBeenCalledWith(
-        expect.objectContaining({ agentMode: 'shared', tokenAllocation: null }),
+        expect.objectContaining({ agentMode: 'shared', tokenAllocation: undefined }),
       ),
     );
+  });
+
+  it('publishing again shows what the deployment has, and sends only what was changed here', async () => {
+    projectAgents.deployed = [
+      new Deployment({
+        id: '77777777-7777-4777-8777-777777777777',
+        name: 'brief-1',
+        parent_type_id: `project-${PROJECT_ID}`,
+        agent_mode: 'private',
+        target: { provider: 'e2b', scope: 'machine' },
+        environment: 'production',
+        channels: ['slack'],
+        idle_pause_seconds: 3600,
+      } as never),
+    ];
+    const { deploy } = renderDialog(AGENT_ID);
+    pick('hourly', 'sm');
+    fireEvent.click(screen.getByTestId('new-deployment-audience-private'));
+    openSettings();
+    await waitFor(() => expect(screen.getByTestId('new-deployment-channel-email')).not.toBeChecked());
+    expect(screen.getByTestId('new-deployment-channel-slack')).toBeChecked();
+    expect(screen.getByTestId('new-deployment-allocation-kept')).toBeInTheDocument();
+    const launch = () => fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    launch();
+    await waitFor(() =>
+      expect(deploy.mock.calls[0][0]).toMatchObject({
+        agentMode: 'private',
+        channels: undefined,
+        idlePauseSeconds: undefined,
+        tokenAllocation: undefined,
+      }),
+    );
+    fireEvent.click(screen.getByTestId('new-deployment-channel-chat_api'));
+    launch();
+    await waitFor(() => expect(deploy.mock.calls[1]?.[0]?.channels).toEqual(['slack', 'chat_api']));
   });
 
   it("from the agent's page it starts on Who uses it, with no Settings link; Environment has only values", async () => {

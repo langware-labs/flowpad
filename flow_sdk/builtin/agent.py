@@ -644,6 +644,7 @@ class Agent(Entity):
     async def _bring_up_to_date(self, process: "AgenticProcess") -> None:
         """Bring a chat with this agent on this computer to its definition now (``TurnEngine.follow_definition``).
         A turn that is running keeps the one it started with: its end writes the row it holds."""
+        from flow_sdk.builtin.agent_run import keep_choices  # noqa: PLC0415
         from flow_sdk.builtin.agent_serve import TurnEngine  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy  # noqa: PLC0415
 
@@ -651,10 +652,13 @@ class Agent(Entity):
         placed = placed or await self.local_deployment()
         if not placed.is_local or is_turn_busy(process):
             return
-        dirs = list(process.additional_dirs or [])
+        before = process.model_copy()
         if await TurnEngine(self, placed).follow_definition(process):
-            # The person's own chat: a folder they added to it stays.
-            process.additional_dirs = list(dict.fromkeys([*(process.additional_dirs or []), *dirs]))
+            # The person's own chat: a folder they added to it stays, and so does what they switched in it.
+            process.additional_dirs = list(
+                dict.fromkeys([*(process.additional_dirs or []), *(before.additional_dirs or [])])
+            )
+            keep_choices(process, before)
             await process.save()
 
     async def auto_open_plan(self) -> AutoOpenPlan:

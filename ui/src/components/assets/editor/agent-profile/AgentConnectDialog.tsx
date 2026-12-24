@@ -3,25 +3,20 @@
  * is a data source of the agent (`DataSource.step`), so the channel is the agent's from here on and moves with it
  * when it is published. Every other way is the data source dialog's own form.
  */
-import { DataSource, type Agent, type DataDriver, type OnboardingChannel } from '@sdk';
+import { DataSource, type Agent, type DataDriver } from '@sdk';
 import { ExitCode } from '@sdk/models/ReturnedValue';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { GroupChoice } from '@src/components/data-sources/GroupChoice';
 import type { SourceChoice } from '@src/components/data-sources/use-source-specs';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@src/components/ui/dialog';
 import { errorMessage } from '@src/lib/error-message';
-import {
-  CHANNEL_TITLE,
-  ChannelIcon,
-  type ConnectOption,
-  ConnectOptions,
-  LinkCode,
-  OPTIONS,
-} from '@src/pages/hub-home/first-agent/connect-options';
+import { lucideByName } from '@src/lib/lucide-by-name';
+import { LinkCode } from '@src/pages/hub-home/first-agent/connect-options';
 
 const POLL_MS = 3000;
 
@@ -40,22 +35,24 @@ interface Shown {
 
 export function AgentConnectDialog({
   agent,
-  channel,
+  choice,
   bot,
   own,
   onClose,
 }: {
   agent: Agent;
-  channel: OnboardingChannel;
+  /** The channel, as the list of channels draws it. */
+  choice: SourceChoice;
   /** The driver of Flowpad's own bot on this channel. */
   bot: DataDriver;
-  /** The channel on the person's own account or bot. */
-  own: SourceChoice;
+  /** The channel's other ways: the person's own account or bot. */
+  own: DataDriver[];
   onClose: () => void;
 }) {
   const { t } = useLingui();
-  const title = CHANNEL_TITLE[channel];
-  const [option, setOption] = useState<ConnectOption>(OPTIONS[channel][0]);
+  const title = choice.label;
+  const Glyph = lucideByName(choice.iconName);
+  const [way, setWay] = useState(bot);
   const [ownOpen, setOwnOpen] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);
@@ -127,9 +124,8 @@ export function AgentConnectDialog({
         open
         onOpenChange={(open) => !open && onClose()}
         owner={agent.typeId}
-        initial={own}
+        initial={{ ...choice, spec: way, picked: true }}
         variant="channel"
-        focus={option.field}
       />
     );
 
@@ -139,7 +135,7 @@ export function AgentConnectDialog({
         <nav className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="agent-connect-crumbs">
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             ✓ <Trans>Channel</Trans>:
-            <ChannelIcon channel={channel} className="h-3 w-3 shrink-0" />
+            <Glyph className="h-3 w-3 shrink-0" />
             <span className="text-foreground">{title}</span>
           </span>
           <span className="text-muted-foreground">›</span>
@@ -148,7 +144,7 @@ export function AgentConnectDialog({
           </span>
         </nav>
         <DialogTitle className="text-base font-semibold">
-          {shown ? <Trans>Connect {title}</Trans> : <Trans>How should it connect to {title}?</Trans>}
+          <Trans>Connect {title}</Trans>
         </DialogTitle>
         <DialogDescription className="sr-only">
           <Trans>People who write to it on {title} reach this agent.</Trans>
@@ -169,18 +165,18 @@ export function AgentConnectDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <ConnectOptions channel={channel} selected={option.id} onSelect={setOption} />
+            <GroupChoice group={title} members={[bot, ...own]} selected={way.name ?? ''} onPick={setWay} />
             <div className="flex items-center gap-2">
               <Button variant="secondary" onClick={onClose} data-testid="agent-connect-back">
                 ← <Trans>Back</Trans>
               </Button>
               <Button
                 disabled={busy}
-                onClick={() => (option.method === 'flowpad' ? void connect() : setOwnOpen(true))}
+                onClick={() => (way === bot ? void connect() : setOwnOpen(true))}
                 data-testid="agent-connect-go"
               >
                 {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-                {option.method === 'flowpad' ? <Trans>Connect Flow to {title}</Trans> : <Trans>Next</Trans>}
+                {way === bot ? <Trans>Connect Flow to {title}</Trans> : <Trans>Next</Trans>}
               </Button>
             </div>
           </div>

@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), warning: vi.fn() } }));
 
-import { Agent, credentialsService, Project } from '@sdk';
+import { Agent, AgentMode, credentialsService, Project } from '@sdk';
 import { AgentEnvironment } from '@src/components/assets/editor/agent-profile/AgentEnvironment';
 import { useAgentSecrets } from '@src/components/assets/editor/agent-profile/use-agent-secrets';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -43,15 +43,18 @@ it('asks about a machine deployed since the page opened', async () => {
 
 it('a variable the project already holds is used as it is, or replaced only when the person says so', async () => {
   const agent = new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'crm' });
-  vi.spyOn(agent, 'deployments').mockResolvedValue([
-    { isLocal: false, secretsInventory: () => Promise.resolve({ secrets: [], authorizations: [] }) } as never,
-  ]);
+  const update = vi.fn().mockResolvedValue({});
+  const inventory = () => Promise.resolve({ secrets: [], authorizations: [] });
+  const machine = { isLocal: false, computeNodeId: 'n1', secretsInventory: inventory, update };
+  const ofEach = { ...machine, computeNodeId: null, agent_mode: AgentMode.Private };
+  vi.spyOn(agent, 'deployments').mockResolvedValue([machine, { ...machine }, ofEach] as never);
   vi.spyOn(credentialsService, 'status').mockResolvedValue({
     credentials: [{ name: 'stripe', scope: 'project', vars: [{ env_var: 'STRIPE_KEY' }] }],
   } as never);
   const setSecret = vi.fn().mockResolvedValue(undefined);
+  const credentialsChanged = vi.fn().mockResolvedValue(undefined);
   const secrets = {
-    project: { id: 'p1', setSecret, secretNames: () => Promise.resolve(['STRIPE_KEY']) },
+    project: { id: 'p1', setSecret, credentialsChanged, secretNames: () => Promise.resolve(['STRIPE_KEY']) },
     rows: [],
     setNames: new Set(),
     reload: vi.fn().mockResolvedValue(undefined),
@@ -75,11 +78,14 @@ it('a variable the project already holds is used as it is, or replaced only when
   fireEvent.click(screen.getByTestId('agent-env-add-use'));
   // Its machines run without it: they are offered, though the variable was not in the list before.
   expect(await screen.findByTestId('agent-env-machines-dialog')).toHaveTextContent('Which machines get it?');
-  expect(screen.getByTestId('agent-env-update-all')).toHaveTextContent('Update all machines (1)');
+  expect(screen.getByTestId('agent-env-update-all')).toHaveTextContent('Update all machines (2)');
   expect(onRequire).toHaveBeenCalledWith({ name: 'stripe', vars: ['STRIPE_KEY'] });
   expect(setSecret).not.toHaveBeenCalled();
 
-  fireEvent.keyDown(screen.getByTestId('agent-env-machines-dialog'), { key: 'Escape' });
+  // A machine takes the variable with the agent's new version, published once for both.
+  fireEvent.click(screen.getByTestId('agent-env-update-all'));
+  await waitFor(() => expect(screen.queryByTestId('agent-env-machines-dialog')).toBeNull());
+  expect(update.mock.calls).toEqual([[{ publish: true, commitChanges: true, now: true }], [{ now: true }]]);
   type();
   fireEvent.click(await screen.findByTestId('agent-env-add-replace'));
   await waitFor(() => expect(setSecret).toHaveBeenCalledWith('STRIPE_KEY', 'mine', true));
