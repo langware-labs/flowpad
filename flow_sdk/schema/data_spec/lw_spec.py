@@ -31,9 +31,9 @@ Stdlib + pydantic only, like the rest of ``data_spec``.
 from __future__ import annotations
 
 import re
-from typing import Any, ClassVar, Literal, Optional
+from typing import Any, ClassVar, Literal, Optional, Union
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, JsonValue, field_validator, model_validator
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.tags.grammar import normalize_tag
@@ -213,17 +213,40 @@ class TagPutSpec(DataSpec):
 
     project_id: str
     kind: Literal["statements", "test_debug"] = STATEMENTS
-    #: The whole block, as the command's ``--json``. ``put`` checks it, so its problems are the command's.
-    block: dict[str, Any]
+    #: The whole block, as the command's ``--json``. JSON and not a block spec: ``put`` checks it, so its
+    #: problems are the command's.
+    block: dict[str, JsonValue]
     #: The revision of the doc the caller read; None when it read that there is no doc.
     expected_revision: Optional[str] = None
 
 
-class TagPutResultSpec(DataSpec):
-    """What a put wrote: the doc, its new revision, and the exceptions the old block held and the new one does not."""
+class TagDropSpec(DataSpec):
+    """The body of the ``tag`` entity's ``drop`` action: ``flow tag drop``, naming a project and no doc."""
 
-    spec_kind: ClassVar[str] = "lw.tag_put_result"
+    spec_kind: ClassVar[str] = "lw.tag_drop"
+
+    project_id: str
+    #: The revision of the doc the caller read.
+    expected_revision: str
+
+
+class TagWriteResultSpec(DataSpec):
+    """What a put or a drop wrote: the doc, its new revision, and the exceptions a put took away."""
+
+    spec_kind: ClassVar[str] = "lw.tag_write_result"
 
     path: str
     revision: str
     removed_exceptions: list[ExceptionSpec] = []
+
+
+class TagStatementsSpec(DataSpec):
+    """A tag's block in a project and the doc it is in. No doc: all None. The doc holds no block for the tag:
+    ``kind`` and ``block`` are None."""
+
+    spec_kind: ClassVar[str] = "lw.tag_statements"
+
+    kind: Optional[Literal["statements", "test_debug"]] = None
+    block: Optional[Union[StatementsBlockSpec, TestDebugBlockSpec]] = None
+    path: Optional[str] = None
+    revision: Optional[str] = None

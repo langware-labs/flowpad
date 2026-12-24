@@ -342,36 +342,73 @@ def put(
         return found
 
 
-class ProjectPut(NamedTuple):
+class ProjectWrite(NamedTuple):
     doc: Path
     problems: list[Problem]
     removed: list
-    #: The doc's bytes as the put left them; empty when it was refused.
+    #: The doc's bytes as the write left them; empty when it was refused.
     written: bytes
 
 
-def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectPut:
-    """``put`` for a caller that names a project and no doc: the doc that holds the tag's block, else the one
-    whose header lists the tag, else a new ``docs/<tag>.md``. A project that keeps its blocks outside a
-    ``docs`` folder gets the new doc beside them: once ``docs`` exists, only it is read."""
-    collection = load(_docs_in(project))
+class ProjectBlock(NamedTuple):
+    doc: Path
+    raw: bytes
+    block: Optional[Block]
+
+
+def _doc_with_tag(collection: Collection, tag: str) -> Optional[Path]:
+    """The doc that holds the tag's block, else the one whose header lists the tag."""
     block = collection.by_tag().get(tag)
+    return block.path if block else collection.doc_tags.get(tag)
+
+
+def read_in_project(project: Path, tag: str) -> Optional[ProjectBlock]:
+    """The tag's doc in the project and its block there; None when no doc has the tag."""
+    doc = _doc_with_tag(load(_docs_in(project)), tag)
+    raw = doc.read_bytes() if doc else b""
+    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    return ProjectBlock(doc, raw, next((b for b in parse_blocks(text, doc) if b.tag == tag), None)) if doc else None
+
+
+def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectWrite:
+    """``put`` for a caller that names a project and no doc: the tag's doc, else a new ``docs/<tag>.md``. A
+    project that keeps its blocks outside a ``docs`` folder gets the new doc beside them: once ``docs``
+    exists, only it is read."""
+    collection = load(_docs_in(project))
     home = collection.root if collection.blocks else Path(project).resolve() / "docs"
-    doc = block.path if block else collection.doc_tags.get(tag, home / f"{tag}.md")
+    doc = _doc_with_tag(collection, tag) or home / f"{tag}.md"
     starting_text = merge_frontmatter(f"# {title}\n", {"id": mint_uuid(), "title": title})
     removed: list = []
     written: list[bytes] = []
     problems = put(doc, kind, tag, body, collection.root, removed,
                    starting_text=starting_text, expected_revision=expected_revision, written=written)
-    return ProjectPut(doc, problems, removed, written[0] if written else b"")
+    return ProjectWrite(doc, problems, removed, written[0] if written else b"")
 
 
-def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
-    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it."""
+def drop_in_project(project: Path, tag: str, expected_revision: str) -> ProjectWrite:
+    """``remove`` for a caller that names a project and no doc."""
+    collection = load(_docs_in(project))
+    doc = _doc_with_tag(collection, tag)
+    if doc is None:
+        raise DocumentConflict(collection.root, None)
+    written: list[bytes] = []
+    problems = remove(doc, tag, collection.root, expected_revision=expected_revision, written=written)
+    return ProjectWrite(doc, problems, [], written[0] if written else b"")
+
+
+def remove(
+    doc: Path, tag: str, root: Optional[Path] = None,
+    *, expected_revision: Optional[str] = None, written: Optional[list[bytes]] = None,
+) -> list[Problem]:
+    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it. A doc not at
+    ``expected_revision``, when one is given, is a ``DocumentConflict``; ``written`` is as in ``put``."""
     doc = Path(doc).resolve()
     if not doc.is_file():
         return [Problem(doc, 1, f"no block has the tag '{tag}' in this doc")]
     with capsule_lock(doc):
+        found_revision = content_revision(doc.read_bytes()) if doc.is_file() else None
+        if expected_revision is not None and found_revision != expected_revision:
+            raise DocumentConflict(doc, found_revision)
         try:
             text, newline = _read(doc)
         except UnicodeDecodeError:
@@ -387,4 +424,6 @@ def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
         while before and after and not before[-1].strip() and not after[0].strip():
             after = after[1:]
         _write(doc, "\n".join(before + after), newline)
+        if written is not None:
+            written.append(doc.read_bytes())
         return []

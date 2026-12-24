@@ -244,15 +244,20 @@ blocks it depends on in other projects. To link to another project's page, see
 
 ### From an app
 
-`POST /api/v1/graph/tag/<id>/put` is `flow tag put` for an app, and `tag.put(body)` is its SDK call. The body
-is `{project_id, kind?, block, expected_revision?}`: it names a project and no doc.
+Three actions of the `tag` entity, under `/api/v1/graph/tag/<id>/`. They name a project and no doc.
 
-- The doc is the one that holds the tag's block, else the one whose header lists the tag, else a new `docs/<tag>.md`.
+| Action | SDK | Does |
+|---|---|---|
+| `GET statements?project_id=` | `tag.statements(projectId)` | Answers `{kind, block, path, revision}`; all null when there is no doc. |
+| `POST put` `{project_id, kind?, block, expected_revision?}` | `tag.put(body)` | `flow tag put`. |
+| `POST drop` `{project_id, expected_revision}` | `tag.drop(body)` | `flow tag drop`. The doc and its header stay. |
+
+- The doc is the one that holds the tag's block, else the one whose header lists the tag, else (a put) a new `docs/<tag>.md`.
   As for the commands, a project with a `docs` folder is read only there; one that keeps its blocks elsewhere gets the new doc at its root.
-- `expected_revision` is the revision of the doc that was read, as `readDocument()` or the last put answered it;
+- `expected_revision` is the revision of the doc that was read, as `statements` or the last write answered it;
   null says there was no doc. Another revision is a 409 with the doc's `path` and `current_revision`.
-- A refused block is a 400 whose `problems` are the lines the command prints. A refused put writes nothing.
-- The answer is `{path, revision, removed_exceptions}`. The doc is indexed by then, so the tag's context lists it; when indexing
+- A refused put or drop is a 400 whose `problems` are the lines the command prints. Nothing is written.
+- A write answers `{path, revision, removed_exceptions}`. The doc is indexed by then, so the tag's context lists it; when indexing
   failed, the answer carries a `not_indexed` warning.
 
 ## Who writes it

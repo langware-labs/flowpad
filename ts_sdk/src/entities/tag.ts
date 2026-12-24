@@ -43,21 +43,65 @@ export interface ITag extends IEntity {
   system?: boolean;
 }
 
-/** The body of `Tag.put`. Mirrors `TagPutSpec` (`lw_spec.py`). */
+/** The blocks of a statement doc, as `lw_spec.py` defines them. */
+export interface StatementException {
+  text: string;
+  why?: string | null;
+  about?: string[];
+}
+
+export interface Statement {
+  text: string;
+  basis?: 'stated' | 'proven' | 'proposed' | null;
+  issues?: string[];
+  about?: string[];
+  exceptions?: StatementException[];
+}
+
+export interface StatementsBlock {
+  tag?: string;
+  depends_on?: string[];
+  statements: Statement[];
+  requirements?: { text: string }[];
+}
+
+export interface TestDebugBlock {
+  tag?: string;
+  depends_on?: string[];
+  sites?: { rel_path: string; line?: number | null; note?: string | null }[];
+  proven?: string | null;
+  statements: Statement[];
+}
+
+/** What `Tag.statements` answers; all null when no doc in the project has the tag. */
+export interface TagStatements {
+  kind: 'statements' | 'test_debug' | null;
+  block: StatementsBlock | TestDebugBlock | null;
+  path: string | null;
+  revision: string | null;
+}
+
+/** The body of `Tag.put` */
 export interface TagPut {
   project_id: string;
   kind?: 'statements' | 'test_debug';
   /** The whole block, as `flow tag put --json` takes it. */
-  block: Record<string, unknown>;
-  /** The revision of the doc that was read (`readDocument()`, or the last put); null when there is no doc. */
+  block: StatementsBlock | TestDebugBlock;
+  /** The revision of the doc that was read (`statements()`, or the last write); null when there is no doc. */
   expected_revision?: string | null;
 }
 
-/** Mirrors `TagPutResultSpec`. */
-export interface TagPutResult {
+/** The body of `Tag.drop` */
+export interface TagDrop {
+  project_id: string;
+  expected_revision: string;
+}
+
+/** What `Tag.put` and `Tag.drop` answer. */
+export interface TagWriteResult {
   path: string;
   revision: string;
-  removed_exceptions: { text: string; why?: string | null; about?: string[] }[];
+  removed_exceptions: StatementException[];
 }
 
 // `implements ITag` only checks the class; it contributes no members, so every
@@ -105,12 +149,26 @@ export class Tag extends APIEntity<Tag> implements ITag {
     return (await dataManager.callAction<unknown, { messages: number; automations: number }>(new ActionInfo('message-tag-impact', Tag.type, this.id, 'GET')))!;
   }
 
+  /** The tag's block in a project, the doc it is in and the revision the next write sends. */
+  async statements(projectId: string): Promise<TagStatements> {
+    const action = new ActionInfo('statements', Tag.type, this.id, 'GET');
+    action.queryParameters = { project_id: projectId };
+    return (await dataManager.callAction<unknown, TagStatements>(action))!;
+  }
+
   /** `flow tag put` for this tag in a project; creates the doc when there is none. Fails with a 409 on a stale
    *  revision, and with a 400 carrying `data.problems` when the block is refused. */
-  async put(body: TagPut): Promise<TagPutResult> {
+  async put(body: TagPut): Promise<TagWriteResult> {
     const action = new ActionInfo('put', Tag.type, this.id, 'POST');
     action.bodyParameters = { ...body };
-    return (await dataManager.callAction<unknown, TagPutResult>(action))!;
+    return (await dataManager.callAction<unknown, TagWriteResult>(action))!;
+  }
+
+  /** `flow tag drop` for this tag in a project. The doc stays. Fails as `put` does. */
+  async drop(body: TagDrop): Promise<TagWriteResult> {
+    const action = new ActionInfo('drop', Tag.type, this.id, 'POST');
+    action.bodyParameters = { ...body };
+    return (await dataManager.callAction<unknown, TagWriteResult>(action))!;
   }
 
   constructor(entity: Partial<ITag> = {}) {
