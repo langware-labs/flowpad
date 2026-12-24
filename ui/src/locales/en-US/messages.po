@@ -6107,7 +6107,7 @@ msgstr "Ask about this"
 msgid "Ask about this analysis…"
 msgstr "Ask about this analysis…"
 
-#: src/components/automations/AutomationHelper.tsx
+#: src/components/automations/MessageRulePage.tsx
 msgid "Ask about this automation, or say what to change"
 msgstr "Ask about this automation, or say what to change"
 
@@ -6653,16 +6653,6 @@ msgid "Auto-send"
 msgstr "Auto-send"
 
 #: src/components/conversation/AutomateMessage.tsx
-msgid "Automate"
-msgstr "Automate"
-
-#: src/components/conversation/useConversationSession.ts
-msgid "Automate messages"
-msgstr "Automate messages"
-
-#: src/components/automations/AutomationHelper.tsx
-#: src/components/automations/AutomationHelper.tsx
-#: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/tags/MessageTags.tsx
@@ -6674,7 +6664,7 @@ msgstr "Automate messages like this"
 msgid "Automate messages like this…"
 msgstr "Automate messages like this…"
 
-#: src/components/conversation/useConversationSession.ts
+#: src/components/conversation/AutomateMessage.tsx
 msgid "Automate: {title}"
 msgstr "Automate: {title}"
 
@@ -40416,10 +40406,6 @@ msgstr "This message carries no assets."
 #~ msgstr "This message is a prompt — {hostName} approves it, it runs once on their machine, you get its status"
 
 #: src/components/tags/MessageTags.tsx
-msgid "This message is in no conversation"
-msgstr "This message is in no conversation"
-
-#: src/components/tags/MessageTags.tsx
 msgid "This message was not classified."
 msgstr "This message was not classified."
 
@@ -43561,7 +43547,6 @@ msgstr "What people see in their mail app."
 msgid "What should change here?"
 msgstr "What should change here?"
 
-#: src/components/automations/AutomationHelper.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"

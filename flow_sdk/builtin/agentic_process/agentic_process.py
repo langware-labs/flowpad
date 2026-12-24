@@ -1098,8 +1098,8 @@ class AgenticProcess(Entity):
         stamped = ("last_active_at",) if current_data.get("last_active_at") is not None else ()
         written = self.__dict__.pop("_status_written", False)
         projected = () if written or not current_data else _STATUS_FIELDS
-        # One writer each: worker_identity, recap_trigger.
-        projected = (*projected, "worker_proc", "recap") if current_data else projected
+        # One writer each: worker_identity, recap_trigger, settle_on (often mid-turn).
+        projected = (*projected, "worker_proc", "recap", "context_key") if current_data else projected
         return (*projected, *naming, *stamped, "last_mode")
 
     # ── Status: one writer ────────────────────────────────────────────────────
@@ -7526,24 +7526,25 @@ class AgenticProcess(Entity):
         finally:
             self._set_display_authoritative(())
 
-    async def propose_form(self, fields: dict | None) -> dict:
-        """Put ``fields`` in the automation form beside this chat (``None``: drop what it proposed).
-        The page shows them unsaved."""
-        self.context_data = with_proposed_form(self.context_data, fields)
+    async def propose_form(self, fields: dict, automation: str | None = None) -> dict:
+        """Put ``fields`` in the form of ``automation`` (None: a new one) beside this chat. The page shows them unsaved."""
+        self.context_data = with_proposed_form(self.context_data, fields, automation)
         await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         return self.context_data[AUTOMATION_FORM_KEY]
 
-    async def automation_saved(self, trigger_id: str) -> None:
-        """The automation this chat works on is saved, by the person or by the chat: the chat links it and is
-        found by it from here on, what it proposed is spent, and the page beside it becomes the saved one."""
-        from flow_sdk.core.display_target import resolve_display_target  # noqa: PLC0415
-
-        self.add_shared_context_entities(TypeId("trigger", trigger_id), via="user")
-        self.context_key = f"automation:{trigger_id}"  # `automationChatKey` in the UI
-        self.context_data = with_proposed_form(self.context_data, None)
-        await self._save_display_authoritative((AUTOMATION_FORM_KEY, CONTEXT_KEY))
-        if (self.context_data.get("last_shown") or {}).get("view_type") == "automations":
-            await self.on_show(await resolve_display_target(view=f"automations?trigger={trigger_id}"))
+    async def settle_on(self, entity: TypeId, context_key: str, beside: dict | None = None) -> None:
+        """What this chat worked on is now ``entity``: the chat links it and is found by ``context_key`` from here on,
+        what it proposed is spent, and ``beside`` (a display target) replaces the page beside it."""
+        linked = self.add_shared_context_entities(entity, via="user")
+        renamed = self.context_key != context_key
+        if renamed:  # stored first: a whole save keeps the stored key (``preserved_fields_on_save``)
+            self.context_key = context_key
+            await self.save_fields({"context_key": context_key})
+        if linked or renamed or (self.context_data.get(AUTOMATION_FORM_KEY) or {}).get("form"):
+            self.context_data = with_proposed_form(self.context_data, None)
+            await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
+        if beside:
+            await self.on_show(beside)
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -7568,8 +7569,6 @@ class AgenticProcess(Entity):
         latest = await AgenticProcess.get_by_id(self.id)
         if latest is None or latest is self:
             return
-        if CONTEXT_KEY not in authoritative:
-            self.context_key = latest.context_key  # only ``automation_saved`` moves it, often mid-turn
         latest_context = latest.context_data if isinstance(latest.context_data, dict) else {}
         # Drop any stale in-memory display, then re-attach the DB's authoritative
         # copy — so this save can neither clobber a newer show nor resurrect an

@@ -9,10 +9,11 @@
  * the steps are its `then` (`ThenStepsEditor`). Enabled is a toggle at the top; Save only saves. Under the
  * sentence, a fast test asks the gate about any text; on the right, the try list asks it about
  * recent real messages. Every call goes through the hooks layer → `Trigger.*`.
- * Docked at the bottom, a helper knows this form and fills it in; Save stays the person's (`AutomationHelper`).
+ * Beside a Vibe chat the two work on the same form (`useChatBeside`): the chat reads it, fills it in and saves it, as the
+ * person can. On its own, the page has the Vibe button that opens it beside one.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, TypeId, dataContext, messageRuleFields, parseTarget, stepsOfThen, type AutomationForm, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
+import { FlowMessage, Trigger, TypeId, messageRuleFields, parseTarget, stepsOfThen, type AutomationForm, type AutomationProposal, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@src/components/ui/button';
@@ -56,7 +57,12 @@ import { ThenStepsEditor, missingInSteps, useStepKindWords } from './ThenStepsEd
 import { EntityChip } from '@src/components/conversation/EntityChip';
 import { tagChipStyle, useTagDefinitions } from '@src/components/tags/MessageTags';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
-import { AutomationHelper, automationChatKey, newProposal, settleAutomationChat, useAutomationChat } from './AutomationHelper';
+import { automateMessageTask } from '@src/components/conversation/AutomateMessage';
+import { VibeButton } from '@src/components/vibe-button/VibeButton';
+import type { VibeTask } from '@src/components/vibe-button/open-vibe-task';
+import { useChatBeside, useTellChat } from '@src/hooks/use-chat-beside';
+import { deepEqual } from '@sdk/utils/deep-equal';
+import { rebase } from './automation-draft';
 
 interface Draft {
   /** null = named after what it catches and does. */
@@ -84,16 +90,23 @@ function draftOf(t: ITrigger): Draft {
   };
 }
 
-/** The form's fields by the names the helper uses. */
+/** The form's fields by the names the chat uses. */
 const FORM_FIELDS: Record<keyof AutomationForm, keyof Draft> = {
   name: 'name', message_tags: 'message_tags', condition: 'catch', channels: 'sources', then: 'steps', report_to: 'report_to',
 };
 const formFields = (form: object) => Object.keys(form) as (keyof AutomationForm)[];
 
-/** What the helper proposed, as this form's own fields: only the ones it named. */
+/** What the chat proposed, as this form's own fields: only the ones it named. */
 function patchOf(form: AutomationForm): Partial<Draft> {
   const read = draftOf({ ...form, gate: { sentence: form.condition }, tag_scope: form.channels } as ITrigger);
   return Object.fromEntries(formFields(form).map((field) => [FORM_FIELDS[field], read[FORM_FIELDS[field]]]));
+}
+
+/** The fields the chat put forward for `automation` after version `took`; null when there is nothing new. */
+function newProposal(proposal: AutomationProposal | undefined, automation: string | null, took: number): AutomationForm | null {
+  if ((proposal?.automation ?? null) !== automation) return null;
+  const fresh = Object.entries(proposal?.form ?? {}).filter(([field]) => (proposal?.at?.[field as keyof AutomationForm] ?? 0) > took);
+  return fresh.length ? (Object.fromEntries(fresh) as AutomationForm) : null;
 }
 
 export function MessageRulePage({ route }: { route: AutomationsRoute }) {
@@ -134,16 +147,14 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const streamInboxOwner = useMemo(() => channelsOwnerFor(undefined, localUser?.id), [localUser?.id]);
   const { rows: streamInboxChannels } = useAttachedChannels(streamInboxOwner);
 
-  // A new automation is one form and one chat until it is saved. The chat's key goes into the URL with its first
-  // message, so a reload finds both again; the next "Create new automation" has none, and starts clean.
-  const keyOfRoute = () => ({ url: route.draft, key: route.draft ?? crypto.randomUUID() });
-  const [unsavedKey, setUnsavedKey] = useState(keyOfRoute);
-  if (unsavedKey.url !== route.draft) setUnsavedKey(keyOfRoute());
-  const chatKey = automationChatKey(triggerId ?? unsavedKey.key);
+  /** The Vibe chat this page is beside: it is told the form, fills it in, and can do whatever the page can. */
+  const chat = useChatBeside();
+  /** Where Save goes back to. Beside a chat it stays. */
+  const saveReturnsTo = chat ? null : returnPointer;
   const loadKey = isNew
-    ? `new:${unsavedKey.key}:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}:${route.message ?? ''}`
+    ? `new:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}:${route.message ?? ''}`
     : `id:${triggerId}`;
-  // `took`: the version of the helper's last proposal that is in this draft.
+  // `took`: the version of the chat's last proposal that is in this draft.
   const [loaded, setLoaded] = useState<{ key: string; base: Draft; draft: Draft; took: number } | null>(null);
   useEffect(() => {
     if (loaded?.key === loadKey) return;
@@ -166,14 +177,19 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   }, [loadKey, loaded?.key, isNew, route.recipe, route.source, route.tag, triggerQuery.data]);
 
   const readOnly = !!automation?.read_only;
-  const chat = useAutomationChat(chatKey, dataContext.caps.terminals && (isNew || !!automation) && !readOnly);
-  // What the helper proposes goes into the draft as it arrives: the fields it names, and nothing is saved.
+  // What the chat proposes goes into the draft as it arrives: the fields it names, and nothing is saved.
+  const proposal = chat?.context_data?.automation_form as AutomationProposal | undefined;
   useEffect(() => {
     if (!loaded || loaded.key !== loadKey) return;
-    const proposed = newProposal(chat.proposal, loaded.took);
+    const proposed = newProposal(proposal, triggerId, loaded.took);
     if (!proposed) return;
-    setLoaded({ ...loaded, draft: { ...loaded.draft, ...patchOf(proposed) }, took: chat.proposal?.version ?? 0 });
-  }, [chat.proposal, loaded, loadKey]);
+    setLoaded({ ...loaded, draft: { ...loaded.draft, ...patchOf(proposed) }, took: proposal?.version ?? 0 });
+  }, [proposal, loaded, loadKey, triggerId]);
+  // Saved, or switched, from the chat or another window: what the person is not changing follows.
+  const read = triggerQuery.data;
+  useEffect(() => {
+    if (read) setLoaded((l) => (l?.key === `id:${read.id}` ? rebase(l, draftOf(read as ITrigger)) : l));
+  }, [read]);
 
   // Saved rules: Check once, so a missing Decision API is said in one banner.
   useEffect(() => {
@@ -208,7 +224,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     fields.actions = triggerQuery.data?.actions;
     fields.action = triggerQuery.data?.action;
   }
-  const dirty = !!loaded && JSON.stringify(loaded.draft) !== JSON.stringify(loaded.base);
+  const dirty = !!loaded && !deepEqual(loaded.draft, loaded.base);
   const missing = draft ? [!draft.catch.trim() && !draft.message_tags.length && 'catch', ...(preserveThen ? [] : missingInSteps(draft.steps))].filter(Boolean) : [];
   const byTags = !!draft?.message_tags.length;
   // A tag rule needs no sentence: the condition, its fast test and the Try list wait behind "+ Condition".
@@ -228,6 +244,23 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const noDecisionApi = failing.find((f) => f.area === 'decider')?.message ?? null;
   const ifProblem = failing.find((f) => f.area === 'if')?.message ?? null;
 
+  // What the chat is told: this form, unsaved edits included. The skill's script reads these names.
+  const edited = formFields(FORM_FIELDS).filter((field) => !deepEqual(loaded?.draft[FORM_FIELDS[field]], loaded?.base[FORM_FIELDS[field]]));
+  const form = draft && fields && {
+    name: fields.name, message_tags: draft.message_tags, condition: draft.catch.trim(), channels: fields.tag_scope,
+    then: fields.then ?? null, report_to: draft.report_to,
+  };
+  useTellChat(chat, form && {
+    automation: triggerId ? { id: triggerId, name: triggerQuery.data?.name ?? '' } : null,
+    on: draft.enabled,
+    form,
+    unsaved: edited,
+    missing: missing.map(String),
+    message: route.message ?? null,
+    last_test: decide.data ? { would_catch: !!decide.data.met, why: decide.data.unavailable ?? decide.data.reason ?? null } : null,
+    took: loaded?.took ?? 0,
+  });
+
   if (!draft || !fields) {
     return (
       <div className="p-6 text-sm text-muted-foreground" data-testid="message-rule-loading">
@@ -238,7 +271,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
 
   const doSave = async (returnAfterSave = false): Promise<string | null> => {
     if (isNew && createLockedRef.current) return createdIdRef.current;
-    if (returnAfterSave && returnPointer && !dirty && !isNew) { navigation.openDock(returnPointer); return triggerId; }
+    if (returnAfterSave && saveReturnsTo && !dirty && !isNew) { navigation.openDock(saveReturnsTo); return triggerId; }
     if (missing.length) {
       notify.error({
         title: t`Not ready to save`,
@@ -261,17 +294,35 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
       if (isNew && saved.id) createdIdRef.current = saved.id;
       setLoaded((l) => (l ? { ...l, base: l.draft } : l));
       // The automation is saved whatever becomes of its chat.
-      if (chat.process && saved.id)
-        await settleAutomationChat(chat.process, saved.id).catch((e) => console.error('[MessageRulePage] could not settle the chat', e));
-      if (isNew && saved.id) navigation.openDock(DockPointer.forAutomations({ trigger: saved.id }));
+      if (chat && saved.id)
+        await Trigger.linkChat(saved.id, chat.id).catch((e) => console.error('[MessageRulePage] could not link the chat', e));
+      if (isNew && saved.id) navigation.openDock(DockPointer.forAutomations({ trigger: saved.id, ...returnContext }));
       notify.success({ title: isNew ? t`Rule created` : t`Saved`, message: fields.name });
-      if (returnAfterSave && returnPointer) navigation.openDock(returnPointer);
+      if (returnAfterSave && saveReturnsTo) navigation.openDock(saveReturnsTo);
       return saved.id ?? triggerId;
     } catch (e) {
       if (isNew && !createdIdRef.current) createLockedRef.current = false;
       notify.error({ title: t`Could not save`, message: errorMessage(e, t`Save failed`), forceToast: true });
       return null;
     }
+  };
+
+  // This page beside a chat about it, with the edits made so far.
+  const vibeTask: VibeTask = {
+    ...(isNew && sourceMessage
+      ? automateMessageTask(sourceMessage, currentDock)
+      : {
+          about: triggerId ? [new TypeId(Trigger.type, triggerId)] : [],
+          task: 'Use the auto-stream-inbox skill on the message automation open beside the chat: explain it, find out what is wrong with it, or change it.',
+          ask: triggerId ? t`Ask about this automation, or say what to change` : t`What should happen with messages like this?`,
+          chatKey: triggerId ? `automation:${triggerId}` : undefined,
+          start: () => ({ name: triggerQuery.data?.name || t`New automation` }),
+        }),
+    title: t`Open in Vibe`,
+    beside: DockPointer.forAutomations(route),
+    onReady: async (process) => {
+      if (edited.length && form) await Trigger.propose(process.id, triggerId, Object.fromEntries(edited.map((field) => [field, form[field]])));
+    },
   };
 
   const onToggle = (on: boolean) => {
@@ -315,23 +366,6 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     return sure >= 50 ? { kind: 'unsure', text: t`Not sure, so no`, sure } : { kind: 'no', text: t`Would not`, sure };
   };
 
-  // What the helper is told: this form, unsaved edits included.
-  const helperState = {
-    automation: triggerId ? { id: triggerId, name: triggerQuery.data?.name ?? '' } : null,
-    on: draft.enabled,
-    form: {
-      name: fields.name, message_tags: draft.message_tags, condition: draft.catch.trim(), channels: fields.tag_scope,
-      then: fields.then ?? null, report_to: draft.report_to,
-    },
-    unsaved: formFields(FORM_FIELDS).filter(
-      (field) => JSON.stringify(loaded?.draft[FORM_FIELDS[field]]) !== JSON.stringify(loaded?.base[FORM_FIELDS[field]]),
-    ),
-    missing: missing.map(String),
-    message: route.message ?? null,
-    last_test: decide.data ? { would_catch: !!decide.data.met, why: decide.data.unavailable ?? decide.data.reason ?? null } : null,
-    took: loaded?.took ?? 0,
-  };
-
   const streamInboxIds = new Set(streamInboxChannels.map((s) => s.id));
   const channels = [
     ...streamInboxChannels.filter((s) => isListening(s) || draft.sources.includes(s.id)),
@@ -363,8 +397,11 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
             <ArrowLeft className="size-3.5" aria-hidden />
             <Trans>Automations</Trans>
           </button>
-          {returnPointer && <button type="button" data-testid="message-rule-back" className="text-xs underline" onClick={() => navigation.openDock(returnPointer)}><Trans>Back to message</Trans></button>}
+          {returnPointer && <button type="button" data-testid="message-rule-back" className="text-xs underline" onClick={() => navigation.openDock(returnPointer, undefined, { topLevel: true })}><Trans>Back to message</Trans></button>}
           <span className="flex-1" />
+          {!chat && !readOnly && (
+            <VibeButton {...vibeTask} showTitle testId="automation-vibe" className="border border-violet-500/40 px-2 py-1 text-xs" />
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Switch
               checked={draft.enabled}
@@ -528,7 +565,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
               <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <Trans>Then</Trans>
               </span>
-              {thenProblem && JSON.stringify(draft.steps) === JSON.stringify(loaded?.base?.steps) && (
+              {thenProblem && deepEqual(draft.steps, loaded?.base?.steps) && (
                 <p className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs" data-testid="message-rule-then-problem">
                   {thenProblem}
                 </p>
@@ -557,7 +594,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
 
             <div className="flex items-center gap-3">
               {!readOnly && (
-                <Button onClick={() => void doSave(true)} disabled={saveLocked || (!dirty && !isNew && !returnPointer)} className="gap-1.5" data-testid="automation-save">
+                <Button onClick={() => void doSave(true)} disabled={saveLocked || (!dirty && !isNew && !saveReturnsTo)} className="gap-1.5" data-testid="automation-save">
                   <Save className="size-4" aria-hidden />
                   <Trans>Save</Trans>
                 </Button>
@@ -678,15 +715,6 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
           </aside>}
         </div>
       </div>
-
-      <AutomationHelper
-        key={chatKey}
-        chat={chat}
-        state={helperState}
-        onStarted={() => {
-          if (isNew && !route.draft && currentDock) navigation.openDock(currentDock.withOption('draft', unsavedKey.key), undefined, { replace: true });
-        }}
-      />
 
       <ConfirmDialog
         open={confirmExisting !== null}

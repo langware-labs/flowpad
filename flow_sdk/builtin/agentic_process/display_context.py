@@ -133,15 +133,20 @@ def with_display_context(context_data: Any, data: dict, *, now: Optional[datetim
     return context
 
 
-def with_proposed_form(context_data: Any, fields: Optional[dict]) -> dict:
+def with_proposed_form(context_data: Any, fields: Optional[dict], automation: Optional[str] = None) -> dict:
     """``context_data`` with ``fields`` put over what was proposed for the form before; ``None`` drops it all.
 
-    ``{"form", "at", "version"}``: ``at`` is the version each field was last proposed in, so a page applies
+    ``{"automation", "form", "at", "version"}``: ``automation`` is whose form it is (None: a new one's), and a
+    proposal for another starts afresh. ``at`` is the version each field was last proposed in, so a page applies
     only what is new and a field the person changed since stays theirs."""
     context = dict(context_data) if isinstance(context_data, dict) else {}
     before = context.get(AUTOMATION_FORM_KEY) or {}
     version = int(before.get("version") or 0) + 1
-    context[AUTOMATION_FORM_KEY] = {"form": {}, "at": {}, "version": version} if fields is None else {
+    if fields is None or before.get("automation") != automation:
+        before = {}
+    fields = fields or {}
+    context[AUTOMATION_FORM_KEY] = {
+        "automation": automation,
         "form": {**(before.get("form") or {}), **fields},
         "at": {**(before.get("at") or {}), **dict.fromkeys(fields, version)},
         "version": version,

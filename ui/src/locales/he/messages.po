@@ -6107,7 +6107,7 @@ msgstr "שאלו על זה"
 msgid "Ask about this analysis…"
 msgstr "שאלו על ניתוח זה…"
 
-#: src/components/automations/AutomationHelper.tsx
+#: src/components/automations/MessageRulePage.tsx
 msgid "Ask about this automation, or say what to change"
 msgstr "שאלו על האוטומציה הזו, או כתבו מה לשנות"
 
@@ -6653,16 +6653,6 @@ msgid "Auto-send"
 msgstr "שליחה אוטומטית"
 
 #: src/components/conversation/AutomateMessage.tsx
-msgid "Automate"
-msgstr ""
-
-#: src/components/conversation/useConversationSession.ts
-msgid "Automate messages"
-msgstr ""
-
-#: src/components/automations/AutomationHelper.tsx
-#: src/components/automations/AutomationHelper.tsx
-#: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/tags/MessageTags.tsx
@@ -6674,7 +6664,7 @@ msgstr "אוטומציה להודעות כאלה"
 msgid "Automate messages like this…"
 msgstr "אוטומציה להודעות כאלה…"
 
-#: src/components/conversation/useConversationSession.ts
+#: src/components/conversation/AutomateMessage.tsx
 msgid "Automate: {title}"
 msgstr ""
 
@@ -40416,10 +40406,6 @@ msgstr "ההודעה הזו אינה מכילה נכסים."
 #~ msgstr "ההודעה הזו היא פרומפט — הוא ממתין לאישור של {hostName}, ירוץ פעם אחת במחשב של {hostName}, ותקבלו עדכון על הסטטוס"
 
 #: src/components/tags/MessageTags.tsx
-msgid "This message is in no conversation"
-msgstr "ההודעה הזו לא שייכת לאף שיחה"
-
-#: src/components/tags/MessageTags.tsx
 msgid "This message was not classified."
 msgstr "ההודעה הזו לא סווגה."
 
@@ -43561,7 +43547,6 @@ msgstr "מה שאנשים רואים באפליקציית המייל שלהם."
 msgid "What should change here?"
 msgstr "מה צריך להשתנות כאן?"
 
-#: src/components/automations/AutomationHelper.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"

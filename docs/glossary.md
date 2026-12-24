@@ -142,6 +142,7 @@ Not a FlowCall block (`ComputeOp`), not an agent trace (`AgentTraceSpec`), not a
 |---|---|---|
 | **workspace** | `flow_sdk/builtin/workspace.py` (`Workspace`), `flow workspace`, the account-menu switcher | A folder of related projects. A project belongs to the workspace whose `root_path` contains its folder (a location fact, `workspace_id_for_path` — no membership edge). Ours, not a provider mirror. Everything not owned by a project (conversations, data sources, credentials, user assets, Global tabs) is shared by all workspaces. |
 | **default workspace** ("Flowpad") | the `@local` `Workspace` row | Its folder is the instance's `workspace_root` (`~/Flowpad workspace` on prod), resolved per call, never stored. Every project outside every user-created root belongs to it — so an instance with no user-created workspace behaves exactly as before workspaces. |
+| **Vibe button** (`VibeButton`, `VibeTask`) | A button that opens Vibe with a chat that knows where it was opened and its task, and the screen to work in beside it (`docs/modes/vibe_mode.md`) | Any screen. Not the Vibe switch, which moves a session or a file in and out of Vibe |
 | **active workspace** | URL option `?workspace=<id>` (`WORKSPACE_PARAM`), `useActiveWorkspace()` | Sticky across navigation, switched only by `navigation.openWorkspace()`; absent = the default one. Not the Vibe workspace (`?host=`, a process's display), not a hub/e2b sandbox "workspace", not the `flowpad.workspace` endpoint protocol. |
 
 ## type · subkind · kind (2026-09-19)

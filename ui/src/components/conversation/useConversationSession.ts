@@ -5,9 +5,8 @@ import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { mostRecentProcess } from '@src/utils/process-recency';
 import type { WorkerType } from './conversation-session-constants';
-import { AUTOMATE_ROLE, SESSION_ROLE, hasSessionRole, isConversationSession } from './conversation-session-role';
+import { SESSION_ROLE, hasSessionRole, isConversationSession } from './conversation-session-role';
 import { type ConversationProject, savedOrScratch } from './useConversationProject';
-import { buildAutomateMessagePrompt } from './prompt-building';
 
 /** Undo of a message launch's stamp (`startConversationWorker`): the message leaves the session's
  *  context, and with it the session's chip leaves the message. Resolves to whether it did. */
@@ -70,37 +69,6 @@ export async function startConversationWorker(opts: {
     }
   }
   return proc;
-}
-
-/**
- * "Automate messages like this": a background session that builds the automation with the auto-stream-inbox skill.
- * It opens no tab and asks for no project (the saved one, else the scratch folder); the message shows it.
- */
-export async function startAutomateSession(opts: {
-  conversation: Conversation;
-  messageId: string;
-  worker: WorkerType;
-  request: string;
-}): Promise<AgenticProcess> {
-  const { conversation, messageId, worker, request } = opts;
-  const convTypeId = new TypeId(Conversation.type, conversation.id);
-  const messageTypeId = new TypeId(FlowMessage.type, messageId);
-  const choice = await savedOrScratch({ conversation }).resolveProject({ allowScratch: true });
-  const project = choice.kind === 'project' ? choice.project : null;
-  const title = conversation.title?.trim();
-  return AgenticProcess.launch({
-    workerType: worker,
-    workdir: project?.fs_storage_mount_path ?? undefined,
-    projectId: project?.id ?? undefined,
-    scratch: !project,
-    launchPrompt: buildAutomateMessagePrompt(convTypeId, messageTypeId, request),
-    title: title ? t`Automate: ${title}` : t`Automate messages`,
-    enableAssistant: true,
-    target: convTypeId.toString(),
-    sharedContextEntities: [messageTypeId.toString()],
-    sharedContextEntityData: { [messageTypeId.toString()]: AUTOMATE_ROLE },
-    background: true,
-  });
 }
 
 /**

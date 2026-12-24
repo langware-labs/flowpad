@@ -24,7 +24,7 @@ export type ReasonCode =
 export type SchedulePreset = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'every' | 'once' | 'cron';
 export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'archive' | 'nothing';
 
-/** The message automation page's form, or the part of it a helper proposes: a field not given is not touched. */
+/** The message automation page's form, or the part of it a chat proposes: a field not given is not touched. */
 export interface AutomationForm {
   name?: string | null;
   message_tags?: string[] | null;
@@ -35,9 +35,11 @@ export interface AutomationForm {
   report_to?: ReportTo | null;
 }
 
-/** What a helper session proposed for the form beside it (`context_data.automation_form`). `at` is the
+/** What a chat proposed for the form beside it (`context_data.automation_form`). `at` is the
  *  version each field was last proposed in: a page applies only what is newer than it applied. */
 export interface AutomationProposal {
+  /** Whose form it is for; null: a new automation's. */
+  automation?: string | null;
   form?: AutomationForm;
   at?: Partial<Record<keyof AutomationForm, number>>;
   version?: number;

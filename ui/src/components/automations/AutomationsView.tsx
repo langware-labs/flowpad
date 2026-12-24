@@ -22,6 +22,6 @@ export function AutomationsView() {
   if (route.place === 'runs') return <RunsView route={route} />;
   if (route.place === 'bus') return <BusView route={route} />;
   if (route.trigger || route.creating)
-    return <AutomationPage key={route.trigger ?? `new-${route.creating}`} route={route} />;
+    return <AutomationPage key={route.trigger ?? `new-${route.creating}-${route.message ?? ''}`} route={route} />;
   return <AutomationsList />;
 }

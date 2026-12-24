@@ -138,37 +138,41 @@ rule-folder form returns the existing configuration-refusal response (422).
 
 ### Built from a message
 
-The wand on a message starts a session on the shipped `auto-stream-inbox` skill with the person's words. It puts the
-message under the right tag (adding one if none fits), takes the simplest design that does the job — a ready-made
-step, a script, a prompt, or a new skill a prompt uses — and saves the automation **switched on**: the person asked
-for it on this machine. The message is tagged before the rule is saved, so the rule does not run on it. With the
-classifier off a tag never reaches a new message, so the skill uses a condition alone. The session carries the
-message in its context with the role `automate` (stamped at `createProcess`, `shared_context_entity_data`), and the
-message's chip reads "ready" once the session is linked to a trigger. In the Stream Inbox the wand is in the tag's menu,
-beside **Create new automation**, and the row shows the session ("Automating…", "Automation needs you", failed) until
-the automation is made.
+The wand on a message is a **Vibe button** ([Vibe mode](modes/vibe_mode.md), "The Vibe button"): it opens a new
+automation's page with the message's tag filled in, beside a chat on the shipped `auto-stream-inbox` skill that asks
+what should happen with messages like it. Nothing runs until the person writes. The skill finds the right tag (adding
+one if none fits), takes the simplest design that does the job — a ready-made step, a script, a prompt, or a new skill
+a prompt uses — and puts it in the form. With the classifier off a tag never reaches a new message, so it uses a
+condition alone. The same button is on the message itself, in its ⋮ menu, and in the Stream Inbox in the tag's menu.
+`automateMessageTask` (`ui/src/components/conversation/AutomateMessage.tsx`) is what all of them open.
 
-### The helper on the automation page
+The chat carries the message in its context with the role `automate`. Once somebody wrote in it, the message shows how it
+stands ("Automating…", "Automation needs you", failed), and "ready" once the chat is linked to a trigger.
 
-A message automation's page (`MessageRulePage`, new or saved) has a chat docked at the bottom
-(`ui/src/components/automations/AutomationHelper.tsx`, on `EntityExecutionPanel`'s `docked` layout). It explains the
-automation that is open, says why a run failed, and fills in the form. **It never saves: the person presses Save.**
-Not on a read-only automation, nor where local sessions cannot run (the hub).
+### The automation page and the chat beside it
 
-- **One chat per automation**, found by `context_key` = `automation:<trigger id>`. A new automation's chat has a key
-  of its own, in the URL (`draft`) from its first message; Save moves the chat to the saved automation.
-- **Page → helper**: the page writes the form as it is on screen as the session's display context
-  (`docs/interface/agentic-process.md`) before every message, and while the helper works. It names the automation,
+A message automation's page (`MessageRulePage`, new or saved) and the Vibe chat it is open beside work on the same form.
+**Whatever the page can do, the chat can do, Save included.** The chat saves when the person tells it to, not because the
+form is complete. On its own the page has a Vibe button in its header; not on a read-only automation, nor where local
+sessions cannot run (the hub).
+
+- **One chat per automation**, found by `context_key`: `automate:<message id>` until it is saved, then
+  `automation:<trigger id>`. `POST trigger/{id}/link-chat` `{process_id}` moves it, whoever saved: it links the
+  automation to the chat, drops what was proposed, and shows the saved automation beside the chat.
+- **Page → chat** (`useTellChat`, `ui/src/hooks/use-chat-beside.ts`): the page writes the form as it is on screen as the
+  chat's display context (`docs/interface/agentic-process.md`) whenever the person pauses. It names the automation,
   the form with its unsaved edits, which fields those are, what is missing, on/off, the message it came from, and
   what the last test answered.
-- **Helper → page**: `POST trigger/propose` `{process_id, form}` keeps a partial `AutomationForm`
-  (`automation.form`; an unknown field is refused) in the session's `context_data.automation_form`, each field with
-  the version that proposed it. The page puts those fields in its draft, once each, and leaves the others alone. It
-  survives a reload, and Save clears it (`form: null`). Nothing is created, changed or switched on by it.
-- **The skill's commands** (`auto_stream_inbox_ctl.py`: `form`, `run`, `decide`, `propose`) read and write exactly
-  this. In a session docked at a form, the ones that write an automation or a tag refuse in code.
+- **Chat → page**: `POST trigger/propose` `{process_id, automation, form}` keeps a partial `AutomationForm`
+  (`automation.form`; an unknown field is refused) in the chat's `context_data.automation_form`, with the automation it is
+  for (null: a new one) and the version that proposed each field. That automation's page puts those fields in its draft,
+  once each, and leaves the others alone. It survives a reload. Nothing is created, changed or switched on by it.
+- **A change from anywhere shows on the page** (`useFollowAutomation`, on the page of every kind of automation): saved, or
+  switched on or off, by the chat or another window. The fields the person is changing stay theirs (`rebase`).
+- **The skill's commands** (`auto_stream_inbox_ctl.py`: `form`, `propose`, `save`, `on`, `off`, `decide`, `try`, `run`,
+  `run-existing`, `delete`) are the page's own actions. They refuse when no automation page is beside the chat.
 - **An automation nothing can read still opens.** Steps that cannot be read are one THEN part of kind `nothing` with
-  its `problem`, in the list and on the page, so the person and the helper can put them right.
+  its `problem`, in the list and on the page, so the person and the chat can put them right.
 
 ## On, off and recommended
 

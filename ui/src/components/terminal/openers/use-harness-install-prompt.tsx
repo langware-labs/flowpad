@@ -95,6 +95,7 @@ export function useHarnessInstallPrompt(): HarnessInstallPrompt {
   return {
     promptToInstall,
     confirmMissingThen,
-    dialog: <AskInstallOneOfDialog kinds={kinds} onClose={() => setKinds(null)} />,
+    // Mounted only while it asks: a host can be on screen hundreds of times (every message has a Vibe button).
+    dialog: kinds && <AskInstallOneOfDialog kinds={kinds} onClose={() => setKinds(null)} />,
   };
 }

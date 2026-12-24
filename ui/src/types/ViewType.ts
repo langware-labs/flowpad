@@ -126,6 +126,11 @@ export interface ViewerMeta {
    */
   foldsSubPointer?: boolean;
   /**
+   * When true, this view follows its data by itself and holds edits in progress, so beside a Vibe chat it is not
+   * rebuilt when the agent's turn ends (`contentEpoch`, content-panel.tsx).
+   */
+  updatesItself?: boolean;
+  /**
    * When true, this view is a HOST tab: it draws its own nested strip of child
    * tabs (`Tab.parent_tab_id` = this tab's id), one level deep — a host is never
    * a child. Which docks a host accepts as children lives in
@@ -503,6 +508,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     // The pointer is the place — the list, `runs`, `bus` (automations-pointer.ts) —
     // so every level folds into one chip.
     foldsPointer: true,
+    updatesItself: true,
   },
   [ViewType.CAPABILITIES]: {
     title: msg`Capabilities`,

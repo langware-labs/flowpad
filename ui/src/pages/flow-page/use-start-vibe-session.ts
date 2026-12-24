@@ -1,6 +1,7 @@
 import {
   SubAgent,
   AgentKind,
+  type AgenticContext,
   AgenticProcess,
   apiClient,
   capabilityManager,
@@ -138,7 +139,10 @@ export async function createVibeProcessForProject(opts: {
   workerType?: WorkerType;
   /** Entity TypeIds the session starts with in its context. */
   sharedContextEntities?: string[];
-}): Promise<AgenticProcess> {
+  /** The session's name. */
+  title?: string;
+  /** What else it starts with (a Vibe button's task, `open-vibe-task.ts`). */
+} & Pick<AgenticContext, 'instructions' | 'contextData' | 'contextKey' | 'sharedContextEntityData'>): Promise<AgenticProcess> {
   const { projectId, workdir, targetVfsPath, navigation, open = true, model, workerType } = opts;
   const target = targetVfsPath ?? (projectId ? chatTargetForProject(projectId) : undefined);
 
@@ -156,12 +160,16 @@ export async function createVibeProcessForProject(opts: {
       ...(model ? { model } : {}),
       ...(workerType ? { workerType } : {}),
       ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
+      instructions: opts.instructions,
+      contextData: opts.contextData,
+      contextKey: opts.contextKey,
+      sharedContextEntityData: opts.sharedContextEntityData,
     },
     // Headless JSON-stream transport — the vibe chat is a side panel, not a
     // terminal; PTY transport would pre-fill (not run) the first prompt.
     // `watchProcess: false` = don't AWAIT the watch inside createProcess (a
     // second round trip that gated navigation); it is established below.
-    { pty_mode: false, watchProcess: false },
+    { pty_mode: false, watchProcess: false, title: opts.title },
   );
   // A lease the workspace (or the process's end) gives back — see launch-watch.ts.
   holdLaunchWatch(proc);

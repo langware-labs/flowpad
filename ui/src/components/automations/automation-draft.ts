@@ -9,6 +9,7 @@
 import type { AutomationKind, CloudSchedule, ITrigger, ScheduleWhen, SchedulePreset, TriggerActionRow } from '@sdk';
 import type { RunsOn } from '@src/components/assets/editor/agent-profile/runs-on';
 import { toLocalInputValue } from '@src/components/cron-view/CronForm';
+import { deepEqual } from '@sdk/utils/deep-equal';
 
 export type EveryUnit = 'minutes' | 'hours' | 'days';
 export type ThenChoice = 'run_agent' | 'run_script' | 'notify' | 'keep';
@@ -226,6 +227,13 @@ export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, on
   }
   d.keptActions = actions;
   return d;
+}
+
+/** A form over its newly read automation: what the person has not changed follows it. The same form when it reads the same. */
+export function rebase<D extends object, T extends { base: D; draft: D }>(form: T, read: D): T {
+  if (deepEqual(read, form.base)) return form;
+  const edited = Object.entries(form.draft).filter(([field, value]) => !deepEqual(value, form.base[field as keyof D]));
+  return { ...form, base: read, draft: { ...read, ...Object.fromEntries(edited) } };
 }
 
 /** The JSON editor's text, applied over the draft being edited. */

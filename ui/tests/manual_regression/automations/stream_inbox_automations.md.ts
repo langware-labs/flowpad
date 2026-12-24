@@ -225,7 +225,7 @@ test.afterEach(async () => {
   });
 });
 
-test('1. a message arrives; its menu opens the two-box screen prefilled', async ({ page }) => {
+test('1. a message arrives; its menu opens a new automation beside a chat', async ({ page }) => {
   const nonce = Math.random().toString(36).slice(2, 8);
   await deliverAndSync(`I was charged twice for October, please refund one ${nonce}`);
   const conversationId = await conversationOfSource();
@@ -242,9 +242,9 @@ test('1. a message arrives; its menu opens the two-box screen prefilled', async 
   senderTrusted = true;
   await bubble.getByTestId('message-actions-menu').click();
   await page.getByTestId('message-automate').click();
-  await expect(page).toHaveURL(/\/dock\/automations\?creating=message&source=/);
+  await expect(page).toHaveURL(/\/dock\/automations\?creating=message.*host=agentic_process-/);
   await expect(page.getByTestId('message-rule-page')).toBeVisible();
-  await expect(page.getByTestId('message-rule-sources')).toHaveAttribute('data-sources', sourceId);
+  await expect(page.getByTestId('entity-execution-panel')).toContainText('What should happen with messages like this?');
   await shot(page, 'stream-inbox-rule-new');
 });
 

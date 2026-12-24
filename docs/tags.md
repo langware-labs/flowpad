@@ -202,13 +202,13 @@ tag went is cancelled, as on any removal).
 **The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
 automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). Adding a
 tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
-the URL: `message_tags=<message id>:picker[:advanced|:automations|:automate]`. An automation page opened from a list
+the URL: `message_tags=<message id>:picker[:advanced|:automations]`. An automation page opened from a list
 carries that list as `back`, so Save returns to it with the menu open.
 
 **Automate messages like this.** The Vibe wand in that menu, beside a received message's tags, and in its ⋮
-menu, opens a card where the person says what should happen with such messages. It starts a background session
-on the `auto-stream-inbox` skill, which settles the tag, chooses a design and builds the automation
-(`docs/automations.md`, "Built from a message").
+menu, is a Vibe button: it opens a new automation's page, with the message's tag, beside a chat that asks what should
+happen with such messages. The chat uses the `auto-stream-inbox` skill, which settles the tag, chooses a design and
+fills in the form (`docs/automations.md`, "Built from a message").
 
 Only new incoming messages enter classification. Historical imports and reads do
 not backfill work, and outgoing/own-automation messages are excluded. A failed

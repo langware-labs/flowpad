@@ -841,8 +841,9 @@ function ContentPanelBody({
               host gates it, so a turn that only talked or read does not bump it;
               see `display-refresh-gate`).
               Undefined for every other host, which keeps the default a plain
-              uncontrolled body. */}
-          <div key={contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
+              uncontrolled body. A view that `updatesItself` is never rebuilt: it holds
+              the person's edits. */}
+          <div key={VIEWER_REGISTRY[bodyViewType]?.updatesItself ? undefined : contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
             <ContentEpochContext.Provider value={contentEpoch}>
               <Suspense fallback={<ScreenLoading />}>{body}</Suspense>
             </ContentEpochContext.Provider>

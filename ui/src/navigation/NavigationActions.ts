@@ -180,7 +180,7 @@ export const STICKY_OPTION_PARAMS: readonly string[] = [JOURNEY_PARAM, JOURNEY_S
  *
  * Both commit paths (`openDock` and `commitDetached`) apply this, so the rule is
  * stated once: content opened from inside a workspace stays in that workspace,
- * and a navigation AWAY — a process, project or list dock — drops it rather than
+ * and a navigation AWAY — a process, project or list dock in another tab — drops it rather than
  * resurrecting a workspace around a top-level surface. `isAdoptableChildDock` is
  * the same predicate that decides whether a tab may adopt a parent at all.
  *
@@ -191,8 +191,12 @@ export const STICKY_OPTION_PARAMS: readonly string[] = [JOURNEY_PARAM, JOURNEY_S
  * it most recently.
  */
 function hostToCarry(here: DockPointer | null, target: DockPointer): string | null {
-  if (!here || target.hostProcessId || !isAdoptableChildDock(target)) return null;
-  return here.hostProcessId ?? hostOfWorkspaceAnchor(here);
+  if (!here || target.hostProcessId) return null;
+  // A move inside the tab on screen stays in it, whatever screen it is.
+  const host = here.hostProcessId;
+  if (host && target.withHost(host).tabHash === here.tabHash) return host;
+  if (!isAdoptableChildDock(target)) return null;
+  return host ?? hostOfWorkspaceAnchor(here);
 }
 
 /**

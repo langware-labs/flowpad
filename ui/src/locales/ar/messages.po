@@ -6107,7 +6107,7 @@ msgstr "السؤال عن هذا"
 msgid "Ask about this analysis…"
 msgstr "طرح سؤال حول هذا التحليل…"
 
-#: src/components/automations/AutomationHelper.tsx
+#: src/components/automations/MessageRulePage.tsx
 msgid "Ask about this automation, or say what to change"
 msgstr "اسأل عن هذه الأتمتة، أو اكتب ما يجب تغييره"
 
@@ -6653,16 +6653,6 @@ msgid "Auto-send"
 msgstr "إرسال تلقائي"
 
 #: src/components/conversation/AutomateMessage.tsx
-msgid "Automate"
-msgstr ""
-
-#: src/components/conversation/useConversationSession.ts
-msgid "Automate messages"
-msgstr ""
-
-#: src/components/automations/AutomationHelper.tsx
-#: src/components/automations/AutomationHelper.tsx
-#: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/tags/MessageTags.tsx
@@ -6674,7 +6664,7 @@ msgstr "أتمتة رسائل مثل هذه"
 msgid "Automate messages like this…"
 msgstr "أتمتة رسائل مثل هذه…"
 
-#: src/components/conversation/useConversationSession.ts
+#: src/components/conversation/AutomateMessage.tsx
 msgid "Automate: {title}"
 msgstr ""
 
@@ -40416,10 +40406,6 @@ msgstr "هذه الرسالة لا تحمل أي أصول."
 #~ msgstr "هذه الرسالة موجّه — يوافق عليه {hostName}، ويُنفَّذ مرة واحدة على جهازه، وتصلك حالته"
 
 #: src/components/tags/MessageTags.tsx
-msgid "This message is in no conversation"
-msgstr "هذه الرسالة ليست في أي محادثة"
-
-#: src/components/tags/MessageTags.tsx
 msgid "This message was not classified."
 msgstr "لم تُصنَّف هذه الرسالة."
 
@@ -43561,7 +43547,6 @@ msgstr "ما يراه الناس في تطبيق البريد لديهم."
 msgid "What should change here?"
 msgstr "ما الذي يجب تغييره هنا؟"
 
-#: src/components/automations/AutomationHelper.tsx
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"

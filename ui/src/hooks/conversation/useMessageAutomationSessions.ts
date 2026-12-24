@@ -90,14 +90,14 @@ type AutomateState = 'working' | 'ready' | 'needs_you' | 'failed';
 const madeAutomation = (process: AgenticProcess): boolean =>
   (process.sharedContextEntities ?? []).some((tid) => tid.type === Trigger.type);
 
-/** Created, its first turn not begun: `ready` with a worker that has said nothing yet. */
-const notBegun = (process: AgenticProcess, status: string): boolean =>
-  status === SessionStatus.READY &&
+/** Opened, and nobody has written in it yet: `ready` with a worker that has said nothing. */
+const notBegun = (process: AgenticProcess): boolean =>
+  String(process.status ?? '') === SessionStatus.READY &&
   (!process.worker_status || process.worker_status === WorkerStatus.INITIALIZING);
 
 export function automateState(process: AgenticProcess): AutomateState {
   const status = String(process.status ?? '');
-  if (isWorking(status) || statusFamily(status) === 'starting' || notBegun(process, status)) return 'working';
+  if (isWorking(status) || statusFamily(status) === 'starting') return 'working';
   if (madeAutomation(process)) return 'ready';
   return isSessionError(status) || isTurnError(status) ? 'failed' : 'needs_you';
 }
@@ -110,6 +110,8 @@ function sessionConversationIds(process: AgenticProcess): string[] {
 
 const byRule = (p: AgenticProcess) => !!automationLineage(p);
 const byHand = (p: AgenticProcess) => !automationLineage(p);
+/** A chat automating a message like one of its own. One nobody wrote in yet says nothing on the message. */
+export const asksToAutomate = (p: AgenticProcess) => byHand(p) && automateMessageIds(p).length > 0 && !notBegun(p);
 
 /** The newest session per key among those `keep` admits (newest wins: a rule run twice on one message shows its latest). */
 export function newestBy(
@@ -215,7 +217,7 @@ export function useMessageSessions(conversationId: string | null | undefined): {
   }, [targeted, ownKey]);
   const automation = useNewestBy(processes, sessionMessageIds);
   const manual = useNewestBy(processes, sessionMessageIds, byHand);
-  const automate = useNewestBy(processes, automateMessageIds, byHand);
+  const automate = useNewestBy(processes, automateMessageIds, asksToAutomate);
   return { automation, manual, automate };
 }
 
@@ -226,8 +228,6 @@ export function useMessageAutomationSessions(
 }
 
 const NO_IDS: readonly string[] = [];
-
-const asksToAutomate = (p: AgenticProcess) => byHand(p) && automateMessageIds(p).length > 0;
 
 /** What the rows of a list of conversations say about automations, per conversation: the newest session a rule
  *  started (`runs`) and the newest one asked to automate a message (`automate`) — ONE `$IN` query over

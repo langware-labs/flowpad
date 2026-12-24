@@ -155,8 +155,7 @@ import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
-import { detachMessageFromSession, startAutomateSession, useConversationSession } from './useConversationSession';
-import { usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
+import { detachMessageFromSession, useConversationSession } from './useConversationSession';
 import { applyProjectToConversation } from './apply-project-choice';
 import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
@@ -657,14 +656,6 @@ export function ConversationView({
     const all = lifecyclesOf(ordered, handledKeys, automationSessions);
     return answered ? all : onlyWithSessions(all, automationSessions);
   }, [answered, orderedItems, messagesById, handledKeys, automationSessions]);
-  // "Automate messages like this": a background session builds it; the page stays on the conversation.
-  const automateWorker = usePrimaryWorkerType();
-  const handleAutomate = useCallback(
-    async (messageId: string, request: string) => {
-      if (conversation) await startAutomateSession({ conversation, messageId, worker: automateWorker, request });
-    },
-    [conversation, automateWorker],
-  );
   const quotedFor = (fm: FlowMessage | null) => {
     if (!fm?.reply_to_id) return null;
     const parent = messagesById.get(fm.reply_to_id);
@@ -1111,7 +1102,7 @@ export function ConversationView({
           showEmailHeaders={!!agentId}
           channelTraits={channelTraits}
           lifecycle={lifecycles?.get(id) ?? null}
-          onAutomate={!mobile && conversation && dataContext.caps.localFiles ? handleAutomate : undefined}
+          canAutomate={!mobile && dataContext.caps.localFiles}
           automateSession={automateSessions.get(id) ?? null}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
