@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from contextvars import ContextVar
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from pydantic import field_validator
 
@@ -31,6 +31,9 @@ from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
 from flow_sdk.schema.types import EntityType
 from flow_sdk.tags.grammar import normalize_tag
+
+if TYPE_CHECKING:
+    from flow_sdk.responses.response import ApiResponse
 
 
 class Tag(Entity):
@@ -124,6 +127,37 @@ class Tag(Entity):
             return ApiSuccessResponse(data=await delete(self))
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
+
+    @action.get(action_name="statements")
+    async def statements_action(self, project_id: str = "") -> "ApiResponse":
+        """`GET /tag/<id>/statements?project_id=` — the tag's block in the project's docs and the doc it is
+        in (``TagStatementsSpec``). No doc carries the tag: ``path`` and ``revision`` are null."""
+        raise NotImplementedError
+
+    @action.post(action_name="put-statements")
+    async def put_statements_action(
+        self,
+        project_id: str = "",
+        block: dict[str, Any] | None = None,
+        kind: str = "statements",
+        expected_revision: str | None = None,
+    ) -> "ApiResponse":
+        """`POST /tag/<id>/put-statements {project_id, block, kind?, expected_revision?}` — `flow tag put` for
+        this tag: ``block`` is the whole block (the command's ``--json``).
+
+        ``expected_revision`` is the ``revision`` the caller read; none means it read that no doc carries
+        the tag, and the doc is created in the project's ``docs`` folder. 409 ``stale_document`` when that is
+        no longer so, 400 ``statements_refused`` with the command's ``problems`` when the block is refused;
+        nothing is written in either case."""
+        raise NotImplementedError
+
+    @action.post(action_name="drop-statements")
+    async def drop_statements_action(
+        self, project_id: str = "", expected_revision: str | None = None
+    ) -> "ApiResponse":
+        """`POST /tag/<id>/drop-statements {project_id, expected_revision}` — `flow tag drop` for this tag.
+        The doc and its header stay. Refused as a put is."""
+        raise NotImplementedError
 
     @classmethod
     def _row_id_policy(cls, data: dict) -> str:
