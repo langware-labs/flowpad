@@ -21,6 +21,7 @@ export function useProviderSignIn(
     listen,
     source,
     group,
+    scopes,
   }: {
     onGranted: () => void;
     onNotFinished?: () => void;
@@ -30,6 +31,8 @@ export function useProviderSignIn(
     source?: string;
     /** The provider's scope group to sign in to (`gmail`), when the caller knows it without a source. */
     group?: string;
+    /** What the grant must cover, when the caller knows it without a source: a held one that lacks any is asked again. */
+    scopes?: string[];
   },
 ) {
   const requester = useId();
@@ -42,6 +45,7 @@ export function useProviderSignIn(
         requester,
         ...(source ? { source } : {}),
         ...(group ? { group } : {}),
+        ...(scopes?.length ? { scopes } : {}),
       });
     } catch (e: unknown) {
       setConnecting(false);

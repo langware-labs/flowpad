@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
@@ -576,7 +575,6 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
 }
 
 
-
 def _client_id(provider: LocalOAuthProvider) -> Optional[str]:
     """The descriptor's client id: env override, else its default."""
     import os  # noqa: PLC0415
@@ -631,8 +629,15 @@ def _with_hub_endpoints(provider: LocalOAuthProvider) -> LocalOAuthProvider:
     from dataclasses import replace  # noqa: PLC0415
 
     endpoints, probe = provider.endpoints, provider.probe
-    urls = [u for u in (getattr(endpoints, "authorize_url", None), getattr(endpoints, "token_url", None),
-                        getattr(probe, "url", None)) if u]
+    urls = [
+        u
+        for u in (
+            getattr(endpoints, "authorize_url", None),
+            getattr(endpoints, "token_url", None),
+            getattr(probe, "url", None),
+        )
+        if u
+    ]
     if not any("{hub}" in u for u in urls):
         return provider
     try:
@@ -1074,9 +1079,9 @@ async def granted_scopes(provider: str, user: Any, *, name: str | None = None) -
         logger.debug("%s: granted scopes unreadable", provider, exc_info=True)
         return ()
     scopes = value.get("scopes") if isinstance(value, dict) else None
-    # GitHub and Slack answer their grant comma-separated, Google space-separated; a hub before the fix
-    # kept a comma list as one entry, which read as missing every permission.
-    return tuple(s for item in scopes for s in re.split(r"[,\s]+", str(item)) if s) if isinstance(scopes, list) else ()
+    from flow_sdk.core.oauth.hub_oauth import split_scopes  # noqa: PLC0415
+
+    return split_scopes(scopes)
 
 
 async def group_credentials(provider: str, group: str, account: str = "") -> str | None:

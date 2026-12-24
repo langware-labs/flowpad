@@ -5,6 +5,7 @@ Reads each store once: one env-file listing and one git probe per scope root,
 one vault listing, and one name listing per remote store a variable lives in.
 Values are never read.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.project import Project
     from flow_sdk.secrets import SecretStoreRef
 
+
 def _vault_names() -> tuple[bool, set[str]]:
     from flow_sdk.cli.auth.secrets import get_secrets, is_secrets_enabled  # noqa: PLC0415
 
@@ -76,7 +78,9 @@ def _file_status(scope: CredentialScope, environment: str) -> tuple[ScopeFileSta
         extra_rows = list_env_file(extra)
         keys.update(row["key"] for row in extra_rows)
         fallbacks.append(
-            EnvFallbackStatusSpec(path=str(extra), extra_path=rel, exists=extra.is_file(), detected=detected(extra_rows))
+            EnvFallbackStatusSpec(
+                path=str(extra), extra_path=rel, exists=extra.is_file(), detected=detected(extra_rows)
+            )
         )
     block = env_local_block(gitignore_status(scope.root, environment))
     head = ScopeFileStatusSpec(
@@ -98,8 +102,13 @@ def _in_vault(spec, scope: CredentialScope, env_var: str, environment: str, name
     """Whether the vault holds this variable at this environment — asked for either local store, so a
     value kept in the store the deployment does not read shows as ``wrong-store``."""
     try:
-        name = vault_name(scope=scope.scope, project_id=scope.project_id, env_var=env_var,
-                          lm_provider=spec.lm_provider or "", environment=environment)
+        name = vault_name(
+            scope=scope.scope,
+            project_id=scope.project_id,
+            env_var=env_var,
+            lm_provider=spec.lm_provider or "",
+            environment=environment,
+        )
     except ValueError:  # a provider key outside its rules has no vault name
         return False
     return name in names
@@ -158,8 +167,9 @@ async def _check_signin(check) -> tuple[str, str]:
     import json  # noqa: PLC0415
     import time  # noqa: PLC0415
 
-    key = json.dumps(check.model_dump(mode="json") if hasattr(check, "model_dump") else check, sort_keys=True,
-                     default=str)
+    key = json.dumps(
+        check.model_dump(mode="json") if hasattr(check, "model_dump") else check, sort_keys=True, default=str
+    )
     kept = _SIGNINS.get(key)
     if kept is not None and time.time() - kept[0] < SIGNIN_TTL_S:
         return kept[1]
@@ -202,7 +212,8 @@ def why_not_ready(row: Optional[dict]) -> str:
     spec = CredentialStatusRowSpec.model_validate(row)
     missing = set(spec.missing)
     return next((v.why for v in spec.vars if v.env_var in missing and v.why), "") or next(
-        (v.why for v in spec.vars if not v.present and v.why), "")
+        (v.why for v in spec.vars if not v.present and v.why), ""
+    )
 
 
 def _vault_whys(project: Optional["Project"]):
@@ -232,7 +243,12 @@ GrantKey = tuple[str, tuple[str, ...], str]
 async def oauth_states(specs: list["Credential"]) -> dict[GrantKey, tuple[str, list[str]]]:
     """:func:`grant_states` for every connection a sign-in method of ``specs`` names."""
     return await grant_states(
-        [_grant_key(var.provider, var.scopes, var.group) for spec in specs for var in (spec.vars or {}).values() if var.is_oauth]
+        [
+            _grant_key(var.provider, var.scopes, var.group)
+            for spec in specs
+            for var in (spec.vars or {}).values()
+            if var.is_oauth
+        ]
     )
 
 
@@ -282,7 +298,9 @@ class _Draft:
         has_group = any(v.is_one_of for v in self.vars)
         needed = self.required or (set() if has_group else {v.env_var for v in self.vars})
         state = self._state(met, needed)
-        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars, signin=signin, methods=_methods(self.spec))
+        return CredentialStatusRowSpec(
+            **self.fields, state=state, vars=self.vars, signin=signin, methods=_methods(self.spec)
+        )
 
     def _covered(self, need) -> bool:
         key = _grant_key(need.provider, need.scopes, need.group)
@@ -308,7 +326,9 @@ async def credentials_status(
     environment = placement.environment
     pairs = pairs if pairs is not None else await credentials_in_scope(project)
     declared = declare(pairs)
-    (vault_enabled, vault_names), deployments = await asyncio.gather(asyncio.to_thread(_vault_names), known_deployments())
+    (vault_enabled, vault_names), deployments = await asyncio.gather(
+        asyncio.to_thread(_vault_names), known_deployments()
+    )
 
     # The pairs' own project scope when it declares anything: its declared env files are then read once.
     own = next((s for _, s in pairs if s.project_id), None) or (project_scope(project) if project is not None else None)
@@ -316,7 +336,11 @@ async def credentials_status(
     files = await asyncio.gather(*(asyncio.to_thread(_file_status, s, environment) for s in scopes))
     env_keys = {s.key: keys for s, (_, keys) in zip(scopes, files)}
 
-    refs = {(str(spec.id), name): secret_store_ref(spec, scope, name, placement) for spec, scope in pairs for name in spec.stored_var_names()}
+    refs = {
+        (str(spec.id), name): secret_store_ref(spec, scope, name, placement)
+        for spec, scope in pairs
+        for name in spec.stored_var_names()
+    }
     remote = await _remote_names([ref for ref in refs.values() if ref.type not in LOCAL_STORE_TYPES])
 
     grants = await oauth_states([spec for spec, _ in pairs])
@@ -324,11 +348,19 @@ async def credentials_status(
     rows: list["CredentialStatusRowSpec | _Draft"] = []
     for spec, scope in pairs:
         common = dict(
-            typeid=str(spec.typeid), name=str(spec.name or ""), title=spec.title or str(spec.name or ""),
-            description=spec.description or "", needed_for=spec.needed_for,
-            justification=spec.justification, icon_name=spec.icon_name or "", help_url=spec.help_url or "",
-            scope=scope.scope, project_id=scope.project_id, environment=environment,
-            setup_skipped=spec.setup_skipped, asset_ref=str(spec.asset_ref or ""),
+            typeid=str(spec.typeid),
+            name=str(spec.name or ""),
+            title=spec.title or str(spec.name or ""),
+            description=spec.description or "",
+            needed_for=spec.needed_for,
+            justification=spec.justification,
+            icon_name=spec.icon_name or "",
+            help_url=spec.help_url or "",
+            scope=scope.scope,
+            project_id=scope.project_id,
+            environment=environment,
+            setup_skipped=spec.setup_skipped,
+            asset_ref=str(spec.asset_ref or ""),
             derived=spec.derived,
         )
         keys = env_keys.get(scope.key, set())
@@ -336,22 +368,49 @@ async def credentials_status(
         required = set(placement.required(spec))
         stores: set[str] = set()
         for env_var, var in (spec.vars or {}).items():
-            shown = dict(env_var=env_var, label=var.label, hint=var.hint, help_url=var.help_url,
-                         required=_requirement(var, env_var in required), kind=var.kind, way=var.way)
+            shown = dict(
+                env_var=env_var,
+                label=var.label,
+                hint=var.hint,
+                help_url=var.help_url,
+                required=_requirement(var, env_var in required),
+                kind=var.kind,
+                way=var.way,
+            )
             if var.is_cli:
                 # Not signed in until its check says so, below — once the stored values are known.
-                var_rows.append(CredentialVarStatusSpec(
-                    **shown, secret=False, store="cli", warning="missing",
-                    login=var.login_command, login_spec=var.login, check_spec=var.check,
-                ))
+                var_rows.append(
+                    CredentialVarStatusSpec(
+                        **shown,
+                        secret=False,
+                        store="cli",
+                        warning="missing",
+                        login=var.login_command,
+                        login_spec=var.login,
+                        check_spec=var.check,
+                    )
+                )
                 continue
             if var.is_oauth:
                 # A way that is a sign-in through Flowpad: held when the provider's grant covers its scopes.
-                held = grants.get(_grant_key(var.provider, var.scopes, var.group), ("missing", []))[0] == "connected"
-                var_rows.append(CredentialVarStatusSpec(
-                    **shown, secret=False, store="connection", present=held, warning=None if held else "missing",
-                    provider=var.provider, scopes=list(var.scopes), group=var.group,
-                ))
+                granted, lacks = grants.get(_grant_key(var.provider, var.scopes, var.group), ("missing", []))
+                held = granted == "connected"
+                if lacks and var.way == spec.chosen:
+                    shown["why"] = (
+                        f"the sign-in is missing permissions — sign in again to allow them ({', '.join(lacks)})"
+                    )
+                var_rows.append(
+                    CredentialVarStatusSpec(
+                        **shown,
+                        secret=False,
+                        store="connection",
+                        present=held,
+                        warning=None if held else "missing",
+                        provider=var.provider,
+                        scopes=list(var.scopes),
+                        group=var.group,
+                    )
+                )
                 continue
             ref = refs[(str(spec.id), env_var)]
             store = store_word(ref)
@@ -379,22 +438,40 @@ async def credentials_status(
                     shown["why"] = store_why(held, var.secret_ref.vault)
             winner = declared.get(env_var)
             shadowed_by = str(winner.spec.typeid) if winner is not None and winner.spec.id != spec.id else None
-            var_rows.append(CredentialVarStatusSpec(
-                **shown, placeholder=var.placeholder, pattern=var.pattern, secret=var.secret, store=store,
-                present=present, found_in=found_in, warning=warning, shadowed_by=shadowed_by, secret_ref=var.secret_ref,
-            ))
-        rows.append(_Draft(spec, var_rows, required, grants=grants, fields=dict(
-            **common,
-            setup_wiki=getattr(spec, "setup_wiki", "") or "",
-            setup=getattr(spec, "setup", "") or "",
-            setup_timeout_seconds=getattr(spec, "setup_timeout_seconds", None),
-            value_store=next(iter(stores)) if len(stores) == 1 else "mixed",
-            lm_provider=spec.lm_provider or "",
-            setup_choice=spec.chosen,
-            ways=dict(spec.ways or {}),
-            has_test=spec.has_test,
-            test_result=getattr(spec, "test_result", None),
-        )))
+            var_rows.append(
+                CredentialVarStatusSpec(
+                    **shown,
+                    placeholder=var.placeholder,
+                    pattern=var.pattern,
+                    secret=var.secret,
+                    store=store,
+                    present=present,
+                    found_in=found_in,
+                    warning=warning,
+                    shadowed_by=shadowed_by,
+                    secret_ref=var.secret_ref,
+                )
+            )
+        rows.append(
+            _Draft(
+                spec,
+                var_rows,
+                required,
+                grants=grants,
+                fields=dict(
+                    **common,
+                    setup_wiki=getattr(spec, "setup_wiki", "") or "",
+                    setup=getattr(spec, "setup", "") or "",
+                    setup_timeout_seconds=getattr(spec, "setup_timeout_seconds", None),
+                    value_store=next(iter(stores)) if len(stores) == 1 else "mixed",
+                    lm_provider=spec.lm_provider or "",
+                    setup_choice=spec.chosen,
+                    ways=dict(spec.ways or {}),
+                    has_test=spec.has_test,
+                    test_result=getattr(spec, "test_result", None),
+                ),
+            )
+        )
 
     # A sign-in lives on this computer: it is asked only for the deployment that IS this computer, and a
     # ONE_OF one only while no stored member already settles its group. Each check is a process, so they
@@ -402,9 +479,11 @@ async def credentials_status(
     drafts = [row for row in rows if isinstance(row, _Draft)]
     if sign_ins and (not deployment_id or any(str(d.id) == deployment_id and d.is_this_computer for d in deployments)):
         asked = [
-            (draft, i) for draft in drafts
+            (draft, i)
+            for draft in drafts
             for i, v in enumerate(draft.vars)
-            if v.kind is CredentialVarKind.CLI and not (v.is_one_of and any(o.is_one_of and o.present for o in draft.vars))
+            if v.kind is CredentialVarKind.CLI
+            and not (v.is_one_of and any(o.is_one_of and o.present for o in draft.vars))
         ]
         answers = await asyncio.gather(*(_signed_in(draft.spec.vars[draft.vars[i].env_var]) for draft, i in asked))
         for (draft, i), why in zip(asked, answers):
@@ -418,7 +497,9 @@ async def credentials_status(
         environment=environment,
         deployments=[
             DeploymentChoiceSpec(
-                id=str(row.id), name=row.name or "", environment=row.environment or environment,
+                id=str(row.id),
+                name=row.name or "",
+                environment=row.environment or environment,
                 this_computer=row.is_this_computer,
             )
             for row in deployments
@@ -442,8 +523,12 @@ def _methods(spec: "Credential") -> list[CredentialMethodSpec]:
     order = sorted(methods, key=lambda name: name != spec.recommended)
     return [
         CredentialMethodSpec(
-            name=name, label=methods[name].label or name, hint=methods[name].hint, vars=list(methods[name].vars),
-            connection=methods[name].connection, recommended=name == spec.recommended,
+            name=name,
+            label=methods[name].label or name,
+            hint=methods[name].hint,
+            vars=list(methods[name].vars),
+            connection=methods[name].connection,
+            recommended=name == spec.recommended,
         )
         for name in order
     ]

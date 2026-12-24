@@ -39110,6 +39110,7 @@ msgid "The shared changes are now in your project."
 msgstr "השינויים המשותפים נמצאים כעת בפרויקט שלך."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "ההתחברות לא הושלמה."
 

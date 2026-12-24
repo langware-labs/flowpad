@@ -441,16 +441,20 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
             return ApiFailResponse(message=scope_group.refusal, data={"error_code": "unknown_scope_group"})
         group = scope_group.sent
         # Wanting more than the group's own scopes runs the consent that adds them — unless the held sign-in
-        # is recorded as already carrying every one of them.
+        # is recorded as already carrying every one of them, here or (signed in from another computer) at the hub.
         if extra and not (reauthorize or add_account):
             from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
+            from flow_sdk.core.oauth.hub_oauth import hub_granted_scopes  # noqa: PLC0415
             from flow_sdk.core.oauth.provider_registry import granted_scopes  # noqa: PLC0415
 
             held = await granted_scopes(provider, await _connection_user(), name=scope_group.local_name)
-            if held and set(extra) <= set(held):
+            if set(extra) <= set(held) or set(extra) <= set(
+                await hub_granted_scopes(provider, group, scope_group.account)
+            ):
                 extra = []
         verification = (
-            None if reauthorize or extra or add_account
+            None
+            if reauthorize or extra or add_account
             else await hub_test_provider(provider, group, scope_group.account)
         )
         if verification and verification.get("ok") is True:
@@ -459,12 +463,14 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
             )
             # No broadcast: this response IS the delivery to the one caller that asked.
             request_id = mint_uuid()
-            return ApiSuccessResponse(data={
-                "provider": provider,
-                "oauth_request_id": request_id,
-                "group": scope_group.name,
-                "status": OAuthMessageStatus.SUCCESS.value,
-            })
+            return ApiSuccessResponse(
+                data={
+                    "provider": provider,
+                    "oauth_request_id": request_id,
+                    "group": scope_group.name,
+                    "status": OAuthMessageStatus.SUCCESS.value,
+                }
+            )
         from flow_sdk.cli.auth.cloud_urls import desktop_oauth_complete_url  # noqa: PLC0415
 
         try:
@@ -529,9 +535,14 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                 # Through /auth/gate: the provider returns the browser to this host,
                 # which refuses it without the gate cookie.
                 auth_url = wrap_url_auth_gate_if_desktop(str(hub_payload.get("auth_url") or ""))
-                return ApiSuccessResponse(data={
-                    **hub_payload, "auth_url": auth_url, "kind": OAuthFlowKind.CODE.value, "group": scope_group.name,
-                })
+                return ApiSuccessResponse(
+                    data={
+                        **hub_payload,
+                        "auth_url": auth_url,
+                        "kind": OAuthFlowKind.CODE.value,
+                        "group": scope_group.name,
+                    }
+                )
 
         # The hub cannot carry this flow — unreachable, or its callback host is
         # not serving. Either way it is "hub unavailable": a provider with a
@@ -659,7 +670,6 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
             return None
         if status == "success":
             from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
-
             from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
 
             known = flows.get_flow(flow_id)
