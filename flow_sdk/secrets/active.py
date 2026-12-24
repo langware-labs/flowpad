@@ -240,50 +240,37 @@ async def read_from_vault(names: Iterable[str], target: Any = None) -> dict[str,
     Call it in the process that holds the manager's access — an instance's backend: a manager that grants its
     command line a sign-in per process session (1Password) asks again in every other one."""
     wanted = list(dict.fromkeys(names))
+    refs = await _vault_of_each(wanted, target)
+    if nowhere := [name for name in wanted if name not in refs]:
+        raise NoActiveVault(
+            f"{', '.join(nowhere)} not in the environment, and no secret vault is set here or on this instance"
+        )
     found: dict[str, SecretStr] = {}
-    refs = await _referenced(wanted, target)
     for vault, keys in _by_vault(refs):
         held = await _load(vault, list(keys.values()))
         found.update({name: held[key] for name, key in keys.items() if key in held})
-        missing = [name for name in keys if name not in found]
-        if missing:
+        if missing := [name for name in keys if name not in found]:
             raise MissingSecrets(missing, store=f"{vault.name} vault")
-    rest = [name for name in wanted if name not in refs]
-    if not rest:
-        return found
-    active = await active_vault_of(target)
-    if active is None:
-        raise NoActiveVault(
-            f"{', '.join(rest)} not in the environment, and no secret vault is set here or on this instance"
-        )
-    held = await _load(active, rest)
-    missing = [name for name in rest if name not in held]
-    if missing:
-        raise MissingSecrets(missing, store=f"{active.name} vault")
-    return found | held
+    return found
 
 
-async def held_in_vault(names: Iterable[str], target: Any = None) -> dict[str, tuple[str, SecretStr]]:
+async def held_in_vault(
+    names: Iterable[str], target: Any = None, *, declared: Optional[Mapping[str, Any]] = None
+) -> dict[str, tuple[str, SecretStr]]:
     """``{NAME: (vault's name, value)}`` for those of ``names`` held by the vault :func:`read_from_vault` would read
     them from — to compare with a value kept elsewhere. Asks only a vault that is OPEN here, so it never raises an
     unlock prompt, and never raises: a check must not fail the read it is made for."""
     from flow_sdk.secrets import managers  # noqa: PLC0415
     from flow_sdk.secrets.access import access_of  # noqa: PLC0415
 
-    wanted = list(dict.fromkeys(names))
-    refs = await _referenced(wanted, target)
-    if (rest := [n for n in wanted if n not in refs]) and (active := await active_vault_of(target)) is not None:
-        refs |= {name: (active, name) for name in rest}
     out: dict[str, tuple[str, SecretStr]] = {}
-    for vault, keys in _by_vault(refs):
+    for vault, keys in _by_vault(await _vault_of_each(list(names), target, declared=declared)):
         try:
-            if (await access_of(vault.vault)).state != VaultAccess.OPEN:
-                continue
-            held = await managers.store_for(vault.vault).load(list(keys.values()))
+            if (await access_of(vault.vault)).state == VaultAccess.OPEN:
+                held = await managers.store_for(vault.vault).load(list(keys.values()))
+                out.update({name: (vault.name, held[key]) for name, key in keys.items() if key in held})
         except Exception as e:  # noqa: BLE001
             logger.debug("[secrets] vault %s not compared: %s", vault.name, type(e).__name__)
-            continue
-        out.update({name: (vault.name, held[key]) for name, key in keys.items() if key in held})
     return out
 
 
@@ -412,7 +399,19 @@ def _by_vault(refs: Mapping[str, tuple[ActiveVaultSpec, str]]) -> list[tuple[Act
     return list(groups.values())
 
 
-async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVaultSpec, str]]:
+async def _vault_of_each(
+    names: list[str], target: Any, *, declared: Optional[Mapping[str, Any]] = None
+) -> dict[str, tuple[ActiveVaultSpec, str]]:
+    """``{NAME: (vault, key)}`` in the order this module's docstring gives; a name with no vault at all is left out."""
+    refs = await _referenced(names, target, declared=declared)
+    if (rest := [name for name in names if name not in refs]) and (active := await active_vault_of(target)) is not None:
+        refs |= {name: (active, name) for name in rest}
+    return refs
+
+
+async def _referenced(
+    names: list[str], target: Any, *, declared: Optional[Mapping[str, Any]] = None
+) -> dict[str, tuple[ActiveVaultSpec, str]]:
     """``{NAME: (vault, key)}`` for each of ``names`` pointed at one of the project's vaults: by the deployment
     (:data:`VAULT_REFS_VAR`), else — unless the person picked a vault for the project here — by its credential's
     ``secret_ref``. A name with neither, or pointing at a vault the project does not declare, is left out."""
@@ -420,7 +419,7 @@ async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVa
 
     if getattr(target, "fs_storage_mount_path", None) is None:
         return {}
-    declared = await declared_vars(target)
+    declared = await declared_vars(target) if declared is None else declared
     out: dict[str, tuple[ActiveVaultSpec, str]] = {}
     rows = project_vaults(target)
     if _picked(rows, vault_pick(getattr(target, "id", None))) is None:

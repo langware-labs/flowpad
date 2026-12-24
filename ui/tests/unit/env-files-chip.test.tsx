@@ -46,6 +46,20 @@ describe('envFileList', () => {
     expect(list.map(envFileLabel)).toEqual(['.env.local', 'backend/.env', '~/.env.local']);
   });
 
+  it("tells a named instance's own file from the home file it falls back to, which no project declared", () => {
+    const own = file({
+      scope: 'user',
+      path: '/h/.flow/instances/dev-1/home/.env.local',
+      fallbacks: [{ path: '/h/.env.local', extra_path: '', exists: true, detected: [] }],
+    });
+    const list = envFileList(status([own]));
+
+    expect(list.map((e) => [envFileLabel(e), e.path, e.extraPath])).toEqual([
+      ['.env.local', '/h/.flow/instances/dev-1/home/.env.local', null],
+      ['~/.env.local', '/h/.env.local', null],
+    ]);
+  });
+
   it('leaves out a scope file that does not exist', () => {
     expect(envFileList(status([file({ scope: 'project', path: '/p/.env.local', exists: false })]))).toEqual([]);
   });

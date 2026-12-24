@@ -25,7 +25,15 @@ from typing import Any, Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import discover_port, fail, get_graph_json, ok, parse_config_pairs, post_graph_json
+from flow_sdk.cli.commands._common import (
+    discover_port,
+    fail,
+    get_graph_json,
+    ok,
+    parse_config_pairs,
+    post_graph_json,
+    safe_echo,
+)
 from flow_sdk.cli.commands.credentials_cmd import EXIT_NOT_YET, _here, _project_id, _status, _url
 from flow_sdk.cli.env_loader import caller_env
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
@@ -199,22 +207,29 @@ def run_cmd(
     that is not the vault's (when the vault is open) is still the one used, and stderr says so."""
     given = caller_env()
     asked = [n.strip() for n in names.split(",") if n.strip()]
-    wanted = [n for n in asked if not given.get(n)]
-    held = {n: given[n] for n in asked if n not in wanted}
+    held = {n: given[n] for n in asked if given.get(n)}
+    wanted = [n for n in asked if n not in held]
     # Read by the backend when one runs: it holds the manager's access, and this process is a session of its own.
     port = discover_port(required=False)
     pid = _project_id(port, project) or ""
-    payload = {"project_id": pid, "names": wanted, "given": held}
+    answer: dict = {}
     # With nothing to read, only a running backend is asked to compare, and one too slow to answer fails nothing.
-    answer = (_call("vault-read", payload, needs_project=False, may_lag=not wanted) or {}) if wanted or port else {}
+    if wanted or port:
+        payload = {"project_id": pid, "names": wanted, "given": held}
+        answer = _call("vault-read", payload, needs_project=False, may_lag=not wanted) or {}
     values = answer.get("values") or {}
     for c in answer.get("conflicts") or []:
-        where = "in this environment" if c["name"] in held else "on this computer"
-        keep = (
-            f" Keep one: `flow secrets fetch {c['credential']}` takes the vault's, "
-            f"`flow secrets publish {c['credential']} --vault {c['vault']}` keeps this computer's."
-        ) if c["credential"] else ""
-        typer.echo(f"warning: {c['name']} has one value {where} and another in vault {c['vault']}; the vault's is not used.{keep}", err=True)
+        name, vault, cred = c["name"], c["vault"], c["credential"]
+        where = "in this environment" if name in held else "on this computer"
+        said = f"warning: {name} has one value {where} and another in vault {vault}; the vault's is not used."
+        if cred and name in held:
+            said += f" To use the vault's: `flow secrets fetch {cred}`, then unset {name} here or start a new session."
+        elif cred:
+            said += (
+                f" Keep one: `flow secrets fetch {cred}` takes the vault's, "
+                f"`flow secrets publish {cred} --vault {vault}` keeps this computer's."
+            )
+        safe_echo(said, err=True)
     if missing := answer.get("missing"):
         # Named before the command runs: one started without a value fails later, far from why.
         lines = "; ".join(f"{m['name']}: {m['why']}" for m in missing)

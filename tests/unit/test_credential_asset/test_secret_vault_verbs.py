@@ -283,33 +283,28 @@ async def test_a_vault_read_answers_values_refuses_a_sealed_vault_and_saves_noth
     assert not (Path(project.fs_storage_mount_path) / ".env.local").exists()
 
 
-async def test_a_value_that_is_not_the_vaults_is_a_conflict_named_and_never_shown(home, project, pid, monkeypatch):
+async def test_a_value_that_is_not_the_vaults_is_a_conflict_named_and_never_shown(home, project, pid, switch):
     """A key stored here and an older or newer one in the vault: the one here was used and nobody was told."""
-    from flow_sdk.secrets import managers
-
-    def vault_is(status: str) -> None:
-        spec = managers.SecretManagerSpec.model_validate({"name": "memvault", "check": "true", "status": status})
-        monkeypatch.setattr(managers, "get_manager", lambda n: spec)
 
     async def conflicts(**given: str) -> list[dict]:
-        return sorted((await svc.vault_read(pid, ["ACME_KEY"], given))["conflicts"], key=lambda c: c["name"])
+        return (await svc.vault_read(pid, ["ACME_KEY"], given))["conflicts"]
 
-    vault_is("true")
+    switch.flag.touch()
     await _vault(pid, "team")
     await _cred(pid, {"ACME_KEY": "same"})
     await svc.publish("acme", pid, "team")
     assert await conflicts(ACME_TOKEN="only here") == [], "equal values, and a name the vault lacks, are no conflict"
 
     VAULTS["v-team"].update(ACME_KEY="rotated", ACME_TOKEN="rotated")
-    named = [{"name": n, "vault": "team", "credential": "acme"} for n in ("ACME_KEY", "ACME_TOKEN")]
+    named = [{"name": n, "vault": "team", "credential": "acme"} for n in ("ACME_TOKEN", "ACME_KEY")]
     assert await conflicts(ACME_TOKEN="from a session") == named
     assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "same"}, "warned, not switched"
     loaded = await svc.load_credential("acme", pid)
-    assert loaded["conflicts"] == named[:1] and "rotated" not in str(loaded)
+    assert loaded["conflicts"] == named[1:] and "rotated" not in str(loaded)
 
-    vault_is("false")
+    switch.flag.unlink()
     assert await conflicts() == [], "a sealed vault is not asked: it would prompt"
-    vault_is("true")
+    switch.flag.touch()
     await svc.fetch("acme", pid)
     assert await conflicts() == [], "fetch ends it"
 

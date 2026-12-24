@@ -15,7 +15,7 @@ import { envFilesOf, type EnvFileEntry } from './credential-rows';
 
 /** A file's name in the list: `~/` marks the home folder's, so two `.env.local` never read the same. */
 export function envFileLabel(entry: EnvFileEntry): string {
-  return entry.scope === 'user' && !entry.extraPath ? `~/${entry.name}` : entry.name;
+  return entry.inHome ? `~/${entry.name}` : entry.name;
 }
 
 /** The files in reading order: the project's (its `.env.local`, then the ones it declares),

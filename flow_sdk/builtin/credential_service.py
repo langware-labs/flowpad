@@ -1335,9 +1335,9 @@ async def load(
     vault for what is still missing. ``{values, missing: [{name, why}]}`` — what is not there is named with its
     reason, never dropped in silence. ``project``: the reader's, already read (else by ``project_id``);
     ``credential``: only that Credential's declarations; ``strict=False``: a vault that cannot answer names its
-    variables missing instead of raising (a poll must not fail on it). ``compare``: also answer ``conflicts``, the
-    values stored here — and those of ``compare``, which the caller holds — that are not the vault's
-    (:func:`_conflicts`); a poll leaves it out, and its vault unasked."""
+    variables missing instead of raising (a poll must not fail on it). ``compare``: values the caller already
+    holds; also answers ``conflicts``, those of them and of the ones stored here that are not the vault's
+    (:func:`_conflicts`). None: nothing is compared."""
     from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare, resolve_project_secrets  # noqa: PLC0415
     from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
 
@@ -1386,7 +1386,9 @@ async def load(
         values.update({name: value.get_secret_value() for name, value in held.items()})
         missing += [{"name": n, "why": "no value in the vault"} for n in stored if n not in held]
     out = {"values": values, "missing": missing}
-    return out if compare is None else {**out, "conflicts": await _conflicts(used, project, declared)}
+    if compare is not None:
+        out["conflicts"] = await _conflicts(used, project, declared)
+    return out
 
 
 async def _conflicts(used: Mapping[str, str], project: Any, declared: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -1396,12 +1398,11 @@ async def _conflicts(used: Mapping[str, str], project: Any, declared: Mapping[st
     from flow_sdk.secrets.active import held_in_vault  # noqa: PLC0415
 
     out = []
-    for name, (vault, value) in (await held_in_vault(used, project) if used else {}).items():
-        if value.get_secret_value().strip() == used[name].strip():
-            continue
-        spec = declared[name].spec if name in declared else None
-        ref = spec.vars[name].secret_ref if spec is not None else None
-        out.append({"name": name, "vault": vault, "credential": spec.name if ref and ref.vault == vault else ""})
+    for name, (vault, value) in (await held_in_vault(used, project, declared=declared)).items():
+        if value.get_secret_value().strip() != used[name].strip():
+            ref = declared[name].spec.vars[name].secret_ref if name in declared else None
+            credential = declared[name].spec.name if ref is not None and ref.vault == vault else ""
+            out.append({"name": name, "vault": vault, "credential": credential})
     return out
 
 

@@ -143,7 +143,7 @@ export interface DetectedEnvKey {
 /** A file a scope's env store falls back to: read, never written. */
 export interface CredentialEnvFallback {
   path: string;
-  /** As the project manifest declares it (`backend/.env`). */
+  /** As the project manifest declares it (`backend/.env`); empty for the person's home file on a named instance. */
   extra_path: string;
   exists: boolean;
   detected: DetectedEnvKey[];

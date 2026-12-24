@@ -251,13 +251,14 @@ class DetectedKeySpec(DataSpec):
 
 
 class EnvFallbackStatusSpec(DataSpec):
-    """A file the scope's env store falls back to — a project's declared ``env_files`` entry.
+    """A file the scope's env store falls back to — a project's declared ``env_files`` entry, or the person's
+    home file on a named instance.
     Read, never written, so it has no ``blocked``."""
 
     model_config = ConfigDict(frozen=True)
 
     path: str
-    #: As the project manifest declares it (``backend/.env``).
+    #: As the project manifest declares it (``backend/.env``); empty for the home file, which no project declares.
     extra_path: str
     exists: bool = False
     detected: list[DetectedKeySpec] = []

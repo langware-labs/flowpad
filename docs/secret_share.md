@@ -224,11 +224,10 @@ A ref naming a vault the project does not declare is ignored; a name the chosen 
 An agent that lacks a secret in its environment reads it from there (the rule is in
 `instructions/common.md`): `flow secrets run NAME[,NAME] -- <command>` hands the values to that one
 command and saves nothing (a value stored here for the project is used first, then the vault: the one read,
-`credential_service.load`, that a data source's values also come through). When the vault is open and holds
-**another** value for that name, the value here is still the one used and the command warns on stderr, by name
-(`conflicts` in the answer, `credential_service._conflicts`): `flow secrets fetch <credential>` takes the vault's,
-`flow secrets publish <credential> --vault <vault>` keeps this computer's. The same value in both places says
-nothing, a sealed vault is not asked, and a data source's poll does not compare; `flow credentials load <credential>` prints which names a Credential gives and
+`credential_service.load`, that a data source's values also come through). When the open vault holds **another**
+value for that name, the one here is still used and the command warns on stderr, by name (`conflicts`):
+`flow secrets fetch <credential>` takes the vault's, `flow secrets publish <credential> --vault <vault>` keeps this
+computer's. A sealed vault is not asked, and a data source's poll does not compare. `flow credentials load <credential>` prints which names a Credential gives and
 that command, never a value; `flow secrets active` says which vault is in use and prints its manager's
 own instructions (`agentic-assets/secret_manager/<name>/instructions.md`) — the same text a session
 gets in its system prompt at launch (the `SECRET_MANAGER` layer, `docs/agent/system-prompt-layers.md`). `flow secrets vault default

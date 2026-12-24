@@ -257,7 +257,7 @@ async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, 
     from flow_sdk.core.connections import specs
     from flow_sdk.core.oauth import provider_registry
 
-    async def vault_read(_project, _names):
+    async def vault_read(_project, _names, _given=None):
         return {"values": {"KEY": "s3cret"}}
 
     async def listed():
