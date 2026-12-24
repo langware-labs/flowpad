@@ -132,7 +132,9 @@ class Tag(Entity):
     async def statements_action(self, project_id: str = "") -> "ApiResponse":
         """`GET /tag/<id>/statements?project_id=` — the tag's block in the project's docs and the doc it is
         in (``TagStatementsSpec``). No doc carries the tag: ``path`` and ``revision`` are null."""
-        raise NotImplementedError
+        from flow_sdk.builtin.tag_statements import read_statements
+
+        return await read_statements(self, project_id)
 
     @action.post(action_name="put-statements")
     async def put_statements_action(
@@ -149,7 +151,9 @@ class Tag(Entity):
         the tag, and the doc is created in the project's ``docs`` folder. 409 ``stale_document`` when that is
         no longer so, 400 ``statements_refused`` with the command's ``problems`` when the block is refused;
         nothing is written in either case."""
-        raise NotImplementedError
+        from flow_sdk.builtin.tag_statements import put_statements
+
+        return await put_statements(self, project_id, kind, block, expected_revision)
 
     @action.post(action_name="drop-statements")
     async def drop_statements_action(
@@ -157,7 +161,9 @@ class Tag(Entity):
     ) -> "ApiResponse":
         """`POST /tag/<id>/drop-statements {project_id, expected_revision}` — `flow tag drop` for this tag.
         The doc and its header stay. Refused as a put is."""
-        raise NotImplementedError
+        from flow_sdk.builtin.tag_statements import drop_statements
+
+        return await drop_statements(self, project_id, expected_revision)
 
     @classmethod
     def _row_id_policy(cls, data: dict) -> str:

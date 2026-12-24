@@ -242,6 +242,34 @@ blocks it depends on in other projects. To link to another project's page, see
 
 `tests/unit/test_lw.py` runs the check on this repo's docs.
 
+## The action and the SDK call
+
+An app reads and writes a tag's block through the `tag` entity, naming a project and no doc. The write is
+the command's own (`put` and `remove` in `flow_sdk/lw/collection.py`); `flow_sdk/lw/by_tag.py` finds the doc.
+
+| SDK (`Tag`) | Action, under `/api/v1/graph/` | Does |
+|---|---|---|
+| `statements(projectId)` | `GET tag/<id>/statements?project_id=` | The block and its doc: `kind`, `block`, `path`, `typeid`, `revision`. |
+| `putStatements(projectId, block, revision, kind?)` | `POST tag/<id>/put-statements` `{project_id, block, kind?, expected_revision}` | `flow tag put`: `block` is the whole block. |
+| `dropStatements(projectId, revision)` | `POST tag/<id>/drop-statements` `{project_id, expected_revision}` | `flow tag drop`. The doc and its header stay. |
+
+```ts
+const read = await tag.statements(project.id);
+const statements = [...(read.block?.statements ?? []), { text: 'A machine has one id.', basis: 'stated' }];
+await tag.putStatements(project.id, { ...read.block, statements }, read.revision);
+```
+
+- **The doc** is the one in the project's lw that holds the tag's block, else the one whose header lists
+  the tag. When there is none, a put creates `docs/<tag>.md` in the project.
+- **The revision** is of the whole doc. A write sends the one it read, null when it read that there is no
+  doc; anything else is refused with a 409 (`stale_document`, with `current_revision`).
+- **A refused block** is a 400 (`statements_refused`) whose `problems` are the ones the command prints.
+- Nothing is written when a write is refused. After a write the doc is indexed, so `flow tag get` lists it at once.
+- A put answers the exceptions it took away in `removed_exceptions`.
+- The tag needs an entity (it is blessed); a tag of another namespace (`--acme--.a.b`) works the same.
+
+`tests/unit/test_tag_statements_parity.py` holds the action and the command to the same result.
+
 ## Who writes it
 
 - The **`langit`** skill records an owner's design one statement at a time: it writes the statement,
