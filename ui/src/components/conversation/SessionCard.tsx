@@ -44,8 +44,8 @@ export interface SessionCardProps {
   resultText?: string | null;
   /** Prompt request, done: run the same prompt again — the guest sends a new request, the host runs it at once. */
   onRunAgain?: () => Promise<void>;
-  /** Host only: that answer is still a draft here — it ran with Run, nothing went back yet. */
-  resultHeld?: boolean;
+  /** Host only, while that answer is still a draft here (it ran with Run, nothing went back): send it as it is. */
+  onSendResult?: () => Promise<void>;
   /** Prompt request: the prompt that was sent. */
   promptText?: string | null;
   /** Prompt request, guest + done: what the host's run did, as sent back with the answer — opens from View run. */
@@ -125,7 +125,7 @@ export function SessionCard({
   chatProcessId,
   onRun,
   resultText,
-  resultHeld,
+  onSendResult,
   onRunAgain,
   promptText,
   runSummary,
@@ -134,7 +134,7 @@ export function SessionCard({
   const [runOpen, setRunOpen] = useState(false);
   const { t } = useLingui();
   const [busy, setBusy] = useState<
-    'approve' | 'decline' | 'disconnect' | 'retry' | 'run-update' | 'run' | 'run-again' | 'open' | null
+    'approve' | 'decline' | 'disconnect' | 'retry' | 'run-update' | 'run' | 'run-again' | 'send' | 'open' | null
   >(null);
   // Past the length cap the session is over on this side too, whatever the row says.
   const expired = useSessionExpired(session);
@@ -305,7 +305,7 @@ export function SessionCard({
             </span>
           </>,
         )}
-        {done && role === 'host' && session.effectiveReplyPolicy === SessionReplyPolicy.AUTO && (
+        {done && role === 'host' && resultText && !onSendResult && (
           <span className="px-2 text-xs text-emerald-700 dark:text-emerald-300" data-testid="session-card-update-sent">
             <Trans>✓ Update sent to {guest}</Trans>
           </span>
@@ -315,13 +315,21 @@ export function SessionCard({
             className="me-2 ms-6 max-w-2xl rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-2 text-sm"
             data-testid="session-card-update"
           >
-            <span className="block text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              {role === 'guest' ? (
-                <Trans>Update from {host}</Trans>
-              ) : resultHeld ? (
-                <Trans>Your answer · not sent to {guest} yet</Trans>
-              ) : (
-                <Trans>Your answer</Trans>
+            <span className="flex items-center gap-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="min-w-0 truncate">
+                {role === 'guest' ? (
+                  <Trans>Update from {host}</Trans>
+                ) : onSendResult ? (
+                  <Trans>Your answer · not sent to {guest}</Trans>
+                ) : (
+                  <Trans>Your answer</Trans>
+                )}
+              </span>
+              {button(
+                'send',
+                onSendResult,
+                'shrink-0 bg-blue-600 text-white hover:bg-blue-500',
+                <Trans>Send now</Trans>,
               )}
             </span>
             <span className="whitespace-pre-wrap text-foreground/90">{resultText}</span>

@@ -11763,6 +11763,10 @@ msgstr "Could not send"
 msgid "Could not send it"
 msgstr "Could not send it"
 
+#: src/components/conversation/ConversationView.tsx
+msgid "Could not send the answer"
+msgstr "Could not send the answer"
+
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Could not send the code. Try again."
 msgstr "Could not send the code. Try again."
@@ -34738,6 +34742,10 @@ msgstr "Send IT message"
 msgid "Send message"
 msgstr "Send message"
 
+#: src/components/conversation/SessionCard.tsx
+msgid "Send now"
+msgstr "Send now"
+
 #: src/components/llm-endpoints/TestEndpointButton.tsx
 msgid "Send one minimal call through this endpoint"
 msgstr "Send one minimal call through this endpoint"
@@ -44511,8 +44519,8 @@ msgid "Your answer"
 msgstr "Your answer"
 
 #: src/components/conversation/SessionCard.tsx
-msgid "Your answer · not sent to {guest} yet"
-msgstr "Your answer · not sent to {guest} yet"
+msgid "Your answer · not sent to {guest}"
+msgstr "Your answer · not sent to {guest}"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Your API key for authenticating API requests to FlowPad"

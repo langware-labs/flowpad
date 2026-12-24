@@ -101,7 +101,7 @@ test('Run & Update: bob runs it, alice gets the update, the session ends', async
   expect(await late.text()).toContain('this live session has ended — send a new prompt to start another');
 });
 
-test('Run: bob runs it, nothing goes back, the session ends', async () => {
+test('Run: bob runs it, nothing goes back until he clicks Send now, the session ends', async () => {
   test.setTimeout(SPEC_BUDGET_MS);
   test.skip(!HOST_PROJECT_ID, 'HOST_PROJECT_ID is required');
   const { alice, bob, convId } = await setupLiveConversation(browser);
@@ -112,6 +112,14 @@ test('Run: bob runs it, nothing goes back, the session ends', async () => {
   await expect(row(bob.page, sid)).toHaveAttribute('data-status', 'done', { timeout: 10_000 });
   await expect(anchor(bob.page, sid).getByTestId('session-card-update-sent')).toHaveCount(0);
   await expect(anchor(alice.page, sid).getByTestId('session-card-update')).toHaveCount(0);
+  await expect(anchor(bob.page, sid).getByTestId('session-card-update')).toContainText(/not sent to .*PR-RUN/s);
+  await shot(bob.page, 'pr-02b-bob-not-sent');
+
+  await anchor(bob.page, sid).getByTestId('session-card-send').click();
+  await expect(anchor(alice.page, sid).getByTestId('session-card-update')).toContainText('PR-RUN');
+  await expect(anchor(bob.page, sid).getByTestId('session-card-update-sent')).toBeVisible();
+  await expect(anchor(bob.page, sid).getByTestId('session-card-send')).toHaveCount(0);
+  await shot(bob.page, 'pr-02c-bob-sent');
 });
 
 test('Decline and Cancel: no run, both sides agree', async () => {

@@ -11763,6 +11763,10 @@ msgstr "تعذّر الإرسال"
 msgid "Could not send it"
 msgstr "تعذّر إرساله"
 
+#: src/components/conversation/ConversationView.tsx
+msgid "Could not send the answer"
+msgstr "تعذّر إرسال الإجابة"
+
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Could not send the code. Try again."
 msgstr "تعذّر إرسال الرمز. يُرجى المحاولة مجددًا."
@@ -34738,6 +34742,10 @@ msgstr "إرسال رسالة IT"
 msgid "Send message"
 msgstr "إرسال الرسالة"
 
+#: src/components/conversation/SessionCard.tsx
+msgid "Send now"
+msgstr "إرسال الآن"
+
 #: src/components/llm-endpoints/TestEndpointButton.tsx
 msgid "Send one minimal call through this endpoint"
 msgstr "إرسال استدعاء بسيط واحد عبر نقطة النهاية هذه"
@@ -44511,8 +44519,8 @@ msgid "Your answer"
 msgstr "إجابتك"
 
 #: src/components/conversation/SessionCard.tsx
-msgid "Your answer · not sent to {guest} yet"
-msgstr "إجابتك · لم تُرسل إلى {guest} بعد"
+msgid "Your answer · not sent to {guest}"
+msgstr "إجابتك · لم تُرسل إلى {guest}"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Your API key for authenticating API requests to FlowPad"

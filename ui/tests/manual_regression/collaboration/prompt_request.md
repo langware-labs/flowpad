@@ -29,11 +29,14 @@ no prompt limit. Automated: `prompt_request.md.ts` beside it.
 6. PASS when bob's session row (`GET /api/v1/graph/remote_worker_session/<id>`) is
    `status=ended, prompt_limit=1, prompts_used=1, reply_policy=auto`.
 
-## 2. Run (nothing goes back)
+## 2. Run (nothing goes back until Send now)
 
 1. Send another prompt; bob clicks **Run**.
 2. PASS when bob's row reads `done` with no "Update sent" line, alice gets no update, and the
    session is `ended`, `reply_policy=review`, `prompts_used=1`.
+3. PASS when bob's answer reads "Your answer · not sent to pra-1" with **Send now** beside it.
+4. Bob clicks **Send now** → PASS when alice gets "Update from prb-2" with the answer, and bob's
+   side drops the button and reads "✓ Update sent to pra-1".
 
 ## 3. Decline / Cancel
 

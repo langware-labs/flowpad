@@ -111,8 +111,9 @@ export function pendingPromptOf(messages: FlowMessage[]): string | null {
   return (prompt && !answered && promptTextOf(prompt).trim()) || null;
 }
 
-/** The session's newest reply — with `sent`, the newest one that went out (a held draft is skipped). */
-function newestReplyOf(messages: FlowMessage[], sent: boolean): FlowMessage | null {
+/** The session's newest reply — a draft while the host holds it back ("Run", review before sending; the guest
+ *  never gets one). With `sent`, the newest one that went out. */
+export function newestReplyOf(messages: FlowMessage[], sent = false): FlowMessage | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const fm = messages[i];
     if (resultTextOf(fm) !== null && !(sent && fm.is_draft)) return fm;
@@ -139,19 +140,6 @@ export function lastAnsweredTurnOf(messages: FlowMessage[]): { prompt: string; a
     }
   }
   return last;
-}
-
-/** The answer the host SENT back — the newest non-draft reply's text (a held draft is not an update). */
-export function sentResultOf(messages: FlowMessage[]): string | null {
-  const reply = newestReplyOf(messages, true);
-  return reply ? resultTextOf(reply) : null;
-}
-
-/** The answer the host holds back — its newest reply while that is still a draft ("Run", review
- *  before sending). Null once it was sent, and on the guest, which never gets a draft. */
-export function heldResultOf(messages: FlowMessage[]): string | null {
-  const reply = newestReplyOf(messages, false);
-  return reply?.is_draft ? resultTextOf(reply) : null;
 }
 
 /** What the host's run did, as sent back with its answer. Null for an answer from a host that sends none. */

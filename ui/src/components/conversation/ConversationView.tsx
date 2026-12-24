@@ -137,11 +137,11 @@ import {
 import { useApproveLiveSession } from '@src/components/collaboration/useApproveLiveSession';
 import {
   failedPromptOf,
-  heldResultOf,
   lastAnsweredTurnOf,
+  newestReplyOf,
   pendingPromptOf,
   promptTextOf,
-  sentResultOf,
+  resultTextOf,
   sentRunSummaryOf,
   sessionEventOf,
 } from './session-turns';
@@ -151,6 +151,7 @@ import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
 import { useRetryFailedPrompt } from './useRetryFailedPrompt';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
@@ -961,8 +962,7 @@ export function ConversationView({
             failed: failedPromptOf(fms),
             pending: pendingPromptOf(fms),
             lastAnswered: lastAnsweredTurnOf(fms),
-            result: sentResultOf(fms),
-            held: heldResultOf(fms),
+            reply: newestReplyOf(fms),
             runSummary: sentRunSummaryOf(fms),
             prompt: fms.map(promptTextOf).find((text) => text.trim()) ?? null,
           },
@@ -1439,6 +1439,17 @@ export function ConversationView({
     }
   }, [conversationId, ensureCloudLogin, openLiveSession, t]);
 
+  /** Send the answer the host held back; the card reads "sent" from the message itself. */
+  const sendHeldReply = async (reply: FlowMessage) => {
+    try {
+      const gate = await ensureCloudLogin();
+      if (!gate.ok) throw new Error(gate.error);
+      await reply.sendDraft();
+    } catch (e) {
+      notify.error({ title: t`Could not send the answer`, message: errorMessage(e, ''), forceToast: true });
+    }
+  };
+
   const [settling, setSettling] = useState(false);
   const isClosed = isClosedConversation(conversation?.status);
 
@@ -1692,6 +1703,7 @@ export function ConversationView({
               const turns = turnsBySession.get(item.sessionId);
               const failedPrompt = turns?.failed;
               const promptRequest = !!session?.isPromptRequest;
+              const reply = promptRequest ? turns?.reply : null;
               return placed(
                 item.key,
                 // The session's ONE line — a live session's opening prompt (or request)
@@ -1733,8 +1745,8 @@ export function ConversationView({
                         ? (replyPolicy: SessionReplyPolicy) => approveSession(session, { replyPolicy })
                         : undefined
                     }
-                    resultText={promptRequest ? (turns?.held ?? turns?.result ?? null) : null}
-                    resultHeld={promptRequest && !!turns?.held}
+                    resultText={reply ? resultTextOf(reply) : null}
+                    onSendResult={role === 'host' && reply?.is_draft ? () => sendHeldReply(reply) : undefined}
                     promptText={turns?.prompt ?? null}
                     lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
                     runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
