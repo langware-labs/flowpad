@@ -15736,6 +15736,10 @@ msgstr "Evidence"
 msgid "Example slots"
 msgstr "Example slots"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Exceptions"
+msgstr "Exceptions"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Excluded Commands"
 msgstr "Excluded Commands"

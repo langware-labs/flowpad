@@ -182,6 +182,7 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
 
   const paint = (opening = false) => {
     const body = el('div', 'lw-exc-list');
+    body.appendChild(el('div', 'lw-card-label', t`Exceptions`));
     const formAt = (at: number | null) => panel!.drafts.filter((d) => d.at === at).map((d) => form(d));
     list.forEach((exception, at) => {
       const forms = editable ? formAt(at) : [];
