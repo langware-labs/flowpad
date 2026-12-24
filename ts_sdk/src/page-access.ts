@@ -6,6 +6,7 @@
  * Approved, the page opens its own address again, as it was, with the key it was given. Who may ask, and how often,
  * is the server's to say (`flow_sdk/server/page_access.py`).
  */
+import { backendOrigin } from './config';
 import { askingAnswered, reopenWith, showNotice } from './page-state';
 
 interface Answer {
@@ -33,7 +34,7 @@ let ticket: string | null = null;
 export async function askForAccess(again = false): Promise<void> {
   if (asked && !again) return;
   asked = true; // before anything is awaited: a page's first calls are refused together
-  if (!(await mayAsk())) return;
+  if (!mayAsk()) return;
   try {
     const answer = await call('ask', { path: location.pathname.slice(0, 200), again });
     if (answer.status === 'allowed') {
@@ -68,8 +69,9 @@ async function waitForAnswer(): Promise<void> {
     try {
       answer = await call('wait', { ticket });
     } catch (error) {
-      if (refusedWith(error)) return void (ticket = null); // it takes no more requests from this page
-      if (running) askingAnswered(false); // Flowpad is not running: say so once, and keep looking for it
+      const status = refusedWith(error);
+      if (status && status < 500) return void (ticket = null); // it takes no more requests from this page
+      if (running) askingAnswered(false); // not running (a dev server says 5xx for it): say so once, keep looking
       running = false;
       continue;
     }
@@ -91,11 +93,10 @@ function refusedWith(error: unknown): number | undefined {
 }
 
 /** A page on the web protocol whose Flowpad is another origin on this computer. */
-async function mayAsk(): Promise<boolean> {
+function mayAsk(): boolean {
   if (typeof document === 'undefined' || !location.protocol.startsWith('http')) return false;
-  const { apiClient } = await import('./client');
-  const api = new URL(apiClient.defaults.baseURL || '/', location.href);
-  return ['localhost', '127.0.0.1'].includes(api.hostname) && api.origin !== location.origin;
+  const flowpad = backendOrigin(); // not where the calls go: a dev server's page calls its own origin, which passes them on
+  return !!flowpad && flowpad !== location.origin && ['localhost', '127.0.0.1'].includes(new URL(flowpad).hostname);
 }
 
 async function call(what: 'ask' | 'wait', body: object): Promise<Answer> {

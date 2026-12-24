@@ -56,10 +56,11 @@ afterEach(() => {
 
 describe('the page', () => {
   /** A fresh load of the page: its module state starts over. */
-  async function load() {
+  async function load(baseURL = 'http://localhost:9007') {
+    vi.stubGlobal('__FLOWPAD_API_URL__', 'http://localhost:9007');
     vi.resetModules();
     const { apiClient: client } = await import('@sdk/client');
-    client.defaults.baseURL = 'http://localhost:9007';
+    client.defaults.baseURL = baseURL;
     client.defaults.adapter = apiClient.defaults.adapter;
     return () => client.get('/thing').catch(() => undefined);
   }
@@ -88,14 +89,18 @@ describe('the page', () => {
     expect(notice()?.textContent).toContain('Approve it in Flowpad');
   });
 
-  it('asks when its calls get no readable answer, and asks anew after Flowpad restarted', async () => {
+  it.each([
+    ['calls Flowpad itself, which it cannot read a refusal from', 'http://localhost:9007', null, null],
+    ['calls through its dev server, which answers for a Flowpad that is down', '/api/v1', 403, 500],
+  ])('that %s: asks, and asks anew after Flowpad restarted', async (_, baseURL, refused, down) => {
     let up = true;
     let known = true;
     const calls = server((path) => {
-      if (!up || path.endsWith('thing')) return null;
+      if (!up) return down;
+      if (path.endsWith('thing')) return refused;
       return path === 'ask' ? { status: 'waiting', ticket: 't' } : { status: known ? 'waiting' : 'unknown' };
     });
-    const call = await load();
+    const call = await load(baseURL);
     await call();
     await vi.advanceTimersByTimeAsync(0);
     expect(notice()?.textContent).toContain('Approve it in Flowpad');

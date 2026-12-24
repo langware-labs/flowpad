@@ -62,14 +62,22 @@ def client() -> TestClient:
     async def thing():
         return PlainTextResponse("ok")
 
+    def remove():
+        page_access.decide(next(iter(page_access._requests)), "remove")
+
+    @app.post("/api/v1/slow")
+    async def slow():
+        remove()
+        return PlainTextResponse("ok")
+
     @app.post("/api/v1/stream")
-    async def stream():
+    async def stream(length: str = ""):
         async def turn():
             yield "before "
-            page_access.decide(next(iter(page_access._requests)), "remove")
+            remove()
             yield "after"
 
-        return StreamingResponse(turn())
+        return StreamingResponse(turn(), headers={"content-length": length} if length else None)
 
     @app.websocket("/ws/hooks")
     @app.websocket("/api/v1/connect/ws/x")
@@ -221,11 +229,17 @@ def test_removing_access_ends_the_key_the_open_socket_and_the_automatic_asking(c
     assert _ask(client).json()["data"]["status"] == "declined" and written.await_count == 1
 
 
-def test_removing_access_ends_an_answer_that_is_still_streaming(client, written):
+@pytest.mark.parametrize("path, status, text", [
+    ("stream", 200, "before "),
+    ("stream?length=12", 200, "before after"),  # cut short, an answer that stated its length breaks the connection
+    ("slow", 403, None),
+])
+def test_removing_access_ends_what_is_still_being_answered(client, written, path, status, text):
     key = _approved_key(client, written)
-    answer = client.post("/api/v1/stream", headers={"origin": PAGE, page_state.HEADER: key})
+    answer = client.post(f"/api/v1/{path}", headers={"origin": PAGE, page_state.HEADER: key})
 
-    assert answer.text == "before "
+    assert answer.status_code == status
+    assert answer.text == text if text else "state=unknown" in answer.headers["x-flowpad-gate"]
 
 
 # ── who may ask ──────────────────────────────────────────────────────────

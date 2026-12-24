@@ -70,17 +70,19 @@ class StateKeyMiddleware:
         if state is not None:
             scope.setdefault("state", {}).update(page_state=state, page_state_key=key)
             if state.grant == "approved":
-                receive, send = _while_the_key_holds(key, receive, send)
+                receive, send = _while_the_key_holds(key, scope, receive, send)
         elif not _is_plain_read(scope, conn) and not page_access.needs_no_key(scope, conn):
             await deny(scope, receive, send, _MESSAGE, details={"state": "missing" if not key else "unknown"})
             return
         await self.app(scope, receive, send)
 
 
-def _while_the_key_holds(key: str, receive: Receive, send: Send) -> tuple[Receive, Send]:
-    """A socket, or an answer that streams, outlives the check that opened it. Once the user takes a page's key
-    back, the next frame either way ends it instead."""
-    ended = False
+def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -> tuple[Receive, Send]:
+    """What a page has open outlives the check that let it in. Once the user takes the page's key back, a call not
+    answered yet is refused, and the next frame of a socket or a streaming answer ends it instead. An answer that
+    has stated its length is let finish: cut short it breaks the connection, and a dev server in between then
+    leaves the page waiting for the rest."""
+    ended = sized = False
 
     async def end(last) -> None:
         nonlocal ended
@@ -95,12 +97,17 @@ def _while_the_key_holds(key: str, receive: Receive, send: Send) -> tuple[Receiv
         return message
 
     async def held_send(message) -> None:
-        last = _LAST.get(message["type"])
+        nonlocal ended, sized
         if ended:
             return
-        if last and page_state.lookup(key) is None:
-            await end(last)
-        else:
-            await send(message)
+        gone = page_state.lookup(key) is None
+        if message["type"] == "http.response.start":
+            if gone:
+                ended = True
+                await deny(scope, receive, send, _MESSAGE, details={"state": "unknown"})
+                return
+            sized = any(name.lower() == b"content-length" for name, _ in message.get("headers", ()))
+        last = None if sized else _LAST.get(message["type"])
+        await (end(last) if gone and last else send(message))
 
     return held_receive, held_send
