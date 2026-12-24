@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin import project_dependencies
+from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.project import Project
 from flow_sdk.fs_store.origin.git_origin import GitOrigin
 from flow_sdk.fs_store.path_utils import canonical_posix_path
@@ -54,11 +55,16 @@ async def _resolve(folder: Path, notes: Path) -> tuple[Project, dict[str, Depend
     return project, {state.name: state for state in states}
 
 
-@pytest.mark.parametrize("place", [".", "qa_developer"])
-async def test_a_project_that_names_its_own_repository_is_no_error(checkout: Path, tmp_path: Path, place: str) -> None:
+@pytest.mark.parametrize("place, reason", [
+    (".", "this is the project itself"),
+    ("qa_developer", "this is the repository the project is in; its content is not in the project's context"),
+])
+async def test_a_project_that_names_its_own_repository_is_no_error(
+    checkout: Path, tmp_path: Path, place: str, reason: str
+) -> None:
     (checkout / "flow.json").write_text("{}", encoding="utf-8")  # the repository's root is a Flowpad project too
     project, states = await _resolve(checkout / place, tmp_path / "notes")
-    assert (states["q"].state, states["q"].local_path) == ("ready", None), states["q"]
+    assert (states["q"].state, states["q"].local_path, states["q"].reason) == ("ready", None, reason)
     assert project_dependencies.warnings_for(str(project.id), list(states.values())) == []
     assert project.include_dirs == [canonical_posix_path(str(tmp_path / "notes"))], "the other dependency still links"
 
@@ -74,3 +80,23 @@ async def test_an_optional_dependency_on_its_own_repository_needs_no_install(che
     project = await _project(checkout / "qa_developer", {"optionalDependencies": {"q": f"git+{REPO_URL}"}})
     [state] = await project.dependencies()
     assert state.state == "ready", state
+
+
+async def test_another_branch_of_its_own_repository_is_said(checkout: Path) -> None:
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*git, "checkout", "-q", "-b", "main"], cwd=checkout, check=True, timeout=5)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "first"], cwd=checkout, check=True, timeout=5)
+    project = await _project(checkout / "qa_developer", {"dependencies": {"q": f"git+{REPO_URL}#other"}})
+    [state] = await project.dependencies()
+    assert state.state == "ready"
+    assert state.reason.endswith("; the checkout is on branch main, flow.json asks for other"), state
+
+
+async def test_an_asset_that_names_itself_is_told_so(tmp_path: Path) -> None:
+    project = await _project(tmp_path / "home", {})
+    agent = Agent(name=unique_project_name("self-agent"), project_id=str(project.id))
+    await agent.save()
+    itself = {"dependencies": {"me": str(agent.typeid)}}
+    (Path(agent.asset_ref) / "flow.json").write_text(json.dumps(itself), encoding="utf-8")
+    [state] = await project.dependencies(asset=str(agent.typeid))
+    assert (state.state, state.reason) == ("ready", "this is the asset itself")

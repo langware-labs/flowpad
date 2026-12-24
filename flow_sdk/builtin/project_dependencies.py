@@ -477,6 +477,24 @@ def _own_identities(root: Path, project_id: Optional[str] = None) -> set[str]:
     return out
 
 
+def describe_own_match(dep: FlowDependency, root: Path, *, asset: bool) -> str:
+    """Why a dependency that names its own declarer has nothing to link. Reads git, so call it off the loop."""
+    from flow_sdk.utils.git import find_project_root, git_current_branch  # noqa: PLC0415
+
+    source = dep.parsed
+    repo = find_project_root(str(root)) if source.kind == "git" else None
+    if asset:
+        reason = "this is the asset itself"
+    elif repo and dep.path == "." and Path(repo) != Path(root).resolve():
+        reason = "this is the repository the project is in; its content is not in the project's context"
+    else:
+        reason = "this is the project itself"
+    current = git_current_branch(repo) if repo and source.branch else ""
+    if current and current != source.branch:
+        reason += f"; the checkout is on branch {current}, flow.json asks for {source.branch}"
+    return reason
+
+
 def declares(consumer: Path, provider: Path, *, ids: Iterable[str] = (), provider_project_id: Optional[str] = None) -> bool:
     """True when ``consumer``'s ``flow.json`` names ``provider`` -- its folder, its git origin,
     its project id, or one of ``ids`` (TypeIds of the provider's assets). Direct declarations only,
@@ -837,7 +855,8 @@ async def _resolve(
             # here. That repo is never linked: it contains this project, and projects do not nest.
             # Asked before "is it installed", which goes by the link: there is none here.
             if via is None:
-                states.append(state("ready", reason="this is the project itself, or the repository it is in"))
+                reason = await asyncio.to_thread(describe_own_match, dep, root, asset=bool(asset))
+                states.append(state("ready", reason=reason))
             continue
         if not dep.required and dep.name not in wanted_optionals:
             failed = _LAST_FAILURE.get(key)

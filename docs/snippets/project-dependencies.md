@@ -100,7 +100,7 @@ states = await site.resolve_dependencies()   # fetch what is missing, link it, i
 
 | `state` | Meaning |
 | --- | --- |
-| `ready` | in context and indexed |
+| `ready` | in context and indexed. One that names the project itself, or the git repository the project is a subfolder of, is `ready` with nothing linked: that repository's content, and what its `flow.json` needs, is not in context. `reason` says so |
 | `missing` | not on this machine (a `file:` folder that is not there, or not fetched yet) |
 | `unreachable` | a clone or a hub fetch failed — `reason` says why |
 | `not_installed` | optional, not installed |
