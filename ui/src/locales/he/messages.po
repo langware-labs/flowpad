@@ -990,6 +990,11 @@ msgstr "{0} מקושר. הסוכן שלכם יעלה לאוויר ברגע שה�
 #~ msgid "{0} is not for this worker"
 #~ msgstr "{0} לא מיועד לעובד הזה"
 
+#. placeholder {0}: facts.path
+#: src/components/project-plugins/plugin-words.tsx
+msgid "{0} is not in the plugin, so it is not there for anyone else."
+msgstr "{0} לא בתוסף, ולכן אין אותו אצל אף אחד אחר."
+
 #. placeholder {0}: harness.label
 #. placeholder {0}: row.missing_tool || row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
@@ -1350,7 +1355,7 @@ msgstr "{0} כללים"
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/connections-manager.tsx
 #: src/components/credentials-view/CredentialView.tsx
-#: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/credentials/EditDeclaredCredential.tsx
 msgid "{0} saved"
 msgstr "{0} נשמר"
 
@@ -1596,6 +1601,11 @@ msgstr "{0}: סוכן, שוב"
 #: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 #~ msgid "{0}: connected"
 #~ msgstr "{0}: מחובר"
+
+#. placeholder {0}: listOf(plugin.runs)
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "{0}: off on this computer"
+msgstr "{0}: כבוי במחשב הזה"
 
 #. placeholder {0}: p.email
 #: src/components/organization/budgets/AddPeopleDialog.tsx
@@ -3413,6 +3423,10 @@ msgstr ""
 #~ msgid "1 option · {0}"
 #~ msgstr ""
 
+#: src/components/project-plugins/PluginContents.tsx
+msgid "1 part"
+msgstr "חלק אחד"
+
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
 msgstr "בעיה אחת"
@@ -4207,6 +4221,7 @@ msgstr "פעילות"
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/VibeAgentsCard.tsx
+#: src/components/project-plugins/PluginContents.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/hooks/use-add-dependency.tsx
 #: src/pages/home-landing/feed/HomeFeedColumn.tsx
@@ -4925,6 +4940,7 @@ msgstr "סוכן"
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/quick-create/registry.ts
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/top-nav-bar/RuntimeChip.tsx
@@ -5532,6 +5548,7 @@ msgid "Also to"
 msgstr "גם אל"
 
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
+#: src/components/project-plugins/PluginSettings.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Always"
 msgstr "תמיד"
@@ -6935,10 +6952,6 @@ msgid "Auto-send"
 msgstr "שליחה אוטומטית"
 
 #: src/components/conversation/AutomateMessage.tsx
-#: src/components/conversation/AutomateMessage.tsx
-#: src/components/conversation/AutomateMessage.tsx
-#: src/components/tags/MessageTags.tsx
-#: src/components/tags/MessageTags.tsx
 msgid "Automate messages like this"
 msgstr "אוטומציה להודעות כאלה"
 
@@ -8005,7 +8018,6 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
-#: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageFormCard.tsx
@@ -8057,6 +8069,12 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
 #: src/components/project-home/ProjectHomeMenu.tsx
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/PluginContents.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PluginSettings.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
+#: src/components/project-plugins/WithdrawDialog.tsx
 #: src/components/project-selector/NewProjectDialog.tsx
 #: src/components/project-selector/NewProjectFromGitDialog.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
@@ -8292,6 +8310,7 @@ msgstr "שרשרת"
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/inbound/InboundView.tsx
+#: src/components/project-plugins/PluginSettings.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/pages/hub-home/NewSandboxDialog.tsx
@@ -8398,6 +8417,7 @@ msgstr "השתנה"
 
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
+#: src/components/project-plugins/PluginContents.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Changed"
 msgstr "השתנה"
@@ -9838,6 +9858,7 @@ msgstr "פקודה"
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-resource-list/resource-meta.ts
 #: src/components/terminal/interactive-terminal/SessionInfoPopover.tsx
 #: src/i18n/type-labels.ts
@@ -11537,6 +11558,10 @@ msgstr "לא ניתן לטעון את תוכנית הטוקנים שלך."
 #~ msgid "Could not make the agent public"
 #~ msgstr "לא ניתן להפוך את הסוכן לציבורי"
 
+#: src/components/project-plugins/PluginReleases.tsx
+msgid "Could not make the file"
+msgstr "לא הצלחנו ליצור את הקובץ"
+
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not mark it done"
 msgstr "סימון כהושלם נכשל"
@@ -11949,6 +11974,7 @@ msgstr "ביטול הקוד נכשל"
 
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
+#: src/components/project-plugins/PluginTests.tsx
 msgid "Could not run"
 msgstr "לא הצליח לרוץ"
 
@@ -12276,7 +12302,7 @@ msgstr "לא ניתן היה להתחיל את ההתקנה במכונה שלכ�
 msgid "Could not start the live session"
 msgstr "לא ניתן היה להתחיל את סשן זמן האמת"
 
-#: src/components/conversation/AutomateMessage.tsx
+#: src/components/vibe-button/VibeButton.tsx
 msgid "Could not start the session"
 msgstr ""
 
@@ -13542,6 +13568,7 @@ msgstr "מחיקה"
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -14527,6 +14554,7 @@ msgid "Discard draft"
 msgstr "השליכו טיוטה"
 
 #: src/components/assets/editor/DocumentSaveNotice.tsx
+#: src/components/assets/editor/file-conflict.tsx
 msgid "Discard edits and reload"
 msgstr "ביטול העריכות וטעינה מחדש"
 
@@ -14784,6 +14812,7 @@ msgstr "הושלם"
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/nano-app/AppStatusChip.tsx
+#: src/components/project-plugins/TryPluginBar.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
@@ -16512,6 +16541,7 @@ msgstr "נכשל"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/project-activity-strip/LearningCard.tsx
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
@@ -17071,6 +17101,7 @@ msgid "File"
 msgstr "קובץ"
 
 #: src/components/assets/editor/DocumentSaveNotice.tsx
+#: src/components/assets/editor/file-conflict.tsx
 msgid "File changed outside this editor. Your edits are preserved."
 msgstr "הקובץ השתנה מחוץ לעורך הזה. העריכות שלכם נשמרו בטיוטה."
 
@@ -17487,6 +17518,7 @@ msgstr "תקנו הכל"
 msgid "Fix both"
 msgstr "תיקון שניהם"
 
+#: src/components/project-plugins/PluginChecks.tsx
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Fix it"
@@ -17572,6 +17604,7 @@ msgid "Flowchart"
 msgstr "תרשים זרימה"
 
 #: src/components/entity-card/entity-card-rows.ts
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/token-plan/FundingChain.tsx
 #: src/components/version-popover/hub-release-label.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -18573,6 +18606,7 @@ msgstr "עלו כיוון למעלה"
 
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/inbound/InboundView.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
 msgid "Goes to"
 msgstr "מועבר אל"
 
@@ -19164,6 +19198,7 @@ msgstr "כותרת דף הבית נשמרה"
 msgid "hook"
 msgstr "חוק"
 
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-resource-list/resource-meta.ts
 msgid "Hook"
 msgstr "הוק"
@@ -20012,6 +20047,7 @@ msgstr "בתוך"
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/install/InstallButton.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
+#: src/components/project-plugins/PublishedPluginView.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Install"
 msgstr "התקנה"
@@ -20473,6 +20509,10 @@ msgstr "התשובה ניתנה בלי להשתמש בכלים."
 #~ msgid "It answers customers while nobody on the team has picked the ticket up. It runs on this computer, so it answers only while this computer is on."
 #~ msgstr "הוא עונה ללקוחות כל עוד אף אחד מהצוות לא לקח את הפנייה לטיפול. הוא פועל במחשב הזה, ולכן עונה רק כשהמחשב דלוק."
 
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It asks for"
+msgstr "הוא מבקש"
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "it asks for a refund or disputes a charge"
 msgstr "היא מבקשת החזר כספי או מערערת על חיוב"
@@ -20534,6 +20574,10 @@ msgstr "זה לא עבד. יש לנסות שוב."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #~ msgid "IT Disabled: this machine refuses IT messages. Click to enable."
 #~ msgstr "IT מושבת: מכונה זו אינה מקבלת הודעות IT. לחיצה להפעלה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It does not say what it does"
+msgstr "לא כתוב מה הוא עושה"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
 msgid "It doesn't appear to be installed on your computer. Would you like to install it now?"
@@ -20679,6 +20723,47 @@ msgstr "הוא רץ אחרי כל כלי."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "הסוכן יופעל שוב בפעם הבאה שהפרויקט ייפתח."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before {tool}."
+msgstr "הוא רץ לפני {tool}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs before every tool."
+msgstr "הוא רץ לפני כל כלי."
+
+#: src/components/project-plugins/PublishedPluginView.tsx
+msgid "It runs by itself"
+msgstr "רץ מעצמו"
+
+#. placeholder {0}: startsWords(part)
+#: src/components/install/AddAssetDialog.tsx
+msgid "It runs by itself: {0}"
+msgstr "רץ מעצמו: {0}"
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs by itself."
+msgstr "הוא רץ מעצמו."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on {event}."
+msgstr "הוא רץ ב־{event}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs on every message."
+msgstr "הוא רץ בכל הודעה."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when a session starts."
+msgstr "הוא רץ כשסשן מתחיל."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It runs when the agent finishes."
+msgstr "הוא רץ כשהסוכן מסיים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "It says what it does"
+msgstr "כתוב מה הוא עושה"
 
 #: src/components/conversation/it-reply.ts
 msgid "IT session · done"
@@ -20866,6 +20951,8 @@ msgid "just cloned"
 msgstr "שוכפל זה עתה"
 
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
+#: src/components/project-plugins/plugin-words.tsx
+#: src/components/project-plugins/PluginReleases.tsx
 #: src/notifications/feed/NotificationFeed.tsx
 #: src/utils/format-time-ago.ts
 #: src/utils/format-time-ago.ts
@@ -23613,6 +23700,10 @@ msgstr "עוד"
 #: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PluginReleases.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 #: src/components/ui/breadcrumb.tsx
 #: src/pages/flow-page/vibe-recent-sessions.tsx
@@ -23823,6 +23914,8 @@ msgstr "שם"
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 #: src/components/organization/budgets/EditableTitle.tsx
 #: src/components/organization/tabs/GeneralTab.tsx
+#: src/components/project-plugins/NewPluginDialog.tsx
+#: src/components/project-plugins/PluginSettings.tsx
 #: src/components/quick-create/ChartCreateDialog.tsx
 #: src/components/quick-create/DatasetCreateDialog.tsx
 #: src/components/quick-create/McpCreateDialog.tsx
@@ -23961,6 +24054,7 @@ msgstr ""
 #: src/components/data-sources/health-style.ts
 #: src/components/items/item-state.ts
 #: src/components/project-home/ProjectDependenciesCard.tsx
+#: src/components/project-plugins/plugin-words.tsx
 msgid "Needs attention"
 msgstr "דורש תשומת לב"
 
@@ -24013,6 +24107,7 @@ msgstr "נדרשים ערכים"
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/phone-shell/MobileChats.tsx
+#: src/components/project-plugins/plugin-words.tsx
 msgid "Needs you"
 msgstr "מחכה לכם"
 
@@ -24097,6 +24192,7 @@ msgstr "חדש"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 #: src/components/project-home/ProjectHome.tsx
+#: src/components/project-plugins/PluginContents.tsx
 #: src/components/quick-create/QuickCreateModal.tsx
 #: src/components/quick-create/QuickCreateNewSection.tsx
 #: src/components/quick-create/QuickCreateTile.tsx
@@ -24145,6 +24241,7 @@ msgid "New asset"
 msgstr "נכס חדש"
 
 #: src/components/automations/AutomationsList.tsx
+#: src/components/automations/MessageRulePage.tsx
 msgid "New automation"
 msgstr "אוטומציה חדשה"
 
@@ -26745,6 +26842,7 @@ msgstr "לא נשמר."
 
 #: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/MessageBubble.tsx
+#: src/components/project-plugins/plugin-words.tsx
 msgid "Not sent"
 msgstr "לא נשלח"
 
@@ -27685,6 +27783,10 @@ msgstr "רק במכשיר הזה. היא אינה נשמרת בפרויקט וא
 #~ msgid "Only people you share with can view this agent."
 #~ msgstr "רק אנשים ששיתפתם איתם יכולים לצפות בסוכן הזה."
 
+#: src/components/project-plugins/plugin-words.tsx
+msgid "Only the newest version can be withdrawn."
+msgstr "אפשר למשוך חזרה רק את הגרסה האחרונה."
+
 #: src/components/conversation/SecureSendDialog.tsx
 msgid "Only the other members can open it — they save it as a credential."
 msgstr "רק שאר החברים יכולים לפתוח אותו — הם שומרים אותו כפרטי גישה."
@@ -28297,6 +28399,7 @@ msgstr "פתיחה בטרמינל"
 msgid "Open in the conversation"
 msgstr ""
 
+#: src/components/automations/MessageRulePage.tsx
 #: src/components/links/LinkMenu.tsx
 msgid "Open in Vibe"
 msgstr "פתיחה ב-Vibe"
@@ -29296,6 +29399,7 @@ msgstr "שינויים, סביבה, שירותים"
 msgid "Overview"
 msgstr "סקירה כללית"
 
+#: src/components/assets/editor/file-conflict.tsx
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 msgid "Overwrite"
@@ -29816,6 +29920,30 @@ msgstr "אנשים בסוכנים אחרים לא מקבלים את {name}."
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
 #~ msgstr "אנשים מחוץ לפרויקט יכולים להריץ אותו מקישור ההפעלה רק עם פריסה ציבורית. כל אחד מקבל מכונה משלו, במימון של עד ${DEFAULT_CAP_USD} מ-{0}."
 
+#: src/components/project-plugins/WithdrawDialog.tsx
+msgid "People see this beside {version}."
+msgstr "אנשים רואים את זה ליד {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there do not get it yet."
+msgstr "אנשים שם עוד לא מקבלים אותו."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until it is reviewed."
+msgstr "אנשים שם מקבלים את {has} עד שייבדק."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {has} until the scan is done."
+msgstr "אנשים שם מקבלים את {has} עד שהסריקה תסתיים."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there get {version}."
+msgstr "אנשים שם מקבלים את {version}."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "People there still get {has}."
+msgstr "אנשים שם עדיין מקבלים את {has}."
+
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "People without their own limit get this."
 msgstr "אנשים בלי מגבלה משלהם מקבלים את זו."
@@ -30254,7 +30382,12 @@ msgstr "אנא נסו שוב."
 msgid "plugin"
 msgstr "תוסף"
 
+#: src/components/install/AddAssetDialog.tsx
+#: src/components/project-plugins/PluginPackage.tsx
+#: src/components/project-plugins/ProjectPlugins.tsx
+#: src/components/project-plugins/PublishedPluginView.tsx
 #: src/components/project-resource-list/resource-meta.ts
+#: src/components/quick-create/registry.ts
 #: src/i18n/type-labels.ts
 msgid "Plugin"
 msgstr "תוסף"
@@ -30267,7 +30400,10 @@ msgstr "התוסף נוצר"
 msgid "Plugin enable/disable flags"
 msgstr "דגלי הפעלה/השבתה לתוסף"
 
+#: src/components/project-plugins/ProjectPlugins.tsx
 #: src/components/settings-view/settings-utils.ts
+#: src/i18n/type-labels.ts
+#: src/navigation/asset-doc-types.ts
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Plugins"
 msgstr "תוספים"
@@ -32682,6 +32818,7 @@ msgstr "יוסרו: {removes}"
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/PendingActionsChip.tsx
 #: src/components/footer/PendingActionsChip.tsx
+#: src/components/project-plugins/PluginSettings.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -32694,8 +32831,10 @@ msgstr "שינוי שם"
 
 #. placeholder {0}: browser.name
 #. placeholder {0}: c.displayName
+#. placeholder {0}: plugin.name
 #: src/components/footer/BrowserChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
+#: src/components/project-plugins/PluginSettings.tsx
 msgid "Rename {0}"
 msgstr "שנו שם {0}"
 
@@ -33782,6 +33921,7 @@ msgstr "חוקים"
 #: src/components/floating-chat/toolEventDescriptor.ts
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/links/LinkMenu.tsx
+#: src/components/project-plugins/PluginTests.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -34121,6 +34261,7 @@ msgstr "פועל"
 #: src/components/data-sources/health-style.ts
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/items/item-state.ts
+#: src/components/project-plugins/PluginTests.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/ClassifyTable.tsx
@@ -34420,6 +34561,8 @@ msgstr "ארגז החול שודרג"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
+#: src/components/project-plugins/PluginContents.tsx
+#: src/components/project-plugins/PluginReleases.tsx
 #: src/components/prompt-library/PromptEditDialog.tsx
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
@@ -36248,6 +36391,7 @@ msgstr "מגדיר…"
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/project-plugins/PluginPage.tsx
 #: src/components/settings-view/SettingsView.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -37374,6 +37518,7 @@ msgstr "כישור"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-resource-list/resource-meta.ts
 #: src/components/quick-create/registry.ts
 msgid "Skill"
@@ -37546,6 +37691,7 @@ msgstr "דולג: הבדיקה שלפני ההרצה לא מצאה דבר"
 msgid "Slack"
 msgstr "Slack"
 
+#. placeholder {0}: slide + 1
 #: src/components/assets/editor/pptx/PptxFileEditor.tsx
 msgid "Slide {0}"
 msgstr "שקופית {0}"
@@ -38356,6 +38502,11 @@ msgstr "להישאר ב-Vibe"
 #~ msgid "Stay on for"
 #~ msgstr "להישאר פעילה למשך"
 
+#. placeholder {0}: plugin.stays.join(', ')
+#: src/components/project-plugins/PluginContents.tsx
+msgid "Stays in the project, never released: {0}"
+msgstr "נשאר בפרויקט, לא משוחרר לעולם: {0}"
+
 #: src/components/conversation/SteerLine.tsx
 msgid "Steer → @Support agent"
 msgstr ""
@@ -38498,6 +38649,7 @@ msgstr "עצרו"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 #: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/project-plugins/PluginReleases.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
 msgid "Stopped"
@@ -38645,6 +38797,7 @@ msgstr "שם תת-צוות…"
 
 #: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/project-plugins/plugin-words.tsx
 msgid "Subagent"
 msgstr "תת-סוכן"
 
@@ -39584,6 +39737,11 @@ msgstr ""
 #~ msgid "The {0} is connected. Which profile it is on is not known."
 #~ msgstr ""
 
+#. placeholder {0}: members.length
+#: src/components/project-plugins/PluginSettings.tsx
+msgid "The {0} people on the project"
+msgstr "{0} האנשים בפרויקט"
+
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
 msgstr "ה-{typeNoun}"
@@ -40392,6 +40550,10 @@ msgstr "הספק דחה את הטוקן השמור."
 #: src/components/credentials/CredentialTestButton.tsx
 #~ msgid "The provider took the key ({0})"
 #~ msgstr ""
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "The public Codex directory does not take plugins with hooks. Without the hook, people can find the plugin there."
+msgstr "ספריית Codex הציבורית לא מקבלת תוספים עם ווים. בלי הוו, אנשים יכולים למצוא שם את התוסף."
 
 #: src/components/rag/RagView.tsx
 msgid "The query failed"
@@ -41237,6 +41399,10 @@ msgstr "זה מפתח הגישה הראשון בחשבון שלך. כדי לאמ
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "This is the link to share. People the project is shared with launch it on their desktop; anyone else gets a machine of their own when the agent has a public deployment."
 #~ msgstr "זה הקישור לשיתוף. אנשים שהפרויקט משותף איתם מפעילים אותו בדסקטופ שלהם; כל אחד אחר מקבל מכונה משלו כשלסוכן יש פריסה ציבורית."
+
+#: src/components/project-plugins/plugin-words.tsx
+msgid "This is the project that makes it. Pick another one."
+msgstr "זה הפרויקט שיוצר אותו. בחרו פרויקט אחר."
 
 #. placeholder {0}: conversation?.title ?? ''
 #: src/components/conversation/AutomationMessageActions.tsx
@@ -42132,6 +42298,7 @@ msgstr "היום"
 #: src/components/cost-dashboard/constants.ts
 #: src/components/cron-view/CronForm.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
+#: src/components/project-plugins/plugin-words.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/token-plan/MembersTable.tsx
 msgid "Today"
@@ -42570,9 +42737,12 @@ msgstr "ניסיון"
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/OrgView.tsx
+#: src/components/project-plugins/PluginReleases.tsx
+#: src/components/project-plugins/PluginReleases.tsx
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/task-receive/LaunchDialog.tsx
 #: src/components/terminal/TerminalPanel.tsx
+#: src/components/vibe-button/VibeButton.tsx
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
@@ -42598,6 +42768,7 @@ msgstr "נסו התקנה אוטומטית (מקליד את הפקודה בטר�
 
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+#: src/components/project-plugins/PluginPage.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Try it"
 msgstr "נסו את זה"
@@ -42629,7 +42800,7 @@ msgstr "מנסים את {0}"
 msgid "Trying {name}"
 msgstr "מנסים את {name}"
 
-#. placeholder {0}: import { plural } from '@lingui/core/macro'; import { Trans } from '@lingui/react/macro'; import { ChevronDown } from 'lucide-react'; import { useState } from 'react'; import { AgentPlugin, tabManager, type AgenticProcess } from '@sdk'; import { iconForType } from '@src/components/graph-view/icons/iconRegistry'; import { Button } from '@src/components/ui/button'; import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, } from '@src/components/ui/dropdown-menu'; import { DockPointer } from '@src/navigation/DockPointer'; import { useDockNavigation } from '@src/navigation/useDockNavigation'; import { targetName, TargetIcon } from './plugin-words'; import { agentOf, triedIn, tryPlugin, type TryAgent } from './try-plugin'; /** Above a session that tries a plugin: which one, in which agent, and Done, which ends it. Nothing on any other session. */ export function TryPluginBar({ process }: { process: AgenticProcess }) { const { navigation } = useDockNavigation(); const [busy, setBusy] = useState(false); const plugin = triedIn(process); const projectId = process.project_id; if (!plugin || !projectId) return null; const Icon = iconForType(AgentPlugin.type); const agent = agentOf(process.worker_type); const name = <b className="font-medium">{plugin.name}</b>; const end = () => tabManager.closeTarget(process.typeId); const done = async () => { setBusy(true); navigation.openDock(DockPointer.forProjectPlugins(projectId, { pluginId: plugin.id })); await end(); }; const switchTo = async (next: TryAgent) => { setBusy(true); if (await tryPlugin(navigation, projectId, plugin, next)) await end(); setBusy(false); }; return ( <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-2 text-sm" data-testid="try-plugin-bar"> <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="min-w-0 flex-1 truncate"> {plugin.changes ? ( <Trans> Trying {name} with its {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })} </Trans> ) : ( <Trans>Trying {name}</Trans> )} </span> {agent && ( <DropdownMenu modal={false}> <DropdownMenuTrigger asChild> <Button size="sm" variant="outline" disabled={busy || plugin.agents.length < 2} data-testid="try-plugin-agent"> <TargetIcon target={agent} className="h-3.5 w-3.5" /> {targetName(agent)} <ChevronDown className="h-3 w-3" /> </Button> </DropdownMenuTrigger> <DropdownMenuContent align="end"> {plugin.agents .filter((other) => other !== agent) .map((other) => ( <DropdownMenuItem key={other} onSelect={() => void switchTo(other)} data-testid={`try-plugin-in-${other}`}> <TargetIcon target={other} /> {targetName(other)} </DropdownMenuItem> ))} </DropdownMenuContent> </DropdownMenu> )} <Button size="sm" variant="outline" disabled={busy} onClick={() => void done()} data-testid="try-plugin-done"> <Trans>Done</Trans> </Button> </div> ); } 
+#. placeholder {0}: import { plural } from '@lingui/core/macro'; import { Trans } from '@lingui/react/macro'; import { ChevronDown } from 'lucide-react'; import { useState } from 'react'; import { AgentPlugin, tabManager, type AgenticProcess } from '@sdk'; import { iconForType } from '@src/components/graph-view/icons/iconRegistry'; import { Button } from '@src/components/ui/button'; import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, } from '@src/components/ui/dropdown-menu'; import { DockPointer } from '@src/navigation/DockPointer'; import { useDockNavigation } from '@src/navigation/useDockNavigation'; import { targetName, TargetIcon } from './plugin-words'; import { agentOf, triedIn, tryPlugin, type TryAgent } from './try-plugin'; /** Above a session that tries a plugin: which one, in which agent, and Done, which ends it. Nothing on any other session. */ export function TryPluginBar({ process }: { process: AgenticProcess }) { const { navigation } = useDockNavigation(); const [busy, setBusy] = useState(false); const plugin = triedIn(process); const projectId = process.project_id; if (!plugin || !projectId) return null; const Icon = iconForType(AgentPlugin.type); const agent = agentOf(process.worker_type); const name = <b className="font-medium">{plugin.name}</b>; const end = () => tabManager.closeTarget(process.typeId); const done = async () => { setBusy(true); navigation.openDock(DockPointer.forProjectPlugins(projectId, { pluginId: plugin.id })); await end(); }; const switchTo = async (next: TryAgent) => { setBusy(true); if (await tryPlugin(navigation, projectId, plugin, next)) await end(); setBusy(false); }; return ( <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-2 text-sm" data-testid="try-plugin-bar"> <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /> <span className="min-w-0 flex-1 truncate"> {plugin.changes ? ( <Trans> Trying {name} with its{' '} {plural(plugin.changes, { one: '# unreleased change', other: '# unreleased changes' })} </Trans> ) : ( <Trans>Trying {name}</Trans> )} </span> {agent && ( <DropdownMenu modal={false}> <DropdownMenuTrigger asChild> <Button size="sm" variant="outline" disabled={busy || plugin.agents.length < 2} data-testid="try-plugin-agent" > <TargetIcon target={agent} className="h-3.5 w-3.5" /> {targetName(agent)} <ChevronDown className="h-3 w-3" /> </Button> </DropdownMenuTrigger> <DropdownMenuContent align="end"> {plugin.agents .filter((other) => other !== agent) .map((other) => ( <DropdownMenuItem key={other} onSelect={() => void switchTo(other)} data-testid={`try-plugin-in-${other}`} > <TargetIcon target={other} /> {targetName(other)} </DropdownMenuItem> ))} </DropdownMenuContent> </DropdownMenu> )} <Button size="sm" variant="outline" disabled={busy} onClick={() => void done()} data-testid="try-plugin-done"> <Trans>Done</Trans> </Button> </div> ); } 
 #: src/components/project-plugins/TryPluginBar.tsx
 msgid "Trying {name} with its {0}"
 msgstr "מנסים את {name} עם {0}"
@@ -42675,6 +42846,7 @@ msgstr "כבו"
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/project-plugins/PluginPackage.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "Turn on"
@@ -42810,6 +42982,7 @@ msgstr "תחת OAuth & Permissions הוסיפו את ה-bot scopes channels:hist
 #: src/components/image-annotator/AnnotatorToolbar.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/notifications-view/NotificationsView.tsx
+#: src/components/project-plugins/PluginChecks.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -43210,6 +43383,11 @@ msgstr ""
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 #~ msgid "Update to"
 #~ msgstr "עדכון ל-"
+
+#. placeholder {0}: plugin.newer
+#: src/components/project-plugins/PluginPackage.tsx
+msgid "Update to {0}"
+msgstr "עדכון ל־{0}"
 
 #: src/components/connections-manager/credential-rows-view.tsx
 msgid "Update values"
@@ -43879,6 +44057,8 @@ msgstr "מאמת…"
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/project-deployments/DeploymentSettings.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
+#: src/components/project-plugins/ReleaseDialog.tsx
 #: src/notifications/error-detail.ts
 msgid "Version"
 msgstr "גרסה"
@@ -44549,14 +44729,15 @@ msgstr "מה לא עובד, מה לצרף ומי מקבל"
 msgid "What it did"
 msgstr "מה נעשה"
 
-#: src/components/project-plugins/PluginSettings.tsx
-msgid "What it does"
-msgstr "מה הסוכן עושה"
-
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #~ msgid "What it does"
 #~ msgstr "מה הסוכן עושה"
+
+#: src/components/project-plugins/PluginSettings.tsx
+msgctxt "a plugin"
+msgid "What it does"
+msgstr "מה הוא עושה"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "What it is"
@@ -44583,7 +44764,7 @@ msgstr "מה שאנשים רואים באפליקציית המייל שלהם."
 msgid "What should change here?"
 msgstr "מה צריך להשתנות כאן?"
 
-#: src/components/conversation/AutomateMessage.tsx
+#: src/components/automations/MessageRulePage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"
 msgstr "מה צריך לקרות עם הודעות כאלה?"
@@ -44960,10 +45141,6 @@ msgstr "של מי זה"
 #: src/components/project-plugins/WithdrawDialog.tsx
 msgid "Why"
 msgstr "למה"
-
-#: src/components/tags/ClassifyTable.tsx
-#~ msgid "Why"
-#~ msgstr ""
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
 msgid "Why (optional)"
@@ -45823,129 +46000,6 @@ msgstr "מפתח הספק שלכם. השימוש מחויב בחשבון הספ�
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Your pick on this computer"
 #~ msgstr "הבחירה שלכם במחשב הזה"
-
-#: src/components/project-plugins/PluginSettings.tsx
-msgctxt "a plugin"
-msgid "What it does"
-msgstr "מה הוא עושה"
-
-#. placeholder {0}: plugin.newer
-#: src/components/project-plugins/PluginPackage.tsx
-msgid "Update to {0}"
-msgstr "עדכון ל־{0}"
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "This is the project that makes it. Pick another one."
-msgstr "זה הפרויקט שיוצר אותו. בחרו פרויקט אחר."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "The public Codex directory does not take plugins with hooks. Without the hook, people can find the plugin there."
-msgstr "ספריית Codex הציבורית לא מקבלת תוספים עם ווים. בלי הוו, אנשים יכולים למצוא שם את התוסף."
-
-#. placeholder {0}: members.length
-#: src/components/project-plugins/PluginSettings.tsx
-msgid "The {0} people on the project"
-msgstr "{0} האנשים בפרויקט"
-
-#. placeholder {0}: plugin.stays.join(', ')
-#: src/components/project-plugins/PluginContents.tsx
-msgid "Stays in the project, never released: {0}"
-msgstr "נשאר בפרויקט, לא משוחרר לעולם: {0}"
-
-#: src/components/project-plugins/WithdrawDialog.tsx
-msgid "People see this beside {version}."
-msgstr "אנשים רואים את זה ליד {version}."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "People there do not get it yet."
-msgstr "אנשים שם עוד לא מקבלים אותו."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "People there get {has} until it is reviewed."
-msgstr "אנשים שם מקבלים את {has} עד שייבדק."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "People there get {has} until the scan is done."
-msgstr "אנשים שם מקבלים את {has} עד שהסריקה תסתיים."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "People there get {version}."
-msgstr "אנשים שם מקבלים את {version}."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "People there still get {has}."
-msgstr "אנשים שם עדיין מקבלים את {has}."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "Only the newest version can be withdrawn."
-msgstr "אפשר למשוך חזרה רק את הגרסה האחרונה."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs before {tool}."
-msgstr "הוא רץ לפני {tool}."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs before every tool."
-msgstr "הוא רץ לפני כל כלי."
-
-#: src/components/project-plugins/PublishedPluginView.tsx
-msgid "It runs by itself"
-msgstr "רץ מעצמו"
-
-#. placeholder {0}: startsWords(part)
-#: src/components/install/AddAssetDialog.tsx
-msgid "It runs by itself: {0}"
-msgstr "רץ מעצמו: {0}"
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs by itself."
-msgstr "הוא רץ מעצמו."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs on {event}."
-msgstr "הוא רץ ב־{event}."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs on every message."
-msgstr "הוא רץ בכל הודעה."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs when a session starts."
-msgstr "הוא רץ כשסשן מתחיל."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It runs when the agent finishes."
-msgstr "הוא רץ כשהסוכן מסיים."
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It says what it does"
-msgstr "כתוב מה הוא עושה"
-
-#: src/components/project-plugins/plugin-words.tsx
-msgid "It does not say what it does"
-msgstr "לא כתוב מה הוא עושה"
-
-#: src/components/project-plugins/PublishedPluginView.tsx
-msgid "It asks for"
-msgstr "הוא מבקש"
-
-#: src/components/project-plugins/PluginReleases.tsx
-msgid "Could not make the file"
-msgstr "לא הצלחנו ליצור את הקובץ"
-
-#: src/components/project-plugins/PluginContents.tsx
-msgid "1 part"
-msgstr "חלק אחד"
-
-#. placeholder {0}: listOf(plugin.runs)
-#: src/components/project-plugins/PluginPackage.tsx
-msgid "{0}: off on this computer"
-msgstr "{0}: כבוי במחשב הזה"
-
-#. placeholder {0}: facts.path
-#: src/components/project-plugins/plugin-words.tsx
-msgid "{0} is not in the plugin, so it is not there for anyone else."
-msgstr "{0} לא בתוסף, ולכן אין אותו אצל אף אחד אחר."
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 msgid "Your project is behind on {branch}. Pull to bring the shared version in."
