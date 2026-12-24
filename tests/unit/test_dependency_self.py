@@ -68,3 +68,9 @@ async def test_a_subfolder_project_that_names_itself_by_path_is_no_error(checkou
     project = await _project(checkout / "qa_developer", {"dependencies": {"q": itself}})
     [state] = await project_dependencies.resolve(project, fetch=False)
     assert (state.state, state.local_path) == ("ready", None), state
+
+
+async def test_an_optional_dependency_on_its_own_repository_needs_no_install(checkout: Path) -> None:
+    project = await _project(checkout / "qa_developer", {"optionalDependencies": {"q": f"git+{REPO_URL}"}})
+    [state] = await project.dependencies()
+    assert state.state == "ready", state

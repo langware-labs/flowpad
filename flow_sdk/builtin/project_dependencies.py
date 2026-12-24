@@ -801,7 +801,8 @@ async def _resolve(
     states: list[DependencyState] = []
     desired: dict[str, tuple["Folder", dict]] = {}
     # Both read git and the project's files: off the loop, which every other request waits on.
-    seen = {f"ref:{asset}"} if asset else await asyncio.to_thread(_own_identities, root, pid)
+    itself = {f"ref:{asset}"} if asset else await asyncio.to_thread(_own_identities, root, pid)
+    seen: set[str] = set()
     declared_by: dict[str, str] = {}
     rows: dict = {}   # dataset rows, read once for every value id this walk resolves
     # (entry, base, own, via_path): ``own`` = declared by this project — its root file or one of its
@@ -830,23 +831,24 @@ async def _resolve(
         if via is not None and source.kind == "file":
             states.append(state("invalid", reason=f"ignored: a file: source is honoured only in a project's own {flow_json.FLOW_JSON}"))
             continue
+        identity = _identity(dep, base)
+        if identity in itself:
+            # The project naming itself, or the repo it is a subfolder of, is a no-op: it is already
+            # here. That repo is never linked: it contains this project, and projects do not nest.
+            # Asked before "is it installed", which goes by the link: there is none here.
+            if via is None:
+                states.append(state("ready", reason="this is the project itself, or the repository it is in"))
+            continue
         if not dep.required and dep.name not in wanted_optionals:
             failed = _LAST_FAILURE.get(key)
             # An install that was tried and failed says why; one never tried is just waiting.
             states.append(state(failed[0], reason=failed[1]) if failed else state("not_installed"))
             continue
-        identity = _identity(dep, base)
         if identity in seen:
             # Transitively a repeat is the normal shape of a graph (a diamond, a cycle).
-            # Declared twice in THIS project's own file it is a mistake worth naming. The project
-            # naming itself, or the repo it is a subfolder of, is a no-op: it is already here. That
-            # repo is never linked: it contains this project, and projects do not nest.
+            # Declared twice in THIS project's own file it is a mistake worth naming.
             if via is None:
-                first = declared_by.get(identity)
-                states.append(
-                    state("invalid", reason=f"the same source as {first!r}") if first
-                    else state("ready", reason="this is the project itself, or the repository it is in")
-                )
+                states.append(state("invalid", reason=f"the same source as {declared_by[identity]!r}"))
             continue
         seen.add(identity)
         declared_by[identity] = dep.name if via is None else f"{via}/{dep.name}"
