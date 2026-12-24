@@ -4,7 +4,7 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { apiClient, FSRef } from '@sdk';
 import { addressWithKey } from '@sdk/page-state';
@@ -139,6 +139,7 @@ describe('the page', () => {
 
 describe('the card', () => {
   let show: (inView: boolean) => void;
+  let hasFocus: MockInstance<() => boolean>;
   beforeEach(() => {
     vi.stubGlobal(
       'IntersectionObserver',
@@ -150,7 +151,7 @@ describe('the card', () => {
         disconnect() {}
       },
     );
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
   const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
   const button = (name: string) => screen.queryByTestId<HTMLButtonElement>(`page-access-${name}`);
@@ -202,6 +203,17 @@ describe('the card', () => {
     expect(calls).toEqual([REQUEST]);
     expect(button('reject')!.disabled).toBe(false);
 
+    for (const [whole, focused] of [
+      [false, true],
+      [true, false],
+    ]) {
+      hasFocus.mockReturnValue(focused);
+      show(whole);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+      expect(button('approve')!.disabled).toBe(true);
+    }
+
+    hasFocus.mockReturnValue(true);
     show(true);
     await act(async () => void (await vi.advanceTimersByTimeAsync(999)));
     expect(button('approve')!.disabled).toBe(true);
