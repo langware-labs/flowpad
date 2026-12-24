@@ -22,6 +22,13 @@ time.sleep(60)
 """
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.worker_scan_one_table_read.rules: FAILING? read this tag's rules before editing -
+#       one read of the process table per scan; never raise the limit
+# flowpad:endcapsule tag
 def test_the_first_worker_scan_takes_500_ms_at_most(monkeypatch) -> None:
     worker = subprocess.Popen([sys.executable, "-c", _WORKER], stdout=subprocess.PIPE, text=True)
     try:
