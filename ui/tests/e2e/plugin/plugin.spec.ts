@@ -6,13 +6,13 @@ import * as path from 'node:path';
 
 import { Rig } from './_rig';
 
-const rig = new Rig();
+let rig: Rig;
 /** The sample project with its plugin already in it. One id is one plugin on a computer, so each has its own. */
 const withPlugin = (block = '') =>
   `import uuid; write_project(root); write_plugin(root, id=str(uuid.uuid4()), ${block})`;
 const GITHUB_ONLY = withPlugin('places={"flowpad": False}');
 
-test.beforeAll(() => rig.start());
+test.beforeAll(() => (rig = new Rig()).start());
 test.afterAll(() => rig.stop());
 test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('llm-setup-modal-seen', 'true')));
 
