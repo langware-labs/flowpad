@@ -647,9 +647,23 @@ async def resolve(
     return [await describe_dependency(state) for state in states]
 
 
+def declares_project(folder: Path) -> bool:
+    """True when ``folder`` carries what makes a dependency's folder a project of its own."""
+    from flow_sdk.assets.project_manifest import manifest_path  # noqa: PLC0415
+
+    return (folder / flow_json.FLOW_JSON).is_file() or manifest_path(folder).is_file()
+
+
+async def would_nest_projects(folder: str, root: str) -> bool:
+    """True when linking ``folder`` would make it a project around the one at ``root``. A plain folder
+    above the project links like any other, and so does one that already is a project here."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    return is_path_under(root, folder) and declares_project(Path(folder)) and not await Project._mount_owners(folder)
+
+
 async def dependency_project(state: DependencyState, *, create: bool = False) -> Optional["Project"]:
     """Resolve a provider by its natural key, never by the consuming project's context."""
-    from flow_sdk.assets.project_manifest import manifest_path  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.schema.data_spec.flow_json_spec import parse_id  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
@@ -671,7 +685,7 @@ async def dependency_project(state: DependencyState, *, create: bool = False) ->
     # links, it does not make the folder a project. Projects do not nest, so no provider is made here.
     if any(owner._visible() for owner in await Project._enclosing_owners(str(root))):
         return None
-    if create and ((root / flow_json.FLOW_JSON).is_file() or manifest_path(root).is_file()):
+    if create and declares_project(root):
         async with keyed_loop_lock(_PROVIDER_LOCKS, str(root)):
             return await Project.recover_by_path(str(root))
     return None
@@ -911,6 +925,9 @@ async def _resolve(
         # assets is simply already in its context (``_ref`` returns it with nothing to link).
         if found.resolved is None and is_path_under(found.path, root_canon):
             states.append(state("invalid", reason="a dependency cannot be inside the project itself"))
+            continue
+        if found.resolved is None and await would_nest_projects(found.path, root_canon):
+            states.append(state("invalid", reason="this folder is a project that contains this one; projects do not nest"))
             continue
         # Only a checkout Flowpad cloned is Flowpad's to keep current; one the person made is theirs.
         checkout = await _checkout_status(found.path) if source.kind == "git" and found.cloned and found.path else None

@@ -100,3 +100,17 @@ async def test_an_asset_that_names_itself_is_told_so(tmp_path: Path) -> None:
     (Path(agent.asset_ref) / "flow.json").write_text(json.dumps(itself), encoding="utf-8")
     [state] = await project.dependencies(asset=str(agent.typeid))
     assert (state.state, state.reason) == ("ready", "this is the asset itself")
+
+
+@pytest.mark.parametrize("above_is_a_project", [True, False])
+async def test_the_folder_above_never_stops_the_other_dependencies(tmp_path: Path, above_is_a_project: bool) -> None:
+    above, notes = tmp_path / "above", tmp_path / "notes"
+    above.mkdir()
+    notes.mkdir()
+    if above_is_a_project:
+        (above / "flow.json").write_text("{}", encoding="utf-8")
+    project = await _project(above / "inner", {"dependencies": {"up": "file:..", "notes": f"file:{notes}"}})
+    states = {state.name: state.state for state in await project_dependencies.resolve(project)}
+    assert states == {"up": "invalid" if above_is_a_project else "ready", "notes": "ready"}
+    linked = [notes] if above_is_a_project else [above, notes]
+    assert project.include_dirs == [canonical_posix_path(str(folder)) for folder in linked]
