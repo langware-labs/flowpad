@@ -503,6 +503,11 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     return new Deployment((await this.post('resume')) as IDeployment);
   }
 
+  /** The address of the caller's own machine of this private deployment, made on their first visit (hub only). */
+  async openOwnMachine(): Promise<string> {
+    return (await this.post<{ workspace_url: string }>('open')).workspace_url;
+  }
+
   /**
    * Bring the machine to a source — the same one again when omitted. It runs once the agent has been quiet for ten
    * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given, and with

@@ -3660,7 +3660,7 @@ msgstr "A restart turns every tag off except the ones on by default. Turn this o
 msgid "A room is the conversation: nobody else to add"
 msgstr "A room is the conversation: nobody else to add"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "A sandbox of your own, ready in about a minute."
 msgstr "A sandbox of your own, ready in about a minute."
@@ -12284,6 +12284,7 @@ msgstr "Couldn't load what this link points at."
 msgid "Couldn’t load your repos."
 msgstr "Couldn’t load your repos."
 
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "Couldn't open a sandbox."
@@ -28273,7 +28274,7 @@ msgstr "Opened existing project"
 msgid "Opening {0}…"
 msgstr "Opening {0}…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening {name}…"
 msgstr "Opening {name}…"
 
@@ -28311,7 +28312,7 @@ msgstr "Opening your invite…"
 msgid "Opening your project…"
 msgstr "Opening your project…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening your sandbox…"
 msgstr "Opening your sandbox…"
 
@@ -41829,6 +41830,7 @@ msgstr "Try"
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx

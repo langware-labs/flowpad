@@ -3660,7 +3660,7 @@ msgstr "تُوقف إعادة التشغيل كل وسم عدا المفعّلة
 msgid "A room is the conversation: nobody else to add"
 msgstr ""
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "A sandbox of your own, ready in about a minute."
 msgstr "بيئة معزولة خاصة بكم، جاهزة خلال دقيقة تقريباً."
@@ -12284,6 +12284,7 @@ msgstr "تعذّر تحميل الوجهة التي يشير إليها هذا �
 msgid "Couldn’t load your repos."
 msgstr "تعذر تحميل مستودعاتكم."
 
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "Couldn't open a sandbox."
@@ -28273,7 +28274,7 @@ msgstr "تم فتح المشروع الموجود"
 msgid "Opening {0}…"
 msgstr "جارٍ فتح {0}…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening {name}…"
 msgstr "جارٍ فتح {name}…"
 
@@ -28311,7 +28312,7 @@ msgstr "جارٍ فتح دعوتكم…"
 msgid "Opening your project…"
 msgstr "جاري فتح المشروع…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening your sandbox…"
 msgstr "جارٍ فتح البيئة المعزولة الخاصة بكم…"
 
@@ -41829,6 +41830,7 @@ msgstr "تجربة"
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx

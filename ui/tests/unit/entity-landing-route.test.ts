@@ -35,6 +35,10 @@ describe('entity landing route', () => {
     expect(leafRoute(`/project/${ID}`)).toBe('project/:projectId');
   });
 
+  it('sends a deployment to the landing that opens your own machine', () => {
+    expect(leafRoute(`/deployment/${ID}`)).toBe('deployment/:deploymentId');
+  });
+
   it('leaves every existing two-segment route where it was', () => {
     expect(leafRoute(`/flow_message/${ID}`)).toBe('flow_message/:messageId');
     expect(leafRoute(`/compute_node/${ID}`)).toBe('compute_node/:nodeId');

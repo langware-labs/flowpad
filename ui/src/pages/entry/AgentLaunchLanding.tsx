@@ -28,6 +28,7 @@ import { useLaunchTracker, useSetupStepTracking } from './launch-analytics';
 import { type LaunchInfo, useLaunchInfo } from './launch-info';
 import { type LaunchPlan, launchPlanToPath } from './launch-plan';
 import { errorProblem, useLaunchTarget } from './launch-target';
+import { OpeningSandbox } from './OpeningSandbox';
 import { useOpenInFlowpad } from './useOpenFlowpad';
 
 /** What the picked (or linked) target is checked out from, for the cloud leg. */
@@ -269,15 +270,7 @@ export default function AgentLaunchLanding({ params }: { params: URLSearchParams
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="w-full max-w-md rounded-lg border border-border p-5 text-start" data-testid="launch-panel">
           {visitorAgentId && trial === 'starting' ? (
-            <div className="flex flex-col items-center gap-3 text-center" data-testid="launch-visitor-starting">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              <p className="text-sm font-medium">
-                {name ? <Trans>Opening {name}…</Trans> : <Trans>Opening your sandbox…</Trans>}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                <Trans>A sandbox of your own, ready in about a minute.</Trans>
-              </p>
-            </div>
+            <OpeningSandbox name={name} testId="launch-visitor-starting" />
           ) : signedOut ? (
             <div className="flex flex-col items-center gap-3 text-center" data-testid="launch-sign-in-card">
               <p className="text-sm font-medium" data-testid="launch-sign-in-title">

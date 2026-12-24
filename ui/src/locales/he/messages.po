@@ -3660,7 +3660,7 @@ msgstr "הפעלה מחדש מכבה כל תגית מלבד אלה שפעילו�
 msgid "A room is the conversation: nobody else to add"
 msgstr ""
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "A sandbox of your own, ready in about a minute."
 msgstr "סנדבוקס משלכם, מוכן תוך דקה בערך."
@@ -12284,6 +12284,7 @@ msgstr "לא ניתן לטעון את היעד של הקישור הזה."
 msgid "Couldn’t load your repos."
 msgstr "לא הצלחנו לטעון את הריפוזיטוריים שלכם."
 
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
 msgid "Couldn't open a sandbox."
@@ -28273,7 +28274,7 @@ msgstr "פתחו פרויקט קיים"
 msgid "Opening {0}…"
 msgstr "פותחים את {0}…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening {name}…"
 msgstr "פותחים את {name}…"
 
@@ -28311,7 +28312,7 @@ msgstr "ההזמנה שלכם נפתחת…"
 msgid "Opening your project…"
 msgstr "פתיחת הפרויקט שלכם…"
 
-#: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/OpeningSandbox.tsx
 msgid "Opening your sandbox…"
 msgstr "פותחים את הסנדבוקס שלכם…"
 
@@ -41829,6 +41830,7 @@ msgstr "ניסיון"
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
+#: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx
