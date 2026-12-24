@@ -19,18 +19,42 @@ CRUD is generic. Stream Inbox management adds explicit rename/delete actions so 
 message bindings and their automations change together, on the backend.
 """
 
-from __future__ import annotations
-
+import asyncio
 import uuid
 from contextvars import ContextVar
-from typing import Any, Optional
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from pydantic import field_validator
 
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
+from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.lw_spec import TagDropSpec, TagPutSpec, TagWriteResultSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.tags.grammar import normalize_tag
+
+if TYPE_CHECKING:
+    from flow_sdk.lw.collection import ProjectWrite
+
+
+def _find_answered_revision(doc: Path, written: bytes) -> str:
+    """The revision a write answers once its doc is indexed. Indexing may stamp the doc's id into it: then it is
+    the revision of the stamped doc. Any other difference is someone else's write, which the caller has not seen,
+    so it gets the revision of its own and its next write is refused. So does a doc that cannot be read back."""
+    from flow_sdk.assets.document import content_revision, read_document_bytes
+    from flow_sdk.assets.frontmatter import merge_frontmatter
+    from flow_sdk.capsules.errors import CapsuleError
+
+    ours = written
+    try:
+        now = doc.read_bytes()
+        doc_id = read_document_bytes(now).fields.get("id")
+        if doc_id and merge_frontmatter(written.decode("utf-8"), {"id": doc_id}, prepend=True).encode("utf-8") == now:
+            ours = now
+    except (OSError, ValueError, CapsuleError):
+        pass  # the write itself landed: its own revision is the answer
+    return content_revision(ours)
 
 
 class Tag(Entity):
@@ -124,6 +148,60 @@ class Tag(Entity):
             return ApiSuccessResponse(data=await delete(self))
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
+
+    @action.get(action_name="statements")
+    async def statements_action(self, project_id: str) -> ApiResponse:
+        """`GET /tag/<id>/statements?project_id=` — the tag's block in a project and the doc it is in."""
+        from flow_sdk.builtin.remote_worker_session import project_folder
+        from flow_sdk.lw.collection import read_in_project
+
+        folder = await project_folder(project_id)
+        if folder is None:
+            return ApiFailResponse(message=f"Project {project_id} has no folder on this computer", status_code=404)
+        return ApiSuccessResponse(data=await asyncio.to_thread(read_in_project, Path(folder), self.name))
+
+    # ``body`` is built by the action dispatcher from this annotation, so this module has no ``annotations`` future.
+    @action.post(action_name="put")
+    async def put_action(self, body: TagPutSpec) -> ApiResponse:
+        """`POST /tag/<id>/put` — `flow tag put` for this tag in a project (``docs/lw.md``). A project whose docs
+        do not carry the tag gets a new doc. 400 with the command's ``problems`` when the block is refused, 409
+        when the doc is not at ``expected_revision``; nothing is written in either case."""
+        from flow_sdk.lw.collection import put_in_project
+
+        return await self._write_statements(body.project_id, lambda folder: put_in_project(
+            folder, body.kind, self.name, body.block, self.title or self.name, body.expected_revision))
+
+    @action.post(action_name="drop")
+    async def drop_action(self, body: TagDropSpec) -> ApiResponse:
+        """`POST /tag/<id>/drop` — `flow tag drop` for this tag in a project. Refused as ``put`` is."""
+        from flow_sdk.lw.collection import drop_in_project
+
+        return await self._write_statements(
+            body.project_id, lambda folder: drop_in_project(folder, self.name, body.expected_revision))
+
+    async def _write_statements(self, project_id: str, write: "Callable[[Path], ProjectWrite]") -> ApiResponse:
+        """Run ``write`` on the project's folder, index the doc it wrote, and answer."""
+        from flow_sdk.assets.document import DocumentConflict
+        from flow_sdk.builtin.remote_worker_session import project_folder
+        from flow_sdk.fs_store.reindex import reindex_paths
+
+        folder = await project_folder(project_id)
+        if folder is None:
+            return ApiFailResponse(message=f"Project {project_id} has no folder on this computer", status_code=404)
+        try:
+            done = await asyncio.to_thread(write, Path(folder))
+        except DocumentConflict as exc:
+            return ApiFailResponse(message=str(exc), status_code=409,
+                                   data={"code": "stale_document", "path": str(exc.path), "current_revision": exc.current_revision})
+        if done.problems:
+            problems = [str(problem) for problem in done.problems]
+            return ApiFailResponse(message="\n".join(problems), status_code=400, data={"problems": problems})
+        indexed = await reindex_paths([str(done.doc)])
+        warnings = [{"error_code": "not_indexed", "message": f"{path} is written but not indexed"} for path in indexed.skipped]
+        revision = await asyncio.to_thread(_find_answered_revision, done.doc, done.written)
+        removed = [exception for _statement, exception in done.removed]
+        result = TagWriteResultSpec(path=str(done.doc), revision=revision, removed_exceptions=removed)
+        return ApiSuccessResponse(data=result, warnings=warnings or None)
 
     @classmethod
     def _row_id_policy(cls, data: dict) -> str:

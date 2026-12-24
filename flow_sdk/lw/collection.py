@@ -12,15 +12,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator, NamedTuple, Optional
 
+from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.assets.document import DocumentConflict, content_revision
 from flow_sdk.assets.frontmatter import _extract_frontmatter, _yaml_load, merge_frontmatter
 from flow_sdk.assets.project_manifest import namespace_for, project_root_of
 from flow_sdk.capsules.atomic import atomic_write, capsule_lock
+from flow_sdk.capsules.errors import CapsuleError
 from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.operations.namespace_roots import root_for
 from flow_sdk.lw.blocks import Block, parse_blocks, render_block, validate
-from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS
+from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS, TagStatementsSpec
 from flow_sdk.tags.grammar import namespace_from_name, split_namespace
 
 
@@ -39,6 +42,7 @@ class Collection:
     root: Path
     blocks: list[Block] = field(default_factory=list)
     doc_tags: dict[str, Path] = field(default_factory=dict)  # a frontmatter tag -> its doc
+    own_tags: dict[str, Path] = field(default_factory=dict)  # a frontmatter ``tag``, the doc's own -> its doc
     doc_deps: dict[Path, list[str]] = field(default_factory=dict)  # a doc holding blocks -> its ``depends_on``
     #: Other projects' docs roots by namespace, for ``--<ns>--`` dependencies the machine cannot place itself.
     packages: dict[str, Path] = field(default_factory=dict)
@@ -132,17 +136,25 @@ def _docs(root: Path) -> list[Path]:
     return [path.resolve() for _dir, _subdirs, files in gitignore_walk(root) for path in files if path.suffix.casefold() == ".md"]
 
 
-def load(root: Path, overrides: Optional[dict[Path, str]] = None, packages: Optional[dict[str, Path]] = None) -> Collection:
-    """Read every doc under ``root``. ``overrides`` stands in for file contents not written yet."""
+def load(
+    root: Path, overrides: Optional[dict[Path, str]] = None, packages: Optional[dict[str, Path]] = None,
+    containing: str = "",
+) -> Collection:
+    """Read every doc under ``root``. ``overrides`` stands in for file contents not written yet. ``containing``
+    parses only the docs with that text in them: enough to find one tag, not to check anything."""
     overrides = {p.resolve(): t for p, t in (overrides or {}).items()}
     collection = Collection(Path(root).resolve(), packages=dict(packages or {}))
     for path in sorted(set(_docs(collection.root)) | set(overrides)):
         # A doc that is not valid UTF-8 is still a doc: its readable part is read, never a crash.
         text = overrides[path] if path in overrides else path.read_text(encoding="utf-8", errors="replace")
+        if containing not in text:
+            continue
         front = _front(text)
         # ``tag`` is the doc's own tag; ``tags`` is every tag the index binds the doc to.
         for tag in _tag_list(front.get("tag")) + _tag_list(front.get("tags")):
             collection.doc_tags.setdefault(tag, path)
+        for tag in _tag_list(front.get("tag")):
+            collection.own_tags.setdefault(tag, path)
         found = parse_blocks(text, path) if any(kind in text for kind in BLOCK_KINDS) else []
         if found:
             collection.blocks += found
@@ -286,27 +298,38 @@ def _read(doc: Path) -> tuple[str, str]:
     return raw.replace("\r\n", "\n"), newline
 
 
-def _write(doc: Path, text: str, newline: str) -> None:
-    atomic_write(doc, text.replace("\n", newline).encode("utf-8"))
+def _write(doc: Path, text: str, newline: str, written: Optional[list[bytes]] = None) -> None:
+    data = text.replace("\n", newline).encode("utf-8")
+    atomic_write(doc, data)
+    if written is not None:
+        written.append(data)
 
 
 def put(
-    doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None, removed: Optional[list] = None
+    doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None, removed: Optional[list] = None,
+    *, starting_text: Optional[str] = None, expected_revision: Optional[str] = None,
+    written: Optional[list[bytes]] = None,
 ) -> list[Problem]:
     """Write one block into ``doc``: replace the block carrying ``tag``, or add it at the end, and
     list the tag in the doc's frontmatter ``tags``. The rest of the file is left as it is, line ends
     included. Nothing is written when the result has a problem in this doc; the problems are returned
     instead. Two writers of one doc take turns. ``removed`` collects each exception the block held and
-    the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said."""
+    the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said.
+
+    With ``starting_text`` a missing doc is created from it. With it or ``expected_revision``, the doc must still
+    be at that revision (None: there is no doc), else ``DocumentConflict``. ``written`` collects the doc's bytes as this put left them."""
     doc = Path(doc).resolve()
-    if not doc.is_file():
+    if starting_text is None and not doc.is_file():
         return [Problem(doc, 1, "the doc does not exist; create it first")]
     spec, problems = validate(kind, {**body, "tag": tag})
     if spec is None:
         return [Problem(doc, 1, p) for p in problems]
     with capsule_lock(doc):
+        found_revision = content_revision(doc.read_bytes()) if doc.is_file() else None
+        if (starting_text is not None or expected_revision is not None) and found_revision != expected_revision:
+            raise DocumentConflict(doc, found_revision)
         try:
-            text, newline = _read(doc)
+            text, newline = (starting_text, "\n") if starting_text is not None and found_revision is None else _read(doc)
         except UnicodeDecodeError:
             return [Problem(doc, 1, "the doc is not valid UTF-8")]
         current = next((b for b in parse_blocks(text, doc) if b.tag == tag), None)
@@ -320,22 +343,87 @@ def put(
             new_text = text.rstrip("\n") + "\n\n" + render_block(spec) + "\n"
         tags = _tag_list(_front(new_text).get("tags"))
         if tag not in tags:
-            new_text = merge_frontmatter(new_text, {"tags": tags + [tag]})
+            try:
+                new_text = merge_frontmatter(new_text, {"tags": tags + [tag]})
+            except (ValueError, CapsuleError) as exc:
+                return [Problem(doc, 1, f"the tag cannot be added to the doc's header: {' '.join(str(exc).split())}")]
         found = [p for p in check(load(root or docs_root(doc), {doc: new_text}), only=doc) if p.path == doc]
         if not found:
-            _write(doc, new_text, newline)
+            _write(doc, new_text, newline, written)
             if removed is not None and current:
                 kept = {e.text for s in spec.statements for e in s.exceptions}
                 removed.extend((s, e) for s in current.items for e in s.exceptions if e.text not in kept)
         return found
 
 
-def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
-    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it."""
+class ProjectWrite(NamedTuple):
+    doc: Path
+    problems: list[Problem]
+    removed: list
+    #: The doc's bytes as the write left them; empty when it was refused.
+    written: bytes
+
+
+def _doc_for_tag(project: Path, tag: str) -> Path:
+    """The tag's doc in the project: the one that holds its block (a valid one first), else the one whose own
+    ``tag`` it is, else the first that lists it, else ``<tag>.md``, there or not. That one is in ``docs``, but a
+    project that keeps its statement docs elsewhere gets it beside them: once ``docs`` exists, only it is read."""
+    root, docs = _docs_in(project), Path(project).resolve() / "docs"
+    found = load(root, containing=tag)
+    block = found.by_tag().get(tag) or next((b for b in found.blocks if b.written_tag == tag), None)
+    doc = block.path if block else found.own_tags.get(tag) or found.doc_tags.get(tag)
+    if doc is None:
+        everything = load(root) if root != docs else None
+        doc = (root if everything and (everything.blocks or everything.doc_tags) else docs) / f"{tag}.md"
+    return doc
+
+
+def read_in_project(project: Path, tag: str) -> TagStatementsSpec:
+    """The tag's doc in the project and its block there."""
+    doc = _doc_for_tag(project, tag)
+    if not doc.is_file():
+        return TagStatementsSpec()
+    raw = doc.read_bytes()
+    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    block = next((b for b in parse_blocks(text, doc) if b.tag == tag), None)
+    return TagStatementsSpec(kind=block.kind if block else None, block=block.spec if block else None,
+                             path=str(doc), revision=content_revision(raw))
+
+
+def put_in_project(project: Path, kind: str, tag: str, body: dict, title: str, expected_revision: Optional[str]) -> ProjectWrite:
+    """``put`` for a caller that names a project and no doc; the tag's doc is created when it is not there."""
+    root, doc = _docs_in(project), _doc_for_tag(project, tag)
+    starting_text = merge_frontmatter(f"# {title}\n", {"id": mint_uuid(), "title": title})
+    removed: list = []
+    written: list[bytes] = []
+    problems = put(doc, kind, tag, body, root, removed,
+                   starting_text=starting_text, expected_revision=expected_revision, written=written)
+    return ProjectWrite(doc, problems, removed, written[0] if written else b"")
+
+
+def drop_in_project(project: Path, tag: str, expected_revision: str) -> ProjectWrite:
+    """``remove`` for a caller that names a project and no doc."""
+    root, doc = _docs_in(project), _doc_for_tag(project, tag)
+    if not doc.is_file():
+        raise DocumentConflict(doc, None)
+    written: list[bytes] = []
+    problems = remove(doc, tag, root, expected_revision=expected_revision, written=written)
+    return ProjectWrite(doc, problems, [], written[0] if written else b"")
+
+
+def remove(
+    doc: Path, tag: str, root: Optional[Path] = None,
+    *, expected_revision: Optional[str] = None, written: Optional[list[bytes]] = None,
+) -> list[Problem]:
+    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it. A doc not at
+    ``expected_revision``, when one is given, is a ``DocumentConflict``; ``written`` is as in ``put``."""
     doc = Path(doc).resolve()
     if not doc.is_file():
         return [Problem(doc, 1, f"no block has the tag '{tag}' in this doc")]
     with capsule_lock(doc):
+        found_revision = content_revision(doc.read_bytes()) if doc.is_file() else None
+        if expected_revision is not None and found_revision != expected_revision:
+            raise DocumentConflict(doc, found_revision)
         try:
             text, newline = _read(doc)
         except UnicodeDecodeError:
@@ -350,5 +438,5 @@ def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
         before, after = lines[:current.line - 1], lines[current.end_line:]
         while before and after and not before[-1].strip() and not after[0].strip():
             after = after[1:]
-        _write(doc, "\n".join(before + after), newline)
+        _write(doc, "\n".join(before + after), newline, written)
         return []
