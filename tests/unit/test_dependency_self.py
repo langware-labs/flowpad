@@ -55,6 +55,13 @@ async def _resolve(folder: Path, notes: Path) -> tuple[Project, dict[str, Depend
     return project, {state.name: state for state in states}
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.project_names_own_repository.rules: FAILING? read this tag's rules before editing -
+#       never link the repository a project sits in
+# flowpad:endcapsule tag
 @pytest.mark.parametrize("place, reason", [
     (".", "this is the project itself"),
     ("qa_developer", "this is the repository the project is in; its content is not in the project's context"),
