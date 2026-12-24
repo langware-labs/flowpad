@@ -27,6 +27,7 @@ from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import discover_port, fail, get_graph_json, ok, parse_config_pairs, post_graph_json
 from flow_sdk.cli.commands.credentials_cmd import EXIT_NOT_YET, _here, _project_id, _status, _url
+from flow_sdk.cli.env_loader import caller_env
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 secrets_app = typer.Typer(
@@ -195,7 +196,8 @@ def run_cmd(
 ) -> None:
     """Run COMMAND with NAMES in its environment: each from this environment when it is there, else read from
     the active vault. Nothing is printed and nothing is saved; the command's own exit code is returned."""
-    wanted = [n.strip() for n in names.split(",") if n.strip() and not os.environ.get(n.strip())]
+    given = caller_env()
+    wanted = [n.strip() for n in names.split(",") if n.strip() and not given.get(n.strip())]
     # Read by the backend when one runs: it holds the manager's access, and this process is a session of its own.
     pid = _project_id(discover_port(required=False), project) or ""
     answer = (_call("vault-read", {"project_id": pid, "names": wanted}, needs_project=False) or {}) if wanted else {}
@@ -205,7 +207,7 @@ def run_cmd(
         lines = "; ".join(f"{m['name']}: {m['why']}" for m in missing)
         fail(int(ExitCode.NOT_FOUND), "MISSING_VALUES", f"not available: {lines}")
     try:
-        os.execvpe(command[0], command, {**os.environ, **values})
+        os.execvpe(command[0], command, {**given, **values})
     except OSError as e:
         fail(int(ExitCode.NOT_FOUND), "NO_COMMAND", f"cannot run {command[0]!r}: {e}")
 
