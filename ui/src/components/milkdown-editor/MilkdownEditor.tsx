@@ -32,7 +32,7 @@ import { prism, prismConfig } from '@milkdown/plugin-prism';
 import { emoji } from '@milkdown/plugin-emoji';
 import { history } from '@milkdown/plugin-history';
 import { trailing } from '@milkdown/plugin-trailing';
-import { callCommand } from '@milkdown/utils';
+import { $prose, callCommand } from '@milkdown/utils';
 import type { MilkdownPlugin } from '@milkdown/ctx';
 import type { Ctx } from '@milkdown/ctx';
 import type { EditorState } from '@milkdown/prose/state';
@@ -83,6 +83,8 @@ import { useBlocks } from '@src/components/tags/use-blocks';
 import { docScroller, onNextAction } from './plugins/fence-render/on-screen';
 import { useLandAtTag } from './use-land-at-tag';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
+import { createTagMentionsPlugin, type TagMentions, type TagOffer } from './plugins/tag-mentions';
+import { TagMentionList } from './TagMentionList';
 import {
   commentSlot,
   commentWidgetsKey,
@@ -1204,6 +1206,9 @@ function MilkdownEditorInner({
     blocksRef.current.watchers.forEach((redraw) => redraw());
   }, []);
 
+  // The tags in the text, once there is one or one is being typed.
+  const [tagged, setTagged] = useState<{ view: EditorView; offer: TagOffer | null } | null>(null);
+
   const localRef = useRef<Editor | null>(null);
   const setEditor = (e: Editor | null) => {
     localRef.current = e;
@@ -1264,16 +1269,23 @@ function MilkdownEditorInner({
       spelledRef.current = { of: given, as: doc ? ctx.get(serializerCtx)(doc) : given };
     }
     if (markdown.trimEnd() === spelledRef.current.as.trimEnd()) return;
-    spelledRef.current = { of: markdown, as: markdown };
-    // Track Milkdown's emit verbatim for change detection vs displayContent (also
-    // markdown-link form). Reverse the transform only on the way out to onChange.
-    lastEmittedRef.current = markdown;
-    onChange?.(toSource(markdown));
+    // Kept as it comes back in displayContent: the file spells a link its own way (`my_page` for `my\_page`),
+    // and a difference there is someone else's edit.
+    const source = toSource(markdown);
+    lastEmittedRef.current = toDisplay(source);
+    spelledRef.current = { of: lastEmittedRef.current, as: markdown };
+    onChange?.(source);
   };
 
   const { get } = useEditor(
     (root) => {
-      const editor = Editor.make()
+      const editor = Editor.make();
+      // On the hub a tag stays a link: it has no tag browser. First: Enter and the arrows are its list's while it is open.
+      if (dataContext.caps.localFiles) {
+        const onTags = (view: EditorView, { wanted, offer }: TagMentions) => setTagged(wanted ? { view, offer } : null);
+        editor.use($prose(() => createTagMentionsPlugin(onTags)));
+      }
+      editor
         .config((ctx) => {
           ctx.set(rootCtx, root);
           ctx.set(defaultValueCtx, initialContentRef.current);
@@ -1587,6 +1599,7 @@ function MilkdownEditorInner({
     <div ref={wrapperRef} className="milkdown-editor-wrapper h-full" dir={direction}>
       <Milkdown />
       {showsLinks && <BlockFeed onRead={onBlocksRead} />}
+      {tagged && <TagMentionList {...tagged} onPick={() => onUserEdit?.()} />}
     </div>
   );
 }
@@ -1672,6 +1685,7 @@ export function MilkdownEditor({
   onLanded,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
+  const { navigation } = useDockNavigation();
   const [activeState, setActiveState] = useState<ActiveState>(EMPTY_ACTIVE);
   const [selectionRect, setSelectionRect] = useState<SelectionRect | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupState | null>(null);
@@ -1728,7 +1742,7 @@ export function MilkdownEditor({
       // View mode is wiki-style: no hover popup, clicks open directly.
       if (editorMode === 'view') return;
       const anchor = (e.target as HTMLElement).closest('a') as HTMLElement | null;
-      if (anchor) {
+      if (anchor && !anchor.querySelector('.tag-mention')) {
         const href = anchor.getAttribute('href');
         if (!href || href.startsWith('#')) return;
         cancelHide();
@@ -1756,13 +1770,16 @@ export function MilkdownEditor({
       if (!href) return;
       e.preventDefault();
       e.stopPropagation();
-      if (/^https?:\/\//.test(href)) {
+      const tag = anchor.querySelector<HTMLElement>('.tag-mention')?.dataset.tag;
+      if (tag) {
+        navigation.openDock(DockPointer.forTagBrowser(tag));
+      } else if (/^https?:\/\//.test(href)) {
         window.open(href, '_blank', 'noopener,noreferrer');
       } else {
         onLinkClick?.(href);
       }
     },
-    [onLinkClick],
+    [onLinkClick, navigation],
   );
 
   const handleOpenLink = useCallback(

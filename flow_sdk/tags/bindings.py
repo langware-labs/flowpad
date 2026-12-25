@@ -169,10 +169,13 @@ async def project_blocks(project_id: Optional[str]) -> tuple[list[Any], list[str
     )
 
 
-async def tag_names() -> list[str]:
+async def tag_names(*, mentioned_in: Optional[str] = None) -> list[str]:
     """Every tag name worth suggesting where a person classifies something: the ones in
     use and the ones a person blessed. The shipped system vocabulary is left out — it is
-    mostly event names (``entity.created``), which nobody tags a thing with."""
+    mostly event names (``entity.created``), which nobody tags a thing with.
+
+    ``mentioned_in``: the names ``[[name]]`` means as a tag in a doc of that project. A page of the project with
+    the same name wins, so its name is left out."""
     from sqlalchemy import text  # noqa: PLC0415
 
     from flow_sdk.db import session as _session  # noqa: PLC0415
@@ -192,7 +195,13 @@ async def tag_names() -> list[str]:
     )
     async with _session(write=False) as s:
         rows = (await s.execute(text(f"{in_use} UNION {in_blocks} UNION {blessed}"))).all()
-    return to_tags([name for (name,) in rows])
+    names = to_tags([name for (name,) in rows])
+    if not mentioned_in:
+        return names
+    from flow_sdk.wiki.service import page_words  # noqa: PLC0415
+
+    pages = await page_words(mentioned_in, names)
+    return [name for name in names if name not in pages]
 
 
 def scan_code_capsules(root: Path, name: Optional[str] = None) -> list[dict[str, Any]]:

@@ -41,6 +41,12 @@ def test_the_row_keeps_each_block_with_its_statements_by_basis():
     }
 
 
+def test_a_title_with_links_is_kept_as_words():
+    title = "# How [[data_mgmt.records]] follow [[The plan v1.2]] and [[crm.lead|a lead]]"
+    heading = statement_doc_of(f"{title}\n\n{_block('a', 'stated')}", Path("x.md"))["heading"]
+    assert heading == "How records follow The plan v1.2 and a lead"
+
+
 @pytest.mark.parametrize(
     "text, blocks",
     [

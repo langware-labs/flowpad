@@ -4727,6 +4727,10 @@ msgstr "إضافة خطوة"
 msgid "Add tab"
 msgstr ""
 
+#: src/components/wiki-toolbar/WikiToolbar.tsx
+msgid "Add tag"
+msgstr "إضافة وسم"
+
 #: src/components/tags/TagInput.tsx
 msgid "Add tag…"
 msgstr "إضافة وسم…"

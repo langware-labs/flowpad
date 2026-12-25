@@ -82,7 +82,7 @@ moved file or renamed doc can't leave a dangling edge.
 | an entity's `tags` field | EVERY entity type | the entity to what it is about |
 | a statements block's `tag` | a doc's text ([lw.md](lw.md)) | the doc to what the block states |
 | `tag` capsule (line-comment block) | a source file | code to the subjects it implements |
-| `[[dot.tag.name]]` | any wiki body | a mention (blessed tags resolve by canonical name) |
+| `[[dot.tag.name]]` | any wiki body | a mention, drawn as the tag in the markdown editor ([below](#a-tag-in-the-text-of-a-doc)); it does not tag the doc |
 
 ### An entity's `tags` — the one classification field
 
@@ -136,6 +136,22 @@ files as ghost nodes. It is served through the generic entity-subgraph route
 `/dock/tag/browse/<name>` with the full tag path selected. The solid line points
 to its parent. Dashed lines show other paths ending in the same name. Select
 one to switch paths, or open the graph to see the selection in Atlas.
+
+### A tag in the text of a doc
+
+`[[crm.lead]]` or `[[crm.lead|the new customer]]` in a title, a heading or plain text is an ordinary wiki link in
+the file, and stays one in the editor's document. The markdown editor only DRAWS it as the tag (its last part, the
+whole name on hover) when its name is a tag; a click opens the tag browser on it.
+
+- **A page wins.** A name that is both a page of the project and a tag is a page: `GET /api/v1/tags/names?project=<id>`
+  leaves it out, and that list decides both what is drawn as a tag and what is offered.
+- **Writing one**: `#` and a letter offers the tags (Enter or a click picks), or the toolbar's "Add tag". `# ` is still
+  a heading; nothing is offered in code, inside a link or for `#123`.
+- **It is one piece**: the caret steps over it, and removing a part removes it all.
+- **It is a mention.** The doc is not tagged by it, and the tag browser does not list the doc for it.
+
+Code: `ui/src/components/milkdown-editor/plugins/tag-mentions.ts`, `TagMentionList.tsx`, `tags/use-tag-names.ts`.
+Desktop only, like the tag browser.
 
 ### Statements: a document shown as its own type
 

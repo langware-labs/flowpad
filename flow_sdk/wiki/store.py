@@ -151,6 +151,24 @@ class AsyncLinkStore:
             )
             return [(r[0], r[1]) for r in result.all()]
 
+    async def words_in_project(self, project_id: str, types: Iterable[str], words: Iterable[str]) -> set[str]:
+        """Those of ``words`` that are the uname or name of an asset of the project, in one read."""
+        import json  # noqa: PLC0415
+
+        from sqlalchemy import text  # noqa: PLC0415
+
+        from flow_sdk.db import session as _session  # noqa: PLC0415
+
+        query = text(
+            "WITH pages AS MATERIALIZED (SELECT uname, json_extract(data, '$.name') AS name FROM entities"
+            " WHERE json_extract(data, '$.project_id') = :project AND type IN (SELECT value FROM json_each(:types))"
+            " AND COALESCE(json_extract(data, '$.asset_ref'), '') != '')"
+            " SELECT value FROM json_each(:words) WHERE value IN (SELECT uname FROM pages UNION SELECT name FROM pages)"
+        )
+        params = {"words": json.dumps(list(words)), "types": json.dumps(list(types)), "project": project_id}
+        async with _session(write=False) as s:
+            return {word for (word,) in (await s.execute(query, params)).all()}
+
 
 _async_default_store: "AsyncLinkStore | None" = None
 
