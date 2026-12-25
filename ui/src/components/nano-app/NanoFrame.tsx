@@ -95,17 +95,17 @@ export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function Na
             });
           return onReady?.();
         case NANO_SIZE_MESSAGE:
-          return void (typeof data!.height === 'number' && setHeight(data!.height));
+          return void (typeof data.height === 'number' && setHeight(data.height));
         case NANO_OPEN_MESSAGE:
-          return onOpen?.(data!.slot as NanoSlot);
+          return onOpen?.(data.slot as NanoSlot);
         case NANO_SAVE_MESSAGE:
-          return onSave?.(data!.saved);
+          return onSave?.(data.saved);
         case NANO_OUTPUT_MESSAGE:
-          return void (typeof data!.name === 'string' && onOutput?.(data!.name, data!.data));
+          return void (typeof data.name === 'string' && onOutput?.(data.name, data.data));
         case NANO_ERROR_MESSAGE:
-          return onError?.(String(data!.message ?? ''));
+          return onError?.(typeof data.message === 'string' ? data.message : '');
         default:
-          return onMessage?.(data!);
+          return data && onMessage?.(data);
       }
     };
     window.addEventListener('message', onApp);

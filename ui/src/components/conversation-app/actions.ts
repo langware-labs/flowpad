@@ -23,6 +23,8 @@ async function cardOf(message: FlowMessage): Promise<unknown> {
   return card ? JSON.parse(await new FSRef(card.local_path!, LOCAL_COMPUTE_NODE).read()) : null;
 }
 
+const words = (value: unknown) => (typeof value === 'string' ? value : '');
+
 /** Read or show what the app was already given. Any app may. */
 const ANY_APP: Record<string, Action> = {
   'message.show': ({ message, showMessage }, args) => showMessage(message(args.message).id ?? ''),
@@ -39,7 +41,7 @@ export async function runAction(
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<unknown> {
-  if (name === CHANNEL_ACT && pressed) return context.conversation.act(String(args.action ?? ''), String(args.text ?? ''));
+  if (name === CHANNEL_ACT && pressed) return context.conversation.act(words(args.action), words(args.text));
   const action = (Object.hasOwn(ANY_APP, name) && ANY_APP[name]) || (shipped && Object.hasOwn(SHIPPED_APP, name) && SHIPPED_APP[name]);
   if (!action) throw new Error(`This app may not do that: ${name}`);
   return action(context, args);

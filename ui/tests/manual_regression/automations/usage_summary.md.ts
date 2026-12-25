@@ -55,7 +55,7 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   expect((await messages()).length).toBe(1);
   const [conv] = await messages();
   await page.goto(`/dock/conversation/${conv.id}`);
-  await expect(page.getByTestId('automation-message-actions').last()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Ask about this' }).last()).toBeVisible({ timeout: 30_000 });
   const usageChip = page.getByTestId('sender-value-chips').getByRole('button', { name: 'Usage Summary' }).last();
   await expect(usageChip).toBeVisible();
 
@@ -63,7 +63,7 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   await expect(page.getByTestId('usage-report-viewer')).toBeVisible({ timeout: 30_000 });
   await page.goBack();
 
-  await page.getByTestId('automation-open').last().click();
+  await page.getByRole('button', { name: 'Open the automation' }).click();
   await expect(page).toHaveURL(new RegExp(`trigger=${r.id}`));
 
   await page.getByTestId('test-run-once').click();

@@ -28,7 +28,6 @@ import { ConversationAttachmentsButton } from '@src/components/stream-inbox-view
 import { ConversationTasksButton } from './ConversationTasksButton';
 import { initialsFromLabel } from './participant-display';
 import { ConversationPanel, EditableConversationTitle } from './ConversationPanel';
-import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { TicketHeaderChips } from './TicketHeaderChips';
@@ -280,7 +279,6 @@ export function ConversationRoute() {
         title={conversation?.title}
         onShowMessage={handleMessageNavigate}
       />
-      <ItOperationChip conv={conversation ?? null} />
       <ConversationMarkChips marks={conversation?.marks} />
     </>
   );

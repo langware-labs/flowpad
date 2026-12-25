@@ -82,7 +82,8 @@
           ...(operation && !UNNAMED.test(operation) ? [h('div', { class: 'row' }, h('span', { class: 'muted' }, t('Operation')), h('code', {}, operation))] : []),
           ...[...sends].reverse().map(({ ask, rows }) =>
             h('section', { class: 'card list' }, h('h2', {}, ask.text), ...rows.map(machine))),
-          ...(alone.length ? [h('section', { class: 'card list' }, ...alone.map(machine))] : []));
+          ...(alone.length ? [h('section', { class: 'card list' }, ...alone.map(machine))] : []),
+          h('button', { class: 'link muted small', onclick: () => app.act('it.about') }, t('Learn more')));
         app.show({
           actions: Object.fromEntries([
             ...sends.map(({ ask, rows }) => [ask.id, runs(rows)]),

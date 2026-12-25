@@ -224,32 +224,35 @@ drops the `kind` field (`derive_help_request_kind` re-derives it on arrival). Th
   chip (removable), people. Nobody picked: a private conversation that never leaves this computer.
 - **Recipients:** people share one conversation; a desk gets its own ticket. Both carry the same request, diagnosed once.
 - **Send once diagnosed** delivers now. **Review before sending** (and Share context off) keeps the context in
-  `<instance>/help_requests/<conversation id>/`; the message then shows `Context: Not shared → Share | Open`
+  `<instance>/help_requests/<conversation id>/`; the request then offers Share, and the panel lists each file
   (`help-request-context`, `help-request-share`, which sends the context as a help request message of its own).
 - **One review, both directions:** `ReviewShell` is the message review frame. The receiver's `AssetReviewDialog`
   (review before installing) and the sender's `ContentReviewDialog` (review before sending: Share / Leave out) are both it.
 - **The asker's side is a conversation:** no ticket state chip ("Waiting for pickup") and no Close ticket; those are the desk's.
 
-### One card: status, issue, root cause, three actions (2026-11-18)
+### Beside the chat: status, issue, root cause; on the request: the actions (2026-12-25)
 
-A help request and its diagnosis read as ONE card on the request's message (`DiagnosisCard`); the diagnosis
-message itself is not drawn beside a request (it still arrives, so its notification is raised).
+A conversation with a help request is shown through the Diagnosis conversation app
+(`agentic-assets/webapp/conversation-diagnosis`, `docs/snippets/conversation-apps.md`). The request stays an ordinary
+message with its buttons under it; the diagnosis messages fold into one line; the rest is the app's panel:
 
 ```
-Status         [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
+Status         [Open]            Diagnosing · Open · Fixing · Fixed · No problem found · Done
 Issue          the request in full, as the person wrote it
 Diagnosis      [Ready]           Not requested · On its way · Ready · Could not run
 Root cause     the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
 Suggested fix  `DiagnosisSpec.fix` ("What was done" once it is fixed)
-› Details      [▷ Open <the diagnosis worker's session>]
-[Fix] [Ask for help] [Done]
-Attached       Diagnosis · Session: <title> · Screen · Logs, then the person's own files
+Details        what happened, the root cause, whose it is, the suspected bug, what else was noticed, the environment
+Not shared     each file kept here: its text, and Leave out
+[Open the diagnosis worker]
 ```
 
+Under the request, for its author: `[Fix] [Ask for help] [Share] [Done]`, each only where it applies.
+
 - **Once someone is asked** (`help_requested`) the Status line goes: the task bar below says where it stands.
-- **Attached** is one row on the request's message. The files are named by `conversation/context-files.ts`, the
-  same names the review dialog and the task page use; a session says its title once its file is on this computer.
-- **The message carries no task chips**, and its Reply / Forward buttons appear on hover.
+- **The files** on the message are named by `conversation/context-files.ts`, the same names the review dialog and the
+  task page use; a session says its title once its file is on this computer.
+- **The message carries no task chips.**
 
 - **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
 - **The Diagnosis line** is `availability` there (`_availability`): not requested and could not run mean none will
@@ -262,8 +265,6 @@ Attached       Diagnosis · Session: <title> · Screen · Logs, then the person'
 - **Ask for help** is `help-request-report`: the request becomes a support conversation with the configured
   help desk (Flowpad support by default), whatever the cause.
 - **Done** archives the conversation and settles the warning or error it was started from.
-- **Details** holds the rest: what happened, the root cause, whose it is, the
-  suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
 
 ### The task bar: one line above the reply box (2026-12-21)
 

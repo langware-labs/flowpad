@@ -31,24 +31,10 @@ export function DiagnosisAvailabilityLine({ availability }: { availability: Diag
 }
 
 /**
- * A help request's diagnosis — the issue as the person wrote it, in full, the root cause and the fix; the rest
- * folded under Details. The one rendering of it: the card on the request's message adds its status and buttons
- * around it, the help task's page shows it as the task's context.
+ * A help request's diagnosis as its help task's page shows it — the issue as the person wrote it, in full, the root
+ * cause and the fix; the rest folded under Details. Beside the conversation the Diagnosis app shows it.
  */
-export function DiagnosisSummary({
-  state,
-  lead,
-  beside,
-  moreRows = [],
-}: {
-  state: HelpRequestDiagnosis;
-  /** A line above the issue (the card's status). */
-  lead?: ReactNode;
-  /** Sits beside the Details toggle. */
-  beside?: ReactNode;
-  /** Rows only this host has, after the diagnosis' own. */
-  moreRows?: [string, ReactNode][];
-}) {
+export function DiagnosisSummary({ state }: { state: HelpRequestDiagnosis }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const d = state.diagnosis;
@@ -68,12 +54,10 @@ export function DiagnosisSummary({
       t`Environment`,
       env ? [env.os, env.app_version && `Flowpad ${env.app_version}`, env.instance].filter(Boolean).join(' · ') : '',
     ],
-    ...moreRows,
   ];
   return (
     <>
       <div className="space-y-1 break-words">
-        {lead}
         <CardLine name={t`Issue`}>
           <span dir="auto" className="block whitespace-pre-wrap" data-testid="diagnosis-issue">
             {state.request || state.issue}
@@ -83,10 +67,7 @@ export function DiagnosisSummary({
         {rootCause && <CardLine name={t`Root cause`}>{rootCause}</CardLine>}
         {d?.fix && <CardLine name={d.status === 'fixed' ? t`What was done` : t`Suggested fix`}>{d.fix}</CardLine>}
       </div>
-      <div className="flex items-center gap-2">
-        <DetailsToggle open={open} onToggle={() => setOpen((v) => !v)} testId="diagnosis-details-toggle" />
-        {beside}
-      </div>
+      <DetailsToggle open={open} onToggle={() => setOpen((v) => !v)} testId="diagnosis-details-toggle" />
       {open && <DetailsList rows={rows} testId="diagnosis-details" />}
     </>
   );

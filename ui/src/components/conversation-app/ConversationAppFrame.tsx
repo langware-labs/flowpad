@@ -80,7 +80,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
     const onOutput = useCallback(
       (name: string, data: unknown) => {
         const { app, conversation, onShown, onReply, onCall, onActionFailed } = now.current;
-        const said = (data ?? {}) as Record<string, unknown>;
+        const said = (data ?? {}) as Record<string, unknown> & { name?: string; error?: string };
         if (name === APP_SHOW) {
           const shown = readShown(data, {
             messages: feed.ids,

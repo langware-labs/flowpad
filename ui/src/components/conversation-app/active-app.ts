@@ -24,7 +24,7 @@ async function pageOf(typeId: TypeId): Promise<string> {
 }
 
 const asksForHelp = (message: FlowMessage) =>
-  [FlowMessageKind.HELP_REQUEST, FlowMessageKind.DIAGNOSIS].includes(messageKind(message) as FlowMessageKind);
+  [FlowMessageKind.HELP_REQUEST, FlowMessageKind.DIAGNOSIS].some((kind) => messageKind(message) === kind);
 
 /**
  * Which app a conversation is shown through, or null for a plain one. The kind the hub stamped, then the trait its

@@ -6,18 +6,7 @@ export interface ShippedApp {
   load: () => Promise<string>;
   /** Its words in the person's language; the file itself speaks English. */
   texts: () => Record<string, string>;
-  /** Its panel is shown beside the card it will replace, which stays the one with the buttons. */
-  trial: boolean;
 }
-
-/** Still beside their old card. */
-const TRIAL = new Set([
-  'conversation-automations',
-  'conversation-actions',
-  'conversation-monitoring',
-  'conversation-diagnosis',
-  'conversation-it',
-]);
 
 const files = import.meta.glob<string>(
   '../../../../flow_sdk/system_projects/flowpad_assistant/agentic-assets/webapp/conversation-*/index.html',
@@ -28,7 +17,7 @@ const files = import.meta.glob<string>(
 export const SHIPPED_APPS: Record<string, ShippedApp> = Object.fromEntries(
   Object.entries(files).map(([path, load]) => {
     const name = path.split('/').at(-2)!;
-    return [name, { name, load, texts: shippedWords, trial: TRIAL.has(name) }];
+    return [name, { name, load, texts: shippedWords }];
   }),
 );
 

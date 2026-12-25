@@ -25,7 +25,9 @@ name is plain (`forkit.issue`), one for the whole system, nothing to copy or app
 project uses that project's kinds (`--<ns>--.<kind>`, the data-management skill). The forkit skill is the example.
 
 A page meant to be embedded (in a message, a section) or passed along is a **nano-app**: the same one file, with a
-manifest and `header` / `block` / `page` slots, started with `sdk.nano.start()` and handed one thing — its state key, which names what it was opened on — `reference/api.md` "Nano-app".
+manifest and `header` / `block` / `panel` / `page` slots, started with `sdk.nano.start()` and handed one thing — its state key, which names what it was opened on — `reference/api.md` "Nano-app".
+One that works with a whole conversation (its own buttons, a panel beside the chat) is a **conversation app** — the same
+reference, "Conversation app".
 
 ## 1. Load it — pick by where the page runs
 

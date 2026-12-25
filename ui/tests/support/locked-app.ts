@@ -11,7 +11,7 @@ const parse = (html: string | null | undefined) => new DOMParser().parseFromStri
 const asFunction = (module: string) =>
   `(async () => {${module.replace(/import\s*{([^}]*)}\s*from\s*['"]\/sdk\/flowpad-sdk\.js['"];?/g, 'const {$1} = globalThis.flowpadSdk;')}\n})()`;
 
-export async function runLockedApp(frame: HTMLIFrameElement): Promise<Document> {
+export function runLockedApp(frame: HTMLIFrameElement): Document {
   const outer = parse(frame.getAttribute('srcdoc'));
   const app = parse(outer.querySelector('iframe')?.getAttribute('srcdoc'));
   const realm = frame.contentWindow as Window & typeof globalThis & { eval: (code: string) => unknown };

@@ -163,7 +163,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     </div>
   );
   return {
-    shown: app?.trial ? null : shown,
+    shown,
     press,
     failure: state.failure,
     frame: !drawer ? <div hidden>{body}</div> : drawer.element && createPortal(body, drawer.element),

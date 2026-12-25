@@ -1,5 +1,5 @@
 /** The apps Flowpad ships, each run from its own file: the rules every app follows, then what is only its own. */
-import { waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SHIPPED_APPS } from '@src/components/conversation-app/shipped';
 import { shippedWords } from '@src/components/conversation-app/shipped-words';
@@ -83,6 +83,37 @@ describe('Diagnosis', () => {
     expect(app.shown().actions).toEqual({});
     app.hears([message(uuid(510), 'Hi', { sender_id: ME })]);
     await waitFor(() => expect(app.shown().panel).toBeNull());
+  });
+  const said = async (state: object) => {
+    const app = await openApp(underTest(DIAGNOSIS, { 'help.state': { ...DIAGNOSIS_STATE, ...state } }), DIAGNOSIS.messages());
+    await waitFor(() => expect(app.page.body.textContent).toContain('Issue'));
+    return { text: app.page.body.textContent, offered: labels(app.shown().actions?.[uuid(501)]) };
+  };
+  it('says where it stands, and offers only what applies there', async () => {
+    const asked = await said({ state: 'help_requested', reported: true });
+    expect(asked.text, 'the task bar says it from here on').not.toContain('Status');
+    expect(asked.offered).toEqual(['Share', 'Done']);
+    cleanup();
+    const noLocalFix = await said({ diagnosis: { ...DIAGNOSIS_STATE.diagnosis, local_fix: false } });
+    expect(noLocalFix.offered).toEqual(['Ask for help', 'Share', 'Done']);
+    cleanup();
+    const none = await said({ availability: 'failed', diagnosis: null });
+    expect(none.text).toContain('Could not run');
+    expect(none.text).not.toContain('Root cause');
+    cleanup();
+    expect((await said({ diagnosis: null, finding: 'This is a Flowpad bug' })).text).toContain('This is a Flowpad bug');
+  });
+  it("reads it again when the diagnosis's file lands", async () => {
+    const [request] = DIAGNOSIS.messages();
+    const carries = (here: boolean) => {
+      const file = { attachment_type: 'file', data: 'data/diagnosis.value.json' };
+      return [{ ...request, attachment: [file], body_downloaded: true, body_missing_attachments: here ? [] : [file] }];
+    };
+    const app = await openApp(underTest(DIAGNOSIS), carries(false));
+    const reads = () => app.calls.filter((c) => c.name === 'help.state').length;
+    await waitFor(() => expect(reads()).toBe(1));
+    app.hears(carries(true));
+    await waitFor(() => expect(reads()).toBe(2));
   });
   it('takes no press while it runs', async () => {
     const app = await openApp(underTest(DIAGNOSIS, { 'help.state': { ...DIAGNOSIS_STATE, state: 'fixing' } }), DIAGNOSIS.messages());

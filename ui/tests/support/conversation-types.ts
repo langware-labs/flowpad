@@ -15,6 +15,12 @@ export interface ConversationType {
 
 const file = (name: string) => ({ attachment_type: 'file', data: `data/${name}`, local_path: `/tmp/${name}` });
 
+/** A channel as the backend sends it with the conversation. */
+const channel = (name: string, over: Record<string, unknown>) => ({
+  name, title: name, chip: true, home: false, transport: 'source', accepts_attachments: false, needs_cloud_login: false,
+  hosts_sessions: false, actions: [], ...over,
+});
+
 export const AUTOMATION_CARD = {
   spec_kind: 'automation.result',
   status: 'done',
@@ -23,7 +29,10 @@ export const AUTOMATION_CARD = {
 };
 export const AUTOMATIONS: ConversationType = {
   app: 'conversation-automations',
-  conversation: { id: uuid(1), title: 'Daily usage', channel: 'automations', channel_source_id: `trigger-${uuid(91)}` },
+  conversation: {
+    id: uuid(1), title: 'Daily usage', channel: 'automations', channel_source_id: `trigger-${uuid(91)}`,
+    channel_spec: channel('automations', { home: true, transport: 'flowpad', app: 'conversation-automations' }),
+  },
   messages: () => [
     message(uuid(101), 'You used 1.2M tokens', {
       kind: 'automation_result',
@@ -45,10 +54,7 @@ export const PULL_REQUEST: ConversationType = {
     id: uuid(2),
     title: 'Fix the login',
     channel: 'code_review',
-    channel_spec: {
-      name: 'code_review', title: 'Pull requests', chip: true, home: false, transport: 'source', app: 'conversation-actions',
-      accepts_attachments: false, needs_cloud_login: false, hosts_sessions: false, actions: PR_ACTIONS,
-    },
+    channel_spec: channel('code_review', { title: 'Pull requests', app: 'conversation-actions', actions: PR_ACTIONS }),
   },
   messages: () => [
     message(uuid(201), 'Please review'),

@@ -155,9 +155,14 @@ describe('an app that does not do its part leaves the conversation whole', () =>
     delete APP_OF_KIND.findings;
     openConversation(conversation(), talk());
     await whole();
-    expect(document.querySelector('iframe')).toBeNull();
+    expect(document.querySelector('[data-testid^="conversation-app-"]')).toBeNull();
     expect(document.querySelector('[data-testid^="conversation-ribbon"]'), 'no strip with nothing in it').toBeNull();
   });
 });
 
 conformsAsConversationApp('the test app', { html }, talk);
+const guide = readFileSync(resolve(__dirname, '../../../docs/snippets/conversation-apps.md'), 'utf8');
+conformsAsConversationApp("the guide's example", { html: /```html\n([\s\S]*?)```/.exec(guide)![1] }, () => [
+  ...talk(),
+  message(uuid(++ids), 'Is it done?'),
+]);

@@ -274,7 +274,9 @@ session id is one machine's, so no `trigger.json` can say it.
   cancelled · needs\_review · failed), a one-line `summary` (also the message's text) and `details` rows. The
   conversation draws that file in place with the kind's viewer (`MessageValueCard` → the
   `automation-result-viewer` asset) — any message carrying a `card.value.json` is drawn by its kind the same
-  way, and its text is the fallback where the file is not on the machine. `post_automation_result`
+  way, and its text is the fallback where the file is not on the machine. *Ask about this* and *Open the automation*
+  are the Automations conversation app's (`docs/snippets/conversation-apps.md`), with the latest result beside the
+  chat. `post_automation_result`
   (`app/automation_message.py`) is the one poster: a reply wait's end (answered, expired, cancelled), the
   Daily usage summary, and a real run that failed (`post_failure`, once per streak of the same error).
 - **A result a person acts on is an app message.** `post_app_message` posts a nano-app (`app.html`, see

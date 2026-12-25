@@ -1,12 +1,11 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ItOperationChip } from './ItOperationChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
 import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
-import { History, PanelRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ChevronRight, History, PanelRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { TabbedSideDrawer } from '@src/components/ui/side-drawer';
@@ -402,7 +401,6 @@ export function ConversationPanel({
           {headerLabel !== null && (
             <div className={headerWrapper}>
               <EditableConversationTitle conv={convEntity ?? null} fallback={headerLabel} />
-              <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
               <HelpTurnChip conversationId={conversationId} />
               <ConversationTasksButton
@@ -411,18 +409,6 @@ export function ConversationPanel({
                 onShowMessage={selectOneMessage}
               />
               <ConversationMarkChips marks={convEntity?.marks} />
-              {/* On a phone the strip and the ribbon are not drawn: the app's panel opens from here. */}
-              {appPanel && (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-md border border-border px-2 py-0.5 md:hidden"
-                  onClick={() => showSide(true, 'app')}
-                  data-testid="conversation-app-open"
-                >
-                  {appPanel.title}
-                  {appPanel.badge ? ` ${appPanel.badge}` : ''}
-                </button>
-              )}
               <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
               {convEntity?.isChannel ? (
                 <ChannelParticipants conversation={convEntity} />
@@ -437,6 +423,20 @@ export function ConversationPanel({
               typeId={new TypeId(Conversation.type, conversationId)}
               answeringId={answeringId}
             />
+          )}
+          {/* On a phone the strip and the ribbon are not drawn: the app's panel opens from here. */}
+          {appPanel && (
+            <button
+              type="button"
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-none border-b px-4 text-start text-sm font-medium hover:bg-accent md:hidden"
+              onClick={() => showSide(true, 'app')}
+              data-testid="conversation-app-open"
+            >
+              <PanelRight className="h-4 w-4 text-muted-foreground" />
+              {appPanel.title}
+              {appPanel.badge ? ` ${appPanel.badge}` : ''}
+              <ChevronRight className="ms-auto h-4 w-4 text-muted-foreground rtl:rotate-180" />
+            </button>
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.

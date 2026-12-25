@@ -114,7 +114,7 @@ import {
   type ConversationItem,
 } from './conversation-items';
 import { indexCalls, runningProcessCalls } from './process-call';
-import { indexItSends, itOperationOf } from './it-sends';
+import { itOperationOf } from './it-sends';
 import { itMessageRequestOf } from '@src/components/assets/editor/agent-profile/it-message';
 import { indexForms } from './message-form';
 import { resolveAttachmentProjectId } from './conversation-context-aggregation';
@@ -235,9 +235,6 @@ export interface ConversationEmbed {
   /** A ticket's side: the desk's staff, in the ticket or not -- they name who acted on its team side. */
   staff?: ConversationParticipant[];
 }
-
-const isHelpRequestMessage = (fm?: FlowMessage | null): boolean => !!fm && messageKind(fm) === FlowMessageKind.HELP_REQUEST;
-const isDiagnosisMessage = (fm?: FlowMessage | null): boolean => !!fm && messageKind(fm) === FlowMessageKind.DIAGNOSIS;
 
 /** No drafts: one array, so a query with nothing to show hands the feed the same list every render. */
 const NO_DRAFTS: FlowMessage[] = [];
@@ -775,12 +772,7 @@ export function ConversationView({
   // A prompt call's answer is a message of its own on the wire, but it reads as the call's status:
   // it renders on the call's card, never as a bubble.
   const calls = useMemo(() => indexCalls(messagesById.values()), [messagesById]);
-  // An IT request draws each machine's answer to its send as a row of a table under it, never as a bubble.
-  const itSends = useMemo(() => indexItSends(messagesById.values()), [messagesById]);
-  const itOperation = useMemo(
-    () => itOperationOf(messagesById.values(), itSends.sendByMessage),
-    [messagesById, itSends],
-  );
+  const itOperation = useMemo(() => itOperationOf([...messagesById.values()]), [messagesById]);
   const itAgentId = itOperation?.agentId ?? null;
   // The operation's conversation sends the operation again, to every machine of its agent.
   const sendItAgain = useMemo(() => {
@@ -827,12 +819,11 @@ export function ConversationView({
     if (!call) return null;
     return { call, answer: calls.answerByCall.get(call.call_id) ?? null, running: runningCalls.has(call.call_id) };
   };
-  /** The message that carries the diagnosis card: the first help request, else the first diagnosis. */
-  const diagnosisCardId = useMemo(() => {
-    const feed = orderedItems.flatMap((it) =>
-      it.kind === ConversationItemKind.POINTER ? [messagesById.get(it.messageId)] : [],
-    );
-    return (feed.find(isHelpRequestMessage) ?? feed.find(isDiagnosisMessage))?.id ?? null;
+  /** The message a help request is, which a worker is started on: the request, else its diagnosis. */
+  const helpRequestId = useMemo(() => {
+    const feed = orderedItems.map((it) => (it.kind === ConversationItemKind.POINTER ? messagesById.get(it.messageId) : null));
+    const first = (kind: FlowMessageKind) => feed.find((fm) => fm && messageKind(fm) === kind)?.id;
+    return first(FlowMessageKind.HELP_REQUEST) ?? first(FlowMessageKind.DIAGNOSIS) ?? null;
   }, [orderedItems, messagesById]);
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
   // it would tell it a new feed again -- a loop that starved every tab switch.
@@ -841,15 +832,7 @@ export function ConversationView({
     const getFm = (id: string) => messagesById.get(id) ?? null;
     const feed = orderedItems.filter(
       (it) =>
-        !(
-          it.kind === ConversationItemKind.POINTER &&
-          (calls.answerMessageIds.has(it.messageId) ||
-            itSends.replyMessageIds.has(it.messageId) ||
-            // A diagnosis shows on the conversation's one card (DiagnosisCard), not as a message of its own.
-            (it.messageId !== diagnosisCardId && isDiagnosisMessage(getFm(it.messageId))) ||
-            // The hub's "Resolved: …" line repeats what the issue's card already shows (it is updated in place).
-            !!getFm(it.messageId)?.issue_reply?.follow_up)
-        ),
+        !(it.kind === ConversationItemKind.POINTER && calls.answerMessageIds.has(it.messageId)),
     );
     // A help-desk ticket is one thread: its messages are never folded into threads of their own.
     if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
@@ -872,8 +855,6 @@ export function ConversationView({
     flatThreadIds,
     sessionAnchors,
     calls,
-    itSends,
-    diagnosisCardId,
     embedded,
     conversation?.kind,
   ]);
@@ -1100,7 +1081,6 @@ export function ConversationView({
           deskName={deskName}
           conversationTitle={conversation?.title}
           appActions={appActionsOf(id)}
-          diagnosisCard={id === diagnosisCardId}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
           messageAttachments={attachmentsByMessage.get(id)}
@@ -1119,7 +1099,6 @@ export function ConversationView({
           taskPeople={taskPeople}
           onLaunchWorker={mobile ? undefined : launchWorkerOnMessage}
           promptCall={promptCallFor(id)}
-          itSend={itSends.sendByMessage.get(id) ?? null}
           messageForm={messageFormFor(id)}
           formAnswers={formAnswersFor(id)}
           callPeerName={otherParticipant?.name ?? otherParticipant?.email ?? null}
@@ -1911,9 +1890,9 @@ export function ConversationView({
         conversationId={conversationId}
         people={taskPeople}
         onLaunchWorker={
-          mobile || !diagnosisCardId || manualSessions.has(diagnosisCardId)
+          mobile || !helpRequestId || manualSessions.has(helpRequestId)
             ? undefined
-            : (worker) => launchWorkerOnMessage(diagnosisCardId, worker)
+            : (worker) => launchWorkerOnMessage(helpRequestId, worker)
         }
       />
       <MessageComposer

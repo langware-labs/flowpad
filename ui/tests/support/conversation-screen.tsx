@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { Conversation, FlowMessage } from '@sdk';
 import { ConversationPanel } from '@src/components/conversation/ConversationPanel';
 import { expect } from 'vitest';
+import { runAppIn } from './locked-app';
 import { recordRequests, seedBootstrap, type RecordedRequest, type Responder } from '../utils/dock-loader-harness';
 
 export const ME = '11111111-1111-4111-8111-111111111111';
@@ -44,6 +45,7 @@ export function openConversation(
   }: { respond?: Responder; viewer?: string; query?: string; selected?: string | null } = {},
 ): OpenedConversation {
   seedBootstrap({ user: { id: viewer, name: 'Me' } });
+  appPage = null;
   const rows = messages.map((m) => ({ ...m, conversation_id: conversation.id }));
   const row = {
     type: Conversation.type,
@@ -74,8 +76,14 @@ export function openConversation(
   };
 }
 
+/** The app this conversation is shown through runs, and what it draws beside the chat is on the screen too. */
+export async function withItsApp(): Promise<void> {
+  appPage = await runAppIn('conversation-app-panel');
+}
+let appPage: Document | null = null;
+
 /** Everything a person can read on the screen. */
-const readable = () => document.body.textContent ?? '';
+const readable = () => `${document.body.textContent ?? ''}${appPage?.body?.textContent ?? ''}`;
 const buttons = () => [...document.querySelectorAll<HTMLElement>('button, [role="button"]')];
 const named = (name: string) => buttons().find((b) => (b.textContent?.trim() || b.getAttribute('aria-label')) === name);
 

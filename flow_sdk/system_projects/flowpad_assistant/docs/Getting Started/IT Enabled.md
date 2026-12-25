@@ -16,7 +16,7 @@ title: IT Enabled
 
 - **From the deployments list** (the agent's Auto-launch tab): each machine shows **IT Enabled** or **IT Disabled**; click it to switch. "IT —" means the hub has not seen that machine's setting yet.
 - **On the machine itself:** Preferences → General → **IT Enabled**. Off by default.
-- **From an IT conversation:** a reply that says "IT is disabled on this machine" has **Enable and run** — it enables that machine and asks it the same request again, in the same conversation.
+- **From an IT conversation:** when a machine answered "IT is disabled on this machine", your request has **Enable and run** under it, and so does the machine's row under **Machines** beside the chat — it enables that machine and asks it the same request again, in the same conversation.
 
 ## Paused machines
 

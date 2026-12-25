@@ -4,8 +4,8 @@ import { Issue, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { useMemo, type ReactNode } from 'react';
 import { IssueFixButton } from '@src/components/asset-counters/issue-counters';
-import { issueDuration } from '@src/components/conversation/IssueReplyLine';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { humanizeSeconds } from '@src/utils/duration';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { ItemHeader } from './ItemHeader';
 import { issueState } from './item-state';
@@ -62,7 +62,9 @@ export function IssueView({ id }: { id: string }) {
   }
   const last = issue.last_notified_at ? formatTimeAgo(new Date(issue.last_notified_at * 1000)) : null;
   const ended = issue.resolved_at !== null;
-  const took = issueDuration(issue.reopened_at ?? issue.opened_at, issue.resolved_at ?? Date.now() / 1000);
+  const since = issue.reopened_at ?? issue.opened_at;
+  const until = issue.resolved_at ?? Date.now() / 1000;
+  const took = since && until >= since ? humanizeSeconds(until - since) : '';
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 py-8" data-testid="issue-view">
       <ItemHeader

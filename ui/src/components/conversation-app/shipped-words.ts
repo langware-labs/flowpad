@@ -82,6 +82,7 @@ export function shippedWords(): Record<string, string> {
     'Enable and run': t`Enable and run`,
     'Enable and run on {machine}': t`Enable and run on ${'{machine}'}`,
     Operation: t`Operation`,
+    'Learn more': t`Learn more`,
     Machines: t`Machines`,
   };
 }

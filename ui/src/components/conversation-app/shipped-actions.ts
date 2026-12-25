@@ -21,6 +21,7 @@ import {
   type IssueManualStatus,
 } from '@sdk';
 import { fixPointer, resolveFixPointer } from '@src/components/asset-counters/issue-counters';
+import { openWikiModal } from '@src/components/wiki-tip';
 import { entityDock } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
@@ -98,25 +99,26 @@ export const SHIPPED_APP: Record<string, Action> = {
     if (to) navigation.openDockOnThisPage(to);
   },
 
-  'help.state': ({ conversation }) => helpRequestDiagnosis(conversation.id!),
-  'help.held': ({ conversation }) => helpRequestHeld(conversation.id!),
-  'help.fix': ({ conversation }) => helpRequestFix(conversation.id!),
-  'help.ask': ({ conversation }) => helpRequestReport(conversation.id!),
+  'help.state': ({ conversation }) => helpRequestDiagnosis(conversation.id),
+  'help.held': ({ conversation }) => helpRequestHeld(conversation.id),
+  'help.fix': ({ conversation }) => helpRequestFix(conversation.id),
+  'help.ask': ({ conversation }) => helpRequestReport(conversation.id),
   'help.share': ({ conversation }, args) =>
-    helpRequestShare(conversation.id!, Array.isArray(args.left_out) ? args.left_out.map(String) : []),
+    helpRequestShare(conversation.id, Array.isArray(args.left_out) ? args.left_out.map(String) : []),
   'help.done': async ({ conversation }) => {
-    await archiveConversation({ conversation_id: conversation.id! });
-    useDiagnosisLinks.getState().markDone(conversation.id!);
+    await archiveConversation({ conversation_id: conversation.id });
+    useDiagnosisLinks.getState().markDone(conversation.id);
   },
   'help.open_session': async ({ conversation, navigation }) => {
-    const { worker_process_id: worker } = await helpRequestDiagnosis(conversation.id!);
+    const { worker_process_id: worker } = await helpRequestDiagnosis(conversation.id);
     if (worker) await navigation.openShellProcess(worker);
   },
 
   'it.enable_and_run': async ({ conversation, message }, args) => {
     const { reply, agent } = itReplyOf(message(args.message));
     await agent.setItSessions([reply.node_typeid], true);
-    await agent.itRerun(conversation.id!, [reply.node_typeid], reply.send_id ?? null);
+    await agent.itRerun(conversation.id, [reply.node_typeid], reply.send_id ?? null);
   },
   'it.open_machine': ({ message }, args) => openMachine(message(args.message)),
+  'it.about': () => openWikiModal('IT Enabled'),
 };

@@ -28,7 +28,7 @@ export function appMessage(m: FlowMessage, { selfIds, nameOf, entitiesOf }: View
     sender_name: nameOf(m),
     mine: authoredBy(senderOf(m), selfIds),
     at: Number.isNaN(at.getTime()) ? '' : at.toISOString(),
-    kind: messageKind(m),
+    kind: messageKind(m) ?? '',
     files: filesHere(m),
     mark: m.mark ?? null,
     entities: entitiesOf(m).map(String),
