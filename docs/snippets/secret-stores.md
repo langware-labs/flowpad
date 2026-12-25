@@ -285,7 +285,8 @@ async with await source.open() as live:  # open() loads `names` from the bound s
 
 What a source reads, per shape of the dependency it signs in with — its driver's first entry, or its own entry of the same name (`declared_dependencies.sign_in_of`, then `ingest/credentials.resolve_credentials`). A driver file that still writes `auth` is refused; the names below are the shapes a dependency takes:
 
-* **an inline Credential of plain variables** — the names, from the bound store. Unbound: the default store
+* **an inline Credential of plain variables** — the names, from the bound store. Unbound: the source's own project
+  (its owning agent's, else the one it was created in), then the default store
   (`SecretStore.get()`, when there is a current project), then the process
   environment for any name still missing.
 

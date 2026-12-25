@@ -81,9 +81,10 @@ For each chat:
    clock.
 
 `sender` is the contact's name as the chat's header prints it. Record your own
-messages too — they are part of the conversation — and mark each
-`"mine": true`: yours are the ones on the outgoing side, with delivery ticks.
-For those, `sender` is `Me`.
+messages too — they are part of the conversation. Every message says whose it
+is: `"mine": true` for yours, `"mine": false` for the contact's. Yours are the
+ones on the outgoing side, with delivery ticks; the page's text names the writer
+beside each message, `You:` for yours. For yours, `sender` is `Me`.
 
 ### Media
 
@@ -136,12 +137,12 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567",
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567", "mine": False,
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly",
      "reactions": [{"emoji": "👍", "mine": True}]},
     {"conversation": "972541234567", "title": "Dana Levi", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},
-    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567",
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567", "mine": False,
      "date": "2026-11-20", "time": "23:59", "text": "", "files": ["~/Downloads/wa-3f9a1c0b77de.jpg"]},
 ]
 json.dump(observed, open("/tmp/wa_observed.json", "w"), ensure_ascii=False)

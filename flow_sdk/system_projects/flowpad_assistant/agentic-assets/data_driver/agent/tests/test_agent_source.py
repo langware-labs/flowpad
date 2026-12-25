@@ -286,7 +286,7 @@ async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_id(worker)
 def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
+    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
     first = build([said, said])
     again = build([said, said, {**said, "time": "11:56 PM"}])
     assert [i["external_id"] for i in first] == [i["external_id"] for i in again[:2]]
@@ -297,9 +297,11 @@ def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
 def test_a_page_message_names_our_own_words_the_wordless_and_the_respaced():
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
+    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
     ours = build([{**said, "mine": True}, said], account="me-key")
     assert [i["author_external_id"] for i in ours] == ["me-key", "Dana Levi"]
+    with pytest.raises(SystemExit, match="who wrote 'שלום'"):  # found live: our reply, unmarked, was stored again as the contact's
+        build([{name: value for name, value in said.items() if name != "mine"}])
     spaced = build([{**said, "text": "a\n\n\n\n b"}, {**said, "text": "a\n\nb"}])
     assert build([{**said, "text": ""}])[0]["body"] == page_batch.NO_TEXT
     assert spaced[0]["external_id"].rsplit(":", 1)[0] == spaced[1]["external_id"].rsplit(":", 1)[0] and spaced[0]["body"] == "a\n\n b"
@@ -310,7 +312,7 @@ def test_media_a_worker_saved_moves_into_the_sources_folder_under_the_messages_n
     saved = tmp_path / "Downloads" / "li-3f9a.MP4"
     saved.parent.mkdir()
     saved.write_bytes(b"video")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "date": "2026-11-20", "time": "11:55 PM", "text": "", "files": [str(saved)]}
+    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "", "files": [str(saved)]}
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat", media=str(tmp_path / "files"))
     first, again = build([said])[0], build([said])[0]  # the second read finds nothing in Downloads
     assert first["files"] == again["files"] and Path(first["files"][0]).read_bytes() == b"video"
@@ -550,7 +552,7 @@ async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_messag
     src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
                      config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
     await src.save()
-    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "sender_id": "972541234567",
+    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "mine": False, "sender_id": "972541234567",
             "date": "2026-12-21", "time": "09:43", "text": "deployed",
             "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
     page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")
