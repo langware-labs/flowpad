@@ -69,8 +69,14 @@ export interface CloudAccessState {
   can_logout: boolean;
   /** Why a login or a logout did not work. */
   detail: string;
+  /** A login runs: the person is being asked in a browser. */
+  waiting: boolean;
+  /** The last login did not work, until the next one or until it is signed in. */
+  failed: boolean;
   /** The browser its login opens in, by id; '' is the default browser. */
   browser?: string;
+  /** What this computer's default browser is called; '' when that is not known. */
+  default_browser?: string;
   /** The browsers that can be linked; empty when its login cannot be pointed at one. */
   browsers?: { id: string; name: string }[];
 }
@@ -82,6 +88,8 @@ export class CloudDriver extends APIEntity<CloudDriver> {
   title: string = '';
   description: string = '';
   // `icon` is the base entity's: the manifest's mark (`brands.gcp`), else the type's glyph.
+  /** The provider's own page, `{project}` filled with a cloud project's id; '' when it has none. */
+  console_url: string = '';
 
   /** As `BrowserDriver`: assign again after the field defaults have run. */
   constructor(json: Record<string, unknown> | undefined = undefined) {
@@ -102,6 +110,11 @@ export class CloudDriver extends APIEntity<CloudDriver> {
   /** Sign it out — for every terminal on this computer. */
   logout(): Promise<CloudAccessState> {
     return this.call('logout', 'POST');
+  }
+
+  /** Stop a login that runs: nobody is asked any more. */
+  cancel(): Promise<CloudAccessState> {
+    return this.call('cancel', 'POST');
   }
 
   /** The browser its login opens in, on this computer; '' is the default browser. */

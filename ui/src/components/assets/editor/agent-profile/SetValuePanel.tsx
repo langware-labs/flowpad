@@ -3,11 +3,13 @@
  * named as a key in a secret manager's vault (the value stays there until Launch). Test only checks that the vault
  * holds the key; Save is never gated on it.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, SecretScope, VaultKeyAnswer, type ActiveVault, type VaultKeyCheck } from '@sdk';
+import { credentialsService, VaultKeyAnswer, type VaultKeyCheck } from '@sdk';
 
+import { useRefreshSecretManager, useSecretManager } from '@src/components/credentials/use-secret-manager';
+import { VaultRow } from '@src/components/credentials/VaultRow';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -46,29 +48,16 @@ export function SetValuePanel({
   const { t } = useLingui();
   const [mode, setMode] = useState<ValueSource>(typed ? ValueSource.Direct : ValueSource.Manager);
   const [value, setValue] = useState(typed);
-  const [vaults, setVaults] = useState<ActiveVault[] | null>(null);
-  const [vault, setVault] = useState(ref_?.vault ?? '');
+  const { data: known, isSuccess, error: unread } = useSecretManager(projectId);
+  const refresh = useRefreshSecretManager();
+  const vaults = isSuccess ? known.rows : null;
+  const [chosenVault, setVault] = useState(ref_?.vault ?? '');
+  const vault = chosenVault || (vaults?.find((v) => v.is_default) ?? vaults?.[0])?.name || '';
   const [key, setKey] = useState(ref_?.key ?? row.variable);
   const [checking, setChecking] = useState(false);
   const [answer, setAnswer] = useState<VaultKeyCheck | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [vaultsLoad, setVaultsLoad] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    credentialsService
-      .vaultList(projectId)
-      .then((list) => {
-        if (!alive) return;
-        setVaults(list.rows);
-        setVault((current) => current || list.rows.find((v) => v.is_default)?.name || list.rows[0]?.name || '');
-      })
-      .catch((e) => alive && setProblem(errorMessage(e, t`Could not read this project's vaults.`)));
-    return () => {
-      alive = false;
-    };
-  }, [projectId, t, vaultsLoad]);
 
   const test = async () => {
     setChecking(true);
@@ -90,7 +79,7 @@ export function SetValuePanel({
       <SecretManagerSettingsCard
         projectId={projectId}
         vaults={vaults ?? []}
-        onAdded={() => setVaultsLoad((n) => n + 1)}
+        onAdded={() => void refresh()}
         onDone={() => setSettingsOpen(false)}
       />
     );
@@ -207,39 +196,33 @@ export function SetValuePanel({
               <Trans>Test</Trans>
             </Button>
           </div>
-          {answer && (
-            <p
-              className={answer.found ? 'text-xs text-emerald-600' : 'text-xs text-amber-600'}
-              data-testid="set-value-answer"
-            >
-              {answer.found ? (
-                <Trans>Found in {vault}.</Trans>
-              ) : answer.reason === VaultKeyAnswer.NOT_SIGNED_IN ? (
-                <Trans>
-                  {chosen?.manager_title ?? vault} is not signed in on this machine.{' '}
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() =>
-                      void credentialsService
-                        .vaultAccess(projectId, { name: vault, scope: chosen?.scope ?? SecretScope.PROJECT }, 'open')
-                        .then(test)
-                        .catch((e) => setProblem(errorMessage(e, t`Could not open the vault.`)))
-                    }
-                  >
-                    Open it
-                  </button>
-                </Trans>
-              ) : answer.reason === VaultKeyAnswer.UNKNOWN_VAULT ? (
-                <Trans>This project has no vault named {vault}.</Trans>
-              ) : answer.reason === VaultKeyAnswer.NO_KEY ? (
-                <Trans>Enter the key to look up in {vault}.</Trans>
-              ) : (
-                <Trans>Not found in {vault}.</Trans>
-              )}
+          {answer?.reason === VaultKeyAnswer.NOT_SIGNED_IN && chosen ? (
+            <div className="rounded-md border" data-testid="set-value-answer">
+              <VaultRow projectId={projectId} vault={chosen} need={{}} onOpened={() => void test()} />
+            </div>
+          ) : (
+            answer && (
+              <p
+                className={answer.found ? 'text-xs text-emerald-600' : 'text-xs text-amber-600'}
+                data-testid="set-value-answer"
+              >
+                {answer.found ? (
+                  <Trans>Found in {vault}.</Trans>
+                ) : answer.reason === VaultKeyAnswer.UNKNOWN_VAULT ? (
+                  <Trans>This project has no vault named {vault}.</Trans>
+                ) : answer.reason === VaultKeyAnswer.NO_KEY ? (
+                  <Trans>Enter the key to look up in {vault}.</Trans>
+                ) : (
+                  <Trans>Not found in {vault}.</Trans>
+                )}
+              </p>
+            )
+          )}
+          {(problem || unread) && (
+            <p className="text-xs text-destructive">
+              {problem || errorMessage(unread, t`Could not read this project's vaults.`)}
             </p>
           )}
-          {problem && <p className="text-xs text-destructive">{problem}</p>}
           <pre className="overflow-x-auto rounded-md bg-muted p-2 text-[11px]" data-testid="set-value-snippet">
             {sdkSnippet(row.variable)}
           </pre>

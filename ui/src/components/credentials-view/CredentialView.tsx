@@ -172,9 +172,9 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
             title={row.title}
             projectId={projectId}
             projectName={dataContext.project?.name || t`This project`}
-            vaults={status?.secret_vaults ?? []}
-            refs={source.vars.filter(holdsValue).map((v) => ({ env_var: v.env_var, vault: v.secret_ref?.vault ?? null }))}
-            missing={source.vars.some((v) => holdsValue(v) && !v.present)}
+            refs={source.vars
+              .filter(holdsValue)
+              .map((v) => ({ env_var: v.env_var, vault: v.secret_ref?.vault ?? null, present: v.present }))}
             onChanged={refresh}
           />
         )}

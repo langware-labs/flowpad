@@ -181,6 +181,10 @@ msgstr ", {failedCount} נדחו"
 msgid ", last seen on {lastSeen}"
 msgstr ", נראה לאחרונה ב-{lastSeen}"
 
+#: src/components/credentials/VaultRow.tsx
+#~ msgid ", so I can fetch {0}"
+#~ msgstr ""
+
 #: src/components/help/help-request.tsx
 #~ msgid "? Need info"
 #~ msgstr "? צריך מידע"
@@ -373,7 +377,7 @@ msgstr "(לא גלוי)"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "(optional)"
-msgstr ""
+msgstr "(לא חובה)"
 
 #: src/components/connections-manager/credential-rows-view.tsx
 msgid "(overridden)"
@@ -612,6 +616,16 @@ msgstr "{0, plural, one {טריגר אחד} other {# טריגרים}}"
 msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 msgstr "{0, plural, one {שינוי אחד שלא שוחרר} other {# שינויים שלא שוחררו}}"
 
+#. placeholder {0}: vars.length
+#: src/components/conversation/CredentialValueLock.tsx
+msgid "{0, plural, one {# value waits} other {# values wait}}"
+msgstr "{0, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
+
+#. placeholder {0}: readers.reduce((sum, c) => sum + c.count, 0)
+#: src/components/credentials/VaultRow.tsx
+msgid "{0, plural, one {# value} other {# values}}"
+msgstr "{0, plural, one {ערך אחד} other {# ערכים}}"
+
 #. placeholder {0}: pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
@@ -698,6 +712,11 @@ msgstr ""
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 msgid "{0} (self-call)"
 msgstr "{0} (קריאה עצמית)"
+
+#. placeholder {0}: about.vendor
+#: src/components/credentials/access-look.ts
+msgid "{0} account"
+msgstr "חשבון {0}"
 
 #. placeholder {0}: saved.title
 #: src/components/credentials/CredentialQuickCreateDialog.tsx
@@ -946,10 +965,14 @@ msgstr "{0} אשפה · {1} לא ודאי · {2} לשמור · {3} שורשים 
 msgid "{0} has been added successfully."
 msgstr "{0} נוסף בהצלחה."
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "{0} has no link to a vault — open it in the app."
-msgstr "ל-{0} אין קישור לכספת — יש לפתוח אותה באפליקציה."
+#~ msgid "{0} has no link to a vault — open it in the app."
+#~ msgstr "ל-{0} אין קישור לכספת — יש לפתוח אותה באפליקציה."
+
+#. placeholder {0}: vault.manager_title
+#: src/components/credentials/VaultRow.tsx
+msgid "{0} has no link to a vault. Open it in the app."
+msgstr "ל-{0} אין קישור לכספת. פתחו אותה באפליקציה."
 
 #. placeholder {0}: w.file.glob
 #: src/components/automations/automation-words.ts
@@ -986,6 +1009,11 @@ msgstr "{0} מנפיק את קריאות ה-LLM שלכם. אפשר לסגור א
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} מקושר. הסוכן שלכם יעלה לאוויר ברגע שהמכונה שלו תהיה מוכנה."
 
+#. placeholder {0}: active.manager_title
+#: src/components/footer/SecretManagerChip.tsx
+msgid "{0} is locked"
+msgstr "{0} נעול"
+
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "{0} is not for this worker"
 #~ msgstr "{0} לא מיועד לעובד הזה"
@@ -996,8 +1024,6 @@ msgid "{0} is not in the plugin, so it is not there for anyone else."
 msgstr "{0} לא בתוסף, ולכן אין אותו אצל אף אחד אחר."
 
 #. placeholder {0}: harness.label
-#. placeholder {0}: row.missing_tool || row.manager_title
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/workers/harness-availability.ts
 msgid "{0} is not installed on this computer."
 msgstr "{0} אינו מותקן במחשב הזה."
@@ -1006,20 +1032,18 @@ msgstr "{0} אינו מותקן במחשב הזה."
 #~ msgid "{0} is not installed on this machine."
 #~ msgstr "{0} לא מותקן במחשב הזה."
 
-#. placeholder {0}: managerLabel(manager)
 #: src/components/footer/SecretManagerChip.tsx
-msgid "{0} is not ready on this computer."
-msgstr ""
+#~ msgid "{0} is not ready on this computer."
+#~ msgstr ""
 
 #. placeholder {0}: source.name
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "{0} is not signed in"
 msgstr "{0} לא מחובר"
 
-#. placeholder {0}: chosen?.manager_title ?? vault
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "{0} is not signed in on this machine. <0>Open it</0>"
-msgstr "{0} לא מחובר במכונה הזו. <0>פתחו אותו</0>"
+#~ msgid "{0} is not signed in on this machine. <0>Open it</0>"
+#~ msgstr "{0} לא מחובר במכונה הזו. <0>פתחו אותו</0>"
 
 #. placeholder {0}: node.name || 'The sandbox'
 #. placeholder {1}: result.version
@@ -1486,10 +1510,9 @@ msgstr "{0} משתמש בקובץ שנשאר מאחור"
 msgid "{0} values"
 msgstr "ערכי {0}"
 
-#. placeholder {0}: managerLabel(manager)
 #: src/components/footer/SecretManagerChip.tsx
-msgid "{0} vault"
-msgstr ""
+#~ msgid "{0} vault"
+#~ msgstr ""
 
 #. placeholder {0}: row.title
 #: src/components/connections-manager.tsx
@@ -1636,6 +1659,10 @@ msgstr "{0}. האחרים מתקינים ממנו."
 #: src/components/asset-counters/issue-counters.tsx
 msgid "{0}×"
 msgstr "{0}×"
+
+#: src/components/credentials/access-look.ts
+msgid "{account} may not read this vault. Its owner can add you."
+msgstr "ל-{account} אין הרשאה לקרוא את הכספת הזו. הבעלים שלה יכולים להוסיף אתכם."
 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #~ msgid "{active} active"
@@ -1948,6 +1975,15 @@ msgstr ""
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{finished} of {total} · {troubleText}"
 msgstr ""
+
+#. placeholder {0}: readers.length - 1
+#: src/components/credentials/VaultRow.tsx
+msgid "{first} and {0, plural, one {# more credential} other {# more credentials}} read {values} from it. They stay in {where}, but teammates can no longer fetch them."
+msgstr "{first} ועוד {0, plural, one {פרט גישה אחד} other {# פרטי גישה}} קוראים ממנה {values}. הם נשארים ב-{where}, אבל חברי הצוות לא יוכלו למשוך אותם יותר."
+
+#: src/components/credentials/VaultRow.tsx
+msgid "{first} reads {values} from it. They stay in {where}, but teammates can no longer fetch them."
+msgstr "{first} קורא ממנה {values}. הם נשארים ב-{where}, אבל חברי הצוות לא יוכלו למשוך אותם יותר."
 
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #~ msgid "{first}–{0} of {1}"
@@ -2616,6 +2652,10 @@ msgstr "{senderName} שיתף/ה את {sharedThing}"
 msgid "{sessionCount} sessions"
 msgstr "{sessionCount} סשנים"
 
+#: src/components/credentials/access-look.ts
+msgid "{sessions, plural, one {# session waits} other {# sessions wait}}"
+msgstr "{sessions, plural, one {סשן אחד ממתין} other {# סשנים ממתינים}}"
+
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "{setupLeft} left"
 msgstr "נותרו {setupLeft}"
@@ -2688,26 +2728,38 @@ msgstr "{title} › המספר של Flowpad"
 msgid "{title} › Your own number"
 msgstr "{title} › המספר שלך"
 
+#: src/components/credentials/access-look.ts
+msgid "{title} does not say whether it is unlocked"
+msgstr "{title} לא מדווח אם הוא פתוח"
+
+#: src/components/credentials/access-look.ts
+msgid "{title} got no answer in time."
+msgstr "{title} לא קיבל תשובה בזמן."
+
 #. placeholder {0}: clock(limit)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{title} limit {0}"
 msgstr ""
+
+#: src/components/credentials/access-look.ts
+msgid "{title} locks itself after {idleMinutes, plural, one {# minute} other {# minutes}} without use"
+msgstr "{title} ננעל לבד אחרי {idleMinutes, plural, one {דקה} other {# דקות}} ללא שימוש"
 
 #: src/components/data-sources/source-attention.ts
 msgid "{title} sign-in needs renewing"
 msgstr "ההתחברות ל-{title} צריכה חידוש"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{title}: fetched from the vault"
-msgstr "{title}: הובא מהכספת"
+#~ msgid "{title}: fetched from the vault"
+#~ msgstr "{title}: הובא מהכספת"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "{title}: key rejected"
 msgstr "{title}: המפתח נדחה"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{title}: shared through vault {vault}"
-msgstr "{title}: משותף דרך הכספת {vault}"
+#~ msgid "{title}: shared through vault {vault}"
+#~ msgstr "{title}: משותף דרך הכספת {vault}"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "{title}: the provider accepted it"
@@ -2873,6 +2925,10 @@ msgstr "{version} תופעל ברגע שהסוכן יסיים את תשובתו.
 #: src/components/project-deployments/DeploymentUpgrade.tsx
 msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
 msgstr ""
+
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "{waiting, plural, one {# value waits} other {# values wait}}"
+msgstr "{waiting, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -4074,21 +4130,26 @@ msgstr "מפתחות גישה"
 msgid "Access requested"
 msgstr "בקשת הרשאה נשלחה"
 
+#. placeholder {0}: vault.name
+#: src/components/credentials/VaultRow.tsx
+msgid "Access to {project} vault {0}"
+msgstr "גישה לכספת {0} של {project}"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Access to {projectName} vault {vault}"
-msgstr "גישה לכספת {vault} של {projectName}"
+#~ msgid "Access to {projectName} vault {vault}"
+#~ msgstr "גישה לכספת {vault} של {projectName}"
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "Access to the {vaultLabel} vault requested."
-msgstr "התבקשה גישה לכספת {vaultLabel}."
+#~ msgid "Access to the {vaultLabel} vault requested."
+#~ msgstr "התבקשה גישה לכספת {vaultLabel}."
 
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Access to vault {vault} is granted. Fetch again."
 msgstr "הגישה לכספת {vault} ניתנה. יש לאחזר שוב."
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Access to vault {vault} requested"
-msgstr "התבקשה גישה לכספת {vault}"
+#~ msgid "Access to vault {vault} requested"
+#~ msgstr "התבקשה גישה לכספת {vault}"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -4737,6 +4798,13 @@ msgstr "הוסיפו טריגר"
 #: src/components/credentials/DetectedKeys.tsx
 msgid "Add variable"
 msgstr "הוסיפו משתנה"
+
+#: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Add vault"
+msgstr "הוספת כספת"
 
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Add…"
@@ -6197,6 +6265,11 @@ msgstr "אישור"
 #: src/components/ask/AskItems.tsx
 msgid "Approve and continue"
 msgstr "אשרו והמשיכו"
+
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Approve in {title}"
+msgstr "אשרו ב-{title}"
 
 #: src/components/collaboration/GuestPermissionChip.tsx
 msgid "Approve now"
@@ -8023,8 +8096,10 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/conversation/SecureSendDialog.tsx
 #: src/components/conversation/SessionCard.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/ReplayDialog.tsx
@@ -8307,8 +8382,6 @@ msgstr "שרשרת"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
-#: src/components/footer/SecretManagerChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/project-plugins/PluginSettings.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
@@ -8361,6 +8434,10 @@ msgstr "שינוי שפה"
 msgid "Change now ↵"
 msgstr "לשנות עכשיו ↵"
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Change project"
+msgstr "החלפת פרויקט"
+
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "Change request"
 msgstr "בקשת שינוי"
@@ -8387,8 +8464,8 @@ msgid "Change this"
 msgstr "לשנות את זה"
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "Change this project's cloud provider"
-msgstr ""
+#~ msgid "Change this project's cloud provider"
+#~ msgstr ""
 
 #: src/components/project-home/ProjectLanguageCard.tsx
 msgid "Change this project's language"
@@ -8402,6 +8479,10 @@ msgstr "לשנות את זה…"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Change to… from now"
 msgstr "שינוי ל… מעכשיו"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Change vault"
+msgstr "החלפת כספת"
 
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Change where it runs from the agent's schedules."
@@ -8697,11 +8778,9 @@ msgid "checking {0}"
 msgstr "בודק את {0}"
 
 #. placeholder {0}: managerLabel(chosen)
-#. placeholder {0}: managerLabel(manager)
 #: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Checking {0}…"
-msgstr ""
+msgstr "בודק את {0}…"
 
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Checking {total} channels · 0 of {total}"
@@ -8780,6 +8859,7 @@ msgstr "בודקים אם {folderName} מוכן לשיתוף"
 msgid "checking…"
 msgstr "בדיקה…"
 
+#: src/components/credentials/access-look.ts
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/upgrade/UpgradeScreen.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -9424,7 +9504,6 @@ msgstr "משבוט…"
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/floating-chat/FloatingChatWindow.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -9614,6 +9693,7 @@ msgstr ""
 #~ msgstr "סגרתי את הבקשה."
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/top-nav-bar/RuntimeChip.tsx
 msgid "Cloud"
@@ -9664,15 +9744,19 @@ msgstr "בקשת קישור לענן בעת שיתוף"
 msgid "Cloud machine"
 msgstr "מכונת ענן"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Cloud project"
+msgstr "פרויקט ענן"
+
 #: src/components/terminal/project-list-menu.tsx
 #: src/components/terminal/project-list-menu.tsx
 msgid "Cloud project {cloudUrl}"
 msgstr "פרויקט בענן {cloudUrl}"
 
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Cloud provider"
-msgstr ""
+msgstr "ספק ענן"
 
 #: src/notifications/ingest.ts
 msgid "Cloud request rejected"
@@ -9865,6 +9949,10 @@ msgstr "פקודה"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Command"
 msgstr "פקודה"
+
+#: src/components/credentials/access-look.ts
+msgid "Command line"
+msgstr "שורת הפקודה"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Command line options"
@@ -11060,9 +11148,9 @@ msgstr "לא ניתן לשנות את ארגז החול"
 msgid "Could not change the session's tab"
 msgstr ""
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/VaultRow.tsx
 msgid "Could not change the vault."
-msgstr ""
+msgstr "לא ניתן להחליף את הכספת."
 
 #: src/components/project-deployments/DeploymentRow.tsx
 msgid "Could not change where the project runs"
@@ -11091,7 +11179,7 @@ msgstr "לא ניתן היה לשנות מי יכול לצפות בו"
 #. placeholder {0}: managerLabel(m)
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Could not check {0}."
-msgstr ""
+msgstr "לא ניתן לבדוק את {0}."
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Could not check sign-in"
@@ -11339,16 +11427,20 @@ msgid "Could not fetch {name}"
 msgstr "אחזור {name} נכשל"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not fetch {title}"
-msgstr "לא ניתן היה להביא את {title}"
+#~ msgid "Could not fetch {title}"
+#~ msgstr "לא ניתן היה להביא את {title}"
 
 #: src/components/project-home/ProjectDependenciesCard.tsx
 msgid "Could not fetch the packages"
 msgstr "לא ניתן לאחזר את החבילות"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not fetch the values"
-msgstr "לא ניתן היה להביא את הערכים"
+#~ msgid "Could not fetch the values"
+#~ msgstr "לא ניתן היה להביא את הערכים"
+
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "Could not fetch the values."
+msgstr "לא ניתן למשוך את הערכים."
 
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Could not fill in {name}"
@@ -11428,9 +11520,9 @@ msgstr "לא ניתן לקשר את הנכס לענן"
 msgid "Could not link project to cloud"
 msgstr "לא ניתן לקשר את הפרויקט לענן"
 
-#: src/components/project-home/ProjectCloudProjectCard.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Could not link the project."
-msgstr ""
+msgstr "לא ניתן לקשר את הפרויקט."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Could not link this project."
@@ -11444,17 +11536,21 @@ msgstr "לא ניתן להציג את התקציבים: {loadError}"
 #~ msgid "Could not list the changes"
 #~ msgstr "לא ניתן להציג את רשימת השינויים"
 
-#: src/components/project-home/ProjectCloudProjectCard.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Could not list the projects."
-msgstr ""
+msgstr "לא ניתן להציג את הפרויקטים."
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Could not list the secret managers."
 msgstr "לא ניתן היה להציג את רשימת מנהלי הסודות."
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Could not list the vaults."
-msgstr ""
+#~ msgid "Could not list the vaults."
+#~ msgstr ""
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not list them."
+msgstr "לא ניתן להציג את הרשימה."
 
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
@@ -11554,6 +11650,10 @@ msgstr "לא ניתן היה לטעון את כללי האימייל שלכם."
 msgid "Could not load your token plan."
 msgstr "לא ניתן לטעון את תוכנית הטוקנים שלך."
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not make it the default."
+msgstr "לא ניתן להגדיר כברירת מחדל."
+
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Could not make the agent public"
 #~ msgstr "לא ניתן להפוך את הסוכן לציבורי"
@@ -11605,6 +11705,10 @@ msgstr ""
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Could not open in Finder"
 msgstr "לא ניתן לפתוח ב-Finder"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not open it."
+msgstr "לא ניתן לפתוח."
 
 #: src/navigation/NavigationActions.ts
 msgid "Could not open link"
@@ -11666,8 +11770,8 @@ msgid "Could not open the sub-flow"
 msgstr "לא ניתן היה לפתוח את תת-הזרימה"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "Could not open the vault."
-msgstr "לא ניתן היה לפתוח את הכספת."
+#~ msgid "Could not open the vault."
+#~ msgstr "לא ניתן היה לפתוח את הכספת."
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Could not open the workspace folder"
@@ -11708,22 +11812,22 @@ msgid "Could not publish"
 msgstr "הפרסום נכשל"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not publish {title}"
-msgstr "לא ניתן היה לפרסם את {title}"
+#~ msgid "Could not publish {title}"
+#~ msgstr "לא ניתן היה לפרסם את {title}"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Could not publish to vault {vault}."
 msgstr "לא ניתן היה לפרסם לכספת {vault}."
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Could not reach {title}."
-msgstr ""
+msgstr "לא ניתן להגיע ל-{title}."
 
 #: src/routes/loaders/process-load-error-resolution.ts
 msgid "Could not reach the backend. Try again in a moment."
 msgstr "לא ניתן להתחבר לשרת. יש לנסות שוב בעוד רגע."
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/VaultRow.tsx
 msgid "Could not reach the vault."
 msgstr "לא ניתן היה להגיע לכספת."
 
@@ -11835,6 +11939,10 @@ msgstr "לא ניתן להסיר את {0}"
 msgid "Could not remove access"
 msgstr "לא ניתן להסיר גישה"
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not remove it."
+msgstr "לא ניתן להסיר."
+
 #: src/components/organization/org-node-management.tsx
 msgid "Could not remove member"
 msgstr "לא ניתן להסיר את החבר"
@@ -11923,8 +12031,8 @@ msgid "Could not reproduce it."
 msgstr ""
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "Could not request access"
-msgstr "בקשת הגישה נכשלה"
+#~ msgid "Could not request access"
+#~ msgstr "בקשת הגישה נכשלה"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Could not reset auto-launch"
@@ -12179,8 +12287,8 @@ msgid "Could not set up Git"
 msgstr "לא ניתן להגדיר את Git"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not set up vault {vault}"
-msgstr "לא ניתן היה להגדיר את הכספת {vault}"
+#~ msgid "Could not set up vault {vault}"
+#~ msgstr "לא ניתן היה להגדיר את הכספת {vault}"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/conversation/DiagnosisCard.tsx
@@ -13375,7 +13483,7 @@ msgstr "איחוד שגיאות כפולות"
 msgid "DeepAgents Session"
 msgstr "סשן DeepAgents"
 
-#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/git/BranchPicker.tsx
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "default"
@@ -13420,9 +13528,10 @@ msgstr "עוזר ברירת מחדל"
 msgid "Default bash command timeout in milliseconds"
 msgstr "זמן פקיעה ברירת מחדל לפקודות bash (מילישניות)"
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/CloudAccountRow.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Default browser"
-msgstr ""
+msgstr "דפדפן ברירת המחדל"
 
 #: src/components/token-plan/SetBudgetSheet.tsx
 msgid "Default budget per member"
@@ -13437,9 +13546,9 @@ msgstr "תקציב ברירת מחדל לאדם ב-{0}"
 msgid "Default CLI"
 msgstr "CLI ברירת מחדל"
 
-#: src/components/project-home/ProjectCloudProjectCard.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Default for new projects on this machine"
-msgstr ""
+msgstr "ברירת מחדל לפרויקטים חדשים במחשב הזה"
 
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Default home"
@@ -14395,6 +14504,18 @@ msgstr "תרשים"
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "did not finish"
 msgstr "לא הסתיים"
+
+#: src/components/credentials/access-look.ts
+msgid "Did not sign in"
+msgstr "ההתחברות לא הצליחה"
+
+#: src/components/credentials/access-look.ts
+msgid "Did not unlock"
+msgstr "לא נפתח"
+
+#: src/components/credentials/access-look.ts
+msgid "Did not work"
+msgstr "לא הצליח"
 
 #: src/components/conversation/message-lifecycle.tsx
 msgid "Didn’t finish"
@@ -17367,6 +17488,11 @@ msgstr "טביעת אצבע: {0}"
 #~ msgid "Finish adding the key in your browser, then come back here."
 #~ msgstr "יש לסיים להוסיף את המפתח בדפדפן ואז לחזור לכאן."
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Finish in your browser"
+msgstr "סיימו בדפדפן"
+
 #: src/components/project-home/ProjectGitShareToggle.tsx
 msgid "Finish installing the FlowPad GitHub App on {repo}, then"
 msgstr "סיימו את התקנת אפליקציית GitHub של FlowPad על {repo}, ואז"
@@ -18320,8 +18446,8 @@ msgid "Get it at flowpad.ai"
 msgstr "אפשר להוריד אותו ב-flowpad.ai"
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "Get it from the {vaultLabel} vault."
-msgstr "יש להשיג אותו מהכספת {vaultLabel}."
+#~ msgid "Get it from the {vaultLabel} vault."
+#~ msgstr "יש להשיג אותו מהכספת {vaultLabel}."
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Get its address"
@@ -18519,11 +18645,9 @@ msgid "Given to teams"
 msgstr "הוקצה לצוותים"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "global"
-msgstr "גלובלי"
+#~ msgid "global"
+#~ msgstr "גלובלי"
 
-#: src/components/footer/SecretManagerChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/terminal/project-list-menu.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Global"
@@ -18547,8 +18671,8 @@ msgid "Go back to stream inbox"
 msgstr "חזרו לדואר הנכנס"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Go back to the project's default"
-msgstr "חזרה לברירת המחדל של הפרויקט"
+#~ msgid "Go back to the project's default"
+#~ msgstr "חזרה לברירת המחדל של הפרויקט"
 
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "Go to a date"
@@ -18603,6 +18727,10 @@ msgstr "עלו כיוון למעלה"
 #: src/components/chats-navigator/ChatHistoryRow.tsx
 #~ msgid "Goal completed"
 #~ msgstr "המטרה הושלמה"
+
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Goes into git with the project. Teammates read from it."
+msgstr "נכנסת ל-git עם הפרויקט. חברי הצוות קוראים ממנה."
 
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/inbound/InboundView.tsx
@@ -19780,6 +19908,10 @@ msgstr "בשימוש"
 msgid "In use"
 msgstr "בשימוש"
 
+#: src/components/credentials/AccessRow.tsx
+msgid "In use on this computer"
+msgstr "בשימוש במחשב הזה"
+
 #: src/components/project-plugins/PublishedPluginView.tsx
 msgid "In your agent"
 msgstr "בסוכן שלכם"
@@ -20041,6 +20173,7 @@ msgid "inside"
 msgstr "בתוך"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
+#: src/components/credentials/access-look.ts
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
@@ -20141,6 +20274,7 @@ msgstr "ניתן להתקנה"
 #: src/components/conversation/asset-review/AssetInstallActions.tsx
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/version-popover/version-popover.tsx
 #: src/components/version-popover/version-popover.tsx
 msgid "Installed"
@@ -20175,6 +20309,8 @@ msgstr "מתקין והפעלת Flowpad מחדש... זה עשוי להימשך �
 msgid "Installing on your machine…"
 msgstr "מתקינים במכונה שלכם…"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing…"
 msgstr "מתקין…"
@@ -20542,6 +20678,11 @@ msgstr "אין אפשרות לענות להודעות חדשות: {reason}"
 msgid "It cannot be removed from the project"
 msgstr "אי אפשר להסיר אותו מהפרויקט"
 
+#: src/components/credentials/CloudAccountRow.tsx
+#: src/components/credentials/VaultRow.tsx
+msgid "It did not install."
+msgstr "ההתקנה לא הצליחה."
+
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 msgid "It did not start on this computer."
 msgstr "ההפעלה במחשב הזה לא הצליחה."
@@ -20555,9 +20696,8 @@ msgid "It did not work"
 msgstr "זה לא עבד"
 
 #: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "It did not work."
-msgstr ""
+msgstr "זה לא הצליח."
 
 #: src/components/asset-counters/issue-counters.tsx
 msgid "It did not work. Try again."
@@ -21030,7 +21170,7 @@ msgstr "השארת הכרטיסייה פתוחה"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
-msgstr ""
+msgstr "לשמור את הערכים ב-"
 
 #: src/components/project-plugins/ReleaseDialog.tsx
 msgid "Keep them for now"
@@ -21741,7 +21881,6 @@ msgstr "קישור"
 
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Link"
@@ -21749,8 +21888,8 @@ msgstr "קישור"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "Link {picked}"
-msgstr ""
+#~ msgid "Link {picked}"
+#~ msgstr ""
 
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/links/link-handlers.ts
@@ -22492,12 +22631,15 @@ msgstr "מיקום"
 msgid "Lock"
 msgstr ""
 
+#: src/components/credentials/VaultRow.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Lock now"
 msgstr "נעילה עכשיו"
 
 #: src/components/conversation/ConversationView.tsx
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/remote-control/RemoteControlBanner.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Locked"
@@ -22567,7 +22709,6 @@ msgid "Logical line"
 msgstr "שורה לוגית"
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/llm-sources/LoginsTable.tsx
 #: src/components/login-required-overlay.tsx
@@ -22620,7 +22761,6 @@ msgid "Login: {0}"
 msgstr "כניסה: {0}"
 
 #: src/components/connections-manager/flowpad-connection-row.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Logout"
 msgstr "התנתקו"
@@ -22794,8 +22934,8 @@ msgid "Make an agent in 60 seconds — where will you talk to it?"
 msgstr "צרו סוכן תוך 60 שניות — איפה תדברו איתו?"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Make default"
-msgstr "הגדרה כברירת מחדל"
+#~ msgid "Make default"
+#~ msgstr "הגדרה כברירת מחדל"
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Make it 2K"
@@ -22804,6 +22944,10 @@ msgstr ""
 #: src/pages/flow-page/vibe-new-chat.tsx
 #~ msgid "Make me an agent"
 #~ msgstr ""
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Make project default"
+msgstr "הגדרה כברירת המחדל של הפרויקט"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Make the new tags the messages' tags. No automation runs."
@@ -23140,10 +23284,16 @@ msgstr "כלים MCP"
 #: src/components/assets/editor/office/use-comment-author.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
+#: src/components/footer/SecretManagerChip.tsx
 msgid "Me"
 msgstr "אני"
+
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Me · used on this computer"
+msgstr "שלי · בשימוש במחשב הזה"
 
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "Meaning"
@@ -23730,6 +23880,10 @@ msgstr "פעולות נוספות"
 #: src/components/footer/BrowserChip.tsx
 msgid "More for {0}"
 msgstr "עוד עבור {0}"
+
+#: src/components/credentials/AccessRow.tsx
+msgid "More for {name}"
+msgstr "עוד עבור {name}"
 
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
@@ -24588,6 +24742,7 @@ msgstr "החדשים ביותר תחילה"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 #: src/journey/JourneyTray.tsx
@@ -24691,6 +24846,10 @@ msgstr "לא נמצא פריט עם המזהה הזה"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "No {tabLabel} projects."
 msgstr "אין פרויקטים מסוג {tabLabel}."
+
+#: src/components/credentials/access-look.ts
+msgid "No access"
+msgstr "אין גישה"
 
 #: src/pages/hub-home/HubHome.tsx
 msgid "No access key · remote control off"
@@ -24970,6 +25129,10 @@ msgstr "לא נבחר נקודת עצירה"
 #: src/components/summary-dashboard/SummaryDashboard.tsx
 msgid "No Claude Code data found. Run Claude Code in a project to see stats here."
 msgstr "לא נמצאו נתוני Claude Code. הריצו את Claude Code בפרויקט כדי לראות כאן סטטיסטיקות."
+
+#: src/components/project-home/ProjectCloudProjectCard.tsx
+msgid "No cloud provider is known to this Flowpad."
+msgstr "אין ספק ענן מוכר ב-Flowpad הזה."
 
 #: src/components/collaboration/CollaborationPage.tsx
 msgid "No collaboration open"
@@ -25726,6 +25889,10 @@ msgstr "לא צוין מזהה תהליך"
 msgid "No process selected."
 msgstr "לא נבחר תהליך."
 
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "no project"
+msgstr "אין פרויקט"
+
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "No project"
@@ -25741,8 +25908,8 @@ msgid "No project has open tabs yet."
 msgstr "לאף פרויקט אין עדיין לשוניות פתוחות."
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "no project linked"
-msgstr ""
+#~ msgid "no project linked"
+#~ msgstr ""
 
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "No project matches \"{normalizedCode}\"."
@@ -26000,8 +26167,8 @@ msgid "No secret manager"
 msgstr "אין מנהל סודות"
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "No secret manager on this computer lists cloud projects."
-msgstr ""
+#~ msgid "No secret manager on this computer lists cloud projects."
+#~ msgstr ""
 
 #: src/components/account/secrets-section.tsx
 msgid "No secrets yet. Click \"Add secret\" to create one."
@@ -26414,8 +26581,8 @@ msgstr "לא ריק"
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentHealth.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 #: src/components/data-sources/DataDriversView.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "none"
@@ -26631,8 +26798,12 @@ msgid "Not found on disk"
 msgstr "לא נמצא בדיסק"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "not in a vault yet"
-msgstr "עדיין לא בכספת"
+#~ msgid "not in a vault yet"
+#~ msgstr "עדיין לא בכספת"
+
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "Not in this project"
+msgstr "לא בפרויקט הזה"
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "Not in your contacts yet. Automations run only on trusted contacts."
@@ -26644,6 +26815,8 @@ msgid "not installed"
 msgstr "לא מותקן"
 
 #: src/components/connections-manager/connection-state-visual.ts
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Not installed"
@@ -26651,17 +26824,20 @@ msgstr "לא מותקן"
 
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here"
-msgstr "לא מותקן כאן"
+#~ msgid "not installed here"
+#~ msgstr "לא מותקן כאן"
 
 #: src/components/footer/SecretManagerChip.tsx
 #~ msgid "not installed here · {0}"
 #~ msgstr "לא מותקן כאן · {0}"
 
-#. placeholder {0}: v.missing_tool
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
-msgid "Not installed on this computer: {0}"
-msgstr "לא מותקן במחשב הזה: {0}"
+#~ msgid "Not installed on this computer: {0}"
+#~ msgstr "לא מותקן במחשב הזה: {0}"
+
+#: src/components/credentials/access-look.ts
+msgid "Not known"
+msgstr "לא ידוע"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Not known yet for this machine. Click to turn them on."
@@ -26672,8 +26848,8 @@ msgid "Not launched yet in this project"
 msgstr "טרם הופעל בפרויקט הזה"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not linked"
-msgstr ""
+#~ msgid "not linked"
+#~ msgstr ""
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Not linked to cloud — recipients get a copy. Click to link & track."
@@ -26858,7 +27034,6 @@ msgstr "לא הוגדר"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
-#: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Not set"
 msgstr "לא מוגדר"
 
@@ -27075,6 +27250,10 @@ msgstr "עדיין לא שותף איתכם דבר"
 #~ msgid "Nothing has run here yet."
 #~ msgstr "עדיין לא הורץ כאן דבר."
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Nothing here reads from it. Its values stay in {where}."
+msgstr "שום דבר כאן לא קורא ממנה. הערכים שלה נשארים ב-{where}."
+
 #: src/components/conversation/ConversationContextPanel.tsx
 msgid "Nothing here yet — use the + below to add one."
 msgstr "אין כאן עדיין — השתמשו בפלוס למטה כדי להוסיף אחד."
@@ -27188,6 +27367,10 @@ msgstr "אין שום דבר משותף בשיחה זו."
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Nothing shared on this process."
 msgstr "אין דבר משותף בתהליך זה."
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Nothing to choose from."
+msgstr "אין ממה לבחור."
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
@@ -27833,8 +28016,8 @@ msgid "Oops! Page not found"
 msgstr "אופס! הדף לא נמצא"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "open"
-msgstr "פתוחה"
+#~ msgid "open"
+#~ msgstr "פתוחה"
 
 #: src/components/asset-counters/AssetListView.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
@@ -27862,7 +28045,6 @@ msgstr "פתוחה"
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -28283,9 +28465,17 @@ msgstr ""
 msgid "Open in {from}"
 msgstr ""
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Open in {opensIn}"
+msgstr "פתיחה ב-{opensIn}"
+
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 msgid "Open in {provider}"
 msgstr ""
+
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Open in {title}"
+msgstr "פתיחה ב-{title}"
 
 #: src/components/assets/editor/deck/DeckViewer.tsx
 msgid "Open in a new browser tab"
@@ -29053,8 +29243,8 @@ msgid "Opens a support conversation with {0}"
 msgstr "פתיחת שיחת תמיכה עם {0}"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "opens in"
-msgstr ""
+#~ msgid "opens in"
+#~ msgstr ""
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/webapp-display/AppOpenInToggle.tsx
@@ -30321,9 +30511,24 @@ msgstr "אנא מלאו את שני השדות"
 msgid "Please fix the issue in your repository and try again."
 msgstr "אנא תקנו את הבעיה במאגר שלכם ונסו שוב."
 
+#. placeholder {0}: vault.name
+#. placeholder {1}: credential.title
+#: src/components/credentials/VaultRow.tsx
+msgid "Please give me read access to vault {0} of {project}, so I can fetch {1}."
+msgstr "אנא תנו לי גישת קריאה לכספת {0} של {project}, כדי שאוכל למשוך את {1}."
+
+#. placeholder {0}: vault.name
+#: src/components/credentials/VaultRow.tsx
+msgid "Please give me read access to vault {0} of {project}."
+msgstr "אנא תנו לי גישת קריאה לכספת {0} של {project}."
+
+#: src/components/credentials/VaultRow.tsx
+#~ msgid "Please give me read access to vault {0} of {project}{forWhat}."
+#~ msgstr ""
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Please give me read access to vault {vault} of {projectName}, so I can fetch {title}."
-msgstr "אבקש גישת קריאה לכספת {vault} של {projectName}, כדי שאוכל להביא את {title}."
+#~ msgid "Please give me read access to vault {vault} of {projectName}, so I can fetch {title}."
+#~ msgstr "אבקש גישת קריאה לכספת {vault} של {projectName}, כדי שאוכל להביא את {title}."
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
 msgid "Please log in to manage credentials."
@@ -30773,6 +30978,7 @@ msgstr "פרויקט"
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -30780,6 +30986,7 @@ msgstr "פרויקט"
 #: src/components/explorer-view/ExplorerNavigator.tsx
 #: src/components/explorer-view/useExplorerModel.tsx
 #: src/components/footer/MdSyncChip.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
@@ -30802,6 +31009,10 @@ msgstr "פרויקט"
 #: src/components/credentials-view/EnvFilesChip.tsx
 msgid "Project · added"
 msgstr "פרויקט · נוסף"
+
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Project · used on this computer"
+msgstr "הפרויקט · בשימוש במחשב הזה"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Project (optional)"
@@ -31746,6 +31957,7 @@ msgstr "מוכן"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tabs/SessionTabLine.tsx
@@ -32414,7 +32626,8 @@ msgstr "remote: {remote}"
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageFormCard.tsx
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/VaultRow.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/InboundView.tsx
@@ -32478,6 +32691,14 @@ msgstr "הסרת {label} מהרשימה"
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Remove {name} from agent"
 msgstr "הסירו את {name} מהסוכן"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Remove {what} from {projectName}?"
+msgstr "להסיר את {what} מ-{projectName}?"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Remove {what} from this project?"
+msgstr "להסיר את {what} מהפרויקט הזה?"
 
 #: src/components/connections-manager/usage-cell.tsx
 #: src/components/conversation/PageAccessCard.tsx
@@ -33116,8 +33337,7 @@ msgid "Request"
 msgstr "בקשה"
 
 #: src/components/conversation/asset-review/use-open-git-share.ts
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/access-look.ts
 msgid "Request access"
 msgstr "בקשו גישה"
 
@@ -33138,7 +33358,7 @@ msgstr "בקשו עדכון"
 msgid "requested"
 msgstr "התבקש"
 
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Requested"
 msgstr "נשלחה בקשה"
@@ -33261,7 +33481,6 @@ msgstr "איפוס"
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/footer/SecretManagerChip.tsx
 msgid "Reset"
 msgstr "איפוס"
 
@@ -34698,6 +34917,7 @@ msgstr ""
 msgid "Saved Contexts"
 msgstr "הקשרים שנשמרו"
 
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 msgid "Saved for"
@@ -34746,6 +34966,7 @@ msgstr "שומר את ההקלטה"
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
@@ -34996,8 +35217,8 @@ msgid "Scroll to zoom · drag to pan{0}"
 msgstr "גלילה לזום · גרירה להזזה{0}"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "sealed"
-msgstr "נעולה"
+#~ msgid "sealed"
+#~ msgstr "נעולה"
 
 #: src/components/footer/SecretManagerChip.tsx
 #~ msgid "sealed · {0}"
@@ -35310,9 +35531,6 @@ msgstr "מנהל סודות"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Secret manager"
@@ -36191,7 +36409,6 @@ msgstr "מוגדר"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
-#: src/components/footer/SecretManagerChip.tsx
 msgid "Set"
 msgstr "הגדר"
 
@@ -36258,12 +36475,10 @@ msgstr "הגדירו את הערך בהגדרות הסוכן, תחת סביבה.
 #~ msgstr "יש להגדיר את הערך בכרטיסייה «משתני סביבה» של הסוכן."
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
@@ -36682,10 +36897,9 @@ msgstr "משימה משותפת"
 msgid "Shared Task: {taskTitle}"
 msgstr "משימה משותפת: {taskTitle}"
 
-#. placeholder {0}: vaults.join(', ')
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Shared through the project's vaults: <0>{0}</0>"
-msgstr "משותף דרך כספות הפרויקט: <0>{0}</0>"
+#~ msgid "Shared through the project's vaults: <0>{0}</0>"
+#~ msgstr "משותף דרך כספות הפרויקט: <0>{0}</0>"
 
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Shared values · secret manager"
@@ -37152,13 +37366,14 @@ msgstr "שרשרת צדדית"
 msgid "Sigma graph view"
 msgstr "תצוגת גרף Sigma"
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Sign {title} out on this computer, in every terminal"
-msgstr ""
+msgstr "ניתוק {title} במחשב הזה, בכל הטרמינלים"
 
 #: src/components/account/user-info.tsx
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
@@ -37183,6 +37398,10 @@ msgstr "כניסה"
 #: src/navigation/smart-ask.ts
 msgid "Sign in and requests like \"open data sources\" open the screen directly."
 msgstr "לאחר ההתחברות, בקשות כמו ״פתיחת מקורות נתונים״ יפתחו את המסך ישירות."
+
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Sign in first"
+msgstr "התחברו קודם"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Sign in first, then this source can fund a run."
@@ -37291,6 +37510,10 @@ msgstr "היכנסו לחשבון Flowpad Cloud שלכם כדי לצפות בש�
 msgid "Sign in to your Flowpad Cloud account to view your stream inbox and conversations."
 msgstr "היכנסו לחשבון Flowpad Cloud שלכם כדי להציג את הדואר הנכנס ואת השיחות שלכם."
 
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Sign in with"
+msgstr "התחברות עם"
+
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Sign in with a provider"
 msgstr "התחברות באמצעות ספק"
@@ -37303,6 +37526,7 @@ msgstr "התחברות עם חשבון אחר"
 msgid "Sign me in automatically — this sandbox belongs to one person."
 msgstr "התחברות אוטומטית — סנדבוקס זה שייך לאדם אחד."
 
+#: src/components/credentials/CloudAccountRow.tsx
 #: src/components/phone-shell/MobileMore.tsx
 #: src/pages/hub-home/machines-bulk.ts
 msgid "Sign out"
@@ -37345,11 +37569,12 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "ההתחברות לא הושלמה. נסו שוב כשתהיו מוכנים."
 
 #: src/components/credentials-view/CredentialView.tsx
-#: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "מחובר"
 
 #: src/components/account/user-info.tsx
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/navigation/smart-ask.ts
@@ -37412,12 +37637,13 @@ msgstr "התחברתם ל-Flowpad."
 msgid "Signed in to the remote"
 msgstr "מחובר ל-Remote"
 
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/funding-pill.ts
 #: src/pages/hub-home/HubHome.tsx
 msgid "signed out"
 msgstr "לא מחובר"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/llm-sources/llm-source-visuals.ts
 msgid "Signed out"
@@ -39742,6 +39968,10 @@ msgstr ""
 msgid "The {0} people on the project"
 msgstr "{0} האנשים בפרויקט"
 
+#: src/components/credentials/access-look.ts
+msgid "The {title} command line ({tool}) is not on this computer"
+msgstr "שורת הפקודה של {title} ({tool}) לא מותקנת במחשב הזה"
+
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
 msgstr "ה-{typeNoun}"
@@ -39952,8 +40182,12 @@ msgid "The Claude directory asks for {0} words."
 msgstr "ספריית Claude מבקשת {0} מילים."
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
-msgstr ""
+#~ msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
+#~ msgstr ""
+
+#: src/components/project-home/ProjectCloudProjectCard.tsx
+msgid "The cloud provider and project this project's secrets live in. Used by Google Secret Manager."
+msgstr "ספק הענן והפרויקט שבהם נמצאים הסודות של הפרויקט הזה. בשימוש על ידי Google Secret Manager."
 
 #: src/notifications/ingest.ts
 msgid "The cloud service returned an error. Please try again in a moment."
@@ -40027,6 +40261,14 @@ msgstr "שם מאגר הנתונים"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "The default — what you want 99% of the time."
 msgstr "ברירת המחדל — מה שאתם רוצים 99% של הזמן."
+
+#: src/components/credentials/CloudAccountRow.tsx
+#~ msgid "the default browser"
+#~ msgstr ""
+
+#: src/components/credentials/CloudAccountRow.tsx
+#~ msgid "The default browser"
+#~ msgstr ""
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "The default workspace. Every project outside another workspace's folder belongs here."
@@ -40594,6 +40836,10 @@ msgstr "הנמען"
 msgid "The recipient will see a PROMPT to approve."
 msgstr "הנמען יראה פרומפט לאישור."
 
+#: src/components/credentials/access-look.ts
+msgid "The request was dismissed in {title}."
+msgstr "הבקשה נדחתה ב-{title}."
+
 #: src/components/agent-layout/error-screen/error-screen.tsx
 msgid "The requested agent could not be found."
 msgstr "לא ניתן היה למצוא את הסוכן המבוקש."
@@ -40616,8 +40862,8 @@ msgid "The screen you were on when you asked."
 msgstr "המסך שבו הייתם כשביקשתם."
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "The secret manager is not installed on this computer — Set up installs it, signs in, then fetches."
-msgstr "מנהל הסודות לא מותקן במחשב הזה — ההגדרה מתקינה אותו, מתחברת ואז מביאה את הערכים."
+#~ msgid "The secret manager is not installed on this computer — Set up installs it, signs in, then fetches."
+#~ msgstr "מנהל הסודות לא מותקן במחשב הזה — ההגדרה מתקינה אותו, מתחברת ואז מביאה את הערכים."
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The secret_token you pass to setWebhook; Telegram sends it with every delivery. Stored write-only."
@@ -40801,8 +41047,17 @@ msgid "the vault"
 msgstr "הכספת"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "The vault holds no value for it yet — ask the owner to publish it."
-msgstr "בכספת עדיין אין ערך עבורו — יש לבקש מהבעלים לפרסם אותו."
+#~ msgid "The vault holds no value for it yet — ask the owner to publish it."
+#~ msgstr "בכספת עדיין אין ערך עבורו — יש לבקש מהבעלים לפרסם אותו."
+
+#: src/components/conversation/CredentialValueLock.tsx
+#~ msgid "The vault holds no value for it yet."
+#~ msgstr ""
+
+#: src/components/conversation/CredentialValueLock.tsx
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "The vault holds no value for it yet. Ask its owner to publish it."
+msgstr "עדיין אין בכספת ערך עבורו. בקשו מהבעלים שלה לפרסם אותו."
 
 #: src/components/assets/editor/GitShareBar.tsx
 msgid "The version that was shared with you"
@@ -41024,6 +41279,10 @@ msgstr "כתובת ה-{0} אינה תקינה או אינה זמינה."
 msgid "This {typeNoun} has no page to open here"
 msgstr "אין דף לפתיחה כאן עבור {typeNoun}"
 
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "This account has no projects."
+msgstr "אין פרויקטים בחשבון הזה."
+
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "This action cannot be undone."
 msgstr "לא ניתן לבטל פעולה זו."
@@ -41201,8 +41460,8 @@ msgid "This computer has changes that the machine does not run. "
 msgstr "במחשב הזה יש שינויים שהמכונה לא מריצה. "
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
-msgstr "המחשב הזה עדיין לא מחובר למנהל הסודות — ההגדרה מתחברת ואז מביאה את הערכים."
+#~ msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
+#~ msgstr "המחשב הזה עדיין לא מחובר למנהל הסודות — ההגדרה מתחברת ואז מביאה את הערכים."
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "this contact"
@@ -41676,6 +41935,7 @@ msgstr "התהליך הזה מצביע על פרויקט שנמחק."
 
 #: src/components/assets/confirm-project-delete.ts
 #: src/components/connections-manager.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/project-home/ProjectHomeMenu.tsx
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "this project"
@@ -41758,6 +42018,7 @@ msgid "This project has no secrets declared yet."
 msgstr "עדיין לא הוגדרו סודות לפרויקט זה."
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+#: src/components/conversation/CredentialValueLock.tsx
 msgid "This project has no vault named {vault}."
 msgstr "לפרויקט הזה אין כספת בשם {vault}."
 
@@ -42735,6 +42996,7 @@ msgstr "ניסיון"
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/project-plugins/PluginReleases.tsx
@@ -43113,16 +43375,32 @@ msgstr "ללא הגבלה"
 msgid "Unlimited here — {parent} caps you at {limit} {windowText}"
 msgstr "ללא הגבלה כאן — {parent} מגביל ל-{limit} {windowText}"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Unlock"
-msgstr ""
+msgstr "פתיחת נעילה"
 
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "Unlock {machine}"
 msgstr ""
+
+#: src/components/conversation/CredentialValueLock.tsx
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "Unlock and fetch"
+msgstr "פתיחה ומשיכה"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Unlock first"
+msgstr "פתחו את הנעילה קודם"
+
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
+msgid "Unlocked"
+msgstr "פתוח"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Unmount Flowpad Assistant"
@@ -43611,8 +43889,8 @@ msgstr "השתמשו ב\"שלח למומחה\" ליצירת משימה"
 #~ msgstr "שימוש ב-{0}"
 
 #: src/components/credentials/SecretVaultPicker.tsx
-msgid "Use {picked}"
-msgstr ""
+#~ msgid "Use {picked}"
+#~ msgstr ""
 
 #: src/routes/loaders/load-dock-pointer.ts
 #~ msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
@@ -43674,8 +43952,8 @@ msgid "Use Google Vertex AI as the backend"
 msgstr "שימוש ב-Google Vertex AI כשרת הגב"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Use here"
-msgstr "שימוש כאן"
+#~ msgid "Use here"
+#~ msgstr "שימוש כאן"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Use it"
@@ -43736,8 +44014,8 @@ msgid "Use the selected browser"
 msgstr "להשתמש בדפדפן הנבחר"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Use this vault on this computer"
-msgstr "שימוש בכספת הזו במחשב הזה"
+#~ msgid "Use this vault on this computer"
+#~ msgstr "שימוש בכספת הזו במחשב הזה"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Use Vertex"
@@ -44000,16 +44278,18 @@ msgstr "משתנים"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/conversation/CredentialValueLock.tsx
+#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/access-look.ts
 msgid "Vault"
 msgstr "כספת"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Vault {vault} is not readable yet"
-msgstr "הכספת {vault} עדיין אינה קריאה"
+#~ msgid "Vault {vault} is not readable yet"
+#~ msgstr "הכספת {vault} עדיין אינה קריאה"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Vault {vault} is set up on this computer"
-msgstr "הכספת {vault} הוגדרה במחשב הזה"
+#~ msgid "Vault {vault} is set up on this computer"
+#~ msgstr "הכספת {vault} הוגדרה במחשב הזה"
 
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Vault locked"
@@ -44408,6 +44688,7 @@ msgid "waiting for you"
 msgstr "ממתין לכם"
 
 #: src/components/conversation/InviteCard.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/my-tasks/MobileTasks.tsx
 msgid "Waiting for you"
 msgstr "ממתין לכם"
@@ -45734,10 +46015,9 @@ msgstr "יש לכם הודעה"
 msgid "You have access to this {label}."
 msgstr "יש לכם גישה לפריט הזה."
 
-#. placeholder {0}: denied.join(', ')
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "You have no access to vault {0} yet."
-msgstr "עדיין אין לכם גישה לכספת {0}."
+#~ msgid "You have no access to vault {0} yet."
+#~ msgstr "עדיין אין לכם גישה לכספת {0}."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "You have no budget you can hand out."
@@ -45756,8 +46036,8 @@ msgid "You must be logged in"
 msgstr "עליכם להיות מחוברים"
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "You need access to the {vaultLabel} vault."
-msgstr "נדרשת לכם גישה לכספת {vaultLabel}."
+#~ msgid "You need access to the {vaultLabel} vault."
+#~ msgstr "נדרשת לכם גישה לכספת {vaultLabel}."
 
 #: src/lib/publish-state.ts
 msgid "You now have the latest changes from the cloud."
@@ -45832,6 +46112,10 @@ msgstr "מפתח ה-API שלך של {0}"
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "your account"
 msgstr "החשבון שלכם"
+
+#: src/components/credentials/access-look.ts
+msgid "Your account may not read this vault. Its owner can add you."
+msgstr "לחשבון שלכם אין הרשאה לקרוא את הכספת הזו. הבעלים שלה יכולים להוסיף אתכם."
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Your agent is live"
@@ -46072,6 +46356,14 @@ msgstr "סביבת העבודה שלכם מוכנה"
 #: src/components/graph-view/GraphView.tsx
 msgid "Your WorldView"
 msgstr "תצוגת העולם שלכם"
+
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Yours alone, on this computer."
+msgstr "רק שלכם, במחשב הזה."
+
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Yours alone, on this computer. It replaces {currentOwn}."
+msgstr "רק שלכם, במחשב הזה. היא מחליפה את {currentOwn}."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Yours alone: kept outside every project, never shared with one."

@@ -61,8 +61,8 @@ class SecretManagerSpec(AssetDocumentSpec):
     #: Signs this machine in to the manager itself, before any vault exists (``op signin``). Run by the
     #: add-vault screen's sign-in button, unless ``cloud_provider`` is a cloud driver: its login runs instead.
     sign_in: OsCommandsSpec = Field(default_factory=OsCommandsSpec)
-    #: That button's words ("Open 1Password", "Sign in with Google").
-    sign_in_label: str = ""
+    #: Whose account signs in ("Google"), when that is not the title.
+    vendor: str = ""
     #: The vault config field a person may change afterwards from the discovered choices (``vault``).
     choice_field: str = ""
     #: The cloud (``CloudLinkSpec.provider``) whose projects this manager can list; its store's

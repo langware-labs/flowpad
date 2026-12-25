@@ -264,6 +264,14 @@ export enum VaultAccess {
   UNKNOWN = 'unknown',
 }
 
+/** Why the last open of a vault did not work (`OpenFailure`); `NONE` (`''`) when none failed. */
+export enum OpenFailure {
+  NONE = '',
+  DISMISSED = 'dismissed',
+  TIMED_OUT = 'timed_out',
+  OTHER = 'other',
+}
+
 /** Why a vault-has check answered no (`VaultKeyAnswer`); `HELD` (`''`) when the vault holds the key. */
 export enum VaultKeyAnswer {
   HELD = '',
@@ -289,7 +297,20 @@ export interface VaultAccessState {
   can_close: boolean;
   /** Why an open or a close did not work. */
   detail: string;
+  /** An open runs: the person is being asked, in the manager's app or in a browser. */
+  waiting: boolean;
+  /** Why the last open did not work, until the next one or until it is open. */
+  failure: OpenFailure;
+  /** The signed-in account may not read this vault. */
+  denied: boolean;
+  /** Who is signed in, when the manager's cloud says it. */
+  account: string;
+  /** How many running sessions were refused a value since it was last open. */
+  sessions: number;
 }
+
+/** What is asked of a vault's access (`AccessChange`); '' only asks where it stands. */
+export type VaultAccessChange = '' | 'open' | 'close' | 'cancel';
 
 /** A vault by where it was declared: a project's by name, or this instance's (`SecretScope.GLOBAL`). */
 export interface VaultRef {
@@ -319,11 +340,13 @@ export interface SecretManagerInfo {
   login: Record<string, string>;
   check: string;
   grant: string;
-  /** The add-vault screen's sign-in button words; absent when the manager has no sign-in. */
-  sign_in_label?: string;
+  /** Whose account signs in ("Google"), when that is not the title. */
+  vendor?: string;
+  /** How long an open vault lasts unused before the manager locks it by itself; 0: it does not. */
+  idle_seconds?: number;
   /** The vault config field a person may change afterwards from the discovered choices. */
   choice_field?: string;
-  /** The cloud whose projects this manager lists (`gcp`). */
+  /** The cloud whose projects this manager lists (`gcp`), and whose sign-in opens its vaults. */
   cloud_provider?: string;
 }
 
@@ -675,12 +698,23 @@ export class CredentialsService {
   }
 
   /** The vault's access on this computer: as it is (asks nothing of the person), or after `change` — `open`
-   *  runs the manager's sign-in, which may ask the person in its own app or browser; `close` seals it. */
-  async vaultAccess(projectId: string, vault: VaultRef, change: '' | 'open' | 'close' = ''): Promise<VaultAccessState> {
+   *  runs the manager's sign-in, which may ask the person in its own app or browser; `close` locks it; `cancel` stops
+   *  an open that runs. */
+  async vaultAccess(projectId: string, vault: VaultRef, change: VaultAccessChange = ''): Promise<VaultAccessState> {
     const action = this.action('vault-access', 'POST');
     action.bodyParameters = { project_id: projectId, vault: vault.name, scope: vault.scope, change };
     const res = await dataManager.callAction<unknown, Partial<VaultAccessState>>(action);
-    return { state: res?.state ?? VaultAccess.UNKNOWN, can_open: !!res?.can_open, can_close: !!res?.can_close, detail: res?.detail ?? '' };
+    return {
+      state: res?.state ?? VaultAccess.UNKNOWN,
+      can_open: !!res?.can_open,
+      can_close: !!res?.can_close,
+      detail: res?.detail ?? '',
+      waiting: !!res?.waiting,
+      failure: res?.failure ?? OpenFailure.NONE,
+      denied: !!res?.denied,
+      account: res?.account ?? '',
+      sessions: res?.sessions ?? 0,
+    };
   }
 
   /** Add or replace the project's vault `name`; answers every vault. */

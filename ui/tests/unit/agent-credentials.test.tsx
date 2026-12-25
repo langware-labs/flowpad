@@ -23,6 +23,8 @@ vi.mock('@src/components/credentials/use-credentials', () => ({
 vi.mock('@src/components/credentials/CredentialDialog', () => ({
   CredentialDialog: ({ draft }: { draft: { mode: string } }) => <div data-testid="credential-dialog" data-mode={draft.mode} />,
 }));
+// Its own tested surface.
+vi.mock('@src/components/credentials-view/SecretVaultPanel', () => ({ SecretVaultPanel: () => null }));
 vi.mock('@src/components/connections-manager/add-connection-dialog', () => ({ AddConnectionDialog: () => null }));
 vi.mock('@sdk', async (orig) => {
   const actual = await orig<typeof import('@sdk')>();

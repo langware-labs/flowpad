@@ -181,6 +181,10 @@ msgstr ", {failedCount} refused"
 msgid ", last seen on {lastSeen}"
 msgstr ", last seen on {lastSeen}"
 
+#: src/components/credentials/VaultRow.tsx
+#~ msgid ", so I can fetch {0}"
+#~ msgstr ", so I can fetch {0}"
+
 #: src/components/help/help-request.tsx
 #~ msgid "? Need info"
 #~ msgstr "? Need info"
@@ -612,6 +616,16 @@ msgstr "{0, plural, one {# trigger} other {# triggers}}"
 msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 msgstr "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 
+#. placeholder {0}: vars.length
+#: src/components/conversation/CredentialValueLock.tsx
+msgid "{0, plural, one {# value waits} other {# values wait}}"
+msgstr "{0, plural, one {# value waits} other {# values wait}}"
+
+#. placeholder {0}: readers.reduce((sum, c) => sum + c.count, 0)
+#: src/components/credentials/VaultRow.tsx
+msgid "{0, plural, one {# value} other {# values}}"
+msgstr "{0, plural, one {# value} other {# values}}"
+
 #. placeholder {0}: pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{0, plural, one {and # more} other {and # more}}"
@@ -698,6 +712,11 @@ msgstr "{0} · used by {1}"
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 msgid "{0} (self-call)"
 msgstr "{0} (self-call)"
+
+#. placeholder {0}: about.vendor
+#: src/components/credentials/access-look.ts
+msgid "{0} account"
+msgstr "{0} account"
 
 #. placeholder {0}: saved.title
 #: src/components/credentials/CredentialQuickCreateDialog.tsx
@@ -946,10 +965,14 @@ msgstr "{0} garbage · {1} unsure · {2} keep · {3} roots scanned"
 msgid "{0} has been added successfully."
 msgstr "{0} has been added successfully."
 
-#. placeholder {0}: row.manager_title
 #: src/components/footer/SecretManagerChip.tsx
-msgid "{0} has no link to a vault — open it in the app."
-msgstr "{0} has no link to a vault — open it in the app."
+#~ msgid "{0} has no link to a vault — open it in the app."
+#~ msgstr "{0} has no link to a vault — open it in the app."
+
+#. placeholder {0}: vault.manager_title
+#: src/components/credentials/VaultRow.tsx
+msgid "{0} has no link to a vault. Open it in the app."
+msgstr "{0} has no link to a vault. Open it in the app."
 
 #. placeholder {0}: w.file.glob
 #: src/components/automations/automation-words.ts
@@ -986,6 +1009,11 @@ msgstr "{0} is issuing your LLM calls. Close this window (⌘W) — you're done 
 msgid "{0} is linked. Your agent goes live as soon as its machine is ready."
 msgstr "{0} is linked. Your agent goes live as soon as its machine is ready."
 
+#. placeholder {0}: active.manager_title
+#: src/components/footer/SecretManagerChip.tsx
+msgid "{0} is locked"
+msgstr "{0} is locked"
+
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "{0} is not for this worker"
 #~ msgstr "{0} is not for this worker"
@@ -996,8 +1024,6 @@ msgid "{0} is not in the plugin, so it is not there for anyone else."
 msgstr "{0} is not in the plugin, so it is not there for anyone else."
 
 #. placeholder {0}: harness.label
-#. placeholder {0}: row.missing_tool || row.manager_title
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/workers/harness-availability.ts
 msgid "{0} is not installed on this computer."
 msgstr "{0} is not installed on this computer."
@@ -1006,20 +1032,18 @@ msgstr "{0} is not installed on this computer."
 #~ msgid "{0} is not installed on this machine."
 #~ msgstr "{0} is not installed on this machine."
 
-#. placeholder {0}: managerLabel(manager)
 #: src/components/footer/SecretManagerChip.tsx
-msgid "{0} is not ready on this computer."
-msgstr "{0} is not ready on this computer."
+#~ msgid "{0} is not ready on this computer."
+#~ msgstr "{0} is not ready on this computer."
 
 #. placeholder {0}: source.name
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "{0} is not signed in"
 msgstr "{0} is not signed in"
 
-#. placeholder {0}: chosen?.manager_title ?? vault
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "{0} is not signed in on this machine. <0>Open it</0>"
-msgstr "{0} is not signed in on this machine. <0>Open it</0>"
+#~ msgid "{0} is not signed in on this machine. <0>Open it</0>"
+#~ msgstr "{0} is not signed in on this machine. <0>Open it</0>"
 
 #. placeholder {0}: node.name || 'The sandbox'
 #. placeholder {1}: result.version
@@ -1486,10 +1510,9 @@ msgstr "{0} uses a file that stays behind"
 msgid "{0} values"
 msgstr "{0} values"
 
-#. placeholder {0}: managerLabel(manager)
 #: src/components/footer/SecretManagerChip.tsx
-msgid "{0} vault"
-msgstr "{0} vault"
+#~ msgid "{0} vault"
+#~ msgstr "{0} vault"
 
 #. placeholder {0}: row.title
 #: src/components/connections-manager.tsx
@@ -1636,6 +1659,10 @@ msgstr "{0}. The others install from it."
 #: src/components/asset-counters/issue-counters.tsx
 msgid "{0}×"
 msgstr "{0}×"
+
+#: src/components/credentials/access-look.ts
+msgid "{account} may not read this vault. Its owner can add you."
+msgstr "{account} may not read this vault. Its owner can add you."
 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #~ msgid "{active} active"
@@ -1948,6 +1975,15 @@ msgstr "{finished} of {total} · {stillReading} still reading"
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{finished} of {total} · {troubleText}"
 msgstr "{finished} of {total} · {troubleText}"
+
+#. placeholder {0}: readers.length - 1
+#: src/components/credentials/VaultRow.tsx
+msgid "{first} and {0, plural, one {# more credential} other {# more credentials}} read {values} from it. They stay in {where}, but teammates can no longer fetch them."
+msgstr "{first} and {0, plural, one {# more credential} other {# more credentials}} read {values} from it. They stay in {where}, but teammates can no longer fetch them."
+
+#: src/components/credentials/VaultRow.tsx
+msgid "{first} reads {values} from it. They stay in {where}, but teammates can no longer fetch them."
+msgstr "{first} reads {values} from it. They stay in {where}, but teammates can no longer fetch them."
 
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #~ msgid "{first}–{0} of {1}"
@@ -2616,6 +2652,10 @@ msgstr "{senderName} has shared {sharedThing}"
 msgid "{sessionCount} sessions"
 msgstr "{sessionCount} sessions"
 
+#: src/components/credentials/access-look.ts
+msgid "{sessions, plural, one {# session waits} other {# sessions wait}}"
+msgstr "{sessions, plural, one {# session waits} other {# sessions wait}}"
+
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "{setupLeft} left"
 msgstr "{setupLeft} left"
@@ -2688,26 +2728,38 @@ msgstr "{title} › Flowpad's number"
 msgid "{title} › Your own number"
 msgstr "{title} › Your own number"
 
+#: src/components/credentials/access-look.ts
+msgid "{title} does not say whether it is unlocked"
+msgstr "{title} does not say whether it is unlocked"
+
+#: src/components/credentials/access-look.ts
+msgid "{title} got no answer in time."
+msgstr "{title} got no answer in time."
+
 #. placeholder {0}: clock(limit)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{title} limit {0}"
 msgstr "{title} limit {0}"
+
+#: src/components/credentials/access-look.ts
+msgid "{title} locks itself after {idleMinutes, plural, one {# minute} other {# minutes}} without use"
+msgstr "{title} locks itself after {idleMinutes, plural, one {# minute} other {# minutes}} without use"
 
 #: src/components/data-sources/source-attention.ts
 msgid "{title} sign-in needs renewing"
 msgstr "{title} sign-in needs renewing"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{title}: fetched from the vault"
-msgstr "{title}: fetched from the vault"
+#~ msgid "{title}: fetched from the vault"
+#~ msgstr "{title}: fetched from the vault"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "{title}: key rejected"
 msgstr "{title}: key rejected"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{title}: shared through vault {vault}"
-msgstr "{title}: shared through vault {vault}"
+#~ msgid "{title}: shared through vault {vault}"
+#~ msgstr "{title}: shared through vault {vault}"
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "{title}: the provider accepted it"
@@ -2873,6 +2925,10 @@ msgstr "{version} runs as soon as the agent finishes its answer."
 #: src/components/project-deployments/DeploymentUpgrade.tsx
 msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
 msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
+
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "{waiting, plural, one {# value waits} other {# values wait}}"
+msgstr "{waiting, plural, one {# value waits} other {# values wait}}"
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -4074,21 +4130,26 @@ msgstr "Access keys"
 msgid "Access requested"
 msgstr "Access requested"
 
+#. placeholder {0}: vault.name
+#: src/components/credentials/VaultRow.tsx
+msgid "Access to {project} vault {0}"
+msgstr "Access to {project} vault {0}"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Access to {projectName} vault {vault}"
-msgstr "Access to {projectName} vault {vault}"
+#~ msgid "Access to {projectName} vault {vault}"
+#~ msgstr "Access to {projectName} vault {vault}"
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "Access to the {vaultLabel} vault requested."
-msgstr "Access to the {vaultLabel} vault requested."
+#~ msgid "Access to the {vaultLabel} vault requested."
+#~ msgstr "Access to the {vaultLabel} vault requested."
 
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Access to vault {vault} is granted. Fetch again."
 msgstr "Access to vault {vault} is granted. Fetch again."
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Access to vault {vault} requested"
-msgstr "Access to vault {vault} requested"
+#~ msgid "Access to vault {vault} requested"
+#~ msgstr "Access to vault {vault} requested"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -4737,6 +4798,13 @@ msgstr "Add Trigger"
 #: src/components/credentials/DetectedKeys.tsx
 msgid "Add variable"
 msgstr "Add variable"
+
+#: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Add vault"
+msgstr "Add vault"
 
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Add…"
@@ -6197,6 +6265,11 @@ msgstr "Approve"
 #: src/components/ask/AskItems.tsx
 msgid "Approve and continue"
 msgstr "Approve and continue"
+
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Approve in {title}"
+msgstr "Approve in {title}"
 
 #: src/components/collaboration/GuestPermissionChip.tsx
 msgid "Approve now"
@@ -8023,8 +8096,10 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/conversation/SecureSendDialog.tsx
 #: src/components/conversation/SessionCard.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/ReplayDialog.tsx
@@ -8307,8 +8382,6 @@ msgstr "Chain"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
-#: src/components/footer/SecretManagerChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/project-plugins/PluginSettings.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
@@ -8361,6 +8434,10 @@ msgstr "Change language"
 msgid "Change now ↵"
 msgstr "Change now ↵"
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Change project"
+msgstr "Change project"
+
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "Change request"
 msgstr "Change request"
@@ -8387,8 +8464,8 @@ msgid "Change this"
 msgstr "Change this"
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "Change this project's cloud provider"
-msgstr "Change this project's cloud provider"
+#~ msgid "Change this project's cloud provider"
+#~ msgstr "Change this project's cloud provider"
 
 #: src/components/project-home/ProjectLanguageCard.tsx
 msgid "Change this project's language"
@@ -8402,6 +8479,10 @@ msgstr "Change this…"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Change to… from now"
 msgstr "Change to… from now"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Change vault"
+msgstr "Change vault"
 
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Change where it runs from the agent's schedules."
@@ -8697,9 +8778,7 @@ msgid "checking {0}"
 msgstr "checking {0}"
 
 #. placeholder {0}: managerLabel(chosen)
-#. placeholder {0}: managerLabel(manager)
 #: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Checking {0}…"
 msgstr "Checking {0}…"
 
@@ -8780,6 +8859,7 @@ msgstr "Checking whether {folderName} is ready to share."
 msgid "checking…"
 msgstr "checking…"
 
+#: src/components/credentials/access-look.ts
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/upgrade/UpgradeScreen.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -9424,7 +9504,6 @@ msgstr "Cloning…"
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/floating-chat/FloatingChatWindow.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -9614,6 +9693,7 @@ msgstr "closed the ticket"
 #~ msgstr "Closed this request."
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/top-nav-bar/RuntimeChip.tsx
 msgid "Cloud"
@@ -9664,12 +9744,16 @@ msgstr "Cloud link prompt when sharing"
 msgid "Cloud machine"
 msgstr "Cloud machine"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Cloud project"
+msgstr "Cloud project"
+
 #: src/components/terminal/project-list-menu.tsx
 #: src/components/terminal/project-list-menu.tsx
 msgid "Cloud project {cloudUrl}"
 msgstr "Cloud project {cloudUrl}"
 
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Cloud provider"
 msgstr "Cloud provider"
@@ -9865,6 +9949,10 @@ msgstr "command"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Command"
 msgstr "Command"
+
+#: src/components/credentials/access-look.ts
+msgid "Command line"
+msgstr "Command line"
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Command line options"
@@ -11060,7 +11148,7 @@ msgstr "Could not change the sandbox"
 msgid "Could not change the session's tab"
 msgstr "Could not change the session's tab"
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/VaultRow.tsx
 msgid "Could not change the vault."
 msgstr "Could not change the vault."
 
@@ -11339,16 +11427,20 @@ msgid "Could not fetch {name}"
 msgstr "Could not fetch {name}"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not fetch {title}"
-msgstr "Could not fetch {title}"
+#~ msgid "Could not fetch {title}"
+#~ msgstr "Could not fetch {title}"
 
 #: src/components/project-home/ProjectDependenciesCard.tsx
 msgid "Could not fetch the packages"
 msgstr "Could not fetch the packages"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not fetch the values"
-msgstr "Could not fetch the values"
+#~ msgid "Could not fetch the values"
+#~ msgstr "Could not fetch the values"
+
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "Could not fetch the values."
+msgstr "Could not fetch the values."
 
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Could not fill in {name}"
@@ -11428,7 +11520,7 @@ msgstr "Could not link asset to cloud"
 msgid "Could not link project to cloud"
 msgstr "Could not link project to cloud"
 
-#: src/components/project-home/ProjectCloudProjectCard.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Could not link the project."
 msgstr "Could not link the project."
 
@@ -11444,7 +11536,7 @@ msgstr "Could not list budgets: {loadError}"
 #~ msgid "Could not list the changes"
 #~ msgstr "Could not list the changes"
 
-#: src/components/project-home/ProjectCloudProjectCard.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Could not list the projects."
 msgstr "Could not list the projects."
 
@@ -11453,8 +11545,12 @@ msgid "Could not list the secret managers."
 msgstr "Could not list the secret managers."
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Could not list the vaults."
-msgstr "Could not list the vaults."
+#~ msgid "Could not list the vaults."
+#~ msgstr "Could not list the vaults."
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not list them."
+msgstr "Could not list them."
 
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
@@ -11554,6 +11650,10 @@ msgstr "Could not load your email rules."
 msgid "Could not load your token plan."
 msgstr "Could not load your token plan."
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not make it the default."
+msgstr "Could not make it the default."
+
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Could not make the agent public"
 #~ msgstr "Could not make the agent public"
@@ -11605,6 +11705,10 @@ msgstr "Could not open {name}"
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Could not open in Finder"
 msgstr "Could not open in Finder"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not open it."
+msgstr "Could not open it."
 
 #: src/navigation/NavigationActions.ts
 msgid "Could not open link"
@@ -11666,8 +11770,8 @@ msgid "Could not open the sub-flow"
 msgstr "Could not open the sub-flow"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
-msgid "Could not open the vault."
-msgstr "Could not open the vault."
+#~ msgid "Could not open the vault."
+#~ msgstr "Could not open the vault."
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Could not open the workspace folder"
@@ -11708,14 +11812,14 @@ msgid "Could not publish"
 msgstr "Could not publish"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not publish {title}"
-msgstr "Could not publish {title}"
+#~ msgid "Could not publish {title}"
+#~ msgstr "Could not publish {title}"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Could not publish to vault {vault}."
 msgstr "Could not publish to vault {vault}."
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Could not reach {title}."
 msgstr "Could not reach {title}."
 
@@ -11723,7 +11827,7 @@ msgstr "Could not reach {title}."
 msgid "Could not reach the backend. Try again in a moment."
 msgstr "Could not reach the backend. Try again in a moment."
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/VaultRow.tsx
 msgid "Could not reach the vault."
 msgstr "Could not reach the vault."
 
@@ -11835,6 +11939,10 @@ msgstr "Could not remove {0}"
 msgid "Could not remove access"
 msgstr "Could not remove access"
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Could not remove it."
+msgstr "Could not remove it."
+
 #: src/components/organization/org-node-management.tsx
 msgid "Could not remove member"
 msgstr "Could not remove member"
@@ -11923,8 +12031,8 @@ msgid "Could not reproduce it."
 msgstr "Could not reproduce it."
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "Could not request access"
-msgstr "Could not request access"
+#~ msgid "Could not request access"
+#~ msgstr "Could not request access"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Could not reset auto-launch"
@@ -12179,8 +12287,8 @@ msgid "Could not set up Git"
 msgstr "Could not set up Git"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Could not set up vault {vault}"
-msgstr "Could not set up vault {vault}"
+#~ msgid "Could not set up vault {vault}"
+#~ msgstr "Could not set up vault {vault}"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/conversation/DiagnosisCard.tsx
@@ -13375,7 +13483,7 @@ msgstr "Deduplicate errors"
 msgid "DeepAgents Session"
 msgstr "DeepAgents Session"
 
-#: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/git/BranchPicker.tsx
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "default"
@@ -13420,7 +13528,8 @@ msgstr "Default assistant"
 msgid "Default bash command timeout in milliseconds"
 msgstr "Default bash command timeout in milliseconds"
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/CloudAccountRow.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Default browser"
 msgstr "Default browser"
 
@@ -13437,7 +13546,7 @@ msgstr "Default budget per person in {0}"
 msgid "Default CLI"
 msgstr "Default CLI"
 
-#: src/components/project-home/ProjectCloudProjectCard.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Default for new projects on this machine"
 msgstr "Default for new projects on this machine"
 
@@ -14395,6 +14504,18 @@ msgstr "Diagram"
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "did not finish"
 msgstr "did not finish"
+
+#: src/components/credentials/access-look.ts
+msgid "Did not sign in"
+msgstr "Did not sign in"
+
+#: src/components/credentials/access-look.ts
+msgid "Did not unlock"
+msgstr "Did not unlock"
+
+#: src/components/credentials/access-look.ts
+msgid "Did not work"
+msgstr "Did not work"
 
 #: src/components/conversation/message-lifecycle.tsx
 msgid "Didn’t finish"
@@ -17367,6 +17488,11 @@ msgstr "fingerprint: {0}"
 #~ msgid "Finish adding the key in your browser, then come back here."
 #~ msgstr "Finish adding the key in your browser, then come back here."
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Finish in your browser"
+msgstr "Finish in your browser"
+
 #: src/components/project-home/ProjectGitShareToggle.tsx
 msgid "Finish installing the FlowPad GitHub App on {repo}, then"
 msgstr "Finish installing the FlowPad GitHub App on {repo}, then"
@@ -18320,8 +18446,8 @@ msgid "Get it at flowpad.ai"
 msgstr "Get it at flowpad.ai"
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "Get it from the {vaultLabel} vault."
-msgstr "Get it from the {vaultLabel} vault."
+#~ msgid "Get it from the {vaultLabel} vault."
+#~ msgstr "Get it from the {vaultLabel} vault."
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Get its address"
@@ -18519,11 +18645,9 @@ msgid "Given to teams"
 msgstr "Given to teams"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "global"
-msgstr "global"
+#~ msgid "global"
+#~ msgstr "global"
 
-#: src/components/footer/SecretManagerChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/terminal/project-list-menu.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Global"
@@ -18547,8 +18671,8 @@ msgid "Go back to stream inbox"
 msgstr "Go back to stream inbox"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Go back to the project's default"
-msgstr "Go back to the project's default"
+#~ msgid "Go back to the project's default"
+#~ msgstr "Go back to the project's default"
 
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "Go to a date"
@@ -18603,6 +18727,10 @@ msgstr "Go up"
 #: src/components/chats-navigator/ChatHistoryRow.tsx
 #~ msgid "Goal completed"
 #~ msgstr "Goal completed"
+
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Goes into git with the project. Teammates read from it."
+msgstr "Goes into git with the project. Teammates read from it."
 
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/inbound/InboundView.tsx
@@ -19780,6 +19908,10 @@ msgstr "in use"
 msgid "In use"
 msgstr "In use"
 
+#: src/components/credentials/AccessRow.tsx
+msgid "In use on this computer"
+msgstr "In use on this computer"
+
 #: src/components/project-plugins/PublishedPluginView.tsx
 msgid "In your agent"
 msgstr "In your agent"
@@ -20041,6 +20173,7 @@ msgid "inside"
 msgstr "inside"
 
 #: src/components/assets/editor/wizard/wizard-texts.ts
+#: src/components/credentials/access-look.ts
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
@@ -20141,6 +20274,7 @@ msgstr "Installable"
 #: src/components/conversation/asset-review/AssetInstallActions.tsx
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/version-popover/version-popover.tsx
 #: src/components/version-popover/version-popover.tsx
 msgid "Installed"
@@ -20175,6 +20309,8 @@ msgstr "Installing and restarting Flowpad… this can take up to a minute."
 msgid "Installing on your machine…"
 msgstr "Installing on your machine…"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/version-popover/version-popover.tsx
 msgid "Installing…"
 msgstr "Installing…"
@@ -20542,6 +20678,11 @@ msgstr "It cannot answer new messages: {reason}"
 msgid "It cannot be removed from the project"
 msgstr "It cannot be removed from the project"
 
+#: src/components/credentials/CloudAccountRow.tsx
+#: src/components/credentials/VaultRow.tsx
+msgid "It did not install."
+msgstr "It did not install."
+
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 msgid "It did not start on this computer."
 msgstr "It did not start on this computer."
@@ -20555,7 +20696,6 @@ msgid "It did not work"
 msgstr "It did not work"
 
 #: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "It did not work."
 msgstr "It did not work."
 
@@ -21741,7 +21881,6 @@ msgstr "link"
 
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Link"
@@ -21749,8 +21888,8 @@ msgstr "Link"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "Link {picked}"
-msgstr "Link {picked}"
+#~ msgid "Link {picked}"
+#~ msgstr "Link {picked}"
 
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/links/link-handlers.ts
@@ -22492,12 +22631,15 @@ msgstr "Location"
 msgid "Lock"
 msgstr "Lock"
 
+#: src/components/credentials/VaultRow.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Lock now"
 msgstr "Lock now"
 
 #: src/components/conversation/ConversationView.tsx
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/remote-control/RemoteControlBanner.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Locked"
@@ -22567,7 +22709,6 @@ msgid "Logical line"
 msgstr "Logical line"
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/llm-sources/LoginsTable.tsx
 #: src/components/login-required-overlay.tsx
@@ -22620,7 +22761,6 @@ msgid "Login: {0}"
 msgstr "Login: {0}"
 
 #: src/components/connections-manager/flowpad-connection-row.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Logout"
 msgstr "Logout"
@@ -22794,8 +22934,8 @@ msgid "Make an agent in 60 seconds — where will you talk to it?"
 msgstr "Make an agent in 60 seconds — where will you talk to it?"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Make default"
-msgstr "Make default"
+#~ msgid "Make default"
+#~ msgstr "Make default"
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Make it 2K"
@@ -22804,6 +22944,10 @@ msgstr "Make it 2K"
 #: src/pages/flow-page/vibe-new-chat.tsx
 #~ msgid "Make me an agent"
 #~ msgstr "Make me an agent"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Make project default"
+msgstr "Make project default"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Make the new tags the messages' tags. No automation runs."
@@ -23140,10 +23284,16 @@ msgstr "MCP tools"
 #: src/components/assets/editor/office/use-comment-author.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
+#: src/components/footer/SecretManagerChip.tsx
 msgid "Me"
 msgstr "Me"
+
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Me · used on this computer"
+msgstr "Me · used on this computer"
 
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "Meaning"
@@ -23730,6 +23880,10 @@ msgstr "More actions"
 #: src/components/footer/BrowserChip.tsx
 msgid "More for {0}"
 msgstr "More for {0}"
+
+#: src/components/credentials/AccessRow.tsx
+msgid "More for {name}"
+msgstr "More for {name}"
 
 #. placeholder {0}: item.sourceProjectName ?? t`this project`
 #: src/pages/discover-page/DiscoverDetailPage.tsx
@@ -24588,6 +24742,7 @@ msgstr "Newest first"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/media-viewer/MediaPager.tsx
 #: src/components/ui/pagination.tsx
 #: src/journey/JourneyTray.tsx
@@ -24691,6 +24846,10 @@ msgstr "No {label} with this id was found"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "No {tabLabel} projects."
 msgstr "No {tabLabel} projects."
+
+#: src/components/credentials/access-look.ts
+msgid "No access"
+msgstr "No access"
 
 #: src/pages/hub-home/HubHome.tsx
 msgid "No access key · remote control off"
@@ -24970,6 +25129,10 @@ msgstr "No checkpoint selected"
 #: src/components/summary-dashboard/SummaryDashboard.tsx
 msgid "No Claude Code data found. Run Claude Code in a project to see stats here."
 msgstr "No Claude Code data found. Run Claude Code in a project to see stats here."
+
+#: src/components/project-home/ProjectCloudProjectCard.tsx
+msgid "No cloud provider is known to this Flowpad."
+msgstr "No cloud provider is known to this Flowpad."
 
 #: src/components/collaboration/CollaborationPage.tsx
 msgid "No collaboration open"
@@ -25726,6 +25889,10 @@ msgstr "No process ID specified"
 msgid "No process selected."
 msgstr "No process selected."
 
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "no project"
+msgstr "no project"
+
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "No project"
@@ -25741,8 +25908,8 @@ msgid "No project has open tabs yet."
 msgstr "No project has open tabs yet."
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "no project linked"
-msgstr "no project linked"
+#~ msgid "no project linked"
+#~ msgstr "no project linked"
 
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "No project matches \"{normalizedCode}\"."
@@ -26000,8 +26167,8 @@ msgid "No secret manager"
 msgstr "No secret manager"
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "No secret manager on this computer lists cloud projects."
-msgstr "No secret manager on this computer lists cloud projects."
+#~ msgid "No secret manager on this computer lists cloud projects."
+#~ msgstr "No secret manager on this computer lists cloud projects."
 
 #: src/components/account/secrets-section.tsx
 msgid "No secrets yet. Click \"Add secret\" to create one."
@@ -26414,8 +26581,8 @@ msgstr "Non-empty"
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentHealth.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 #: src/components/data-sources/DataDriversView.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "none"
@@ -26631,8 +26798,12 @@ msgid "Not found on disk"
 msgstr "Not found on disk"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "not in a vault yet"
-msgstr "not in a vault yet"
+#~ msgid "not in a vault yet"
+#~ msgstr "not in a vault yet"
+
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "Not in this project"
+msgstr "Not in this project"
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "Not in your contacts yet. Automations run only on trusted contacts."
@@ -26644,6 +26815,8 @@ msgid "not installed"
 msgstr "not installed"
 
 #: src/components/connections-manager/connection-state-visual.ts
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Not installed"
@@ -26651,17 +26824,20 @@ msgstr "Not installed"
 
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not installed here"
-msgstr "not installed here"
+#~ msgid "not installed here"
+#~ msgstr "not installed here"
 
 #: src/components/footer/SecretManagerChip.tsx
 #~ msgid "not installed here · {0}"
 #~ msgstr "not installed here · {0}"
 
-#. placeholder {0}: v.missing_tool
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
-msgid "Not installed on this computer: {0}"
-msgstr "Not installed on this computer: {0}"
+#~ msgid "Not installed on this computer: {0}"
+#~ msgstr "Not installed on this computer: {0}"
+
+#: src/components/credentials/access-look.ts
+msgid "Not known"
+msgstr "Not known"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Not known yet for this machine. Click to turn them on."
@@ -26672,8 +26848,8 @@ msgid "Not launched yet in this project"
 msgstr "Not launched yet in this project"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "not linked"
-msgstr "not linked"
+#~ msgid "not linked"
+#~ msgstr "not linked"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Not linked to cloud — recipients get a copy. Click to link & track."
@@ -26858,7 +27034,6 @@ msgstr "not set"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
-#: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Not set"
 msgstr "Not set"
 
@@ -27075,6 +27250,10 @@ msgstr "Nothing has been shared with you yet"
 #~ msgid "Nothing has run here yet."
 #~ msgstr "Nothing has run here yet."
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Nothing here reads from it. Its values stay in {where}."
+msgstr "Nothing here reads from it. Its values stay in {where}."
+
 #: src/components/conversation/ConversationContextPanel.tsx
 msgid "Nothing here yet — use the + below to add one."
 msgstr "Nothing here yet — use the + below to add one."
@@ -27188,6 +27367,10 @@ msgstr "Nothing shared in this conversation."
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Nothing shared on this process."
 msgstr "Nothing shared on this process."
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Nothing to choose from."
+msgstr "Nothing to choose from."
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
@@ -27833,8 +28016,8 @@ msgid "Oops! Page not found"
 msgstr "Oops! Page not found"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "open"
-msgstr "open"
+#~ msgid "open"
+#~ msgstr "open"
 
 #: src/components/asset-counters/AssetListView.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
@@ -27862,7 +28045,6 @@ msgstr "open"
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -28283,9 +28465,17 @@ msgstr "Open in {0}"
 msgid "Open in {from}"
 msgstr "Open in {from}"
 
+#: src/components/credentials/VaultRow.tsx
+msgid "Open in {opensIn}"
+msgstr "Open in {opensIn}"
+
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 msgid "Open in {provider}"
 msgstr "Open in {provider}"
+
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Open in {title}"
+msgstr "Open in {title}"
 
 #: src/components/assets/editor/deck/DeckViewer.tsx
 msgid "Open in a new browser tab"
@@ -29053,8 +29243,8 @@ msgid "Opens a support conversation with {0}"
 msgstr "Opens a support conversation with {0}"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "opens in"
-msgstr "opens in"
+#~ msgid "opens in"
+#~ msgstr "opens in"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/webapp-display/AppOpenInToggle.tsx
@@ -30321,9 +30511,24 @@ msgstr "Please fill in both fields"
 msgid "Please fix the issue in your repository and try again."
 msgstr "Please fix the issue in your repository and try again."
 
+#. placeholder {0}: vault.name
+#. placeholder {1}: credential.title
+#: src/components/credentials/VaultRow.tsx
+msgid "Please give me read access to vault {0} of {project}, so I can fetch {1}."
+msgstr "Please give me read access to vault {0} of {project}, so I can fetch {1}."
+
+#. placeholder {0}: vault.name
+#: src/components/credentials/VaultRow.tsx
+msgid "Please give me read access to vault {0} of {project}."
+msgstr "Please give me read access to vault {0} of {project}."
+
+#: src/components/credentials/VaultRow.tsx
+#~ msgid "Please give me read access to vault {0} of {project}{forWhat}."
+#~ msgstr "Please give me read access to vault {0} of {project}{forWhat}."
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Please give me read access to vault {vault} of {projectName}, so I can fetch {title}."
-msgstr "Please give me read access to vault {vault} of {projectName}, so I can fetch {title}."
+#~ msgid "Please give me read access to vault {vault} of {projectName}, so I can fetch {title}."
+#~ msgstr "Please give me read access to vault {vault} of {projectName}, so I can fetch {title}."
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
 msgid "Please log in to manage credentials."
@@ -30773,6 +30978,7 @@ msgstr "project"
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -30780,6 +30986,7 @@ msgstr "project"
 #: src/components/explorer-view/ExplorerNavigator.tsx
 #: src/components/explorer-view/useExplorerModel.tsx
 #: src/components/footer/MdSyncChip.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
@@ -30802,6 +31009,10 @@ msgstr "Project"
 #: src/components/credentials-view/EnvFilesChip.tsx
 msgid "Project · added"
 msgstr "Project · added"
+
+#: src/components/footer/SecretManagerChip.tsx
+msgid "Project · used on this computer"
+msgstr "Project · used on this computer"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Project (optional)"
@@ -31746,6 +31957,7 @@ msgstr "ready"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tabs/SessionTabLine.tsx
@@ -32414,7 +32626,8 @@ msgstr "remote: {remote}"
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageFormCard.tsx
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/VaultRow.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/InboundView.tsx
 #: src/components/inbound/InboundView.tsx
@@ -32478,6 +32691,14 @@ msgstr "Remove {label} from the list"
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Remove {name} from agent"
 msgstr "Remove {name} from agent"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Remove {what} from {projectName}?"
+msgstr "Remove {what} from {projectName}?"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Remove {what} from this project?"
+msgstr "Remove {what} from this project?"
 
 #: src/components/connections-manager/usage-cell.tsx
 #: src/components/conversation/PageAccessCard.tsx
@@ -33116,8 +33337,7 @@ msgid "Request"
 msgstr "Request"
 
 #: src/components/conversation/asset-review/use-open-git-share.ts
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/access-look.ts
 msgid "Request access"
 msgstr "Request access"
 
@@ -33138,7 +33358,7 @@ msgstr "Request status"
 msgid "requested"
 msgstr "requested"
 
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Requested"
 msgstr "Requested"
@@ -33261,7 +33481,6 @@ msgstr "reset"
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/footer/SecretManagerChip.tsx
 msgid "Reset"
 msgstr "Reset"
 
@@ -34698,6 +34917,7 @@ msgstr "Saved as {saved}"
 msgid "Saved Contexts"
 msgstr "Saved Contexts"
 
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 msgid "Saved for"
@@ -34746,6 +34966,7 @@ msgstr "Saving the recording"
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
@@ -34996,8 +35217,8 @@ msgid "Scroll to zoom · drag to pan{0}"
 msgstr "Scroll to zoom · drag to pan{0}"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "sealed"
-msgstr "sealed"
+#~ msgid "sealed"
+#~ msgstr "sealed"
 
 #: src/components/footer/SecretManagerChip.tsx
 #~ msgid "sealed · {0}"
@@ -35310,9 +35531,6 @@ msgstr "secret manager"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/credentials/SecretVaultPicker.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Secret manager"
@@ -36191,7 +36409,6 @@ msgstr "set"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
-#: src/components/footer/SecretManagerChip.tsx
 msgid "Set"
 msgstr "Set"
 
@@ -36258,12 +36475,10 @@ msgstr "Set the value in the agent's Settings, under Environment."
 #~ msgstr "Set the value on the agent's Env tab."
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/BrowserChip.tsx
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
@@ -36682,10 +36897,9 @@ msgstr "Shared Task"
 msgid "Shared Task: {taskTitle}"
 msgstr "Shared Task: {taskTitle}"
 
-#. placeholder {0}: vaults.join(', ')
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Shared through the project's vaults: <0>{0}</0>"
-msgstr "Shared through the project's vaults: <0>{0}</0>"
+#~ msgid "Shared through the project's vaults: <0>{0}</0>"
+#~ msgstr "Shared through the project's vaults: <0>{0}</0>"
 
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Shared values · secret manager"
@@ -37152,13 +37366,14 @@ msgstr "sidechain"
 msgid "Sigma graph view"
 msgstr "Sigma graph view"
 
-#: src/components/footer/SecretManagerChip.tsx
+#: src/components/credentials/CloudAccountRow.tsx
 msgid "Sign {title} out on this computer, in every terminal"
 msgstr "Sign {title} out on this computer, in every terminal"
 
 #: src/components/account/user-info.tsx
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
@@ -37183,6 +37398,10 @@ msgstr "Sign In"
 #: src/navigation/smart-ask.ts
 msgid "Sign in and requests like \"open data sources\" open the screen directly."
 msgstr "Sign in and requests like \"open data sources\" open the screen directly."
+
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Sign in first"
+msgstr "Sign in first"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Sign in first, then this source can fund a run."
@@ -37291,6 +37510,10 @@ msgstr "Sign in to your Flowpad Cloud account to view and send conversations."
 msgid "Sign in to your Flowpad Cloud account to view your stream inbox and conversations."
 msgstr "Sign in to your Flowpad Cloud account to view your stream inbox and conversations."
 
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "Sign in with"
+msgstr "Sign in with"
+
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Sign in with a provider"
 msgstr "Sign in with a provider"
@@ -37303,6 +37526,7 @@ msgstr "Sign in with another account"
 msgid "Sign me in automatically — this sandbox belongs to one person."
 msgstr "Sign me in automatically — this sandbox belongs to one person."
 
+#: src/components/credentials/CloudAccountRow.tsx
 #: src/components/phone-shell/MobileMore.tsx
 #: src/pages/hub-home/machines-bulk.ts
 msgid "Sign out"
@@ -37345,11 +37569,12 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "Sign-in wasn't completed. Try again when you're ready."
 
 #: src/components/credentials-view/CredentialView.tsx
-#: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "signed in"
 
 #: src/components/account/user-info.tsx
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/navigation/smart-ask.ts
@@ -37412,12 +37637,13 @@ msgstr "Signed in to Flowpad."
 msgid "Signed in to the remote"
 msgstr "Signed in to the remote"
 
-#: src/components/footer/SecretManagerChip.tsx
 #: src/components/harness-login/funding-pill.ts
 #: src/pages/hub-home/HubHome.tsx
 msgid "signed out"
 msgstr "signed out"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/llm-sources/llm-source-visuals.ts
 msgid "Signed out"
@@ -39742,6 +39968,10 @@ msgstr "The {0} credential has no value here yet"
 msgid "The {0} people on the project"
 msgstr "The {0} people on the project"
 
+#: src/components/credentials/access-look.ts
+msgid "The {title} command line ({tool}) is not on this computer"
+msgstr "The {title} command line ({tool}) is not on this computer"
+
 #: src/components/conversation/InviteCard.tsx
 msgid "the {typeNoun}"
 msgstr "the {typeNoun}"
@@ -39952,8 +40182,12 @@ msgid "The Claude directory asks for {0} words."
 msgstr "The Claude directory asks for {0} words."
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
-msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
-msgstr "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
+#~ msgid "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
+#~ msgstr "The cloud provider and project this project's secrets live in. Used by Google Cloud Secret Manager."
+
+#: src/components/project-home/ProjectCloudProjectCard.tsx
+msgid "The cloud provider and project this project's secrets live in. Used by Google Secret Manager."
+msgstr "The cloud provider and project this project's secrets live in. Used by Google Secret Manager."
 
 #: src/notifications/ingest.ts
 msgid "The cloud service returned an error. Please try again in a moment."
@@ -40027,6 +40261,14 @@ msgstr "the dataset's name"
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "The default — what you want 99% of the time."
 msgstr "The default — what you want 99% of the time."
+
+#: src/components/credentials/CloudAccountRow.tsx
+#~ msgid "the default browser"
+#~ msgstr "the default browser"
+
+#: src/components/credentials/CloudAccountRow.tsx
+#~ msgid "The default browser"
+#~ msgstr "The default browser"
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "The default workspace. Every project outside another workspace's folder belongs here."
@@ -40594,6 +40836,10 @@ msgstr "The receiver"
 msgid "The recipient will see a PROMPT to approve."
 msgstr "The recipient will see a PROMPT to approve."
 
+#: src/components/credentials/access-look.ts
+msgid "The request was dismissed in {title}."
+msgstr "The request was dismissed in {title}."
+
 #: src/components/agent-layout/error-screen/error-screen.tsx
 msgid "The requested agent could not be found."
 msgstr "The requested agent could not be found."
@@ -40616,8 +40862,8 @@ msgid "The screen you were on when you asked."
 msgstr "The screen you were on when you asked."
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "The secret manager is not installed on this computer — Set up installs it, signs in, then fetches."
-msgstr "The secret manager is not installed on this computer — Set up installs it, signs in, then fetches."
+#~ msgid "The secret manager is not installed on this computer — Set up installs it, signs in, then fetches."
+#~ msgstr "The secret manager is not installed on this computer — Set up installs it, signs in, then fetches."
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The secret_token you pass to setWebhook; Telegram sends it with every delivery. Stored write-only."
@@ -40801,8 +41047,17 @@ msgid "the vault"
 msgstr "the vault"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "The vault holds no value for it yet — ask the owner to publish it."
-msgstr "The vault holds no value for it yet — ask the owner to publish it."
+#~ msgid "The vault holds no value for it yet — ask the owner to publish it."
+#~ msgstr "The vault holds no value for it yet — ask the owner to publish it."
+
+#: src/components/conversation/CredentialValueLock.tsx
+#~ msgid "The vault holds no value for it yet."
+#~ msgstr "The vault holds no value for it yet."
+
+#: src/components/conversation/CredentialValueLock.tsx
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "The vault holds no value for it yet. Ask its owner to publish it."
+msgstr "The vault holds no value for it yet. Ask its owner to publish it."
 
 #: src/components/assets/editor/GitShareBar.tsx
 msgid "The version that was shared with you"
@@ -41024,6 +41279,10 @@ msgstr "This {0} URL is malformed or unavailable."
 msgid "This {typeNoun} has no page to open here"
 msgstr "This {typeNoun} has no page to open here"
 
+#: src/components/credentials/CloudAccountRow.tsx
+msgid "This account has no projects."
+msgstr "This account has no projects."
+
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "This action cannot be undone."
 msgstr "This action cannot be undone."
@@ -41201,8 +41460,8 @@ msgid "This computer has changes that the machine does not run. "
 msgstr "This computer has changes that the machine does not run. "
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
-msgstr "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
+#~ msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
+#~ msgstr "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "this contact"
@@ -41676,6 +41935,7 @@ msgstr "This process points to a deleted project."
 
 #: src/components/assets/confirm-project-delete.ts
 #: src/components/connections-manager.tsx
+#: src/components/credentials/VaultRow.tsx
 #: src/components/project-home/ProjectHomeMenu.tsx
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "this project"
@@ -41758,6 +42018,7 @@ msgid "This project has no secrets declared yet."
 msgstr "This project has no secrets declared yet."
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+#: src/components/conversation/CredentialValueLock.tsx
 msgid "This project has no vault named {vault}."
 msgstr "This project has no vault named {vault}."
 
@@ -42735,6 +42996,7 @@ msgstr "Try"
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
+#: src/components/credentials/access-look.ts
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/project-plugins/PluginReleases.tsx
@@ -43113,6 +43375,8 @@ msgstr "unlimited"
 msgid "Unlimited here — {parent} caps you at {limit} {windowText}"
 msgstr "Unlimited here — {parent} caps you at {limit} {windowText}"
 
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
@@ -43123,6 +43387,20 @@ msgstr "Unlock"
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "Unlock {machine}"
 msgstr "Unlock {machine}"
+
+#: src/components/conversation/CredentialValueLock.tsx
+#: src/components/credentials-view/SecretVaultPanel.tsx
+msgid "Unlock and fetch"
+msgstr "Unlock and fetch"
+
+#: src/components/credentials/VaultRow.tsx
+msgid "Unlock first"
+msgstr "Unlock first"
+
+#: src/components/credentials/access-look.ts
+#: src/components/credentials/access-look.ts
+msgid "Unlocked"
+msgstr "Unlocked"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Unmount Flowpad Assistant"
@@ -43611,8 +43889,8 @@ msgstr "Use \"Send to Expert\" to create a task"
 #~ msgstr "Use {0}"
 
 #: src/components/credentials/SecretVaultPicker.tsx
-msgid "Use {picked}"
-msgstr "Use {picked}"
+#~ msgid "Use {picked}"
+#~ msgstr "Use {picked}"
 
 #: src/routes/loaders/load-dock-pointer.ts
 #~ msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
@@ -43674,8 +43952,8 @@ msgid "Use Google Vertex AI as the backend"
 msgstr "Use Google Vertex AI as the backend"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Use here"
-msgstr "Use here"
+#~ msgid "Use here"
+#~ msgstr "Use here"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Use it"
@@ -43736,8 +44014,8 @@ msgid "Use the selected browser"
 msgstr "Use the selected browser"
 
 #: src/components/footer/SecretManagerChip.tsx
-msgid "Use this vault on this computer"
-msgstr "Use this vault on this computer"
+#~ msgid "Use this vault on this computer"
+#~ msgstr "Use this vault on this computer"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Use Vertex"
@@ -44000,16 +44278,18 @@ msgstr "Variables"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 #: src/components/conversation/CredentialValueLock.tsx
+#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/access-look.ts
 msgid "Vault"
 msgstr "Vault"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Vault {vault} is not readable yet"
-msgstr "Vault {vault} is not readable yet"
+#~ msgid "Vault {vault} is not readable yet"
+#~ msgstr "Vault {vault} is not readable yet"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "Vault {vault} is set up on this computer"
-msgstr "Vault {vault} is set up on this computer"
+#~ msgid "Vault {vault} is set up on this computer"
+#~ msgstr "Vault {vault} is set up on this computer"
 
 #: src/components/project-home/ProjectMcpServers.tsx
 msgid "Vault locked"
@@ -44408,6 +44688,7 @@ msgid "waiting for you"
 msgstr "waiting for you"
 
 #: src/components/conversation/InviteCard.tsx
+#: src/components/footer/SecretManagerChip.tsx
 #: src/components/my-tasks/MobileTasks.tsx
 msgid "Waiting for you"
 msgstr "Waiting for you"
@@ -45734,10 +46015,9 @@ msgstr "You have a message"
 msgid "You have access to this {label}."
 msgstr "You have access to this {label}."
 
-#. placeholder {0}: denied.join(', ')
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "You have no access to vault {0} yet."
-msgstr "You have no access to vault {0} yet."
+#~ msgid "You have no access to vault {0} yet."
+#~ msgstr "You have no access to vault {0} yet."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "You have no budget you can hand out."
@@ -45756,8 +46036,8 @@ msgid "You must be logged in"
 msgstr "You must be logged in"
 
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "You need access to the {vaultLabel} vault."
-msgstr "You need access to the {vaultLabel} vault."
+#~ msgid "You need access to the {vaultLabel} vault."
+#~ msgstr "You need access to the {vaultLabel} vault."
 
 #: src/lib/publish-state.ts
 msgid "You now have the latest changes from the cloud."
@@ -45832,6 +46112,10 @@ msgstr "Your {0} API key"
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "your account"
 msgstr "your account"
+
+#: src/components/credentials/access-look.ts
+msgid "Your account may not read this vault. Its owner can add you."
+msgstr "Your account may not read this vault. Its owner can add you."
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Your agent is live"
@@ -46072,6 +46356,14 @@ msgstr "Your workspace is ready"
 #: src/components/graph-view/GraphView.tsx
 msgid "Your WorldView"
 msgstr "Your WorldView"
+
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Yours alone, on this computer."
+msgstr "Yours alone, on this computer."
+
+#: src/components/credentials/SecretVaultPicker.tsx
+msgid "Yours alone, on this computer. It replaces {currentOwn}."
+msgstr "Yours alone, on this computer. It replaces {currentOwn}."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Yours alone: kept outside every project, never shared with one."

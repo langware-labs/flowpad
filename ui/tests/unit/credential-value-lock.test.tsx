@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { credentialsService, dataContext, TypeId } from '@sdk';
+import { credentialsService, dataContext, OpenFailure, SecretScope, TypeId, VaultAccess, type ActiveVault, type VaultAccessState } from '@sdk';
 import { CredentialValueLock } from '@src/components/conversation/CredentialValueLock';
 
 let credential: object | null = null;
-vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: credential }) }));
+vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: credential }), useOnTag: () => {} }));
+vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
+vi.mock('@src/components/help/AskForHelpDialog', () => ({ AskForHelpDialog: () => null }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }),
 }));
@@ -18,18 +20,41 @@ vi.mock('@src/notifications', () => ({ notify: { success: vi.fn(), error: vi.fn(
 const TYPEID = new TypeId('credential', '550ff3e3-69a4-4595-adf0-248b3870795e');
 const REF = { secret_ref: { vault: 'team', key: 'BRIGHT_DATA_API' } };
 
-function stub({ sealed = [], vars = {}, present = false }: { sealed?: object[]; vars?: object; present?: boolean }) {
+const says = (over: Partial<VaultAccessState> = {}): VaultAccessState => ({
+  state: VaultAccess.OPEN, can_open: false, can_close: true, detail: '', waiting: false, failure: OpenFailure.NONE,
+  denied: false, account: '', sessions: 0, ...over,
+});
+
+function stub({
+  sealed = [],
+  vars = {},
+  present = false,
+  access = says(),
+}: {
+  sealed?: object[];
+  vars?: object;
+  present?: boolean;
+  access?: VaultAccessState;
+}) {
   credential = { name: 'bright_data', project_id: 'p-1', vars };
   vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ localFiles: true } as never);
   vi.spyOn(credentialsService, 'sealedIncoming').mockResolvedValue(sealed as never);
   const status = vi.spyOn(credentialsService, 'status').mockResolvedValue({
     credentials: [{ name: 'bright_data', vars: [{ env_var: 'BRIGHT_DATA_API', present }] }],
   } as never);
-  vi.spyOn(credentialsService, 'vaultList').mockResolvedValue({
-    vaults: { team: { manager: 'onepassword', config: { vault: 'GTM Studio' } } },
-  } as never);
+  const team = {
+    scope: SecretScope.PROJECT, name: 'team', vault: { manager: 'onepassword', config: { vault: 'GTM Studio' } },
+    manager_title: '1Password', icon: '', missing_tool: '', usable: true, access, is_default: true,
+  } as ActiveVault;
+  vi.spyOn(credentialsService, 'vaultList').mockImplementation(() =>
+    Promise.resolve({ vaults: {}, rows: [{ ...team }], global: null, active: null }),
+  );
+  vi.spyOn(credentialsService, 'vaultAccess').mockImplementation((_p, _v, change) => {
+    if (change === 'open') team.access = says();
+    return Promise.resolve(team.access ?? says());
+  });
   vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([
-    { name: 'onepassword', title: '1Password' } as never,
+    { name: 'onepassword', title: '1Password', choice_field: 'vault' } as never,
   ]);
   return status;
 }
@@ -89,20 +114,26 @@ describe('CredentialValueLock — a lock only when the value travelled too', () 
     await vi.waitFor(() => expect(fill).toHaveBeenCalledWith('c-1', 'm-1'));
   });
 
-  it('secret manager: names the manager; missing here → Fetch; denied → Request access', async () => {
-    stub({ vars: { BRIGHT_DATA_API: REF } });
-    vi.spyOn(credentialsService, 'fetch').mockResolvedValue({
-      fetched: [],
-      missing: [],
-      denied: ['team'],
-      vaults: ['team'],
-    });
+  it('secret manager, locked: the same vault row, and Unlock and fetch does both', async () => {
+    stub({ vars: { BRIGHT_DATA_API: REF }, access: says({ state: VaultAccess.SEALED, can_open: true, can_close: false }) });
+    const fetch = vi
+      .spyOn(credentialsService, 'fetch')
+      .mockResolvedValue({ fetched: ['BRIGHT_DATA_API'], missing: [], denied: [], vaults: ['team'] });
     mount();
     fireEvent.click(await screen.findByTestId('credential-lock'));
     expect(await screen.findByText('Key is in 1Password')).toBeTruthy();
-    fireEvent.click(await screen.findByTestId('credential-lock-fetch'));
-    expect(await screen.findByTestId('credential-lock-request')).toBeTruthy();
-    expect(screen.getByText('You need access to the GTM Studio vault.')).toBeTruthy();
+    const row = await screen.findByTestId('credential-lock-vault');
+    await vi.waitFor(() => expect(row.textContent).toContain('1Password· GTM StudioLocked · 1 value waits'));
+    fireEvent.click(screen.getByText('Unlock and fetch'));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('bright_data', 'p-1', 'c-1'));
+  });
+
+  it('secret manager, no access: Request access on the row', async () => {
+    stub({ vars: { BRIGHT_DATA_API: REF }, access: says({ denied: true, account: 'noa@acme.test' }) });
+    mount();
+    fireEvent.click(await screen.findByTestId('credential-lock'));
+    expect((await screen.findByTestId('credential-lock-vault-why')).textContent).toContain('noa@acme.test may not read this vault.');
+    expect(screen.getByTestId('credential-lock-vault-request').textContent).toBe('Request access');
   });
 
   it('secret manager: Fetch reports to the share it came from and shows the test run here', async () => {

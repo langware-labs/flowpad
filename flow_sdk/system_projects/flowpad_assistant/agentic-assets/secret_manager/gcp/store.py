@@ -121,22 +121,22 @@ class GcpVaultStore(ManagedStore):
         projects are listed and the pick links the Flowpad project. Prefix: the Flowpad project's name."""
         if shutil.which("gcloud") is None:
             return ManagerDiscoverySpec(needs="install", checks=[
-                Check(id="cli", label="Google Cloud CLI", state="missing", detail="not installed"),
-                Check(id="signin", label="Signed in", state="pending"), Check(id="project", label="Project", state="pending")])
+                Check(id="cli", label="Command line", state="missing"),
+                Check(id="signin", label="Google account", state="pending"), Check(id="project", label="Cloud project", state="pending")])
         # Three independent CLI starts: run together, decide after.
         (_, out, _), token, (_, account, _) = await asyncio.gather(
             cls.run(["version", "--format=json"]), cls.token(), cls.run(["config", "get", "account"]))
         version = str(_json(out, {}).get("Google Cloud SDK") or "")
-        checks = [Check(id="cli", label="Google Cloud CLI", detail=version)]
+        checks = [Check(id="cli", label="Command line", detail=f"gcloud {version}")]
         if not token:
             return ManagerDiscoverySpec(needs="sign_in", checks=[
-                *checks, Check(id="signin", label="Not signed in", state="signed_out"),
-                Check(id="project", label="Project", state="pending", detail="continues after sign-in")])
-        checks.append(Check(id="signin", label="Signed in", detail=account.strip()))
+                *checks, Check(id="signin", label="Google account", state="signed_out"),
+                Check(id="project", label="Cloud project", state="pending")])
+        checks.append(Check(id="signin", label="Google account", detail=account.strip()))
         if cloud is not None and getattr(cloud, "provider", "") == "gcp":
             project = cloud.project_id
             prefix = re.sub(r"[^A-Za-z0-9_-]", "_", project_name) + "_" if project_name else ""
-            checks.append(Check(id="project", label="Project", detail=f"{project} · linked to this project"))
+            checks.append(Check(id="project", label="Cloud project", detail=project))
             return ManagerDiscoverySpec(checks=checks, name=project, config={"project": project, **({"prefix": prefix} if prefix else {})})
         choices = await cls._projects()
         label = f"Cloud project for {project_name}" if project_name else "Cloud project"

@@ -116,20 +116,20 @@ class OnePasswordStore(ManagedStore):
         ``Project <name>`` — found, or created when the vault is saved (:meth:`prepare`). Asks nothing."""
         if shutil.which("op") is None:
             return ManagerDiscoverySpec(needs="install", checks=[
-                Check(id="cli", label="1Password CLI", state="missing", detail="not installed"),
-                Check(id="signin", label="Signed in", state="pending"), Check(id="vault", label="Vault", state="pending")])
+                Check(id="cli", label="Command line", state="missing"),
+                Check(id="signin", label="1Password account", state="pending"), Check(id="vault", label="Vault", state="pending")])
         (_, version, _), (code, out, _) = await asyncio.gather(
             cls.run(["--version"]), cls.run(["account", "list", "--format", "json"]))
-        checks = [Check(id="cli", label="1Password CLI", detail=version.strip())]
+        checks = [Check(id="cli", label="Command line", detail=f"op {version.strip()}")]
         accounts = _json_list(out) if code == 0 else []
         account = str(accounts[0].get("url") or "") if len(accounts) > 1 else ""
         code, out, err = await cls.run([*(["--account", account] if account else []), "vault", "list", "--format", "json"])
         if code != 0 or not accounts:
             detail = "" if _SIGNED_OUT.search(err) or not err.strip() else err.strip().splitlines()[-1]
             return ManagerDiscoverySpec(needs="sign_in", detail=detail,
-                                        checks=[*checks, Check(id="signin", label="1Password is locked", state="signed_out"),
-                                                Check(id="vault", label="Vault", state="pending", detail="continues when unlocked")])
-        checks.append(Check(id="signin", label="Signed in", detail=str(accounts[0].get("email") or "")))
+                                        checks=[*checks, Check(id="signin", label="1Password account", state="signed_out"),
+                                                Check(id="vault", label="Vault", state="pending")])
+        checks.append(Check(id="signin", label="1Password account", detail=str(accounts[0].get("email") or "")))
         vaults = [str(v.get("name") or "") for v in _json_list(out) if v.get("name")]
         target = f"Project {project_name}" if project_name else "Flowpad"
         checks.append(Check(id="vault", label="Vault", detail=target if target in vaults else f"{target} · created on save"))
