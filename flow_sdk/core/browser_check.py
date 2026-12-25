@@ -1,6 +1,6 @@
 """Setup's round trip: Flowpad reaches a browser through the transport its driver uses, opens its
 own whoami page in it (``/api/v1/browser-setup/whoami?check=<token>``) and reads back which
-browser answered. A match is the browser's proof (:func:`browser_drivers.record_verified`); any
+browser answered. A match is the browser's proof (:func:`browser_drivers.record_check`); any
 other answer is reported on its row.
 
 A browser is reached by a worker, and one worker can reach it where another cannot, so a check
@@ -121,7 +121,7 @@ def start(browser: str, worker: str = "") -> BrowserCheckSpec:
 
     def run() -> None:
         try:
-            _run(browser, spec.name if spec.managed else "", worker, token)
+            _run(browser, spec.managed, worker, token)
         except Exception as exc:  # noqa: BLE001 -- whatever broke ends the check, with its reason on the page
             logger.exception("browser-check: %s with %s failed", browser, worker)
             _give_up(token, connect="no_answer", verify="pending", error=f"The check could not run: {exc}")
@@ -191,14 +191,14 @@ def _give_up(token: str, *, record: bool = True, **fields: object) -> bool:
     return True
 
 
-def _run(browser: str, managed: str, worker: str, token: str) -> None:
-    """What must be there before the worker is asked — Flowpad's own window running (``managed``:
-    its driver), or the worker's extension in the person's profile — then the worker's turn."""
+def _run(browser: str, managed: bool, worker: str, token: str) -> None:
+    """What must be there before the worker is asked — Flowpad's own window running (``managed``), or the
+    worker's extension in the person's profile — then the worker's turn."""
     if managed:
         from flow_sdk.core import agent_browser  # noqa: PLC0415
 
         try:
-            agent_browser.ensure_running(driver=managed)
+            agent_browser.ensure_running(browser)
         except Exception as exc:  # noqa: BLE001 -- the reason goes on the page
             _give_up(token, connect="no_answer", error=str(exc))
             return

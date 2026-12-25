@@ -3,17 +3,16 @@
   "title": "Chrome debug",
   "icon": "bug",
   "description": "Chrome Canary on a fixed debugging port, on a profile of its own. Other DevTools clients can attach to the same port.",
-  "about": "It is Chrome Canary on a debugging port, on a profile of its own with none of the user's sign-ins (a sign-in made there is kept); the user may have DevTools on the same window.",
+  "about": "It is a browser of Flowpad's own on a debugging port, on a profile of its own with none of the user's sign-ins (a sign-in made there is kept); the user may have DevTools on the same window.",
   "workers": {
     "*": {"attach": "mcp_server", "setup": "Install Chrome Canary. Flowpad starts it with the debugging port on the first browser call; a Canary you already started on that port is reused."}
   },
-  "mcp": {"name": "chrome_debug", "command": "{python}", "args": ["-m", "flow_sdk.core.agent_browser", "mcp", "--driver", "{driver}"]},
+  "mcp": {"name": "chrome_debug", "command": "{python}", "args": ["-m", "flow_sdk.core.agent_browser", "mcp", "--browser", "{browser}"]},
   "managed": true,
   "apps": ["canary", "chrome", "edge", "brave", "chromium"],
   "probe": "cdp",
   "config_fields": [
     {"name": "app", "label": "Browser app"},
-    {"name": "profile", "label": "Profile (Flowpad's own)"},
     {"name": "port", "label": "Debugging port"}
   ],
   "defaults": {"app": "canary", "profile": "default", "port": "9222"},

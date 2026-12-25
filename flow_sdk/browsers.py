@@ -9,9 +9,15 @@ per browser profile, each with one word for where it stands (``state``).
         print(browser.id, browser.name, browser.state)
     browsers.hide_browser("chrome:Profile 3", True)
 
-Everything here reads files and probes ports, so call it off the event loop
-(``asyncio.to_thread``). Nothing here starts a browser except :func:`open_browser`. Which browser
-a session gets is ``flow_sdk.builtin.agentic_process.browser_choice``.
+    burner = browsers.create_browser("Burner")   # Flowpad's own, with an empty profile of its own
+    browsers.open_browser(burner.id, "https://web.telegram.org")
+    browsers.rename_browser(burner.id, "Test phone")
+    await browsers.delete_browser(burner.id)     # closed, and its profile is gone
+
+Every change shows in every open Flowpad window at once, from a script too. Everything here reads files
+and probes ports, so call it off the event loop (``asyncio.to_thread``). Nothing here starts a browser
+except :func:`open_browser`. Which browser a session gets is
+``flow_sdk.builtin.agentic_process.browser_choice``.
 """
 from __future__ import annotations
 
@@ -19,11 +25,13 @@ from typing import Any, Optional
 
 from flow_sdk.core.browser_drivers import hide_browser, open_browser, rename_browser, reset_browser, setup_url
 from flow_sdk.core.browser_drivers import report_error as report_browser_error
+from flow_sdk.core.own_browsers import create_browser, delete_browser
 from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec, BrowserState, browser_id_of
 
 __all__ = [
     "BrowserSpec", "BrowserState",
-    "browser_id_of", "get_browser", "hide_browser", "list_browsers", "open_browser", "rename_browser", "report_browser_error", "reset_browser", "setup_url",
+    "browser_id_of", "create_browser", "delete_browser", "get_browser", "hide_browser", "list_browsers", "open_browser", "rename_browser",
+    "report_browser_error", "reset_browser", "setup_url",
 ]
 
 

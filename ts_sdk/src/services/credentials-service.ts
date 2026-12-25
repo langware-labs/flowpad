@@ -11,9 +11,8 @@
  */
 import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
-import { EventBus } from '../tags/EventBus';
+import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
-import { connectionManager } from '../websocket';
 import { CLOUD_DRIVER_CHANGED_TAG } from '../entities/selectable-driver';
 import type { CredentialRequirement, CredentialVarCommand, CredentialVarKind, CredentialWay } from '../entities/credential';
 
@@ -633,21 +632,12 @@ export class CredentialsService {
   /** Call `handler` whenever `vaultList` must be read again, whoever made the change: the backend said so, or the
    *  connection came back (an event missed, or a restarted backend that has asked no manager yet). */
   onVaultsChanged(handler: () => void): () => void {
-    return this.onNews(SECRETS_CHANGED_TAG, handler);
+    return onNews(SECRETS_CHANGED_TAG, handler);
   }
 
   /** The same for a cloud account's `access`. */
   onCloudsChanged(handler: () => void): () => void {
-    return this.onNews(CLOUD_DRIVER_CHANGED_TAG, handler);
-  }
-
-  private onNews(tag: string, handler: () => void): () => void {
-    const off = EventBus.on(tag, handler);
-    connectionManager.on('on_reconnected', handler);
-    return () => {
-      off();
-      connectionManager.off('on_reconnected', handler);
-    };
+    return onNews(CLOUD_DRIVER_CHANGED_TAG, handler);
   }
 
   private asVaultList(res: Partial<SecretVaultList> | null | undefined): SecretVaultList {

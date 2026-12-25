@@ -24,6 +24,7 @@ import {
   type InstallRequest,
   type PublishedView,
   type RequestInstallResult,
+  BROWSERS_CHANGED_TAG,
   type IBrowser,
   sameProfile,
   type IStakeholders,
@@ -32,6 +33,7 @@ import {
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
 import type { AssetSource } from '../process/asset-descriptor';
+import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
 import { EntityEnv, EnvVarType } from '../models/env_var';
 import { ViewType } from '../utils/ui/view-types';
@@ -1352,6 +1354,23 @@ export class Project extends APIEntity<Project> {
    *  Flowpad's own browser without taking focus. `tab`: the `BrowserTab` target to show (a channel's own tab). */
   async openBrowser(browser: string, setup = false, url = '', front = true, tab = '') {
     return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front, tab });
+  }
+
+  /** Make a browser of Flowpad's own on this computer, with an empty profile of its own. It is not opened and
+   *  not selected. `app`: the browser app it runs (`chrome`, `edge`…); none: the one Flowpad's own runs. */
+  async createBrowser(name: string, app = ''): Promise<{ browser: IBrowser }> {
+    return this.post<{ browser: IBrowser }>('browser-create', { name, app });
+  }
+
+  /** Delete a browser made with `createBrowser`: closed, and its profile with the sign-ins in it gone for good. */
+  async deleteBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-delete', { browser });
+  }
+
+  /** Call `handler` whenever `browserStatus` must be read again, whoever made the change — a menu, another
+   *  window, a script. A window the person closes by hand is the one change nothing can say. */
+  static onBrowsersChanged(handler: () => void): () => void {
+    return onNews(BROWSERS_CHANGED_TAG, handler);
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */

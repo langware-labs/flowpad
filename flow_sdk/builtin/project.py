@@ -869,10 +869,10 @@ class Project(SetupSkippable, Entity):
         data = (process.context_data or {}) if process is not None else {}
 
         def _probe() -> tuple[Any, ...]:
-            scan = browser_choice.machine_scan()
+            scan, windows = browser_choice.machine_scan(), {}
             selected = browser_choice.selected_browser()
             control = browser_choice.browser_control()
-            found = browser_choice.machine_view(unlisted=True, scan=scan)
+            found = browser_choice.machine_view(unlisted=True, scan=scan, windows=windows)
             launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected, control=control)
             last_use = None
             if process is not None:
@@ -885,7 +885,7 @@ class Project(SetupSkippable, Entity):
                 last_use = max(uses, key=lambda u: u["at"] or "") if uses else None
             proven = browser_choice.proof(process, launch, last_use) if process is not None else ("", "")
             if proven[0]:  # only a proof changes a row: the list is built again with it
-                found = browser_choice.machine_view(unlisted=True, proven=proven, scan=scan)
+                found = browser_choice.machine_view(unlisted=True, proven=proven, scan=scan, windows=windows)
             # The session's own browser is shown even when no list holds it (one it was given by name).
             rows = [b for b in found if browser_drivers.listed(b.id) or b.id == launch.browser]
             # The selected one first, then the ones set up, then the ones used last: with nothing
@@ -893,7 +893,7 @@ class Project(SetupSkippable, Entity):
             rows.sort(key=lambda b: b.last_used or "", reverse=True)
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
             # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
-            tabs = {b.id: t for b in rows if (t := browser_drivers.open_tabs(b.id)) is not None}
+            tabs = {b.id: browser_drivers.open_tabs(b.id) if windows[b.id] == "running" else [] for b in rows if b.id in windows}
             return launch, last_use, rows, selected, tabs, control, browser_choice.choices_for(worker_type, found)
 
         launch, last_use, rows, selected, tabs, control, choices = await asyncio.to_thread(_probe)
@@ -978,6 +978,31 @@ class Project(SetupSkippable, Entity):
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})
+
+    @action.post(action_name="browser-create")
+    async def browser_create_action(self, name: str = "", app: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-create {name, app}` — make a browser of Flowpad's own on this computer, with
+        an empty profile of its own (``browsers.create_browser``). Not opened and not selected."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        try:
+            made = await asyncio.to_thread(browsers.create_browser, name, app)
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return ApiSuccessResponse(data={"browser": made.model_dump(mode="json")})
+
+    @action.post(action_name="browser-delete")
+    async def browser_delete_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-delete {browser}` — delete a browser made here, with its profile and the
+        sign-ins in it (``browsers.delete_browser``). Any other browser is refused."""
+        from flow_sdk import browsers  # noqa: PLC0415
+        from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
+
+        try:
+            deleted = await browsers.delete_browser(browser)
+        except (ValueError, AgentBrowserError) as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return ApiSuccessResponse(data={"browser": deleted})
 
     @action.post(action_name="browser-name")
     async def browser_name_action(self, browser: str = "", name: str = "") -> "ApiResponse":

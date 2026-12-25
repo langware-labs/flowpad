@@ -4,6 +4,9 @@ The list an agent reads here is the one a person sees: both come from the projec
 ``browser-status`` action, so neither can show a browser the other does not.
 
     flow browser list                       every browser on this machine: its id, name and state
+    flow browser create <name>              make a browser of Flowpad's own, with an empty profile of its own
+    flow browser rename <browser> <name>    what a browser is called on this computer
+    flow browser delete <browser> --yes     delete a browser made here, with its profile and sign-ins
     flow browser show                       the browser this session has, and who decided it
     flow browser use <browser>              select the browser this computer's sessions use
     flow browser select <browser|none>      the user's order for this session (its tab's page moves now, its tools at its next launch)
@@ -102,6 +105,31 @@ BrowserArg = Annotated[str, typer.Argument(help="A browser's id (`flow browser l
 @browser_app.command("list", help="Print every browser on this machine as JSON: id, name, state (needs, error), created, last_used.")
 def list_browsers(process: ProcessOpt = None) -> None:
     ok({"browsers": [b for b in _status(process).get("browsers") or [] if not b.get("hidden")]})
+
+
+@browser_app.command("create", help="Make a browser of Flowpad's own, with an empty profile of its own (no sign-ins; the ones made there are kept). It is not opened and not selected. Prints it as JSON.")
+def create_browser(
+    name: Annotated[str, typer.Argument(help="What to call it.")],
+    app: Annotated[str, typer.Option("--app", help="The browser app it runs (chrome, edge, brave...); none: the one Flowpad's own browser runs.")] = "",
+    process: ProcessOpt = None,
+) -> None:
+    _do(process, "browser-create", {"name": name, "app": app})
+
+
+@browser_app.command("rename", help="What a browser is called on this computer; its id never changes. Naming a browser of the user's own is what sets it up.")
+def rename_browser(browser: BrowserArg, name: Annotated[str, typer.Argument(help="Its new name.")], process: ProcessOpt = None) -> None:
+    _do(process, "browser-name", {"browser": browser, "name": name})
+
+
+@browser_app.command("delete", help="Delete a browser made with `flow browser create`: it is closed, and its profile with the sign-ins in it is gone for good. Only when the user asked for it.")
+def delete_browser(
+    browser: BrowserArg,
+    yes: Annotated[bool, typer.Option("--yes", help="Required: this cannot be undone.")] = False,
+    process: ProcessOpt = None,
+) -> None:
+    if not yes:
+        fail(EXIT_INVALID_ARG, "CONFIRM", f"This deletes {browser} and every sign-in in its profile, for good: add --yes")
+    _do(process, "browser-delete", {"browser": browser})
 
 
 @browser_app.command("show", help="Print the browser this session has as JSON: its id and driver, who decided it (user, launch, tab, selected) or why it has none, and its last call.")

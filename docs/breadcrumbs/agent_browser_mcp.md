@@ -28,7 +28,7 @@ statements:
 ## Expected behavior
 
 A session whose browser is `agent` gets one stdio MCP server, `agent_browser`. Its command is
-`mcp_spec()` in `flow_sdk/core/agent_browser.py`: `python -m flow_sdk.core.agent_browser mcp --driver agent` (the `mcp` of the `agent` browser driver's manifest).
+`mcp_spec()` in `flow_sdk/core/agent_browser.py`: `python -m flow_sdk.core.agent_browser mcp --browser <its id>` (the `mcp` of the `agent` browser driver's manifest).
 The worker CLI (Claude Code, Codex, Copilot) starts that command, writes `initialize` to its stdin, and
 treats the process exiting as the connection closing. The process it started must stay alive for the
 whole session and answer on its own stdin/stdout.

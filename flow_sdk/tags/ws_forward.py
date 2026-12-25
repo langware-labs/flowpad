@@ -17,10 +17,11 @@ job, never the bus's).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections import deque
-from typing import Any
+from typing import Any, Callable, Optional
 
 from flow_sdk.tags.bus import event_bus
 from flow_sdk.tags.envelope import FlowEvent
@@ -95,6 +96,7 @@ logger = logging.getLogger(__name__)
 # `secrets.changed` says a secret vault was opened or sealed here, or which vaults there are changed: one frame
 # per CHANGE (asking and getting the same answer emits nothing), carrying nothing. The key menu reads again.
 # `cloud_driver.changed` says the same of a cloud's command line (signed in or out, its login's browser).
+# `browsers.changed` says the same of this computer's browsers: the menu and every channel's browser read again.
 FORWARDED_TAG_PATTERNS: list[str] = [
     "app.ready",
     "graph_workflow.*",
@@ -113,6 +115,7 @@ FORWARDED_TAG_PATTERNS: list[str] = [
     "sentry_info.changed",
     "secrets.changed",
     "cloud_driver.changed",
+    "browsers.changed",
 ]
 
 #: Envelopes retained for the Signals feed's initial paint. Bounded because the
@@ -129,6 +132,8 @@ MAX_RETAINED_DATA_CHARS = 2_000
 _recent: "deque[dict[str, Any]]" = deque(maxlen=RECENT_EVENTS_CAP)
 
 _started = False
+#: The server's loop: the only place a tag's forwarding can run (:func:`on_app_loop`).
+_loop: Optional[asyncio.AbstractEventLoop] = None
 
 
 def forwarding_started() -> bool:
@@ -139,13 +144,26 @@ def forwarding_started() -> bool:
 
 def start_tag_forwarding() -> None:
     """Idempotent; called once from server startup."""
-    global _started
+    global _started, _loop
     if _started:
         return
     _started = True
+    try:
+        _loop = asyncio.get_running_loop()
+    except RuntimeError:  # armed outside a loop: what is said is said where it is said
+        _loop = None
     for pattern in FORWARDED_TAG_PATTERNS:
         event_bus.on(pattern, _forward)
     logger.info("tags: backend→app forwarding armed for %s", FORWARDED_TAG_PATTERNS)
+
+
+def on_app_loop(say: Callable[[], Any]) -> None:
+    """Run ``say`` — an emit — on the server's loop, from any of its threads: emitted in a worker thread it would
+    reach no client (the forwarding is a loop task)."""
+    if _loop is None or _loop.is_closed():
+        say()
+    else:
+        _loop.call_soon_threadsafe(say)
 
 
 def recent_events() -> list[dict[str, Any]]:
@@ -186,12 +204,12 @@ async def _forward(event: FlowEvent) -> None:
 
 def reset_for_tests() -> None:
     """Drop the started latch (the bus itself is cleared by the test)."""
-    global _started
-    _started = False
+    global _started, _loop
+    _started, _loop = False, None
     _recent.clear()
 
 
 __all__ = [
     "FORWARDED_TAG_PATTERNS", "RECENT_EVENTS_CAP",
-    "start_tag_forwarding", "recent_events", "reset_for_tests",
+    "start_tag_forwarding", "on_app_loop", "recent_events", "reset_for_tests",
 ]

@@ -7,12 +7,16 @@ import { expect, type Page } from '@playwright/test';
 import { REPO_ROOT } from './api';
 import { adjusted } from '../../adjustableTimeout';
 
-/** Run a flow CLI verb against `instance` (default: this run's FLOW_INSTANCE). */
-export function flow(args: string[], instance = process.env.FLOW_INSTANCE ?? ''): { code: number; out: string } {
+/** Run a flow CLI verb against `instance` (default: this run's FLOW_INSTANCE), from `cwd` and with `env` over this run's. */
+export function flow(
+  args: string[],
+  instance = process.env.FLOW_INSTANCE ?? '',
+  { cwd = REPO_ROOT, env = {} }: { cwd?: string; env?: Record<string, string> } = {},
+): { code: number; out: string } {
   try {
-    const out = execFileSync('uv', ['run', 'flow', ...args], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, FLOW_INSTANCE: instance },
+    const out = execFileSync('uv', ['run', '--project', REPO_ROOT, 'flow', ...args], {
+      cwd,
+      env: { ...process.env, FLOW_INSTANCE: instance, ...env },
       encoding: 'utf8',
       timeout: adjusted(30_000),
     });

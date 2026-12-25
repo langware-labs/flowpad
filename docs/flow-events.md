@@ -758,6 +758,18 @@ answer emits nothing. See [secret_share](secret_share.md#unlocked-or-locked--a-m
 command line: signed in or out here, a sign-in started, failed or was cancelled, or its login linked to another browser.
 Every row that shows it asks again, in every window.
 
+## `browsers.changed` — this computer's browsers, or the selected one, changed  ✅ (2026-12-25)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `core/browser_drivers.py` `changed`: a browser was made, deleted, renamed, hidden or reset; another was selected, or browser control turned on or off; a driver's setting, an error or a check result was saved; Flowpad started or stopped a window | `browsers.changed` | `browser:list` | `{}` |
+
+Forwarded to the app: `Project.onBrowsersChanged` reads `browser-status` again, on this event and after a reconnect.
+Saving what was already there emits nothing, and neither does reading. Most of these writes run in a worker thread or
+in another process (a script, a session's browser tools), whose bus has no clients: `tags/relay.py` `tell_app` hands
+the tag to the server's loop, or posts it to the app. With no app running it is not said, and nothing is lost: the
+list is read from disk. See [browser-drivers](browser-drivers.md#making-a-browser-of-flowpads-own).
+
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 
 | site | tag | target | data |

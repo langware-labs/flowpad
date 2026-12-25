@@ -47,7 +47,7 @@ class BrowserDriver(Entity):
         """This machine's view of the driver: its config, the apps it could run that are installed
         here, its state for every worker, and the text a session gets. Starts nothing."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk.core import browser_drivers, own_browsers  # noqa: PLC0415
         from flow_sdk.core.browser_profiles import app_binary, app_def  # noqa: PLC0415
         from flow_sdk.flowpad_types.vendors import VENDORS  # noqa: PLC0415
 
@@ -56,7 +56,8 @@ class BrowserDriver(Entity):
         def read() -> dict:
             hint = browser_choice.extension_hint()
             # A managed window is the same for every worker: probe it once.
-            window = browser_drivers.window_state(name) if self.managed else ""
+            own = own_browsers.main_browser(name)
+            window = browser_drivers.window_state(own) if own is not None else ""
             workers = []
             for vendor in VENDORS:
                 setup = browser_drivers.worker_setup(name, vendor.key)
@@ -85,7 +86,7 @@ class BrowserDriver(Entity):
     @core_action.post(action_name="config")
     async def config_action(self, config: Optional[dict] = None):
         """`POST /browser_driver/<id>/config {config}` — save this machine's settings for the driver
-        (app, profile, port). A session reads them at its next browser call."""
+        (app, port). A session reads them at its next browser call."""
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
@@ -99,18 +100,19 @@ class BrowserDriver(Entity):
     async def window_action(self, change: str = ""):
         """`POST /browser_driver/<id>/window {change: open|close}` — start, or close, the window a
         MANAGED driver owns. Closing never touches a browser the person started themselves."""
-        from flow_sdk.core import agent_browser  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, own_browsers  # noqa: PLC0415
         from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
-        if not self.managed:
+        own = await asyncio.to_thread(own_browsers.main_browser, self.name or "")
+        if own is None:
             return ApiFailResponse(message=f"{self.title or self.name} has no window of Flowpad's own", status_code=400)
         if change not in ("open", "close"):
             return ApiFailResponse(message="change must be open or close", status_code=400)
         try:
             if change == "open":
-                await asyncio.to_thread(agent_browser.show_window, None, self.name or "")
+                await asyncio.to_thread(agent_browser.show_window, own.id)
             else:
-                await asyncio.to_thread(agent_browser.stop, None, self.name or "")
+                await asyncio.to_thread(agent_browser.stop, own.id)
         except agent_browser.AgentBrowserError as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=await self._describe())

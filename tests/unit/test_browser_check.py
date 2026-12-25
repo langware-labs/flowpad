@@ -46,9 +46,9 @@ def machine(monkeypatch):
         yield {"kind": "done", "ok": True}
 
     monkeypatch.setattr("flow_sdk.core.headless_turn.headless_turn", headless_turn)
-    monkeypatch.setattr("flow_sdk.core.agent_browser.ensure_running", lambda driver: SimpleNamespace(port=0))
+    monkeypatch.setattr("flow_sdk.core.agent_browser.ensure_running", lambda browser: SimpleNamespace(port=0))
     # The window is the browser's: up, whatever is installed on the machine running the test.
-    monkeypatch.setattr("flow_sdk.core.browser_drivers.window_state", lambda name: "running")
+    monkeypatch.setattr("flow_sdk.core.browser_drivers.window_state", lambda own: "running")
     return SimpleNamespace(client=client, prefs=prefs, turn=turn)
 
 

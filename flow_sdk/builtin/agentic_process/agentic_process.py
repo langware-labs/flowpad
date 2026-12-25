@@ -1363,7 +1363,7 @@ class AgenticProcess(Entity):
             raise ValueError(no_browser(launch)[0])
         async with browser_tabs.one_at_a_time(str(self.typeid)):
             tab = row = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
-            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
+            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.browser, {tab.target}):
                 await browser_tabs.terminate(tab)  # closed in the browser itself: no page to open again
                 row = None
             elif tab and tab.browser != launch.browser:
@@ -1388,7 +1388,7 @@ class AgenticProcess(Entity):
             raise ValueError(f"no browser tab {tab_id}")
         if own_browser(self) and row.browser != await self.session_browser():
             raise ValueError(f"that tab is in {row.browser}, not in this session's browser")
-        if await asyncio.to_thread(agent_browser.gone, row.driver, {row.target}):
+        if await asyncio.to_thread(agent_browser.gone, row.browser, {row.target}):
             raise ValueError("that tab is not open any more")
         return await browser_tabs.claim(tab_id, str(self.typeid))
 
@@ -1423,13 +1423,13 @@ class AgenticProcess(Entity):
         """GET /graph/agentic_process/<id>/browser-tabs — the session's browser and its open tabs, each with who
         holds it: what the tab card lists."""
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
-        from flow_sdk.core import agent_browser, browser_drivers, browser_tabs  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, browser_tabs  # noqa: PLC0415
 
         browser = await self.session_browser()
         held = {t.target: t for t in await BrowserTab.get_all({"browser": browser}) or [] if t.target}
         me = str(self.typeid)
         mine = {target for target, row in held.items() if row.owner == me}
-        for target in await asyncio.to_thread(agent_browser.gone, browser_drivers.driver_of(browser), mine):
+        for target in await asyncio.to_thread(agent_browser.gone, browser, mine):
             await browser_tabs.let_go(held[target])  # closed in the browser itself
         tabs = []
         for page in await asyncio.to_thread(browser_tabs.tabs_of, browser):

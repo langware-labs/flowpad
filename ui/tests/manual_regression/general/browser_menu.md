@@ -1,6 +1,6 @@
 The footer's browser menu lists this machine's browsers, one row per browser profile (docs/browser-drivers.md).
 Each row shows one state word, decided on the backend. Flowpad's internal browser is never a row. Structural
-only: no LLM, no browser is started. Which browsers exist differs per machine, so the rows are checked against
+only: no LLM, no browser is started. Test 5 makes a browser of Flowpad's own and deletes it. Which browsers exist differs per machine, so the rows are checked against
 what the project's `browser-status` action answers.
 
 test 1: The menu shows one row per browser, each in a known state
@@ -34,3 +34,9 @@ test 4: Picking a row selects it on this computer
 - [browser] validate that row now has data-selected, and `browser-status` answers it as `selected`
 - [api] validate the internal browser is refused by set-browser (400)
 - [api] put the selected browser back (the cleanup)
+
+test 5: A browser made, renamed and deleted outside the menu shows at once
+- [browser] install a page clock and stop it, so the menu's own 5-second check never runs; open the menu
+- [api] POST browser-create {name: "QA made <time>"}; validate a row with that name appears, with an Open button
+- [cli] flow browser rename <its id> "QA phone <time>"; validate the same row shows the new name
+- [cli] flow browser delete <its id> --yes; validate the row is gone, and no row is selected that was not before

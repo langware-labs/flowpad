@@ -40,12 +40,12 @@ selected. It runs only when it is named: a person's order for one session
 | Field | Meaning |
 |---|---|
 | `workers` | the supported workers by vendor key (`claude`, `codex`, `copilot`, `opencode`, `deepagents`); `*` is every other worker. Each entry: `attach` (`mcp_server` or `harness_extension`) and `setup` (what a person does first, for that worker). A worker with no entry is unsupported: its session has no browser. |
-| `mcp` | the server a session gets: `name`, `command`, `args`. Never name it `browser`: Copilot's model API reserves that namespace and refuses the whole turn. Templates over the config plus `{python}` and `{driver}`; a value fills one argument. |
+| `mcp` | the server a session gets: `name`, `command`, `args`. Never name it `browser`: Copilot's model API reserves that namespace and refuses the whole turn. Templates over the config plus `{python}`, `{driver}` and `{browser}` (the session's browser, by id); a value fills one argument. |
 | `managed` | Flowpad starts and owns the window, on a profile of its own (`flow_sdk/core/agent_browser.py`). |
 | `listed` | its browser is in this machine's list and can be selected (default true). |
 | `apps` | the browser apps a managed driver may run (`chrome`, `edge`, `brave`, `chromium`, `canary`). |
 | `probe` | how availability is read without starting anything: `cdp` or `extension`. |
-| `config_fields`, `defaults` | what a person can set: `app`, `profile`, `port`. |
+| `config_fields`, `defaults` | what a person can set: `app`, `port`. |
 | `tool_prefixes` | the tool names that mean "this session drove this browser". |
 
 ## Which browser a session gets
@@ -173,7 +173,35 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
   A click on the name lists the browsers its worker can use, Remove the browser, and the browser's tabs.
 
 A session's browser server starts Flowpad's own browser when it finds it down. Each of these servers is a process of
-its own, so one of them starts it (`start.lock` in the driver's folder) and the others use that window.
+its own, so one of them starts it (`start.lock` in that browser's folder) and the others use that window.
+
+## Making a browser of Flowpad's own
+
+`chrome_debug` comes with one browser. Any number can be made beside it, each with an empty profile and a
+window of its own, so an account signed in there is in no other browser:
+
+```python
+from flow_sdk import browsers
+
+burner = browsers.create_browser("Burner")    # canary:chrome_debug-burner; app="chrome" for another browser app
+browsers.open_browser(burner.id, "https://web.telegram.org")
+browsers.rename_browser(burner.id, "Test phone")   # the id stays
+await browsers.delete_browser(burner.id)      # its window closes; its profile and the sign-ins are gone for good
+```
+
+`flow browser create | rename | delete` and `project.createBrowser | renameBrowser | deleteBrowser` (TypeScript)
+do the same. It works with Flowpad stopped too.
+
+- Making one neither opens nor selects it. It is a browser like any other from then on: a session, a channel and
+  the menu use it by its id.
+- Refused: a name another browser of the list has, and a browser app the driver cannot run or this computer has not.
+  With no app named it runs the one Chrome debug runs, else the first of the driver's `apps` installed here.
+- Only a browser made this way can be deleted. Its tabs go with it, and if it was the selected one nothing is selected.
+  A channel that names it says it is not on this computer. A window that does not close (a page asks to stay)
+  keeps the browser: nothing is deleted.
+- Two browsers of Flowpad's own run side by side: every window, port, tab and session's tools is found by the
+  browser's **id** (`flow_sdk/core/own_browsers.py`), and an id that names no browser here is refused, never
+  answered with another one. `agent_browser.status(<id>)` has the port of one that is up; it changes at every start.
 
 ## Browsers and their state
 
@@ -208,14 +236,23 @@ saved name is what maps it. Until then it cannot be selected or offered to a dat
 name cannot be cleared afterwards. What its driver needs (`extension`) shows only once it is named.
 **The first browser a person names becomes the selected one.**
 
+**A change shows in every open window at once.** Whatever writes one says `browsers.changed`
+([flow-events](flow-events.md)), also from a script or a session's own tools, and the menu, the channel rows and
+the session cards read the list again (`Project.onBrowsersChanged`). They also ask every 5 seconds, for what nothing
+says: a window the person closed by hand, and the last browser call.
+
 The footer's browser menu and `flow browser list` show that same list (`browsers` of the project's
 `browser-status`), ordered with the selected browser first, then the ones set up, then by last
 use. `browser-status` also answers `selected` and `session` (the `BrowserLaunch`: the browser, who
 decided it, or why there is none). Python code reads the list through `flow_sdk.browsers`
-(`list_browsers`, `get_browser`, `rename_browser`, `hide_browser`, `report_browser_error`, `open_browser`).
+(`list_browsers`, `get_browser`, `create_browser`, `rename_browser`, `delete_browser`, `hide_browser`,
+`report_browser_error`, `open_browser`).
 
 | Command | What it does |
 |---|---|
+| `flow browser create <name> [--app <app>]` | make a browser of Flowpad's own, with an empty profile |
+| `flow browser rename <browser> <name>` | what it is called on this computer |
+| `flow browser delete <browser> --yes` | delete one made with `create`, with its profile and sign-ins |
 | `flow browser use <browser>` | select the browser this computer's sessions use |
 | `flow browser select <browser\|none>` | the person's order for this session: its tab's page opens there now, its tools follow at its next launch |
 | `flow browser setup [<browser>]` | open a browser on its setup page; with no id, the one used last that is not set up |
@@ -282,7 +319,17 @@ row and `flow browser list` show each worker with ✓ or ✕.
 A driver's config lives in the instance's `preferences.json` (`preferences.browser.config.<name>`),
 next to the selected browser (`preferences.browser.selected`). A profile is a folder of Flowpad's
 own under `~/.flow/instances/<instance>/browser/`; a real user profile is never used by a managed
-driver. `flow_sdk/core/agent_browser.py` is the one writer of a managed window's state.
+driver. Each browser of Flowpad's own has a folder there with its profile, its window's `state.json`, start lock
+and log:
+
+| Folder | Browser |
+|---|---|
+| `browser/` | the internal one |
+| `browser/drivers/<driver>/` | the one another driver comes with |
+| `browser/drivers/<driver>/browsers/<name>/` | one that was made; `browser.json` holds its name, app and date |
+
+`flow_sdk/core/own_browsers.py` says where a browser lives, and makes and deletes one;
+`flow_sdk/core/agent_browser.py` is the one writer of a window's state.
 
 ## Adding a browser
 
@@ -317,6 +364,11 @@ statements:
     about:
       - flow_sdk/core/browser_drivers.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/agent/browser_driver.json
+  - text: A browser of Flowpad's own is created through the SDK, together with its profile; Flowpad can have several, each with its own profile and window.
+    basis: stated
+    about:
+      - flow_sdk/browsers.py
+      - flow_sdk/core/own_browsers.py
 ```
 
 ```statements
@@ -372,6 +424,11 @@ statements:
     about:
       - flow_sdk/server/routes/browser_profiles.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/extension/instructions.md
+  - text: A change to this computer's browsers shows in every open Flowpad window in real time.
+    basis: stated
+    about:
+      - flow_sdk/core/browser_drivers.py
+      - ui/src/components/footer/BrowserChip.tsx
 ```
 
 ```statements
@@ -415,4 +472,9 @@ statements:
     about:
       - flow_sdk/core/agent_browser.py
       - flow_sdk/system_projects/flowpad_assistant/.claude/skills/real-browser/scripts/browser.mjs
+  - text: flow browser create and flow browser delete do what the SDK does.
+    basis: stated
+    about:
+      - flow_sdk/cli/commands/browser_cmd.py
+      - flow_sdk/builtin/project.py
 ```
