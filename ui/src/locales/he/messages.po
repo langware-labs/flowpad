@@ -616,10 +616,9 @@ msgstr "{0, plural, one {טריגר אחד} other {# טריגרים}}"
 msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 msgstr "{0, plural, one {שינוי אחד שלא שוחרר} other {# שינויים שלא שוחררו}}"
 
-#. placeholder {0}: vars.length
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "{0, plural, one {# value waits} other {# values wait}}"
-msgstr "{0, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
+#~ msgid "{0, plural, one {# value waits} other {# values wait}}"
+#~ msgstr "{0, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
 
 #. placeholder {0}: readers.reduce((sum, c) => sum + c.count, 0)
 #: src/components/credentials/VaultRow.tsx
@@ -1808,6 +1807,10 @@ msgstr "{count, plural, one {חיבור אחד} other {# חיבורים}}"
 msgid "{count, plural, one {# issue} other {# issues}}"
 msgstr "{count, plural, one {בעיה אחת} other {# בעיות}}"
 
+#: src/components/credentials/use-vault-values.ts
+msgid "{count, plural, one {# value waits} other {# values wait}}"
+msgstr "{count, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
+
 #: src/components/project-activity-strip/ErrorAlertCard.tsx
 msgid "{count, plural, one {You have # error to handle} other {You have # errors to handle}}"
 msgstr "{count, plural, one {יש לכם שגיאה אחת לטיפול} other {יש לכם # שגיאות לטיפול}}"
@@ -2927,8 +2930,8 @@ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if
 msgstr ""
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{waiting, plural, one {# value waits} other {# values wait}}"
-msgstr "{waiting, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
+#~ msgid "{waiting, plural, one {# value waits} other {# values wait}}"
+#~ msgstr "{waiting, plural, one {ערך אחד ממתין} other {# ערכים ממתינים}}"
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -20934,7 +20937,7 @@ msgstr "הוא נוסף כחבילה רגילה במקום זאת, כך שסוכ
 msgid "it was given a tab there"
 msgstr ""
 
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "It was not written."
 msgstr "הערך לא נכתב."
 
@@ -41062,8 +41065,7 @@ msgstr "הכספת"
 #~ msgid "The vault holds no value for it yet."
 #~ msgstr ""
 
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "The vault holds no value for it yet. Ask its owner to publish it."
 msgstr "עדיין אין בכספת ערך עבורו. בקשו מהבעלים שלה לפרסם אותו."
 
@@ -43396,8 +43398,7 @@ msgstr "פתיחת נעילה"
 msgid "Unlock {machine}"
 msgstr ""
 
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "Unlock and fetch"
 msgstr "פתיחה ומשיכה"
 

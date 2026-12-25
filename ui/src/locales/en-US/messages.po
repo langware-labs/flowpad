@@ -616,10 +616,9 @@ msgstr "{0, plural, one {# trigger} other {# triggers}}"
 msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 msgstr "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 
-#. placeholder {0}: vars.length
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "{0, plural, one {# value waits} other {# values wait}}"
-msgstr "{0, plural, one {# value waits} other {# values wait}}"
+#~ msgid "{0, plural, one {# value waits} other {# values wait}}"
+#~ msgstr "{0, plural, one {# value waits} other {# values wait}}"
 
 #. placeholder {0}: readers.reduce((sum, c) => sum + c.count, 0)
 #: src/components/credentials/VaultRow.tsx
@@ -1808,6 +1807,10 @@ msgstr "{count, plural, one {# connection} other {# connections}}"
 msgid "{count, plural, one {# issue} other {# issues}}"
 msgstr "{count, plural, one {# issue} other {# issues}}"
 
+#: src/components/credentials/use-vault-values.ts
+msgid "{count, plural, one {# value waits} other {# values wait}}"
+msgstr "{count, plural, one {# value waits} other {# values wait}}"
+
 #: src/components/project-activity-strip/ErrorAlertCard.tsx
 msgid "{count, plural, one {You have # error to handle} other {You have # errors to handle}}"
 msgstr "{count, plural, one {You have # error to handle} other {You have # errors to handle}}"
@@ -2927,8 +2930,8 @@ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if
 msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{waiting, plural, one {# value waits} other {# values wait}}"
-msgstr "{waiting, plural, one {# value waits} other {# values wait}}"
+#~ msgid "{waiting, plural, one {# value waits} other {# values wait}}"
+#~ msgstr "{waiting, plural, one {# value waits} other {# values wait}}"
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -20934,7 +20937,7 @@ msgstr "It was added as an ordinary package instead, so agents can still read it
 msgid "it was given a tab there"
 msgstr "it was given a tab there"
 
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "It was not written."
 msgstr "It was not written."
 
@@ -41062,8 +41065,7 @@ msgstr "the vault"
 #~ msgid "The vault holds no value for it yet."
 #~ msgstr "The vault holds no value for it yet."
 
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "The vault holds no value for it yet. Ask its owner to publish it."
 msgstr "The vault holds no value for it yet. Ask its owner to publish it."
 
@@ -43396,8 +43398,7 @@ msgstr "Unlock"
 msgid "Unlock {machine}"
 msgstr "Unlock {machine}"
 
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "Unlock and fetch"
 msgstr "Unlock and fetch"
 

@@ -616,10 +616,9 @@ msgstr "{0, plural, zero {لا مشغّلات} one {مشغّل واحد} two {م
 msgid "{0, plural, one {# unreleased change} other {# unreleased changes}}"
 msgstr "{0, plural, zero {# تغيير غير مُصدَر} one {تغيير واحد غير مُصدَر} two {تغييرين غير مُصدَرين} few {# تغييرات غير مُصدَرة} many {# تغييرًا غير مُصدَر} other {# تغيير غير مُصدَر}}"
 
-#. placeholder {0}: vars.length
 #: src/components/conversation/CredentialValueLock.tsx
-msgid "{0, plural, one {# value waits} other {# values wait}}"
-msgstr "{0, plural, one {قيمة واحدة تنتظر} other {# قيم تنتظر}}"
+#~ msgid "{0, plural, one {# value waits} other {# values wait}}"
+#~ msgstr "{0, plural, one {قيمة واحدة تنتظر} other {# قيم تنتظر}}"
 
 #. placeholder {0}: readers.reduce((sum, c) => sum + c.count, 0)
 #: src/components/credentials/VaultRow.tsx
@@ -1808,6 +1807,10 @@ msgstr "{count, plural, zero {لا اتصالات} one {اتصال واحد} two
 msgid "{count, plural, one {# issue} other {# issues}}"
 msgstr "{count, plural, zero {لا مشكلات} one {مشكلة واحدة} two {مشكلتان} few {# مشكلات} many {# مشكلة} other {# مشكلة}}"
 
+#: src/components/credentials/use-vault-values.ts
+msgid "{count, plural, one {# value waits} other {# values wait}}"
+msgstr "{count, plural, one {قيمة واحدة تنتظر} other {# قيم تنتظر}}"
+
 #: src/components/project-activity-strip/ErrorAlertCard.tsx
 msgid "{count, plural, one {You have # error to handle} other {You have # errors to handle}}"
 msgstr "{count, plural, one {لديكم خطأ واحد للمعالجة} two {لديكم خطآن للمعالجة} few {لديكم # أخطاء للمعالجة} many {لديكم # خطأً للمعالجة} other {لديكم # خطأ للمعالجة}}"
@@ -2927,8 +2930,8 @@ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if
 msgstr ""
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
-msgid "{waiting, plural, one {# value waits} other {# values wait}}"
-msgstr "{waiting, plural, one {قيمة واحدة تنتظر} other {# قيم تنتظر}}"
+#~ msgid "{waiting, plural, one {# value waits} other {# values wait}}"
+#~ msgstr "{waiting, plural, one {قيمة واحدة تنتظر} other {# قيم تنتظر}}"
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -20934,7 +20937,7 @@ msgstr "أُضيف كحزمة عادية بدلاً من ذلك، لتظل قا�
 msgid "it was given a tab there"
 msgstr ""
 
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "It was not written."
 msgstr "لم تُكتب القيمة."
 
@@ -41062,8 +41065,7 @@ msgstr "الخزنة"
 #~ msgid "The vault holds no value for it yet."
 #~ msgstr ""
 
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "The vault holds no value for it yet. Ask its owner to publish it."
 msgstr "لا تحتوي الخزنة على قيمة له بعد. اطلب من مالكها نشرها."
 
@@ -43396,8 +43398,7 @@ msgstr "فتح القفل"
 msgid "Unlock {machine}"
 msgstr ""
 
-#: src/components/conversation/CredentialValueLock.tsx
-#: src/components/credentials-view/SecretVaultPanel.tsx
+#: src/components/credentials/use-vault-values.ts
 msgid "Unlock and fetch"
 msgstr "فتح القفل والجلب"
 
