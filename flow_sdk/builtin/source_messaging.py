@@ -89,19 +89,13 @@ class SourceMessaging:
         message — and answer the Conversation it is. Its ``address`` is *to*, so it can be continued
         (``Conversation.send``) before anyone answers."""
         from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.stream_inbox.projection import conversation_of  # noqa: PLC0415
+        from flow_sdk.stream_inbox.projection import conversation_of_sent  # noqa: PLC0415
 
         driver = self._driver()
         if driver is None or not driver.sends:
             raise RuntimeError(f"the {self.provider} driver cannot send")
         outcome = await driver.send(self, thread_key="", to=to, text=body, subject=subject)
-        item = (
-            await SourceItem.get_one({"data_source_id": str(self.id), "external_id": outcome.external_id})
-            if outcome.external_id
-            else None
-        )
-        conversation_id = await conversation_of(item, source=self) if item is not None else None
+        conversation_id = await conversation_of_sent(str(self.id), outcome, source=self)
         if not conversation_id:
             raise RuntimeError(f"the {self.provider} message to {to} was {outcome.status.value} but not recorded here")
         return await Conversation.get_one({"id": conversation_id})

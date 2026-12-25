@@ -6,7 +6,7 @@ import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.agent_serve import Turn, TurnEngine, _grant_reads, answer, stamp_turn, turns_of
+from flow_sdk.builtin.agent_serve import Turn, TurnEngine, _grant, answer, stamp_turn, turns_of
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.message_thread import MessageThread
@@ -163,7 +163,7 @@ async def test_an_ongoing_conversation_follows_an_upgraded_definition(mail_db, t
     engine = TurnEngine(agent, await agent.local_deployment(), workdir=str(tmp_path))
     session = f"conversation-{mint_uuid()}"
     first = await engine.process_for(session, context={"workflow": "mail"})
-    await _grant_reads(first, Turn(session=session, key="k", body="b", reads=("/in/a.pdf",)))
+    _grant(first, Turn(session=session, key="k", body="b", reads=("/in/a.pdf",), tools=("Bash(close:*)",)))
     first.session_id = mint_uuid()
     await stamp_turn(first, "k", {"status": "done", "text": "hi"})
 
@@ -174,5 +174,5 @@ async def test_an_ongoing_conversation_follows_an_upgraded_definition(mail_db, t
     assert again.id == first.id and again.session_id == first.session_id
     assert again.context_data["instructions"].startswith("Answer as the new agent.")
     assert "formal mail agent" not in again.context_data["instructions"]
-    assert again.cli_config["allowed_tools"] == ["Bash(new)", "Read(//in/a.pdf)"]
+    assert again.cli_config["allowed_tools"] == ["Bash(new)", "Read(//in/a.pdf)", "Bash(close:*)"]
     assert again.context_data["workflow"] == "mail" and turns_of(again)["k"]["text"] == "hi"

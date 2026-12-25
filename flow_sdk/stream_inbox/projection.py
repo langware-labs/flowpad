@@ -153,7 +153,7 @@ async def resolve_thread(
         await thread.save(notify=False)
     if retired is not None:
         # Outside the writer lock: the retired thread's conversation ended with its last message.
-        await end_conversation(retired.conversation_id, last)
+        await end_conversation(retired.conversation_id, last, notify=False)
     return thread
 
 
@@ -182,8 +182,9 @@ async def last_message_at(thread) -> Optional[datetime]:
     return iso_to_utc(rows[0].occurred_at) if rows else None
 
 
-async def end_conversation(conversation_id: str, at: Optional[datetime] = None) -> None:
-    """Mark a conversation ended at *at* (a call hung up, a chat retired by the timeout). Once."""
+async def end_conversation(conversation_id: str, at: Optional[datetime] = None, *, notify: bool = True) -> None:
+    """Mark a conversation ended at *at* (a call hung up, a chat retired by the timeout). Once. An open page is told,
+    unless ``notify`` is off: a sweep that retires many."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
 
     if not conversation_id:
@@ -192,21 +193,21 @@ async def end_conversation(conversation_id: str, at: Optional[datetime] = None) 
         if conversation is None or conversation.ended_at is not None:
             return
         conversation.ended_at = at or datetime.now(timezone.utc)
-        await conversation.save(notify=False)
+        await conversation.save(notify=notify)
 
 
-def _follow_ending(conversation, item) -> bool:
+def _follow_ending(conversation, item, *, new: bool) -> bool:
     """A message that ends its conversation (``MessageData.ends_conversation``: a merged or closed
-    pull request) ends it at the message's time, once; a later message that does not reopens it. A
-    message older than the end (a backfill) leaves it as it is. Answers whether anything changed
-    (the caller saves)."""
+    pull request) ends it at the message's time, once; a *new* later message that does not reopens it. A
+    message older than the end (a backfill), or one that was here when it ended (our last words, read back
+    by the provider's clock), leaves it as it is. Answers whether anything changed (the caller saves)."""
     data = getattr(item, "data", None)
     at = getattr(data, "sent_at", None) or (iso_to_utc(item.occurred_at) if item.occurred_at else None)
     if getattr(data, "ends_conversation", False):
         if conversation.ended_at is None:
             conversation.ended_at = at or datetime.now(timezone.utc)
             return True
-    elif conversation.ended_at is not None and at is not None and at > iso_to_utc(conversation.ended_at):
+    elif new and conversation.ended_at is not None and at is not None and at > iso_to_utc(conversation.ended_at):
         conversation.ended_at = None
         return True
     return False
@@ -295,6 +296,16 @@ async def conversation_of(item, *, source=None) -> Optional[str]:
     placed = await project_source_item(item, source=source)
     message = await FlowMessage.get_by_id(placed[0]) if placed is not None else None
     return str(message.conversation_id) if message is not None and message.conversation_id else None
+
+
+async def conversation_of_sent(source_id: str, outcome, *, source=None) -> Optional[str]:
+    """Place the message a send just recorded (*outcome*) and answer its conversation's id, as ``conversation_of``."""
+    from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+
+    if not outcome.external_id:
+        return None
+    item = await SourceItem.get_one({"data_source_id": source_id, "external_id": outcome.external_id})
+    return await conversation_of(item, source=source) if item is not None else None
 
 
 async def project_source_item(
@@ -399,7 +410,8 @@ async def project_source_item(
         if conversation is None:
             return None  # deleted while this message was being placed
         unroomed = conversation.room is None
-        if await _follow_message(conversation, item, source, thread, channel, subject, ours=ours):
+        new = existing_fm is None
+        if await _follow_message(conversation, item, source, thread, channel, subject, ours=ours, new=new):
             await conversation.save(notify=False)
     if unroomed and conversation.room is not None:  # asked once, when the room is first seen; the provider answers it
         room = await source.named_room(conversation.room)
@@ -466,7 +478,9 @@ async def project_source_item(
     )
 
 
-async def _follow_message(conversation, item, source, thread, channel: str, subject: str, *, ours: bool) -> bool:
+async def _follow_message(
+    conversation, item, source, thread, channel: str, subject: str, *, ours: bool, new: bool
+) -> bool:
     """What *item* and its *source* say about the conversation it lands in. Answers whether anything changed
     (the caller saves)."""
     from flow_sdk.builtin.message_channel_routes import answered_by  # noqa: PLC0415
@@ -486,7 +500,7 @@ async def _follow_message(conversation, item, source, thread, channel: str, subj
         changed = True
     if stamp_conversation(conversation, item, ours=ours):
         changed = True
-    if _follow_ending(conversation, item):
+    if _follow_ending(conversation, item, new=new):
         changed = True
     if _follow_marks(conversation, item, source):
         changed = True

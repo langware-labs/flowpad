@@ -115,8 +115,8 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         answers_invites=isinstance(cls, type) and issubclass(cls, InviteAnswering),
         people=caps.people.value if caps is not None else "none",
         actions=list(actions_of(cls)),
-        # A channel with verbs is one people decide things in: what each decided is shown beside it.
-        app="conversation-actions" if actions_of(cls) else "",
+        # A channel with verdicts is one people decide things in: what each decided is shown beside it.
+        app="conversation-actions" if any(a.done_mark for a in actions_of(cls)) else "",
     )
 
 

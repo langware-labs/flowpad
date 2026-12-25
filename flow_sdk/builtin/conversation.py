@@ -547,6 +547,15 @@ class Conversation(ProjectedFields, Entity):
             str(self.id), target, body, files=outgoing_files(target, files), quote=reply_id is not None
         )
 
+    async def close(self, text: str = "") -> str:
+        """End this conversation the way its channel does, saying ``text`` first when there is any: a call is hung up,
+        a help-desk ticket closed, a chat marked ended until somebody writes again. Flowpad's own chats and a pull
+        request refuse (``Unsupported``). Answers a ticket's own status, else ``ended``, or ``ending`` for a call,
+        which closes once nobody is talking."""
+        from flow_sdk.stream_inbox.conversation_actions import close  # noqa: PLC0415
+
+        return await close(self, text)
+
     async def add_people(self, people) -> list:
         """Add ``people`` (addresses, or dicts with ``address`` and ``name``) where the channel can
         (``ChannelSpec.people``): email copies them on the next reply; any other refuses with where people

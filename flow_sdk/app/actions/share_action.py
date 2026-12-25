@@ -641,6 +641,49 @@ async def conversation_reply_people() -> ApiResponse:
     return ApiSuccessResponse(data=await reply_people(conversation, body.get("reply_to")))
 
 
+@action.post(action_name="close", types=["conversation"])
+async def conversation_close() -> ApiResponse:
+    """``POST /graph/conversation/<id>/close`` ``{text?}`` — end the conversation the way its channel does
+    (``Conversation.close``), saying ``text`` first, and answer ``{status}``. An agent ends only its own, and only
+    where it may speak."""
+    from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
+        REPLY_MODE_REFUSAL,
+        deployed_agent_of,
+        may_speak_in,
+        note_agent_said,
+    )
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.request_context.calling_process import calling_process  # noqa: PLC0415
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+    from flow_sdk.stream_inbox.outbound import ChannelSendUnavailable  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    conversation = await request_info.get_target_entity() if request_info else None
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    text = str((await request_info.get_post_data() or {}).get("text") or "").strip()
+    agent = await deployed_agent_of(calling_process())
+    # Whose ticket it is, the hub decides.
+    ticket = conversation.kind == ConversationKind.HELPDESK
+    if agent is not None and not ticket:
+        if await owner_of(conversation) != agent.typeid:
+            return ApiFailResponse(message="an agent ends only its own conversations", status_code=403)
+        if not await may_speak_in(agent, conversation.id):
+            return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    try:
+        status = await conversation.close(text)
+    except HubError as exc:
+        return exc.fail_response("Could not close the ticket")
+    except (SourceError, ChannelSendUnavailable, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    # What the agent's turn still says is not sent after its last words. A desk's agent says them as its turn's text.
+    if agent is not None and (text or not ticket):
+        note_agent_said(conversation.id)
+    return ApiSuccessResponse(data={"status": status})
+
+
 @action.post(action_name="act", types=["conversation"])
 async def conversation_act() -> ApiResponse:
     """``POST /graph/conversation/<id>/act`` ``{action, text?}`` — run one of the channel's actions

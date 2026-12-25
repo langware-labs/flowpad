@@ -65,7 +65,6 @@ from flow_sdk.cli.commands._common import (
     ok as _ok,
 )
 from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
-from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
 from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES
 
 conversation_app = typer.Typer(
@@ -1177,13 +1176,33 @@ def guest_message(
     _ok({"ticket_id": cid, **{k: data.get(k) for k in ("id", "reference_id", "status")}})
 
 
-#: The hub action that says each verdict about a ticket.
-_TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_solved"}
+@conversation_app.command(
+    "close",
+    help=(
+        "End a conversation the way its channel does: a call is hung up, a help-desk ticket closed (the customer "
+        "confirmed they got what they wanted), a chat marked ended until somebody writes again."
+    ),
+)
+def close_conversation(
+    conversation_id: Annotated[str, typer.Argument(help=_CONV_ID_HELP)],
+    text: Annotated[str, typer.Argument(help="Last words, said first. On a call, spoken before the line closes.")] = "",
+) -> None:
+    cid = _conversation_id(conversation_id)
+    data = _post_json(_graph_url(_discover_port(), f"conversation/{cid}/close"), {"text": text})
+    _ok({"conversation_id": cid, **data})
 
 
-def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
-    """The hub's own ``close`` / ``mark_solved``, on a help-desk ticket only. The answer carries the status of the
-    row the hub returned: what the ticket is now, not what was asked for."""
+@conversation_app.command(
+    "solved",
+    help=(
+        "Say a help-desk ticket looks solved when the customer has not confirmed it. The hub closes it by itself after "
+        "the desk's number of days, unless somebody writes in it first."
+    ),
+)
+def mark_ticket_solved(
+    ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")],
+) -> None:
+    """The answer carries the status of the row the hub returned: what the ticket is now, not what was asked for."""
     from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
 
     cid = _conversation_id(ticket_id)
@@ -1198,26 +1217,8 @@ def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
         )
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    row = _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, hub=True)
-    _ok({"ticket_id": cid, "verdict": verdict.value, "status": (row or {}).get("status")})
-
-
-@conversation_app.command("close", help="Close a help-desk ticket: the customer confirmed they got what they wanted.")
-def close_ticket(ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")]) -> None:
-    _ticket_verdict(ticket_id, TicketVerdict.CLOSED)
-
-
-@conversation_app.command(
-    "solved",
-    help=(
-        "Say a help-desk ticket looks solved when the customer has not confirmed it. The hub closes it by itself after "
-        "the desk's number of days, unless somebody writes in it first."
-    ),
-)
-def mark_ticket_solved(
-    ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")],
-) -> None:
-    _ticket_verdict(ticket_id, TicketVerdict.SOLVED)
+    row = _post_json(_graph_url(port, f"conversation/{cid}/mark_solved"), {}, hub=True)
+    _ok({"ticket_id": cid, "verdict": "solved", "status": (row or {}).get("status")})
 
 
 #: Entity types that live on the hub only: no desktop holds a row for them, so asking this

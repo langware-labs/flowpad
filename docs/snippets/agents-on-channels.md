@@ -155,6 +155,10 @@ signature, and a caller not on `allowed_senders` is refused before anything is s
 the people on that list too: anybody else is refused before a phone rings, unless the line is an open
 dialer (`open_dialer=True` in its config, "The agent may call anyone" in the form).
 
+The agent hangs up when the caller says goodbye, or when it has nothing left to do on the call: every call turn
+names the command, `flow conversation close <conversation> ["last words"]` (`call.close("…")` in Python). The last
+words are said, whoever is talking finishes, and the line closes. An open call has the same as a **Hang up** button.
+
 ## 5. How to use it
 
 - Text the business number from an allowed phone; the answer arrives in that chat.

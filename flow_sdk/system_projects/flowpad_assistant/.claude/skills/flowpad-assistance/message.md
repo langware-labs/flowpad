@@ -262,7 +262,9 @@ The outcome words:
   and/or `--description "<markdown>"` (`--description -` reads stdin). It reaches the other person and is
   said in the conversation ("<title> · Description updated"). **Never edit a shared task's `task.md` and
   re-index it**: that change stays on this machine, tells nobody, and the next sync puts the old status back.
-- `flow conversation close` / `solved` are a help-desk ticket's: on any other conversation they refuse.
+- Ending a conversation: `flow conversation close <id> ["last words"]` hangs up a call, closes a help-desk ticket,
+  and marks a channel's chat (WhatsApp, email …) ended until somebody writes again. It refuses Flowpad's own chats:
+  a task there is closed by its id. `flow conversation solved` is a help-desk ticket's only.
 
 ## Error map
 

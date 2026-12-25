@@ -39,7 +39,7 @@ from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.protocols import Verdict
 from flow_sdk.sources.values.call import IncomingCall
 from flow_sdk.sources.values.items import MessageItem
-from flow_sdk.sources.voice import VoiceChannel
+from flow_sdk.sources.voice import HANG_UP, VoiceChannel
 
 TWILIO_API = "https://api.twilio.com"
 OPENAI_SIP_HOST = "sip.api.openai.com"
@@ -95,6 +95,8 @@ class VoicePhoneSource(VoiceChannel):
         calls=Calls.DIAL,
         account_key="number",
     )
+
+    actions: ClassVar = (HANG_UP,)
 
     #: Calls we dialled and OpenAI has not rung back yet, by dial token: (callee, what it is for).
     _dialled: ClassVar[dict[str, tuple[str, str]]] = {}

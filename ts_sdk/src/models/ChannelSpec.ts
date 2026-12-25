@@ -27,6 +27,8 @@ export interface IActionSpec {
   /** The message mark key that says it is done: when the newest message the signed-in account sent
    *  carries it, the action is drawn as done instead of a button. Empty: never done. */
   done_mark?: string;
+  /** It ends the conversation (a call: hang up; a pull request: merge or close). */
+  ends?: boolean;
 }
 
 export interface IChannelSpec {

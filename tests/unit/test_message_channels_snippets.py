@@ -101,3 +101,8 @@ async def test_the_page_runs_as_written(monkeypatch, tmp_path):
         spec = (await Conversation.get_one({"id": ns["CONVERSATION_ID"]})).channel_spec
         assert (spec.quotes, spec.reacts, spec.accepts_attachments) == (True, True, True)
         await run_fence(fence_under(page, "4.", nth=1), ns, filename=f"{DOC} §4 refusal", raises=Rejected)
+
+        # §5 — ended, with its last words sent once.
+        await run_fence(fence_under(page, "5."), ns, filename=f"{DOC} §5")
+        assert script.sent[-1]["text"].startswith("All sorted.")
+        assert (await Conversation.get_one({"id": ns["CONVERSATION_ID"]})).ended_at is not None

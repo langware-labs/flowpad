@@ -26,7 +26,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
-from flow_sdk.sources.protocols import Calling
+from flow_sdk.sources.protocols import Calling, actions_of
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,8 @@ def active_calls() -> dict[str, dict[str, Any]]:
 
 def voice_instructions(agent, who: str, *, brief: str = "") -> str:
     """What the voice is told: it speaks for the agent and knows nothing on its own. Laid out as the voice
-    model's own guide asks. *who* is on the line; *brief*: what a call we placed is for."""
+    model's own guide asks. *who* is on the line; *brief*: what a call we placed is for. How a call ends is worded
+    so that it hands every goodbye over: told only to delegate one, it answered some itself and the line stayed open."""
     name = str(getattr(agent, "name", "") or "the agent")
     placed = f"\n\nYou placed this call. Its purpose: {brief}" if brief else ""
     return f"""You are the voice of {name}, on a live call with {who or 'a caller'}. Speak briefly and naturally, in the caller's language. You are an AI assistant.{placed}
@@ -71,18 +72,31 @@ Interruption policy: When the caller starts to speak, stop and listen.
 Delegation policy:
 Backend tools: the agent {name} itself. It knows the caller's data and does all the work. You know nothing yourself.
 Delegate to the backend when: the caller asks a question, asks for something to be done, or tells you something to act on. Do this even when you think you know the answer, simple sums included.
-Do not delegate when: the caller only greets you, thanks you, says goodbye, or asks you to repeat what you just said.
+Ending the call: you cannot hang up, only the backend can. When the caller says goodbye or asks to hang up, always delegate to the backend first, then say one short goodbye in their language while it hangs up. A goodbye without delegating leaves the caller stuck on the line.
+Do not delegate when: the caller only greets you, thanks you, or asks you to repeat what you just said.
 Delegate to the backend before giving an answer that depends on backend work. Do not guess the result while waiting.
 The backend's answer is final: tell the caller every fact, name and number as given, even when it looks odd or wrong to you. Never correct, complete or replace it."""
 
 
-def turn_body(call: IncomingCall, said: list[str]) -> str:
-    """What was said since the voice last asked, as the agent's turn: the answer is for speaking."""
-    talk = "\n".join(said)
+#: What an agent runs to hang up (``Conversation.close``), and its allow rule.
+CLOSE = "flow conversation close"
+MAY_CLOSE = f"Bash({CLOSE}:*)"
+
+
+def turn_body(call: IncomingCall, said: list[str], *, conversation: str = "") -> str:
+    """What was said since the voice last asked, as the agent's turn: the answer is for speaking. *conversation*: the
+    call's, on a line the agent can hang up."""
+    talk, ending = "\n".join(said), ""
+    if conversation:
+        ending = (
+            f"\n\nIf the caller said goodbye or asked to hang up, do only this: run `{CLOSE} {conversation}`, once. The "
+            "voice has said goodbye already, and the line closes by itself once nobody is talking. To end the call "
+            f'yourself, give it your last words: `{CLOSE} {conversation} "<last words>"`.'
+        )
     return (
         f"[Live voice call with {call.caller_name or call.caller}] Said on the call since your last answer, as it was "
         f"heard (words may be misheard):\n{talk}\n\n"
-        "Answer the caller in one to three short sentences that can be spoken aloud — no markdown, no lists."
+        f"Answer the caller in one to three short sentences that can be spoken aloud — no markdown, no lists.{ending}"
     )
 
 
@@ -209,6 +223,8 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
     turn_session = (
         str(TypeId(type=EntityType.CONVERSATION.value, id=conversation)) if conversation else f"call-{call.call_id}"
     )
+    #: The conversation the agent can end: this call's, on a line with somebody to hang up on.
+    ends = conversation if any(a.ends for a in actions_of(driver.cls)) else None
     #: What was said since the voice last asked the agent.
     talk: list[str] = []
     asking: set = set()
@@ -223,7 +239,8 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
             turn = Turn(
                 session=turn_session,
                 key=f"{call.call_id}:{event.ask_id or next(_SEQ)}",
-                body=turn_body(call, talk),
+                body=turn_body(call, talk, conversation=ends or ""),
+                tools=(MAY_CLOSE,) if ends else (),
                 name=" · ".join(p for p in (engine.agent.name, source.channel or source.provider, call.caller) if p)
                 or None,
             )

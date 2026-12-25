@@ -260,6 +260,8 @@ class Turn:
     author: TurnAuthor = TurnAuthor.CUSTOMER
     #: Files this message carried: a process held to an allow list is granted reading them.
     reads: tuple[str, ...] = ()
+    #: Allow rules this turn's own instructions need, granted the same way (a call's: hanging up).
+    tools: tuple[str, ...] = ()
 
 
 def read_rules(paths) -> list[str]:
@@ -275,19 +277,18 @@ def read_rules(paths) -> list[str]:
     return rules
 
 
-#: On a process's ``context_data``: the read rules its messages' files were granted, kept when its definition changes.
+#: On a process's ``context_data``: the rules its turns were granted, kept when its definition changes.
 GRANTED = "granted_reads"
 
 
-async def _grant_reads(ap, turn: "Turn") -> None:
+def _grant(ap, turn: "Turn") -> None:
     config = getattr(ap, "cli_config", None) or {}
     allowed = list(config.get("allowed_tools") or [])
-    fresh = [rule for rule in read_rules(turn.reads) if rule not in allowed]
+    fresh = [rule for rule in (*read_rules(turn.reads), *turn.tools) if rule not in allowed]
     if allowed and fresh:
         ap.cli_config = {**config, "allowed_tools": allowed + fresh}
         context = dict(getattr(ap, "context_data", None) or {})
         ap.context_data = {**context, GRANTED: [*(context.get(GRANTED) or []), *fresh]}
-        await ap.save()
 
 
 @dataclass(frozen=True)
@@ -505,7 +506,7 @@ class TurnEngine:
                     )
                     return
             start = len(transcript_entries(ap)) if stream else 0
-            await _grant_reads(ap, turn)
+            _grant(ap, turn)  # saved with the stamp
             await stamp_turn(ap, turn.key, started_record())
             _announce(self.deployment, "turn_started", process_id=str(getattr(ap, "id", "") or ""))
             console.info("▶ turn  %s", turn.name or turn.session)

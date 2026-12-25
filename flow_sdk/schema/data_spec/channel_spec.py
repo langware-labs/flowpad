@@ -47,6 +47,9 @@ class ActionSpec(DataSpec):
     destructive: bool = False
     #: Which conversations offer it: an open one (approve), an ended one (reopen), or ``any``.
     when: Literal["open", "ended", "any"] = "open"
+    #: It ends the conversation (a call: hang up). ``Conversation.close`` runs a channel's only one; of several (merge
+    #: or close a pull request) a person picks.
+    ends: bool = False
     #: The ``MessageMarkSpec.key`` that says it is done: when the newest message the signed-in account
     #: sent carries it, the surface draws the action as done instead of a button. Empty: never done.
     done_mark: str = ""

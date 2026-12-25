@@ -61,6 +61,8 @@ statements:
     basis: stated
     issues:
       - http_chat, flow_conversation and task_manager drop reply files silently; the Flow relays drop an inbound item with no text.
+  - text: An agent ends a conversation with one command, close. The channel declares what ending means there (a call is hung up); where it declares nothing, the conversation is marked ended and a later message reopens it.
+    basis: stated
 requirements:
   - text: Each of the 21 shipped channels declares a truthful capabilities value.
   - text: A send the capabilities value rules out is refused by the runtime before the driver is called.

@@ -335,7 +335,7 @@ AgentSpec.load(folder) == spec       # True
 
 ### This is all you need to deploy a phone-calling agent
 
-An agent, a phone line it owns, a deployment — every call a Conversation with its address.
+An agent, a phone line it owns, a deployment — every call a Conversation with its address. It hangs up when the caller says goodbye.
 
 ```python
 from flow_sdk.builtin.agent import Agent

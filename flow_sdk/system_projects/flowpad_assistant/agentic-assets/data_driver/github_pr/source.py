@@ -201,8 +201,8 @@ class GithubPrSource(MessageSource):
     actions: ClassVar[tuple[ActionSpec, ...]] = (
         ActionSpec(id="approve", label="Approve", icon_name="CheckCircle", done_mark="approved"),
         ActionSpec(id="request_changes", label="Request changes", icon_name="CircleAlert", needs_text=True, done_mark="changes_requested"),
-        ActionSpec(id="merge", label="Merge", icon_name="GitMerge", confirm="Merge this pull request into its base?", destructive=True),
-        ActionSpec(id="close", label="Close", icon_name="Archive", confirm="Close this pull request?", destructive=True),
+        ActionSpec(id="merge", label="Merge", icon_name="GitMerge", confirm="Merge this pull request into its base?", destructive=True, ends=True),
+        ActionSpec(id="close", label="Close", icon_name="Archive", confirm="Close this pull request?", destructive=True, ends=True),
     )
 
     def __init__(self, binding: SourceBinding) -> None:
