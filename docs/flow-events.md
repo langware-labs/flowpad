@@ -744,18 +744,19 @@ an expiry is not announced (it takes effect on the next bootstrap). Not stored a
 that missed it reads the right value from its next bootstrap. It replaces a `sentry_info_msg` WebSocket type that was
 never released, so no migration is needed.
 
-## `secrets.changed` — a secret vault was opened or sealed, or the vaults here changed  ✅ (2026-12-24)
+## `secrets.changed` — a secret vault was unlocked or locked, or the vaults here changed  ✅ (2026-12-24)
 
 | site | tag | target | data |
 |---|---|---|---|
-| `secrets/access.py` `announce_changed`: a vault's access differs from its last answer, or a vault was added, removed or picked | `secrets.changed` | `secret_manager:vaults` | `{}` — no name, no value |
+| `secrets/access.py` `announce_changed`: a vault's access differs from its last answer (its state, who is being asked, why it failed, who waits), or a vault was added, removed or picked | `secrets.changed` | `secret_manager:vaults` | `{}` — no name, no value |
 
 Forwarded to the app (`FORWARDED_TAG_PATTERNS`): `credentialsService.onVaultsChanged` reads the vaults again, on this
 event and after a reconnect, so the footer icon follows `flow secrets open` in a terminal. Asking and getting the same
-answer emits nothing. See [secret_share](secret_share.md#open-or-sealed--a-managers-access).
+answer emits nothing. See [secret_share](secret_share.md#unlocked-or-locked--a-managers-access).
 
 `cloud_driver.changed` (`core/cloud_drivers.py`, target `cloud_driver:<name>`, data `{}`) says the same of a cloud's
-command line: signed in or out here, or its login linked to another browser. An open key menu asks again, in every window.
+command line: signed in or out here, a sign-in started, failed or was cancelled, or its login linked to another browser.
+Every row that shows it asks again, in every window.
 
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 

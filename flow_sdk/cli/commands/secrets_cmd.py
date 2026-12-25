@@ -179,20 +179,20 @@ _VaultArg = Annotated[Optional[str], typer.Argument(help="The vault (default: th
 
 @secrets_app.command("status")
 def status_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Is VAULT's access open on this computer (open / sealed / not_installed / unknown)? Asks nothing of the person."""
+    """Is VAULT unlocked on this computer (open / sealed, which is locked / not_installed / unknown)? Asks nothing of the person."""
     _access(vault, project, "")
 
 
 @secrets_app.command("open")
 def open_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Open VAULT's access on this computer: its manager's sign-in, which may ask the person in its app or browser.
+    """Unlock VAULT on this computer: its manager's sign-in, which may ask the person in its app or browser.
     Exit 1 when it is not open yet; `waiting` says the person is still being asked."""
     _access(vault, project, "open")
 
 
 @secrets_app.command("close")
 def close_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Seal VAULT's access on this computer, when its manager can. Exit 1 when it is still open."""
+    """Lock VAULT on this computer, when its manager can. Exit 1 when it is still open."""
     _access(vault, project, "close")
 
 

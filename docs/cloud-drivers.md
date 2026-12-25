@@ -53,17 +53,20 @@ and the tool opens its page in the default browser.
 
 ## Where it shows
 
-The footer's key menu has one row per cloud driver: its state, the account, **Login** or
-**Logout**, the project's cloud project with **Link** / **Change**, and "opens in" — the browser
-its login uses.
+The footer's key menu has one row per cloud driver: the account and its state, with **Sign in**,
+**Cancel** or **Try again** when one is due. Its ⋯ menu has the cloud's own page (`console_url`),
+the project's cloud project, the browser its login opens in (by name, this computer's default
+browser included) and **Sign out**. The project's Customize page shows the same row. The states
+and their words are the vaults' ([secret_share](secret_share.md#unlocked-or-locked--a-managers-access)).
 
 ## Limits
 
 - The sign-in is the machine's. A logout signs out every terminal on this computer.
-- A login answers when the provider's page is finished; a page left open keeps it waiting.
-- For Google there are two sign-ins. This one is the command line's (`gcloud auth login`). A
-  Google Cloud Secret Manager vault reads with the application default sign-in, opened and closed
-  from the vault's own row ([secret_share](secret_share.md)).
+- A login answers when the provider's page is finished; a page left open keeps it waiting
+  (`waiting`) until the person cancels it.
+- Google has one sign-in. It also sets the application default credentials (`--update-adc`), which
+  a Google Secret Manager vault reads with, so unlocking or locking such a vault is this login or
+  logout. It replaces the application default credentials that were there.
 - The list of cloud projects that **Link** offers still comes from the secret manager.
 - A linked browser that cannot be opened (its profile was removed) does not stop the login: the
   tool then opens its page in the default browser.

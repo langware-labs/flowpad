@@ -382,7 +382,7 @@ async def refuse_sealed(vault: SecretVaultSpec, label: str) -> None:
 
     if (await access_of(vault)).state == VaultAccess.SEALED:
         refused(vault)
-        raise VaultSealed(f"vault {label} is sealed on this computer")
+        raise VaultSealed(f"vault {label} is locked on this computer")
 
 
 async def _load(vault: ActiveVaultSpec, keys: list[str]) -> dict[str, SecretStr]:
