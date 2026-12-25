@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { credentialsService, SecretScope, type ActiveVault, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
+import { credentialsService, SecretScope, type ActiveVault, type CloudLinkState, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
 import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
@@ -31,13 +32,17 @@ const found = (over: Partial<ManagerDiscovery>): ManagerDiscovery => ({
   ...over,
 });
 
+const LINKED: CloudLinkState = { link: { provider: 'gcp', project_id: 'acme-prod' }, default: null, effective: null };
+const client = new QueryClient();
 const open = (managers: object[], own?: { current: ActiveVault | null }) => {
   vi.spyOn(credentialsService, 'listManagers').mockResolvedValue(managers as SecretManagerInfo[]);
   const props = { projectId: 'p-1', onDone: vi.fn(), onCancel: vi.fn(), own };
   render(
-    <TooltipProvider>
-      <SecretVaultPicker {...props} />
-    </TooltipProvider>,
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <SecretVaultPicker {...props} />
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
   return props;
 };
@@ -110,7 +115,7 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
         }),
       )
       .mockResolvedValueOnce(found({ name: 'acme-prod', config: { project: 'acme-prod', prefix: 'shop_' } }));
-    const link = vi.spyOn(credentialsService, 'setCloudLink').mockResolvedValue({} as never);
+    const link = vi.spyOn(credentialsService, 'setCloudLink').mockResolvedValue(LINKED);
     vi.spyOn(credentialsService, 'addVault').mockResolvedValue({} as never);
     const props = open([GCP]);
 
@@ -118,7 +123,8 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
     fireEvent.click(await screen.findByTestId('secret-discovery-choice-acme-prod'));
     fireEvent.click(screen.getByTestId('secret-discovery-use'));
     await vi.waitFor(() => expect(props.onDone).toHaveBeenCalled());
-    expect(link).toHaveBeenCalledWith('p-1', { provider: 'gcp', project_id: 'acme-prod' });
+    expect(link).toHaveBeenCalledWith('p-1', { provider: 'gcp', project_id: 'acme-prod' }, false);
+    expect(client.getQueryData(['cloud-link', 'p-1']), 'every row that names it shows it').toBe(LINKED);
   });
 
   it('a manager that cannot discover keeps its form', async () => {

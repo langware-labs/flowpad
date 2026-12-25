@@ -8,7 +8,7 @@ import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
 import { AccessAct, AccessState, accountState, shownState, useAccessLook } from './access-look';
 import { AccessRow, MenuLink, MenuPick, type AccessButton, type MenuChoice } from './AccessRow';
-import { useActing, useCloudAccess, useCloudLink, useSecretManagers } from './use-secret-manager';
+import { useActing, useCloudAccess, useCloudLink, useLinkCloud, useSecretManagers } from './use-secret-manager';
 
 /**
  * One cloud's account on this computer: the same row as a vault's. It says who is signed in, or, with `shows`
@@ -31,7 +31,8 @@ export function CloudAccountRow({
   const { t } = useLingui();
   const { access, askAgain, change, linkBrowser } = useCloudAccess(driver);
   const { acting, failed, act } = useActing();
-  const { link, keep } = useCloudLink(projectId);
+  const link = useCloudLink(projectId);
+  const linkCloud = useLinkCloud(projectId);
   const lookOf = useAccessLook();
   const provider = (driver.name ?? '') as CloudProvider;
   const title = driver.title || provider;
@@ -51,7 +52,7 @@ export function CloudAccountRow({
     canOpen: !!access?.can_login,
   });
   const run: Partial<Record<AccessAct, () => void>> = {
-    [AccessAct.OPEN]: () => void act(AccessAct.OPEN, () => change('login'), unreachable),
+    [AccessAct.OPEN]: () => void act(AccessAct.OPEN, () => change('signIn'), unreachable),
     [AccessAct.CANCEL]: () => void act(AccessAct.CANCEL, () => change('cancel'), unreachable),
     [AccessAct.INSTALL]:
       manager &&
@@ -100,11 +101,7 @@ export function CloudAccountRow({
             project={project}
             signedIn={known === AccessState.OPEN}
             onPick={(link, asDefault) =>
-              void act(
-                'menu',
-                async () => keep(await credentialsService.setCloudLink(projectId, link, asDefault)),
-                t`Could not link the project.`,
-              )
+              void act('menu', () => linkCloud(link, asDefault), t`Could not link the project.`)
             }
             testId={`${testId}-project`}
           />
@@ -127,7 +124,7 @@ export function CloudAccountRow({
           )}
           {access?.can_logout && (
             <DropdownMenuItem
-              onSelect={() => void act('close', () => change('logout'), unreachable)}
+              onSelect={() => void act('close', () => change('signOut'), unreachable)}
               title={t`Sign ${title} out on this computer, in every terminal`}
               data-testid={`${testId}-logout`}
             >

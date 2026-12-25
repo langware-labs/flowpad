@@ -8,6 +8,7 @@ import { CloudAccountRow } from '@src/components/credentials/CloudAccountRow';
 import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import {
   useCloudDrivers,
+  useCloudNews,
   useRefreshSecretManager,
   useSecretManager,
   useVaultAccess,
@@ -46,6 +47,7 @@ export function SecretManagerChip() {
   const { rows, active, global: own } = data;
   const refresh = useRefreshSecretManager();
   const clouds = useCloudDrivers();
+  useCloudNews();
   useVaultAccess(projectId, active, started && !active?.access);
   const { place } = useVaultAbout(active);
   const look = useVaultLook(active, useVaultNeeded(active));

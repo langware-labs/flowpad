@@ -97,18 +97,21 @@ export class CloudDriver extends APIEntity<CloudDriver> {
     if (json) dataManager.deepAssign(this, json);
   }
 
+  // No method may carry the name of a manifest field (`login`, `logout`, `status`, `account`): the row's value
+  // is assigned over it.
+
   /** Whether the command line is signed in here, and as whom. It asks nothing of the person. */
   access(): Promise<CloudAccessState> {
     return this.call('access', 'GET');
   }
 
   /** Sign it in: the provider's own page opens in a browser, and this answers when it is finished. */
-  login(): Promise<CloudAccessState> {
+  signIn(): Promise<CloudAccessState> {
     return this.call('login', 'POST');
   }
 
   /** Sign it out — for every terminal on this computer. */
-  logout(): Promise<CloudAccessState> {
+  signOut(): Promise<CloudAccessState> {
     return this.call('logout', 'POST');
   }
 

@@ -18,7 +18,7 @@ vi.mock('@src/navigation/useDockNavigation', async () => {
   return { useDockNavigation: () => ({ navigation: nav, currentDock }) };
 });
 vi.mock('@src/components/credentials/use-credentials', () => ({
-  useCredentials: () => ({ status: creds.status, templates: [], ready: true, refresh: creds.refresh }),
+  useCredentials: (projectId: string) => ({ status: projectId === 'p1' ? creds.status : null, templates: [], ready: true, refresh: creds.refresh }),
 }));
 vi.mock('@src/components/credentials/CredentialDialog', () => ({
   CredentialDialog: ({ draft }: { draft: { mode: string } }) => <div data-testid="credential-dialog" data-mode={draft.mode} />,
@@ -28,7 +28,7 @@ vi.mock('@src/components/credentials-view/SecretVaultPanel', () => ({ SecretVaul
 vi.mock('@src/components/connections-manager/add-connection-dialog', () => ({ AddConnectionDialog: () => null }));
 vi.mock('@sdk', async (orig) => {
   const actual = await orig<typeof import('@sdk')>();
-  return { ...actual, credentialsService: { remove: creds.remove }, dataContext: { project: { typeId: { id: 'p1' } } } };
+  return { ...actual, credentialsService: { remove: creds.remove }, dataContext: { project: { id: 'p1', typeId: { id: '@local' } } } };
 });
 
 import { AgentCredentialsSection } from '@src/components/agent-resources/AgentCredentialsSection';

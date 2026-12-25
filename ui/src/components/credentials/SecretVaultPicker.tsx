@@ -18,7 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tool
 import { describeApiError } from '@src/lib/error-message';
 import { useCheckLook } from './access-look';
 import { AccessAction, AccessWord, type AccessButton } from './AccessRow';
-import { vaultPlace } from './use-secret-manager';
+import { useLinkCloud, vaultPlace } from './use-secret-manager';
 
 /** The manager's own mark (`icon` in its secret_manager.json), a key when it names none. */
 function managerIcon(m: SecretManagerInfo) {
@@ -220,6 +220,7 @@ export function SecretVaultPicker({
   const [managers, setManagers] = useState<SecretManagerInfo[] | null>(null);
   const [savedFor, setSavedFor] = useState<'me' | 'project'>('project');
   const mine = !!own && savedFor === 'me';
+  const linkCloud = useLinkCloud(projectId);
   const [manager, setManager] = useState<string>('');
   const [vault, setVault] = useState('');
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -320,7 +321,7 @@ export function SecretVaultPicker({
     setError(null);
     try {
       if (found.links_cloud && !mine) {
-        await credentialsService.setCloudLink(projectId, { provider: found.links_cloud, project_id: picked });
+        await linkCloud({ provider: found.links_cloud, project_id: picked }, false);
         await discover(chosen);
       } else {
         const field = chosen.choice_field || fields.find((f) => f.required)?.name || 'vault';

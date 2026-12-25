@@ -16,6 +16,8 @@ import { EventBus } from '@sdk/tags/EventBus';
 const gcp = new CloudDriver({
   id: '0b5c6a0e-7f0f-4c0e-9a55-0e7f6a1d2c3b', name: 'gcp', title: 'Google Cloud', icon: 'brands.gcp',
   console_url: 'https://console.example/home?project={project}',
+  // Its manifest, as every row carries it: a field must not take the place of a method.
+  login: { darwin: 'gcloud auth login' }, logout: 'gcloud auth revoke', status: 'gcloud auth print-access-token', account: 'gcloud config get account',
 });
 let drivers: CloudDriver[] = [gcp];
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: drivers }) }));
@@ -52,8 +54,8 @@ afterEach(() => {
 it('Sign in asks in the browser and then says who is signed in; Sign out is in ⋯', async () => {
   vi.spyOn(gcp, 'access').mockResolvedValue(OUT);
   let finish: (now: CloudAccessState) => void = () => {};
-  vi.spyOn(gcp, 'login').mockReturnValue(new Promise((done) => (finish = done)));
-  const logout = vi.spyOn(gcp, 'logout').mockResolvedValue(OUT);
+  vi.spyOn(gcp, 'signIn').mockReturnValue(new Promise((done) => (finish = done)));
+  const logout = vi.spyOn(gcp, 'signOut').mockResolvedValue(OUT);
   show();
 
   fireEvent.click(await screen.findByTestId('cloud-driver-row-gcp-open'));
@@ -80,7 +82,7 @@ it('a sign-in that another window started can be cancelled here', async () => {
 
 it('a failed sign-in says why and is offered again', async () => {
   vi.spyOn(gcp, 'access').mockResolvedValue(OUT);
-  vi.spyOn(gcp, 'login').mockResolvedValue(access({ can_login: true, failed: true, detail: 'the browser page was closed' }));
+  vi.spyOn(gcp, 'signIn').mockResolvedValue(access({ can_login: true, failed: true, detail: 'the browser page was closed' }));
   show();
   fireEvent.click(await screen.findByTestId('cloud-driver-row-gcp-open'));
   expect(await screen.findByText('the browser page was closed')).toBeInTheDocument();

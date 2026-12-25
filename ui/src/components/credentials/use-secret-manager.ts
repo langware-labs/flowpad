@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CLOUD_DRIVER_CHANGED_TAG,
   CloudDriver,
   credentialsService,
   QueryRequest,
   SecretScope,
   type ActiveVault,
   type CloudAccessState,
+  type CloudLink,
   type CloudLinkState,
   type SecretManagerInfo,
   type SecretVaultList,
   type VaultAccessChange,
   type VaultRef,
 } from '@sdk';
-import { useOnTag } from '@sdk/react/hooks';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { describeApiError } from '@src/lib/error-message';
 import type { RowAct } from './access-look';
@@ -149,13 +148,36 @@ export function useCloudDrivers(): CloudDriver[] {
   return data;
 }
 
+const cloudLinkKey = (projectId: string) => ['cloud-link', projectId];
+
 /** The project's cloud project, one cache entry shared by the footer's menu and the project's page. */
-export function useCloudLink(projectId: string) {
+export function useCloudLink(projectId: string): CloudLinkState['link'] {
+  const { data } = useQuery({ queryKey: cloudLinkKey(projectId), queryFn: () => credentialsService.cloudLink(projectId) });
+  return data?.link ?? null;
+}
+
+/** Link `projectId` to a cloud project, shown at once on every row that names it. */
+export function useLinkCloud(projectId: string) {
   const qc = useQueryClient();
-  const key = ['cloud-link', projectId];
-  const { data } = useQuery({ queryKey: key, queryFn: () => credentialsService.cloudLink(projectId) });
-  const keep = (state: CloudLinkState) => qc.setQueryData(key, state);
-  return { link: data?.link ?? null, keep };
+  return useCallback(
+    async (link: CloudLink, asDefault: boolean) => {
+      qc.setQueryData(cloudLinkKey(projectId), await credentialsService.setCloudLink(projectId, link, asDefault));
+    },
+    [qc, projectId],
+  );
+}
+
+/** Accounts whose row is closed are asked again too when one changed, so a row that opens is right at once. For the
+ *  footer, which is there as long as the window. */
+export function useCloudNews() {
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      credentialsService.onCloudsChanged(
+        () => void qc.invalidateQueries({ queryKey: ['cloud-access'], type: 'inactive', refetchType: 'all' }),
+      ),
+    [qc],
+  );
 }
 
 /**
@@ -168,13 +190,13 @@ export function useCloudAccess(driver: CloudDriver) {
   const id = String(driver.id);
   const query = useQuery({ queryKey: ['cloud-access', id], queryFn: () => driver.access(), staleTime: 15_000 });
   const askAgain = useCallback(() => void qc.invalidateQueries({ queryKey: ['cloud-access', id] }), [qc, id]);
-  useOnTag(CLOUD_DRIVER_CHANGED_TAG, askAgain);
+  useEffect(() => credentialsService.onCloudsChanged(askAgain), [askAgain]);
   useEffect(() => {
     window.addEventListener('focus', askAgain);
     return () => window.removeEventListener('focus', askAgain);
   }, [askAgain]);
   const change = useCallback(
-    async (to: 'login' | 'logout' | 'cancel') => {
+    async (to: 'signIn' | 'signOut' | 'cancel') => {
       qc.setQueryData<CloudAccessState>(['cloud-access', id], await driver[to]());
     },
     [qc, id, driver],

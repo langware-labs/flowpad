@@ -30,7 +30,8 @@ import { MarkdownView } from '@src/components/markdown-view';
 export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () => void }) {
   const { t } = useLingui();
   const stateOf = useCredentialState();
-  const projectId = dataContext.project?.typeId?.id ?? null;
+  // Its id, not its typeid's: that is `@local` for this machine's first project.
+  const projectId = dataContext.project?.id ?? null;
   const { status, ready, refresh } = useCredentials(projectId);
   const row = useMemo(() => buildCredentialRows(status).find((r) => r.typeid === typeid) ?? null, [status, typeid]);
   const [draft, setDraft] = useState<CredentialDraft | null>(null);

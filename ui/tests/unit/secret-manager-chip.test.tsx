@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CLOUD_DRIVER_CHANGED_TAG,
   credentialsService,
   OpenFailure,
   SECRETS_CHANGED_TAG,
@@ -125,6 +126,21 @@ describe('the icon', () => {
     act(happens);
     await waitFor(() => expect(screen.getByTestId('mark')).toHaveClass('grayscale'));
   });
+});
+
+it('a cloud account that changed while the menu was closed is right when it opens', async () => {
+  const asked = vi.fn().mockResolvedValue({ state: 'signed_out', can_login: true });
+  clouds.data = [{ id: 'gcp-1', name: 'gcp', title: 'Google Cloud', access: asked }];
+  backend(mine(says(VaultAccess.OPEN)));
+  await open();
+  const account = () => screen.findByTestId('cloud-driver-row-gcp');
+  await waitFor(async () => expect(await account()).toHaveAttribute('data-state', 'shut'));
+  await open(); // closes it
+  asked.mockResolvedValue({ state: 'signed_in', account: 'dana@acme.com', can_logout: true });
+  act(() => void EventBus.emit(CLOUD_DRIVER_CHANGED_TAG, 'cloud_driver:gcp', {}));
+  await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
+  await open();
+  await waitFor(async () => expect(await account()).toHaveTextContent('dana@acme.comSigned in'));
 });
 
 describe('a vault row', () => {

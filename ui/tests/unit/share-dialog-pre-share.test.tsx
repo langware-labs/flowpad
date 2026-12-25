@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { credentialsService, dataManager, TypeId, Project } from '@sdk';
 import type { ShareSource } from '@src/hooks/share-sources';
@@ -113,15 +114,17 @@ const source: ShareSource = {
 };
 function show() {
   return render(
-    <TooltipProvider>
-      <ShareToConversationDialog
-        open
-        onClose={() => undefined}
-        source={source}
-        initialParticipants={[{ email: 'ami@example.com' }]}
-        commit={() => Promise.resolve('conversation-1')}
-      />
-    </TooltipProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider>
+        <ShareToConversationDialog
+          open
+          onClose={() => undefined}
+          source={source}
+          initialParticipants={[{ email: 'ami@example.com' }]}
+          commit={() => Promise.resolve('conversation-1')}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
 }
 beforeEach(() => {
