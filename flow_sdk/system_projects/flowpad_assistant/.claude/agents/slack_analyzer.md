@@ -120,6 +120,7 @@ Write a single JSON file at the receipt path given below:
 ```json
 {
   "high_water": "2026-07-31T09:12:00+00:00",
+  "account": "dana@acme.com (U0456EFGH)",
   "error": null
 }
 ```
@@ -128,7 +129,7 @@ Write a single JSON file at the receipt path given below:
 - `error` — `null` on success, else a short machine-ish string
   (`no_connector`, `rate_limited`, `auth_failed`), or the reason writing the
   batch failed.
-- `account` — the account this session's connector is signed in as (an address, a workspace user), checked before anything is read. When the run names the account this channel reads and the connector is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
+- `account` — the member this session's connector is signed in as, checked before anything is read: their address and their **member id**, as `dana@acme.com (U0456EFGH)`. The connector's profile tool, asked about no one in particular, answers both. Always give the id: it is the one name of an account that is the same on every read. When the run names the account this channel reads and the connector is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
 Zero new messages is a perfectly good outcome: write `[]` to the batch path and
 the receipt with `high_water: null` and `error: null`. The receipt is how the

@@ -432,6 +432,29 @@ def _whatsapp(identities=(), **more):
     return row
 
 
+async def test_a_slack_channel_is_one_account_however_the_reader_names_it(worker, stamps):
+    """Found live: one member named three ways in three reads, and every message of the channel stored again."""
+    row = _row(connector="slack", mailbox="C1")
+    for named in ("dana@acme.com (U0456EFGH)", "U0456EFGH", "Dana Levi (U0456EFGH)"):
+        worker.receipt = {"high_water": "", "account": named, "items": []}
+        await _read(row)
+    assert (row.account_key, row.account_identities) == ("dana@acme.com", ["dana@acme.com", "U0456EFGH"])
+    assert worker.fetches[-1]["reads"] == "U0456EFGH"
+
+    stamped_before = _row(connector="slack", mailbox="C1")
+    stamped_before.account_key, stamped_before.account_identities = "dana@acme.com", ["dana@acme.com"]
+    worker.receipt["account"] = "dana@acme.com (U0456EFGH)"
+    await _read(stamped_before)  # stamped by its address alone: still its own account
+
+    worker.receipt["account"] = "Dana Levi"  # no id: the read is used, and says nothing about whose it is
+    await _read(row)
+    assert row.account_identities == ["dana@acme.com", "U0456EFGH"]
+    worker.receipt["account"] = "Dana Levi (U0999ZZZZ)"
+    with pytest.raises(Exception) as caught:
+        await _read(row)
+    assert classify(caught.value)[1] == "account_changed"
+
+
 async def test_a_phone_channel_is_stamped_with_its_number_however_the_page_prints_it(worker, selected, stamps):
     row = _whatsapp()
     stamps.append(row)

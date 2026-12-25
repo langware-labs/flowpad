@@ -687,6 +687,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
                 for listener in _on_status_moved:
                     listener(str(project.id))
 
+    async def reload_runtime(self) -> None:
+        """Take what the engine last saved of this source (position, account, health): a copy held while
+        another read ran is older than the row."""
+        stored = await type(self).get_by_id(str(self.id)) if self.exist_in_db else None
+        for name in RUNTIME_FIELDS if stored is not None else ():
+            setattr(self, name, getattr(stored, name))
+
     async def _existing_account(self) -> "Optional[DataSource]":
         """The source this owner already has on the same account, if any — one source per (driver,
         account, owner) on this machine: the same mailbox polled twice ingests every message twice. The
