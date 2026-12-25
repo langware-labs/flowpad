@@ -12,6 +12,7 @@ import { useAuth } from '@src/hooks/useAuth';
 import {
   addQuickPrompt,
   deleteNote,
+  noteIcon,
   noteTitle,
   quickPromptMatch,
   quickPromptTime,
@@ -22,8 +23,9 @@ import {
   useQuickPrompts,
 } from '@src/hooks/use-entity-notes';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
-import { noteColor } from './note-palette';
-import { NoteColorPicker } from './NoteViews';
+import { IconColorPicker } from './IconColorPicker';
+import { DEFAULT_NOTE_COLOR, noteColor, type NoteColorToken } from './note-palette';
+import { NoteIcon } from './NoteIcon';
 import { StickyNoteShape } from './StickyNoteShape';
 
 /** The folder tree the quick prompts live in (docs/entities-groups.md). */
@@ -205,38 +207,42 @@ export function QuickPromptsMenu({
 
 const ROW_BUTTON = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground';
 
-/** One saved prompt: click runs it, its note picks its colour, the pencil edits its text in place, and
- *  delete takes two clicks. */
+/** One saved prompt: click runs it, its icon picks its icon and colour, the pencil edits its text in place,
+ *  and delete takes two clicks. */
 function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
-  const [picking, setPicking] = useState(false);
   // Delete takes two clicks: the first arms it (the bin turns into a check), the second deletes.
   const [armed, setArmed] = useState(false);
+  const { icon, color } = noteIcon(note);
+  const setIcon = (nextIcon: string | null, nextColor: NoteColorToken | null) =>
+    void saveNote(note, { data: { icon: nextIcon, color: nextColor } });
   const deleteLabel = armed ? t`Confirm: Delete` : t`Delete`;
 
   return (
     <div data-testid="quick-prompt-row" className="flex w-full items-center gap-2">
       <ScopeIcon project={note.target_type === 'project'} />
-      <Popover open={picking} onOpenChange={setPicking}>
+      <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
-            title={t`Color`}
-            aria-label={t`Color`}
-            data-testid="quick-prompt-color"
-            className="shrink-0 rounded hover:bg-muted"
+            title={t`Change icon`}
+            aria-label={t`Change icon`}
+            data-testid="quick-prompt-icon"
+            className="flex shrink-0 rounded hover:bg-muted"
           >
-            <StickyNoteShape color={note.data?.color as string | undefined} size={18} />
+            <NoteIcon note={note} size={18} />
           </button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-auto p-2" data-testid="quick-prompt-color-picker">
-          <NoteColorPicker
-            value={noteColor(note.data?.color).token}
-            onChange={(color) => {
-              if (color) void saveNote(note, { color });
-              setPicking(false);
-            }}
+        <PopoverContent side="top" align="start" className="w-auto p-0">
+          <IconColorPicker
+            icon={icon}
+            // The sticky note always has a colour; an icon can go without.
+            color={icon ? color : noteColor(color).token}
+            typeIcon={<StickyNoteShape size={14} />}
+            typeTitle={t`sticky note`}
+            onChange={setIcon}
+            onReset={() => setIcon(null, DEFAULT_NOTE_COLOR)}
           />
         </PopoverContent>
       </Popover>

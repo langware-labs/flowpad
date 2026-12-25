@@ -8423,6 +8423,8 @@ msgstr "تغيير المخطط"
 msgid "Change destination"
 msgstr "تغيير الوجهة"
 
+#: src/components/notes/QuickPromptsMenu.tsx
+#: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/tabs/TabStrip.tsx
 #: src/components/tabs/TabStrip.tsx
 #: src/components/webapp-display/WebAppIconPicker.tsx
@@ -9909,8 +9911,6 @@ msgstr "تجميع كل قرار للتنقل الذكي (النص المكتو�
 msgid "Collecting…"
 msgstr "جارٍ الجمع…"
 
-#: src/components/notes/QuickPromptsMenu.tsx
-#: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/prompt-library/PromptEditDialog.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/ui/agent-avatar-picker.tsx
@@ -33513,7 +33513,7 @@ msgstr "إعادة ضبط الجهاز"
 msgid "Reset setup"
 msgstr "إعادة ضبط الإعداد"
 
-#: src/components/tabs/TabIconPicker.tsx
+#: src/components/notes/IconColorPicker.tsx
 msgid "Reset to {typeTitle}"
 msgstr ""
 
@@ -38778,6 +38778,10 @@ msgstr "الخطوات المتخذة"
 #: src/components/llm-endpoints/ChainTree.tsx
 msgid "sticky for you"
 msgstr "ثابت لكم"
+
+#: src/components/notes/QuickPromptsMenu.tsx
+msgid "sticky note"
+msgstr "ملاحظة لاصقة"
 
 #: src/components/help/help-request.tsx
 #~ msgid "Still happening"

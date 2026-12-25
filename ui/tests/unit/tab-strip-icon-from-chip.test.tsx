@@ -26,11 +26,11 @@ describe('tab icon', () => {
 
     fireEvent.click(screen.getByTestId('tab-chip-icon-other'));
     expect(onSelect).toHaveBeenCalledWith('other');
-    expect(screen.queryByTestId('tab-icon-picker')).toBeNull();
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
 
     onSelect.mockClear();
     fireEvent.click(screen.getByTestId('tab-chip-icon-here'));
-    screen.getByTestId('tab-icon-picker');
+    screen.getByTestId('icon-color-picker');
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -48,7 +48,7 @@ describe('tab icon', () => {
     fireEvent.click(screen.getByTestId('chip'));
     fireEvent.click(screen.getAllByTestId('tab-change-icon-here')[0]);
 
-    screen.getByTestId('tab-icon-picker');
+    screen.getByTestId('icon-color-picker');
     expect(screen.queryAllByTestId('tab-change-icon-here')).toHaveLength(0);
   });
 });

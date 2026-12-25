@@ -50,10 +50,11 @@ import {
   type NoteTarget,
 } from '@src/hooks/use-entity-notes';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
-import { TabIconPicker, TabOwnIcon } from '@src/components/tabs/TabIconPicker';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { dataManager } from '@sdk';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
+import { IconColorPicker } from '@src/components/notes/IconColorPicker';
+import { ColoredIcon } from '@src/components/notes/NoteIcon';
 import { NoteColorPicker } from '@src/components/notes/NoteViews';
 import { TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
 import { useLocaleInfo } from '@src/contexts/locale-context';
@@ -302,6 +303,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const iconPickerItem = iconPickerKey ? items.find((i) => i.key === iconPickerKey) : undefined;
   const iconPickerTarget = iconPickerItem?.notes;
   const iconPickerMark = iconPickerTarget ? marksFor.get(iconPickerTarget.typeId.toString())?.[0] : undefined;
+  const iconPickerIcon = tabMarkIcon(iconPickerMark);
   const iconPickerAnchor = useMemo(
     () => ({ current: (iconPickerKey && tabRefs.current[iconPickerKey]) || null }),
     [iconPickerKey],
@@ -596,7 +598,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const tint = markColor && !isDisabled && !hasError ? noteColor(markColor) : null;
     // The tab's own icon (set from its card) wins over the type's.
     const ownIcon = tabMarkIcon(mark);
-    const chipIcon = ownIcon ? <TabOwnIcon value={ownIcon} /> : item.icon;
+    const chipIcon = ownIcon ? <ColoredIcon {...ownIcon} /> : item.icon;
     // A guest chip is marked by a green line along its bottom, never a fill (a fill means selected).
     const guestLine = !!item.guest && !tint && !isDisabled && !hasError;
 
@@ -810,7 +812,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                             setIconPickerKey(key);
                           }}
                         >
-                          {ownIcon ? <TabOwnIcon value={ownIcon} className="h-4 w-4" /> : chipIcon}
+                          {ownIcon ? <ColoredIcon {...ownIcon} size={16} /> : chipIcon}
                         </button>
                       )}
                       <TabTooltipName name={displayTitle} className={tipBody ? undefined : 'text-base font-normal'} />
@@ -959,14 +961,19 @@ export const TabStrip: React.FC<TabStripProps> = ({
             sideOffset={8}
             className="w-auto p-0"
           >
-            <TabIconPicker
-              value={tabMarkIcon(iconPickerMark)}
+            <IconColorPicker
+              icon={iconPickerIcon?.icon ?? null}
+              color={iconPickerIcon?.color ?? null}
               typeIcon={React.createElement(iconForType(iconPickerTarget.typeId.type), {
                 className: 'h-3.5 w-3.5 shrink-0',
               })}
               typeTitle={labelForType(iconPickerTarget.typeId.type)}
-              typeIconName={dataManager?.iconForType?.(iconPickerTarget.typeId.type) || 'FileText'}
-              onChange={(v) => void setTabIcon(iconPickerTarget, v, iconPickerMark)}
+              onChange={(icon, color) => {
+                // A colour picked before any icon colours the type's own one.
+                const own = icon ?? (dataManager?.iconForType?.(iconPickerTarget.typeId.type) || 'FileText');
+                void setTabIcon(iconPickerTarget, { icon: own, color }, iconPickerMark);
+              }}
+              onReset={() => void setTabIcon(iconPickerTarget, null, iconPickerMark)}
             />
           </PopoverContent>
         </Popover>

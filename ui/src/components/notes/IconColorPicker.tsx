@@ -1,0 +1,52 @@
+import React from 'react';
+import { Trans } from '@lingui/react/macro';
+import { IconGrid } from '@src/components/ui/icon-picker';
+import { noteSwatchHex, type NoteColorToken } from './note-palette';
+import { NoteColorPicker } from './NoteViews';
+
+/**
+ * Picks an icon and its colour — a tab's, a quick prompt's: the note swatches, a search over every icon,
+ * and Reset back to the icon it has by default. Only the grid scrolls.
+ */
+export function IconColorPicker({
+  icon,
+  color,
+  typeIcon,
+  typeTitle,
+  onChange,
+  onReset,
+}: {
+  /** The picked icon; `null` while the default one shows. */
+  icon: string | null;
+  color: NoteColorToken | null;
+  /** The default icon and its name — what Reset goes back to. */
+  typeIcon: React.ReactNode;
+  typeTitle: string;
+  onChange: (icon: string | null, color: NoteColorToken | null) => void;
+  onReset: () => void;
+}) {
+  return (
+    <div className="w-[344px] p-2" data-testid="icon-color-picker">
+      <div className="mb-2">
+        <NoteColorPicker value={color} onChange={(next) => onChange(icon, next)} />
+      </div>
+      <IconGrid
+        value={icon}
+        onChange={(next) => (next ? onChange(next, color) : onReset())}
+        gridClassName="h-64 max-h-none grid-cols-10 gap-0 overflow-x-hidden [&>button]:h-8 [&>button]:w-8"
+        color={color ? noteSwatchHex(color) : undefined}
+      />
+      <div className="mt-2 border-t border-border pt-1.5">
+        <button
+          type="button"
+          data-testid="icon-color-reset"
+          className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={onReset}
+        >
+          {typeIcon}
+          <Trans>Reset to {typeTitle}</Trans>
+        </button>
+      </div>
+    </div>
+  );
+}
