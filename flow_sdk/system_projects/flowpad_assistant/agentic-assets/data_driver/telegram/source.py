@@ -168,6 +168,7 @@ class TelegramSource(MessageSource):
         calls=Calls.NONE,
         account_key="",
     )
+    proves_sender = True
     #: Chat-grade while watched: the Bot API is comfortable at one getUpdates every few seconds.
     attention_poll_seconds = 5
 

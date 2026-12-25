@@ -28,6 +28,7 @@ from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.named_lookup import NameNotFound
 from flow_sdk.ingest.driver_runtime import DRIVERS, DriverRuntime
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.data_driver_spec import (
     CURRENT_SCHEMA,
     AuthSpec,
@@ -310,7 +311,9 @@ class DataDriver(DriverRuntime, Entity):
 
         driver = self._loaded()
         cls = channel_class(driver.cls) if driver is not None else None
-        return cls.starts_by if cls is not None and cls.capabilities.send_new else ""
+        if cls is None or not cls.capabilities.send_new:
+            return ""
+        return "email" if cls.address_kind is AddressKind.EMAIL else "address"
 
     @computed_field
     @property

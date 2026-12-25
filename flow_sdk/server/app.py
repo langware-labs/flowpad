@@ -337,6 +337,7 @@ async def _on_server_startup():
     await _boot_lift("migration_2026_12_conversations_identity", "Conversations identity")
     await _boot_lift("migration_2026_12_agent_phone_identity", "Agent phone identity")
     await _boot_lift("migration_2026_12_statement_docs", "Statement docs")
+    await _boot_lift("migration_2026_12_join_contacts", "Joined contacts")
     await _lift_credential_stores()
     await _lift_place_settings()
     await _lift_credential_guides()

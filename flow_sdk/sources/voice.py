@@ -24,6 +24,7 @@ import secrets
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected, Unsupported
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.memory import check_outgoing
@@ -59,6 +60,7 @@ class VoiceChannel(MessageSource):
     """The shared half of a voice source. A driver subclasses it and adds its transport."""
 
     origin_kind: ClassVar[str] = VOICE
+    address_kind: ClassVar[AddressKind] = AddressKind.PHONE
     #: Calls on the line in this process, by (driver, person): the session ``say_to`` speaks into, and the
     #: call's conversation key.
     _live: ClassVar[dict[tuple[str, str], tuple[Any, str]]] = {}

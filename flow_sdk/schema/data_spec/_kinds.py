@@ -79,7 +79,6 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.connection_spec  # noqa: F401  — registers ``connection``
     import flow_sdk.schema.data_spec.contact_match_spec  # noqa: F401  — registers ``contact.match_digest`` / ``contact.match``
     import flow_sdk.schema.data_spec.contact_profile_spec  # noqa: F401  — registers ``contacts.profile``
-    import flow_sdk.schema.data_spec.contact_ref_spec  # noqa: F401  — registers ``contacts.ref``
     import flow_sdk.schema.data_spec.context_relation_spec  # noqa: F401  — registers ``context.relation``
     import flow_sdk.schema.data_spec.data_schema_spec  # noqa: F401  — registers ``data_schema.field`` / ``data_schema.rule``
     import flow_sdk.schema.data_spec.dataset_spec  # noqa: F401  — self-registering leaves

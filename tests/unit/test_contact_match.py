@@ -77,7 +77,7 @@ async def test_trust_asks_who_the_sender_is_and_match_moves_them_onto_that_flowp
     linked = await row(conversation_id)
     assert linked.id == str(gadi.id) and linked.display_name == "Gadi Tunes" and linked.candidates == []
     gadi = await User.get_by_id(gadi.id)
-    assert gadi.has_profile("github_pr", handle) and gadi.trusted and f"github_pr:{handle}" in gadi.linked_at
+    assert gadi.lists("github_pr", handle) and gadi.trusted and f"github_pr:{handle}" in gadi.linked_at
     assert await User.get_by_id(source.id) is None, "one person, one row"
 
 

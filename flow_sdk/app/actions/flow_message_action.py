@@ -34,6 +34,7 @@ from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.cloud_client.transport.hub_http import hub_base_url, rows_of
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
+from flow_sdk.db.drivers.query import any_like
 from flow_sdk.fs_store.operations.conversation import (
     append_message_pointer,
     default_jsonl_path,
@@ -120,25 +121,11 @@ def _participant_label(participant: dict) -> str:
     )
 
 
-def participant_identity_key(participant: dict) -> str:
-    """Canonical identity key for a participant: ``user_id || email || name``,
-    lowercased. Mirrors the frontend ``participantKey`` (``use-contacts.ts``) so
-    the backend scan/matcher and the UI agree on "the same person".
-    """
-    value = (
-        _participant_value(participant, "user_id", "user_id")
-        or _participant_value(participant, "email", "user_email")
-        or _participant_value(participant, "name", "user_name")
-        or ""
-    )
-    return value.strip().lower()
-
-
 async def _learn_address_book(members: list[dict]) -> int:
     """Upsert every participant into the address book. Keyed on user_id OR email
     (a hub-only participant carries a ``user_id`` and no email). Returns the
     number of participants that produced/updated a contact. The single per-roster
-    learner — reused by create/receive/share and the address-book scan.
+    learner — reused by create/receive/share.
     """
     return await _learn_normalized_members(_normalize_members(members))
 
@@ -2391,16 +2378,6 @@ async def handle_stream_inbox_update(fm_id: str, patch: dict, someone_typeid: st
     return ApiSuccessResponse(data={"id": fm_id, "is_read": fm.is_read, "is_archived": fm.is_archived})
 
 
-def _any_like(*pairs: tuple[str, str]):
-    """The match for rows where ANY ``(field, text)`` pair holds — the field contains the text."""
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
-
-    return ExpressionNode(
-        op=QueryOp.OR,
-        operands=[ExpressionNode(op=QueryOp.LIKE, operands=[field, f"%{text}%"]) for field, text in pairs],
-    )
-
-
 async def _find(entity, match, **options) -> list:
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
@@ -2413,7 +2390,7 @@ def _conversation_ids(messages) -> set[str]:
 
 
 async def _conversations_matching(needle: str, *fields: str) -> set[str]:
-    found = await _find(Conversation, _any_like(*((field, needle) for field in fields)))
+    found = await _find(Conversation, any_like(*((field, needle) for field in fields)))
     return {str(c.id) for c in found if c.id}
 
 
@@ -2421,7 +2398,7 @@ async def _conversations_from(needle: str) -> set[str]:
     """Conversations a matching person wrote in — by name, or by the address ``sender_id`` carries
     (``email:a@b.c``) — or is in without having written: a member, or whom it is addressed to."""
     messages, with_them = await asyncio.gather(
-        _find(FlowMessage, _any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
+        _find(FlowMessage, any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
         _conversations_matching(needle, "members", "address"),
     )
     return _conversation_ids(messages) | with_them
@@ -2439,8 +2416,8 @@ async def _messages_saying(needle: str, tagged=None) -> list:
         return ExpressionNode(op=QueryOp.AND, operands=[match, tagged]) if tagged else match
 
     items, native = await asyncio.gather(
-        _find(SourceItem, _any_like(("body", needle), ("name", needle))),
-        _find(FlowMessage, narrowed(_any_like(("text", needle))), hydrate=False),
+        _find(SourceItem, any_like(("body", needle), ("name", needle))),
+        _find(FlowMessage, narrowed(any_like(("text", needle))), hydrate=False),
     )
     if not items:
         return native
@@ -2455,7 +2432,7 @@ async def _conversations_saying(needle: str, tags: list[str]) -> set[str]:
 
     # LIKE is only a candidate filter (a legal underscore is a LIKE wildcard), so
     # apply_any_tag_filter remains the exact canonical matcher.
-    tagged = _any_like(*(("tags", text) for tag in tags for text in (f'"{tag}"', f'"{tag}.'))) if tags else None
+    tagged = any_like(*(("tags", text) for tag in tags for text in (f'"{tag}"', f'"{tag}.'))) if tags else None
     messages = await (_messages_saying(needle, tagged) if needle else _find(FlowMessage, tagged, hydrate=False))
     return _conversation_ids(apply_any_tag_filter(messages, tags))
 

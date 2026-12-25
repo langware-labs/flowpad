@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, AsyncIterator, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Optional
 
 from flow_sdk.sources.families import channel_class
 from flow_sdk.sources.protocols import RequestAnswering
@@ -251,7 +251,9 @@ class Turn:
 
     session: str
     key: str
-    body: str
+    #: What the agent reads, or what builds it once the turn runs: a read made any earlier could let a message that
+    #: arrived later take its place in line.
+    body: str | Callable[[], Awaitable[str]]
     #: A label for a new process's run ("support-bot · whatsapp · Dana").
     name: Optional[str] = None
     #: Extra ``context_data`` stamped on a NEW process (a workflow, a session key).
@@ -505,12 +507,13 @@ class TurnEngine:
                         )
                     )
                     return
+            body = turn.body if isinstance(turn.body, str) else await turn.body()
             start = len(transcript_entries(ap)) if stream else 0
             _grant(ap, turn)  # saved with the stamp
             await stamp_turn(ap, turn.key, started_record())
             _announce(self.deployment, "turn_started", process_id=str(getattr(ap, "id", "") or ""))
             console.info("▶ turn  %s", turn.name or turn.session)
-            taken = await ap.send_turn(turn.body)
+            taken = await ap.send_turn(body)
             if not taken.ok:
                 # Nothing ran, so nothing is recorded: a STARTED stamp left behind would
                 # make the redelivery read the transcript's latest reply — another turn's.
@@ -775,13 +778,13 @@ def admits(source, author: str) -> bool:
 
     if getattr(source, "status", None) != SourceStatus.ACTIVE.value:
         return False
-    blocked = getattr(source, "blocked_senders", None) or []
-    if on_list(blocked, author):
+    blocked, channel = getattr(source, "blocked_senders", None) or [], str(getattr(source, "channel", "") or "")
+    if on_list(blocked, author, channel):
         return False
     if getattr(source, "open_to_all", False) or (str(getattr(source, "id", "")), author) in _PROBES:
         return True
     allowlist = [a for a in (getattr(source, "allowed_senders", None) or []) if str(a).strip()]
-    if sender_allowed(allowlist, author):
+    if sender_allowed(allowlist, author, channel=channel):
         return True
     driver = DataDriver.loaded(getattr(source, "provider", "") or "")
     return bool(driver is not None and driver.open_inbound_for(getattr(source, "config", None)) and not allowlist)
@@ -798,9 +801,9 @@ def call_refusal(source, person: str) -> str:
 
     if source.status != SourceStatus.ACTIVE.value:
         return f"the line is {source.status}"
-    if on_list(source.blocked_senders, person):
+    if on_list(source.blocked_senders, person, source.channel):
         return f"{person} is blocked on this line"
-    if on_list(source.allowed_senders, person) or driver_class(source).open_dialer_for(source.config or {}):
+    if on_list(source.allowed_senders, person, source.channel) or driver_class(source).open_dialer_for(source.config or {}):
         return ""
     return f"{person} is not among the people this line may call. Allow them on the line, or let it call anyone"
 
@@ -1417,7 +1420,9 @@ async def answer_one(
     """
     if source is None:
         source = await message._source()
+    from flow_sdk.contacts.identity import shown_name  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import display_name_of  # noqa: PLC0415
 
@@ -1503,18 +1508,23 @@ async def answer_one(
     forwarded = not (from_team or relay_only or explicit) and sends_turn_text(
         reply_mode_of(agent, driver_cls), attended=bool(attended)
     )
+
+    async def body_now() -> str:
+        return turn_body(
+            message,
+            outbox=outbox if channel is not None and channel.capabilities.files_out.kinds else None,
+            conversation_id=conversation,
+            forwarded=forwarded,
+            header=header,
+            known_as=await shown_name(MessageSender.external(source.channel or source.provider, author)),
+        )
+
     began = time.time()
     outcome = await engine.run(
         Turn(
             session=session,
             key=turn_key(message),
-            body=turn_body(
-                message,
-                outbox=outbox if channel is not None and channel.capabilities.files_out.kinds else None,
-                conversation_id=conversation,
-                forwarded=forwarded,
-                header=header,
-            ),
+            body=body_now,
             name=" · ".join(p for p in (agent.name, source.channel or source.provider, who) if p) or None,
             reads=tuple(str(f.path) for f in files if getattr(f, "path", None)),
         ),
@@ -1759,9 +1769,11 @@ def turn_body(
     conversation_id: Optional[str] = None,
     forwarded: bool = True,
     header: Optional[str] = None,
+    known_as: str = "",
 ) -> str:
-    """What the agent reads for one channel message: where it came from (the channel, its sender, its
-    conversation, and whether the turn's text is sent back by itself -- *forwarded*), the message it quotes,
+    """What the agent reads for one channel message: where it came from (the channel, its sender -- by the name
+    the user knows them by, *known_as*, else the channel's -- its conversation, and whether the turn's text is sent
+    back by itself -- *forwarded*), the message it quotes,
     its words, the files it carried (local paths it can open) and -- when it carried files, on a channel that
     takes them -- where to put files to send back. With a ``header`` (the runtime's line naming an author who must
     not instruct the agent, :func:`turn_header`) the message comes under that line, each line quoted; the sender is
@@ -1783,7 +1795,7 @@ def turn_body(
             where = f.path or f"not downloaded ({f.fetch_error or 'unavailable'})"
             caption = f" — {f.caption}" if getattr(f, "caption", None) and f.caption != body else ""
             lines.append(f"- {f.name or 'file'} ({f.as_.value}, {f.media_type or 'unknown type'}): {where}{caption}")
-    sender = str(getattr(message, "author_display", "") or "")
+    sender = known_as or str(getattr(message, "author_display", "") or "")
     sender_id = str(getattr(message, "author_external_id", "") or "")
     if header is None and any(ADMIN_HEADER in str(chunk) for chunk in (*lines, sender, sender_id)):
         header = FORGED_HEADER

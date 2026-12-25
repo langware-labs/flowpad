@@ -1,89 +1,27 @@
 """Address-book actions: the user's own contacts.
 
 * ``POST /api/v1/graph/contact-add`` — the user adds a contact (optionally trusted).
-* ``POST /api/v1/graph/user/<id>/trust`` / ``add-profile`` — the user trusts a contact, or adds a way to reach them.
+* ``POST /api/v1/graph/user/<id>/trust`` / ``add-profile`` / ``remove-profile`` — the user trusts a contact, or adds
+  and removes an account of theirs.
 * ``POST /api/v1/graph/user/<id>/match`` — the user answers the matcher: Match (``accept``) or Not them.
-* ``GET  /api/v1/graph/user/<id>/conversations`` — the contact card's Conversations tab: the conversations
-  the contact is in (and their rosters learned on the way, through the ONE learner
-  :func:`flow_sdk.app.actions.flow_message_action._learn_address_book`).
+* ``GET  /api/v1/graph/user/<id>/conversations`` / ``graph/conversations-with`` — where the user and a person talk.
 """
 from __future__ import annotations
 
 import asyncio
-import logging
 
 from flow_sdk.actions import action
-from flow_sdk.app.actions.flow_message_action import (
-    _learn_normalized_members,
-    _normalize_members,
-    _participant_value,
-    _truthy,
-)
+from flow_sdk.app.actions.flow_message_action import _truthy
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.project import Project, _hub_roster
 from flow_sdk.builtin.user import User
+from flow_sdk.contacts.identity import participant_keys
+from flow_sdk.contacts.talks import conversations_with
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.address_book_spec import AddressBookPerson, AddressBookRoom
 from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
 from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile, fold_address
-
-logger = logging.getLogger(__name__)
-
-
-def _participant_matches(participant: dict, tokens: set[str]) -> bool:
-    """True when a (normalized) conversation participant refers to a contact
-    whose identity tokens are ``tokens`` (``User.identity_tokens()``) — compares
-    the participant's user_id / email against the token set. ``name`` is
-    intentionally excluded: it identifies a *contact* for display, not a person.
-    """
-    if not tokens:
-        return False
-    for value in (
-        _participant_value(participant, "user_id"),
-        _participant_value(participant, "email", "user_email"),
-    ):
-        if value and value.strip().lower() in tokens:
-            return True
-    return False
-
-
-async def scan_address_book(user_tokens: set[str] | None = None) -> dict:
-    """Walk every local conversation and upsert its roster into the address book.
-
-    ``user_tokens`` scopes the scan to a single contact (rule 6): only
-    conversations that contain a matching participant are learned/returned. None
-    → global scan (rule 5). Returns counts plus, when scoped, the matching
-    conversations as lightweight dicts for the Conversations tab.
-    """
-    convs = await Conversation.get_all({})
-    upserted = 0
-    scanned = 0
-    matched: list[dict] = []
-    for conv in convs or []:
-        roster = list(getattr(conv, "members", None) or [])
-        if not roster:
-            continue
-        norm = _normalize_members(roster)  # normalize once; reused below
-        if user_tokens is not None:
-            if not any(_participant_matches(p, user_tokens) for p in norm):
-                continue
-            matched.append(
-                {
-                    "id": conv.id,
-                    "title": getattr(conv, "title", None),
-                    "updated_date": (
-                        conv.updated_date.isoformat() if getattr(conv, "updated_date", None) else None
-                    ),
-                }
-            )
-        scanned += 1
-        upserted += await _learn_normalized_members(norm)
-    result = {"scanned_conversations": scanned, "upserted": upserted}
-    if user_tokens is not None:
-        result["conversations"] = matched
-    return result
-
 
 async def _body() -> dict:
     info = get_current_request_info()
@@ -107,8 +45,11 @@ async def contact_add() -> ApiResponse:
                                         name=_text(body, "name") or None, profile=profile)
     if contact is None:
         return ApiFailResponse(message="A contact needs an address, an email or a user id.", status_code=400)
-    if body.get("trusted") is True:
+    if body.get("trusted") is True:  # what was held from them runs
         contact = await contact.set_trusted(True)
+        await contact.refresh_shown(set(contact.person_keys))
+    else:
+        await contact.accounts_added(contact.profiles)
     return ApiSuccessResponse(data=contact.model_dump(mode="json"))
 
 
@@ -161,17 +102,30 @@ async def user_add_profile(self: User) -> ApiResponse:
     return ApiSuccessResponse(data=contact.model_dump(mode="json"))
 
 
+@action.post(action_name="remove-profile", types=["user"])
+async def user_remove_profile(self: User) -> ApiResponse:
+    """The user takes an account (``channel`` and ``address``) off this contact, or off their own profile."""
+    body = await _body()
+    contact = await self.remove_profile(_text(body, "channel"), _text(body, "address"))
+    return ApiSuccessResponse(data=contact.model_dump(mode="json"))
+
+
+def _limit() -> int | None:
+    asked = _query("limit")
+    return int(asked) if asked.isdigit() and int(asked) else None
+
+
 @action.get(action_name="conversations", types=["user"])
 async def user_conversations(self: User) -> ApiResponse:
-    """Rule 6 — the contact-detail Conversations tab. Runs the SAME scan scoped
-    to this contact: upserts the rosters of the contact's conversations and
-    returns those conversations."""
-    try:
-        data = await scan_address_book(user_tokens=self.identity_tokens())
-        return ApiSuccessResponse(data=data.get("conversations", []))
-    except Exception as e:  # noqa: BLE001
-        logger.error("[address_book_action] user_conversations error: %s", e, exc_info=True)
-        return ApiFailResponse(message=f"Failed: {e}")
+    """Where the user and this contact talk, on every channel, newest first (``?limit=``)."""
+    return ApiSuccessResponse(data=[c.model_dump(mode="json") for c in await self.conversations(_limit())])
+
+
+@action.get(action_name="conversations-with", types=None)
+async def person_conversations() -> ApiResponse:
+    """``conversations``, for somebody who is no contact: ``?channel=&address=``, ``?email=`` or ``?user_id=``."""
+    keys = participant_keys({k: _query(k) for k in ("channel", "address", "email", "user_id")})
+    return ApiSuccessResponse(data=[c.model_dump(mode="json") for c in await conversations_with(keys, _limit())])
 
 
 # ── the unified address book: people and rooms, a project's own first ─────────────────────────────
@@ -181,53 +135,42 @@ def _query(key: str) -> str:
     return str(info.request.query_params.get(key) or "").strip() if info is not None else ""
 
 
+def _held_as(kind: str, entry) -> tuple[str, str, str]:
+    """What a stakeholder is found by: this one account, or room, on its channel."""
+    return kind, entry.channel, fold_address(entry.address)
+
+
 def _holders(projects: list[Project]) -> dict[tuple[str, str, str], list[dict]]:
-    """Which projects hold each stakeholder, by ``(kind, channel, folded address)``."""
+    """Which projects hold each stakeholder, by ``_held_as``."""
     holders: dict[tuple[str, str, str], list[dict]] = {}
     for project in projects:
         ref = {"id": str(project.id), "name": project.name}
         for kind, held in (("room", project.stakeholders.rooms), ("person", project.stakeholders.profiles)):
             for entry in held:
-                holders.setdefault((kind, entry.channel, fold_address(entry.address)), []).append(ref)
+                holders.setdefault(_held_as(kind, entry), []).append(ref)
     return holders
 
 
 def _attached(holders: dict, kind: str, entries) -> list[dict]:
     """The projects that hold any of ``entries`` (profiles or one room) as a stakeholder."""
-    found = {ref["id"]: ref for e in entries for ref in holders.get((kind, e.channel, fold_address(e.address)), ())}
-    return list(found.values())
-
-
-def _ids(person: dict) -> set[str]:
-    """What names one person across the hub and this computer: their email and hub id."""
-    return {str(person.get(k) or "").lower() for k in ("email", "user_id")} - {""}
+    return list({ref["id"]: ref for e in entries for ref in holders.get(_held_as(kind, e), ())}.values())
 
 
 def _standing(entry: dict, project_id: str, roster: set[str]) -> str | None:
     """What ``entry`` is to the project: a ``member``, a ``stakeholder``, or nothing."""
-    if roster & _ids(entry):
+    if roster & participant_keys(entry):
         return "member"
     return "stakeholder" if any(p["id"] == project_id for p in entry["projects"]) else None
 
 
 async def _people(holders: dict) -> list[dict]:
-    """Every contact, one entry a person: rows of one hub id or email are one person (a roster gives the
-    id, a message the email). Never merged by name."""
-    mine = await User.self_ids()
-    merged: dict[str, dict] = {}
-    for u in await User.get_all({}):
-        if getattr(u, "system", False) or mine & {str(u.id), str(u.user_id or "")}:
-            continue
-        person = merged.setdefault(str(u.user_id or u.email or u.id), {
-            "kind": "person", "id": str(u.id), "name": None, "email": None, "user_id": u.user_id,
-            "trusted": False, "profiles": []})
-        person["name"] = person["name"] or u.name
-        person["email"] = person["email"] or u.email
-        person["trusted"] = person["trusted"] or bool(u.trusted)
-        person["profiles"] += [p for p in u.profiles if not any(p.is_same(q.channel, q.address) for q in person["profiles"])]
-    for person in merged.values():
-        person["projects"] = _attached(holders, "person", person["profiles"])
-    return list(merged.values())
+    """Every contact: one row is one person (``User.upsert_contact`` folds the others)."""
+    rows = await User.get_all({}) or []
+    me = {key for u in rows if u.is_local for key in u.person_keys}
+    return [{
+        "kind": "person", "id": str(u.id), "name": u.name, "email": u.email, "user_id": u.user_id,
+        "trusted": u.trusted, "profiles": u.profiles, "projects": _attached(holders, "person", u.profiles),
+    } for u in rows if not u.system and me.isdisjoint(u.person_keys)]
 
 
 async def _known_rooms(projects: list[Project]) -> list[tuple[ChatRoom, str | None]]:
@@ -278,7 +221,7 @@ async def contacts() -> ApiResponse:
         return await _people(holders) if _query("kind") != "room" else []
 
     async def roster_of() -> set[str]:
-        return {i for m in await _hub_roster(project_id) for i in _ids(m)} if project_id else set()
+        return {key for m in await _hub_roster(project_id) for key in participant_keys(m)} if project_id else set()
 
     async def none() -> list:
         return []

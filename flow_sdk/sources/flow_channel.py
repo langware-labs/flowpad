@@ -139,6 +139,8 @@ class FlowChannel(MessageSource):
     title: ClassVar[str] = ""
     #: What the person sends the code from ("phone"); the channel's name when unset.
     noun: ClassVar[str] = ""
+    #: The hub validated the linked account, and passes on what the platform says its sender is.
+    proves_sender: ClassVar[bool] = True
     #: Its messages arrive only through the hub's claim (``events_from_webhook``); it fetches nothing itself.
     delivered_by_hub: ClassVar[bool] = True
     #: The claim already admits only its proven sender (and ``events_from_webhook`` keeps only the linked one), so
@@ -157,6 +159,16 @@ class FlowChannel(MessageSource):
     async def profile(cls) -> dict:
         """The channel as its setup card shows it. Whether the hub has this channel is learned at Connect."""
         return {"available": True, "name": PLATFORM_NAME, "number": "", "avatar": ""}
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        """The person's account the hub linked. An agent's private channel links nobody."""
+        linked = str(binding.config.get(cls.identity_config_key) or "")
+        return (linked,) if linked and not binding.config.get("answers_delivered") else ()
+
+    @classmethod
+    def own_address_on_hub(cls, provider: str, external_id: str) -> str:
+        return external_id if provider == cls.channel else ""
 
     @property
     def hub(self) -> FlowHub:

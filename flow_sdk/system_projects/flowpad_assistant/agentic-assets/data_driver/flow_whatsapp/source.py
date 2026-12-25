@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.files import FileSupport
@@ -56,6 +57,7 @@ class FlowWhatsAppSource(FlowChannel):
         account_key="wa_id",
     )
     channel = CHANNEL
+    address_kind = AddressKind.PHONE
     title = "WhatsApp"
     noun = "phone"
 

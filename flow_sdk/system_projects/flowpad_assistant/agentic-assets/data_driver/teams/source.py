@@ -137,10 +137,15 @@ class TeamsSource(MessageSource):
         account_key="channel",
     )
     connection = "microsoft"
+    proves_sender = True
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
         self._client: Any = None
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        return tuple(binding.account_identities[:1])  # ``whoami``: the user id, as a message's author is named
 
     @classmethod
     def resume_after(cls, created: str) -> str:

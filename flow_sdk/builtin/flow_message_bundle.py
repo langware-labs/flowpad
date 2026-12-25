@@ -2956,7 +2956,7 @@ async def unpack_bundle(
                             bundle_sender_email = task_data.get("sender_email") or ""
                             bundle_sender_name = task_data.get("sender_name") or None
                             if bundle_sender_email:
-                                await User.get_or_create_by_email(bundle_sender_email, name=bundle_sender_name)
+                                await User.upsert_contact(email=bundle_sender_email, name=bundle_sender_name)
                             task_payload = {
                                 **task_data,
                                 "id": task_id,

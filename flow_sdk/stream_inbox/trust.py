@@ -13,6 +13,8 @@ Desktop only: a message on a channel an Agent answers is never held; the agent's
 """
 from __future__ import annotations
 
+from flow_sdk.contacts.identity import like_patterns, sender_key
+
 BLOCKED = "blocked"
 
 
@@ -44,17 +46,16 @@ async def _messages_where(field: str, op: str, *values: str) -> list:
     return await FlowMessage.get_all(QueryFilter(match=match), hydrate=False) or []
 
 
-def _sender_key(message) -> str:
-    """Who wrote a message, as one key: what makes two held messages the same sender."""
-    return message.sender.wire_id if message.sender is not None else str(message.sender_id or "")
-
-
 async def _blocked_keys(messages: list) -> set[str]:
-    """The :func:`_sender_key` of every sender of ``messages`` who is a contact the user blocked."""
+    """The ``sender_key`` of every sender of ``messages`` who is a contact the user blocked."""
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
-    senders = {_sender_key(m): m.sender for m in messages}
+    senders = {sender_key(m.sender): m.sender for m in messages}
     return {key for key, sender in senders.items() if await User.sender_blocked(sender)}
+
+
+def _stamp_of(conversation) -> tuple:
+    return int(conversation.untrusted_count or 0), bool(conversation.blocked), conversation.sender_contact
 
 
 async def restamp(conversation_ids) -> None:
@@ -65,6 +66,7 @@ async def restamp(conversation_ids) -> None:
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     received: dict[str, list] = {str(i): [] for i in conversation_ids if i}
     if not received:
@@ -77,13 +79,16 @@ async def restamp(conversation_ids) -> None:
     refused = await _blocked_keys([m for messages in received.values() for m in messages])
     contacts: dict[str, object] = {}
     moved = False
+    stamped = {str(c.id): _stamp_of(c) for c in await Conversation.get_all(
+        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", list(received)]))) or []}
     for conversation_id, messages in received.items():
-        wrote = {_sender_key(m) for m in messages}
-        untrusted = {_sender_key(m) for m in messages if held(m)} - refused
+        wrote = {sender_key(m.sender) for m in messages}
+        untrusted = {sender_key(m.sender) for m in messages if held(m)} - refused
         stamp = (len(untrusted), bool(wrote) and wrote <= refused, await _sender_contact(messages, contacts))
+        if stamped.get(conversation_id, stamp) == stamp:
+            continue
         conversation = await Conversation.get_by_id(conversation_id)
-        if conversation is None or (int(conversation.untrusted_count or 0), bool(conversation.blocked),
-                                    conversation.sender_contact) == stamp:
+        if conversation is None or _stamp_of(conversation) == stamp:
             continue
         moved = moved or bool(conversation.blocked) != stamp[1]
         conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
@@ -120,14 +125,12 @@ async def _sender_contact(messages: list, contacts: dict):
                                     reasons=list(contact.match_reasons))] if candidate is not None else [])
 
 
-async def restamp_contacts(contacts: list) -> None:
-    """:func:`restamp` every conversation these contacts wrote in."""
-    names = {n for c in contacts for n in (*c.identity_tokens(), *(p.address for p in c.profiles)) if n}
-    if not names:
+async def restamp_people(keys: set[str]) -> None:
+    """:func:`restamp` every conversation somebody known by one of ``keys`` (``contacts.identity``) wrote in."""
+    if not keys:
         return
-    # LIKE narrows the scan to messages naming one of them; ``is_sender`` decides.
-    wrote = await _messages_where("sender", "$LIKE", *(f"%{name}%" for name in sorted(names)))
-    await restamp({m.conversation_id for m in wrote if any(c.is_sender(m.sender) for c in contacts)})
+    wrote = await _messages_where("sender", "$LIKE", *like_patterns(keys))
+    await restamp({m.conversation_id for m in wrote if sender_key(m.sender) in keys})
 
 
 async def release(message_id: str, *, recount: bool = True):
@@ -156,10 +159,15 @@ async def release(message_id: str, *, recount: bool = True):
 
 
 async def release_contacts(contacts: list) -> None:
-    """Release every held message these contacts wrote: one read of the held messages for all of them."""
+    """Release every held message these contacts wrote from an account trusted now (``User.trusts``): one read of the
+    held messages for all of them, and none when nobody among them is trusted."""
+    known = {key: c for c in contacts if c.trusted or c.is_local for key in c.person_keys}
+    if not known:
+        return
     conversations = set()
     for message in await _messages_where("message_processing", "$LIKE", f"%{BLOCKED}%"):
-        if not held(message) or not any(c.is_sender(message.sender) for c in contacts):
+        contact = known.get(sender_key(message.sender))
+        if contact is None or not held(message) or not contact.trusts(message.sender):
             continue
         if await release(str(message.id), recount=False) is not None:
             conversations.add(message.conversation_id)
@@ -175,10 +183,10 @@ async def held_senders(conversation_id: str) -> list[tuple]:
     refused = await _blocked_keys(messages)
     senders = {}
     for message in messages:
-        if (key := _sender_key(message)) not in refused:
+        if (key := sender_key(message.sender)) not in refused:
             senders.setdefault(key, (message.sender, message.sender_name))
     return list(senders.values())
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "release", "restamp", "restamp_contacts",
+__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "release", "restamp", "restamp_people",
            "release_contacts"]

@@ -2344,13 +2344,14 @@ class Project(SetupSkippable, Entity):
         """Attach a room (``kind="room"``) or a person's profile (``"person"``) to this project, or detach it.
         A person must be a contact the user trusts; a room attaches as it is. Idempotent."""
         from flow_sdk.builtin.user import User  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
 
         channel, address = (channel or "").strip(), (address or "").strip()
         if kind not in ("room", "person") or not channel or not address:
             raise ValueError("A stakeholder is a room or a person, with a channel and an address.")
         if attached and kind == "person":
-            contact = await User.find_by_profile(channel, address)
-            if contact is None or not contact.trusted:
+            contact = await User.find_by_address(channel, address)
+            if contact is None or not contact.trusts(MessageSender.external(channel, address)):
                 raise PermissionError("Trust this person first: only a trusted contact can be attached to a project.")
             name = name or contact.name
         async with keyed_loop_lock(

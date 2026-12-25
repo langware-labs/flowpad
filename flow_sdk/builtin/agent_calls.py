@@ -26,8 +26,10 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
+from flow_sdk.contacts.identity import shown_name
 from flow_sdk.sources.protocols import Calling, actions_of
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
+from flow_sdk.sources.voice import VOICE
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,30 @@ CALL_FAILED = "The call could not be answered"
 def call_started(call: IncomingCall) -> str:
     """The call's opening line — the thread's title, so the stream inbox says who the call was with."""
     return f"Call with {call.caller_name or call.caller}"
+
+
+async def retitle_calls(keys) -> None:
+    """The calls with somebody known by one of ``keys`` (``contacts.identity``) are titled by the name they are known
+    by now, unless a person named the conversation."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.contacts.talks import conversations_with  # noqa: PLC0415
+
+    names: dict[tuple, str] = {}
+    for found in await conversations_with(keys, channel=VOICE):
+        if len(found.participants) != 1:
+            continue
+        line = (found.participants[0].address, found.participants[0].name or "")
+        names[line] = title = names.get(line) or f"Call with {await _who(*line)}"
+        if title == found.title:
+            continue
+        async with Conversation.held(str(found.id)) as conversation:
+            thread = await MessageThread.get_one({"conversation_id": str(found.id)})
+            if conversation is None or thread is None or not thread.title or conversation.title != thread.title:
+                continue
+            thread.title = thread.name = conversation.title = title
+            await thread.save(notify=False)
+            await conversation.save()
 
 
 def answers_live(source) -> bool:
@@ -143,7 +169,7 @@ async def start(source, offer: Mapping[str, Any]) -> "tuple[dict, Optional[Incom
     engine = await engine_for(source)
     if engine is None:
         raise ValueError("nothing on this machine answers this source's calls")
-    who = str(offer.get("caller_name") or offer.get("caller") or "")
+    who = await _who(str(offer.get("caller") or ""), str(offer.get("caller_name") or ""))
     live_source = await DataDriver.loaded(source.provider).open(source)
     async with live_source:
         started, call = await live_source.start_call(offer, instructions=voice_instructions(engine.agent, who))
@@ -171,6 +197,14 @@ async def hangup(call_id: str) -> bool:
         return False
     await session.hangup()
     return True
+
+
+async def _who(caller: str, given: str = "") -> str:
+    """Who is on the line: the name the user knows them by, else ``given`` (the line's own name for them), else their
+    number."""
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
+
+    return await shown_name(MessageSender.external(VOICE, caller), given) or caller
 
 
 async def answer_call(engine, source, call: IncomingCall) -> Optional[str]:
@@ -211,13 +245,15 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
         await live_source.reject(call)
         return None
     await ensure_identity(source, driver)
-    opening = CallEvent(kind="said", text=call_started(call), item_id="start")
+    who = await _who(call.caller, call.caller_name)
+    # Named so to the agent and in the title. The sentences keep the line's own name: a message shows its sender's.
+    known = call.model_copy(update={"caller_name": who})
+    opening = CallEvent(kind="said", text=call_started(known), item_id="start")
     if await SourceItem.find_existing(str(source.id), sentence_item(source, driver, call, opening).origin) is not None:
         logger.info("[voice] call %s on %s: rang again after it was over", call.call_id, source.id)
         return None
     conversation = await record(driver, source, call, opening)
     entry["conversation_id"] = conversation
-    who = call.caller_name or call.caller
     session = await live_source.accept(call, instructions=voice_instructions(engine.agent, who, brief=call.brief))
     entry["session"] = session
     turn_session = (
@@ -239,7 +275,7 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
             turn = Turn(
                 session=turn_session,
                 key=f"{call.call_id}:{event.ask_id or next(_SEQ)}",
-                body=turn_body(call, talk, conversation=ends or ""),
+                body=turn_body(known, talk, conversation=ends or ""),
                 tools=(MAY_CLOSE,) if ends else (),
                 name=" · ".join(p for p in (engine.agent.name, source.channel or source.provider, call.caller) if p)
                 or None,
@@ -369,6 +405,7 @@ __all__ = [
     "engine_for",
     "hangup",
     "record",
+    "retitle_calls",
     "ring",
     "sentence_item",
     "start",

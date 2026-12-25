@@ -14,6 +14,7 @@ from pydantic import ConfigDict
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.schema.data_spec._types import NonBlank
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -80,6 +81,8 @@ class ChannelSpec(DataSpec):
     reacts: bool = False
     #: A calendar invite that arrives here can be answered Yes / No / Maybe (``InviteAnswering``).
     answers_invites: bool = False
+    #: What people's addresses are here (``MessageChannel.address_kind``): what makes two of them one person.
+    address_kind: AddressKind = AddressKind.HANDLE
     needs_cloud_login: bool = False
     hosts_sessions: bool = False
     #: Whether a person can be added to a conversation here, and what adding means

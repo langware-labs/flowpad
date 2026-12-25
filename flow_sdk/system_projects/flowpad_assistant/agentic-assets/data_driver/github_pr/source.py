@@ -194,6 +194,7 @@ class GithubPrSource(MessageSource):
         calls=Calls.NONE,
         account_key="",
     )
+    proves_sender = True
     #: The open PRs are a small, live set: a first read lists every one, however long it has been quiet.
     windowed = False
     #: A normal pass hands out a whole search page of PRs at once.
@@ -204,6 +205,10 @@ class GithubPrSource(MessageSource):
         ActionSpec(id="merge", label="Merge", icon_name="GitMerge", confirm="Merge this pull request into its base?", destructive=True, ends=True),
         ActionSpec(id="close", label="Close", icon_name="Archive", confirm="Close this pull request?", destructive=True, ends=True),
     )
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        return tuple(binding.account_identities[:1])  # ``whoami``: the login
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)

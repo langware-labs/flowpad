@@ -64,7 +64,7 @@ def engine(monkeypatch):
     engine = TurnEngine(SimpleNamespace(name="qa-manager", id="1"), None)
 
     async def run(turn, process=None):
-        return SimpleNamespace(ok=True, text=f"re: {turn.body}", detail="", timed_out=False)
+        return SimpleNamespace(ok=True, text=f"re: {await turn.body()}", detail="", timed_out=False)
 
     monkeypatch.setattr(engine, "run", run)
     monkeypatch.setattr(agent_serve, "is_own_outgoing", lambda *_: False)

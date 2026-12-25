@@ -30,6 +30,7 @@ from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import CollectionSource
@@ -108,6 +109,9 @@ class FlowConversationSource(MessageSource, CollectionSource):
     )
     supported_queries = (MessageQuery,)
     item_type = MessageItem
+    #: People are named by their Flowpad user id, and the hub knows who is writing.
+    address_kind = AddressKind.FLOWPAD
+    proves_sender = True
     #: A team conversation is Flowpad's own: a teammate writes in it as themselves, never through this channel.
     native_conversations = True
     #: Whoever is in a team conversation may call the agent: the hub already decided who that is.

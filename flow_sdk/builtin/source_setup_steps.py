@@ -290,6 +290,10 @@ class SourceSetupSteps:
             if update.owner:
                 self.owner = TypeId._pydantic_validate(update.owner)
             await self.save()
+            if update.config:  # a step that links an account keeps it there
+                from flow_sdk.contacts.own import learn_account  # noqa: PLC0415
+
+                await learn_account(self)
         if update.secrets:
             from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
 
