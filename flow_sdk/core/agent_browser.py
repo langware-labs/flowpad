@@ -39,9 +39,11 @@ if TYPE_CHECKING:
     from flow_sdk.core.browser_profiles import OsName
 
 PLAYWRIGHT_MCP = "@playwright/mcp@latest"
-#: Chrome unloads a tab nobody looks at when the computer is short of memory, and gives it a new target id: the
-#: channel or session that holds it (``BrowserTab.target``) then holds nothing. Tabs here work unseen, so it may not.
-KEEP_TABS = "--disable-features=UrgentPageDiscarding"
+#: Tabs here work unseen, also at night. Chrome unloads a tab nobody looks at when the computer is short of memory,
+#: and gives it a new target id: the channel or session that holds it (``BrowserTab.target``) then holds nothing.
+#: And an experiment it switches on for some profiles draws by the screen's own clock: with the screen off no page
+#: gets a frame, and one that builds itself in frames (Telegram Web) stays blank.
+WORK_UNSEEN = "--disable-features=UrgentPageDiscarding,CADisplayLinkInGpu"
 
 
 class AgentBrowserStatus(DataSpec):
@@ -328,7 +330,7 @@ def _start(own: OwnBrowser) -> AgentBrowserStatus:
     with open(own.folder / "browser.log", "w") as log:
         child = subprocess.Popen(
             [exe, f"--remote-debugging-port={port}", *_profile_args(own.profile),
-             "--no-first-run", "--no-default-browser-check", KEEP_TABS, "about:blank"],
+             "--no-first-run", "--no-default-browser-check", WORK_UNSEEN, "about:blank"],
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
     # Chrome answers CDP within a second or two; 15s matches browser.mjs (75 × 200ms).

@@ -122,7 +122,7 @@ Its life is `open` → `init` → `ready` → `terminating`, and one module move
 - **During the run** its session's browser tools see that tab only: the run hands the tab to its session
   (the session's tab file, below), and `agent_browser` attaches Playwright MCP through
   `one_tab_cdp`, which hides every other page. A tab with no live page (crashed, or unloaded by Chrome) is loaded again
-  first; Chrome is started so that it unloads none for memory. The tab is current from the first call, so the run never
+  first; Chrome is started so that it unloads none for memory, and keeps drawing while the screen is off. The tab is current from the first call, so the run never
   selects a tab — selecting one calls `bringToFront` and raises the window over the person's work — and
   `browser_tabs` new / select / close are refused.
 - **Show tab** on the channel's line shows that tab (`target`), and the line reads the row's `state`.
