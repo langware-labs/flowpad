@@ -14,11 +14,10 @@ class Double:
     provider = "voice_browser"
     #: Who is at the browser.
     sender = "ada@local.test"
-    greets = True
     keeps_audio = False
 
-    def __init__(self, *, utterance: str = "What is on my plate today?"):
-        self.fake = FakeLive(utterance=utterance)
+    def __init__(self):
+        self.fake = FakeLive()
         self.config: dict = {}
         self.fields: dict = {}
 

@@ -19,25 +19,22 @@ WAV = bytes.fromhex("52494646240000005741564566d7420100000001000100401f0000803e0
 class Double:
     provider = "voice_file"
     sender = "sound-file"
-    greets = False
     keeps_audio = True
 
-    def __init__(self, *, utterance: str = "What is on my plate today?", folder: str = ""):
-        self.fake = FakeLive(utterance=utterance)
-        self._tmp = None if folder else tempfile.TemporaryDirectory()
-        self.folder = folder or self._tmp.name
+    def __init__(self):
+        self.fake = FakeLive()
+        self._tmp = tempfile.TemporaryDirectory()
         self.config: dict = {}
         self.fields: dict = {}
 
     async def __aenter__(self) -> "Double":
         await self.fake.__aenter__()
-        self.config = {"folder": self.folder, "base_url": self.fake.base_url}
+        self.config = {"folder": self._tmp.name, "base_url": self.fake.base_url}
         return self
 
     async def __aexit__(self, *exc) -> None:
         await self.fake.__aexit__(*exc)
-        if self._tmp is not None:
-            self._tmp.cleanup()
+        self._tmp.cleanup()
 
     async def credentials(self, _row):
         return ResolvedSecrets(shape=AuthShape.ENV, values={"OPENAI_API_KEY": SecretStr("sk-test")})

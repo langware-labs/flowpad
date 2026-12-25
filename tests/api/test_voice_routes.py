@@ -30,12 +30,10 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase t
 WEBHOOK = "/api/v1/data_source/webhook/voice_phone"
 #: The address the provider called, as the proxy in front of us hands it on.
 PUBLIC = {"x-forwarded-proto": "https", "x-forwarded-host": "line.example"}
-UTTERANCE = "What is on my plate today?"
 
 
-def _double(provider: str, tmp_path):
-    cls = load_module(SHIPPED_ROOT / provider / "tests", "matrix").Double
-    return cls(utterance=UTTERANCE, folder=str(tmp_path / "clips")) if provider == "voice_file" else cls(utterance=UTTERANCE)
+def _double(provider: str):
+    return load_module(SHIPPED_ROOT / provider / "tests", "matrix").Double()
 
 
 async def _line(provider: str, double, monkeypatch) -> tuple[Agent, DataSource]:
@@ -64,8 +62,8 @@ def _data(response) -> dict:
     return body["data"]
 
 
-async def test_a_carrier_asking_about_a_call_is_told_to_bridge_it_to_the_voice(bootstrapped_client, monkeypatch, tmp_path):
-    async with _double("voice_phone", tmp_path) as double:
+async def test_a_carrier_asking_about_a_call_is_told_to_bridge_it_to_the_voice(bootstrapped_client, monkeypatch):
+    async with _double("voice_phone") as double:
         agent, source = await _line("voice_phone", double, monkeypatch)
         try:
             asked = double.asks(f"https://line.example{WEBHOOK}")
@@ -83,8 +81,8 @@ async def test_a_carrier_asking_about_a_call_is_told_to_bridge_it_to_the_voice(b
             await agent.delete()
 
 
-async def test_an_unsigned_call_event_is_refused(bootstrapped_client, monkeypatch, tmp_path):
-    async with _double("voice_phone", tmp_path) as double:
+async def test_an_unsigned_call_event_is_refused(bootstrapped_client, monkeypatch):
+    async with _double("voice_phone") as double:
         agent, source = await _line("voice_phone", double, monkeypatch)
         try:
             delivery = double.rings_back("live_forged")
@@ -97,9 +95,9 @@ async def test_an_unsigned_call_event_is_refused(bootstrapped_client, monkeypatc
             await agent.delete()
 
 
-async def test_a_signed_call_rings_the_agent_and_is_answered(bootstrapped_client, monkeypatch, tmp_path):
+async def test_a_signed_call_rings_the_agent_and_is_answered(bootstrapped_client, monkeypatch):
     asked = stub_the_turn(monkeypatch, "phone")
-    async with _double("voice_phone", tmp_path) as double:
+    async with _double("voice_phone") as double:
         agent, source = await _line("voice_phone", double, monkeypatch)
         try:
             placed = _data(await bootstrapped_client.post(f"/api/v1/data_source/{source.id}/call", json={"offer": double.offer()}))
@@ -110,33 +108,33 @@ async def test_a_signed_call_rings_the_agent_and_is_answered(bootstrapped_client
             assert rung["rung"] == ["live_route"], rung
             conversation = await _answered("live_route")
             texts = [m.text for m in await FlowMessage.get_all({"conversation_id": conversation})]
-            assert UTTERANCE in texts and "You have two meetings phone." in texts, texts
+            assert double.fake.utterance in texts and "You have two meetings phone." in texts, texts
             # The dial's purpose rode to the voice: a placed call opens with why it calls.
             (session,) = double.fake.sessions
             assert "Confirm tomorrow's delivery window." in session["instructions"], session["instructions"]
-            assert len(asked.bodies) == 1 and UTTERANCE in asked.bodies[0]
+            assert len(asked.bodies) == 1 and double.fake.utterance in asked.bodies[0]
         finally:
             await source.delete()
             await agent.delete()
 
 
-async def test_a_browser_offer_is_answered_and_the_call_lands_in_the_conversation(bootstrapped_client, monkeypatch, tmp_path):
+async def test_a_browser_offer_is_answered_and_the_call_lands_in_the_conversation(bootstrapped_client, monkeypatch):
     stub_the_turn(monkeypatch, "browser")
-    async with _double("voice_browser", tmp_path) as double:
+    async with _double("voice_browser") as double:
         agent, source = await _line("voice_browser", double, monkeypatch)
         try:
             answer = _data(await bootstrapped_client.post(f"/api/v1/data_source/{source.id}/call", json={"offer": double.offer()}))
             assert answer["sdp"].startswith("v=0") and answer["call_id"].startswith("live_"), answer
             conversation = await _answered(answer["call_id"])
             texts = [m.text for m in await FlowMessage.get_all({"conversation_id": conversation})]
-            assert UTTERANCE in texts and "You have two meetings browser." in texts, texts
+            assert double.fake.utterance in texts and "You have two meetings browser." in texts, texts
         finally:
             await source.delete()
             await agent.delete()
 
 
-async def test_a_browser_call_the_provider_refuses_says_why_and_leaves_nothing(bootstrapped_client, monkeypatch, tmp_path):
-    async with _double("voice_browser", tmp_path) as double:
+async def test_a_browser_call_the_provider_refuses_says_why_and_leaves_nothing(bootstrapped_client, monkeypatch):
+    async with _double("voice_browser") as double:
         agent, source = await _line("voice_browser", double, monkeypatch)
         double.fake.refuses = True
         try:
@@ -148,15 +146,15 @@ async def test_a_browser_call_the_provider_refuses_says_why_and_leaves_nothing(b
             await agent.delete()
 
 
-async def test_a_clip_handed_in_is_answered_with_a_spoken_clip(bootstrapped_client, monkeypatch, tmp_path):
+async def test_a_clip_handed_in_is_answered_with_a_spoken_clip(bootstrapped_client, monkeypatch):
     stub_the_turn(monkeypatch, "clip")
-    async with _double("voice_file", tmp_path) as double:
+    async with _double("voice_file") as double:
         agent, source = await _line("voice_file", double, monkeypatch)
         try:
             started = _data(await bootstrapped_client.post(f"/api/v1/data_source/{source.id}/call", json={"offer": double.offer()}))
             conversation = await _answered(started["call_id"])
             texts = [m.text for m in await FlowMessage.get_all({"conversation_id": conversation})]
-            assert UTTERANCE in texts and "You have two meetings clip." in texts, texts
+            assert double.fake.utterance in texts and "You have two meetings clip." in texts, texts
             replies = list((Path(double.config["folder"]) / "out").glob("*-reply.mp3"))
             assert len(replies) == 1 and replies[0].read_bytes() == b"ID3You have two meetings clip.", replies
         finally:
@@ -179,7 +177,7 @@ def test_the_matrix_clip_is_bytes_a_clip_is_made_of():
     assert wav[:4] == b"RIFF"
 
 
-async def test_hanging_up_from_the_browser_ends_the_call_here(bootstrapped_client, monkeypatch, tmp_path):
+async def test_hanging_up_from_the_browser_ends_the_call_here(bootstrapped_client, monkeypatch):
     """The side that holds the call ends it: the provider is told to hang up."""
     from flow_sdk.builtin.agent_calls import _CALLS  # noqa: PLC0415
 

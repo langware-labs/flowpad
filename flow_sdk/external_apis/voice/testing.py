@@ -28,8 +28,8 @@ SDP_ANSWER = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=fake-answer\r\n"
 
 
 class FakeLive:
-    def __init__(self, *, utterance: str = "What is on my plate today?"):
-        self.utterance = utterance
+    def __init__(self):
+        self.utterance = "What is on my plate today?"
         self.talks_over = ""
         self.drops = False
         #: The account the key belongs to is refused (a call then cannot be taken).
@@ -213,12 +213,12 @@ class _Spoken:
             self.line.spoken_ms = self.end_ms
 
 
-def sign(body: bytes, secret: str, *, webhook_id: str = "wh_1", timestamp: Optional[int] = None) -> dict[str, str]:
+def sign(body: bytes, secret: str) -> dict[str, str]:
     """Standard Webhooks headers for ``body`` under ``secret`` (``whsec_<base64>``) — what OpenAI sends."""
     import hashlib  # noqa: PLC0415
     import hmac  # noqa: PLC0415
 
-    ts = str(timestamp or int(time.time()))
+    webhook_id, ts = "wh_1", str(int(time.time()))
     key = base64.b64decode(secret.removeprefix("whsec_"))
     mac = hmac.new(key, f"{webhook_id}.{ts}.".encode() + body, hashlib.sha256).digest()
     return {"webhook-id": webhook_id, "webhook-timestamp": ts, "webhook-signature": "v1," + base64.b64encode(mac).decode()}

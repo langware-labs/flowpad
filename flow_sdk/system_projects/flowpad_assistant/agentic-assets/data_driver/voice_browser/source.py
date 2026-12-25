@@ -22,6 +22,7 @@ from flow_sdk.sources.values.call import IncomingCall
 from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.voice import VoiceChannel
 
+
 class VoiceBrowserConfig(SourceConfig):
     """What a browser voice line is configured with. Its key is the credential's, never here."""
 

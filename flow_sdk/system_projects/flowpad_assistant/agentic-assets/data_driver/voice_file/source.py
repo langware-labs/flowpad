@@ -113,8 +113,7 @@ class VoiceFileSource(VoiceChannel):
         client = self.client()
         out = await speech.speak(client, text, self.root / "out" / f"{_safe(person)}-{secrets.token_hex(4)}{REPLY_SUFFIX}",
                                  voice=self._voice())
-        item = self.said(person, text, f"note-{out.stem}")
-        return item
+        return self.said(person, text, f"note-{out.stem}")
 
 
 class ClipCall:
