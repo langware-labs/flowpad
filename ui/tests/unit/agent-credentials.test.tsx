@@ -5,7 +5,7 @@
  * never a value.
  */
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CredentialStatusRow, CredentialsStatus } from '@sdk';
 
@@ -147,10 +147,10 @@ describe('agent credentials', () => {
     expect(screen.getByTestId('credential-child-vars')).not.toHaveTextContent('one of');
   });
 
-  it('Set values opens the one credential form with a values draft', async () => {
+  it('Set values opens the one credential form with a values draft', () => {
     creds.status = status([row({})]);
     render(<CredentialView typeid="credential-11111111-1111-4111-8111-111111111111" onGone={() => undefined} />);
-    await act(async () => fireEvent.click(screen.getByTestId('credential-child-set-values')));
+    fireEvent.click(screen.getByTestId('credential-child-set-values'));
     expect(screen.getByTestId('credential-dialog')).toHaveAttribute('data-mode', 'values');
   });
 

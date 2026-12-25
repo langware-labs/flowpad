@@ -1421,6 +1421,7 @@ export class Project extends APIEntity<Project> {
    *  listener shows — announcing it anyway made every project open read its dependencies twice.
    *  Git does the work off the backend's event loop; callers fire it and go on (`void`). Never throws. */
   static async checkDependencyUpdates(projectId: string): Promise<DependencyState[]> {
+    if (isHubOnly()) return []; // the clones are a desktop's
     let dependencies: DependencyState[];
     try {
       const actionInfo = new ActionInfo('check-dependency-updates', Project.type, projectId, 'POST');

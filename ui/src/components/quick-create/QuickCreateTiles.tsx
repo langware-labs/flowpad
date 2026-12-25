@@ -66,7 +66,7 @@ export const DesktopTile = forwardRef<HTMLButtonElement, DesktopTileProps>(funct
       ) : (
         (iconSlot ?? (Icon ? <Icon className={cn('h-7 w-7', iconClassName)} /> : null))
       )}
-      <span className="line-clamp-2 w-full text-balance break-words text-center text-[10px] font-medium leading-tight">
+      <span className="line-clamp-2 w-full text-balance break-words px-1 text-center text-[10px] font-medium leading-tight">
         {label}
       </span>
     </button>

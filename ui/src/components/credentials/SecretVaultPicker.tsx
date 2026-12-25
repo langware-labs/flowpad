@@ -388,6 +388,7 @@ export function SecretVaultPicker({
                 <DesktopTile
                   Icon={managerIcon(m)}
                   label={managerLabel(m)}
+                  className="[&>span]:px-0" // room for "Google Secret Manager" whole
                   data-testid={`secret-manager-option-${m.name}`}
                   onClick={() => {
                     setManager(m.name);
