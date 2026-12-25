@@ -5,20 +5,23 @@
     await pending.join(task)                                   # its result; None when it was stopped
     await pending.cancel("gcp")                                # nothing runs for it after this
 
-The change is nobody's request: the window that asked may close, and it goes on. It ends with the app (`stop_all`).
+The change is nobody's request: the window that asked may close, and it goes on. It ends with the app (`stop_all`),
+and so does a request that waits for a person itself (`ends_with_app`).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import weakref
-from typing import Any, Callable, Coroutine, Hashable, Optional, TypeVar
+from contextlib import contextmanager
+from typing import Any, Callable, Coroutine, Hashable, Iterator, Optional, TypeVar
 
 from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task
 
 logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 _everywhere: "weakref.WeakSet[PendingChanges]" = weakref.WeakSet()
+_requests: "weakref.WeakSet[asyncio.Task[Any]]" = weakref.WeakSet()
 
 
 class PendingChanges:
@@ -64,11 +67,26 @@ class PendingChanges:
             await asyncio.wait({task})
 
 
+@contextmanager
+def ends_with_app() -> Iterator[None]:
+    """Around what may make this very request wait for a person: :func:`stop_all` stops it too."""
+    task = asyncio.current_task()
+    outermost = task not in _requests
+    _requests.add(task)
+    try:
+        yield
+    finally:
+        if outermost:
+            _requests.discard(task)
+
+
 def stop_all() -> None:
-    """Stop every running change: the app is closing, and a request that joined one would hold it open."""
+    """Stop every running change: the app is closing, and a request that waits for one would hold it open."""
     for pending in list(_everywhere):
         for task in list(pending._tasks.values()):
             task.cancel()
+    for task in list(_requests):
+        task.cancel()
 
 
-__all__ = ["PendingChanges", "stop_all"]
+__all__ = ["PendingChanges", "ends_with_app", "stop_all"]

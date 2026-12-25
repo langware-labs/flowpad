@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import shutil
+from contextlib import suppress
 from typing import Any, Awaitable, Callable, ClassVar, Iterable, Mapping, Optional, TypeVar
 
 from pydantic import ConfigDict, Field, SecretStr
@@ -69,7 +70,8 @@ class OnePasswordConfig(DataSpec):
 
 
 async def _run_op(args: list[str], stdin: Optional[str] = None) -> tuple[int, str, str]:
-    """Run ``op`` with ``args``; ``(exit code, stdout, stderr)``. Never logs stdout (it may be a value)."""
+    """Run ``op`` with ``args``; ``(exit code, stdout, stderr)``. Never logs stdout (it may be a value). Cancelled, it
+    stops the command: it may be waiting for the person."""
     if shutil.which("op") is None:
         raise OnePasswordCliMissing("the 1Password CLI (`op`) is not installed on this machine")
     # ``op`` reads a template only from a real pipe: asyncio's PIPE is a socket on macOS, which ``op``
@@ -88,7 +90,13 @@ async def _run_op(args: list[str], stdin: Optional[str] = None) -> tuple[int, st
     finally:
         if read_end is not None:
             os.close(read_end)
-    out, err = await proc.communicate()
+    try:
+        out, err = await proc.communicate()
+    except asyncio.CancelledError:
+        with suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        raise
     return proc.returncode or 0, out.decode(), err.decode()
 
 

@@ -33,7 +33,7 @@ from typing import Any, AsyncIterator, Iterator, Optional
 from pydantic import SecretStr
 
 from flow_sdk.core import cloud_drivers
-from flow_sdk.core.pending_change import PendingChanges
+from flow_sdk.core.pending_change import PendingChanges, ends_with_app
 from flow_sdk.request_context.calling_process import calling_process
 from flow_sdk.request_context.detached import create_detached_task, detached_context
 from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange, OpenFailure, VaultAccess, VaultAccessSpec
@@ -172,9 +172,11 @@ def _read_with(cloud: str) -> list[Any]:
 @asynccontextmanager
 async def using(target: Any) -> AsyncIterator[None]:
     """Around a command that can sign in, or find nobody signed in: the state is asked again after, however it
-    ended. ``target`` is the vault it works on, or a manager's name for every sign-in of it known here."""
+    ended. It may ask the person, so it ends with the app. ``target`` is the vault it works on, or a manager's name
+    for every sign-in of it known here."""
     try:
-        yield
+        with ends_with_app():
+            yield
     finally:
         if not isinstance(target, str):
             await access_of(target)

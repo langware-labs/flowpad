@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from flow_sdk.builtin.credential_service import prepare_vault
 from flow_sdk.core.pending_change import stop_all
 from flow_sdk.request_context.calling_process import called_by
 from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange, SecretVaultSpec
@@ -226,6 +227,19 @@ async def test_the_app_closing_does_not_wait_for_the_person(op, told):
     stop_all()
     answer = await opening
     assert (answer.state, answer.waiting, answer.failure) == ("sealed", False, "")
+    with pytest.raises(ProcessLookupError):
+        os.kill(op.ran("vault")[0], 0)
+
+
+async def test_the_app_closing_ends_a_request_that_waits_for_the_person(op):
+    """Saving a vault looks it up, and 1Password asks before it answers."""
+    op.put("hold")
+    saving = asyncio.create_task(prepare_vault({"manager": "onepassword", "config": {"vault": "Ours"}}))
+    await _until(lambda: op.ran("vault"))
+    stop_all()
+    async with asyncio.timeout(5):
+        with pytest.raises(asyncio.CancelledError):
+            await saving
     with pytest.raises(ProcessLookupError):
         os.kill(op.ran("vault")[0], 0)
 
