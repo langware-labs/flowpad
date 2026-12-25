@@ -16,6 +16,7 @@ call's events:
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar, Literal, Optional
 
 from pydantic import ConfigDict
@@ -57,6 +58,9 @@ class CallEvent(DataSpec):
     text: str = ""
     #: The provider's id for the sentence — a stored sentence's natural key, so a replay is one row.
     item_id: str = ""
+    #: When the sentence began on the line. Its text comes later, and the caller's later than the
+    #: voice's, so this is what puts a call in order. ``None``: now.
+    began_at: Optional[datetime] = None
     #: On ``delegate``: the id the answer is returned under (``CallSession.resolve``).
     ask_id: str = ""
     #: The sentence's audio, when the channel keeps it (a sound-file call does).

@@ -95,8 +95,8 @@ async def test_a_call_on_any_voice_channel_is_one_conversation_the_agent_answers
 
             # 2. every sentence a message, attributed, stored the same way on every channel
             answer = f"You have two meetings {nonce}."
-            # On a live line the caller speaks over the greeting, which lands when it finishes speaking.
-            expected = [call_started(call), UTTERANCE, *(["Hello, how can I help?"] if double.greets else []), answer, CALL_ENDED]
+            # On a live line the caller speaks over the greeting. Its text arrives last; it still began first.
+            expected = [call_started(call), *(["Hello, how can I help?"] if double.greets else []), UTTERANCE, answer, CALL_ENDED]
             messages = sorted(await FlowMessage.get_all({"conversation_id": conversation_id}), key=lambda m: str(m.sent_at))
             texts = [m.text for m in messages]
             assert texts == expected, texts

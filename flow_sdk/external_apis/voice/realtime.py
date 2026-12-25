@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable, Mapping, Optional
 
 from websockets.exceptions import ConnectionClosed
@@ -191,6 +192,8 @@ class RealtimeCallSession:
         #: Responses asked for while one was in progress, sent in order as each finishes.
         self._queued: list[dict] = []
         self._last: Optional[dict] = None
+        #: When each sentence began: the first the line said of its item.
+        self._began: dict[str, datetime] = {}
 
     async def events(self) -> AsyncIterator[CallEvent]:
         async with self._connect() as conn:
@@ -220,6 +223,8 @@ class RealtimeCallSession:
             async for raw in conn:
                 payload = raw.model_dump() if hasattr(raw, "model_dump") else dict(raw)
                 kind = payload.get("type")
+                if item_id := payload.get("item_id"):
+                    self._began.setdefault(item_id, datetime.now(timezone.utc))
                 if kind == "response.created":
                     self._responding = True
                 elif kind == "response.done":
@@ -238,7 +243,7 @@ class RealtimeCallSession:
                     continue
                 event = event_of(payload)
                 if event is not None:
-                    arrived.put_nowait(event)
+                    arrived.put_nowait(event.model_copy(update={"began_at": self._began.get(event.item_id)}))
         except ConnectionClosed as exc:
             # The line went away without a goodbye (a browser tab closed, a phone dropped): that
             # is how calls end, not a failure of this one.

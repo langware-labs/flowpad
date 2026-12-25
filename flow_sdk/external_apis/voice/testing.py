@@ -123,6 +123,9 @@ class FakeRealtime:
             # The greeting is a response, and it is still being spoken when the caller's question and
             # the voice's request to the agent arrive: an answer must wait for it to finish.
             await ws.send_json({"type": "response.created", "event_id": "e", "response": {"id": "r_greet"}})
+            await ws.send_json({"type": "response.output_audio_transcript.delta", "event_id": "e", "response_id": "r_greet",
+                                "item_id": "greet", "output_index": 0, "content_index": 0, "delta": GREETING[:5]})
+            await ws.send_json({"type": "input_audio_buffer.speech_started", "event_id": "e", "item_id": "u1", "audio_start_ms": 900})
             words = self.utterance.split(" ")
             half = max(1, len(words) // 2)
             for delta in (" ".join(words[:half]), " " + " ".join(words[half:])):

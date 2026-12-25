@@ -64,7 +64,9 @@ def voice_instructions(agent, call: IncomingCall) -> str:
         f"You are the voice of {name}, on a live call with {who}.",
         "Speak briefly and naturally, in the caller's language.",
         "You know nothing yourself: for any question, request or fact, call ask_agent with the caller's full "
-        "request, say a short filler while you wait, then say its answer in your own words.",
+        "request, say a short filler while you wait, then tell the caller what it answered. Its answer is final: "
+        "keep every fact, name and number as given, even when it looks odd or wrong to you, and never correct, "
+        "complete or replace it.",
     ]
     if call.brief:
         lines.append(f"You placed this call. Its purpose: {call.brief}. Open by greeting them and saying why you call.")
@@ -233,7 +235,7 @@ def sentence_item(source, driver, call: IncomingCall, event: CallEvent):
             conversation=thread_origin(kind, account, call.caller, call.conversation_key),
             sender=person_profile(kind, account, address, name),
             recipients=(person_profile(kind, account, call.caller),) if ours else (),
-            sent_at=datetime.now(timezone.utc),
+            sent_at=event.began_at or datetime.now(timezone.utc),
             attachments=attachments,
         ),
     )
