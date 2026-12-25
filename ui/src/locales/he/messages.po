@@ -11103,9 +11103,9 @@ msgid "Could not change enabled state"
 msgstr "לא ניתן היה לשנות את מצב ההפעלה"
 
 #: src/components/automations/AutomationPage.tsx
-#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/use-automation-controls.ts
 msgid "Could not change it"
 msgstr "לא ניתן לשנות"
 
@@ -13707,6 +13707,7 @@ msgstr "מחיקה"
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/pages/hub-home/machines-bulk.ts
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Delete"
@@ -30032,6 +30033,7 @@ msgstr "ארגז חול לתבניות"
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "Pause"
 msgstr "השהו"
 
@@ -30045,6 +30047,7 @@ msgstr "מושהה"
 #: src/components/data-sources/status-style.ts
 #: src/components/items/item-state.ts
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/pages/hub-home/HubHome.tsx
 msgid "Paused"
 msgstr "מושהה"
@@ -33824,6 +33827,7 @@ msgstr "תוצאות"
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/journey/JourneyViewer.tsx
 #: src/tabs/useTerminalStripController.tsx
 msgid "Resume"
