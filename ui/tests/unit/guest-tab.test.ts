@@ -1,6 +1,7 @@
 /** A guest tab — content owned by another project than the tab — carries its projects, and opens in its own. */
 import { dataManager, Tab } from '@sdk';
-import { isGuestTab, tabItem } from '@src/tabs/tab-row-item';
+import { isGuestTab } from '@src/tabs/guest-tab';
+import { tabItem } from '@src/tabs/tab-row-item';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 import { describe, expect, it } from 'vitest';
@@ -30,6 +31,13 @@ describe('guest tab', () => {
   it('names both projects on the chip of a guest tab only', () => {
     expect(tabItem(docTab('5a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, B)).guest).toEqual({ projectId: B, homeProjectId: A });
     expect(tabItem(docTab('7a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, A)).guest).toBeUndefined();
+  });
+
+  it("marks another project's session, shown in this strip, the same way", () => {
+    const target_id = '6a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e';
+    const pointer = DockPointer.forShell(`agentic_process-${target_id}`).presentedInProject(A).toJSON();
+    const tab = { pointer, target_type: 'agentic_process', target_id, project_id: A, target_project_id: B };
+    expect(tabItem(new Tab(tab as never)).guest).toEqual({ projectId: B, homeProjectId: A });
   });
 
   it("stays a guest when clicked: the row's own update carries no owner and may name a stale project", () => {

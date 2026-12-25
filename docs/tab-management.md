@@ -268,7 +268,10 @@ project's strip.
 3. **presenting project in the URL** (`/dock/project/<P>/<sub>`) → P. Only `flow show`
    (and a Vibe host's own presentation) builds such a URL for someone else's asset, so
    a tab there whose asset belongs elsewhere is a **guest tab** of P (green underline;
-   its card shows the asset's own project — the row's `target_project_id`);
+   its card shows the asset's own project — the row's `target_project_id`). A session
+   shown there is one too: its chip, Back and a reload keep P on screen (`guestProject`,
+   `load-shell.ts`). "Open in <project>" names the content's own project in the URL's scope,
+   and the tab moves there; a closed one reopens where it is opened);
 4. **scope-keyed BROWSE row** (Assets list/folder, Explorer; read off the tab hash) →
    its scope's project (`all` / `user` / `filter:` → Global) — never an editor/wiki
    sub-pointer (`isContentSubPointer`), which is content;

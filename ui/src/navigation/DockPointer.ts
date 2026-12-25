@@ -2757,13 +2757,15 @@ export class DockPointer implements IDockPointer {
 
   /** The inverse of {@link presentedInProject}: this dock shown in its content's OWN
    *  project — a project pointer is re-rooted at `projectId`, any other dock drops
-   *  its presenting project. */
+   *  its presenting project and names its own in the URL, which moves its tab there. */
   inOwnProject(projectId: string): DockPointer {
-    const pointer =
-      this.viewType === ViewType.PROJECT
-        ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
-        : this.pointer;
-    const copy = new DockPointer(this.viewType, pointer, this.options, this.layout, this.page);
+    const isProject = this.viewType === ViewType.PROJECT;
+    const pointer = isProject
+      ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
+      : this.pointer;
+    const options =
+      isProject || this.scopeKeyed ? this.options : withScopeFilterOptions(this.options, projectScope(projectId));
+    const copy = new DockPointer(this.viewType, pointer, options, this.layout, this.page);
     copy.storedWorkspaceContent = this.storedWorkspaceContent;
     return copy;
   }

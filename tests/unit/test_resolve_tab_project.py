@@ -284,6 +284,38 @@ async def test_a_shown_app_opens_in_the_showing_sessions_project(world: World) -
     assert tab.id in {t.id for t in await _build_tab_list(world.b.id)}  # the session's strip lists it
 
 
+@pytest.mark.asyncio
+async def test_a_shown_session_stays_until_it_is_opened_in_its_own_project(world: World) -> None:
+    """A session shown in another project's strip is a guest there. Visiting its address moves
+    nothing; "Open in <project>" (presented in its own project) takes the tab home for good."""
+    session = AgenticProcess(project_id=world.a.id, pty_mode=False)
+    await session.save()
+    sub = f"agentic_process-{session.id}"
+
+    async def visit(**extra: object) -> Tab:
+        tab = await ensure_tab(_ptr("shell", sub, **extra), target_type="agentic_process", target_id=session.id)
+        listed = await _build_tab_list(tab.project_id)
+        return next(t for t in listed if t.id == tab.id)
+
+    shown = await visit(presentedIn=world.b.id)
+    assert (shown.project_id, shown.target_project_id) == (world.b.id, world.a.id)
+    assert (await visit()).project_id == world.b.id
+    assert (await visit(presentedIn=world.a.id)).project_id == world.a.id
+    assert (await visit()).project_id == world.a.id
+
+
+@pytest.mark.asyncio
+async def test_a_shown_session_that_was_closed_reopens_where_it_is_opened(world: World) -> None:
+    session = AgenticProcess(project_id=world.a.id, pty_mode=False)
+    await session.save()
+    sub = f"agentic_process-{session.id}"
+    opened = {"target_type": "agentic_process", "target_id": session.id}
+    shown = await ensure_tab(_ptr("shell", sub, presentedIn=world.b.id), **opened)
+    await shown._soft_hide()
+    assert (await ensure_tab(_ptr("shell", sub), **opened)).project_id == world.a.id
+    assert shown.id in {t.id for t in await _build_tab_list(world.a.id)}
+
+
 # flowpad:capsule tag
 # version: 1
 # data:

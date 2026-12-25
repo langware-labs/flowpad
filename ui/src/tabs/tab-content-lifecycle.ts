@@ -1,6 +1,7 @@
 import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { isEmbeddedView } from '@src/tabs/embedded-tab';
+import { goesHome } from '@src/tabs/guest-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isContentAssetDock } from '@src/navigation/content-asset-dock';
@@ -166,10 +167,13 @@ async function materializeTab(
     !!existingTab &&
     (await perfTime('materializeTab.resolveDockTarget(project)', () => tabManager.resolveDockTarget(dock)))
       .projectId !== (existingTab.project_id ?? null);
+  // A session's sub tab stays the session's, and a dependency's app its consumer's, whatever the URL's scope.
+  const takesHome =
+    !!existingTab && !hostTabId && !dock.options?.consumerProject && goesHome(existingTab, dock.scopeProjectId);
   // Reuse an existing tab verbatim EXCEPT a project-less content tab (see the
-  // project self-heal below), a tab whose derived project is stale (above), one that needs
-  // re-parenting into the active workspace, or one carrying a stale parent
-  // edge. All four fall through to `getFromDockPointer`, which re-derives
+  // project self-heal below), a tab whose derived project is stale or that goes home
+  // (above), one that needs re-parenting into the active workspace, or one carrying a
+  // stale parent edge. All of them fall through to `getFromDockPointer`, which re-derives
   // project_id from the asset and adopts (or sheds) the parent, self-healing
   // the row.
   //
@@ -182,6 +186,7 @@ async function materializeTab(
   if (
     existingTab &&
     !derivedProjectStale &&
+    !takesHome &&
     (existingTab.project_id || !isContentAssetDock(dock)) &&
     !needsReparent &&
     !staleParentEdge
@@ -197,7 +202,7 @@ async function materializeTab(
   // footer projects-chip to a single project. Use the scoped list only to find
   // the materialized tab, then re-read the UNSCOPED global list for adoption.
   const { tabs: scoped } = await perfTime('materializeTab.ensureDock', () =>
-    tabManager.ensureDock(dock, {
+    tabManager.ensureDock(takesHome ? dock.presentedInProject(existingTab.target_project_id) : dock, {
       parentTabId,
       // Unset, the backend places a new tab right after the one last on screen.
       afterTabId: last ? existing.at(-1)?.id : null,

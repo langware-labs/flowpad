@@ -27,6 +27,7 @@ import {
 import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { favoriteTargetForDock } from '@src/components/favorites/favorite-target';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
+import { isGuestTab } from '@src/tabs/guest-tab';
 import { resumeDock, tabDock } from '@src/tabs/project-entry';
 import { type TabStripItem } from '@src/components/tabs/TabStrip';
 import { useEntity } from '@src/hooks/entity-hooks';
@@ -207,6 +208,7 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       hasError: lifecycleOverlay.hasError,
       statusReason,
       renameable: true,
+      guest: guestOf(tab),
       card: processId ? (
         <ProcessTabCard
           processId={processId}
@@ -290,14 +292,6 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
 function guestOf(tab: Tab): TabStripItem['guest'] {
   if (!isGuestTab(tab)) return undefined;
   return { projectId: tab.target_project_id, homeProjectId: tab.project_id };
-}
-
-/** A guest tab shows content owned by another project than the tab's own. Both
- *  ids must be known — a projectless tab or target is never a guest. */
-export function isGuestTab<T extends Pick<Tab, 'project_id' | 'target_project_id'>>(
-  tab: T,
-): tab is T & { project_id: string; target_project_id: string } {
-  return !!tab.project_id && !!tab.target_project_id && tab.project_id !== tab.target_project_id;
 }
 
 /** Map the ordered tabs → chips. */
