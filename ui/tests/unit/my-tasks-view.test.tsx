@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   setStatus: vi.fn(),
   openPage: vi.fn(),
   openDock: vi.fn(),
+  dock: null as { page: string } | null,
   sessions: [] as unknown[],
 }));
 vi.mock('@src/components/entity-batch/EntityBatchHydrator', () => ({ useEntityBatch: () => h.sessions }));
@@ -37,7 +38,7 @@ vi.mock('@src/components/conversation/task-it', async (orig) => ({
   TaskOwnerMenu: () => null,
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: h.openDock, openPage: h.openPage }, currentDock: null }),
+  useDockNavigation: () => ({ navigation: { openDock: h.openDock, openPage: h.openPage }, currentDock: h.dock }),
 }));
 
 import { Task, TaskKind } from '@sdk';
@@ -73,6 +74,7 @@ afterEach(() => {
   h.setStatus.mockReset();
   h.openPage.mockReset();
   h.openDock.mockReset();
+  h.dock = null;
   h.sessions = [];
 });
 
@@ -161,6 +163,15 @@ describe('MyTasksView', () => {
     expect(screen.queryByTestId('my-tasks-session-without')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Fix the refresh'));
     expect(h.openDock.mock.calls[0][0].toUrl()).toContain('agentic_process-p1');
+  });
+
+  it.each([['desk', 'task-'], ['hub', 'conversation/c-']])('on the %s a row opens %s<id>', (page, target) => {
+    const id = '7a5c0001-0000-4000-8000-000000000001';
+    h.dock = { page };
+    h.incoming = [row(id, 'to_do')];
+    render(<MyTasksView pointer={null} />);
+    fireEvent.click(screen.getByText(`task ${id}`));
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain(target + id);
   });
 
   it('a run that failed says why under the recap it did not replace', async () => {

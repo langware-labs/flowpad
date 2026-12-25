@@ -104,11 +104,12 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
     }
   };
 
+  /** A row opens its task. The hub keeps no task file, so its task page is empty: there it opens the conversation. */
   const openRow = (row: VibeTaskRow) =>
     navigation.openDock(
-      row.conversationId
+      page === PageId.HUB && row.conversationId
         ? DockPointer.forConversation(row.conversationId)
-        : DockPointer.forAssetEditorByTypeId('task', row.task.typeId),
+        : DockPointer.forTasks(row.task.id),
     );
 
   /** Who may own a task: the people on it, me, then the address book. */
