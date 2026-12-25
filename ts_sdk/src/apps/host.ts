@@ -16,7 +16,7 @@
 import { dataManager, type AnyEntity } from '../APIEntity';
 import { TypeId } from '../models/TypeId';
 import { installTooltips } from '../viewers/dom';
-import { hasHost, onHostMessage, postToHost, THEME_MESSAGE } from './nano-protocol';
+import { hasHost, onHostMessage, postToHost, SKIN_PLEASE_MESSAGE, THEME_MESSAGE } from './nano-protocol';
 
 /** The endpoint this page is being served by, from `location.pathname`. */
 export function appTypeId(pathname: string = location.pathname): TypeId | null {
@@ -199,7 +199,7 @@ export function applyHostTheme(): 'light' | 'dark' {
   // finished loading, and a message sent before this listener existed is gone —
   // so the guest starts the exchange rather than hoping it was heard. With no
   // host, the URL seed and the OS preference already gave a correct first paint.
-  postToHost({ type: 'flowpad:skin-please' });
+  postToHost({ type: SKIN_PLEASE_MESSAGE });
   return theme;
 }
 

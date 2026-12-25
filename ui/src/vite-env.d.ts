@@ -15,4 +15,6 @@ declare module '*.po' {
 declare module 'virtual:nano-guest' {
   const script: string;
   export default script;
+  /** What it exports. */
+  export const names: string[];
 }

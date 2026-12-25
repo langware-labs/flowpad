@@ -1,8 +1,9 @@
 /**
- * What a LOCKED nano-app gets under `/sdk/flowpad-sdk.js`: `nano`, `conversationApp` and the DOM builder `h`, and
- * nothing that can reach a network. It is bundled alone (`ui/nano-guest-plugin.ts`) and put into the frame by the host, so it
+ * What a LOCKED nano-app gets under `/sdk/flowpad-sdk.js`: `nano`, `conversationApp`, the DOM builder `h` and
+ * `humanizeSeconds`, and nothing that can reach a network. It is bundled alone (`ui/nano-guest-plugin.ts`) and put into the frame by the host, so it
  * must import only files that import no SDK: `ui/tests/unit/nano-layers.test.ts` holds that.
  */
+import { humanizeSeconds } from '../utils/duration';
 import { h } from '../viewers/dom';
 import { APP_ACTION_FAILED, conversationAppOf, NotDone, type ConversationApp } from './conversation-app';
 import { mountSlot, nanoApp, type NanoApp } from './nano-core';
@@ -75,6 +76,6 @@ async function start(): Promise<NanoApp> {
   }));
 }
 
-export { h };
+export { h, humanizeSeconds };
 export const nano = { start };
 export const conversationApp = { start: async (): Promise<ConversationApp> => conversationAppOf(await start()) };

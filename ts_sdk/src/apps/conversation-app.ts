@@ -78,7 +78,7 @@ export interface AppCall {
 
 /** A button Flowpad draws for the app: the channel's own shape, so both are drawn by one toolbar. With `act`
  *  Flowpad does that itself on the press, and the app hears the press (`onAction`) once it is done. */
-export type AppAction = Pick<IActionSpec, 'id' | 'label'> & Partial<IActionSpec> & { act?: AppCall };
+export type AppAction = IActionSpec & { act?: AppCall };
 
 /** What the app wants shown. Everything is optional; what it leaves out is not drawn. */
 export interface AppShown {

@@ -25,6 +25,8 @@ export const NANO_OUTPUT_MESSAGE = 'flowpad:nano-output';
 export const NANO_ERROR_MESSAGE = 'flowpad:nano-error';
 /** The host's look: dark or light, and the values of its colour tokens. */
 export const THEME_MESSAGE = 'flowpad:theme';
+/** The app asks for that look (`{type}`): one sent before it listened is gone. */
+export const SKIN_PLEASE_MESSAGE = 'flowpad:skin-please';
 
 export type NanoSlot = 'header' | 'block' | 'panel' | 'page';
 

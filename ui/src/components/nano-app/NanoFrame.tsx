@@ -8,6 +8,7 @@ import {
   NANO_READY_MESSAGE,
   NANO_SAVE_MESSAGE,
   NANO_SIZE_MESSAGE,
+  SKIN_PLEASE_MESSAGE,
   THEME_MESSAGE,
   type HostMessage,
   type NanoOpened,
@@ -82,7 +83,7 @@ export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function Na
       switch (data?.type) {
         case undefined:
           return;
-        case 'flowpad:skin-please':
+        case SKIN_PLEASE_MESSAGE:
           return pushSkin();
         case NANO_READY_MESSAGE:
           if (source.mode === 'locked')

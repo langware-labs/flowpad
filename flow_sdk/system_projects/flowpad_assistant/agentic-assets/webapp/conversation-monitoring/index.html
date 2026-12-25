@@ -4,7 +4,7 @@
   <body>
     <main class="app"></main>
     <script type="module">
-      import { conversationApp, h } from '/sdk/flowpad-sdk.js';
+      import { conversationApp, h, humanizeSeconds } from '/sdk/flowpad-sdk.js';
       const app = await conversationApp.start();
       const t = app.text;
       const STATUS = {
@@ -20,12 +20,7 @@
       const moved = new Map();
       let now = null;
 
-      function took(from, to) {
-        if (!from || !to || to < from) return '';
-        const s = Math.round(to - from);
-        const pair = (big, small, unit, rest) => `${Math.floor(s / big)}${unit}${Math.floor((s % big) / small) ? ` ${Math.floor((s % big) / small)}${rest}` : ''}`;
-        return s < 60 ? `${s}s` : s < 3600 ? pair(60, 1, 'm', 's') : s < 86400 ? pair(3600, 60, 'h', 'm') : `${Math.floor(s / 86400)}d`;
-      }
+      const took = (from, to) => (from && to >= from ? humanizeSeconds(to - from) : '');
       function standing(issue, status) {
         const lasted = took(issue.opened_at, issue.resolved_at);
         if (status === 'resolved') return lasted ? t('Resolved by itself after {took}', { took: lasted }) : t('Resolved by itself');

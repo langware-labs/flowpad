@@ -15,8 +15,8 @@ describe('the layers of a conversation app', () => {
     expect(imports(join(APPS, 'nano-protocol.ts'))).toEqual([]);
     expect(imports(join(APPS, 'nano-core.ts'))).toEqual(['./nano-protocol']);
     expect(imports(join(APPS, 'conversation-app.ts'))).toEqual([]);
-    expect(imports(join(APPS, 'guest.ts')).sort()).toEqual(['../viewers/dom', './conversation-app', './nano-core', './nano-protocol']);
-    expect(imports(join(APPS, '../viewers/dom.ts'))).toEqual([]);
+    expect(imports(join(APPS, 'guest.ts')).sort()).toEqual(['../utils/duration', '../viewers/dom', './conversation-app', './nano-core', './nano-protocol']);
+    for (const file of ['../viewers/dom.ts', '../utils/duration.ts']) expect(imports(join(APPS, file))).toEqual([]);
   });
 
   it('the frame of a nano-app knows no message and no conversation', () => {

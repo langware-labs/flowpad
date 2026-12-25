@@ -22,7 +22,8 @@ import {
 } from './ConversationBottomRibbon';
 import type { AppDrawer, AppPanel } from '@src/components/conversation-app/useConversationApp';
 import { useIsMobile } from '@src/hooks/use-mobile';
-import { useHasContext } from './useHasContext';
+import { hasContext } from './conversation-context-aggregation';
+import { useConversationMessages } from './conversation-messages-query';
 import { ConversationContextPanel } from './ConversationContextPanel';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { ChannelParticipants } from './ChannelParticipants';
@@ -323,10 +324,10 @@ export function ConversationPanel({
 
   // The app, then Context, then Runs. A tab is there when it has something to say; with none, neither are the
   // strip and the ribbon that open them.
-  const hasContext = useHasContext(conversationId, convEntity);
+  const contextShown = hasContext(useConversationMessages(conversationId), convEntity);
   const tabs: ConversationSideTabInfo[] = [
     ...(appPanel ? [{ id: 'app' as const, label: appPanel.title, icon: PanelRight, badge: appPanel.badge }] : []),
-    ...(hasContext ? [{ id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) }] : []),
+    ...(contextShown ? [{ id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) }] : []),
     ...(runEntries.length ? [{ id: 'runs' as const, label: t`Runs`, icon: History, badge: runEntries.length }] : []),
   ];
 

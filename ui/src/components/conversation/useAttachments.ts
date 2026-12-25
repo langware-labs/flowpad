@@ -6,6 +6,7 @@ import {
   AttachmentType,
   BodyStatus,
   attachmentDataString,
+  attachmentFileName,
   isAttachmentMissing,
   type Attachment,
   type AttachmentReference,
@@ -208,7 +209,7 @@ export function attachmentSummary(fm: FlowMessage | null | undefined): string {
   const types = [...new Set(attachedEntities(fm).map((t) => t.type))].map(labelForType);
   const files = (fm?.attachment ?? [])
     .filter((a) => a.attachment_type === AttachmentType.FILE)
-    .map((a) => attachmentDataString(a).split('/').pop() ?? '')
+    .map(attachmentFileName)
     .filter(Boolean);
   return [...types, ...files].join(', ');
 }

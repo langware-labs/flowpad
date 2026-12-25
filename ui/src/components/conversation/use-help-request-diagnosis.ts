@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  attachmentDataString,
+  attachmentFileName,
   DIAGNOSIS_FILE,
   type FlowMessage,
   type HelpRequestDiagnosis,
@@ -13,7 +13,7 @@ import { useConversationMessages } from './conversation-messages-query';
 const hasDiagnosisFile = (fm: FlowMessage) =>
   !!fm.body_downloaded &&
   (fm.attachment ?? []).some(
-    (a) => attachmentDataString(a).split('/').pop() === DIAGNOSIS_FILE && !isAttachmentMissing(fm, a),
+    (a) => attachmentFileName(a) === DIAGNOSIS_FILE && !isAttachmentMissing(fm, a),
   );
 
 /** A help request's diagnosis state (`help-request-diagnosis`), read on mount and, while the diagnosis or its fix still

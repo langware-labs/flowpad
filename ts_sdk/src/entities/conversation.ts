@@ -447,6 +447,12 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     return this.channel_spec?.transport === ChannelTransport.Source;
   }
 
+  /** The automation (a trigger's id) this conversation belongs to, or null. Mirrors Python `trigger_id_of`. */
+  get automationId(): string | null {
+    const source = this.channel_source_id ?? '';
+    return source.startsWith('trigger-') ? source.slice('trigger-'.length) : null;
+  }
+
   /** Link the plan sessions that predate the conversation's `PLAN_ROLE` link (`index-plan-sessions`).
    *  Runs once per conversation: the backend stamps `plan_sessions_indexed_at` and the row update arrives
    *  over the socket. */

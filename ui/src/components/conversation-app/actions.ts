@@ -30,6 +30,10 @@ const ANY_APP: Record<string, Action> = {
   'message.value': ({ message }, args) => cardOf(message(args.message)),
 };
 
+/** Whether an app may have this done. One rule: what is refused when it is asked for is not drawn as a button either. */
+export const mayDo = (name: string, shipped: boolean) =>
+  Object.hasOwn(ANY_APP, name) || (shipped && Object.hasOwn(SHIPPED_APP, name));
+
 /**
  * Do what an app asked for by name. `pressed`: the ask is a button Flowpad drew and the person pressed, which is the
  * only way to a verb of the channel; from inside its own page an app that is not shipped gets `ANY_APP` alone.
@@ -41,7 +45,6 @@ export async function runAction(
   args: Record<string, unknown> = {},
 ): Promise<unknown> {
   if (name === CHANNEL_ACT && pressed) return context.conversation.act(words(args.action), words(args.text));
-  const action = (Object.hasOwn(ANY_APP, name) && ANY_APP[name]) || (shipped && Object.hasOwn(SHIPPED_APP, name) && SHIPPED_APP[name]);
-  if (!action) throw new Error(`This app may not do that: ${name}`);
-  return action(context, args);
+  if (!mayDo(name, shipped)) throw new Error(`This app may not do that: ${name}`);
+  return (ANY_APP[name] ?? SHIPPED_APP[name])(context, args);
 }

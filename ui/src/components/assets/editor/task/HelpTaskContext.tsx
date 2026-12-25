@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { File, MessageSquare, UserRoundCheck } from 'lucide-react';
-import { attachmentDataString, type FlowMessage, HELP_REQUEST_FILE, type Task, taskReporter } from '@sdk';
+import { attachmentFileName, type FlowMessage, HELP_REQUEST_FILE, type Task, taskReporter } from '@sdk';
 import { isImagePromptFileAttachment } from '@src/components/conversation/attachment-actions/prompt-attachment';
 import { isDownloadableFileAttachment } from '@src/components/conversation/attachment-url';
 import { fileLook } from '@src/components/conversation/context-files';
@@ -126,7 +126,7 @@ export function RequestFiles({ message, conversationId }: { message: FlowMessage
   const staged = useFlowMessageAttachments(message?.id);
   const names = (message?.attachment ?? [])
     .filter((attachment) => isDownloadableFileAttachment(attachment) || isImagePromptFileAttachment(attachment))
-    .map((attachment) => attachmentDataString(attachment).split('/').pop() ?? '')
+    .map(attachmentFileName)
     .filter((name) => name && name !== HELP_REQUEST_FILE);
   if (names.length === 0) return null;
   return (

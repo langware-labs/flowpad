@@ -1,6 +1,6 @@
 import { FSRef, TypeId, WebApp } from '@sdk';
 import type { Conversation } from '@sdk/entities/conversation';
-import { FlowMessageKind, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
+import { helpRequestOf, type FlowMessage } from '@sdk/entities/flow-message';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { APP_OF_KIND, HELP_REQUEST_APP, SHIPPED_APPS } from './shipped';
 
@@ -20,9 +20,6 @@ async function pageOf(typeId: TypeId): Promise<string> {
   return new FSRef(page, LOCAL_COMPUTE_NODE).read();
 }
 
-const asksForHelp = (message: FlowMessage) =>
-  [FlowMessageKind.HELP_REQUEST, FlowMessageKind.DIAGNOSIS].some((kind) => messageKind(message) === kind);
-
 /**
  * Which app a conversation is shown through, or null for a plain one. The kind the hub stamped, then the trait its
  * channel declares, then a request for help in it, then the app THIS computer chose (`Conversation.setApp`). An app
@@ -34,7 +31,7 @@ export function activeAppOf(
 ): ActiveApp | null {
   if (!conversation) return null;
   const name =
-    APP_OF_KIND[conversation.kind ?? ''] || conversation.channel_spec?.app || (messages.some(asksForHelp) ? HELP_REQUEST_APP : '');
+    APP_OF_KIND[conversation.kind ?? ''] || conversation.channel_spec?.app || (helpRequestOf(messages) ? HELP_REQUEST_APP : '');
   if (SHIPPED_APPS[name]) return { key: name, shipped: true, load: SHIPPED_APPS[name] };
   const chosen = conversation.appTypeId;
   return chosen && { key: chosen.toString(), shipped: false, load: () => pageOf(chosen) };

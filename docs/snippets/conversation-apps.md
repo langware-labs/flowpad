@@ -55,7 +55,8 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 | `save(data)` / `saved` | kept for the next visit to this conversation, on this computer |
 | `openPage()` | the app in place of the chat: its `<main data-slot="page">` |
 
-`h(tag, attributes, ...children)` builds elements, and what people wrote goes in as text. The look (`.card`, `.row`,
+`h(tag, attributes, ...children)` builds elements, and what people wrote goes in as text; `humanizeSeconds(200)` says
+`3m 20s`. The look (`.card`, `.row`,
 `.chip`, `.muted` …) is `ui/src/components/conversation-app/app-look.css`, given to every conversation app.
 
 ## Which app a conversation is shown through

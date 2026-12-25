@@ -1,4 +1,4 @@
-import guest from 'virtual:nano-guest';
+import guest, { names } from 'virtual:nano-guest';
 import pageCss from '@src/styles/app-page.css?raw';
 
 /**
@@ -22,7 +22,7 @@ const POLICY = [
 
 /** The same import an app of this computer writes answers the guest: one file, both ways of showing it. */
 const SDK_MODULE = `data:text/javascript,${encodeURIComponent(
-  'export const { nano, conversationApp, h } = globalThis.flowpadSdk;',
+  `export const { ${names.join(', ')} } = globalThis.flowpadSdk;`,
 )}`;
 const RUNTIME =
   `<style>${pageCss}</style><script type="importmap">${JSON.stringify({ imports: { '/sdk/flowpad-sdk.js': SDK_MODULE } })}</script>` +

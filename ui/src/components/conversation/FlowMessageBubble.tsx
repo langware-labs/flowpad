@@ -51,6 +51,7 @@ import type { ConversationMessage, ConversationParticipant } from '@sdk/entities
 import {
   AttachmentType,
   BodyStatus,
+  attachmentFileName,
   FlowMessageKind,
   APP_FILE,
   CARD_FILE,
@@ -63,7 +64,6 @@ import {
 import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-react';
 import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
-import { attachmentFileName } from './ChannelMessageExtras';
 import { MessageRunStatus } from './MessageRunStatus';
 import { ActionButtons } from './ConversationActions';
 import type { AppAction } from '@sdk/apps/conversation-app';
@@ -339,8 +339,8 @@ function senderRef(fm: FlowMessage, name: string, participants?: ConversationPar
 function useAutomationRule(conversationId: string | null | undefined): TypeId | null {
   const typeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
   const { data: conversation } = useEntity<Conversation>(typeId);
-  const ruleId = conversation?.channel_source_id;
-  return ruleId?.startsWith(`${Trigger.type}-`) ? new TypeId(ruleId) : null;
+  const rule = conversation?.automationId;
+  return rule ? new TypeId(Trigger.type, rule) : null;
 }
 
 export function FlowMessageBubble({

@@ -1,6 +1,6 @@
 import type { AppConversation, AppMessage, MessagesBatch } from '@sdk/apps/conversation-app';
 import type { Conversation } from '@sdk/entities/conversation';
-import { AttachmentType, attachmentDataString, isAttachmentMissing, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
+import { AttachmentType, attachmentFileName, isAttachmentMissing, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import type { TypeId } from '@sdk/models/TypeId';
 
@@ -16,7 +16,7 @@ export interface Viewer {
 const filesHere = (m: FlowMessage) =>
   (m.attachment ?? [])
     .filter((a) => a.attachment_type === AttachmentType.FILE && (a.local_path || m.body_downloaded) && !isAttachmentMissing(m, a))
-    .map((a) => attachmentDataString(a).split('/').pop() ?? '');
+    .map(attachmentFileName);
 
 /** A message as an app reads it: named fields only, never the row (`ts_sdk/src/apps/conversation-app.ts`). */
 export function appMessage(m: FlowMessage, { selfIds, nameOf, entitiesOf }: Viewer): AppMessage {

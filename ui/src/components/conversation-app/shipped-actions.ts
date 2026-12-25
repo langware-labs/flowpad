@@ -16,7 +16,6 @@ import {
   Project,
   QueryFilter,
   QueryRequest,
-  Trigger,
   TypeId,
   type FlowMessage,
   type IssueManualStatus,
@@ -88,7 +87,7 @@ async function openMachine(message: FlowMessage) {
 /** What a shipped app may do: each runs the SDK function its screen always ran. */
 export const SHIPPED_APP: Record<string, Action> = {
   'automation.open': ({ conversation, navigation }) =>
-    navigation.openDock(DockPointer.forAutomations({ trigger: (conversation.channel_source_id ?? '').slice(Trigger.type.length + 1) })),
+    navigation.openDock(DockPointer.forAutomations({ trigger: conversation.automationId ?? '' })),
   'automation.state': async (_, args) => ({
     asked: (await sessionsAbout((args.reports as unknown[]).map(String))).map((session) => session.target_typeid_str),
   }),

@@ -77,6 +77,9 @@ describe('what an app may show', () => {
     expect(asks({ name: 'channel.act', args: { action: 'approve' } })[0]).toMatchObject({ label: 'Approve', confirm: 'Approve this?' });
     expect(asks({ name: 'channel.act', args: { action: 'merge' } })).toEqual([]);
     expect(asks({ name: 'issue.fix' })).toEqual([]);
+    expect(asks({ name: 'message.show' })[0].label, 'what any app may do').toBe('Read more');
+    const under = { m1: [{ id: 'more', label: 'Go', act: { name: 'channel.act', args: { action: 'approve' } } }] };
+    expect(readShown({ actions: under }, rules)!.actions, 'a verb of the whole conversation, under one message').toEqual({});
     expect(readShown({ toolbar: [{ id: 'f', label: 'Fix', act: { name: 'issue.fix' } }] }, { ...rules, shipped: true })!.toolbar!.length).toBe(1);
   });
 });

@@ -83,8 +83,8 @@ import { useAttentionPolling } from '@src/components/data-sources/useAttentionPo
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
 import {
   FlowMessageKind,
+  helpRequestOf,
   markFlowMessagesReceived,
-  messageKind,
 } from '@sdk/entities/flow-message';
 import { FlowMessageBubble } from './FlowMessageBubble';
 import { messageSummary } from './ChannelMessageExtras';
@@ -821,9 +821,8 @@ export function ConversationView({
   };
   /** The message a help request is, which a worker is started on: the request, else its diagnosis. */
   const helpRequestId = useMemo(() => {
-    const feed = orderedItems.map((it) => (it.kind === ConversationItemKind.POINTER ? messagesById.get(it.messageId) : null));
-    const first = (kind: FlowMessageKind) => feed.find((fm) => fm && messageKind(fm) === kind)?.id;
-    return first(FlowMessageKind.HELP_REQUEST) ?? first(FlowMessageKind.DIAGNOSIS) ?? null;
+    const feed = orderedItems.flatMap((it) => (it.kind === ConversationItemKind.POINTER ? (messagesById.get(it.messageId) ?? []) : []));
+    return helpRequestOf(feed)?.id ?? null;
   }, [orderedItems, messagesById]);
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
   // it would tell it a new feed again -- a loop that starved every tab switch.

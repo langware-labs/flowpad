@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { dockPointerForLocalFile } from '@src/components/conversation/attachment-url';
-import { attachmentFileName } from '@src/components/conversation/ChannelMessageExtras';
+import { attachmentFileName } from '@sdk/entities/flow-message';
 
 /** The StreamInbox row's paperclip (mounted only when the count is above 0); opening it lists the files.
  *  Clicking a file does what clicking its chip in the message does — open it when it is

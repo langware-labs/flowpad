@@ -1,4 +1,4 @@
-import { APP_FILE, AttachmentType, FlowMessageKind, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
+import { APP_FILE, attachmentFileName, FlowMessageKind, isPromptAttachment, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 
 /** The kinds that only tell a person something. Every other kind is a card or a line of its own. */
@@ -21,10 +21,7 @@ export function mayFold(
   const kind = messageKind(fm) || FlowMessageKind.USER;
   if (!TELLS.has(kind) || fm.is_draft || fm.is_private || fm.invite || fm.app || asks(fm.id ?? '')) return false;
   if (kind !== FlowMessageKind.DIAGNOSIS && authoredBy(senderOf(fm), selfIds)) return false;
-  return !(fm.attachment ?? []).some(({ attachment_type: type, data }) => {
-    const carried = String(data ?? '');
-    return type === AttachmentType.PROMPT || carried.startsWith('prompt-') || carried.split('/').pop() === APP_FILE;
-  });
+  return !(fm.attachment ?? []).some((a) => isPromptAttachment(a) || attachmentFileName(a) === APP_FILE);
 }
 
 /** A run of folded messages, drawn as one line where they are. */

@@ -16,6 +16,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Agent, isTypeId, TypeId, WebApp } from '@sdk';
 import { Loader2 } from 'lucide-react';
 import { externalUrl, OPEN_AGENT_MESSAGE, OPEN_EXTERNAL_MESSAGE } from '@sdk/apps/host';
+import { SKIN_PLEASE_MESSAGE, THEME_MESSAGE } from '@sdk/apps/nano-protocol';
 import { agentDockById } from '@src/components/agents/use-agent-launcher';
 import { openExternal } from '@src/lib/open-external';
 import { isHubRelayed } from '@src/lib/hub-relayed';
@@ -219,7 +220,7 @@ export function AppDisplayViewer({
   // the channel the authority, which is what the seed comment above promises.
   const pushSkin = useCallback(() => {
     frameRef.current?.postToGuest({
-      type: 'flowpad:theme',
+      type: THEME_MESSAGE,
       theme: appDisplay.theme,
       view: appDisplay.view,
       // Read at send time: the palette is applied by an effect, so a value
@@ -236,7 +237,7 @@ export function AppDisplayViewer({
   useEffect(() => {
     pushSkin();
     const onGuest = (event: MessageEvent) => {
-      if ((event.data as { type?: string } | null)?.type === 'flowpad:skin-please') return pushSkin();
+      if ((event.data as { type?: string } | null)?.type === SKIN_PLEASE_MESSAGE) return pushSkin();
       if (!frameRef.current?.isGuest(event.source)) return;
       const dock = guestNavigation(event.data, project?.id);
       if (dock) return navigation.openDock(dock);

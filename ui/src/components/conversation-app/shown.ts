@@ -1,5 +1,6 @@
 import { CHANNEL_ACT, type AppAction, type AppCall, type AppShown } from '@sdk/apps/conversation-app';
 import type { IActionSpec } from '@sdk/models/ChannelSpec';
+import { mayDo } from './actions';
 
 /** What an app's word is checked against. */
 export interface ShownRules {
@@ -22,18 +23,18 @@ function readCall(value: unknown): AppCall | undefined {
   return { name: value.name, args: isObject(value.args) ? value.args : {} };
 }
 
-function readAction(value: unknown, rules: ShownRules): AppAction | null {
+function readAction(value: unknown, rules: ShownRules, verbs: readonly IActionSpec[]): AppAction | null {
   if (!isObject(value)) return null;
   const id = words(value.id, 80);
   const act = readCall(value.act);
   if (act?.name === CHANNEL_ACT) {
     // The channel's verb is drawn as the CHANNEL declares it, with its own question: an app cannot put "Read more"
     // on a merge, nor leave out that it asks first.
-    const verb = rules.channelActions.find((a) => a.id === act.args?.action);
+    const verb = verbs.find((a) => a.id === act.args?.action);
     return verb ? { ...verb, id: id || verb.id, act } : null;
   }
   const label = words(value.label, 60);
-  if (!id || !label || (act && !rules.shipped)) return null;
+  if (!id || !label || (act && !mayDo(act.name, rules.shipped))) return null;
   return {
     id,
     label,
@@ -47,11 +48,12 @@ function readAction(value: unknown, rules: ShownRules): AppAction | null {
   };
 }
 
-function readActions(value: unknown, rules: ShownRules): AppAction[] {
+/** `verbs`: what of its channel an app may put here. They act on the whole conversation, so only on the toolbar. */
+function readActions(value: unknown, rules: ShownRules, verbs: readonly IActionSpec[] = []): AppAction[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   return value
-    .map((one) => readAction(one, rules))
+    .map((one) => readAction(one, rules, verbs))
     .filter((one): one is AppAction => !!one && !seen.has(one.id) && !!seen.add(one.id))
     .slice(0, MAX_BUTTONS);
 }
@@ -66,7 +68,7 @@ export function readShown(raw: unknown, rules: ShownRules): AppShown | null {
   const title = isObject(raw.panel) ? words(raw.panel.title, 40) : '';
   const badge = isObject(raw.panel) ? raw.panel.badge : undefined;
   return {
-    toolbar: raw.toolbar === undefined ? undefined : readActions(raw.toolbar, rules),
+    toolbar: raw.toolbar === undefined ? undefined : readActions(raw.toolbar, rules, rules.channelActions),
     actions: Object.fromEntries(
       Object.entries(isObject(raw.actions) ? raw.actions : {})
         .filter(([id]) => known(id))
