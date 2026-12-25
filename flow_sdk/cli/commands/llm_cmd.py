@@ -533,13 +533,17 @@ def _test(
     ] = "claude",
     model: Annotated[Optional[str], typer.Option("--model", "-m", help="Test this model slug instead.")] = None,
 ) -> None:
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec  # noqa: PLC0415
+
     row = _pick(_rows(_status()), ref)
     if not model and row.kind == "endpoint":
         # The model the harness would actually spend, so a green verdict is about that model
         # rather than whichever one the hub finds cheapest.
         binding = _op("binding", {"endpoint_typeid": row.typeid, "harness": harness})
         entry = (binding.get("harnesses") or {}).get(harness) or {}
-        model = entry.get("model")
+        # The harness's own spelling (opencode's "openrouter/<model>") is not the endpoint's: opencode drops it too.
+        spec = driver_api_auth_spec(harness)
+        model = (entry.get("model") or "").removeprefix(spec.slug_prefix if spec else "")
     verdict = _op("test", {"endpoint_typeid": row.typeid, "model": model or ""})
     _ok({"source": row.name, **verdict})
 
