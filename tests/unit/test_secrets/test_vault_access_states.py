@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from flow_sdk.core.pending_change import stop_all
 from flow_sdk.request_context.calling_process import called_by
 from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange, SecretVaultSpec
 from flow_sdk.secrets import access, managers
@@ -205,6 +206,16 @@ async def test_cancel_stops_the_command_and_is_no_failure(op, told, change):
     assert await told() == 1
     op.drop("hold")
     assert (await access.change_access(OURS, AccessChange.OPEN)).state == "open"
+
+
+async def test_the_app_closing_does_not_wait_for_the_person(op, told):
+    await access.access_of(OURS)
+    opening = await _asking(op)
+    stop_all()
+    answer = await opening
+    assert (answer.state, answer.waiting, answer.failure) == ("sealed", False, "")
+    with pytest.raises(ProcessLookupError):
+        os.kill(op.ran("vault")[0], 0)
 
 
 async def test_one_vault_refused_leaves_the_other_of_the_same_sign_in_alone(op, told):

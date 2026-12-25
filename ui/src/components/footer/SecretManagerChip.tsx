@@ -52,6 +52,7 @@ export function SecretManagerChip() {
   const { place } = useVaultAbout(active);
   const look = useVaultLook(active, useVaultNeeded(active));
   const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState(false);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ActiveVault | null>(null);
 
@@ -87,7 +88,8 @@ export function SecretManagerChip() {
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <Tooltip>
+        {/* Not over the open menu: it would also take the Escape that closes the menu. */}
+        <Tooltip open={tip && !open} onOpenChange={setTip}>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <button

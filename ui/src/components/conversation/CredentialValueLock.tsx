@@ -95,7 +95,7 @@ function LockShell({ kind, children }: { kind: 'sealed' | 'vault'; children: Rea
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className={cn(kind === 'vault' ? 'w-[448px] max-w-[calc(100vw-1rem)]' : 'w-80')}
+        className={cn(kind === 'vault' ? 'w-[580px] max-w-[calc(100vw-1rem)]' : 'w-80')}
         align="start"
         collisionPadding={8}
         data-testid="credential-lock-popover">

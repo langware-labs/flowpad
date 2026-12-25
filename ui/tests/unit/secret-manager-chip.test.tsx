@@ -153,6 +153,9 @@ describe('a vault row', () => {
     access.mockImplementationOnce(() => new Promise((done) => (answer = () => done(says(VaultAccess.SEALED)))));
     fireEvent.click(await screen.findByTestId('secret-manager-row-global-open'));
     expect(await row('global')).toHaveTextContent('Approve in 1Password');
+    // The second click of a double click lands on Cancel, which took the button's place.
+    fireEvent.click(screen.getByTestId('secret-manager-row-global-cancel'), { detail: 2 });
+    expect(access).not.toHaveBeenLastCalledWith('p-1', { name: 'global', scope: 'global' }, 'cancel');
     fireEvent.click(screen.getByTestId('secret-manager-row-global-cancel'));
     await waitFor(() => expect(access).toHaveBeenLastCalledWith('p-1', { name: 'global', scope: 'global' }, 'cancel'));
     act(answer);

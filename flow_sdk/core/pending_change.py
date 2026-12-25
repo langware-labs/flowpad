@@ -5,23 +5,26 @@
     await pending.join(task)                                   # its result; None when it was stopped
     await pending.cancel("gcp")                                # nothing runs for it after this
 
-The change is nobody's request: the window that asked may close, and it goes on.
+The change is nobody's request: the window that asked may close, and it goes on. It ends with the app (`stop_all`).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import weakref
 from typing import Any, Callable, Coroutine, Hashable, Optional, TypeVar
 
 from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task
 
 logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
+_everywhere: "weakref.WeakSet[PendingChanges]" = weakref.WeakSet()
 
 
 class PendingChanges:
     def __init__(self) -> None:
         self._tasks: dict[Hashable, "asyncio.Task[Any]"] = {}
+        _everywhere.add(self)
 
     def running(self, key: Hashable) -> bool:
         return key in self._tasks
@@ -61,4 +64,11 @@ class PendingChanges:
             await asyncio.wait({task})
 
 
-__all__ = ["PendingChanges"]
+def stop_all() -> None:
+    """Stop every running change: the app is closing, and a request that joined one would hold it open."""
+    for pending in list(_everywhere):
+        for task in list(pending._tasks.values()):
+            task.cancel()
+
+
+__all__ = ["PendingChanges", "stop_all"]

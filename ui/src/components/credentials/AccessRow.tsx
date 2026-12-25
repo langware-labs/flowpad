@@ -43,12 +43,13 @@ export interface AccessButton {
   testId: string;
 }
 
+/** The second click of a double click is not one more press: Cancel takes the place of the button just pressed. */
 export function AccessAction({ button, lg }: { button: AccessButton; lg?: boolean }) {
   return (
     <button
       type="button"
       disabled={button.disabled}
-      onClick={button.run}
+      onClick={(e) => e.detail < 2 && button.run()}
       data-testid={button.testId}
       className={cn(
         'shrink-0 rounded px-2 py-0.5 disabled:opacity-50',
@@ -96,17 +97,29 @@ export function AccessRow({
   const what = (
     <>
       {icon}
-      <span className="min-w-0 shrink truncate font-semibold" title={name}>
+      {/* `dir="auto"`: a name cut short on a right-to-left screen keeps its beginning. */}
+      <span className="min-w-0 shrink truncate font-semibold" title={name} dir="auto">
         {name}
       </span>
+      {/* The place gives way before the name loses a letter. */}
       {place && (
-        <span className="min-w-0 shrink-[99] truncate text-muted-foreground" title={placeTip ?? place}>
-          · {place}
+        <span
+          className="flex min-w-0 shrink-[99999] overflow-hidden whitespace-pre text-muted-foreground"
+          title={placeTip ?? place}
+        >
+          {'· '}
+          <span className="min-w-0 truncate" dir="auto">
+            {place}
+          </span>
         </span>
       )}
     </>
   );
-  const whatClass = 'flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap text-start';
+  // On a narrow page the state and its button move under the name: `min-w` is what the name keeps.
+  const whatClass = cn(
+    'flex flex-1 items-center gap-1.5 whitespace-nowrap text-start',
+    check ? 'min-w-32' : 'min-w-44',
+  );
   return (
     <div
       data-testid={testId}
@@ -117,7 +130,7 @@ export function AccessRow({
         bad && 'bg-red-500/10 before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-red-500',
       )}
     >
-      <div className={cn('flex items-center gap-2 px-3', lg ? 'py-2 text-sm' : 'py-1.5 text-xs')}>
+      <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 px-3', lg ? 'py-2 text-sm' : 'py-1.5 text-xs')}>
         {check?.pick ? (
           <button
             type="button"
@@ -131,30 +144,32 @@ export function AccessRow({
         ) : (
           <div className={whatClass}>{what}</div>
         )}
-        <AccessWord tone={look.tone} word={look.word} tip={look.tip} />
-        {button && <AccessAction button={button} lg={lg} />}
-        {menu && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={t`More for ${name}`}
-                className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
-                data-testid={`${testId}-more`}
-              >
-                <Ellipsis className="h-3.5 w-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="end" className="w-[262px]" data-testid={`${testId}-menu`}>
-              {menu}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        {check && (
-          <span className="flex h-3.5 w-3.5 shrink-0">
-            {check.on && <Check className="h-3.5 w-3.5 text-primary" aria-label={t`In use on this computer`} />}
-          </span>
-        )}
+        <div className="ms-auto flex items-center gap-2">
+          <AccessWord tone={look.tone} word={look.word} tip={look.tip} />
+          {button && <AccessAction button={button} lg={lg} />}
+          {menu && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t`More for ${name}`}
+                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+                  data-testid={`${testId}-more`}
+                >
+                  <Ellipsis className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" className="w-[262px]" data-testid={`${testId}-menu`}>
+                {menu}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {check && (
+            <span className="flex h-3.5 w-3.5 shrink-0">
+              {check.on && <Check className="h-3.5 w-3.5 text-primary" aria-label={t`In use on this computer`} />}
+            </span>
+          )}
+        </div>
       </div>
       {look.why && (
         <div className="px-3 pb-1.5 ps-8 text-[11px] text-muted-foreground" data-testid={`${testId}-why`}>
