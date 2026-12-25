@@ -5,7 +5,8 @@ description: Makes a picture from a description, or changes an existing picture,
   the person's Flowpad media endpoint (Google Nano Banana 3) and opens it in Flowpad. Use for
   "generate / draw / make an image (picture, illustration, logo, icon) of …" and for "edit /
   change / remove … in this image", "remove the background", "make it 2K", or "open the image
-  editor". NOT for charts or diagrams (chartit), or slides (decker).
+  editor". NOT for an icon shown in Flowpad, on a tab, agent, app, tag or prompt (icon-maker), charts or diagrams
+  (chartit), or slides (decker).
 ---
 
 # Image generation

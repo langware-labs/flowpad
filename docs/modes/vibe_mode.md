@@ -161,6 +161,8 @@ knows where it was opened and what its job is, and the screen to work in beside 
 - **Nothing runs on the click.** The chat is created, or found by `chatKey` (the process's `context_key`), and waits.
 - `beside` opens as the chat's child tab (`openDocInChat`) and is its first `last_shown`, so a reload finds it again. Without
   `beside` it is a plain Vibe chat.
+- `blocked` disables the button and is its reason on hover ("Save the tag first"): use it when opening the chat would lose
+  something on the page.
 - `useVibeTask(task)` is the same click for a control that is not a button (a menu row). `available` is false where no
   session can run (the hub): offer nothing there.
 - **The page and its chat work on the same thing** (`ui/src/hooks/use-chat-beside.ts`): `useChatBeside()` is the chat a page is open

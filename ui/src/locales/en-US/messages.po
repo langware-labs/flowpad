@@ -1312,6 +1312,10 @@ msgstr "Brands"
 msgid "Common"
 msgstr "Common"
 
+#: src/components/icons/MakeIconButton.tsx
+msgid "Make an icon"
+msgstr "Make an icon"
+
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
 #. placeholder {1}: row.orphan_count === 1 ? '' : 's'
@@ -1503,6 +1507,10 @@ msgstr "{0} to push"
 #: src/components/assets/editor/agent-trace/TraceDetailPanel.tsx
 msgid "{0} tool calls"
 msgstr "{0} tool calls"
+
+#: src/components/tags/TagCard.tsx
+msgid "Save the tag first"
+msgstr "Save the tag first"
 
 #: src/components/notes/IconColorPicker.tsx
 msgid "This icon has its own colors"
@@ -45036,6 +45044,10 @@ msgstr "Welcome! Tell the user what this agent can do and how to start…"
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "What"
 msgstr "What"
+
+#: src/components/icons/MakeIconButton.tsx
+msgid "What should the icon show?"
+msgstr "What should the icon show?"
 
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "What {projectName} needs to run on this computer, and whether each step passed."

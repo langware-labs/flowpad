@@ -13,6 +13,7 @@ import { cn } from '@src/lib/utils';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { RoleChip } from '@src/components/items/ItemCard';
 import { canDo, roleOf } from '@src/components/items/role';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { AgentAvatarPicker } from '@src/components/ui/agent-avatar-picker';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { prepareAvatarImage } from '@src/lib/prepare-avatar-image';
@@ -319,6 +320,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </PopoverTrigger>
           <PopoverContent className="w-auto p-3" align="start">
             <AgentAvatarPicker
+              action={<MakeIconButton typeId={agent.typeId} />}
               value={profile.avatar}
               onValueChange={async (value) => {
                 await save({ avatar: value });

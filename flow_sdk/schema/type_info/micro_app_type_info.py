@@ -25,6 +25,7 @@ MICRO_APP = TypeInfo(
     type_name=EntityType.MICRO_APP,
     api_visible=True,
     icon="AppWindow",
+    icon_field="icon",
     # The app editor (`ui/src/components/assets/editor/app-profile/`): webapp.json as a form.
     editor="app",
     display_name="Apps",

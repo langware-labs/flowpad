@@ -37,6 +37,8 @@ interface GridProps {
 }
 
 interface IconGridProps extends GridProps {
+  /** Stands beside the search box. */
+  action?: React.ReactNode;
   /** Overrides the grid's columns / height (the grid is the one scroller). */
   gridClassName?: string;
   /** Colour the glyphs are drawn in. */
@@ -44,6 +46,8 @@ interface IconGridProps extends GridProps {
 }
 
 export interface IconPickerProps extends GridProps {
+  /** Stands beside the icon search. */
+  action?: React.ReactNode;
   className?: string;
 }
 
@@ -51,7 +55,7 @@ const cell = (selected: boolean) =>
   cn('flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted', selected && 'ring-2 ring-ring bg-muted');
 
 /** The searchable icon grid — the "Icons" tab, reusable on its own. Before a search, the icons stand in groups. */
-export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, gridClassName, color }) => {
+export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, action, gridClassName, color }) => {
   const { t } = useLingui();
   const [query, setQuery] = useState('');
   const packs = useIconPacks();
@@ -66,13 +70,16 @@ export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, gridClassNa
 
   return (
     <div className="space-y-2">
-      <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t`Search ${icons.length.toLocaleString()} icons`}
-        className="h-7 text-xs"
-        aria-label={t`Search icons`}
-      />
+      <div className="flex items-center gap-1">
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t`Search ${icons.length.toLocaleString()} icons`}
+          className="h-7 text-xs"
+          aria-label={t`Search icons`}
+        />
+        {action}
+      </div>
       <div
         role="listbox"
         aria-label={t`Icon`}
@@ -131,7 +138,7 @@ export const EmojiGrid: React.FC<GridProps> = ({ value, onChange }) => {
   );
 };
 
-export const IconPicker: React.FC<IconPickerProps> = ({ value, onChange, className }) => (
+export const IconPicker: React.FC<IconPickerProps> = ({ value, onChange, action, className }) => (
   <Tabs defaultValue="lucide" className={className}>
     <TabsList className="h-7">
       <TabsTrigger value="lucide" className="h-6 px-2 text-xs">
@@ -142,7 +149,7 @@ export const IconPicker: React.FC<IconPickerProps> = ({ value, onChange, classNa
       </TabsTrigger>
     </TabsList>
     <TabsContent value="lucide" className="mt-2">
-      <IconGrid value={value} onChange={onChange} />
+      <IconGrid value={value} onChange={onChange} action={action} />
     </TabsContent>
     <TabsContent value="emoji" className="mt-2">
       <EmojiGrid value={value} onChange={onChange} />

@@ -136,6 +136,8 @@ class TypeInfo:
     creatable: bool = field(default=False, metadata=_MERGE)
     api_visible: bool = field(default=False, metadata=_MERGE)
     icon: str | None = field(default=None, metadata=_MERGE)
+    # The field that holds ONE row's own icon (an agent's ``avatar``), when a row can have one. NOT in ``schema_hash``.
+    icon_field: str | None = field(default=None, metadata=_MERGE)
     parent_type: str | None = None
     locations: list[str] = field(default_factory=list)
     # UX-friendly label for the type (e.g. "Skills"). Presentational, surfaced to

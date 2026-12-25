@@ -42,7 +42,7 @@ import { RESERVED_TAG_ROOTS } from '@sdk/entities/tag';
 import { useFollowRows } from './use-blocks';
 import { indexInboxTags, outdates } from './tag-browser-model';
 import { TagMap } from './TagMap';
-import { TagMark, saveTagDetails, type TagDraft } from './TagCard';
+import { TagMark, draftChanged, saveTagDetails, type TagDraft } from './TagCard';
 import { ModeSwitch, TagBrowserLogo } from './tag-browser-parts';
 import { InboxTagTree, InboxTagEditor } from './InboxTagEditor';
 import './tag-browser.css';
@@ -108,7 +108,7 @@ export function StreamInboxTags() {
     iconKey: row?.icon_key ?? null,
   };
   const draft = edit ?? stored;
-  const dirty = !!edit && (Object.keys(stored) as (keyof TagDraft)[]).some((key) => draft[key] !== stored[key]);
+  const dirty = !!edit && draftChanged(draft, stored);
   const blocked = dirty || iconOpen || mapEditing;
   const editable =
     !!selected && (!!row || (tagIsWithin(selected, root) && !RESERVED_TAG_ROOTS.has(selected.split('.')[0])));
@@ -308,6 +308,7 @@ export function StreamInboxTags() {
                   <InboxTagEditor
                     key={selected}
                     name={selected}
+                    id={row?.id ?? undefined}
                     draft={draft}
                     onChange={(value) => {
                       setEdit(value);

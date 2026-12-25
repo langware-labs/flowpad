@@ -6,7 +6,7 @@ import { IconGrid } from '@src/components/ui/icon-picker';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { humanizeType } from '@src/utils/humanize';
-import { TagDescription, TagMark, TagTitle, type TagDraft } from './TagCard';
+import { MakeTagIcon, TagDescription, TagMark, TagTitle, type TagDraft } from './TagCard';
 import { leaf, searchKey, type TagIndex } from './tag-browser-model';
 import { InboxSearch, number } from './tag-browser-parts';
 import './InboxTagEditor.css';
@@ -154,13 +154,15 @@ function Badge({ name }: { name: string }) {
   return (
     <>
       <Icon className="size-4" />
-      {name.replace(/([a-z])([A-Z])/g, (_, a, b) => a + ' ' + b.toLowerCase())}
+      {leaf(name).replaceAll('-', ' ').replace(/([a-z])([A-Z])/g, (_, a, b) => a + ' ' + b.toLowerCase())}
     </>
   );
 }
 
 type EditorProps = {
   name: string;
+  /** The tag's row; absent before its first save. */
+  id?: string;
   draft: TagDraft;
   onChange: (next: TagDraft) => void;
   picking: boolean;
@@ -176,6 +178,7 @@ type EditorProps = {
 
 export function InboxTagEditor({
   name,
+  id,
   draft,
   onChange,
   picking,
@@ -274,6 +277,7 @@ export function InboxTagEditor({
                   onChange({ ...draft, iconKey });
                   onPicking(false);
                 }}
+                action={<MakeTagIcon id={id} dirty={dirty} />}
               />
               <PopoverClose aria-label={t`Cancel`} className="absolute end-3 top-0">
                 <X className="size-4" />

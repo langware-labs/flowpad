@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
 import { useIcon } from '@sdk/react/hooks/useIcon';
@@ -19,6 +19,7 @@ export function IconColorPicker({
   color,
   typeIcon,
   typeTitle,
+  action,
   onChange,
   onReset,
 }: {
@@ -28,6 +29,8 @@ export function IconColorPicker({
   /** The default icon and its name — what Reset goes back to. */
   typeIcon: React.ReactNode;
   typeTitle: string;
+  /** Stands beside the icon search. */
+  action?: ReactNode;
   onChange: (icon: string | null, color: NoteColorToken | null) => void;
   onReset: () => void;
 }) {
@@ -69,6 +72,7 @@ export function IconColorPicker({
       <IconGrid
         value={icon}
         onChange={(next) => onChange(next, color)}
+        action={action}
         gridClassName="h-64 max-h-none grid-cols-10 gap-0 overflow-x-hidden [&>button]:h-8 [&>button]:w-8"
         color={color ? noteSwatchHex(color) : undefined}
       />

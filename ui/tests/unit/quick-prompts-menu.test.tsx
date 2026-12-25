@@ -5,6 +5,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Annotation, Group } from '@sdk';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '56cb3eae-77ff-5727-8d01-08fce10852e0';
@@ -28,6 +29,9 @@ vi.mock('@src/hooks/use-entity-notes', async (orig) => ({
 }));
 
 vi.mock('@src/hooks/useGroupTreeRefresh', () => ({ useGroupTreeRefresh: () => undefined }));
+vi.mock('@src/components/vibe-button/open-vibe-task', () => ({
+  openVibeTask: async (task: { onReady?: () => Promise<void> }) => task.onReady?.(),
+}));
 
 import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
 
@@ -51,7 +55,7 @@ afterEach(() => cleanup());
 
 async function open(lastPromptText: string | null = null) {
   const onSend = vi.fn();
-  render(<QuickPromptsMenu projectId={PROJECT} isActive lastPromptText={lastPromptText} onSend={onSend} />);
+  render(<QuickPromptsMenu projectId={PROJECT} isActive lastPromptText={lastPromptText} onSend={onSend} />, { wrapper: MemoryRouter });
   await userEvent.click(screen.getByTestId('quick-prompts-button'));
   await screen.findByTestId('quick-prompt-row');
   return onSend;
@@ -112,6 +116,14 @@ describe('QuickPromptsMenu', () => {
     await userEvent.click(await screen.findByTestId('icon-color-close'));
     expect(screen.queryByTestId('icon-color-picker')).toBeNull();
     expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it('making an icon opens a chat in place of this one, so the prompts close too', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.click(await screen.findByTestId('make-icon'));
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.queryByTestId('quick-prompts-popover')).toBeNull();
   });
 
   it.each([

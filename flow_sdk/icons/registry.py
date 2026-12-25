@@ -101,37 +101,42 @@ _UNSAFE_ELEMENTS = frozenset({"script", "foreignobject", "iframe", "embed", "obj
 
 
 def svg_problems(path: Path) -> list[str]:
+    """``svg_text_problems`` of a file."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{path.name}: unreadable ({exc})"]
+    return svg_text_problems(text, path.name)
+
+
+def svg_text_problems(text: str, name: str) -> list[str]:
     """Why an SVG is not safe to serve as an icon; ``[]`` when it is inert.
 
     An icon is a picture: no script, no event handler, nothing fetched from
     elsewhere. A DOCTYPE is refused outright -- it is how entities get in -- and
     a document that does not parse is a problem, not a crash of whoever indexes it.
     """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return [f"{path.name}: unreadable ({exc})"]
     if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
-        return [f"{path.name}: a DOCTYPE/ENTITY declaration is not allowed"]
+        return [f"{name}: a DOCTYPE/ENTITY declaration is not allowed"]
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as exc:
-        return [f"{path.name}: not well-formed XML ({exc})"]
+        return [f"{name}: not well-formed XML ({exc})"]
     if root.tag.rpartition("}")[2].lower() != "svg":
-        return [f"{path.name}: root element is not <svg>"]
+        return [f"{name}: root element is not <svg>"]
     problems: list[str] = []
     for el in root.iter():
-        name = el.tag.rpartition("}")[2].lower() if isinstance(el.tag, str) else ""
-        if name in _UNSAFE_ELEMENTS:
-            problems.append(f"{path.name}: <{name}> is not allowed")
+        element = el.tag.rpartition("}")[2].lower() if isinstance(el.tag, str) else ""
+        if element in _UNSAFE_ELEMENTS:
+            problems.append(f"{name}: <{element}> is not allowed")
         for attr, value in el.attrib.items():
             local = attr.rpartition("}")[2].lower()
             if local.startswith("on"):
-                problems.append(f"{path.name}: event handler {local!r} is not allowed")
+                problems.append(f"{name}: event handler {local!r} is not allowed")
             elif local == "href" and not value.strip().startswith("#"):
-                problems.append(f"{path.name}: external reference {value!r} is not allowed")
+                problems.append(f"{name}: external reference {value!r} is not allowed")
             elif "url(" in value.replace(" ", "").lower() and "url(#" not in value.replace(" ", "").lower():
-                problems.append(f"{path.name}: external url() in {local!r} is not allowed")
+                problems.append(f"{name}: external url() in {local!r} is not allowed")
     return problems
 
 

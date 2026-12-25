@@ -35,7 +35,7 @@ export interface VibeTask {
   /** Asked on the click, for a new chat. */
   start?: () => VibeStart | Promise<VibeStart>;
   /** The chat exists and is about to open: hand it what the page holds. */
-  onReady?: (process: AgenticProcess) => Promise<void>;
+  onReady?: (process: AgenticProcess) => void | Promise<void>;
 }
 
 /** The chat's standing instructions: where it was opened, and its job. The request is the user's message. */

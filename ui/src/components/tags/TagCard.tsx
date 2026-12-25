@@ -3,10 +3,11 @@ import { t as tCore } from '@lingui/core/macro';
 import { useLingui, Trans } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
 import { Pencil, X } from 'lucide-react';
-import { dataManager } from '@sdk';
+import { dataManager, TypeId } from '@sdk';
 import { RESERVED_TAG_ROOTS, Tag } from '@sdk/entities/tag';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { ColorPicker } from '@src/components/ui/color-picker';
 import { IconGrid } from '@src/components/ui/icon-picker';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -27,7 +28,18 @@ export function TagMark({ tag }: { tag: Pick<TagBranch, 'color' | 'iconKey'> }) 
   );
 }
 
+/** Makes an icon for a tag. Its chat leaves this page, so the tag and its edits are saved first. */
+export function MakeTagIcon({ id, dirty }: { id?: string; dirty: boolean }) {
+  const { t } = useLingui();
+  const blocked = id && !dirty ? undefined : t`Save the tag first`;
+  return <MakeIconButton typeId={id ? new TypeId(Tag.type, id) : undefined} blocked={blocked} />;
+}
+
 export type TagDraft = Pick<TagBranch, 'title' | 'description' | 'color' | 'iconKey'>;
+
+/** Whether the draft holds an edit that `stored` does not. */
+export const draftChanged = (draft: TagDraft, stored: TagDraft) =>
+  (Object.keys(draft) as (keyof TagDraft)[]).some((key) => draft[key] !== stored[key]);
 
 export async function saveTagDetails(
   tag: Pick<TagBranch, 'name' | 'entityId'>,
@@ -200,7 +212,11 @@ function TagEditor({ tag, inbox, close }: Pick<CardProps, 'tag' | 'inbox'> & { c
         <Popover>
           <PopoverTrigger>{t`Icon`}</PopoverTrigger>
           <PopoverContent>
-            <IconGrid value={draft.iconKey} onChange={(iconKey) => setDraft({ ...draft, iconKey })} />
+            <IconGrid
+              value={draft.iconKey}
+              onChange={(iconKey) => setDraft({ ...draft, iconKey })}
+              action={<MakeTagIcon id={tag.entityId} dirty={draftChanged(draft, tag)} />}
+            />
           </PopoverContent>
         </Popover>
         <button type="submit" disabled={save.isPending}>{t`Save`}</button>

@@ -193,6 +193,30 @@ Then run `pytest tests/unit/test_icon_spec.py`. The fence
 system was built for — the same Drive source once shipped `GoogleDrive` on one
 branch and `HardDrive` on three others.
 
+## An icon somebody makes
+
+The wand beside a picker's search (`ui/src/components/icons/MakeIconButton.tsx`, a [Vibe button](modes/vibe_mode.md)) opens a
+chat that draws three SVGs, shows them at real size, says where the icon will be saved, and asks. The `icon-maker` skill is
+that chat's job; `flow icons places` and `flow icons save` are its two commands, over `flow_sdk/icons/save.py`.
+
+**Where it is saved follows what it is for** (`icon_places`, the default first). Nothing is written before the answer.
+
+| The icon of | Saved in | Or, if they say so |
+|---|---|---|
+| a tab | **My icons**: `<user assets>/agentic-assets/icon_pack/my-icons/` | the pack of the project the thing is in |
+| a quick prompt | My icons | the pack of the project it is kept in, if any |
+| an agent, a web app, or anything else in a project | that project's pack: `<project>/agentic-assets/icon_pack/<project>-icons/` | My icons |
+| a tag, or anything in no project | My icons | |
+
+- `save_icon` checks the drawing (`svg_text_problems`), adds it to the pack (creating the pack; a name in use gets a number,
+  never an overwrite), indexes it, and sets it: the type's `TypeInfo.icon_field`, the quick prompt's annotation, or the
+  tab's mark. **A new type with an icon of its own declares `icon_field`** and passes its id to the picker's button.
+- **It draws at once in every open window**: a pack's index event makes the app fetch the packs again (`ts_sdk/src/main.ts`). A
+  pack that arrives with a whole project's index, which sends no event per pack, shows after a reload.
+- A project's icon is a new file in the project, left uncommitted. Whoever does not have the pack (a teammate, the hub) sees
+  the thing's normal fallback.
+- No button on the hub (no session can run there), and none that works while a tag has unsaved edits: the chat leaves the page.
+
 ## What is deliberately NOT in the icon system
 
 - **Static `lucide-react` imports.** 417 files do `import { Check }` and render

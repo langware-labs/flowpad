@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import { WebApp } from '@sdk';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { IconPicker } from '@src/components/ui/icon-picker';
 import { cn } from '@src/lib/utils';
@@ -38,7 +39,11 @@ export function WebAppIconPicker({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-2">
         {/* A fixed width: the grid's 1fr columns collapse to nothing in a shrink-to-fit popover. */}
-        <IconPicker value={own} onChange={(icon) => onChange(icon ?? undefined)} />
+        <IconPicker
+          value={own}
+          onChange={(icon) => onChange(icon ?? undefined)}
+          action={<MakeIconButton typeId={app.typeId} />}
+        />
       </PopoverContent>
     </Popover>
   );

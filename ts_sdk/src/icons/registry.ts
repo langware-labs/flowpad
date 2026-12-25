@@ -4,14 +4,14 @@ import type { IconPackSpec } from './types';
 /**
  * The loaded icon vocabulary, held once per app.
  *
- * Packs are static and definitional, so they arrive with the bootstrap payload
- * (`icon_packs`) exactly like `types` does — one fetch at startup, no
- * per-component round-trips. `fetchIconPacks` exists for everything that is not
- * a booting app: a standalone page, a script, a plugin.
+ * Packs arrive with the bootstrap payload (`icon_packs`) exactly like `types`
+ * does — one fetch at startup, no per-component round-trips. `fetchIconPacks`
+ * fetches them again when a pack changes on this machine (`main.ts`), and for
+ * the first time in everything that is not a booting app: a standalone page, a
+ * script, a plugin.
  *
- * Subscription is deliberately minimal. This is load-once data; the listener
- * list exists so a component mounted before the bootstrap resolves re-renders
- * when it lands, not because packs churn.
+ * Subscription is deliberately minimal: a component re-renders when the packs
+ * land and when they change, never per icon.
  */
 
 let packs: IconPackSpec[] = [];
