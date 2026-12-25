@@ -9,6 +9,8 @@ export type TagBranch = {
   search: string;
   description: string;
   events: number;
+  /** Where its first block, or one under it, stands in the statements docs. Infinity: it has none. */
+  place: number;
   parent: string;
   children: TagBranch[];
   items: Set<GraphNodePayload>;
@@ -36,6 +38,7 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
     children: [],
     description: typeof props?.description === 'string' ? props.description : '',
     events: Number(props?.observed_count || 0),
+    place: Infinity,
     items: new Set(),
     counts: new Map(),
     descendants: new Map(),
@@ -72,11 +75,21 @@ export function indexTags(payload: GraphPayload) {
     if (tag !== root) tags.get(tag.parent)?.children.push(tag);
   }
 
+  Array.from(items.values(), (item) => item.properties?.statement_doc as StatementDoc | undefined)
+    .flatMap((doc) => (doc?.blocks?.length ? doc : []))
+    .sort((a, b) => a.heading.localeCompare(b.heading))
+    .flatMap((doc) => doc.blocks)
+    .forEach((block, place) => {
+      const tag = tags.get(block.tag);
+      if (tag) tag.place = Math.min(tag.place, place);
+    });
+
   // Merge children before counting. An item tagged at several levels counts once per branch.
   function collect(tag: TagBranch) {
     for (const child of tag.children) {
       collect(child);
       tag.events += child.events;
+      tag.place = Math.min(tag.place, child.place);
       for (const type of ['tag', ...child.counts.keys()]) {
         tag.descendants.set(type, subtagCount(tag, type) + 1 + subtagCount(child, type));
       }
@@ -92,6 +105,10 @@ export function indexTags(payload: GraphPayload) {
 
 export type TagIndex = ReturnType<typeof indexTags>;
 
+/** Every tag a row has: its own, and those its statements are about. */
+export const rowTags = (row: { tags?: unknown; statement_doc?: Partial<StatementDoc> }): string[] =>
+  toTags([...toTags(row.tags), ...toTags(row.statement_doc?.blocks?.map((block) => block.tag))]);
+
 /**
  * Whether a row that just changed makes the snapshot wrong: it has other tags now, says something else in its
  * statements, or is gone (`row` is absent). Rows change all the time; most changes say nothing about tags.
@@ -100,9 +117,9 @@ export function outdates(index: TagIndex | undefined, at: GraphEndpoint, row?: o
   if (at.type === 'tag') return true;
   const known = index?.items.get(itemKey(at))?.properties;
   if (!row) return !!known;
-  const { tags, statement_doc } = row as { tags?: unknown; statement_doc?: StatementDoc };
+  const { statement_doc } = row as { statement_doc?: StatementDoc };
   const doc = statement_doc?.blocks?.length ? statement_doc : undefined;
-  const now = new Set([...toTags(tags), ...(doc?.blocks ?? []).flatMap((block) => toTags([block.tag]))]);
+  const now = new Set(rowTags(row));
   const then = new Set(Array.isArray(known?.tags) ? known.tags : []);
   if (now.size !== then.size || [...now].some((tag) => !then.has(tag))) return true;
   return now.size > 0 && JSON.stringify(doc) !== JSON.stringify(known?.statement_doc);
@@ -117,15 +134,18 @@ export function itemCount(tag: TagBranch, type: string) {
   return type ? (tag.counts.get(type) ?? 0) : tag.items.size;
 }
 
+/** The tags under `tag`. Those the sort leaves equal follow the doc's order, except at the top: no one doc orders it. */
 export function tagList(tag: TagBranch, type: string, sort: string) {
   const count = (t: TagBranch) => itemCount(t, type);
+  const byPlace = (a: TagBranch, b: TagBranch) => (tag.name && a.place !== b.place ? a.place - b.place : 0);
   return tag.children
     .filter((child) => !type || type === 'tag' || count(child))
     .sort((a, b) => {
-      if (sort === 'items' && count(a) !== count(b)) return count(b) - count(a);
-      if (sort === 'name') return a.label.localeCompare(b.label);
+      const byLabel = a.label.localeCompare(b.label);
+      if (sort === 'name') return byLabel;
       const byChildren = subtagCount(b, type) - subtagCount(a, type);
-      return byChildren || a.label.localeCompare(b.label);
+      if (sort === 'items') return count(b) - count(a) || byPlace(a, b) || byChildren || byLabel;
+      return byChildren || byPlace(a, b) || byLabel;
     });
 }
 
