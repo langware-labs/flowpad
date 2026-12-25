@@ -213,6 +213,7 @@ async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
 
     from flow_sdk.schema.data_spec.secret_vault_spec import SecretVaultSpec, VaultAccess, VaultAccessSpec
     from flow_sdk.secrets import access as vault_access
+    from flow_sdk.secrets import managers
 
     state = VaultAccess.OPEN
 
@@ -221,19 +222,17 @@ async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
 
     monkeypatch.setattr(cs, "_project_of", project)
     monkeypatch.setattr(cs, "_vault_specs", lambda p: {"personal": SecretVaultSpec(manager="onepassword", config={"vault": "v"})})
-    monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store())
+    monkeypatch.setattr(managers, "store_for", lambda vault: Store())
     monkeypatch.setattr(vault_access, "access_of", access)
     assert (await cs.vault_has("p", "personal", "HELD"))["found"] is True
     assert (await cs.vault_has("p", "personal", "NOPE"))["reason"] == "not_found"
     assert (await cs.vault_has("p", "other", "HELD"))["reason"] == cs.VaultKeyAnswer.UNKNOWN_VAULT
     assert (await cs.vault_has("p", "personal", " "))["reason"] == cs.VaultKeyAnswer.NO_KEY
     state = VaultAccess.SEALED
-    monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store(AssertionError("asked while sealed")))
+    monkeypatch.setattr(managers, "store_for", lambda vault: Store(AssertionError("asked while sealed")))
     assert (await cs.vault_has("p", "personal", "HELD"))["reason"] == "not_signed_in"
     state = VaultAccess.OPEN
-    monkeypatch.setattr(
-        cs, "_vault_store", lambda vaults, name: Store(cs.CredentialError("sign in", code="needs_connection"))
-    )
+    monkeypatch.setattr(managers, "store_for", lambda vault: Store(cs.CredentialError("sign in", code="needs_connection")))
     answer = await cs.vault_has("p", "personal", "HELD")
     assert answer["found"] is False and answer["reason"] == "not_signed_in"
 

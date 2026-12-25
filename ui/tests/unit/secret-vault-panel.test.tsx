@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Credential,
   credentialsService,
-  OpenFailure,
   SecretScope,
   VaultAccess,
   type VaultAccessState,
