@@ -137,6 +137,19 @@ async def test_a_send_carries_the_thread_the_address_and_the_local_conversation(
     assert (out.external_id, out.status) == ("m-1", SendStatus.SENT)
 
 
+async def test_a_slack_reply_goes_to_the_channel_not_to_the_author(worker):
+    """Found live: the reply was addressed to the author, and Slack made it a private message."""
+    driver, slack = DataDriver.loaded("agent"), _row(connector="slack", mailbox="C0123ABCD")
+    said = SimpleNamespace(author_external_id="U0456EFGH", origin_namespace="me@x.com", thread_key="1725000000.000100",
+                           external_id="1725000000.000200", name="")
+    reply = driver.outbound_spec(slack).reply_to(said, body="hi")
+    assert (reply.to, reply.thread_key) == (["C0123ABCD"], "1725000000.000100")
+    assert driver.outbound_spec(_row()).reply_to(said, body="hi").to == ["U0456EFGH"], "an email answers its author"
+    # An address somebody chose is kept, thread or not: a private chat started here never moves to the channel.
+    await driver.send(slack, thread_key="1725000000.000300", to="U0456EFGH", text="hi")
+    assert worker.sends[0]["to"] == "U0456EFGH"
+
+
 async def test_a_draft_is_reported_as_a_draft_and_never_recorded(worker):
     worker.outcome = {"external_id": "r-1", "drafted": True, "item": None}
     out = await DataDriver.loaded("agent").send(_row(), thread_key="t-1", to="a@b.c", text="hi")

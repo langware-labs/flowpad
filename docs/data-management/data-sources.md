@@ -550,7 +550,8 @@ on the spec, not in drivers: `occurred_at` is coerced to aware-UTC ISO, and an
 * A source's code runs in the backend process; the sandboxed source host is a later step
   (no asset changes when it lands).
 * Resolved: every provider's outbound message spec (`TelegramMessageSpec`, …) lives in its
-  driver's `source.py`, reached via `outbound_spec`; the gate test fails on a
+  driver's `source.py`, reached via `outbound_spec` (`outbound_spec_for(config)` where one driver
+  serves channels with different rules); the gate test fails on a
   `<Driver>MessageSpec` outside an asset folder.
 
 **Key source files:** `flow_sdk/builtin/data_source.py` (the `send`, `reply`, `items`,

@@ -482,7 +482,7 @@ class DriverRuntime:
 
     def outbound_spec(self, row: Any) -> type["MessageSpec"]:
         """The spec class that knows WHO a reply on this channel is addressed to."""
-        declared = self.cls.outbound_spec() if self.can_send else None
+        declared = self.cls.outbound_spec_for(getattr(row, "config", None) or {}) if self.can_send else None
         if declared is not None:
             return declared
         from flow_sdk.builtin.source_item import EmailMessageSpec  # noqa: PLC0415

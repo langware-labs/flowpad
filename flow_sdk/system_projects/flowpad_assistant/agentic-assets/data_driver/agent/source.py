@@ -71,6 +71,8 @@ class ConnectorProfile:
     account_form: str = ""
     #: The files its sender attaches; ``None``: it sends text only, and a file is refused before a worker.
     send_files: Optional[FileSupport] = None
+    #: A thread lives in the mailbox (a Slack channel): a reply goes there, not to the author as a private message.
+    threads_in_mailbox: bool = False
     #: A browser channel's page: where its one tab (``BrowserTab``) is opened, and the site that tab stays on.
     page: str = ""
 
@@ -92,6 +94,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "slack": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="channel", default_mailbox="",
         agent="slack-summarizer", subagent="slack_analyzer", send_agent="slack-poster", send_subagent="slack_sender",
+        threads_in_mailbox=True,
     ),
     "linkedin": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
@@ -364,6 +367,23 @@ class AgentSource(MessageSource):
     def message_for(self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""):
         """The worker is handed the application's arguments as they are: it addresses the connector."""
         return AgentSendData(text=text, subject=subject or None, thread_key=thread_key, to=to, conversation_id=conversation_id), None
+
+    @classmethod
+    def outbound_spec_for(cls, config: Mapping[str, Any]) -> Optional[type]:
+        """Email's rule (answer the author), except where threads live in the mailbox: there a reply goes to the
+        mailbox. It is named from the config because an item read by a worker does not name its channel."""
+        if not profile_of(config).threads_in_mailbox:
+            return cls.outbound_spec()
+        from flow_sdk.builtin.source_item import ChannelMessageSpec  # noqa: PLC0415
+
+        mailbox = str(config.get("mailbox") or "").strip()
+
+        class InMailbox(ChannelMessageSpec):
+            @classmethod
+            def reply_to(cls, m, *, body: str, files=()) -> "InMailbox":
+                return super().reply_to(m, body=body, files=files).model_copy(update={"to": [mailbox]})
+
+        return InMailbox
 
     @classmethod
     async def choices_for(cls, row: Any, field: str) -> list:
