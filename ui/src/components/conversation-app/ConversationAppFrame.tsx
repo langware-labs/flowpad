@@ -101,7 +101,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
       [feed],
     );
 
-    const page = useMemo(() => html.replace(/<head[^>]*>/i, (head) => `${head}<style>${look}</style>`), [html]);
+    const page = `<style>${look}</style>${html}`;
     const key = savedKey(app, conversation);
     const opened = useMemo(
       () => ({ input: { kind: 'conversation.app', value: { texts: app.texts?.() ?? {} } }, saved: readSaved(key) }),

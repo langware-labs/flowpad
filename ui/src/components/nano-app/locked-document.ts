@@ -31,14 +31,9 @@ const RUNTIME =
 
 const attribute = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-/** `html` with no frame of its own (`guest.ts` says why), and with the look and the guest runtime first in its
- *  head: before any script of the app, and under its styles. */
-function withRuntime(app: string): string {
-  const html = app.replace(/<(\/?)i?frame\b/gi, '<$1no-frame');
-  const head = /<head[^>]*>/i.exec(html);
-  const at = head ? head.index + head[0].length : (/<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0);
-  return html.slice(0, at) + RUNTIME + html.slice(at);
-}
+/** The app with no frame of its own (`guest.ts` says why), after the look and the guest runtime. They come first
+ *  whatever it writes: a place looked for in its own text is a place it can move. */
+const withRuntime = (app: string) => `<!doctype html>${RUNTIME}${app.replace(/<(\/?)i?frame\b/gi, '<$1no-frame')}`;
 
 /**
  * The document a locked app is shown in: an outer page that holds the policy and one inner frame that holds the

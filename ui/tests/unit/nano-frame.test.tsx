@@ -86,10 +86,13 @@ describe('a locked nano-app', () => {
     expect(inner.querySelector('p')?.title).toBe('a & b');
   });
 
-  it('gets its runtime before its first script, wherever its head is', () => {
-    for (const html of ['<!doctype html><html><head lang="en"><script>first()</script>', '<!doctype html><script>first()</script>', '<script>first()</script>']) {
+  it('gets its runtime before its first script, whatever is written before it', () => {
+    const first = '<script>first()</script>';
+    for (const html of [`<!doctype html><html><head lang="en">${first}`, first, `${first}<header>x</header>`, `<!-- <head> -->${first}<head>`]) {
       const inner = new DOMParser().parseFromString(lockedDocument(html), 'text/html').querySelector('iframe')!.getAttribute('srcdoc')!;
-      expect(inner.indexOf('flowpadSdk')).toBeLessThan(inner.indexOf('first()'));
+      const [runtime, app] = ['flowpadSdk', 'first()'].map((word) => inner.indexOf(word));
+      expect(runtime).toBeGreaterThan(-1);
+      expect(runtime, html).toBeLessThan(app);
     }
   });
 });

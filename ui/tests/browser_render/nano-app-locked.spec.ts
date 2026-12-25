@@ -80,7 +80,7 @@ test.beforeEach(async ({ page }) => {
 
 type Host = { said: [string, unknown][]; mount: (html: string) => void; drawer: (open: boolean) => void };
 const inPage = <A>(page: Page, run: (host: Host, arg: A) => unknown, arg: A) =>
-  page.evaluate(`(${run})(window.host, ${JSON.stringify(arg)})`);
+  page.evaluate(`(${String(run)})(window.host, ${JSON.stringify(arg)})`);
 const said = (page: Page) => page.evaluate(() => (window as unknown as { host: Host }).host.said);
 const appOf = (page: Page): FrameLocator => page.frameLocator('[data-testid="app"]').frameLocator('iframe');
 /** Every request already made has arrived once this one has: same server, asked for last. */
@@ -104,18 +104,19 @@ const ways = {
 for (const [way, go] of Object.entries(ways)) { try { await go(); } catch { /* refused */ } }`;
 
 test('a locked app reaches no network, no storage and no page around it', async ({ page }) => {
-  const app = (after: string) => `<!doctype html><p>app</p><script type="module">
+  // Its first script stands before anything that looks like a head: the lock is closed by then all the same.
+  const app = (after: string) => `<!doctype html><script>first = typeof RTCPeerConnection</script><header>app</header><script type="module">
     import { nano } from '/sdk/flowpad-sdk.js';
     const app = await nano.start();
     ${WAYS_OUT(origin(outside))}
     const refused = (read) => { try { read(); return false; } catch { return true; } };
     app.emit('tried', {
       storage: refused(() => localStorage.length), around: refused(() => parent.parent.document.title),
-      peer: typeof RTCPeerConnection, madeFrame: !refused(() => { document.body.innerHTML = '<ifr' + 'ame srcdoc="x"></ifr' + 'ame>'; }),
+      peer: [first, typeof RTCPeerConnection], madeFrame: !refused(() => { document.body.innerHTML = '<ifr' + 'ame srcdoc="x"></ifr' + 'ame>'; }),
     });
     ${after}</script>`;
   await inPage(page, (host, html) => host.mount(html), app(`location.href = '${origin(outside)}/itself?secret';`));
-  await expect.poll(() => said(page)).toEqual([['tried', { storage: true, around: true, peer: 'undefined', madeFrame: false }]]);
+  await expect.poll(() => said(page)).toEqual([['tried', { storage: true, around: true, peer: ['undefined', 'undefined'], madeFrame: false }]]);
   expect(await settle(page)).toEqual([]);
   expect(page.context().pages().length, 'no window of its own').toBe(1);
 });
