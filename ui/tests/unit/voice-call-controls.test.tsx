@@ -85,7 +85,12 @@ describe('CallControls', () => {
   });
 
   it('a refused start says why, in the panel', async () => {
-    post.mockRejectedValue(new Error('Phone number must be E.164'));
+    // What the client throws: the server's reason is in the answer, the error's own text is only the status.
+    post.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: { status: 'FAIL', message: 'Phone number must be E.164', data: null } },
+      }),
+    );
     render(<CallControls rows={ROWS} specFor={specFor} />);
     open('dial');
     fireEvent.change(screen.getByTestId('voice-dial-to'), { target: { value: '+1' } });

@@ -7,7 +7,9 @@ import json
 
 import pytest
 
+from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.ingest.driver_registry import SHIPPED_ROOT, asset_module, load_module
+from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
@@ -46,7 +48,9 @@ async def test_a_missing_key_is_named(monkeypatch):
 
 async def test_a_call_we_place_is_one_conversation_from_the_dial_on():
     async with matrix.Double() as double:
-        source = await _source(double)
+        line = make_data_source("voice_phone", config=double.config, status="active", allowed_senders=[double.sender])
+        await line.save()
+        source = await DataDriver.loaded("voice_phone").open(line, credentials=await double.credentials(None))
         async with source:
             note = await source.say_to(double.sender, "Confirm tomorrow's delivery window.")
         ring = double.rings_back()

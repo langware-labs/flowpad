@@ -70,6 +70,17 @@
       "placeholder": "proj_…",
       "hint": "The project whose key calls run on. Its SIP connector webhook points at this instance: /api/v1/data_source/webhook/voice_phone."
     },
+    "allowed_senders": {
+      "type": "lines",
+      "label": "Allowed people",
+      "placeholder": "+972501234567",
+      "hint": "Who may call this line, and whom the agent may call. Phone numbers with + and country code, one per line. Empty allows nobody."
+    },
+    "open_dialer": {
+      "type": "bool",
+      "label": "The agent may call anyone",
+      "hint": "On: it can call any number, at your cost. Off: it calls only the allowed people."
+    },
     "voice": {
       "type": "text",
       "advanced": true,

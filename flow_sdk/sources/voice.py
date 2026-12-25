@@ -175,6 +175,22 @@ class VoiceChannel(MessageSource):
         await session.say(text)
         return self.said(person, text, f"say-{secrets.token_hex(6)}", call=call)
 
+    async def dial(self, person: str, *, brief: str = "") -> dict:
+        """Call *person* for *brief*, whoever wants it: the call button, a message, the agent. A call this line may
+        not place is refused here, before anybody's phone rings."""
+        from flow_sdk.builtin.agent_serve import call_refusal  # noqa: PLC0415
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        line = await DataSource.get_by_id(self.binding.source_id)
+        why = call_refusal(line, person) if line is not None else "the line is not saved"
+        if why:
+            raise AccessDenied(f"not calling: {why}")
+        return await self._dial(person, brief)
+
+    async def _dial(self, person: str, brief: str) -> dict:
+        """The transport's half of ``dial``: place the call. Never called directly, or nobody checks it."""
+        raise Unsupported(f"{type(self).__name__} cannot call anybody")
+
     def _person_of(self, data: MessageData) -> str:
         thread = data.conversation
         if thread is None:

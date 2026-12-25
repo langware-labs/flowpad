@@ -180,14 +180,19 @@ async def answer_call(engine, source, call: IncomingCall) -> Optional[str]:
 
 
 async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: dict) -> Optional[str]:
-    from flow_sdk.builtin.agent_serve import Turn, admits  # noqa: PLC0415
+    from flow_sdk.builtin.agent_serve import Turn, admits, call_refusal  # noqa: PLC0415
     from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
-    if not admits(source, call.caller):
-        why = "the caller is not allowed" if source.status == SourceStatus.ACTIVE.value else f"the line is {source.status}"
+    if source.status != SourceStatus.ACTIVE.value:
+        why = f"the line is {source.status}"
+    elif call.conversation:  # we placed it, by the rule it was dialled under
+        why = call_refusal(source, call.caller)
+    else:
+        why = "" if admits(source, call.caller) else "the caller is not allowed"
+    if why:
         logger.info("[voice] call %s on %s refused: %s", call.call_id, source.id, why)
         await live_source.reject(call)
         return None

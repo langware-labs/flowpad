@@ -15,6 +15,7 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import apiClient from '@sdk/client';
+import { errorMessage } from '@src/lib/error-message';
 
 /** The offer carries this browser's network addresses only once they are gathered, and it is sent once. */
 async function gathered(pc: RTCPeerConnection): Promise<void> {
@@ -105,7 +106,7 @@ class BrowserCall {
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
     } catch (err) {
       this.release();
-      this.set({ state: 'error', error: err instanceof Error ? err.message : String(err) });
+      this.set({ state: 'error', error: errorMessage(err, String(err)) });
     }
   };
 

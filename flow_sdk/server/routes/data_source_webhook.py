@@ -38,7 +38,7 @@ import logging
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Request
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.sources.errors import Rejected, SourceError
@@ -258,6 +258,11 @@ async def _place_of(row) -> str:
     return next((p["label"] for p in places if p["key"] == place), "This computer")
 
 
+def _no_call(why: str) -> JSONResponse:
+    """A call that was not started, as the error it is: a page reads a 200 as a call on its way."""
+    return JSONResponse(ApiFailResponse(message=why, status_code=400).model_dump(mode="json"), status_code=400)
+
+
 @router.post("/{source_id}/call")
 async def start_call(source_id: str, request: Request):
     """Start a call on a source from our side. Body ``{"offer": {...}}`` — what the source's
@@ -267,18 +272,18 @@ async def start_call(source_id: str, request: Request):
 
     row = await DataSource.get_by_id(source_id)
     if row is None:
-        return ApiFailResponse(message=f"no data source {source_id}")
+        return _no_call(f"no data source {source_id}")
     try:
         body = json.loads(await request.body() or b"{}")
     except ValueError:
-        return ApiFailResponse(message="Expected a JSON object body")
+        return _no_call("Expected a JSON object body")
     offer = body.get("offer") if isinstance(body, dict) else None
     if not isinstance(offer, dict):
-        return ApiFailResponse(message="Expected {\"offer\": {...}}")
+        return _no_call("Expected {\"offer\": {...}}")
     try:
         answer, call = await start(row, offer)
     except (ValueError, SourceError) as exc:
-        return ApiFailResponse(message=str(exc))
+        return _no_call(str(exc))
     return ApiSuccessResponse(data={**answer, "call_id": call.call_id if call is not None else answer.get("call_id", "")})
 
 

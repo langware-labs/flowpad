@@ -135,7 +135,7 @@ line = phone.create_source(
     phone.create_config(number="+14155550100", project="proj_acme"),
     name="Acme front desk",
     owner=agent,                                     # the agent answers every call on it
-    allowed_senders=["+972501234567"],               # who may call; kept on this machine
+    allowed_senders=["+972501234567"],               # who may call, and be called; kept on this machine
 )
 await line.save()
 (await line.verify())["ready"]                       # keys set, number on the Twilio account
@@ -151,7 +151,9 @@ down), with `address` naming who it is with. While it is live `call.send("…")`
 send places a new call — a new Conversation. Point Twilio's voice
 webhook for the number and the OpenAI project's webhook (event `live.transport.incoming`) at
 `https://<this instance>/api/v1/data_source/webhook/voice_phone`; both are taken only with their
-signature, and a caller not on `allowed_senders` is refused before anything is said.
+signature, and a caller not on `allowed_senders` is refused before anything is said. The agent calls only
+the people on that list too: anybody else is refused before a phone rings, unless the line is an open
+dialer (`open_dialer=True` in its config, "The agent may call anyone" in the form).
 
 ## 5. How to use it
 

@@ -121,5 +121,6 @@ def case(monkeypatch, tmp_path):
 
     monkeypatch.setattr(DataDriver.loaded("voice_phone"), "credentials_for", Double().credentials)
     with local_http_server(carrier) as twilio:
-        yield {"config": {"number": NUMBER, "project": "proj_matrix", "twilio_base_url": twilio}, "fields": {},
+        yield {"config": {"number": NUMBER, "project": "proj_matrix", "twilio_base_url": twilio,
+                          "allowed_senders": ["+972501234567"]}, "fields": {},
                "min_items": 0, "send": {"to": "+972501234567", "text": "matrix send"}, "dials": dials}

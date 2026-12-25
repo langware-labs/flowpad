@@ -32,7 +32,7 @@ from xml.sax.saxutils import escape
 from flow_sdk.external_apis.voice import live
 from flow_sdk.sources import http
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
-from flow_sdk.sources.config import SourceConfig
+from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import AccessDenied, Rejected, SourceError, is_transient
 from flow_sdk.sources.files import FileSupport
@@ -55,6 +55,10 @@ class VoicePhoneConfig(SourceConfig):
     number: str
     #: The OpenAI project whose SIP connector the calls are bridged to (``proj_…``).
     project: str
+    #: Who may call the line, and whom the agent may call; the row keeps it as ``allowed_senders``.
+    allowed_senders: list[str] = []
+    #: The agent may call anybody. Chosen on this machine, never received with a project.
+    open_dialer: bool = config_field(False, sharing=Sharing.PRIVATE)
     voice: str = ""
     model: str = ""
     #: API roots. Empty means the providers' own; a test names loopback doubles.
@@ -128,6 +132,10 @@ class VoicePhoneSource(VoiceChannel):
                                           "/api/v1/data_source/webhook/voice_phone on this instance; at OpenAI, the project's webhook "
                                           "(live.transport.incoming). Neither can be checked from here.")
 
+    @classmethod
+    def open_dialer_for(cls, config: Mapping[str, Any]) -> bool:
+        return bool(config.get("open_dialer"))
+
     # ── the webhooks ────────────────────────────────────────────────────────
     @classmethod
     def webhook_account(cls, payload: dict) -> str:
@@ -190,7 +198,7 @@ class VoicePhoneSource(VoiceChannel):
         base = str(self.config.get("twilio_base_url") or TWILIO_API).rstrip("/")
         return f"{base}/2010-04-01/Accounts/{sid}", (sid, token)
 
-    async def dial(self, to: str, *, brief: str = "") -> dict:
+    async def _dial(self, to: str, brief: str) -> dict:
         account, auth = self._twilio()
         dial = secrets.token_hex(8)
         self._dialled[dial] = (to, brief)

@@ -1128,7 +1128,7 @@ flow<span class="w"> </span>connections<span class="w"> </span><span class="nb">
     <span class="n">phone</span><span class="o">.</span><span class="n">create_config</span><span class="p">(</span><span class="n">number</span><span class="o">=</span><span class="s2">&quot;+14155550100&quot;</span><span class="p">,</span> <span class="n">project</span><span class="o">=</span><span class="s2">&quot;proj_acme&quot;</span><span class="p">),</span>
     <span class="n">name</span><span class="o">=</span><span class="s2">&quot;Acme front desk&quot;</span><span class="p">,</span>
     <span class="n">owner</span><span class="o">=</span><span class="n">agent</span><span class="p">,</span>                                     <span class="c1"># the agent answers every call on it</span>
-    <span class="n">allowed_senders</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;+972501234567&quot;</span><span class="p">],</span>               <span class="c1"># who may call; kept on this machine</span>
+    <span class="n">allowed_senders</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;+972501234567&quot;</span><span class="p">],</span>               <span class="c1"># who may call, and be called; kept on this machine</span>
 <span class="p">)</span>
 <span class="k">await</span> <span class="n">line</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
 <span class="p">(</span><span class="k">await</span> <span class="n">line</span><span class="o">.</span><span class="n">verify</span><span class="p">())[</span><span class="s2">&quot;ready&quot;</span><span class="p">]</span>                       <span class="c1"># keys set, number on the Twilio account</span>
@@ -2640,7 +2640,7 @@ line = phone.create_source(
     phone.create_config(number=&quot;+14155550100&quot;, project=&quot;proj_acme&quot;),
     name=&quot;Acme front desk&quot;,
     owner=agent,                                     # the agent answers every call on it
-    allowed_senders=[&quot;+972501234567&quot;],               # who may call; kept on this machine
+    allowed_senders=[&quot;+972501234567&quot;],               # who may call, and be called; kept on this machine
 )
 await line.save()
 (await line.verify())[&quot;ready&quot;]                       # keys set, number on the Twilio account

@@ -249,6 +249,12 @@ class MessageChannel(RecordSource):
         sources are a closed room (a group whose hub claim already admits only its members) says so per config."""
         return cls.open_inbound
 
+    @classmethod
+    def open_dialer_for(cls, config: Mapping[str, Any]) -> bool:
+        """Whether the agent may call anybody on ONE configured source, not only the people it allows
+        (``agent_serve.call_refusal``). Never by default: a line whose person turned it on says so per config."""
+        return False
+
     async def rooms(self) -> list[dict]:
         """The rooms (groups) this account can post in, each ``{"id", "name"}`` with ``id`` what ``room_of``
         answers. None on a channel with no rooms."""

@@ -139,7 +139,7 @@ async def test_a_browser_call_the_provider_refuses_says_why_and_leaves_nothing(b
         double.fake.refuses = True
         try:
             response = await bootstrapped_client.post(f"/api/v1/data_source/{source.id}/call", json={"offer": double.offer()})
-            assert response.json()["status"] != "SUCCESS" and "OpenAI refused: This key may not start calls." in response.text, response.text
+            assert response.status_code == 400 and "OpenAI refused: This key may not start calls." in response.text, response.text
             assert await Conversation.get_all({"channel_source_id": str(source.id)}) == []
         finally:
             await source.delete()
@@ -167,7 +167,7 @@ async def test_a_call_route_on_a_source_that_takes_no_calls_says_so(bootstrapped
     await source.save()
     try:
         response = await bootstrapped_client.post(f"/api/v1/data_source/{source.id}/call", json={"offer": {}})
-        assert response.json()["status"] != "SUCCESS" and "takes no calls" in response.text
+        assert response.status_code == 400 and "takes no calls" in response.text
     finally:
         await source.delete()
 

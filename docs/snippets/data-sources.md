@@ -58,7 +58,7 @@ The config keys are the manifest's, one dict per provider:
 | `gmail`       | `address`                                                            | `address`               | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`   |
 | `cloud_email` | `address` (`agent_id` is filled from the owner)                      | `agent_id`              | —                                       |
 | `agent`       | `connector`, `harness`, `mailbox`, `agent`, `subagent`, `max_items`  | `connector`             | the harness's own                       |
-| `voice_phone` | `number`, `project` (OpenAI `proj_…`), `voice`, `model`, `base_url`, `twilio_base_url` | `number`  | `OPENAI_API_KEY`, `OPENAI_WEBHOOK_SECRET`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` |
+| `voice_phone` | `number`, `project` (OpenAI `proj_…`), `allowed_senders`, `open_dialer`, `voice`, `model`, `base_url`, `twilio_base_url` | `number`  | `OPENAI_API_KEY`, `OPENAI_WEBHOOK_SECRET`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` |
 
 Each driver declares its config as a typed `Config` in its `source.py`: `save()` of a new source
 validates it whole (`ValueError: config.feed_url is required`) and shapes what you typed (`"5"`

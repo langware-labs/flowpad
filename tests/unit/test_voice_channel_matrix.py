@@ -13,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from flow_sdk.builtin import agent_calls
 from flow_sdk.builtin.agent_calls import CALL_ENDED, CALL_FAILED, call_started
+from flow_sdk.builtin.agent_serve import admits
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import SourceStatus
@@ -24,6 +26,7 @@ from flow_sdk.external_apis.voice.testing import FILLER, GREETING
 from flow_sdk.ingest import channel_suite
 from flow_sdk.ingest.channel_suite import AnsweringAgent
 from flow_sdk.ingest.driver_registry import SHIPPED_ROOT, load_module
+from flow_sdk.sources.errors import SourceError
 from flow_sdk.sources.testing import Subject as ConformanceSubject
 from flow_sdk.sources.testing import checks_for
 from flow_sdk.sources.values.call import IncomingCall
@@ -110,6 +113,47 @@ async def test_a_call_the_agent_places_is_one_conversation_with_whom_it_called(l
     # The voice opens with why it calls: it cannot be told later.
     (session,) = double.fake.sessions
     assert brief in session["instructions"] and session["input"][0]["content"][0]["text"] == live.OPEN_PLACED
+
+
+async def _by_button(source, to: str) -> None:
+    await agent_calls.start(source, {"to": to, "brief": "Say hello."})
+
+
+async def _by_message(source, to: str) -> None:
+    await source.start(to=to, body="Say hello.")
+
+
+STRANGER = "+14155550123"
+
+
+@on("place", [_by_button, _by_message])
+@on("on_the_line, why", [
+    ({}, "not among the people this line may call"),
+    ({"open_to_all": True}, "not among the people this line may call"),  # that is who calls in
+    ({"config": {"open_dialer": True}, "blocked_senders": [STRANGER]}, "is blocked on this line"),
+    ({"status": SourceStatus.DISABLED.value, "allowed_senders": [STRANGER]}, "the line is disabled"),
+])
+@on("line", ["voice_phone"], indirect=True)
+async def test_a_call_the_line_may_not_place_is_never_dialled(line, place, on_the_line, why):
+    for name, value in on_the_line.items():
+        setattr(line.source, name, {**line.source.config, **value} if name == "config" else value)
+    await line.source.save()
+    with pytest.raises((ValueError, SourceError), match=why):
+        await place(line.source, STRANGER)
+    assert line.double.dials == [] and not await SourceItem.get_all({"data_source_id": str(line.source.id)})
+
+
+@on("place", [_by_button, _by_message])
+@on("line", ["voice_phone"], indirect=True)
+async def test_an_open_dialer_calls_anybody_and_holds_the_call_when_they_answer(line, place):
+    line.source.config = {**line.source.config, "open_dialer": True}
+    await line.source.save()
+    await place(line.source, STRANGER)
+    assert [d["To"] for d in line.double.dials] == [STRANGER]
+    call = await line.double.ring_back(DataDriver.loaded("voice_phone"), line.source)
+    assert (await line.said_in(await line.hold(call)))[-1] == ("agent", CALL_ENDED)
+    # Anybody may be called; who may call in is as it was.
+    assert not admits(line.source, STRANGER)
 
 
 @on("line", ["voice_phone"], indirect=True)
