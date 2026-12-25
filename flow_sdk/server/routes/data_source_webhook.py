@@ -42,7 +42,6 @@ from fastapi.responses import PlainTextResponse, Response
 
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.sources.errors import Rejected, SourceError
-from flow_sdk.sources.protocols import Calling
 
 logger = logging.getLogger(__name__)
 
@@ -173,14 +172,15 @@ async def webhook_delivery(name: str, request: Request):
     # No public caller can request the hub's trusted bypass, even by adding a header.
     authentic = stype.cls.webhook_authentic
     headers = {str(k).lower(): v for k, v in request.headers.items()}
+    url = called_url(request)
     for row, _target in matched:
         credentials = await stype.credentials_for(row)
-        if authentic is None or not authentic(headers, raw, credentials):
+        if authentic is None or not authentic(headers, raw, credentials, url):
             return PlainTextResponse("signature did not verify", status_code=401)
     results = []
     for row, target in matched:
         try:
-            result = await stype.ingest_pushed(row, target.payload, headers=headers, raw=raw)
+            result = await stype.ingest_pushed(row, target.payload, headers=headers, raw=raw, url=url)
         except Rejected:
             return PlainTextResponse("signature did not verify", status_code=401)
         calls = result.pop("calls", [])
@@ -262,16 +262,12 @@ async def _place_of(row) -> str:
 async def start_call(source_id: str, request: Request):
     """Start a call on a source from our side. Body ``{"offer": {...}}`` — what the source's
     ``start_call`` reads (``sdp`` from a browser, a sound file, a number to dial)."""
-    from flow_sdk.builtin.agent_calls import ring  # noqa: PLC0415
-    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.builtin.agent_calls import start  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
     row = await DataSource.get_by_id(source_id)
     if row is None:
         return ApiFailResponse(message=f"no data source {source_id}")
-    driver = DataDriver.loaded(row.provider)
-    if driver is None or not issubclass(driver.cls, Calling):
-        return ApiFailResponse(message=f"{row.provider} takes no calls")
     try:
         body = json.loads(await request.body() or b"{}")
     except ValueError:
@@ -279,14 +275,10 @@ async def start_call(source_id: str, request: Request):
     offer = body.get("offer") if isinstance(body, dict) else None
     if not isinstance(offer, dict):
         return ApiFailResponse(message="Expected {\"offer\": {...}}")
-    source = await driver.open(row)
     try:
-        async with source:
-            answer, call = await source.start_call(offer)  # type: ignore[attr-defined]
+        answer, call = await start(row, offer)
     except (ValueError, SourceError) as exc:
         return ApiFailResponse(message=str(exc))
-    if call is not None and not await ring(row, call):
-        return ApiFailResponse(message="nothing on this machine answers this source's calls")
     return ApiSuccessResponse(data={**answer, "call_id": call.call_id if call is not None else answer.get("call_id", "")})
 
 
@@ -300,6 +292,17 @@ async def hang_up(source_id: str, call_id: str):
     if held is None or held.get("source_id") != source_id:
         return ApiSuccessResponse(data={"hung_up": False, "reason": "no such call on this source here"})
     return ApiSuccessResponse(data={"hung_up": await hangup(call_id)})
+
+
+def called_url(request: Request) -> str:
+    """The address the provider called, as it knows it: behind a tunnel or the hub's relay this machine's own
+    host and path are not what was called. The hub names the whole public path of its webhook as the prefix."""
+    from flow_sdk.builtin.faas.serve_static import _browser_scheme  # noqa: PLC0415
+
+    head = request.headers
+    host = head.get("x-forwarded-host") or head.get("host") or request.url.netloc
+    path = head.get("x-forwarded-prefix") or request.url.path
+    return f"{_browser_scheme(request, None)}://{host}{path}" + (f"?{request.url.query}" if request.url.query else "")
 
 
 def _payload_of(raw: bytes, content_type: str):

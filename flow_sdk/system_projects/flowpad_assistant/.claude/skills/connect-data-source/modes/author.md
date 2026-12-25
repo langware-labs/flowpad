@@ -141,7 +141,8 @@ class WikiSource(RecordSource, CollectionSource):   # the family first
     # `gdrive` drivers are the templates.
 
     # A system that POSTS changes: take them, and a change outside lands at once instead of at the next poll
-    # (docs/data-management/data-sources.md, Webhooks): webhook_challenge / webhook_account / events_from_webhook (+ webhook_authentic).
+    # (docs/data-management/data-sources.md, Webhooks): webhook_challenge / webhook_account / events_from_webhook
+    # (+ webhook_authentic(headers, body, credentials, url); url is the address called, for a provider that signs it).
 ```
 
 **Pick the family first — it is what the items ARE, and the loader refuses a class that extends
@@ -203,7 +204,8 @@ class's own method (`build`, `configure`, `query`, `origin_id_for`,
   `fail_next(status)` when the channel polls. The shared suite then runs it — the behavior and stress
   cases its capabilities select (a 500-message burst, late replies on old threads, a failed read):
   `uv run pytest tests/unit/test_message_channel_suite.py --long -k <name>`. A channel is done when
-  those are green; do not write your own copies of those cases.
+  those are green; do not write your own copies of those cases. A channel people call implements
+  `CallDouble` (same file) instead: the call cases (order, a stranger refused, 8 calls at once) then run.
 - `tests/matrix.py`: a `Double` — the provider over a loopback socket, with `config`
   (including any base-URL seam the driver reads), `secrets` keyed as the sign-in dependency's `vars`
   names them, `deliver(text, sender=…)` and `sent()` — and `case(monkeypatch, tmp_path)`, a

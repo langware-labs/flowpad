@@ -6,9 +6,8 @@
   "channel_icon_names": {
     "voice": "Phone"
   },
-  "description": "A phone number the agent answers and calls from. Twilio carries the line to OpenAI Realtime over SIP; the agent answers as itself and every sentence lands in the conversation. OpenAI and Twilio must be able to reach this instance.",
+  "description": "A phone number the agent answers and calls from. Twilio carries the line to OpenAI GPT-Live over SIP; the agent answers as itself and every sentence lands in the conversation. OpenAI and Twilio must be able to reach this instance.",
   "kind": "datasource.api.voice.phone",
-  "calls": "dial",
   "dependencies": {
     "voice_phone-env": {
       "credential": {
@@ -40,16 +39,16 @@
         }
       },
       "permissions": [
-        "permission.openai.realtime",
+        "permission.openai.voice",
         "permission.twilio.voice"
       ]
     }
   },
   "permissions": {
-    "permission.openai.realtime": {
+    "permission.openai.voice": {
       "mechanism": "api_key",
       "api_key": "OPENAI_API_KEY",
-      "why": "Speak with the caller through the Realtime API."
+      "why": "Speak with the caller through OpenAI GPT-Live."
     },
     "permission.twilio.voice": {
       "mechanism": "api_key",
@@ -80,8 +79,8 @@
     "model": {
       "type": "text",
       "advanced": true,
-      "label": "Realtime model",
-      "placeholder": "gpt-realtime-2.1"
+      "label": "Voice model",
+      "placeholder": "gpt-live-1.2"
     },
     "base_url": {
       "type": "text",

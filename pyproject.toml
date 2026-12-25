@@ -67,7 +67,7 @@ dependencies = [
     "bs4>=0.0.2",
     "h2",
     "groq",
-    "openai",
+    "openai>=3.17",
     "anthropic",
     "google-auth[requests]>=2,<3",
     "pydantic-ai-slim[mcp]>=1.62,<2",

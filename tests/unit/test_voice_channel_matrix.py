@@ -1,200 +1,251 @@
-"""The voice matrix, pure pytest: phone (Twilio → SIP) × browser (mic + speakers) × sound file — one
-body for all three, each over its driver's own ``Double`` (``data_driver/<voice_*>/tests/matrix.py``).
-
-What a cell proves, identically on every voice channel — which is the claim that they are ONE kind
-of channel to the system:
-
-1. the call lands as one conversation on channel ``voice``, owned by the agent whose source it is,
-   and inside that agent's stream inbox scope;
-2. every sentence is a message — the caller's attributed to the caller, the voice's to the agent —
-   stored the same way on every channel (``content.message.chat`` carrying ``ingest.message.voice``);
-3. what the caller asked reached the agent as an ordinary turn in THAT conversation's session, and the
-   agent's answer is what the voice said back;
-4. while it happens the caller's words are announced live (``voice.call.partial``) on a live line;
-5. on the deployment the whole call is one thread, which reads ``ended`` once the line is down.
+"""What is particular to voice, on its three channels: phone (Twilio → SIP) × browser (mic + speakers) ×
+sound file, each over its driver's own ``Double`` (``data_driver/<voice_*>/tests/matrix.py``). What any
+channel people call must do — one conversation, every sentence once and in order, a stranger refused — is the
+shared suite's (``flow_sdk/ingest/channel_suite.py``).
 
 Providers are data here, never branches: what differs per channel the ``Double`` says.
 """
 from __future__ import annotations
 
-import uuid
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.agent_calls import CALL_ENDED, answer_call, call_started
-from flow_sdk.builtin.agent_serve import TurnEngine
+from flow_sdk.builtin.agent_calls import CALL_ENDED, CALL_FAILED, call_started
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import SourceStatus
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.source_item import SourceItem
+from flow_sdk.external_apis.voice import live
+from flow_sdk.external_apis.voice.testing import FILLER, GREETING
+from flow_sdk.ingest import channel_suite
+from flow_sdk.ingest.channel_suite import AnsweringAgent
 from flow_sdk.ingest.driver_registry import SHIPPED_ROOT, load_module
-from flow_sdk.ingest.testing import make_data_source
+from flow_sdk.sources.testing import Subject as ConformanceSubject
+from flow_sdk.sources.testing import checks_for
+from flow_sdk.sources.values.call import IncomingCall
+from flow_sdk.sources.voice import VoiceChannel, person_profile
 from flow_sdk.stream_inbox.agent_scope import resolve_agent_stream_inbox_scope
-from tests.unit._voice_turn import stub_the_turn
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30), pytest.mark.usefixtures("fresh_user_scope")]  # do not increase timeout without approval
 
 VOICE_CHANNELS = ("voice_phone", "voice_browser", "voice_file")
-UTTERANCE = "What is on my plate today?"
 
 
-def double_for(provider: str, tmp_path):
-    cls = load_module(SHIPPED_ROOT / provider / "tests", "matrix").Double
-    return cls(utterance=UTTERANCE, folder=str(tmp_path / "clips")) if provider == "voice_file" else cls(utterance=UTTERANCE)
+@pytest.fixture
+async def line(request, monkeypatch):
+    """An agent's line of the channel named, over its double."""
+    async with load_module(SHIPPED_ROOT / request.param / "tests", "matrix").Double() as double:
+        monkeypatch.setattr(DataDriver.loaded(request.param), "credentials_for", double.credentials)
+        async with channel_suite.line(double) as subject:
+            yield subject
 
 
-async def make_agent_source(provider: str, double, monkeypatch):
-    agent = Agent(name=f"voice {provider} {uuid.uuid4().hex[:6]}", worker_type="claude", system_prompt="Be brief.")
-    await agent.save()
-    monkeypatch.setattr(DataDriver.loaded(provider), "credentials_for", double.credentials)
-    source = make_data_source(
-        provider, name=f"voice {provider} {uuid.uuid4().hex[:6]}", config=dict(double.config), owner=agent.typeid,
-        status=SourceStatus.ACTIVE.value, allowed_senders=[double.sender], **dict(double.fields),
-    )
-    await source.save()
-    return agent, source
+on = pytest.mark.parametrize
 
 
-class Partials(list):
-    """Every ``voice.call.partial`` announced while subscribed."""
+@on("line", VOICE_CHANNELS, indirect=True)
+async def test_a_call_on_any_voice_channel_reads_as_the_same_kind_of_thread(line):
+    from flow_sdk.builtin.deployment_timeline import threads
+    from flow_sdk.tags import on_tag
 
-    def __init__(self):
-        super().__init__()
-        from flow_sdk.tags import on_tag  # noqa: PLC0415
+    partials: list[dict] = []
 
-        async def _seen(event):
-            self.append(dict(event.data or {}))
+    async def seen(event):
+        partials.append(dict(event.data or {}))
 
-        self.unsubscribe = on_tag("voice.call.partial", _seen)
+    stop = on_tag("voice.call.partial", seen)
+    try:
+        conversation = await line.hold(await line.ring())
+    finally:
+        stop()
+    agent, double = line.agent.agent, line.double
 
+    # One channel, `voice`, whatever carried it, in the agent's stream inbox; stored alike on all three.
+    assert line.source.channel == "voice"
+    assert conversation in set(map(str, (await resolve_agent_stream_inbox_scope(agent.id)).conversation_ids))
+    rows = await SourceItem.get_all({"data_source_id": str(line.source.id)})
+    assert {r.kind for r in rows} == {"content.message.chat"}
+    assert {type(r.data).spec_kind for r in rows if r.data is not None} == {"ingest.message.voice"}
 
-@pytest.mark.parametrize("provider", VOICE_CHANNELS)
-async def test_a_call_on_any_voice_channel_is_one_conversation_the_agent_answers(provider, monkeypatch, tmp_path):
-    nonce = uuid.uuid4().hex[:8]
-    asked = stub_the_turn(monkeypatch, nonce)
-    partials = Partials()
-    async with double_for(provider, tmp_path) as double:
-        agent, source = await make_agent_source(provider, double, monkeypatch)
-        try:
-            driver = DataDriver.loaded(provider)
-            call = await double.ring(driver, source)
-            assert call.caller == double.sender
+    # Each side is itself: the caller by address, the voice as the agent.
+    messages = await FlowMessage.get_all({"conversation_id": conversation})
+    heard = next(m for m in messages if m.text == double.fake.utterance)
+    assert (heard.origin.kind, heard.sender.kind, heard.sender.address) == ("voice", "external", double.sender)
+    answered = next(m for m in messages if m.text == double.fake.spoken[-1])
+    assert (answered.sender.kind, answered.sender.id) == ("agent", str(agent.id))
 
-            engine = TurnEngine(agent, await agent.local_deployment())
-            conversation_id = await answer_call(engine, source, call)
-            assert conversation_id, "the call was placed in no conversation"
+    # On the deployment the whole call is ONE thread, ended once the line is down.
+    timeline = (await threads(await agent.local_deployment())).threads
+    (thread,) = [t for t in timeline if t.conversation_id == conversation]
+    assert (thread.status, thread.channel, thread.messages) == ("ended", "voice", len(messages)), thread
 
-            # 1. one conversation, on channel voice, the agent's — and in its stream inbox
-            conversation = await Conversation.get_one({"id": conversation_id})
-            assert str(conversation.owner) == str(agent.typeid)
-            assert source.channel == "voice"
-            scope = await resolve_agent_stream_inbox_scope(agent.id)
-            assert conversation_id in set(map(str, scope.conversation_ids))
-
-            # 2. every sentence a message, attributed, stored the same way on every channel
-            answer = f"You have two meetings {nonce}."
-            # On a live line the caller speaks over the greeting. Its text arrives last; it still began first.
-            expected = [call_started(call), *(["Hello, how can I help?"] if double.greets else []), UTTERANCE, answer, CALL_ENDED]
-            messages = sorted(await FlowMessage.get_all({"conversation_id": conversation_id}), key=lambda m: str(m.sent_at))
-            texts = [m.text for m in messages]
-            assert texts == expected, texts
-            heard = next(m for m in messages if m.text == UTTERANCE)
-            assert heard.origin is not None and heard.origin.kind == "voice"
-            assert heard.sender.kind == "external" and heard.sender.address == double.sender, heard.sender
-            ours = next(m for m in messages if m.text == answer)
-            assert ours.sender.kind == "agent" and ours.sender.id == str(agent.id), ours.sender
-            rows = await SourceItem.get_all({"data_source_id": str(source.id)})
-            assert {r.kind for r in rows} == {"content.message.chat"}
-            assert {type(r.data).spec_kind for r in rows if r.data is not None} == {"ingest.message.voice"}
-
-            # 3. the caller's request reached the agent, in that conversation's session
-            assert len(asked.bodies) == 1 and UTTERANCE in asked.bodies[0], asked.bodies
-            assert asked.sessions == [f"conversation-{conversation_id}"], asked.sessions
-
-            # 5. on the deployment the whole call is ONE thread, ended once the line is down
-            from flow_sdk.builtin.deployment_timeline import threads  # noqa: PLC0415
-
-            (thread,) = [t for t in (await threads(await agent.local_deployment())).threads if t.conversation_id == conversation_id]
-            assert (thread.status, thread.channel, thread.messages) == ("ended", "voice", len(expected)), thread
-            if double.greets:
-                assert double.fake.answers == [answer], "the voice was not handed the agent's answer"
-                assert not double.fake.asked_to_speak_early, "the answer was pushed over a response still being spoken"
-
-            # 4. live: the caller's words were announced as they came (a recorded clip has no partials)
-            if double.greets:
-                assert [p["text"] for p in partials if p.get("conversation_id") == conversation_id][-1] == UTTERANCE
-            if double.keeps_audio:
-                clips = [a for r in rows for a in getattr(r.data, "attachments", ())]
-                assert len(clips) == 2 and all(c.data.path for c in clips), clips
-        finally:
-            partials.unsubscribe()
-            await source.delete()
-            await agent.delete()
+    if line.capabilities.calls.live:  # the voice greets, and the caller's words are announced as they come
+        assert [p["text"] for p in partials if p["conversation_id"] == conversation][-1] == double.fake.utterance
+        assert double.fake.spoken[:2] == [GREETING, FILLER]
+    if double.keeps_audio:
+        clips = [a for r in rows for a in getattr(r.data, "attachments", ())]
+        assert len(clips) == 2 and all(c.data.path for c in clips), clips
 
 
-@pytest.mark.parametrize("provider", ("voice_phone", "voice_browser"))
-async def test_a_caller_the_line_does_not_admit_is_refused_before_anything_is_said(provider, monkeypatch, tmp_path):
-    asked = stub_the_turn(monkeypatch, "x")
-    async with double_for(provider, tmp_path) as double:
-        agent, source = await make_agent_source(provider, double, monkeypatch)
-        try:
-            source.allowed_senders = ["+10000000000"]
-            call = await double.ring(DataDriver.loaded(provider), source)
-            if DataDriver.loaded(provider).cls.open_inbound:
-                pytest.skip("an open line admits whoever is at it")
-            engine = TurnEngine(agent, await agent.local_deployment())
-            assert await answer_call(engine, source, call) is None
-            assert "reject" in double.fake.verbs() and "sideband" not in double.fake.verbs()
-            assert asked.bodies == []
-            assert await SourceItem.get_all({"data_source_id": str(source.id)}) == []
-        finally:
-            await source.delete()
-            await agent.delete()
-
-
-@pytest.mark.parametrize("provider", VOICE_CHANNELS)
-async def test_every_call_is_its_own_thread_even_with_the_same_person(provider, monkeypatch, tmp_path):
-    """A call is ONE conversation, start to end — and a second call with the same person is another."""
-    stub_the_turn(monkeypatch, uuid.uuid4().hex[:8])
-    async with double_for(provider, tmp_path) as double:
-        agent, source = await make_agent_source(provider, double, monkeypatch)
-        try:
-            driver = DataDriver.loaded(provider)
-            engine = TurnEngine(agent, await agent.local_deployment())
-            first = await answer_call(engine, source, await double.ring(driver, source))
-            second = await answer_call(engine, source, await double.ring(driver, source))
-            assert first and second and first != second, "two calls, two threads"
-            for conversation_id in (first, second):
-                texts = [m.text for m in await FlowMessage.get_all({"conversation_id": conversation_id})]
-                assert texts.count(CALL_ENDED) == 1, texts
-        finally:
-            await agent.delete()
-
-
-async def test_a_call_the_agent_places_is_one_conversation_with_whom_it_called(monkeypatch, tmp_path):
+@on("line", ["voice_phone"], indirect=True)
+async def test_a_call_the_agent_places_is_one_conversation_with_whom_it_called(line):
     """``line.start`` on a phone dials; the note that placed the call, every sentence of it and its end
     are ONE conversation, addressed to the person called, begun and ended."""
-    stub_the_turn(monkeypatch, "x")
-    async with double_for("voice_phone", tmp_path) as double:
-        agent, source = await make_agent_source("voice_phone", double, monkeypatch)
-        try:
-            brief = "Confirm tomorrow's delivery window."
-            conversation = await source.start(to=double.sender, body=brief)
-            assert conversation.address == [double.sender] and conversation.started_at is not None
-            assert len(double.dials) == 1, "start on a phone line dials"
+    double, brief = line.double, "Confirm tomorrow's delivery window."
+    conversation = await line.source.start(to=double.sender, body=brief)
+    assert conversation.address == [double.sender] and conversation.started_at is not None
+    assert len(double.dials) == 1, "start on a phone line dials"
 
-            call = await double.ring_back(DataDriver.loaded("voice_phone"), source)
-            engine = TurnEngine(agent, await agent.local_deployment())
-            assert await answer_call(engine, source, call) == str(conversation.id)
+    call = await double.ring_back(DataDriver.loaded("voice_phone"), line.source)
+    assert await line.hold(call) == str(conversation.id)
+    said = await line.said_in(str(conversation.id))
+    assert said[0] == ("agent", f"Calling {double.sender}: {brief}") and said[-1] == ("agent", CALL_ENDED), said
+    ended = await Conversation.get_one({"id": str(conversation.id)})
+    assert ended.address == [double.sender] and ended.ended_at is not None
+    assert len(await Conversation.get_all({"channel_source_id": str(line.source.id)})) == 1
+    # The voice opens with why it calls: it cannot be told later.
+    (session,) = double.fake.sessions
+    assert brief in session["instructions"] and session["input"][0]["content"][0]["text"] == live.OPEN_PLACED
 
-            texts = [m.text for m in sorted(await FlowMessage.get_all({"conversation_id": str(conversation.id)}),
-                                            key=lambda m: str(m.sent_at))]
-            assert texts[0] == f"Calling {double.sender}: {brief}" and texts[-1] == CALL_ENDED, texts
-            ended = await Conversation.get_one({"id": str(conversation.id)})
-            assert ended.address == [double.sender] and ended.ended_at is not None
-            assert len(await Conversation.get_all({"channel_source_id": str(source.id)})) == 1
-        finally:
-            await source.delete()
-            await agent.delete()
+
+@on("line", ["voice_phone"], indirect=True)
+async def test_a_call_that_cannot_be_taken_says_so_in_its_conversation(line):
+    line.double.fake.refuses = True
+    call = await line.ring()
+    conversation = await line.hold(call)
+    assert await line.said_in(conversation) == [("agent", call_started(call)), ("agent", CALL_FAILED)]
+    assert (await Conversation.get_one({"id": conversation})).ended_at is not None
+
+
+@on("line", ["voice_phone"], indirect=True)
+async def test_a_ring_on_a_line_that_is_off_is_refused_for_that_reason(line, caplog):
+    line.source.status = SourceStatus.DISABLED.value
+    line.double.fake.refuses = True  # the caller has hung up before we refuse them: still nothing is kept
+    with caplog.at_level(logging.INFO, logger="flow_sdk.builtin.agent_calls"):
+        assert await line.hold(await line.ring()) is None
+    assert f"refused: the line is {SourceStatus.DISABLED.value}" in caplog.text
+    assert line.double.fake.verbs() == ["reject"] and "failed" not in caplog.text
+    assert not await SourceItem.get_all({"data_source_id": str(line.source.id)})
+
+
+@on("line", ["voice_phone", "voice_browser"], indirect=True)
+async def test_what_is_written_into_a_live_call_is_said_on_it_once(line, monkeypatch):
+    """A message sent to somebody who is on the line is spoken there, word for word, and kept once."""
+    text = "The van is outside."
+
+    async def run(turn):  # while the agent works on the caller's question, somebody writes into the call
+        (call,) = await Conversation.get_all({"channel_source_id": str(line.source.id)})
+        await call.send(text)
+        return await AnsweringAgent.run(line.agent, turn)
+
+    monkeypatch.setattr(line.agent, "run", run)
+    await line.hold(await line.ring())
+    rows = await SourceItem.get_all({"data_source_id": str(line.source.id)})
+    assert [r.body for r in rows].count(text) == 1 and len({r.thread_key for r in rows}) == 1, [r.body for r in rows]
+    assert text in [f["content"].split("<say>")[1].split("</say>")[0] for f in line.double.fake.frames if "content" in f]
+
+
+# ── the kit every source passes ─────────────────────────────────────────────
+
+
+@on("line", VOICE_CHANNELS, indirect=True)
+@on("check", checks_for(VoiceChannel), ids=str)
+async def test_a_voice_channel_passes_the_conformance_kit(line, check, monkeypatch):
+    """With the person on the line (a sound file has none): what is sent is what they hear, in their call."""
+    monkeypatch.setattr(VoiceChannel, "_live", {})
+    source = await DataDriver.loaded(line.source.provider).open(line.source)
+    person, on_a_call = line.double.sender, line.capabilities.calls.live
+    call = IncomingCall(call_id="live_1", caller=person)
+
+    async def picks_up(opened):
+        opened.hold(call, live.LiveCall(None, call.call_id))
+
+    await check.run(ConformanceSubject(
+        source=lambda: type(source)(source.binding),
+        seed=picks_up if on_a_call else None,
+        conversation=source.thread(person, call.conversation_key if on_a_call else ""),
+        recipient=person_profile("voice", source.account, person),
+    ))
+
+
+# ── sentences out of the provider's fragments ───────────────────────────────
+
+
+def _call() -> live.LiveCall:
+    return live.LiveCall(None, "live_1")
+
+
+def _events(call: live.LiveCall) -> list[tuple[str, str]]:
+    seen = []
+    while not call._arrived.empty():
+        event = call._arrived.get_nowait()
+        if event.kind != "partial":
+            seen.append((event.kind, event.text))
+    return seen
+
+
+async def test_each_side_is_its_own_sentence_until_it_pauses():
+    call = _call()
+    call._hear("heard", "I need", 0, 400)
+    call._hear("said", "Got it.", 300, 600)  # a backchannel does not cut the caller's sentence
+    call._hear("said", "\n\n", 600, 800)
+    call._hear("heard", " a taxi.", 1200, 1600)
+    call._hear("heard", "Tomorrow.", 2600, 3000)  # a second later
+    for side in ("heard", "said"):
+        call._finish(side)
+    assert _events(call) == [("heard", "I need a taxi."), ("heard", "Tomorrow."), ("said", "Got it.")]
+
+
+async def test_the_agents_answer_is_a_sentence_of_its_own_right_after_a_filler():
+    call = _call()
+    call._hear("said", "Let me", 0, 200)
+    call._told = 1  # the answer was handed over while the filler is still being said
+    call._hear("said", " check that.", 200, 600)
+    call._hear("said", "42 taxis.", 600, 1000)
+    call._hear("said", "All free.", 1000, 1400)
+    call._finish("said")
+    assert _events(call) == [("said", "Let me check that."), ("said", "42 taxis. All free.")]
+
+
+async def test_what_we_had_it_say_is_no_news_and_ends_where_the_next_text_begins():
+    """The conversation holds it already. It comes back near our words, not equal, and its period may come glued to
+    the answer behind it."""
+    call = _call()
+    await call.say("The van is outside at 10:00.")
+    call._told = 2  # and the answer
+    call._hear("said", "The van is outside at ten", 0, 900)
+    call._hear("said", ". You", 900, 1100)
+    call._hear("said", " have two meetings.", 1100, 1700)
+    call._finish("said")
+    assert _events(call) == [("said", "You have two meetings.")]
+
+
+async def test_a_sentences_time_counts_from_the_first_words_not_from_when_the_line_opened():
+    call, now = _call(), datetime.now(timezone.utc)
+    call._opened = now - timedelta(seconds=7)  # a browser that took its time to connect
+    call._hear("said", "Hello.", 0, 200)
+    call._finish("said")
+    assert call._arrived.get_nowait().began_at >= now - timedelta(milliseconds=200)
+
+
+async def test_a_side_that_falls_silent_has_finished_its_sentence(monkeypatch):
+    """Nothing more comes on the line: the pause alone ends the sentence."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(live, "PAUSE_SECONDS", 0.02)
+    silence = asyncio.Event()
+
+    class Line:
+        words = [SimpleNamespace(type="session.input_transcript.delta", delta="Hello?", start_ms=0, end_ms=0)]
+
+        async def recv(self):
+            return self.words.pop() if self.words else await silence.wait()
+
+    call = _call()
+    reader = asyncio.get_running_loop().create_task(call._read(Line()))
+    assert [(await call._arrived.get()).kind for _ in range(2)] == ["partial", "heard"]
+    reader.cancel()

@@ -6,9 +6,8 @@
   "channel_icon_names": {
     "voice": "Mic"
   },
-  "description": "Talk to the agent from this browser: your microphone in, its voice out. Calls run on OpenAI Realtime; the agent answers as itself and every sentence lands in the conversation.",
+  "description": "Talk to the agent from this browser: your microphone in, its voice out. Calls run on OpenAI GPT-Live; the agent answers as itself and every sentence lands in the conversation.",
   "kind": "datasource.api.voice.browser",
-  "calls": "webrtc",
   "dependencies": {
     "voice_browser-env": {
       "credential": {
@@ -33,15 +32,15 @@
         }
       },
       "permissions": [
-        "permission.openai.realtime"
+        "permission.openai.voice"
       ]
     }
   },
   "permissions": {
-    "permission.openai.realtime": {
+    "permission.openai.voice": {
       "mechanism": "api_key",
       "api_key": "OPENAI_API_KEY",
-      "why": "Speak with the person through the Realtime API."
+      "why": "Speak with the person through OpenAI GPT-Live."
     }
   },
   "config": {
@@ -60,8 +59,8 @@
     "model": {
       "type": "text",
       "advanced": true,
-      "label": "Realtime model",
-      "placeholder": "gpt-realtime-2.1"
+      "label": "Voice model",
+      "placeholder": "gpt-live-1.2"
     },
     "base_url": {
       "type": "text",

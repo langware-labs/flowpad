@@ -60,6 +60,19 @@ class Taking(Protocol):
     async def take(self, source: Any, delivered: dict) -> None: ...
 
 
+class CallLine(Protocol):
+    """The voice provider's side of a call, which a case steers and reads."""
+
+    #: What the caller asks on every call.
+    utterance: str
+    #: Everything the voice said, in order.
+    spoken: list[str]
+    #: On a line that is live: the caller says this while the answer is being spoken.
+    talks_over: str
+    #: On a line that is live: it goes dead while the agent works.
+    drops: bool
+
+
 @runtime_checkable
 class CallDouble(Protocol):
     """A line somebody can call, for a channel whose capabilities declare ``calls``. Entered with
@@ -70,8 +83,7 @@ class CallDouble(Protocol):
     sender: str
     config: dict
     fields: dict
-    #: The voice speaks first when the call connects.
-    greets: bool
+    fake: CallLine
     #: The call's audio is kept as files on its messages.
     keeps_audio: bool
 
@@ -82,4 +94,4 @@ class CallDouble(Protocol):
     async def ring(self, driver: Any, row: Any) -> Any: ...
 
 
-__all__ = ["CallDouble", "ChannelDouble", "Editing", "Failing", "Removing", "Taking"]
+__all__ = ["CallDouble", "CallLine", "ChannelDouble", "Editing", "Failing", "Removing", "Taking"]

@@ -1,16 +1,16 @@
 """``VoicePhoneSource`` — a phone number the agent answers and calls from.
 
 **Twilio carries the line; OpenAI holds the voice.** Every call — one someone places to the number,
-or one the agent places — is bridged by Twilio to OpenAI Realtime's SIP connector
+or one the agent places — is bridged by Twilio to OpenAI's SIP connector
 (``<Dial><Sip>sip:<project>@sip.api.openai.com``). OpenAI then rings this instance by webhook
-(``realtime.call.incoming``); the runtime accepts it and holds its control channel. No audio ever
-passes through this process.
+(``live.transport.incoming``); the runtime accepts it as a GPT-Live session and holds its control
+channel. No audio ever passes through this process.
 
-Two webhooks reach ``/api/v1/data_source/webhook/voice_phone``, told apart by their shape:
+Two webhooks reach ``/api/v1/data_source/webhook/voice_phone``, told apart by their shape. Each is
+taken only with its sender's signature:
 
-* **Twilio's** (a form, for a call to the number) asks what to do with the call. The answer is
-  TwiML bridging it to OpenAI (``webhook_reply``); it ingests nothing and drives nothing, which is
-  why it needs no signature — the worst a forger gets is a call bridged to our own voice.
+* **Twilio's** (a form, ``X-Twilio-Signature`` under ``TWILIO_AUTH_TOKEN``), for a call to the number,
+  asks what to do with the call. The answer is TwiML bridging it to OpenAI (``webhook_reply``).
 * **OpenAI's** (JSON, Standard Webhooks signature under ``OPENAI_WEBHOOK_SECRET``) rings the call.
 
 **Who is on the line.** The SIP leg names our number in a header we set (``X-Flow-Number``) when
@@ -21,12 +21,15 @@ for the next call on the line.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import secrets
 from typing import Any, ClassVar, Mapping, Optional
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote
 from xml.sax.saxutils import escape
 
-from flow_sdk.external_apis.voice import realtime
+from flow_sdk.external_apis.voice import live
 from flow_sdk.sources import http
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
@@ -92,12 +95,6 @@ class VoicePhoneSource(VoiceChannel):
     #: Calls we dialled and OpenAI has not rung back yet, by dial token: (callee, what it is for).
     _dialled: ClassVar[dict[str, tuple[str, str]]] = {}
 
-    def _model(self) -> str:
-        return str(self.config.get("model") or "").strip() or realtime.DEFAULT_MODEL
-
-    def _voice(self) -> str:
-        return str(self.config.get("voice") or "").strip() or realtime.DEFAULT_VOICE
-
     # ── setup ───────────────────────────────────────────────────────────────
     async def verify(self) -> Verdict:
         """The four keys resolve and the number is on the Twilio account (one
@@ -127,28 +124,32 @@ class VoicePhoneSource(VoiceChannel):
             return Verdict(ready=False, detail=f"Twilio refused the request: {exc}")
         if not (body or {}).get("incoming_phone_numbers"):
             return Verdict(ready=False, detail=f"{self.account} is not a number on this Twilio account.")
-        return Verdict(ready=True, detail=f"Calls on {self.account}. Point the OpenAI project's SIP webhook at "
-                                          "/api/v1/data_source/webhook/voice_phone on this instance — it cannot be checked from here.")
+        return Verdict(ready=True, detail=f"Calls on {self.account}. At Twilio, point the number's incoming calls at "
+                                          "/api/v1/data_source/webhook/voice_phone on this instance; at OpenAI, the project's webhook "
+                                          "(live.transport.incoming). Neither can be checked from here.")
 
     # ── the webhooks ────────────────────────────────────────────────────────
     @classmethod
     def webhook_account(cls, payload: dict) -> str:
         if _is_carrier(payload):
             return str(payload.get("To") or "")
-        headers = _sip_headers(payload)
+        headers = live.sip_headers(payload)
         if headers.get(NUMBER_HEADER.lower()):
-            return realtime.sip_user(headers[NUMBER_HEADER.lower()])
-        caller, dialled = realtime.sip_user(headers.get("from", "")), realtime.sip_user(headers.get("to", ""))
+            return live.sip_user(headers[NUMBER_HEADER.lower()])
+        caller, dialled = live.sip_user(headers.get("from", "")), live.sip_user(headers.get("to", ""))
         # A call we placed comes FROM our number (its leg carries our dial token); one placed to us was dialled TO it.
         return caller if headers.get(DIAL_HEADER.lower()) in cls._dialled else dialled
 
     @classmethod
-    def webhook_authentic(cls, headers: Mapping[str, str], body: bytes, credentials: ResolvedSecrets) -> bool:
+    def webhook_authentic(cls, headers: Mapping[str, str], body: bytes, credentials: ResolvedSecrets, url: str) -> bool:
+        def secret(name: str) -> str:
+            stored = credentials.values.get(name)
+            return stored.get_secret_value() if stored is not None else ""
+
         if "webhook-signature" in headers:
-            stored = credentials.values.get("OPENAI_WEBHOOK_SECRET")
-            return realtime.authentic(headers, body, stored.get_secret_value() if stored is not None else "")
-        # A carrier's form asks only what to do with a call; it carries nothing that is ingested or answered.
-        return body[:1] not in (b"{", b"[")
+            return live.authentic(headers, body, secret("OPENAI_WEBHOOK_SECRET"))
+        token, offered = secret("TWILIO_AUTH_TOKEN"), str(headers.get("x-twilio-signature") or "")
+        return bool(token and offered) and hmac.compare_digest(carrier_signature(url, body, token), offered)
 
     @classmethod
     def webhook_reply(cls, payload: dict, config: Mapping[str, Any]) -> "Optional[tuple[str, str]]":
@@ -161,10 +162,10 @@ class VoicePhoneSource(VoiceChannel):
         return []
 
     def calls_from_webhook(self, payload: dict) -> list[IncomingCall]:
-        call = realtime.incoming(payload) if not _is_carrier(payload) else None
+        call = live.incoming(payload) if not _is_carrier(payload) else None
         if call is None or not call.call_id:
             return []
-        dial_token = _sip_headers(payload).get(DIAL_HEADER.lower(), "")
+        dial_token = live.sip_headers(payload).get(DIAL_HEADER.lower(), "")
         placed = self._dialled.pop(dial_token, None)
         if placed is not None:
             callee, brief = placed
@@ -173,7 +174,7 @@ class VoicePhoneSource(VoiceChannel):
         return [call.model_copy(update={"dialed": self.account})]
 
     # ── the call ────────────────────────────────────────────────────────────
-    async def start_call(self, offer: Any) -> "tuple[dict, Optional[IncomingCall]]":
+    async def start_call(self, offer: Any, *, instructions: str) -> "tuple[dict, Optional[IncomingCall]]":
         """Dial ``offer.to``; OpenAI rings back through the webhook once the person answers."""
         offer = dict(offer or {})
         to = str(offer.get("to") or "").strip()
@@ -205,13 +206,11 @@ class VoicePhoneSource(VoiceChannel):
 
     async def accept(self, call: IncomingCall, *, instructions: str):
         client = self.client()
-        await realtime.accept(client, call, instructions=instructions, model=self._model(), voice=self._voice())
-        greet = "Open the call now, as your instructions say." if call.brief else "Greet the caller in one short sentence."
-        session = realtime.RealtimeCallSession(client, call.call_id, greet=greet)
-        return self.hold(call, session)
+        await live.accept(client, call, session=live.session_config(self.config, instructions=instructions, placed=bool(call.brief)))
+        return self.hold(call, live.LiveCall(client, call.call_id))
 
     async def reject(self, call: IncomingCall) -> None:
-        await realtime.reject(self.client(), call)
+        await live.reject(self.client(), call)
 
     async def say_to(self, person: str, text: str) -> MessageItem:
         """Into their live call when they are on one; otherwise call them, with ``text`` as the call's purpose."""
@@ -224,19 +223,22 @@ class VoicePhoneSource(VoiceChannel):
 
 def bridge(project: str, number: str, *, dial: str = "") -> str:
     """TwiML that bridges the call to OpenAI's SIP connector, naming our number (and, for a call we
-    placed, which dial it is) on the leg."""
+    placed, which dial it is) on the leg. ``secure``: a GPT-Live call takes encrypted audio only."""
     if not project:
         raise Rejected("this phone line names no OpenAI project; set it first")
-    uri = f"sip:{project}@{OPENAI_SIP_HOST};transport=tls?{NUMBER_HEADER}={quote(number)}"
+    uri = f"sip:{project}@{OPENAI_SIP_HOST};transport=tls;secure=true?{NUMBER_HEADER}={quote(number)}"
     if dial:
         uri += f"&{DIAL_HEADER}={quote(dial)}"
     return f'<Response><Dial answerOnBridge="true"><Sip>{escape(uri)}</Sip></Dial></Response>'
 
 
+def carrier_signature(url: str, body: bytes, token: str) -> str:
+    """Twilio's signature of a form it posts: the address it called, then every field name and value in
+    order of name, HMAC-SHA1 under the account's auth token."""
+    fields = sorted(set(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True)))
+    signed = url + "".join(name + value for name, value in fields)
+    return base64.b64encode(hmac.new(token.encode(), signed.encode(), hashlib.sha1).digest()).decode()
+
+
 def _is_carrier(payload: Any) -> bool:
     return isinstance(payload, dict) and "CallSid" in payload
-
-
-def _sip_headers(payload: Any) -> dict[str, str]:
-    data = (payload or {}).get("data") or {} if isinstance(payload, dict) else {}
-    return {str(h.get("name", "")).lower(): str(h.get("value", "")) for h in data.get("sip_headers") or []}

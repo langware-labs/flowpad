@@ -368,7 +368,7 @@ class WhatsAppSource(MessageSource):
         return targets
 
     @classmethod
-    def webhook_authentic(cls, headers: Mapping[str, str], body: bytes, credentials: ResolvedSecrets) -> bool:
+    def webhook_authentic(cls, headers: Mapping[str, str], body: bytes, credentials: ResolvedSecrets, url: str) -> bool:
         """Meta's ``X-Hub-Signature-256: sha256=<hex hmac of the raw body>`` under the app secret. A row
         with no app secret accepts nothing."""
         import hashlib  # noqa: PLC0415

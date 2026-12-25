@@ -1123,7 +1123,7 @@ flow<span class="w"> </span>connections<span class="w"> </span><span class="nb">
 </span><span class="n">agent</span> <span class="o">=</span> <span class="n">Agent</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">&quot;front-desk&quot;</span><span class="p">,</span> <span class="n">system_prompt</span><span class="o">=</span><span class="s2">&quot;You answer Acme&#39;s phone. Be brief.&quot;</span><span class="p">)</span>
 <span class="k">await</span> <span class="n">agent</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
 
-<span class="n">phone</span> <span class="o">=</span> <span class="k">await</span> <span class="n">DataDriver</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;voice_phone&quot;</span><span class="p">)</span>          <span class="c1"># Twilio → OpenAI Realtime over SIP</span>
+<span class="n">phone</span> <span class="o">=</span> <span class="k">await</span> <span class="n">DataDriver</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;voice_phone&quot;</span><span class="p">)</span>          <span class="c1"># Twilio → OpenAI GPT-Live over SIP</span>
 <span class="n">line</span> <span class="o">=</span> <span class="n">phone</span><span class="o">.</span><span class="n">create_source</span><span class="p">(</span>
     <span class="n">phone</span><span class="o">.</span><span class="n">create_config</span><span class="p">(</span><span class="n">number</span><span class="o">=</span><span class="s2">&quot;+14155550100&quot;</span><span class="p">,</span> <span class="n">project</span><span class="o">=</span><span class="s2">&quot;proj_acme&quot;</span><span class="p">),</span>
     <span class="n">name</span><span class="o">=</span><span class="s2">&quot;Acme front desk&quot;</span><span class="p">,</span>
@@ -2635,7 +2635,7 @@ from flow_sdk.builtin.data_driver import DataDriver
 agent = Agent(name=&quot;front-desk&quot;, system_prompt=&quot;You answer Acme&#x27;s phone. Be brief.&quot;)
 await agent.save()
 
-phone = await DataDriver.get(&quot;voice_phone&quot;)          # Twilio → OpenAI Realtime over SIP
+phone = await DataDriver.get(&quot;voice_phone&quot;)          # Twilio → OpenAI GPT-Live over SIP
 line = phone.create_source(
     phone.create_config(number=&quot;+14155550100&quot;, project=&quot;proj_acme&quot;),
     name=&quot;Acme front desk&quot;,

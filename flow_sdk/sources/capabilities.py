@@ -60,10 +60,17 @@ class People(StrEnum):
 
 
 class Calls(StrEnum):
+    """How a person starts a call on the channel; the UI offers the matching control from this alone."""
+
     NONE = "none"
-    WEBRTC = "webrtc"
-    CLIP = "clip"
-    DIAL = "dial"
+    WEBRTC = "webrtc"  # this browser's microphone and speakers
+    CLIP = "clip"  # a recorded sound file handed in; the answer comes back as one
+    DIAL = "dial"  # a number the agent calls
+
+    @property
+    def live(self) -> bool:
+        """The caller is on the line while we answer (a clip was recorded before)."""
+        return self in (Calls.WEBRTC, Calls.DIAL)
 
 
 class ChannelCapabilitiesSpec(DataSpec):

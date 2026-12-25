@@ -131,10 +131,11 @@ describe('AttachedChannelsBar', () => {
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
   });
 
-  it("an empty channel is not drawn, except a help desk's: turning the desk on is what makes it listen", () => {
+  it("an empty channel is not drawn, except a help desk's and a line's that takes calls: each is started from here", () => {
     expect(onChannelLine({ hub_desk: null } as never, false)).toBe(false);
     expect(onChannelLine({ hub_desk: null } as never, true)).toBe(true);
     expect(onChannelLine({ hub_desk: 'desk_project_id' } as never, false)).toBe(true);
+    expect(onChannelLine({ calls: 'webrtc' } as never, false)).toBe(true);
   });
 
   it('no chip when nothing needs a person', () => {

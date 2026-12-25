@@ -8,7 +8,6 @@
   },
   "description": "Hand the agent a recording and get a spoken answer back as a sound file. Each clip is a call: transcribed, answered by the agent as itself, and spoken into a reply file next to it.",
   "kind": "datasource.api.voice.file",
-  "calls": "clip",
   "dependencies": {
     "voice_file-env": {
       "credential": {
@@ -33,15 +32,15 @@
         }
       },
       "permissions": [
-        "permission.openai.realtime"
+        "permission.openai.voice"
       ]
     }
   },
   "permissions": {
-    "permission.openai.realtime": {
+    "permission.openai.voice": {
       "mechanism": "api_key",
       "api_key": "OPENAI_API_KEY",
-      "why": "Answer a recorded clip through the Realtime API."
+      "why": "Turn a recorded clip into words, and the answer into speech."
     }
   },
   "config": {

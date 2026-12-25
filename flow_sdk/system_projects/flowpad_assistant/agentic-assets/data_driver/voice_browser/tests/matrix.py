@@ -1,12 +1,12 @@
 """The ``voice_browser`` source's case in the voice matrix: a browser's offer, answered by a loopback
-OpenAI Realtime (``FakeRealtime``) that plays one caller through the real SDK."""
+GPT-Live (``FakeLive``) that plays one caller through the real SDK."""
 from __future__ import annotations
 
 from contextlib import contextmanager
 
 from pydantic import SecretStr
 
-from flow_sdk.external_apis.voice.testing import FakeRealtime
+from flow_sdk.external_apis.voice.testing import FakeLive
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
 
@@ -14,12 +14,11 @@ class Double:
     provider = "voice_browser"
     #: Who is at the browser.
     sender = "ada@local.test"
-    #: The voice greets on a live line before anyone speaks.
     greets = True
     keeps_audio = False
 
     def __init__(self, *, utterance: str = "What is on my plate today?"):
-        self.fake = FakeRealtime(utterance=utterance)
+        self.fake = FakeLive(utterance=utterance)
         self.config: dict = {}
         self.fields: dict = {}
 
@@ -42,7 +41,7 @@ class Double:
         """A call on the line, the way the route starts one: the source's ``start_call``."""
         source = await driver.open(row)
         async with source:
-            answer, call = await source.start_call(self.offer())
+            answer, call = await source.start_call(self.offer(), instructions="Be brief.")
         assert answer["sdp"].startswith("v=0"), answer
         return call
 
