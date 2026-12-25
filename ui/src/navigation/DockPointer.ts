@@ -2188,12 +2188,12 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.TAG, pointer, DockPointer.subgraphOptions({ ...options, carry }), layout);
   }
 
-  /** Tags share one tab. The first segment selects the tag browser, the block browser or the graph. */
+  /** Tags share one tab. The first segment selects the tag browser, the block browser or the graph;
+   *  without one it is the tag browser, which is what the shared tab's stored pointer ('') opens. */
   static parseTagPointer(
     pointer: string | undefined,
   ): { sub: 'browse' | 'blocks' | 'graph'; tag: string | null } | null {
-    if (!pointer) return null;
-    const [sub, tag, extra] = pointer.split('/');
+    const [sub, tag, extra] = (pointer || 'browse').split('/');
     if ((sub !== 'browse' && sub !== 'blocks' && sub !== 'graph') || extra !== undefined) return null;
     return { sub, tag: tag ? DockPointer.tryDecode(tag) : null };
   }

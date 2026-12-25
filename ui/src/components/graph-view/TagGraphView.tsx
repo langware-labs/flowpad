@@ -11,6 +11,7 @@ import type { NodeData } from './graph/graphEngine';
 import { tagGraphCodec } from './codecs';
 import { SubgraphView } from './SubgraphView';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
+import { endTagVisit } from '@src/tabs/tag-visit';
 import { TagBrowserButton } from '@src/components/tags/TagBrowserButton';
 
 const StreamInboxTags = lazy(() =>
@@ -81,7 +82,10 @@ export function TagGraphView() {
   const shapeToggle = (
     <div className="flex items-center gap-2">
       {returnPointer && <button type="button" className="text-xs underline" data-testid="tag-view-back"
-        onClick={() => navigation.openDock(returnPointer)}><Trans>Back to tags</Trans></button>}
+        onClick={() => {
+          navigation.openDock(returnPointer);
+          endTagVisit();
+        }}><Trans>Back to tags</Trans></button>}
       {tag && <button type="button" className="text-xs underline" data-testid="tag-view-messages"
         onClick={() => navigation.openDock(DockPointer.forStreamInbox().withStreamInboxTags([tag]))}><Trans>View tagged messages</Trans></button>}
       <button type="button" className="text-xs underline" data-testid="tag-view-manage"

@@ -46,7 +46,8 @@ describe('forTagGraph / parseTagPointer', () => {
       tag: null,
     });
     expect(DockPointer.parseTagPointer('list/whatever')).toBeNull();
-    expect(DockPointer.parseTagPointer(undefined)).toBeNull();
+    // The shared Tags tab stores no page.
+    expect(DockPointer.parseTagPointer('')).toEqual({ sub: 'browse', tag: null });
   });
 
   it('view=tree rides options and survives via carry', () => {

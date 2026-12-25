@@ -119,6 +119,10 @@ and, on a child's URL, lights the host's chip.
   the "+" menu, mod+T) pass `NavigationCommitOptions.last`: the new tab is the strip's
   last one, and so is a Vibe started from the Vibe home ("New Vibe"). Any other open lands
   right after the tab last on screen. A tab already open keeps its place either way.
+- **Looking at a tag leaves no tab:** when a click opens the Tags tab, going Back past
+  that click (or "Back to tags" in the tag graph) closes it again; a Tags tab that was
+  already open stays (`ui/src/tabs/tag-visit.ts`). The tab stores no page, so clicking
+  it opens the tag browser.
 
 ## The `tab` actions (the only wire contract)
 

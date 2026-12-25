@@ -267,6 +267,10 @@ it('rejects malformed tag names and clears the shared tab error on a valid impli
   expect(getDockLoadError(tags)?.kind).toBe('malformed_tag_pointer');
   await runDockLoader('/dock/tag/blocks/data_management.assets');
   expect(getDockLoadError(tags)).toBeNull();
+  // What a click on the Tags tab opens: its stored pointer has no page.
+  await runDockLoader('/dock/tag/blocks/wrong..name');
+  await runDockLoader('/dock/tag');
+  expect(getDockLoadError(tags)).toBeNull();
 });
 
 describe('dock loader — an Assets document URL is rebased onto its OWN project (rule 2)', () => {

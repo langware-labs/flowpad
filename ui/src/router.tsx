@@ -25,6 +25,7 @@ import {
   type ShouldRevalidateFunctionArgs,
 } from 'react-router';
 import { bindHistoryPosition } from '@src/navigation/history-position-store';
+import { bindTagVisit } from '@src/tabs/tag-visit';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { toplog } from '@sdk';
 import { lazy, Suspense, useEffect } from 'react';
@@ -304,6 +305,8 @@ export const router = createBrowserRouter(
  * buttons, the macOS swipe, the Electron mouse buttons) for free.
  */
 bindHistoryPosition(router);
+// After the history position: it reads where Back landed.
+bindTagVisit(router);
 
 /**
  * `tab_switch` commit point: the router went loading → idle, i.e. every loader
