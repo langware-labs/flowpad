@@ -115,6 +115,10 @@ and, on a child's URL, lights the host's chip.
 - **Top-level opens:** the global strip's chips and "+" open with
   `NavigationCommitOptions.topLevel` — no host is carried, so a terminal opened
   beside a Vibe tab is never adopted as its child.
+- **Where a new tab lands:** as in Chrome. The strip's openers (the quick-launch slot,
+  the "+" menu, mod+T) pass `NavigationCommitOptions.last`: the new tab is the strip's
+  last one, and so is a Vibe started from the Vibe home ("New Vibe"). Any other open lands
+  right after the tab last on screen. A tab already open keeps its place either way.
 
 ## The `tab` actions (the only wire contract)
 

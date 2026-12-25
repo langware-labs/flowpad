@@ -57,7 +57,7 @@ import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
 import { withHomePage } from '@src/project-home-page/home-page-state';
-import { makeVibeTab } from '@src/tabs/tab-content-lifecycle';
+import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
 import { assetDocumentAtOwner } from './asset-document-owner';
 import { highlightTab } from '@src/tabs/tab-highlight';
@@ -111,6 +111,11 @@ export interface NavigationCommitOptions {
    * the Vibe workspace on screen as its child.
    */
   topLevel?: boolean;
+  /**
+   * A tab this opens goes LAST in the strip, as a browser's "+" puts it. Without it a new tab
+   * lands right after the one on screen, as a link's does. A tab already open keeps its place.
+   */
+  last?: boolean;
   /**
    * The navigation was asked for by a link from OUTSIDE the app (a deep link): it does not get the app's
    * page key, so a page it names still asks the user first.
@@ -756,6 +761,7 @@ export class NavigationActions {
     const basePath = stripDockPortion(currentPath);
     const url = basePath && fullUrl.startsWith(basePath) ? fullUrl.substring(basePath.length) : fullUrl;
 
+    if (opts?.last) openAsLastTab(targetDock);
     this.commitBrowserNavigation(targetDock, fullUrl, url, opts);
   }
 
@@ -1021,12 +1027,10 @@ export class NavigationActions {
       skipPermissions?: boolean;
       viewMode?: string;
       host?: string;
-      /** A top-level tab, never a child of the workspace on screen (see `NavigationCommitOptions.topLevel`). */
-      topLevel?: boolean;
     },
+    commit?: NavigationCommitOptions,
   ): Promise<Shell | null> {
-    const { topLevel, ...urlOptions } = options ?? {};
-    const extraOptions = toStringRecord(urlOptions);
+    const extraOptions = toStringRecord(options);
     const shell = Shell.getByIdFromCache(shellId) ?? (await Shell.getById(shellId));
     if (!shell) {
       return null;
@@ -1043,7 +1047,7 @@ export class NavigationActions {
           )
         : shell.dockPointer,
       extraOptions,
-      topLevel ? { topLevel: true } : undefined,
+      commit,
     );
     return shell;
   }
@@ -1157,7 +1161,11 @@ export class NavigationActions {
       }
       if (NavigationActions.getCurrentBrowserUrl() !== from) return;
     }
-    this.openDock(DockPointer.forSession(processId).withViewMode(mode), undefined, { viewModeSwitch: true });
+    this.openDock(DockPointer.forSession(processId).withViewMode(mode), undefined, {
+      viewModeSwitch: true,
+      // Started from a page that is no tab (the Vibe home, the "+" menu's "New Vibe"): no tab to land beside.
+      last: !this.here.tabHash,
+    });
   }
 
   /**
@@ -1257,6 +1265,7 @@ export class NavigationActions {
   async openShellProcess(
     agenticProcessId: string,
     options?: { t?: string; windows?: string; activeWindow?: string; viewMode?: string },
+    commit?: NavigationCommitOptions,
   ): Promise<AgenticProcess | null> {
     const extraOptions = toStringRecord(options);
     const process =
@@ -1268,7 +1277,7 @@ export class NavigationActions {
     const tab = !options && tabManager.sessionTab(agenticProcessId);
     const resumed = tab && resumeDock(tab, tabManager.getSnapshot());
     if (resumed) this.openDock(resumed, undefined, { topLevel: true });
-    else this.openDock(process.terminalDockPointer, extraOptions);
+    else this.openDock(process.terminalDockPointer, extraOptions, commit);
     return process;
   }
 
@@ -1276,8 +1285,8 @@ export class NavigationActions {
    * Navigate to any entity by its DockPointerData.
    * Prefer this over openShellProcess when you already have a process object.
    */
-  openDockPointer(pointer: IDockPointer, options?: Record<string, string>): void {
-    this.openDock(pointer, options);
+  openDockPointer(pointer: IDockPointer, options?: Record<string, string>, commit?: NavigationCommitOptions): void {
+    this.openDock(pointer, options, commit);
   }
 
   /** Open an AgenticProcess in a terminal tab. Route loader calls open(). */
