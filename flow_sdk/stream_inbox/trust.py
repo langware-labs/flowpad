@@ -134,8 +134,11 @@ async def restamp_people(keys: set[str]) -> None:
 
 
 async def release(message_id: str, *, recount: bool = True):
-    """The user lets one held message run: it is classified now and its arrival is announced to rules.
-    The sender stays untrusted. Answers the message, or None when it was not held."""
+    """The user lets one held message run: it is classified now, its arrival is announced to rules, and an asset it
+    gives is installed when they had asked for it. The sender stays untrusted. Answers the message, or None when it was
+    not held."""
+    from flow_sdk.asset_exchange import share_arrived  # noqa: PLC0415
+    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
     from flow_sdk.stream_inbox import message_tags  # noqa: PLC0415
     from flow_sdk.tags import publish_tag  # noqa: PLC0415
 
@@ -153,6 +156,7 @@ async def release(message_id: str, *, recount: bool = True):
     if message is None or not released:
         return None
     publish_tag(await message_tags.message_event(message))
+    create_detached_task(share_arrived(message_id), name=f"asset-share-released:{message_id}")
     if recount:
         await restamp([message.conversation_id])
     return message

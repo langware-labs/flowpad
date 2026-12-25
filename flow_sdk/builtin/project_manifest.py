@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 
 from flow_sdk.actions.action_registry import action as _action_registry
 from flow_sdk.api.api_types.api_field import APIField
@@ -296,6 +296,22 @@ async def _source_root(origin, source_project_id: str = "") -> Path:
     return joined
 
 
+async def published_files(entry: PublishedAssetSpec, source_project_id: str = "") -> Path:
+    """The files of a published row on THIS machine (``_source_root``), checked to be the asset it names."""
+    from flow_sdk.assets.asset import Asset  # noqa: PLC0415
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+
+    if entry.origin is None:
+        raise PublishRefused("no_origin", "this row carries no origin — nothing says where its files are")
+    src = await _source_root(entry.origin, source_project_id)
+    if not src.exists():
+        raise PublishRefused("missing", f"the published files are not reachable from this machine ({src})")
+    asset = Asset.from_path(src)
+    if asset.typeid != TypeId(entry.typeid) and (asset.typeid.type != entry.type or asset.info.keeps_its_id):
+        raise PublishRefused("identity_mismatch", "the published files do not carry the requested asset identity")
+    return src
+
+
 async def resolve_published_row(typeid: str) -> dict:
     """A bare typeid → its published row plus publisher, from the hub's
     ``project/published_asset`` lookup — the ``install_request`` shape, so the
@@ -349,8 +365,6 @@ async def install_published(project, request: dict, *, overwrite: bool = False) 
     from flow_sdk.assets.project_manifest import make_dependency, record_dependency, rel_path_for  # noqa: PLC0415
     from flow_sdk.core.display_target import entity_target  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.project_manifest_spec import PublishedAssetSpec  # noqa: PLC0415
 
     request = request if isinstance(request, dict) else {}
     if request.get("plugin"):
@@ -365,15 +379,11 @@ async def install_published(project, request: dict, *, overwrite: bool = False) 
         )
     except Exception as exc:  # noqa: BLE001 — pydantic's message is the reason
         raise PublishRefused("bad_request", f"not a published row: {exc}") from exc
-    if entry.origin is None:
-        raise PublishRefused("no_origin", "this row carries no origin — nothing says where its files are")
     mount = _mount_of(project)
     if mount is None:
         raise PublishRefused("no_project", "the target project has no folder")
 
-    src = await _source_root(entry.origin, str(request.get("source_project_id") or ""))
-    if not src.exists():
-        raise PublishRefused("missing", f"the published files are not reachable from this machine ({src})")
+    src = await published_files(entry, str(request.get("source_project_id") or ""))
     if rel_path_for(mount, src) is not None:
         raise PublishRefused("same_project", "that asset already lives in this project")
 
@@ -381,8 +391,6 @@ async def install_published(project, request: dict, *, overwrite: bool = False) 
     from flow_sdk.builtin.asset_placement import resolve_default_harness, resolve_destination
 
     asset = Asset.from_path(src)
-    if asset.typeid != TypeId(entry.typeid):
-        raise PublishRefused("identity_mismatch", "the published files do not carry the requested asset identity")
     info = SchemaRegistry.get(asset.typeid.type)
     family = resolve_destination(
         asset.typeid.type, Scope.PROJECT, default_worker=await resolve_default_harness(), project_mount=mount
@@ -607,6 +615,25 @@ async def rows_by_id(type_name: str, ids: list[str]) -> dict[str, Entity]:
     return {str(r.id): r for r in rows or []}
 
 
+async def rows_of_entries(mount: Optional[Path], entries: Iterable[PublishedAssetSpec]) -> dict[str, Entity]:
+    """The local row behind each published row, by the published typeid: the row with that id, or — for a type
+    whose id is its place on the machine that published it — the row at that place here."""
+    from flow_sdk.fs_store.resolve import owner_row  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    rows: dict[str, Entity] = {}
+    by_type: dict[str, list[str]] = {}
+    for entry in entries:
+        info = SchemaRegistry.get(entry.type)
+        if info is None or info.keeps_its_id:
+            by_type.setdefault(entry.type, []).append(entry.id)
+        elif mount is not None and (row := await owner_row(info, mount / entry.rel_path, strict=False)) is not None:
+            rows[entry.typeid] = row
+    for type_name, ids in by_type.items():
+        rows |= {f"{type_name}-{entity_id}": row for entity_id, row in (await rows_by_id(type_name, ids)).items()}
+    return rows
+
+
 async def published_view(project) -> dict:
     """``GET project/{id}/published`` — the contract in
     ``flow_sdk.assets.project_manifest``'s docstring, joined with local state."""
@@ -635,15 +662,12 @@ async def published_view(project) -> dict:
     from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import parse_iso_datetime  # noqa: PLC0415
 
     entries = list(spec.entries) if spec is not None else []
-    by_type: dict[str, list[str]] = {}
-    for entry in entries:
-        by_type.setdefault(entry.type, []).append(entry.id)
-    found = {t: await rows_by_id(t, ids) for t, ids in by_type.items()}
+    found = await rows_of_entries(mount, entries)
 
     rows: list[dict] = []
     for entry in entries:
         info = SchemaRegistry.get(entry.type)
-        ent = found.get(entry.type, {}).get(entry.id)
+        ent = found.get(entry.typeid)
         on_disk = mount is not None and (mount / entry.rel_path).exists()
         if ent is None:
             state = "install" if on_disk else "missing"
@@ -680,7 +704,7 @@ async def published_view(project) -> dict:
         from flow_sdk.schema.data_spec.project_manifest_spec import split_typeid  # noqa: PLC0415
 
         sources, _seen = collect_base_source_dirs(project)
-        listed = spec.typeids if spec is not None else frozenset()
+        listed = {*(spec.typeids if spec is not None else ()), *(str(ent.typeid) for ent in found.values())}
         descriptors = [
             d
             for d in (

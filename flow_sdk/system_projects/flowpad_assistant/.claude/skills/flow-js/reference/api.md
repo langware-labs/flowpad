@@ -133,6 +133,20 @@ Save it as a web app and choose it for a conversation with `await conversation.s
 `await conversation.set_app(web_app)`); it is chosen for this computer only. Everything it can do:
 `docs/snippets/conversation-apps.md`.
 
+## Assets in a conversation — ask for one, give one
+
+```js
+const assets = conversation.assets;                       // Python: the same verbs; CLI: flow conversation asset <verb>
+await assets.need(asset);                                 // this conversation needs it ('<type>-<uuid>')
+await assets.request(typeid);                             // ask everyone; it installs by itself once shared
+await assets.share(asset, { text: 'Here you go' });       // its files, with what it needs
+await assets.install(typeid);  await assets.remove(typeid);
+const lines = await assets.list({ wait: true });          // one per asset: state, requesters, local …
+assets.onChanged(readAgain);
+```
+
+Any asset type. States and rules: `docs/snippets/asset-exchange.md`.
+
 ## Dev server
 
 A Vite dev server proxies `/api` and `/sdk` to the backend, so the same imports work. Never replace the proxy with

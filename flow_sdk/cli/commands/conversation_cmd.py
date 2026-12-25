@@ -13,6 +13,7 @@ hits — no business logic lives here (mirrors ``flow record``). Commands:
     … send / new --task "<title>"                — also open a task for the person, carried by the message
                                                    (the app's "Create task" calls, repeated here in its order)
     flow conversation attach <id> <target> <msg> — add a message + attachment
+    flow conversation asset <verb> <id> [<asset>] — need / request / share / install / remove an asset, or list them
 
 ``attach`` auto-detects ``<target>``: a ``<type>-<uuid>`` TypeId becomes an
 entity reference (validated to exist via the graph GET); anything else is a
@@ -32,12 +33,13 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Optional
+from typing import NoReturn, Optional
 
 import requests
 import typer
 from typing_extensions import Annotated
 
+from flow_sdk._compat import StrEnum
 from flow_sdk.builtin.remote_worker_session import ReplyPolicy
 from flow_sdk.cli.commands._common import HUB_REFLECT
 from flow_sdk.cli.commands._common import (
@@ -1318,6 +1320,53 @@ def attach_message(
         form_fields["remote_worker_session_id"] = session.strip()
     data = _post_json(url, form_fields, files=_read_files([tgt]), not_found_hint=f"Conversation not found: {cid}")
     _emit_send_result(cid, data)
+
+
+class AssetVerb(StrEnum):
+    LIST = "list"
+    NEED = "need"
+    REQUEST = "request"
+    SHARE = "share"
+    INSTALL = "install"
+    REMOVE = "remove"
+
+
+@conversation_app.command(
+    "asset",
+    help=(
+        "Give and get assets (a skill, an agent, an app, a channel …) in a Flowpad conversation. "
+        "list: what it needs and what of it is here. need: say it needs one. request: ask everyone for one — it "
+        "installs by itself once shared. share: give one, with what it needs. install / remove: here."
+    ),
+)
+def conversation_asset(
+    verb: Annotated[AssetVerb, typer.Argument(help="list, need, request, share, install or remove.")],
+    conversation_id: Annotated[str, typer.Argument(help=_CONV_ID_HELP)],
+    asset: Annotated[str, typer.Argument(help="'<type>-<uuid>': yours, or one `list` names.")] = "",
+    text: Annotated[str, typer.Option("--text", help="need, request, share: say it in your own words.")] = "",
+    include_gitignored: Annotated[
+        bool, typer.Option("--include-gitignored", help="share: send the files git excludes too.")
+    ] = False,
+) -> None:
+    from flow_sdk.cli.commands._common import get_graph_json, post_graph_json  # noqa: PLC0415
+
+    def _refused(status_code: int, body: dict) -> NoReturn:
+        _fail(EXIT_ACTION_FAILED, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
+
+    cid = _conversation_id(conversation_id)
+    if verb is AssetVerb.LIST:
+        url = _graph_url(_discover_port(), f"conversation/{cid}/assets")
+        _ok({"conversation_id": cid, "assets": get_graph_json(url, params={"wait": "true"}, timeout=60, on_error=_refused)})
+        return
+    if _entity_typeid_or_none(asset) is None:
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "an asset '<type>-<uuid>' is required")
+    answer = post_graph_json(
+        _graph_url(_discover_port(), f"conversation/{cid}/asset-exchange"),
+        {"verb": verb.value, "asset": asset.strip(), "text": text, "include_gitignored": include_gitignored},
+        timeout=300,  # an install downloads
+        on_error=_refused,
+    )
+    _ok({"conversation_id": cid, **answer})
 
 
 @conversation_app.command(

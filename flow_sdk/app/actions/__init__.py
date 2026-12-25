@@ -6,6 +6,7 @@ from . import (  # noqa: F401
     add_translation_action,
     address_book_action,
     ask_for_help_action,
+    asset_exchange_action,
     budgets_action,
     context_relations_action,
     context_resolve_action,

@@ -37,6 +37,7 @@ MCP = TypeInfo(
     index_fields=["command", "url", "transport"],
     asset_class="repo",
     family="mcp",
+    runs_when_installed="session",
     editor="mcp",
     asset_spec=McpSpec,
     identity_carrier=folder_json_identity(),

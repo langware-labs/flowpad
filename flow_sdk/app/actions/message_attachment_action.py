@@ -81,7 +81,7 @@ async def _load_ma(attachment_id: str) -> MessageAttachment | None:
     return await MessageAttachment.get_one({"id": attachment_id})
 
 
-async def _installed_entity(ma: MessageAttachment):
+async def installed_entity(ma: MessageAttachment):
     """The entity an installed attachment put on this machine: by its local id,
     else by its installed path — the staged copy's own shape under
     ``installed_root``. A path-keyed asset installed before installs recorded the
@@ -306,10 +306,8 @@ async def _finalize_install(
     someone_typeid,
 ) -> ApiResponse:
     """Shared install tail (every branch: file-backed, git-reference, copy-artifact):
-    stamp install state, persist+notify, mint the favorite if opted in, then run the
-    per-type reception setup and return ``{entity, show}`` — ``show`` is the
-    DisplayTarget the FE navigates to (the received entity, or a spawned Vibe
-    setup session)."""
+    stamp install state, persist+notify, mint the favorite if opted in, and return
+    ``{entity}``; ``handle_attachment_install`` adds what to show."""
     ma.scope = scope
     ma.project_id = project_id
     ma.installed_root = installed_root
@@ -320,15 +318,16 @@ async def _finalize_install(
     # Now that this asset is a real local entity, link it with the message's
     # other installed attachments (each one's private context gains the rest).
     await _cross_link_installed_siblings(ma)
-    # Git Download clones + indexes only — setup NEVER runs automatically (it's a
-    # separate, explicit action; see ``handle_attachment_setup``). Copy-mode
-    # install keeps its existing behavior: setup-capable types spawn setup here.
-    show = await _setup_after_install(
-        ma,
-        installed_root,
-        auto_run=ma.transfer_mode != TransferMode.GIT.value,
-    )
-    return ApiSuccessResponse(data={"entity": ma, "show": show})
+    _tell_asset_lines(ma)
+    return ApiSuccessResponse(data={"entity": ma})
+
+
+def _tell_asset_lines(ma: MessageAttachment) -> None:
+    """The conversation's asset line says whether this is here (``flow_sdk.asset_exchange``)."""
+    from flow_sdk.asset_exchange import status  # noqa: PLC0415
+
+    if ma.conversation_id:
+        status.changed(ma.conversation_id)
 
 
 async def _install_row_entity(
@@ -575,19 +574,36 @@ async def handle_attachment_install(
     overwrite: bool = False,
     someone_typeid=None,
     name: str | None = None,
+    start: bool = True,
 ) -> ApiResponse:
-    """Install a staged attachment (``_install``). A git share that would write the
-    receiver's branch (a pull or a cherry-pick) without their consent answers
-    ``needs: "apply"`` with the plan — the same call inside ``share_consent(True)``
-    runs it."""
+    """Install a staged attachment (``_install``) and say what to ``show``: the
+    received entity, or the setup session its type starts. ``start=False``: nobody
+    pressed Install on this asset, so nothing in it starts, now or when its project
+    is opened. A git share that would write the receiver's branch (a pull or a
+    cherry-pick) without their consent answers ``needs: "apply"`` with the plan —
+    the same call inside ``share_consent(True)`` runs it."""
     from flow_sdk.builtin.drivers.git_driver import NeedsApply  # noqa: PLC0415
 
     try:
-        return await _install(
+        res = await _install(
             attachment_id, scope, project_id, overwrite=overwrite, someone_typeid=someone_typeid, name=name
         )
     except NeedsApply as e:
         return ApiSuccessResponse(data=e.answer())
+    ma = res.data.get("entity") if isinstance(res, ApiSuccessResponse) and isinstance(res.data, dict) else None
+    if not isinstance(ma, MessageAttachment):
+        return res
+    # A git share's files are in its checkout, not in what was staged.
+    brings_agent = ma.transfer_mode == TransferMode.GIT.value or "agent" in await ma.types_inside()
+    if not start and ma.project_id and brings_agent and (ent := await installed_entity(ma)) and ent.asset_ref:
+        from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+
+        await Agent.hold_auto_launch(ma.project_id, ent.type_info.storage_root_for(Path(ent.asset_ref)))
+    # Git Download clones + indexes only — setup NEVER runs automatically (it's a
+    # separate, explicit action; see ``handle_attachment_setup``).
+    auto_run = start and ma.transfer_mode != TransferMode.GIT.value
+    res.data["show"] = await _setup_after_install(ma, ma.installed_root, auto_run=auto_run)
+    return res
 
 
 async def _install(
@@ -796,7 +812,10 @@ async def _install(
                 return _staging_gone()
             assert root is not None  # copy mode always resolves a root above
             placed: list[Path] = []
-            _restore_file_backed_entry(entry_dir, root, overwrite, placed=placed)
+            kept: list[Path] = []
+            _restore_file_backed_entry(entry_dir, root, overwrite, placed=placed, kept=kept)
+            if not ma.installed or ma.installed_root != str(root):  # repeated, an install finds its own files
+                ma.kept_files = [p.relative_to(root).as_posix() for p in kept]
             # The single reception indexer: copy-scope walk (skipped when
             # record_type is None — a raw non-markdown file), git-origin nested
             # re-walk + provenance stamp, and the received-asset notify.
@@ -898,7 +917,7 @@ async def handle_attachment_setup(attachment_id: str) -> ApiResponse:
     """Run a received asset's optional setup — ONLY when the receiver clicks it.
 
     Git Download clones + indexes but never auto-runs setup (see
-    ``_finalize_install``); this is the separate action the reception UI wires to
+    ``handle_attachment_install``); this is the separate action the reception UI wires to
     the ``TypeInfo.reception_verb`` button for setup-capable types. Returns the
     ``show`` DisplayTarget (a spawned setup session, or the entity when the type
     has no setup skill) so the FE routes it through ``openDisplayTarget``."""
@@ -916,12 +935,20 @@ async def handle_attachment_setup(attachment_id: str) -> ApiResponse:
 # ---------------------------------------------------------------------------
 
 
+async def _also_installed_by(ma: MessageAttachment) -> MessageAttachment | None:
+    """Another received copy of the same asset, installed in the same place."""
+    rows = await MessageAttachment.get_all({"asset_type": ma.asset_type, "installed_root": ma.installed_root})
+    return next((r for r in rows if r.id != ma.id and r.installed and r.local_asset_id == ma.local_asset_id), None)
+
+
 async def handle_attachment_uninstall(attachment_id: str, *, someone_typeid=None) -> ApiResponse:
     """Remove the installed copy; the staged copy persists (revert to staged).
 
     Copy mode: the staged tree is the manifest — every staged relpath is
-    unlinked under ``installed_root`` and empty parents are pruned; the asset
-    entity is destroyed (row + record folder + a DELETE data_op).
+    unlinked under ``installed_root`` and empty parents are pruned, except what
+    was there before the install (``kept_files``) or another message installed too;
+    the asset entity is destroyed (row + record folder + a DELETE data_op) unless its
+    files stay.
     Git mode: only the entity row/record goes — the clone may be a shared
     checkout and is never deleted here.
     """
@@ -938,7 +965,7 @@ async def handle_attachment_uninstall(attachment_id: str, *, someone_typeid=None
     # (the shared destroy tail below); there is no installed_root to sweep.
     row_only = getattr(SchemaRegistry.get(ma.asset_type), "receive_policy", None) == "auto"
 
-    ent = await _installed_entity(ma)  # before the files go: it may be found by its installed path
+    ent = await installed_entity(ma)  # before the files go: it may be found by its installed path
 
     # A ``both`` row opened by git copied no bytes (no installed_root) — nothing to sweep.
     if (
@@ -953,7 +980,14 @@ async def handle_attachment_uninstall(attachment_id: str, *, someone_typeid=None
             return _staging_gone(" to uninstall")
         from flow_sdk.assets.transfer import remove_transferred_tree
 
-        remove_transferred_tree(entry_dir, Path(ma.installed_root))
+        heir = await _also_installed_by(ma)
+        if heir is not None:  # the same files, for another message: they go when that one goes
+            heir.kept_files = [f for f in heir.kept_files if f in ma.kept_files]
+            await heir.save(notify=False)
+        else:
+            remove_transferred_tree(entry_dir, Path(ma.installed_root), keep=ma.kept_files)
+        if ent is not None and (heir or ma.kept_files) and ent.asset_ref and Path(ent.asset_ref).exists():
+            ent = None  # it stays: it was here before, or another message put it here too
 
     # Drop the asset entity (row + record folder) and tell the live UI.
     if ent is not None:
@@ -972,7 +1006,9 @@ async def handle_attachment_uninstall(attachment_id: str, *, someone_typeid=None
     ma.project_id = ""
     ma.installed_root = ""
     ma.installed_asset_id = ""
+    ma.kept_files = []
     await ma.save(someone_typeid, notify=True)
+    _tell_asset_lines(ma)
     return ApiSuccessResponse(data=ma)
 
 
@@ -1009,7 +1045,7 @@ async def handle_staged_files(attachment_id: str) -> ApiResponse:
         return _staging_gone()
     if ma.installed:
         known = ma.local_asset_id
-        await _installed_entity(ma)
+        await installed_entity(ma)
         if ma.local_asset_id != known:  # installed before installs recorded the local id: Open reads this
             await ma.save(notify=True)
     files = [
@@ -1144,6 +1180,8 @@ async def handle_conversation_install_all(
         )
         return ApiFailResponse(message=f"attachment lookup failed: {e}")
 
+    # Nobody chose these one by one: what would run by itself waits for its own Install.
+    attachments = [ma for ma in attachments if ma.installed or not await ma.runs_when_installed()]
     return await _install_all_into_project(attachments, project_id, someone_typeid=someone_typeid)
 
 

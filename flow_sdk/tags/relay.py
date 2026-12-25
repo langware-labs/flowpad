@@ -45,6 +45,8 @@ RELAYED_TAG_PATTERNS: list[str] = [
     # This computer's browsers changed (``browser_drivers.changed``): a script made one, or a session's
     # browser tools, a process of their own, started its window.
     "browsers.changed",
+    # An asset of a conversation was installed, shared or removed by a script or a session (``asset_exchange``).
+    "asset_exchange.changed",
 ]
 
 logger = logging.getLogger(__name__)

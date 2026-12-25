@@ -15,9 +15,11 @@ async def index_installed_asset(source: Asset, installed: Asset, *, scope: Scope
     ref = installed.typeid
     entity_cls = SchemaRegistry.get_entity_cls(ref.type)
     incumbent = await entity_cls.get_one({"id": ref.id}) if entity_cls else None
-    original = await resolve_asset(source.path, write=False, type_name=ref.type, owner_id=ref.id)
     resolved = await resolve_asset(installed.path, write=False, type_name=ref.type, owner_id=ref.id)
-    decision = await resolved_collision(ref.type, ref.id, incumbent, [original, resolved])
+    occurrences = [resolved]
+    if source.typeid == ref:  # else its id is its place: the copy is another asset, and collides with nothing
+        occurrences.insert(0, await resolve_asset(source.path, write=False, type_name=ref.type, owner_id=ref.id))
+    decision = await resolved_collision(ref.type, ref.id, incumbent, occurrences)
     if decision is None:
         raise LookupError(f"no collision decision for {ref}")
     primary = resolved if decision.primary_path == str(resolved.root) else await resolve_asset(

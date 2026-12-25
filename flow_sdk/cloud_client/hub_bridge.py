@@ -29,27 +29,22 @@ from flow_sdk.tags.envelope import parse_target
 logger = logging.getLogger(__name__)
 
 
-# Asset-entity types whose chips open a file-backed editor (Skill.md,
-# Agent.md, etc.). When an inbound FlowMessage attaches one of these via a
-# TYPE_ID attachment, the recipient needs the bundle on disk before the chip
-# is clickable — otherwise the asset editor's ``useEntityByPath`` discover
-# step 404s. We eager-pull the bundle for these and skip the pull for
-# media-only FMs (FILE attachments stay manual).
-_ASSET_TYPEID_TYPES: frozenset[str] = frozenset(
-    {
-        "skill",
-        "subagent",
-        "markdown",
-        "spec",
-        "chart",
-        "project",
-    }
-)
+def _opens_from_bundle(type_name: str) -> bool:
+    """An attachment of this type is files (or a project's git reference) that must
+    be on disk before its chip can open. A session's transcript stays a download the
+    person starts."""
+    from flow_sdk.transcript_analyzer.resolver import SESSION_TYPE_BY_WORKER  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    if type_name == "project":
+        return True
+    info = SchemaRegistry.get(type_name)
+    return info is not None and info.main_subdir is not None and type_name not in SESSION_TYPE_BY_WORKER.values()
 
 
 def _has_asset_typeid_attachment(attachments: Any) -> bool:
-    """True iff ``attachments`` includes a TYPE_ID attachment for a file-backed
-    asset entity (skill / agent / markdown / spec / chart).
+    """True iff ``attachments`` includes a TYPE_ID attachment whose files the
+    recipient needs (``_opens_from_bundle``). FILE attachments stay manual.
 
     Tolerates both the hub wire shape (list of dicts) and the local model
     shape (list of ``Attachment`` instances) — the ``data`` field is a
@@ -67,7 +62,7 @@ def _has_asset_typeid_attachment(attachments: Any) -> bool:
         dash = data.find("-")
         if dash <= 0:
             continue
-        if data[:dash] in _ASSET_TYPEID_TYPES:
+        if _opens_from_bundle(data[:dash]):
             return True
     return False
 

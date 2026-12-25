@@ -20,6 +20,7 @@ import {
   type ConversationSideTab,
   type ConversationSideTabInfo,
 } from './ConversationBottomRibbon';
+import { AssetExchangePinned } from '@src/components/asset-exchange/AssetExchangeLine';
 import type { AppDrawer, AppPanel } from '@src/components/conversation-app/useConversationApp';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { hasContext } from './conversation-context-aggregation';
@@ -422,6 +423,7 @@ export function ConversationPanel({
               answeringId={answeringId}
             />
           )}
+          <AssetExchangePinned conversationId={conversationId} />
           {/* On a phone the strip and the ribbon are not drawn: the app's panel opens from here. */}
           {appPanel && (
             <button

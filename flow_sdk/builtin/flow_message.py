@@ -297,6 +297,8 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
     # ``message_form`` / ``form_answers`` likewise: a form on a message and its answers (``message_form_spec``).
     # ``prompt_run_summary`` likewise: what a prompt request's run did, on its reply (``prompt_run_summary_spec``).
     # ``git_repo``: a hub-hosted repository lives on the hub only; a desktop reaches it by cloning.
+    # ``asset_*``: an asset somebody needs, asks for or gives (``asset_exchange_spec``); the given asset itself is an
+    # attachment of its own on the same message.
     {
         "conversation",
         "flow_message",
@@ -310,6 +312,9 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
         "form_answers",
         "prompt_run_summary",
         "git_repo",
+        "asset_need",
+        "asset_request",
+        "asset_share",
     }
 )
 
@@ -378,6 +383,9 @@ VALUE_KINDS: dict[str, str] = {
     "event_invite": "message.event_invite",
     "event_answer": "message.event_answer",
     "task_outcome": "task.outcome",
+    "asset_need": "message.asset_need",
+    "asset_request": "message.asset_request",
+    "asset_share": "message.asset_share",
 }
 
 

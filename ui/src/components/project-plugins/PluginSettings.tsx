@@ -17,12 +17,13 @@ import { InputDialog } from '@src/components/ui/input-dialog';
 import { Switch } from '@src/components/ui/switch';
 import { useMembers } from '@src/hooks/use-members';
 import { describeApiError } from '@src/lib/error-message';
+import { listOf } from '@src/lib/list-of';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import { Refused, Section } from './plugin-ui';
-import { listOf, PlaceIcon, placeName, refusalWords, targetName, TargetIcon, TARGETS } from './plugin-words';
+import { PlaceIcon, placeName, refusalWords, targetName, TargetIcon, TARGETS } from './plugin-words';
 import { useRefreshPlugin } from './use-plugin';
 
 /** Who finds it in Flowpad: the people the project is shared with. */

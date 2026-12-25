@@ -110,8 +110,17 @@ class ConversationStatus(StrEnum):
 
 
 if TYPE_CHECKING:  # pragma: no cover
+    from flow_sdk.asset_exchange import AssetExchange
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.builtin.message_thread import MessageThread
+
+
+class SendRefused(ValueError):
+    """The send did not happen. ``data``: what the refusal carries for the caller (the files git excludes)."""
+
+    def __init__(self, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.data = data
 
 
 # Kept as module-level aliases: `fs_store/operations/conversation.py` imports
@@ -594,12 +603,7 @@ class Conversation(ProjectedFields, Entity):
         session_id = str(getattr(by, "id", by) or "") or None
         if on_reply and not session_id:
             raise ValueError("Only a session can wait for a reply: pass by=<the session>.")
-        from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
-        from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
-        from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-        from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
-
-        request: dict = {"conversation_id": str(self.id), "text": body}
+        request: dict = {"text": body}
         if reply_to_id:
             request["reply_to_id"] = reply_to_id
         elif thread_root_id:
@@ -610,6 +614,21 @@ class Conversation(ProjectedFields, Entity):
             request["attachment"] = [form_attachment(form)]
         if mentions:
             request["mentions"] = [str(who) for who in mentions]
+        sent = await self.send_request(request, session_id=session_id)
+        if on_reply:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
+        return sent
+
+    async def send_request(self, request: dict, *, session_id: Optional[str] = None) -> "FlowMessage":
+        """Send one ``add_message`` body in this Flowpad conversation, through the gate every send passes."""
+        from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
+        from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+        from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
+
+        request = {**request, "conversation_id": str(self.id)}
         blocked, pending_send = add_message_gate(request)
         if blocked:
             raise PermissionError(blocked)
@@ -618,13 +637,15 @@ class Conversation(ProjectedFields, Entity):
             request, str(me.typeid), pending_send=pending_send, origin_process=session_id
         )
         if getattr(response, "status", "") != "SUCCESS":
-            raise ValueError(getattr(response, "message", None) or "send refused")
-        sent = await FlowMessage.get_one({"id": response.data["flow_message_id"]})
-        if on_reply:
-            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+            raise SendRefused(getattr(response, "message", None) or "send refused", getattr(response, "data", None))
+        return await FlowMessage.get_one({"id": response.data["flow_message_id"]})
 
-            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
-        return sent
+    @property
+    def assets(self) -> "AssetExchange":
+        """The assets passing between the people of this conversation: what it needs, who asks, who gives."""
+        from flow_sdk.asset_exchange import AssetExchange  # noqa: PLC0415
+
+        return AssetExchange(self)
 
     async def messages_by_edge(self) -> list:
         """This conversation's messages by its ``is_child`` edges, in EVENT order — the membership and

@@ -11,6 +11,7 @@ import { Callable } from '../types';
 import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
 import { ConversationEvents, FlowMessage, type IFlowMessage, type IMessageMark, type ListedFile } from './flow-message';
+import { AssetExchange } from './asset-exchange';
 import { WebApp } from './micro-app';
 
 export interface ConversationMessage {
@@ -491,6 +492,12 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     const info = new ActionInfo('set-app', Conversation.type, this.id, 'POST');
     info.bodyParameters = { app: app && String(app instanceof TypeId ? app : app.typeId) };
     await dataManager.callAction(info);
+  }
+
+  /** The assets the people of this conversation give each other: what it needs, who asks, who gives. */
+  get assets(): AssetExchange {
+    if (!this.id) throw new Error('assets requires this.id');
+    return new AssetExchange(this.id);
   }
 
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with

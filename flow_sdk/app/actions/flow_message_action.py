@@ -1878,7 +1878,37 @@ async def _download_and_unpack_bundle(
 
     ``on_progress`` — optional async callback fired as download bytes land;
     when set the hub GET is streamed instead of buffered whole.
+
+    However a message's files come here — live, or in the catch-up after being
+    offline — an asset it gives is installed when this person asked for it
+    (``asset_exchange.share_arrived``).
     """
+    from flow_sdk.asset_exchange import share_arrived  # noqa: PLC0415
+
+    here = await _bring_bundle(
+        fm_id,
+        attachment_filename,
+        body_status=body_status,
+        overwrite=overwrite,
+        raise_on_conflict=raise_on_conflict,
+        on_progress=on_progress,
+        hub_updated=hub_updated,
+    )
+    if here:
+        await share_arrived(fm_id)
+    return here
+
+
+async def _bring_bundle(
+    fm_id: str,
+    attachment_filename: str,
+    *,
+    body_status: "str | BodyStatus | None",
+    overwrite: bool,
+    raise_on_conflict: bool,
+    on_progress,
+    hub_updated: str | None,
+) -> bool:
     if body_status is not None and _body_status_value(body_status) != BodyStatus.READY.value:
         logger.debug(
             "[bundle] skip download fm=%s — body_status=%s (no bundle to pull)",

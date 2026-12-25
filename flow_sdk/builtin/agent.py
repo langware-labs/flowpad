@@ -661,6 +661,24 @@ class Agent(Entity):
             update_project_device_state(project_id, **{_AUTO_LAUNCHED_KEY: remaining})
 
     @staticmethod
+    async def hold_auto_launch(project_id: str, folder: Any) -> None:
+        """The agents in ``folder`` came with something nobody pressed Install on: marked as already launched,
+        so none opens by itself with the project. Turning ``auto_launch`` on here clears the mark."""
+        from flow_sdk.builtin.project import Project, assets_under_roots  # noqa: PLC0415
+        from flow_sdk.project_device_state import update_project_device_state  # noqa: PLC0415
+
+        project = await Project.get_by_id(project_id)
+        if project is None:
+            return
+        await project.index_missing_assets("hold_auto_launch", {"agent"}, _launches_on_open, once=False)
+        came = assets_under_roots(await Agent.get_all({"match": {"auto_launch": True}}), [str(folder)])
+        if not came:
+            return
+        async with keyed_loop_lock(_AUTO_LAUNCH_LOCKS, str(project_id)):
+            marks = {*Agent.auto_launched_ids(project_id), *(agent.id for agent in came)}
+            update_project_device_state(project_id, **{_AUTO_LAUNCHED_KEY: sorted(marks)})
+
+    @staticmethod
     def auto_launched_ids(project_id: str) -> list[str]:
         """The project's once-only marks, sorted — what a later open will skip."""
         from flow_sdk.project_device_state import read_project_device_state  # noqa: PLC0415

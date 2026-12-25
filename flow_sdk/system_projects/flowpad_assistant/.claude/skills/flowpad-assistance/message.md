@@ -229,6 +229,21 @@ Report the message id and what the recipient can now do with it (download, run t
 If `delivery_status` stays `created` or `body_status` stays `uploading`, report that honestly —
 do not mark the send verified.
 
+## An asset for the people in it
+
+"Give Dana the release-notes skill", "this conversation needs that agent", "ask who has the app": not an attachment.
+Everyone then sees one line for the asset — who needs it, who has it, Install:
+
+```bash
+flow conversation asset share   <conversation> skill-<uuid>     # give it, with what it needs to work
+flow conversation asset need    <conversation> agent-<uuid>     # the conversation needs it
+flow conversation asset list    <conversation>                  # each asset named here, and its state on this machine
+flow conversation asset request <conversation> <typeid from list>   # ask everyone; installs by itself once shared
+```
+
+`--text "<words>"` says it as the user's own message too. `install` and `remove` act on this machine: only when the
+user asks.
+
 ## A task in the conversation
 
 A conversation can hold tasks (a help request, a task made from a message). **A message changes a task only

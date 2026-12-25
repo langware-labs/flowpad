@@ -328,6 +328,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
 
     _api_visible: ClassVar[bool] = True
 
+    @classmethod
+    def fields_not_in_bundle(cls) -> frozenset[str]:
+        """Someone it is shared with gets what its file holds. The rest of the row — whose account this is, where
+        its reading stands, what it still needs — is this machine's, and ``config`` holds its private fields too."""
+        row_only = {name for name, info in cls.model_fields.items() if persist_policy(info) is Persist.FALSE}
+        return super().fields_not_in_bundle() | row_only | {"config"}
+
     @model_validator(mode="before")
     @classmethod
     def _allowlist_off_config(cls, data):

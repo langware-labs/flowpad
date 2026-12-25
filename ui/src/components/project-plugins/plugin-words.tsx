@@ -21,6 +21,7 @@ import type {
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import { WorkerIcon } from '@src/components/entity-execution-panel/history-row';
 import type { ItemState } from '@src/components/items/item-state';
+import { listOf } from '@src/lib/list-of';
 import { cn } from '@src/lib/utils';
 import { formatDay } from '@src/utils/format-time-ago';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -41,13 +42,6 @@ export const targetName = (target: PluginTarget): string => (target === 'others'
 export function TargetIcon({ target, className = 'h-4 w-4' }: { target: PluginTarget; className?: string }) {
   return target === 'others' ? null : <WorkerIcon workerType={target} className={cn(className, 'shrink-0')} />;
 }
-
-/** "Codex, OpenCode and Others", in the reader's language. */
-export const listOf = (names: string[]): string =>
-  // en-GB: "a, b and c", as the app writes it, with no comma before the "and".
-  new Intl.ListFormat(i18n.locale.startsWith('en') ? 'en-GB' : i18n.locale || undefined, {
-    type: 'conjunction',
-  }).format(names);
 
 const targetsOf = (csv: string): string =>
   listOf(

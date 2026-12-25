@@ -422,7 +422,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             "flow_sdk.builtin.message_attachment",
             "MessageAttachment",
             {},
-            ["origin"],
+            # `kept_files`, `stands_for`, `published_by`: what this machine found and fetched when it installed.
+            ["kept_files", "origin", "published_by", "stands_for"],
             BASE_LOCAL_ONLY,
             [
                 "env_vars",

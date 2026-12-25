@@ -97,6 +97,8 @@ logger = logging.getLogger(__name__)
 # per CHANGE (asking and getting the same answer emits nothing), carrying nothing. The key menu reads again.
 # `cloud_driver.changed` says the same of a cloud's command line (signed in or out, its login's browser).
 # `browsers.changed` says the same of this computer's browsers: the menu and every channel's browser read again.
+# `asset_exchange.changed` says an asset of one conversation (the target) began installing, arrived, failed, went, or
+# the hub answered about it: one frame per such change, carrying nothing; the conversation reads its assets again.
 FORWARDED_TAG_PATTERNS: list[str] = [
     "app.ready",
     "graph_workflow.*",
@@ -116,6 +118,7 @@ FORWARDED_TAG_PATTERNS: list[str] = [
     "secrets.changed",
     "cloud_driver.changed",
     "browsers.changed",
+    "asset_exchange.changed",
 ]
 
 #: Envelopes retained for the Signals feed's initial paint. Bounded because the

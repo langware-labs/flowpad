@@ -127,6 +127,8 @@ import type { AppAction } from '@sdk/apps/conversation-app';
 import { foldFeed, isFoldedRun, mayFold } from '@src/components/conversation-app/fold';
 import { FoldedLine } from '@src/components/conversation-app/FoldedLine';
 import { useConversationApp, type AppDrawer } from '@src/components/conversation-app/useConversationApp';
+import { AssetExchangeLine } from '@src/components/asset-exchange/AssetExchangeLine';
+import { useAssetExchange } from '@src/components/asset-exchange/use-asset-exchange';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -835,12 +837,17 @@ export function ConversationView({
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
   // it would tell it a new feed again -- a loop that starved every tab switch.
   const embedded = !!embed;
+  // An asset's line stands right after the message that brought it, and speaks for every later one about it.
+  const { lines: assetLines, drawnByLine } = useAssetExchange(conversationId);
+  const linesAt = useMemo(() => {
+    const at = new Map<string, typeof assetLines>();
+    for (const line of assetLines) at.set(line.message_id, [...(at.get(line.message_id) ?? []), line]);
+    return at;
+  }, [assetLines]);
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
-    const feed = orderedItems.filter(
-      (it) =>
-        !(it.kind === ConversationItemKind.POINTER && calls.answerMessageIds.has(it.messageId)),
-    );
+    const drawnElsewhere = (id: string) => calls.answerMessageIds.has(id) || (drawnByLine(getFm(id)) && !linesAt.has(id));
+    const feed = orderedItems.filter((it) => !(it.kind === ConversationItemKind.POINTER && drawnElsewhere(it.messageId)));
     // A help-desk ticket is one thread: its messages are never folded into threads of their own.
     if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
     if (threadId) {
@@ -864,6 +871,8 @@ export function ConversationView({
     calls,
     embedded,
     conversation?.kind,
+    drawnByLine,
+    linesAt,
   ]);
 
   // A message right under one from the same sender, moments later, drops its avatar and name.
@@ -879,7 +888,8 @@ export function ConversationView({
         fm.kind === FlowMessageKind.SEALED_NOTE ||
         // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
         fm.kind === FlowMessageKind.STEER ||
-        fm.kind === FlowMessageKind.GUEST_MESSAGE
+        fm.kind === FlowMessageKind.GUEST_MESSAGE ||
+        drawnByLine(fm)
       ) {
         prev = null;
         continue;
@@ -889,10 +899,10 @@ export function ConversationView({
       const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
       const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
-      prev = cur;
+      prev = linesAt.has(item.messageId) ? null : cur;
     }
     return keys;
-  }, [groupedItems, messagesById, isRemoteControl]);
+  }, [groupedItems, messagesById, isRemoteControl, drawnByLine, linesAt]);
 
   // The assistant's questions in a Remote control conversation: each one's options, and the one the owner
   // answered with — the owner's next line, when it is one of them.
@@ -1055,6 +1065,7 @@ export function ConversationView({
       // Hub-only secured-transfer frames (a sealed value, its ack, a promise, a request) are never chat rows; one
       // that arrived without its kind is removed on the next sync — never shown meanwhile.
       if (fm && HUB_ONLY_KINDS.has(String(fm.kind))) return null;
+      if (drawnByLine(fm)) return null;
       if (fm?.kind === FlowMessageKind.SEALED_NOTE) {
         return <SealedNoteLine key={item.key} text={fm.text ?? ''} />;
       }
@@ -1345,12 +1356,12 @@ export function ConversationView({
   const feedRows = useMemo(() => {
     const asked = new Set(folded);
     if (!asked.size) return groupedItems;
-    const asks = (id: string) => calls.callByMessage.has(id) || forms.formByMessage.has(id);
+    const asks = (id: string) => calls.callByMessage.has(id) || forms.formByMessage.has(id) || linesAt.has(id);
     return foldFeed(groupedItems, (item) => {
       const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : null;
       return !!fm?.id && asked.has(fm.id) && !selectedMessageIds?.includes(fm.id) && mayFold(fm, selfIds, asks);
     });
-  }, [groupedItems, folded, messagesById, calls, forms, selfIds, selectedMessageIds]);
+  }, [groupedItems, folded, messagesById, calls, forms, linesAt, selfIds, selectedMessageIds]);
 
   // Delete a message everywhere. The loader/live-query owns the list, so we
   // only fire the SDK action and let the resulting data-op re-render the view
@@ -1677,7 +1688,25 @@ export function ConversationView({
   );
 
   /** One row of the feed: a thread, a live session, or a message. */
+  const linesUnder = (item: (typeof groupedItems)[number]) => {
+    if (item.kind === ConversationItemKind.THREAD_GROUP)
+      return assetLines.filter((line) => messagesById.get(line.message_id)?.thread_id === item.threadId);
+    const own = item.kind === ConversationItemKind.SESSION_ANCHOR ? item.anchor : item;
+    return (own.kind === ConversationItemKind.POINTER && linesAt.get(own.messageId)) || [];
+  };
   const drawRow = (item: (typeof groupedItems)[number]) => {
+    const lines = linesUnder(item);
+    if (!lines.length) return drawItem(item);
+    return (
+      <div className="flex flex-col gap-3">
+        {drawItem(item)}
+        {lines.map((line) => (
+          <AssetExchangeLine key={line.asset.typeid} conversationId={conversationId} line={line} />
+        ))}
+      </div>
+    );
+  };
+  const drawItem = (item: (typeof groupedItems)[number]) => {
     if (item.kind === ConversationItemKind.THREAD_GROUP) {
       return (
         <ThreadStack

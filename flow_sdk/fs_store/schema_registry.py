@@ -458,6 +458,11 @@ class TypeInfo:
     # project to learn the vaults it names). Dispatched like a ``setup_skill`` type, and
     # held back the same way by ``auto_run=False`` (Git Download defers to explicit setup).
     receive_handler: bool = field(default=False, metadata=_MERGE)
+    # ``runs_when_installed``: what an installed asset of this type does with nobody starting it.
+    # "" ⇒ nothing. "session" ⇒ every new session of its project runs it (an MCP server).
+    # "flowpad" ⇒ Flowpad itself runs it (a source is polled, by its driver's code). A received
+    # one is never installed on arrival (``MessageAttachment.runs_when_installed``).
+    runs_when_installed: str = field(default="", metadata=_MERGE)
 
     @property
     def git_publishable(self) -> bool:
@@ -551,6 +556,12 @@ class TypeInfo:
     def retired_migration(self) -> str:
         """The migration that converts this type's retired main (markdown → ``<type>.json``), or ``""``."""
         return "flow_sdk.migrations.migration_2026_09_entity_json_mains" if self.manifest_layout == ENTITY_LAYOUT else ""
+
+    @property
+    def keeps_its_id(self) -> bool:
+        """A copy of an asset has the same id wherever it lies: its files carry it, or it is made from
+        its own name. Otherwise it is made from the place of its folder, and every copy has another."""
+        return bool(getattr(self.identity_carrier, "writable", False)) or self.identity_key_fn is not None
 
     # --- SCAN declarations ---
 
