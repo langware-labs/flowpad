@@ -39,6 +39,9 @@ if TYPE_CHECKING:
     from flow_sdk.core.browser_profiles import OsName
 
 PLAYWRIGHT_MCP = "@playwright/mcp@latest"
+#: Chrome unloads a tab nobody looks at when the computer is short of memory, and gives it a new target id: the
+#: channel or session that holds it (``BrowserTab.target``) then holds nothing. Tabs here work unseen, so it may not.
+KEEP_TABS = "--disable-features=UrgentPageDiscarding"
 
 
 class AgentBrowserStatus(DataSpec):
@@ -325,7 +328,7 @@ def _start(own: OwnBrowser) -> AgentBrowserStatus:
     with open(own.folder / "browser.log", "w") as log:
         child = subprocess.Popen(
             [exe, f"--remote-debugging-port={port}", *_profile_args(own.profile),
-             "--no-first-run", "--no-default-browser-check", "about:blank"],
+             "--no-first-run", "--no-default-browser-check", KEEP_TABS, "about:blank"],
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
     # Chrome answers CDP within a second or two; 15s matches browser.mjs (75 × 200ms).
@@ -392,6 +395,27 @@ def current_tab() -> Optional[str]:
         return ""
 
 
+def _load_if_dead(port: int, target: str) -> None:
+    """Load the tab's page again when it has none: it crashed, or Chrome unloaded it. Such a tab is still listed, but
+    whoever attaches to it sees no page, on every run from then on."""
+    from websockets.exceptions import WebSocketException  # noqa: PLC0415
+    from websockets.sync.client import connect  # noqa: PLC0415
+
+    try:
+        with connect(f"ws://127.0.0.1:{port}/devtools/page/{target}", open_timeout=1, max_size=None) as ws:
+            ws.send(json.dumps({"id": 1, "method": "Inspector.enable"}))
+            dead = False
+            while (msg := json.loads(ws.recv(timeout=1))).get("id") != 1:
+                dead = dead or msg.get("method") == "Inspector.targetCrashed"
+            if dead:
+                ws.send(json.dumps({"id": 2, "method": "Page.reload"}))
+                ws.send(json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": "1"}}))
+                while json.loads(ws.recv(timeout=5)).get("id") != 3:  # answered by the page itself: it is back
+                    pass
+    except (OSError, WebSocketException) as exc:
+        raise AgentBrowserError(f"TAB_NOT_LOADED: the page of this run's tab did not come back ({exc})") from exc
+
+
 def _endpoint(port: int, target: str = "") -> str:
     """Where Playwright MCP attaches: the whole browser, or — for a run that has its own tab — an
     endpoint that shows it only that tab (``one_tab_cdp``), so it never selects, and so never raises, another."""
@@ -404,6 +428,7 @@ def _endpoint(port: int, target: str = "") -> str:
             upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
     except (OSError, ValueError, KeyError):  # no browser on the port (the tools probe): nothing to show
         return f"http://127.0.0.1:{port}"
+    _load_if_dead(port, target)
     return f"ws://127.0.0.1:{OneTab(upstream, target).start()}/"
 
 
