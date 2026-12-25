@@ -260,7 +260,9 @@ carries it through every layer, `VaultAccessSpec` (`flow_sdk/schema/data_spec/se
   or cancels, `last_access(vault)` is the last answer and runs nothing. The answer is the sign-in's: vaults whose
   `status` is the same command share it, except `denied`, which is each vault's own.
 * **One unlock at a time** (`flow_sdk/core/pending_change.py`, shared with [cloud accounts](cloud-drivers.md)): a
-  second one joins the first, closing the window that asked does not stop it, and `cancel` stops the command.
+  second one joins the first, closing the window that asked does not stop it, and `cancel` stops
+  waiting: a cloud's login is stopped, while a manager's own app keeps its question up, so its answer still counts and
+  the next unlock takes the same question up.
 * **A manager on a cloud has that cloud's one sign-in.** When `cloud_provider` names a cloud driver, unlocking the
   vault is the driver's login and locking it is the driver's logout, so the two always agree. A command that can sign the machine in runs inside `using(vault)`, which
   asks again after it, however it ended. When an answer changes, and when a vault is added, removed or picked, it

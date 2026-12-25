@@ -193,18 +193,31 @@ async def test_everyone_sees_the_person_being_asked_and_the_unlock_outlives_the_
 
 
 @pytest.mark.parametrize("change", [AccessChange.CANCEL, AccessChange.CLOSE])
-async def test_cancel_stops_the_command_and_is_no_failure(op, told, change):
+@pytest.mark.parametrize(("then", "state", "times"), [("approved", "open", 1), ("dismissed", "sealed", 0)])
+async def test_1password_keeps_its_window_after_a_cancel_so_its_answer_still_counts(op, told, change, then, state, times):
     await access.access_of(OURS)
     opening = await _asking(op)
     await told()
     answer = await access.change_access(OURS, change)
     assert (answer.state, answer.waiting, answer.failure) == ("sealed", False, "")
-    with pytest.raises(ProcessLookupError):
-        os.kill(op.ran("vault")[0], 0)
     assert await opening == answer, "whoever asked hears it too"
     assert await told() == 1
+    asked = len(op.ran("whoami"))
+    if then == "dismissed":
+        op.put("says", DISMISSED)
     op.drop("hold")
-    assert (await access.change_access(OURS, AccessChange.OPEN)).state == "open"
+    await _until(lambda: len(op.ran("whoami")) > asked and access.last_access(OURS).state == state)
+    assert not access.last_access(OURS).failure and await told() == times
+
+
+async def test_an_unlock_after_a_cancel_takes_up_the_window_that_is_still_there(op, told):
+    await access.access_of(OURS)
+    await _asking(op)
+    await access.change_access(OURS, AccessChange.CANCEL)
+    again = asyncio.create_task(access.change_access(OURS, AccessChange.OPEN))
+    await _until(lambda: access.last_access(OURS).waiting)
+    op.drop("hold")
+    assert (await again).state == "open" and len(op.ran("vault")) == 1
 
 
 async def test_the_app_closing_does_not_wait_for_the_person(op, told):

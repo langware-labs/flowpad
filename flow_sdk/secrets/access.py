@@ -2,7 +2,7 @@
 
     access = await access_of(vault)                          # asks the manager; never prompts
     access = await change_access(vault, AccessChange.OPEN)   # its sign-in; the person may be asked
-    await change_access(vault, AccessChange.CANCEL)          # stop asking them
+    await change_access(vault, AccessChange.CANCEL)          # stop waiting for them
     last_access(vault)                                       # the last answer, None before one; runs nothing
 
 HOW a manager answers is its store's own (``SecretStore.access`` / ``open`` / ``close``). This module keeps the
@@ -70,6 +70,8 @@ _known: dict[tuple[str, str], _SignIn] = {}
 _rechecks: dict[tuple[str, str], asyncio.TimerHandle] = {}
 #: The open that runs for a sign-in: the person is being asked.
 _opening = PendingChanges()
+#: The question itself, per vault, in the manager's own app (:func:`_ask_person`).
+_asking = PendingChanges()
 
 
 def announce_changed() -> None:
@@ -113,9 +115,9 @@ async def access_of(vault: Any) -> VaultAccessSpec:
 
 
 async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
-    """Open ``vault`` (its manager may ask the person, in its own app or browser), seal it, or stop an open that
-    runs, and answer the state after. One open runs per sign-in: asking again joins it, and it goes on when whoever
-    asked is gone."""
+    """Open ``vault`` (its manager may ask the person, in its own app or browser), seal it, or stop waiting for an
+    open that runs, and answer the state after. One open runs per sign-in: asking again joins it, and it goes on when
+    whoever asked is gone."""
     if cloud := cloud_of(vault):
         if _of(vault).answer is None:  # known, so it is asked again with the rest
             await access_of(vault)
@@ -124,12 +126,23 @@ async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
     store, key = managers.store_for(vault), _sign_in(vault)
     if change == AccessChange.OPEN:
         with _telling(vault):
-            opening = _opening.begin(key, store.open, done=lambda answer: _opened(vault, answer))
+            opening = _opening.begin(key, lambda: _ask_person(vault, store), done=lambda answer: _opened(vault, answer))
             _of(vault).failed = _FINE
         await _opening.join(opening)
         return last_access(vault) or await access_of(vault)
     await _opening.cancel(key)
     return _keep(vault, await store.close()) if change == AccessChange.CLOSE else await access_of(vault)
+
+
+async def _ask_person(vault: Any, store: Any) -> Optional[VaultAccessSpec]:
+    """Open ``vault`` through its manager's own app. The app cannot be told to take its question back, so the command
+    goes on when nobody waits here any more: an approval still counts, and the next open takes the same question up."""
+
+    def answered(answer: Optional[VaultAccessSpec]) -> None:
+        if answer is not None and not _opening.running(_sign_in(vault)):
+            create_detached_task(_ask_again(vault))
+
+    return await _asking.join(_asking.begin((_sign_in(vault), _place(vault)), store.open, done=answered))
 
 
 #: What a change of a vault's access is to the cloud it is read with.
@@ -258,11 +271,11 @@ def _store(vault: Any, answer: VaultAccessSpec) -> None:
     if answer.state == VaultAccess.OPEN and (idle := managers.get_manager(key[0]).idle_seconds):
         # Detached: the caller's context may hold a request, or a database session that is over by then.
         _rechecks[key] = asyncio.get_running_loop().call_later(
-            idle + _IDLE_MARGIN_S, lambda: create_detached_task(_ask_when_idle(vault)), context=detached_context()
+            idle + _IDLE_MARGIN_S, lambda: create_detached_task(_ask_again(vault)), context=detached_context()
         )
 
 
-async def _ask_when_idle(vault: Any) -> None:
+async def _ask_again(vault: Any) -> None:
     try:
         await access_of(vault)
     except Exception as e:  # noqa: BLE001 — nobody waits for this answer
