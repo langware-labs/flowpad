@@ -99,8 +99,7 @@ async function materializeTab(
   // judged non-adoptable and silently dropped out of the workspace.
   // Anything opened inside a workspace is a tab of it, except an Assets list (one tab per scope).
   const addressesAdoptable = isAdoptableChildDock(dock) || isWorkspaceChildDock(dock);
-  const hostTab = hostTabFromDock(dock);
-  const hostTabId = hostTab?.id ?? null;
+  const hostTabId = tabManager.hostTab(dock)?.id ?? null;
   const parentTabId = addressesAdoptable ? (options.parentTabId ?? hostTabId) : null;
   // Mirror the backend's self-parent guard: a tab can never adopt itself, and
   // would otherwise re-resolve on every return navigation forever.
@@ -213,24 +212,6 @@ async function materializeTab(
   return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all };
 }
 
-/**
- * The tab id of the workspace this dock's URL says is hosting it, or null.
- *
- * A pure lookup in the already-loaded tab store — no network, so it is safe on
- * the loader path. The host is a fact the caller spelled out, not one inferred
- * from whatever workspace happened to be mounted when the loader ran.
- *
- * Null when the URL names no host, or when the host's own tab is not open yet
- * (a cold open from a shared link) — the caller falls back, and the mounted
- * workspace's adoption pass still stamps the edge.
- */
-function hostTabFromDock(dock: DockPointer): Tab | null {
-  const host = dock.hostProcessId;
-  if (!host) return null;
-  const hostKey = DockPointer.forShell(host).tabHash;
-  return tabForDockKey(tabManager.getSnapshot(), hostKey);
-}
-
 // Only a live first item can consume auto. A stale show must never reverse Exit.
 export async function makeVibeTab(tab: Tab): Promise<void> {
   if (tab.vibe_mode === 'on') return;
@@ -293,7 +274,7 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
   // backend has to hear, and the cheap path never would. A pure store read.
   const opened = tabManager.lifecycle.get(key);
   const row = tabForDockKey(tabManager.getSnapshot(), key);
-  const hostTabId = hostTabFromDock(dock)?.id ?? null;
+  const hostTabId = tabManager.hostTab(dock)?.id ?? null;
   const hostEdgeStale = !!hostTabId && !!row && row.id !== hostTabId && row.parent_tab_id !== hostTabId;
   if (
     isContentAssetDock(dock) &&

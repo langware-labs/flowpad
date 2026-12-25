@@ -259,6 +259,10 @@ client: on a cross-project open, deep link, or loader race that can be a _differ
 project, and stamping it re-parents the tab so its chip vanishes from the real
 project's strip.
 
+0. **nested in a session's tab** (`parent_tab_id`; the URL's `host`) → the session's
+   project, however it was opened — a **guest tab** when its asset belongs elsewhere. Entering
+   it keeps the session's project on screen (`dockProject`, read by `main-loader` and
+   `loadDockPointer`), so the session's own tab stays in the strip;
 1. **dependency home** → its consumer project;
 2. **Project target / landing page** (`/dock/project/<P>`, `…/<P>/project-setup`) → P;
 3. **presenting project in the URL** (`/dock/project/<P>/<sub>`) → P. Only `flow show`
@@ -283,7 +287,12 @@ backend also checks the project exists). Steps 2, 5, 6 alone (`{ ownerOnly: true
 backend `tab_owner_project`) are the asset's OWN project — the row's `target_project_id`. Three owner rules
 follow from the order: `flow show` from a session places the tab in the session's
 project (3); any user open or click lands in the asset's own project (5); a file in a
-project folder, minted or not, is that folder's (6).
+project folder, minted or not, is that folder's (6). Inside a session none of the
+three apply: the tab is the session's (0), and leaves it with "Open in <project>".
+
+`project_id`, `target_project_id`, `target_remote` and `session_mode` on the client's rows
+come from the list alone. Every click also sends that one row's own update, which carries
+only what is stored: `Tab.onEntityUpdate` drops them from it.
 
 The URL states the project; nothing else does. The loader's RESOLVE redirect
 (`assetDocumentAtOwner`, called from `main-loader.ts`; a path-addressed document asks

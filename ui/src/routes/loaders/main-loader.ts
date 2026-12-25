@@ -31,7 +31,7 @@ import { describeProcessStartError } from './load-process';
 import { markPerfT0, perfLog, perfTime } from './_perf';
 import { canonicalizeDockUrl } from './canonicalize';
 import { assetDocumentById } from './load-asset';
-import { adoptScopeProject, loadDockPointer } from './load-dock-pointer';
+import { adoptScopeProject, dockProject, loadDockPointer } from './load-dock-pointer';
 import { processRouteCarry, resolveShellRoute, resolveWorkspaceDock } from './load-shell';
 import { preloadDockModules } from './preload-dock-modules';
 import { runLoadRedirects } from './load-redirects';
@@ -289,10 +289,10 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // materialization and the per-view loader, so a switch lands even when
       // either fails (the error renders in the project being entered). An
       // entity-owned dock's loader still runs after and its project wins,
-      // unless it honours `keepProject` (assets, conversations).
+      // unless it honours `keepProject` (assets, conversations, a session's sub tab).
       // A web page's tab takes the active project (`Tab.resolveDockTarget`), so
       // an unscoped one restores the remembered project here, before the mint.
-      if (dockForSetup.scopeProjectId || dockForSetup.viewType === ViewType.WEB_APP) {
+      if (dockProject(dockForSetup) || dockForSetup.viewType === ViewType.WEB_APP) {
         await adoptScopeProject(dockForSetup);
       }
     }

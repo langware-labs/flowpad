@@ -36,8 +36,14 @@ export interface DockLoaderContext {
   requestPath: string;
 }
 
+/** The project the URL puts on screen: its session's when it is a sub tab of one, whatever
+ *  project owns the content, else the one its scope names. */
+export function dockProject(dock: DockPointer): string | null {
+  return tabManager.hostProject(dock) ?? dock.scopeProjectId;
+}
+
 /**
- * Adopt the project pinned in a dock's scope filter into context: the URL-first
+ * Adopt the project a dock's URL names (`dockProject`) into context: the URL-first
  * project write for any dock whose loader has no entity to derive a project
  * from (browse views, micro apps, lenses). `main-loader` runs it for every
  * scope-pinned dock before the tab is materialized; the per-view calls below
@@ -50,7 +56,7 @@ export interface DockLoaderContext {
  */
 export async function adoptScopeProject(
   dock: DockPointer,
-  projectId: string | null | undefined = dock.scopeProjectId,
+  projectId: string | null | undefined = dockProject(dock),
 ): Promise<void> {
   if (!projectId) {
     // Only an unscoped, context-neutral route restores browser memory. Explicit
@@ -77,7 +83,7 @@ export async function adoptScopeProject(
  * A project the URL's scope names is final, and an app with no project keeps the unscoped restore.
  */
 async function adoptAppProject(dock: DockPointer): Promise<void> {
-  if (dock.scopeProjectId) return adoptScopeProject(dock);
+  if (dockProject(dock)) return adoptScopeProject(dock);
   const open = tabManager.findByDockKey(dock.tabHash);
   return adoptScopeProject(dock, open ? open.project_id : (await tabManager.resolveDockTarget(dock)).projectId);
 }
@@ -298,6 +304,8 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
   }
 
   const label = `loadDockPointer:${dock.viewType ?? 'unknown'}`;
+  const inSession = !!tabManager.hostProject(dock);
+  const keepProject = !!dockProject(dock);
   try {
     switch (dock.viewType) {
       case ViewType.SHELL:
@@ -309,7 +317,7 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await loadProjectRoute(dock.pointer, { viewMode: dock.viewMode });
         break;
       case ViewType.CONVERSATION:
-        await loadConversationRoute(dock.pointer, { keepProject: !!dock.scopeProjectId });
+        await loadConversationRoute(dock.pointer, { keepProject });
         break;
       case ViewType.AGENT:
         await loadAgentStreamInboxRoute(dock.pointer);
@@ -326,7 +334,7 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await loadAssetRoute(dock.pointer, {
           allowLocalWikiAlias: dock.page !== PageId.HUB,
           wikiAuthority: wikiAuthorityForPage(dock.page),
-          keepProject: !!dock.scopeProjectId,
+          keepProject,
         });
         break;
       case ViewType.TASKS:
@@ -356,8 +364,8 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         // Only a claude transcript owns a project (its session's). Every other
         // lens is context-neutral: the project its URL pins was already adopted
         // by the dispatcher (`main-loader`), and a claude transcript's own
-        // project wins here.
-        await loadLensRoute(dock.pointer);
+        // project wins here, except inside a session.
+        if (!inSession) await loadLensRoute(dock.pointer);
         break;
       case ViewType.GRAPH:
         await loadGraphIdentityRoute(dock, 'graph');
@@ -383,6 +391,8 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await adoptScopeProject(dock);
         break;
     }
+    // A screen shown in a session (a terminal, a help desk) may have entered a project of its own.
+    if (inSession) await adoptScopeProject(dock);
     clearDockLoadError(dock);
     return label;
   } catch (error) {

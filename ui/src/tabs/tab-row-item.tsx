@@ -348,7 +348,9 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         if (item.guest && tab.dockPointer) {
           const { dockPointer } = tab;
           const { projectId } = item.guest;
-          item.guest.open = () => navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId));
+          // Top-level: carried into the session it is shown in, it would stay in the session's project.
+          item.guest.open = () =>
+            navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId), undefined, { topLevel: true });
         }
         if (key === currentDock?.tabHash && activeAssetTitle) {
           item.title = activeAssetTitle;

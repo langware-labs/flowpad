@@ -244,6 +244,31 @@ async def test_reconcile_leaves_a_scope_keyed_row_on_its_scope(world: World) -> 
 
 
 @pytest.mark.asyncio
+async def test_a_tab_nested_in_a_session_is_in_the_sessions_project(world: World) -> None:
+    """A click on another project's document inside a session named no project, so its tab
+    was filed under the document's, and clicking it took the window out of the session's."""
+    session = AgenticProcess(project_id=world.b.id, pty_mode=False)
+    await session.save()
+    sub = f"agentic_process-{session.id}"
+    host = await ensure_tab(
+        _ptr("vibe", sub, tabHash=f"shell|{sub}"), target_type="agentic_process", target_id=session.id
+    )
+    nested = await ensure_tab(
+        _ptr("assets", f"editor/markdown/typeid/markdown-{world.doc_a.id}", tabHash=f"assets|all|@{sub}"),
+        target_type="markdown", target_id=world.doc_a.id, parent_tab_id=host.id,
+    )
+    assert nested.project_id == world.b.id
+    await reconcile_tab_project("markdown", world.doc_a.id, world.a.id)
+    await ensure_tab(nested.pointer, target_type="markdown", target_id=world.doc_a.id)
+    assert (await Tab.get_by_id(nested.id)).project_id == world.b.id
+
+    # A row saved before this rule is listed right, as a guest of the session's project.
+    await Tab._db.update_existing_data_fields(nested.id, Tab.get_type(), {"project_id": world.a.id})
+    row = next(t for t in await _build_tab_list(world.b.id) if t.id == nested.id)
+    assert (row.project_id, row.target_project_id) == (world.b.id, world.a.id)
+
+
+@pytest.mark.asyncio
 async def test_a_shown_app_opens_in_the_showing_sessions_project(world: World) -> None:
     """`flow show` of an app from another project, session not in Vibe: the UI asks
     for the session's project (placement.project_id). The tab must land in that
