@@ -58,7 +58,7 @@ export function IconColorPicker({
       </div>
       <IconGrid
         value={icon}
-        onChange={(next) => next && onChange(next, color)}
+        onChange={(next) => onChange(next, color)}
         gridClassName="h-64 max-h-none grid-cols-10 gap-0 overflow-x-hidden [&>button]:h-8 [&>button]:w-8"
         color={color ? noteSwatchHex(color) : undefined}
       />
