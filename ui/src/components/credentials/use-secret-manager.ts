@@ -31,8 +31,7 @@ export function useSecretManager(projectId: string | null, options?: { enabled?:
   const enabled = !!projectId && options?.enabled !== false;
   const query = useQuery({
     queryKey: [...SECRET_MANAGER_KEY, projectId ?? ''],
-    // With its signal a read is this one's own: a change during it is read again, not answered by it.
-    queryFn: ({ signal }) => credentialsService.vaultList(projectId as string, { signal }),
+    queryFn: () => credentialsService.vaultList(projectId as string),
     enabled,
   });
   const refresh = useRefreshSecretManager();
@@ -121,7 +120,11 @@ export function useVaultAccess(projectId: string | null, vault: VaultRef | null,
 /** Re-read the secret manager everywhere it is shown — after a vault, the default or the global one changed. */
 export function useRefreshSecretManager() {
   const qc = useQueryClient();
-  return useCallback(() => qc.invalidateQueries({ queryKey: SECRET_MANAGER_KEY }), [qc]);
+  return useCallback(async () => {
+    // A first read still under way may be from before the change, and would be taken for the answer to it.
+    await qc.cancelQueries({ queryKey: SECRET_MANAGER_KEY, predicate: ({ state }) => state.data === undefined });
+    await qc.invalidateQueries({ queryKey: SECRET_MANAGER_KEY });
+  }, [qc]);
 }
 
 /** What this window asked of a row, shown at once until the answer is on screen; and what did not work, and why. */
@@ -202,17 +205,17 @@ export function useLinkCloud(projectId: string) {
 
 const cloudAccessKey = (id: unknown) => ['cloud-access', String(id)];
 
-const reading = new Map<string, AbortController>();
+const lastRead = new Map<string, symbol>();
 
 /** `driver` changed: read what the backend now knows of it. Its command line is not run once more by every window.
- *  A read of an earlier change is dropped: its answer is from before this one. */
+ *  A read of an earlier change that answers late is dropped. */
 async function readChanged(qc: QueryClient, driver: CloudDriver) {
   const id = String(driver.id);
-  reading.get(id)?.abort();
-  const { signal } = reading.set(id, new AbortController()).get(id)!;
+  const read = Symbol();
+  lastRead.set(id, read);
   try {
-    const now = await driver.access(true, signal);
-    if (!signal.aborted) qc.setQueryData<CloudAccessState>(cloudAccessKey(id), now);
+    const now = await driver.access(true);
+    if (lastRead.get(id) === read) qc.setQueryData<CloudAccessState>(cloudAccessKey(id), now);
   } catch {
     // Still what it said before; the next time it is asked says it.
   }

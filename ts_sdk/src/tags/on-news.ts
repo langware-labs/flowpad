@@ -1,4 +1,5 @@
 import { connectionManager, type ConnectionManager } from '../websocket';
+import { readAnew } from '../FlowSync/shared-reads';
 import { EventBus } from './EventBus';
 
 /** What each listener catches up on when the socket is back. ONE listener on the connection however many a page
@@ -9,7 +10,10 @@ let reconnectHooked = false;
 export function onReconnected(connection: ConnectionManager, catchUp: () => void): () => void {
   if (!reconnectHooked) {
     reconnectHooked = true;
-    connection.on('on_reconnected', () => catchUps.forEach((run) => run()));
+    connection.on('on_reconnected', () => {
+      readAnew();
+      catchUps.forEach((run) => run());
+    });
   }
   catchUps.add(catchUp);
   return () => void catchUps.delete(catchUp);

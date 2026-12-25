@@ -623,10 +623,9 @@ export class CredentialsService {
 
   /** The project's vaults described, this instance's global one and the one in use, each with its `access` as last
    *  answered. Runs no manager, so it never raises an unlock prompt. */
-  async vaultList(projectId: string, { signal }: { signal?: AbortSignal } = {}): Promise<SecretVaultList> {
+  async vaultList(projectId: string): Promise<SecretVaultList> {
     const action = this.action('vaults', 'GET');
     action.queryParameters = { project_id: projectId };
-    if (signal) action.abortSignal = signal;
     return this.asVaultList(await dataManager.callAction<unknown, Partial<SecretVaultList>>(action));
   }
 

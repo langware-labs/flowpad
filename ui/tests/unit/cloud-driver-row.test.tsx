@@ -101,7 +101,7 @@ it('a missing command line is installed from the row', async () => {
 });
 
 it.each([
-  ['another window signed in', () => void EventBus.emit(CLOUD_DRIVER_CHANGED_TAG, 'cloud_driver:gcp', {}), [true, expect.any(AbortSignal)]],
+  ['another window signed in', () => void EventBus.emit(CLOUD_DRIVER_CHANGED_TAG, 'cloud_driver:gcp', {}), [true]],
   ['back from a sign-in in a terminal', () => void window.dispatchEvent(new Event('focus')), []],
 ])('a sign-in made elsewhere shows: %s', async (_why, happens, how) => {
   const asked = vi.spyOn(gcp, 'access').mockResolvedValue(OUT);
