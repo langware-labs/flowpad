@@ -64,12 +64,13 @@ withEnv({ FLOWPAD_UPDATE_TEST: undefined, FLOWPAD_UPDATE_TEST_ANSWERS: 'move=acc
 });
 
 // ── enabled mode: scripted answers ───────────────────────────────────────────
-withEnv({ FLOWPAD_UPDATE_TEST: '1', FLOWPAD_UPDATE_TEST_ANSWERS: 'move=accept,engine=upgrade,restart=later' }, () => {
+withEnv({ FLOWPAD_UPDATE_TEST: '1', FLOWPAD_UPDATE_TEST_ANSWERS: 'move=accept,engine=upgrade,restart=later,eula=accept' }, () => {
   eq(isEnabled(), true, 'enabled with env');
   capture(() => {
     eq(answerFor('move'), 0, 'move=accept → button 0');
     eq(answerFor('engine'), 0, 'engine=upgrade → button 0');
     eq(answerFor('restart'), 1, 'restart=later → button 1');
+    eq(answerFor('eula'), 0, 'eula=accept → button 0');
     eq(answerFor('unknown-prompt'), 1, 'unscripted prompt → defer (button 1)');
   });
   eq([isScripted('restart'), isScripted('unknown-prompt')], [true, false], 'isScripted: only the prompts the answers name');

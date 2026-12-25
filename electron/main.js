@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const UvManager = require('./uv-manager');
 const { createShutdown, relaunchAfterStop } = require('./shutdown');
 const { createQuitGate, quitDialogOptions, QUIT_RESPONSE } = require('./quit-gate');
+const { createEulaGate, fetchLegalIndex, showEulaWindow } = require('./eula-gate');
 const { waitForBackend: runBackendGate, createLogActivityProbe, createChangeProbe } = require('./backend-wait');
 const { createPolicyBlockProbe, detectPolicyBlockInLog, policyBlockFromInstallError, isInterpreterModule, describeRuntimeBlock, readRuntimeState, canAttemptRepair, priorAttempt } = require('./runtime-repair');
 // FLOWPAD-2231: the monitor's fatal-failure record, the desktop update as a recovery route, the startup journal.
@@ -1155,6 +1156,54 @@ async function updateDesktopBeforeEngineInstall(reason) {
 }
 
 // ----------------------------------------------------------------------------
+// EULA gate. The backend and the app UI do not start until the user clicks "I Agree" in
+// eula.html (the desktop update check in startApp() runs before it). The user is asked
+// when there is no acceptance, or when the Terms of Use, the EULA or the Privacy Policy changed and is newer than the
+// accepted one; the versions come from langware.ai/legal/index.json, read once here
+// (eula-gate.js has the rules).
+// ----------------------------------------------------------------------------
+// The index read starts in startApp() next to the desktop update check, so it overlaps the splash load.
+let legalIndexRead = null;
+const dropHistory = () => {
+  try { mainWindow.webContents.navigationHistory.clear(); } catch (err) { log.info(`[eula] could not clear history: ${err.message}`); }
+};
+async function ensureEulaAccepted() {
+  const userData = app.getPath('userData');
+  eulaGateOpen = true;
+  try {
+    return await createEulaGate({
+      fetchIndex: () => legalIndexRead || fetchLegalIndex(fetch),
+      readFile: (p) => fs.readFileSync(p, 'utf8'),
+      writeFile: (p, t) => fs.writeFileSync(p, t, 'utf8'),
+      statePath: path.join(userData, 'eula-accepted.json'),
+      knownPath: path.join(userData, 'legal-versions.json'),
+      log,
+      showWindow: async (current) => {
+        // The update-cycle harness scripts the answer (eula=accept); unscripted in test mode answers "decline".
+        const scripted = updateTest.answerFor('eula', { terms: current.terms.version, eula: current.eula.version, privacy: current.privacy.version });
+        if (scripted !== null) return scripted === 0;
+        // Back must not reach the splash under the EULA page: drop the history after each of the two loads.
+        return showEulaWindow({
+          ipcMain,
+          win: mainWindow,
+          loadEula: (query) => {
+            eulaGatePage = { query };
+            return mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => {
+              log.error(`[eula] the EULA page did not load: ${err.message}`);
+              dialog.showErrorBox('Flowpad', 'The license agreement could not be shown. Please reinstall Flowpad.');
+              throw err; // the gate answers "declined": the app quits, it never waits on a page that is not there
+            });
+          },
+          loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')).then(dropHistory),
+        }, current);
+      },
+    })();
+  } finally {
+    eulaGateOpen = false;
+  }
+}
+
+// ----------------------------------------------------------------------------
 // Desktop wrapper version tracking.
 //
 // We persist the Electron app version that last ran so the next launch can
@@ -1440,6 +1489,10 @@ if (process.env.FLOWPAD_SKIP_QUIT_CONFIRM === '1') quitGate.allow('FLOWPAD_SKIP_
 
 // Deep link that arrived before the window was ready to navigate.
 let pendingDeepLink = null;
+// True until the EULA gate has passed (it is closed in ensureEulaAccepted): a deep link must not replace the splash
+// or the EULA screen, it waits in pendingDeepLink for startApp. A crash reload also stays on the gate's page.
+let eulaGateOpen = true;
+let eulaGatePage = null; // { query } of the EULA page last shown
 
 function isStartupOnlyDeepLink(url) {
   try {
@@ -1476,12 +1529,12 @@ function handleDeepLink(url) {
     const tail = `${parsed.search}${parsed.hash}`;
     const localUrl = typePart ? `${BACKEND_URL}/${typePart}${idPart}${tail}` : `${BACKEND_URL}${tail}`;
 
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !eulaGateOpen) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
       mainWindow.loadURL(localUrl);
     } else {
-      // Window not ready yet — apply after startup completes.
+      // Window not ready yet, or the EULA gate is open — apply after startup completes.
       pendingDeepLink = localUrl;
     }
   } catch (err) {
@@ -1816,6 +1869,14 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
   rendererWatchdog.disarm();
   recoveringFromHang = true;
   const wc = mainWindow.webContents;
+  // While the EULA gate is open the clean start is the gate's own page, never the backend: a crash must not
+  // let the user past the gate, and the gate waits for an answer from that page.
+  const loadClean = () => {
+    if (!eulaGateOpen) return wc.loadURL(SAFE_START_URL);
+    return eulaGatePage
+      ? wc.loadFile(path.join(__dirname, 'eula.html'), { query: eulaGatePage.query })
+      : wc.loadFile(path.join(__dirname, 'loading.html'));
+  };
   wc.once('did-finish-load', () => {
     recoveringFromHang = false;
     try { wc.navigationHistory.clear(); } catch (err) { log.info(`[hang] could not clear history: ${err.message}`); }
@@ -1830,13 +1891,13 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
       }).catch(() => {});
     }
   });
-  if (!hung) { wc.loadURL(SAFE_START_URL); return; }
+  if (!hung) { loadClean(); return; }
   // A hung renderer cannot run an unload, and a load issued while it is still alive is dropped: kill it,
   // and load once Electron reports it gone (a fresh renderer process serves the load).
   const loadWhenGone = () => {
     log.info('[hang] renderer gone — loading the clean start');
     // Out of the gone callback: a load issued inside it races the dead process's teardown.
-    setTimeout(() => wc.loadURL(SAFE_START_URL).then(
+    setTimeout(() => loadClean().then(
       () => log.info('[hang] clean start loaded'),
       (err) => log.error(`[hang] clean start load failed: ${err.message}`),
     ), 100);
@@ -1847,7 +1908,7 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
   } catch (err) {
     wc.removeListener('render-process-gone', loadWhenGone);
     log.warn(`[hang] crash renderer failed: ${err.message} — loading the clean start in place`);
-    wc.loadURL(SAFE_START_URL);
+    loadClean();
   }
 }
 
@@ -2871,6 +2932,9 @@ async function startApp() {
   // must not hide the way out, and the failure panel must not wait on a slow or absent network for it
   // (the recovery paths force the real check if the schedule skipped it here).
   launchDesktopCheck = startLaunchDesktopCheck();
+  // The legal index read (EULA gate), started now so it overlaps the window load; a failure is handled at the gate.
+  legalIndexRead = fetchLegalIndex(fetch);
+  legalIndexRead.catch(() => {});
 
   createWindow();
 
@@ -2884,6 +2948,13 @@ async function startApp() {
     await new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
   }
   markPhase('renderer-loaded');
+
+  if (!(await ensureEulaAccepted())) {
+    log.info('[eula] declined — quitting');
+    quitGate.allow('the EULA was declined');
+    app.quit();
+    return;
+  }
 
   // macOS App Translocation: an app launched from Downloads / the .dmg runs from a read-only temporary copy
   // and cannot update itself. Ask once per version to move to /Applications — BEFORE any install work, so an

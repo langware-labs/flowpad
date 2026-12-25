@@ -33,12 +33,14 @@ Electron (main.js)
 | `uv-manager.js` | The `UvManager` class. Downloads `uv`, installs/upgrades/reinstalls the engine, picks the Python version, manages the install-in-progress marker, WDAC fallback, `checkForUpdatesInBackground`. A post-boot engine update is first prepared in the background (`prepareEngine`: staged in a throwaway tool dir, then checked to import, report the release and meet the start contract — its launch module, `/health/status`, `flow --help` — without starting a server; the record is `~/.flow/prepared-engine.json`; the staging dir is removed in the background — a file Windows still holds is tried 3 times, then left to the next prepare's sweep), so the upgrade after "Upgrade" — now, or at a later launch — installs offline in seconds. "Later" to the engine dialog at launch prepares it once the app is up (`prepareDeferredEngineUpdate`), so the next launch's "Upgrade" is fast too. The engine that rides along with a desktop update is prepared the same way while the desktop downloads, for the NEW desktop, which installs it offline after the restart. |
 | `preload.js` | `contextBridge` bridge to the renderer. |
 | `loading.html`, `loading-renderer.js` | Loading screen, progress, and the error panel (including "Send Report"). |
+| `eula.html`, `eula-renderer.js` | First-launch Terms / EULA / Privacy Policy screen: one checkbox, I Agree / Decline. |
 
 ### Small modules (each has a `*.test.js`)
 
 | Module | Role |
 | --- | --- |
 | `semver.js` | Version comparison. |
+| `eula-gate.js` | The Terms / EULA / Privacy Policy gate: reads `https://langware.ai/legal/index.json` once at launch (started in `startApp` beside the desktop update check), shows the screen when there is no acceptance, or when a document (`terms`, `eula`, `privacy`) has a different `sha256` than the accepted one AND a newer version than the accepted version (an older version never asks, whatever its date; an index with a document dated after tomorrow is ignored), and falls back to the last versions read, then to `BUNDLED`, when the read fails. `BUNDLED` is updated by hand on every release (copy the `terms`, `eula` and `privacy` entries of `index.json`). Acceptance: `eula-accepted.json` in userData. The update-cycle harness scripts it with `eula=accept` (`update-test.js`). |
 | `engine-compat.js` | Desktop <-> engine compatibility: the floors (`engine-compat.json` / the wheel's `flow_sdk/compat.json`), `checkPair`, `selectCompatibleRelease`, `isInstallableVersion`. See `docs/version-compatibility.md`. |
 | `wheel-compat.js` | `readWheelMember` — reads one member (a candidate release's `flow_sdk/compat.json`) out of a remote wheel with HTTP Range requests: tens of KB instead of the whole wheel, no package code run. |
 | `shutdown.js` | Graceful backend stop. |
@@ -82,7 +84,8 @@ Electron (main.js)
 ## 3. Flows
 
 ### 3.1 Startup and first install
-1. `startApp` (macOS, non-dev) first calls `offerMoveToApplications`.
+0. `startApp` runs the EULA gate (`eula-gate.js`) first; the backend and the UI do not start before the user accepts (the desktop update check is already running).
+1. `startApp` (macOS, non-dev) then calls `offerMoveToApplications`.
 2. If `uv` is missing, `ensureUv` downloads it (section 3.4).
 3. `installAndStartBackend` installs the engine: `uv tool install flowpad@latest|==X --python <pin> --force --compile-bytecode --no-build-package cryptography` (cryptography is never built from source: Intel Mac has no wheel from 49.0.0).
 4. The desktop waits for the server to be healthy, then loads the window.
