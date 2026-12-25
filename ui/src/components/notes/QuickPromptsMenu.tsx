@@ -118,7 +118,9 @@ export function QuickPromptsMenu({
       <PopoverContent
         side="top"
         align="start"
-        className="w-max min-w-80 max-w-[min(36rem,70vw)] p-0"
+        collisionPadding={8}
+        // Grows up from the button to the whole room above it; the list scrolls only past that.
+        className="flex w-max min-w-80 max-w-[min(36rem,70vw)] flex-col p-0"
         data-testid="quick-prompts-popover"
       >
         <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
@@ -139,9 +141,10 @@ export function QuickPromptsMenu({
             <FolderPlus className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-80 space-y-0.5 overflow-y-auto p-1.5">
+        {/* One text size for the whole list: a tree row sets its own, smaller one. */}
+        <div className="space-y-0.5 overflow-y-auto p-1.5 text-sm [&_[role=treeitem]]:text-sm">
           {prompts.length === 0 && (
-            <p className="px-1.5 py-2 text-xs text-muted-foreground">
+            <p className="px-1.5 py-2 text-muted-foreground">
               <Trans>No quick prompts yet. Type one below and press Enter.</Trans>
             </p>
           )}
@@ -158,7 +161,7 @@ export function QuickPromptsMenu({
                 saveMine(text);
                 e.currentTarget.value = '';
               }}
-              className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+              className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5 text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
           {offerLast && (
@@ -169,7 +172,7 @@ export function QuickPromptsMenu({
                   onClick={() => saveMine(last)}
                   data-testid="quick-prompt-last"
                   // w-0 + min-w-full: fills the menu without its long text setting the menu's width.
-                  className="mt-1 flex w-0 min-w-full items-center gap-1.5 rounded px-1.5 py-1.5 text-start text-xs text-muted-foreground hover:bg-muted"
+                  className="mt-1 flex w-0 min-w-full items-center gap-1.5 rounded px-1.5 py-1.5 text-start text-muted-foreground hover:bg-muted"
                 >
                   <Plus className="h-3 w-3 shrink-0" />
                   <span className="shrink-0">
@@ -231,7 +234,7 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
             data-testid="quick-prompt-icon"
             className="flex shrink-0 rounded hover:bg-muted"
           >
-            <NoteIcon note={note} size={27} />
+            <NoteIcon note={note} size={22} />
           </button>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-auto p-0">
@@ -260,7 +263,7 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
             if (text && text !== (note.content ?? '').trim()) void saveNote(note, { content: text });
             setEditing(false);
           }}
-          className="max-h-40 min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-xs text-foreground outline-none [field-sizing:content]"
+          className="max-h-40 min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-foreground outline-none [field-sizing:content]"
         />
       ) : (
         <button
@@ -270,10 +273,10 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
           data-testid="quick-prompt-run"
           className="flex min-w-0 flex-1 items-center text-start"
         >
-          <span className="block min-w-0 flex-1 truncate text-xs text-foreground">{noteTitle(note)}</span>
+          <span className="block min-w-0 flex-1 truncate text-foreground">{noteTitle(note)}</span>
         </button>
       )}
-      <span className="shrink-0 text-[10px] text-muted-foreground">{formatTimeAgoShort(quickPromptTime(note))}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{formatTimeAgoShort(quickPromptTime(note))}</span>
       <button
         type="button"
         title={t`Edit`}
