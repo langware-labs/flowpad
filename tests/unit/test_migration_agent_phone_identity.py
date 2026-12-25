@@ -15,12 +15,12 @@ def _source(identities, connector="whatsapp", provider="agent", **state) -> dict
     return {"provider": provider, "config": {"connector": connector}, "account_key": connector, "account_identities": identities, **state}
 
 
-PARKED = {"health": "config_error", "error_code": "account_changed", "error_detail": "signed in as 972508426401; this channel reads whatsapp"}
+PARKED = {"health": "config_error", "error_code": "account_changed", "error_detail": "signed in as 972501234567; this channel reads whatsapp"}
 ROWS = {
     "as-prod": _source(["Eran"], **PARKED, consecutive_failures=1, last_synced_at="2026-12-15T17:08:00+00:00"),
     "named-ok": _source(["Eran"], health="ok"),
-    "numbered": _source(["972508426401"], health="ok"),
-    "numbered-parked": _source(["972508426401"], **PARKED),
+    "numbered": _source(["972501234567"], health="ok"),
+    "numbered-parked": _source(["972501234567"], **PARKED),
     "never-read": _source([], health="never_synced"),
     "linkedin": _source(["Dana Levi"], connector="linkedin", health="ok"),
     "other-driver": _source(["Eran"], provider="whatsapp", health="ok"),

@@ -147,7 +147,7 @@ PASSING = {"no_browser", "no_account"}
 
 
 def phone_of(value: Any) -> str:
-    """A phone number as its digits (``+972 50-842-6401`` is ``972508426401``), or "" for anything that
+    """A phone number as its digits (``+972 50-123-4567`` is ``972501234567``), or "" for anything that
     is not one: a name, "You", a number too short or too long to be a phone's."""
     text = str(value or "").strip()
     digits = re.sub(r"\D", "", text)

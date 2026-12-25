@@ -180,7 +180,7 @@ A single JSON file at the receipt path in your run details:
 - `high_water` — what the script printed, or `null` when the batch is empty.
 - `error` — `null` on success; `no_browser`, `signed_out`, `no_account`, or verbatim stderr.
 - `account` — the signed-in account's own **phone number**, digits only, country
-  code included (`+972 50-842-6401` is `972508426401`): find it before anything
+  code included (`+972 50-123-4567` is `972501234567`): find it before anything
   is read, in the account's own profile (Settings → Profile, or the profile
   picture at the top of the chat list), and close that panel again. Always the
   number — never the profile name, never "You", never a contact's number. If

@@ -397,7 +397,7 @@ async def test_a_stopped_run_ends_its_worker(harness):
 
 # ── a channel whose account is a phone number ────────────────────────────────
 
-NUMBER = "972508426401"
+NUMBER = "972501234567"
 
 
 @pytest.fixture
@@ -460,7 +460,7 @@ async def test_a_slack_channel_is_one_account_however_the_reader_names_it(worker
 async def test_a_phone_channel_is_stamped_with_its_number_however_the_page_prints_it(worker, selected, stamps):
     row = _whatsapp()
     stamps.append(row)
-    worker.receipt = {"high_water": "", "account": "+972 50-842-6401", "items": []}
+    worker.receipt = {"high_water": "", "account": "+972 50-123-4567", "items": []}
     await _read(row)
     assert (row.account_key, row.account_identities) == ("whatsapp", [NUMBER]), "the key scopes ingested ids: it stays"
     assert worker.fetches[0]["reads"] == "", "the connector's name is nobody's account"
@@ -537,10 +537,10 @@ def test_our_own_messages_are_addressed_to_the_chats_contact():
     """What hid a chat from a search by name: every message in the window was ours, so no row said who it was with."""
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="whatsapp", kind="content.message.chat", account="whatsapp")
-    ours = {"conversation": "972508876298", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
-    theirs = {**ours, "sender": "בן חור", "mine": False, "title": "בן חור"}
-    named, bare, his = build([{**ours, "title": "בן חור"}])[0], build([ours])[0], build([theirs])[0]
-    assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"בן חור" <972508876298>'], [], [])
+    ours = {"conversation": "972501234567", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
+    theirs = {**ours, "sender": "איש קשר", "mine": False, "title": "איש קשר"}
+    named, bare, his = build([{**ours, "title": "איש קשר"}])[0], build([ours])[0], build([theirs])[0]
+    assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"איש קשר" <972501234567>'], [], [])
     assert named["external_id"] == bare["external_id"], "who it is to is not part of a message's identity: no second copy"
 
 
