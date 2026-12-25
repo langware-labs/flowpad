@@ -143,15 +143,16 @@ def forwarding_started() -> bool:
 
 
 def start_tag_forwarding() -> None:
-    """Idempotent; called once from server startup."""
+    """Called from every server startup: subscribes once, and takes that startup's loop — a server started again
+    in the same process runs on a new one, and what is said on the old one reaches nobody."""
     global _started, _loop
-    if _started:
-        return
-    _started = True
     try:
         _loop = asyncio.get_running_loop()
     except RuntimeError:  # armed outside a loop: what is said is said where it is said
         _loop = None
+    if _started:
+        return
+    _started = True
     for pattern in FORWARDED_TAG_PATTERNS:
         event_bus.on(pattern, _forward)
     logger.info("tags: backend→app forwarding armed for %s", FORWARDED_TAG_PATTERNS)

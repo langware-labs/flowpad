@@ -190,6 +190,30 @@ def test_start_is_idempotent(monkeypatch):
     assert len(bus._subs) == len(ws_forward.FORWARDED_TAG_PATTERNS)
 
 
+def test_a_server_started_again_speaks_on_its_own_loop(monkeypatch):
+    """What a worker thread says after a second start in this process runs on that start's loop, not a closed one's."""
+    from flow_sdk.tags import ws_forward
+
+    monkeypatch.setattr(ws_forward, "event_bus", TagEventBus())
+    ws_forward.reset_for_tests()
+
+    async def start_and_say() -> bool:
+        ws_forward.start_tag_forwarding()
+        said_on: asyncio.Future = asyncio.get_running_loop().create_future()
+
+        def say() -> None:
+            try:
+                said_on.set_result(asyncio.get_running_loop() is said_on.get_loop())
+            except RuntimeError:
+                said_on.get_loop().call_soon_threadsafe(said_on.set_result, False)
+
+        await asyncio.to_thread(ws_forward.on_app_loop, say)
+        return await said_on
+
+    assert asyncio.run(start_and_say()) and asyncio.run(start_and_say())
+    ws_forward.reset_for_tests()
+
+
 def test_global_bus_untouched_by_this_suite():
     # The suite swaps in private buses; the module singleton stays clean.
     assert event_bus._subs == {} or event_bus is not None
