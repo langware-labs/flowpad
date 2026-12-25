@@ -41,6 +41,9 @@ class Tag(Entity):
     title: Optional[str] = APIField(default=None, description="UX display label")
     description: Optional[str] = APIField(default=None, description="What events/things under this tag mean")
     color: Optional[str] = APIField(default=None, description="Optional #RRGGBB chip colour")
+    icon_key: Optional[str] = APIField(
+        default=None, pattern=r"^[A-Za-z][A-Za-z0-9]*$", description="Lucide badge shown on the tag icon"
+    )
     stream_inbox: bool = APIField(default=False, description="Shown in Stream Inbox tags management; not a classifier eligibility gate")
 
     @field_validator("color")

@@ -14,6 +14,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { messageLabel } from './tag-chip';
 import { TagBrowserMap } from './TagBrowserMap';
+import { TagCard, TagMark } from './TagCard';
 import { TagMap } from './TagMap';
 import {
   BrowserFooter,
@@ -39,7 +40,6 @@ import {
   itemKey,
   leaf,
   outdates,
-  subtagCount,
   pageOf,
   shownType,
   statementsAt,
@@ -64,7 +64,6 @@ function ParentList({
   open: OpenTag;
 }) {
   const { t } = useLingui();
-  const TagIcon = iconForType('tag');
   const { options, go } = useBrowserDock('forTagBrowser');
   const selectedPage = Math.floor(peers.indexOf(tag) / PARENTS_PER_PAGE) + 1;
   const paging = pageOf(peers, options.parents ?? String(selectedPage), PARENTS_PER_PAGE);
@@ -96,7 +95,7 @@ function ParentList({
             title={exact ? t`Open ${name}` : t`Switch to ${peer.name}`}
             onClick={() => open(exact ? peer.parent : peer.name)}
           >
-            <TagIcon />
+            <TagMark tag={index.tags.get(peer.parent)!} />
             <bdi>{counts.get(name)! > 1 ? peer.parent || name : name}</bdi>
           </button>
         );
@@ -180,7 +179,6 @@ function TagRows({
   open: OpenTag;
   hover?: (name: string) => void;
 }) {
-  const TagIcon = iconForType('tag');
   const steady = useSteadyHover(preview?.name, hover);
   return rows.map((tag, i) => {
     const count = itemCount(tag, type);
@@ -190,11 +188,11 @@ function TagRows({
         data-tag-name={tag.name}
         title={tag.name}
         className={preview === tag ? 'tb-row tb-preview' : 'tb-row'}
-        style={{ color: color(i, rows.length) }}
+        style={{ color: tag.color ?? color(i, rows.length) }}
         {...steady(tag.name)}
         onClick={() => open(tag.name)}
       >
-        <TagIcon />
+        <TagMark tag={tag} />
         <bdi>{tag.label}</bdi>
         <small>{count ? number(count) : '–'}</small>
         {tag.children.length > 0 && <ChevronRight />}
@@ -430,8 +428,6 @@ function TagColumns({
   const linked = pageOf(matching, rightPage, size.items);
   const peers = index.peers.get(leaf(name)) ?? [];
   const hasParents = !!tag.parent || peers.length > 1;
-  const descendants = subtagCount(tag, type);
-  const TagIcon = iconForType('tag');
   const moveRight = move('right', { branch: preview?.name ?? '' });
 
   return (
@@ -472,30 +468,11 @@ function TagColumns({
         <TagBrowserMap>
           {hasParents && <ParentList tag={tag} index={index} peers={peers} open={open} />}
           <section className="tb-origin">
-            <h2>{overview ? t`All tags` : tag.label}</h2>
-            {name && <code dir="ltr">{name}</code>}
-            <div className="tb-counts">
-              {(!!descendants || !hasItems) && (
-                <span>
-                  {number(descendants)} {overview ? t`tags` : descendants === 1 ? t`subtag` : t`subtags`}
-                </span>
-              )}
-              {type !== 'tag' && (
-                <span>
-                  {number(itemCount(tag, type))} {itemCount(tag, type) === 1 ? t`item` : t`items`}
-                </span>
-              )}
-            </div>
-            {tag.description && <p dir="auto">{tag.description}</p>}
-            {name && !tag.items.size && tag.events > 0 && (
-              <p>
-                <Trans>{number(tag.events)} events observed</Trans>
-              </p>
-            )}
+            <TagCard key={tag.name} tag={tag} type={type} />
             {compact &&
               children.map((child) => (
                 <button key={child.name} onClick={() => open(child.name)}>
-                  <TagIcon />
+                  <TagMark tag={child} />
                   {child.label}
                   <small>{number(itemCount(child, type))}</small>
                 </button>

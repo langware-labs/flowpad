@@ -1,14 +1,16 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import { useLocation } from 'react-router';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
+import { TagCard } from './TagCard';
 import { itemCount, leaf, type TagIndex } from './tag-browser-model';
 import { number, PathBar, type OpenTag } from './tag-browser-parts';
 import { hitTag, layoutTags, type MapNode, type TagMapLayout } from './tag-map-layout';
 import { mapPalette, paintTags, screenX, worldX, type Camera, type Label } from './tag-map-paint';
 import './TagMap.css';
+
+type HoverCard = { name: string; style: CSSProperties };
 
 type MapProps = {
   index: TagIndex;
@@ -28,7 +30,8 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
   const zoom = useRef<HTMLOutputElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const map = useRef<ReturnType<typeof mountMap> | null>(null);
-  const TagIcon = iconForType('tag');
+  const [card, setCard] = useState<HoverCard | null>(null);
+  const hovered = card && index.tags.get(card.name);
   const all = t`All tags`;
   const count = (node: MapNode) => {
     const n = itemCount(node.tag, type);
@@ -40,7 +43,7 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
   const peers = selected ? (index.peers.get(leaf(name)) ?? []) : [];
 
   useLayoutEffect(() => {
-    const mounted = mountMap(canvas.current!, zoom.current!, tip.current!);
+    const mounted = mountMap(canvas.current!, zoom.current!, tip.current!, setCard);
     map.current = mounted;
     return () => mounted.destroy();
   }, [i18n.locale]);
@@ -76,10 +79,18 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
         </div>
       </PathBar>
       <div className="tb-canvas" data-testid="tag-map">
-        <canvas ref={canvas} data-testid="tag-map-canvas" tabIndex={0} aria-label={all + ' · ' + counts}>
-          <TagIcon size={48} />
-        </canvas>
+        <canvas ref={canvas} data-testid="tag-map-canvas" tabIndex={0} aria-label={all + ' · ' + counts} />
         <div role="tooltip" ref={tip} hidden />
+        {hovered && (
+          <div className="tb-floating" role="dialog" aria-label={hovered.name} style={card.style}>
+            <TagCard
+              key={hovered.name}
+              tag={hovered}
+              type={type}
+              onEditing={(value) => (map.current!.editing = value)}
+            />
+          </div>
+        )}
       </div>
       <footer className="tb-map-footer">
         <span role="status" title={name}>
@@ -118,7 +129,12 @@ const positions = new Map<string, Position>();
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
 
 /** Only selection is navigation. Camera, hit areas and hover live with this canvas. */
-function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTMLElement) {
+function mountMap(
+  canvas: HTMLCanvasElement,
+  output: HTMLOutputElement,
+  tip: HTMLElement,
+  showCard: (card: HoverCard | null) => void,
+) {
   const ctx = canvas.getContext('2d')!;
   let layout: TagMapLayout;
   const direction = getComputedStyle(canvas).direction === 'rtl' ? -1 : 1;
@@ -131,11 +147,14 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
     fitTail = 1;
   let labels: Label[] = [];
   let hover: MapNode | undefined;
+  let hoverTimer = 0;
+  let pointerX = 0,
+    pointerY = 0;
   let palette = mapPalette(canvas, queue);
   // next-themes applies the root class after React's layout effects. Read the
   // actual CSS change without remounting the canvas or resetting its camera.
   const theme = new MutationObserver(() => {
-    for (const image of palette.icons) image.onload = null;
+    palette.dispose();
     palette = mapPalette(canvas, queue);
     queue();
   });
@@ -161,6 +180,9 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
       });
   }
   function clearHover() {
+    if (!hover || map.editing) return;
+    clearTimeout(hoverTimer);
+    if (tip.hidden) showCard(null);
     hover = undefined;
     tip.hidden = true;
     canvas.style.cursor = '';
@@ -175,7 +197,6 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
   }
   // Bring compressed axes back to natural row spacing within a few wheel ticks.
   function setZoom(value: number) {
-    clearHover();
     const base = Math.min(fitX * fitTail, fitY);
     const rate = Math.max(1, Math.log(1 / base) / Math.log(8));
     const natural = Math.pow(1 / base, 1 / rate);
@@ -200,9 +221,11 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
     if (positions.size > 100) positions.delete(positions.keys().next().value!);
   }
   function scale(factor: number, x?: number, y?: number) {
+    clearHover();
     restore({ ...position(x, y), zoom: zoom * factor }, x, y);
   }
   function reset() {
+    clearHover();
     const { left, right, top, bottom } = layout.bounds;
     setZoom(1);
     view.x = 0;
@@ -237,6 +260,7 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
       },
     ]) => {
       if (!width || !height) return;
+      clearHover();
       const saved = view.width ? position() : positions.get(state.entry);
       const dpr = window.devicePixelRatio;
       canvas.width = Math.round(width * dpr);
@@ -279,7 +303,8 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.button !== 0 || !e.isPrimary) return;
+      if (e.button !== 0 || !e.isPrimary || map.editing) return;
+      clearHover();
       canvas.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, y: e.clientY, left: view.x, top: view.y, moved: false };
     },
@@ -288,18 +313,19 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (!e.isPrimary) return;
+      if (!e.isPrimary || map.editing) return;
       if (drag) {
         const dx = e.clientX - drag.x,
           dy = e.clientY - drag.y;
         if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
         drag.moved = true;
-        clearHover();
         canvas.style.cursor = 'grabbing';
         move(drag.left + dx, drag.top + dy);
         return;
       }
-      const node = pick(e.offsetX, e.offsetY);
+      pointerX = e.offsetX;
+      pointerY = e.offsetY;
+      const node = pick(pointerX, pointerY);
       if (node === hover) return;
       clearHover();
       queue();
@@ -308,6 +334,21 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
       canvas.style.cursor = 'pointer';
       tip.textContent = node.tag.name + ' · ' + state.count(node);
       tip.hidden = false;
+      hoverTimer = window.setTimeout(() => {
+        tip.hidden = true;
+        const width = Math.min(300, view.width - 8);
+        const below = pointerY < view.height / 2;
+        const offset = (below ? pointerY : view.height - pointerY) + 1;
+        showCard({
+          name: node.tag.name,
+          style: {
+            width,
+            left: clamp(pointerX - width / 2, 4, view.width - width - 4),
+            [below ? 'top' : 'bottom']: offset,
+            maxHeight: view.height - offset - 4,
+          },
+        });
+      }, 1000);
       tip.style.left = clamp(screenX(view, node.x) - tip.offsetWidth / 2, 4, view.width - tip.offsetWidth - 4) + 'px';
       const above = view.y + node.y * view.sy - tip.offsetHeight - 24;
       tip.style.top = (above < 0 ? view.y + node.y * view.sy + 24 : above) + 'px';
@@ -322,7 +363,7 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
     },
     { signal },
   );
-  canvas.addEventListener(
+  canvas.parentElement!.addEventListener(
     'pointerleave',
     () => {
       clearHover();
@@ -344,6 +385,7 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
     'wheel',
     (e) => {
       e.preventDefault();
+      if (map.editing) return;
       scale(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 0.055 : 0.0028), -0.5, 0.5)), e.offsetX, e.offsetY);
     },
     { passive: false, signal },
@@ -354,6 +396,7 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
       const el = e.target as HTMLElement;
       const browser = canvas.closest('.tag-browser');
       if (
+        map.editing ||
         !browser ||
         (el !== document.body && !browser.contains(el)) ||
         e.defaultPrevented ||
@@ -363,6 +406,7 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
         e.metaKey
       )
         return;
+      if (e.key.startsWith('Arrow')) clearHover();
       switch (e.key) {
         case '/':
           browser.querySelector('input')?.focus();
@@ -397,13 +441,17 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
     },
     { signal },
   );
-  return {
+  const map = {
+    editing: false,
     fit,
     scale,
     update(next: MapState) {
       const previous = state;
       const changed = previous && previous.entry !== next.entry;
-      if (changed) remember();
+      if (changed) {
+        remember();
+        clearHover();
+      }
       state = next;
       if (!view.width) {
         layout = next.layout;
@@ -413,6 +461,13 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
       if (layout !== next.layout) {
         const center = position();
         layout = next.layout;
+        // An unrelated live refresh must not interrupt a hover or a draft.
+        if (hover) {
+          const nextNode = layout.byName.get(hover.tag.name);
+          if (!nextNode) map.editing = false;
+          if (nextNode && (map.editing || (nextNode.x === hover.x && nextNode.y === hover.y))) hover = nextNode;
+          else clearHover();
+        }
         measure();
         restore(center);
       }
@@ -421,12 +476,14 @@ function mountMap(canvas: HTMLCanvasElement, output: HTMLOutputElement, tip: HTM
       else if (previous.type !== next.type) queue();
     },
     destroy() {
+      clearTimeout(hoverTimer);
       remember();
       theme.disconnect();
       observer.disconnect();
       controller.abort();
       cancelAnimationFrame(frame);
-      for (const image of palette.icons) image.onload = null;
+      palette.dispose();
     },
   };
+  return map;
 }

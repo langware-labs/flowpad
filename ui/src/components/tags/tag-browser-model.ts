@@ -7,7 +7,12 @@ export type TagBranch = {
   name: string;
   label: string;
   search: string;
+  entityId?: string;
+  system: boolean;
+  title: string;
   description: string;
+  color: string | null;
+  iconKey: string | null;
   events: number;
   /** Where its first block, or one under it, stands in the statements docs. Infinity: it has none. */
   place: number;
@@ -30,10 +35,16 @@ export const searchKey = (name: string) =>
     .replace(/[._\s-]+/g, ' ');
 
 function branch(name: string, props?: GraphNodePayload['properties']): TagBranch {
+  const title = typeof props?.title === 'string' ? props.title : '';
   return {
     name,
-    label: humanizeType(leaf(name)),
-    search: searchKey(name),
+    label: title || humanizeType(leaf(name)),
+    search: searchKey(title ? name + ' ' + title : name),
+    entityId: typeof props?.entity_id === 'string' ? props.entity_id : undefined,
+    system: !!props?.system,
+    title,
+    color: typeof props?.color === 'string' ? props.color : null,
+    iconKey: typeof props?.icon_key === 'string' ? props.icon_key : null,
     parent: '',
     children: [],
     description: typeof props?.description === 'string' ? props.description : '',

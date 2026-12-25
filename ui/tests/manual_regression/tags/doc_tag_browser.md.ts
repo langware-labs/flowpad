@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 
+import { apiBase } from '../_shared/api';
 import { block, byId, deleteSeeded, open, seed } from './_docs';
 
 const statementsIcon = (page: Page, area: string) => byId(page, area).locator('.fp-icon[style*="statements.svg"]');
@@ -97,6 +98,44 @@ test('Tags and Map share the projection, exact tag and search', async ({ page, r
   await canvas.hover();
   await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
   expect(projections).toEqual([]);
+});
+
+test('edit a derived tag, then update the same tag from its hover card', async ({ page, request }) => {
+  const name = `qa_card_${Date.now()}`;
+  await seed(request, name, block(name, ['stated']));
+  await page.goto(`/dock/tag/browse/${name}`);
+  const card = page.locator('.tb-card');
+  const button = (name: string) => card.getByRole('button', { name, exact: true });
+  await button('Edit').click();
+  await card.getByLabel('Title').fill('Engineering');
+  await button('Color').click();
+  await page.getByRole('option', { name: 'teal' }).click();
+  await page.keyboard.press('Escape');
+  await button('Icon').click();
+  await page.getByRole('option', { name: 'Star', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/graph/tag'));
+  await button('Save').click();
+  const { data } = await (await created).json();
+  try {
+    await expect(card.locator('h2')).toHaveText('Engineering');
+    await byId(page, 'tb-switch-map').click();
+    await byId(page, 'tag-map-canvas').hover();
+    await expect(card).toBeHidden();
+    await expect(card.locator('code')).toHaveText(name);
+    await button('Edit').click();
+    await card.getByLabel('Description').fill('Build and test');
+    await button('Save').click();
+    await byId(page, 'tb-switch-tags').click();
+    await expect(card).toContainText('Build and test');
+    await page.reload();
+    await expect(card).toContainText('Build and test');
+    await expect(card.locator('.tb-mark')).toHaveCSS('color', 'rgb(13, 148, 136)');
+    await expect(card.locator('.lucide-tag')).toBeVisible();
+    await expect(card.locator('.lucide-star')).toBeVisible();
+  } finally {
+    await request.delete(`${apiBase()}/api/v1/graph/tag/${data.id}`);
+  }
 });
 
 test('from a block to its tag, and back to a block', async ({ page, request }) => {

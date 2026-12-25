@@ -1,3 +1,6 @@
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { iconDataUri } from '@src/components/graph-view/icons/iconToDataUri';
+import { lucideByName } from '@src/lib/lucide-by-name';
 import { itemCount, leaf } from './tag-browser-model';
 import { tagColors } from './tag-browser-colors';
 import { visibleTags, type MapNode, type TagMapLayout } from './tag-map-layout';
@@ -26,18 +29,25 @@ export function mapPalette(canvas: HTMLCanvasElement, repaint: () => void) {
   const css = getComputedStyle(canvas);
   const color = (key: string) => css.getPropertyValue('--tb-' + key).trim();
   const colors = tagColors.map(color);
-  // Rasterize the registry glyph once per branch colour. A dot also works for non-SVG icon packs.
-  const icon = canvas.querySelector('svg');
-  const svg = icon && new XMLSerializer().serializeToString(icon);
-  const icons = svg
-    ? colors.map((tint) => {
-        const image = new Image();
-        image.onload = repaint;
-        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replaceAll('currentColor', tint));
-        return image;
-      })
-    : [];
-  return { colors, icons, ink: color('ink'), muted: color('muted'), paper: color('paper'), font: css.fontFamily };
+  // Only rasterize colours and badges that appear in visible labels.
+  const icons = new Map<string, HTMLImageElement>();
+  const TagIcon = iconForType('tag');
+  const ink = color('ink');
+  function glyph(tint: string, badge?: string) {
+    const key = badge ?? tint;
+    let image = icons.get(key);
+    if (!image) {
+      image = new Image();
+      image.onload = repaint;
+      image.src = badge ? iconDataUri(lucideByName(badge), ink) : iconDataUri(TagIcon, tint);
+      icons.set(key, image);
+    }
+    return image;
+  }
+  function dispose() {
+    for (const image of icons.values()) image.onload = null;
+  }
+  return { colors, dispose, glyph, ink, muted: color('muted'), paper: color('paper'), font: css.fontFamily };
 }
 
 /** Draw in screen coordinates so the fit can compress tall trees without distorting the lettering. */
@@ -53,7 +63,7 @@ export function paintTags(
 ): Label[] {
   const { x, y, sx, sy, width, height } = camera;
   const scale = Math.abs(sx);
-  const { ink, muted, paper, colors, icons, font } = palette;
+  const { ink, muted, paper, colors, font } = palette;
   const { nodes, edges } = visibleTags(
     layout,
     {
@@ -70,6 +80,7 @@ export function paintTags(
 
   const path = new Map<number, MapNode>();
   for (let n = focus; n?.parent; n = n.parent) path.set(n.depth * n.side, n);
+  const tintOf = (n: MapNode) => n.tag.color ?? colors[n.colorIndex];
   const pathNode = (n: MapNode) => path.get(n.depth * n.side);
   const dim = (n: MapNode) => type && type !== 'tag' && !itemCount(n.tag, type);
   const outside = (n: MapNode) => focus && !n.tag.name.startsWith(focus.tag.name + '.');
@@ -83,7 +94,7 @@ export function paintTags(
     ctx.beginPath();
     ctx.moveTo(start, from);
     ctx.bezierCurveTo(mid, from, mid, to, end, to);
-    ctx.strokeStyle = colors[n.colorIndex];
+    ctx.strokeStyle = tintOf(n);
     ctx.lineWidth = active ? 2.6 : n.depth === 1 ? 2 : 1.25;
     ctx.globalAlpha = active ? 1 : dim(n) || outside(n) ? 0.15 : n.depth === 1 ? 0.96 : 0.68;
     ctx.stroke();
@@ -110,7 +121,7 @@ export function paintTags(
     lastX = n.x;
     const compact = w < 50 || cy - lastY < h - 0.1 || (ancestor && Math.abs(n.y - ancestor.y) * sy < h);
     if (compact) {
-      ctx.fillStyle = colors[n.colorIndex];
+      ctx.fillStyle = tintOf(n);
       ctx.globalAlpha = dim(n) || outside(n) ? 0.14 : 0.62;
       // A compact intermediate node still has to bridge the gap to its children.
       if (n.tag.children.length) {
@@ -137,7 +148,7 @@ export function paintTags(
       from = y + focus.y * sy;
     ctx.setLineDash([4, 5]);
     ctx.globalAlpha = 0.72;
-    ctx.strokeStyle = colors[focus.colorIndex];
+    ctx.strokeStyle = tintOf(focus);
     ctx.lineWidth = 1.3;
     for (const { node: n, y: to } of labels) {
       if (n === focus || !peer(n)) continue;
@@ -163,7 +174,7 @@ export function paintTags(
     const main = n.depth === 1,
       selected = peer(n),
       strong = pathNode(n) === n;
-    const tint = colors[n.colorIndex],
+    const tint = tintOf(n),
       side = n.side * Math.sign(sx);
     const size = Math.max(0.65, Math.min(w / n.width, h / (main ? 25 : 17)));
     const opacity = selected || strong ? 1 : dim(n) ? 0.3 : outside(n) ? 0.48 : 1;
@@ -186,10 +197,21 @@ export function paintTags(
     ctx.globalAlpha = opacity;
     const pad = (main && w > 76 ? 9 : 4) * size;
     const start = cx - side * (w / 2 - pad);
-    const glyph = n.depth < 3 && w > 76 ? icons[n.colorIndex] : null;
+    const glyph = (n.depth < 3 || n.tag.iconKey) && w > 76 ? palette.glyph(tint) : null;
     const iconSize = (glyph ? 16 : 6) * size;
     if (glyph?.naturalWidth) {
-      ctx.drawImage(glyph, start + Math.min(0, side) * iconSize, cy - iconSize / 2, iconSize, iconSize);
+      const left = start + Math.min(0, side) * iconSize;
+      ctx.drawImage(glyph, left, cy - iconSize / 2, iconSize, iconSize);
+      if (n.tag.iconKey) {
+        const badge = palette.glyph(tint, n.tag.iconKey);
+        if (badge.naturalWidth) {
+          ctx.fillStyle = paper;
+          ctx.beginPath();
+          ctx.arc(left + 14 * size, cy + 5 * size, 6 * size, 0, 2 * Math.PI);
+          ctx.fill();
+          ctx.drawImage(badge, left + 9 * size, cy, 10 * size, 10 * size);
+        }
+      }
     } else {
       ctx.fillStyle = tint;
       ctx.beginPath();

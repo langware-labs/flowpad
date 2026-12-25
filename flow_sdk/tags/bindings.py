@@ -117,6 +117,8 @@ async def all_entity_bindings(
                         "id": row_id,
                         "title": data.get("title"),
                         "description": data.get("description"),
+                        "color": data.get("color"),
+                        "icon_key": data.get("icon_key"),
                         "system": bool(data.get("system")),
                     }
                 )

@@ -47,7 +47,7 @@ async def rename(tag, fields: dict) -> dict:
     async with get_db_driver().write_transaction():
         if await Tag.get_by_id(Tag.allocate_id({"name": name})) is not None:
             raise ValueError("That tag already exists; rename does not merge tags.")
-        successor = Tag(name=name, stream_inbox=tag.stream_inbox,
+        successor = Tag(name=name, stream_inbox=tag.stream_inbox, icon_key=tag.icon_key,
                         **{key: fields.get(key, getattr(tag, key)) for key in ("title", "description", "color")})
         messages, rules = await _affected(tag)
         message_count = len(messages)
