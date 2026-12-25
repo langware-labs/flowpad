@@ -1193,7 +1193,7 @@ async def vault_setup(project_id: str, vault: str) -> dict[str, Any]:
 
     project = await _project_of(project_id)
     spec = _vault_spec(_vault_specs(project), vault)
-    async with vault_state.using(spec):
+    async with vault_state.using(spec.manager):
         return await run_vault_setup(project, vault, spec)
 
 
@@ -1602,8 +1602,13 @@ async def discover_manager(manager: str, project_id: str = "") -> dict[str, Any]
 
 async def sign_in_manager(manager: str) -> dict[str, Any]:
     """Sign this machine in to ``manager`` (it may ask in its app or browser): ``{ok, detail}``."""
+    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.cloud_driver_spec import CloudAccess  # noqa: PLC0415
     from flow_sdk.secrets import managers  # noqa: PLC0415
 
+    if cloud_drivers.known(cloud := managers.get_manager(manager).cloud_provider):  # one sign-in, the cloud's
+        signed = await cloud_drivers.change_access(cloud, cloud_drivers.AccessChange.LOGIN)
+        return {"ok": signed.state == CloudAccess.SIGNED_IN and not signed.detail, "detail": signed.detail}
     async with vault_state.using(manager):
         ok, detail = await managers.sign_in(manager)
     return {"ok": ok, "detail": detail}

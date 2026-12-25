@@ -21,7 +21,9 @@ import configparser
 import json
 import logging
 import os
+import plistlib
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -397,6 +399,49 @@ def find_executable(browser: BrowserDef, os_name: OsName) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # The two verbs
 # ---------------------------------------------------------------------------
+
+
+def default_browser_name() -> str:
+    """What the browser this computer opens links in is called; "" when it cannot be told. Starts nothing."""
+    try:
+        return {"mac": _mac_default_browser, "windows": _windows_default_browser, "linux": _linux_default_browser}[current_os()]()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        logger.debug("the default browser could not be told: %s", type(e).__name__)
+        return ""
+
+
+def _mac_default_browser() -> str:
+    """The app that handles ``https`` for this person; Safari until they choose another."""
+    kept = Path.home() / "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist"
+    handlers = plistlib.loads(kept.read_bytes()).get("LSHandlers", []) if kept.is_file() else []
+    wanted = next((str(h.get("LSHandlerRoleAll") or "") for h in handlers if h.get("LSHandlerURLScheme") == "https"), "")
+    if wanted.lower() in ("", "com.apple.safari"):
+        return "Safari"
+    for info in (p for apps in (MAC_APPLICATIONS, Path.home() / "Applications") for p in apps.glob("*.app/Contents/Info.plist")):
+        try:
+            if str(plistlib.loads(info.read_bytes()).get("CFBundleIdentifier", "")).lower() == wanted.lower():
+                return info.parents[1].stem
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            continue
+    return ""
+
+
+def _windows_default_browser() -> str:  # pragma: no cover — the registry is Windows' own
+    import winreg  # noqa: PLC0415
+
+    choice = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, choice) as key:
+        program = winreg.QueryValueEx(key, "ProgId")[0]
+    with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{program}\Application") as key:
+        return str(winreg.QueryValueEx(key, "ApplicationName")[0])
+
+
+def _linux_default_browser() -> str:
+    if shutil.which("xdg-settings") is None:
+        return ""
+    ran = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, check=True)
+    program = ran.stdout.strip().removesuffix(".desktop")
+    return next((b.name for b in CATALOG if program in b.linux_bins), "")
 
 
 def list_browser_profiles() -> BrowserProfiles:

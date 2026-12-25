@@ -51,9 +51,8 @@ _PAGE_SIZE = 250
 _CONCURRENCY = 8
 
 async def gcloud_token() -> Optional[str]:
-    """An access token for this machine's Google application default credentials (``gcloud auth
-    application-default login``), or None (no CLI, or not signed in). Those and not the person's own
-    ``gcloud`` login: closing the vault revokes them and leaves every other terminal signed in. Never logged."""
+    """An access token for this machine's Google application default credentials (``gcloud auth login
+    --update-adc`` signs them in with the command line), or None (no CLI, or not signed in). Never logged."""
     if shutil.which("gcloud") is None:
         return None
     proc = await asyncio.create_subprocess_exec(
@@ -77,7 +76,7 @@ async def _run_gcloud(args: list[str]) -> tuple[int, str, str]:
 def gcloud_not_signed_in(store: str, providers: list[str]) -> StoreNeedsConnection:
     """No bound connection and nobody signed in to ``gcloud`` here: what the person does next."""
     error = StoreNeedsConnection(store, providers)
-    SecretStoreError.__init__(error, "GCP needs a sign-in: run `gcloud auth application-default login` (or bind a google connection)")
+    SecretStoreError.__init__(error, "Google needs a sign-in: run `gcloud auth login --update-adc` (or bind a google connection)")
     return error
 
 

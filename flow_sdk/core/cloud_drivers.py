@@ -6,9 +6,12 @@ folders only. Nothing here knows a provider by name; it reads the folder and run
     spec = get("gcp")
     access = await access_of("gcp")              # signed_in / signed_out / not_installed, and who
     access = await change_access("gcp", AccessChange.LOGIN)
+    await change_access("gcp", AccessChange.CANCEL)        # stop a login that waits for the person
+    last_access("gcp")                                     # the last answer; runs nothing
 
-The sign-in is the MACHINE's: a logout signs out every terminal. An answer that differs from the last one
-says :data:`CHANGED_TAG`, so every open window shows it, whichever one signed in. Commands run the way a secret
+The sign-in is the MACHINE's: a logout signs out every terminal. It is also the one the cloud's vaults are read with
+(a secret manager whose ``cloud_provider`` is this driver): both change together (``secrets.access``). An answer that
+differs from the last one says :data:`CHANGED_TAG`, so every open window shows it, whichever one signed in. Commands run the way a secret
 manager's do (``secrets.managers``): split into arguments, no shell, output never read —
 ``status`` may print a token. Only ``account`` is read, and only its first line.
 
@@ -25,7 +28,9 @@ import shutil
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
+from flow_sdk.core.pending_change import PendingChanges
 from flow_sdk.schema.data_spec.cloud_driver_spec import CloudAccess, CloudAccessSpec, CloudBrowserSpec, CloudDriverSpec
 
 logger = logging.getLogger(__name__)
@@ -42,10 +47,14 @@ class AccessChange(StrEnum):
 
     LOGIN = "login"
     LOGOUT = "logout"
+    #: Stop asking the person: the login that runs is given up.
+    CANCEL = "cancel"
 
 
 #: ``{driver: its last answer}``, in this process.
 _last: dict[str, CloudAccessSpec] = {}
+#: The login that runs for a driver: the person is being asked.
+_logins = PendingChanges()
 
 
 class UnknownCloudDriver(KeyError):
@@ -87,6 +96,10 @@ def get(name: str) -> CloudDriverSpec:
         raise UnknownCloudDriver(name) from None
 
 
+def known(name: str) -> bool:
+    return bool(name) and name in _registry()
+
+
 def _login_command(spec: CloudDriverSpec) -> str:
     from flow_sdk.secrets.managers import current_os  # noqa: PLC0415  (lazy: managers load assets)
 
@@ -120,15 +133,32 @@ def _signed_out(spec: CloudDriverSpec, detail: str = "") -> CloudAccessSpec:
     return CloudAccessSpec(state=CloudAccess.SIGNED_OUT, can_login=bool(_login_command(spec)), detail=detail)
 
 
-def _keep(name: str, access: CloudAccessSpec) -> CloudAccessSpec:
-    """``access``, told to the app when it is news. ``detail`` is not: it is for whoever asked."""
+def last_access(name: str) -> Optional[CloudAccessSpec]:
+    """The last answer for ``name``; None when it was never asked here, or is no driver. Runs nothing."""
+    answer, waiting = _last.get(name), _logins.running(name)
+    if answer is None and not waiting:
+        return None
+    return (answer or CloudAccessSpec(state=CloudAccess.SIGNED_OUT)).model_copy(update={"waiting": waiting})
+
+
+def _tell(name: str, *, new_try: bool = False) -> None:
+    from flow_sdk.secrets import access as vaults  # noqa: PLC0415 — it calls back here
     from flow_sdk.tags import emit_tag, target_of  # noqa: PLC0415
 
-    news = access.model_copy(update={"detail": ""})
-    if _last.get(name) != news:
-        _last[name] = news
-        emit_tag(CHANGED_TAG, target_of("cloud_driver", name), {})
-    return access
+    emit_tag(CHANGED_TAG, target_of("cloud_driver", name), {})
+    vaults.cloud_changed(name, new_try=new_try)
+
+
+def _keep(name: str, access: CloudAccessSpec) -> CloudAccessSpec:
+    """``access``, told to the app when it is news. ``detail`` is not, unless it says why a login failed: it is for
+    whoever asked."""
+    before = _last.get(name)
+    if before is not None and before.failed and access.state == CloudAccess.SIGNED_OUT:  # until the next login
+        access = access.model_copy(update={"failed": True, "detail": access.detail or before.detail})
+    _last[name] = access if access.failed else access.model_copy(update={"detail": ""})
+    if _last[name] != before:
+        _tell(name)
+    return access.model_copy(update={"waiting": _logins.running(name)})
 
 
 def _links() -> dict:
@@ -166,9 +196,12 @@ def _with_link(spec: CloudDriverSpec, access: CloudAccessSpec) -> CloudAccessSpe
     if not spec.browser_env:
         return access
     from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+    from flow_sdk.core.browser_profiles import default_browser_name  # noqa: PLC0415
 
     choices = [CloudBrowserSpec(id=one.id, name=one.name) for one in browser_choice.machine_view() if one.pickable and not one.hidden]
-    return access.model_copy(update={"browser": linked_browser(spec.name), "browsers": choices})
+    return access.model_copy(
+        update={"browser": linked_browser(spec.name), "browsers": choices, "default_browser": default_browser_name()}
+    )
 
 
 def _login_env(spec: CloudDriverSpec) -> dict[str, str]:
@@ -181,33 +214,76 @@ def _login_env(spec: CloudDriverSpec) -> dict[str, str]:
 
 async def access_of(name: str, *, detail: str = "") -> CloudAccessSpec:
     """Is ``name``'s command line signed in on this machine, and as whom? Runs nothing that prompts."""
+    return _keep(name, await _ask(get(name), detail))
+
+
+async def _ask(spec: CloudDriverSpec, detail: str = "") -> CloudAccessSpec:
     from flow_sdk.secrets.managers import _run  # noqa: PLC0415 — the one runner that never reads stdout
 
-    spec = get(name)
     if _missing_tool(spec):
-        return _keep(spec.name, CloudAccessSpec(state=CloudAccess.NOT_INSTALLED, detail=detail))
+        return CloudAccessSpec(state=CloudAccess.NOT_INSTALLED, detail=detail)
     (code, _), who = await asyncio.gather(_run(spec.status, {}), _account(spec))
     access = (CloudAccessSpec(state=CloudAccess.SIGNED_IN, account=who, can_logout=bool(spec.logout), detail=detail)
               if code == 0 else _signed_out(spec, detail))
-    return _keep(spec.name, await asyncio.to_thread(_with_link, spec, access))  # it reads this machine's browsers from disk
+    return await asyncio.to_thread(_with_link, spec, access)  # it reads this machine's browsers from disk
 
 
 async def change_access(name: str, change: AccessChange) -> CloudAccessSpec:
-    """Sign ``name``'s command line in (it may ask the person in a browser) or out, and answer the
-    state after — with the tool's last line when it did not work."""
-    from flow_sdk.secrets.managers import _run  # noqa: PLC0415
+    """Sign ``name``'s command line in (it may ask the person in a browser) or out, or stop a login that runs, and
+    answer the state after — with the tool's last line when it did not work. One login runs at a time: asking again
+    joins it, and it goes on when whoever asked is gone."""
+    from flow_sdk.secrets.access import ask_cloud_again  # noqa: PLC0415
 
     spec = get(name)
-    command = _login_command(spec) if change == AccessChange.LOGIN else spec.logout
-    if not command:
+    if change != AccessChange.CANCEL and not (_login_command(spec) if change == AccessChange.LOGIN else spec.logout):
         return await access_of(name, detail=f"{spec.title or spec.name} has no {change.value} on this machine")
-    code, err = await _run(command, {}, _login_env(spec) if change == AccessChange.LOGIN else None)
-    if code == 0 and change == AccessChange.LOGOUT:
-        return _keep(spec.name, await asyncio.to_thread(_with_link, spec, _signed_out(spec)))  # a logout that worked IS the state
-    return await access_of(name, detail="" if code == 0 else (err or f"{change.value} failed"))
+    if change == AccessChange.LOGIN:
+        started = not _logins.running(name)
+        login = _logins.begin(name, lambda: _login(spec), done=lambda access: _logged_in(name, access))
+        if started:
+            if name in _last:  # a new try: why the last one failed is over
+                _last[name] = _last[name].model_copy(update={"failed": False, "detail": ""})
+            _tell(name, new_try=True)
+        return await _logins.join(login) or last_access(name) or await access_of(name)
+    await _logins.cancel(name)
+    if change == AccessChange.CANCEL:
+        access, _ = await asyncio.gather(access_of(name), ask_cloud_again(name))
+        return access
+    code, err = await _logout(spec)
+    access = await asyncio.to_thread(_with_link, spec, _signed_out(spec)) if code == 0 else await _ask(spec, err or "logout failed")
+    await ask_cloud_again(name)
+    return _keep(name, access)  # a logout that worked IS the state
+
+
+async def _login(spec: CloudDriverSpec) -> CloudAccessSpec:
+    from flow_sdk.secrets.access import ask_cloud_again  # noqa: PLC0415
+    from flow_sdk.secrets.managers import _run  # noqa: PLC0415
+
+    code, err = await _run(_login_command(spec), {}, _login_env(spec))
+    why = "" if code == 0 else (err or "login failed")
+    access, _ = await asyncio.gather(_ask(spec, why), ask_cloud_again(spec.name, why))
+    return access.model_copy(update={"failed": bool(why) and access.state == CloudAccess.SIGNED_OUT})
+
+
+async def _logout(spec: CloudDriverSpec) -> tuple[int, str]:
+    """The driver's ``logout``, and the ``close`` of each secret manager read with it: a computer may still hold a
+    sign-in of the manager's own. One that fails does not keep the other from running."""
+    from flow_sdk.secrets.managers import _run, list_managers  # noqa: PLC0415
+
+    ended = await _run(spec.logout, {})
+    for close in [manager.close for manager in list_managers() if manager.cloud_provider == spec.name and manager.close]:
+        await _run(close, {})
+    return ended
+
+
+def _logged_in(name: str, access: Optional[CloudAccessSpec]) -> None:
+    """The login that ran ended with ``access``, or was stopped (None). News either way: nobody is asked any more."""
+    if access is not None:
+        _last[name] = access if access.failed else access.model_copy(update={"detail": ""})
+    _tell(name)
 
 
 __all__ = [
-    "AccessChange", "CHANGED_TAG", "CloudDriverSpec", "UnknownCloudDriver", "access_of", "change_access", "get", "link_browser",
-    "linked_browser", "list_drivers",
+    "AccessChange", "CHANGED_TAG", "CloudDriverSpec", "UnknownCloudDriver", "access_of", "change_access", "get", "known", "last_access",
+    "link_browser", "linked_browser", "list_drivers",
 ]

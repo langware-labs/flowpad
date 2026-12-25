@@ -70,7 +70,7 @@ async def test_login_and_logout_run_the_drivers_command_and_answer_the_state_aft
     assert failed.state is CloudAccess.SIGNED_OUT and "FileNotFoundError" in failed.detail
 
 
-async def test_every_window_hears_a_sign_in_once_and_a_failed_one_changes_nothing(drivers, tmp_path):
+async def test_every_window_hears_a_login_start_and_end_and_why_it_failed_until_the_next(drivers, tmp_path):
     from flow_sdk.tags import on_tag
     from flow_sdk.tags.bus import drain
 
@@ -82,13 +82,17 @@ async def test_every_window_hears_a_sign_in_once_and_a_failed_one_changes_nothin
     try:
         await cd.access_of("heard")
         await cd.access_of("heard")
-        assert (await cd.change_access("heard", cd.AccessChange.LOGIN)).detail == "no"
         await drain()
         assert heard == ["cloud_driver:heard"], "the first answer; the same one again says nothing"
-        mark.touch()  # signed in from a terminal: whoever asks next tells every window
-        await cd.access_of("heard")
+        assert (await cd.change_access("heard", cd.AccessChange.LOGIN)).detail == "no"
         await drain()
-        assert len(heard) == 2
+        assert len(heard) == 3, "the person is asked, then it failed"
+        again = await cd.access_of("heard")
+        assert (again.failed, again.detail) == (True, "no"), "asked again, every window still reads why"
+        mark.touch()  # signed in from a terminal: whoever asks next tells every window
+        assert not (await cd.access_of("heard")).failed
+        await drain()
+        assert len(heard) == 4
     finally:
         off()
 
@@ -132,3 +136,122 @@ async def test_a_linked_browser_is_where_the_login_opens_its_page(drivers, tmp_p
 
     cd.link_browser("acme", "")
     assert (await cd.access_of("acme")).browser == ""
+
+
+GCLOUD = r"""#!/bin/sh
+cd "$(dirname "$0")"; echo "$*" >> ran
+case "$*" in
+  "auth login --update-adc") echo "$BROWSER|$FLOWPAD_OPEN_BROWSER" > opened; echo $$ > pid
+      while [ -f hold ]; do sleep 0.02; done
+      [ -f refuses ] && { echo "ERROR: (gcloud.auth.login) There was a problem with web authentication." >&2; exit 1; }
+      touch account adc ;;
+  "auth print-access-token") test -f account ;;
+  "auth application-default print-access-token") test -f adc ;;
+  "config get account") [ -f account ] && echo dana@acme.test ;;
+  "auth revoke --quiet") [ -f account ] || { echo "ERROR: (gcloud.auth.revoke) No credentialed accounts to revoke." >&2; exit 1; }; rm account ;;
+  "auth application-default revoke --quiet") [ -f adc ] || exit 1; rm adc ;;
+esac
+"""
+
+
+@pytest.fixture
+def gcloud(tmp_path, monkeypatch):
+    """The shipped Google driver and secret manager over a stand-in ``gcloud``; the folder is its state."""
+    from flow_sdk.secrets import access
+
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")  # never this machine's own ``gcloud``
+    monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.machine_view", lambda: [])
+    monkeypatch.setattr(access, "_known", {})
+    monkeypatch.setattr(cd, "_last", {})
+    (tmp_path / "gcloud").write_text(GCLOUD)
+    (tmp_path / "gcloud").chmod(0o755)
+    cd._registry.cache_clear()
+    return tmp_path
+
+
+def _google_vault():
+    from flow_sdk.schema.data_spec.secret_vault_spec import SecretVaultSpec
+
+    return SecretVaultSpec(manager="gcp", config={"project": "acme-prod"})
+
+
+@pytest.mark.parametrize("asked", ["the vault", "the account", "the add dialog"])
+async def test_google_has_one_sign_in_wherever_it_is_asked(gcloud, asked):
+    from flow_sdk.builtin.credential_service import sign_in_manager
+    from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange as VaultChange
+    from flow_sdk.secrets import access
+
+    vault = _google_vault()
+    assert ((await access.access_of(vault)).state, (await cd.access_of("gcp")).state) == ("sealed", "signed_out")
+    ways = {
+        "the vault": (lambda: access.change_access(vault, VaultChange.OPEN), lambda: access.change_access(vault, VaultChange.CLOSE)),
+        "the account": (lambda: cd.change_access("gcp", cd.AccessChange.LOGIN), lambda: cd.change_access("gcp", cd.AccessChange.LOGOUT)),
+        "the add dialog": (lambda: sign_in_manager("gcp"), lambda: cd.change_access("gcp", cd.AccessChange.LOGOUT)),
+    }
+    sign_in, sign_out = ways[asked]
+    await sign_in()
+    here = access.last_access(vault)
+    assert (here.state, here.account, cd.last_access("gcp").state) == ("open", "dana@acme.test", "signed_in")
+    await sign_out()
+    assert (access.last_access(vault).state, cd.last_access("gcp").state) == ("sealed", "signed_out")
+    assert not (gcloud / "account").exists() and not (gcloud / "adc").exists()
+
+
+@pytest.mark.parametrize("left", [["account"], ["adc"], ["account", "adc"]])
+async def test_signing_out_ends_what_the_two_old_sign_ins_left(gcloud, left):
+    for one in left:
+        (gcloud / one).touch()
+    await cd.change_access("gcp", cd.AccessChange.LOGOUT)
+    assert not (gcloud / "account").exists() and not (gcloud / "adc").exists()
+
+
+async def test_a_google_login_waits_fails_and_stops_on_the_vault_and_the_account_alike(gcloud, monkeypatch):
+    import asyncio
+
+    from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange as VaultChange
+    from flow_sdk.secrets import access
+
+    vault = _google_vault()
+    await access.access_of(vault)
+    await cd.access_of("gcp")
+    (gcloud / "refuses").touch()
+    await access.change_access(vault, VaultChange.OPEN)
+    here, there = access.last_access(vault), cd.last_access("gcp")
+    assert (here.failure, there.failed) == ("other", True)
+    assert "web authentication" in here.detail and here.detail == there.detail
+
+    monkeypatch.setattr(cd, "_login_env", lambda spec: {"BROWSER": "opener", "FLOWPAD_OPEN_BROWSER": "chrome:Work"})
+    (gcloud / "refuses").unlink()
+    (gcloud / "hold").touch()
+    (gcloud / "pid").unlink()
+    asked = asyncio.create_task(cd.change_access("gcp", cd.AccessChange.LOGIN))
+    async with asyncio.timeout(5):
+        while not (gcloud / "pid").exists() or not (gcloud / "pid").read_text():
+            await asyncio.sleep(0.01)
+    here, there = access.last_access(vault), cd.last_access("gcp")
+    assert (here.waiting, here.failure, there.waiting, there.failed) == (True, "", True, False)
+    assert (gcloud / "opened").read_text().strip() == "opener|chrome:Work", "the browser the person chose"
+    stopped = await access.change_access(vault, VaultChange.CANCEL)
+    assert (stopped.state, stopped.waiting, stopped.failure) == ("sealed", False, "")
+    assert not (await asked).waiting and not cd.last_access("gcp").waiting
+    with pytest.raises(ProcessLookupError):
+        os.kill(int((gcloud / "pid").read_text()), 0)
+
+
+def test_the_default_browser_is_named_as_this_computer_names_it(tmp_path, monkeypatch):
+    import plistlib
+
+    from flow_sdk.core import browser_profiles as bp
+
+    monkeypatch.setattr(bp, "current_os", lambda: "mac")
+    monkeypatch.setattr(bp.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(bp, "MAC_APPLICATIONS", tmp_path / "Applications")
+    assert bp.default_browser_name() == "Safari", "nothing chosen yet"
+    kept = tmp_path / "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist"
+    app = tmp_path / "Applications/Acme Browser.app/Contents/Info.plist"
+    for file, content in ((kept, {"LSHandlers": [{"LSHandlerURLScheme": "https", "LSHandlerRoleAll": "test.acme.browser"}]}), (app, {"CFBundleIdentifier": "test.Acme.Browser"})):
+        file.parent.mkdir(parents=True)
+        file.write_bytes(plistlib.dumps(content))
+    assert bp.default_browser_name() == "Acme Browser"
+    app.unlink()
+    assert bp.default_browser_name() == "", "an app that is gone is not named"

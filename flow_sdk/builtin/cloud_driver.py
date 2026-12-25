@@ -33,6 +33,7 @@ class CloudDriver(Entity):
     status: str = APIField(default="")
     account: str = APIField(default="")
     browser_env: str = APIField(default="")
+    console_url: str = APIField(default="")
 
     _api_visible: ClassVar[bool] = True
 
@@ -62,6 +63,11 @@ class CloudDriver(Entity):
     async def logout_action(self):
         """`POST /cloud_driver/<id>/logout` — sign it out, for every terminal on this machine."""
         return await self._access(AccessChange.LOGOUT)
+
+    @core_action.post(action_name="cancel")
+    async def cancel_action(self):
+        """`POST /cloud_driver/<id>/cancel` — stop a login that waits for the person."""
+        return await self._access(AccessChange.CANCEL)
 
     @core_action.post(action_name="browser")
     async def browser_action(self, browser: str = ""):

@@ -58,8 +58,7 @@ class Op:
 @pytest.fixture
 def op(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")  # never this machine's own ``op``
-    for kept in ("_known", "_refused", "_denied"):
-        monkeypatch.setattr(access, kept, {})
+    monkeypatch.setattr(access, "_known", {})
     yield Op(tmp_path)
     for timer in access._rechecks.values():
         timer.cancel()

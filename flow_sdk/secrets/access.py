@@ -14,6 +14,9 @@ Beside the state it keeps what a person needs to see of a sign-in (``VaultAccess
 last one failed, how many sessions were refused a value while it was sealed. One fact is the vault's alone: that
 this account may not read it (:func:`reading`).
 
+A manager of a cloud (``cloud_provider``) has no sign-in of its own: opening and sealing its vaults signs the cloud's
+command line in and out (``core.cloud_drivers``), and both say so together.
+
 A manager that seals itself (``idle_seconds``) tells nobody. Its sign-in is asked again ONCE that time has passed
 since it was last used — never on a poll: asking may count as a use, and would hold it open.
 """
@@ -24,6 +27,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Iterator, Optional
 
 from flow_sdk.core.pending_change import PendingChanges
@@ -40,15 +44,29 @@ CHANGED_TAG = "secrets.changed"
 #: Past the manager's own idle time, so the one question finds the vault already sealed.
 _IDLE_MARGIN_S = 15.0
 
-#: ``{sign-in: (a vault to ask it through, its last answer)}`` (:func:`_sign_in`).
-_known: dict[tuple[str, str], tuple[Any, VaultAccessSpec]] = {}
+_FINE = (OpenFailure.NONE, "")
+
+
+@dataclass
+class _SignIn:
+    """What is known of one sign-in."""
+
+    #: One of its vaults, to ask it through.
+    vault: Any
+    #: Its manager's last answer.
+    answer: Optional[VaultAccessSpec] = None
+    #: Why the last open did not work, and the manager's words for it.
+    failed: tuple[OpenFailure, str] = _FINE
+    #: The sessions refused a value since it was last open.
+    refused: set[str] = field(default_factory=set)
+    #: Its vaults this account may not read (:func:`_place`).
+    denied: set[str] = field(default_factory=set)
+
+
+_known: dict[tuple[str, str], _SignIn] = {}
 _rechecks: dict[tuple[str, str], asyncio.TimerHandle] = {}
 #: The open that runs for a sign-in: the person is being asked.
 _opening = PendingChanges()
-#: ``{sign-in: the sessions refused a value since it was last open}``.
-_refused: dict[tuple[str, str], set[str]] = {}
-#: ``{sign-in: its vaults this account may not read}`` (:func:`_place`).
-_denied: dict[tuple[str, str], set[str]] = {}
 
 
 def announce_changed() -> None:
@@ -60,12 +78,25 @@ def announce_changed() -> None:
 
 def last_access(vault: Any) -> Optional[VaultAccessSpec]:
     """The last answer for ``vault`` with what is known beside it; None when it was never asked here. Runs nothing."""
+    from flow_sdk.core import cloud_drivers  # noqa: PLC0415 — it calls back here
+
     key = _sign_in(vault)
-    answer, waiting = _known.get(key, (None, None))[1], _opening.running(key)
-    if answer is None and not waiting:
+    cloud = cloud_drivers.last_access(_cloud_of(vault))
+    waiting = cloud.waiting if cloud is not None else _opening.running(key)
+    known = _known.get(key) or _SignIn(vault)
+    if known.answer is None and not waiting:
         return None
-    return (answer or VaultAccessSpec(state=VaultAccess.UNKNOWN)).model_copy(
-        update={"waiting": waiting, "denied": _place(vault) in _denied.get(key, ()), "sessions": len(_refused.get(key, ()))}
+    answer = known.answer or VaultAccessSpec(state=VaultAccess.UNKNOWN)
+    failure, why = known.failed
+    return answer.model_copy(
+        update={
+            "waiting": waiting,
+            "failure": failure,
+            "detail": why or answer.detail,
+            "denied": _place(vault) in known.denied,
+            "account": cloud.account if cloud is not None else "",
+            "sessions": len(known.refused),
+        }
     )
 
 
@@ -82,27 +113,64 @@ async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
     """Open ``vault`` (its manager may ask the person, in its own app or browser), seal it, or stop an open that
     runs, and answer the state after. One open runs per sign-in: asking again joins it, and it goes on when whoever
     asked is gone."""
+    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
+
+    if cloud := _cloud_of(vault):
+        if _of(vault).answer is None:  # known, so it is asked again with the rest
+            await access_of(vault)
+        await cloud_drivers.change_access(cloud, cloud_drivers.AccessChange[_AS_CLOUD[change]])
+        return last_access(vault)
     store, key = managers.store_for(vault), _sign_in(vault)
     if change == AccessChange.OPEN:
         with _telling(vault):
             opening = _opening.begin(key, store.open, done=lambda answer: _opened(vault, answer))
-            if key in _known:  # a new try: why the last one failed is over
-                _known[key] = (vault, _known[key][1].model_copy(update={"failure": OpenFailure.NONE, "detail": ""}))
+            _of(vault).failed = _FINE
         await _opening.join(opening)
         return last_access(vault) or await access_of(vault)
     await _opening.cancel(key)
     return _keep(vault, await store.close()) if change == AccessChange.CLOSE else await access_of(vault)
 
 
+#: What a change of a vault's access is to the cloud it is read with.
+_AS_CLOUD = {AccessChange.OPEN: "LOGIN", AccessChange.CLOSE: "LOGOUT", AccessChange.CANCEL: "CANCEL"}
+
+
+def cloud_changed(cloud: str, *, new_try: bool = False) -> None:
+    """``cloud``'s sign-in shows something else: so do the vaults read with it. ``new_try``: a login began."""
+    known = [one for one in _known.values() if _cloud_of(one.vault) == cloud]
+    for one in known if new_try else ():
+        one.failed = _FINE
+    if known:
+        announce_changed()
+
+
+async def ask_cloud_again(cloud: str, why: str = "") -> None:
+    """``cloud`` was signed in or out: every vault read with it is asked again. ``why`` a login did not work."""
+    for one in [one for one in _known.values() if _cloud_of(one.vault) == cloud]:
+        answer = await managers.store_for(one.vault).access()
+        with _telling(one.vault):
+            _store(one.vault, answer)
+            if why and answer.state != VaultAccess.OPEN:
+                one.failed = (OpenFailure.OTHER, why)
+
+
 @asynccontextmanager
 async def using(target: Any) -> AsyncIterator[None]:
     """Around a command that can sign in, or find nobody signed in: the state is asked again after, however it
     ended. ``target`` is the vault it works on, or a manager's name for every sign-in of it known here."""
+    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
+
     try:
         yield
     finally:
-        vaults = [vault for key, (vault, _) in _known.items() if key[0] == target] if isinstance(target, str) else [target]
-        await asyncio.gather(*(access_of(vault) for vault in vaults))
+        if not isinstance(target, str):
+            await access_of(target)
+        else:
+            cloud = cloud_drivers.last_access(managers.get_manager(target).cloud_provider)
+            await asyncio.gather(
+                *(access_of(one.vault) for key, one in list(_known.items()) if key[0] == target),
+                *([cloud_drivers.access_of(managers.get_manager(target).cloud_provider)] if cloud is not None else []),
+            )
 
 
 @contextmanager
@@ -112,24 +180,24 @@ def reading(vault: Any) -> Iterator[None]:
         yield
     except StoreAccessDenied:
         with _telling(vault):
-            _denied.setdefault(_sign_in(vault), set()).add(_place(vault))
+            _of(vault).denied.add(_place(vault))
         raise
     with _telling(vault):
-        _denied.get(_sign_in(vault), set()).discard(_place(vault))
+        _of(vault).denied.discard(_place(vault))
 
 
 def refused(vault: Any) -> None:
     """A value was asked of ``vault`` while it is sealed: the session that asked, if one did, waits for it."""
     if session := calling_process():
         with _telling(vault):
-            _refused.setdefault(_sign_in(vault), set()).add(session)
+            _of(vault).refused.add(session)
 
 
 def session_ended(process_id: str) -> None:
     """The session is over, so it waits for no vault."""
-    waited = [sessions for sessions in _refused.values() if process_id in sessions]
-    for sessions in waited:
-        sessions.discard(process_id)
+    waited = [one for one in _known.values() if process_id in one.refused]
+    for one in waited:
+        one.refused.discard(process_id)
     if waited:
         announce_changed()
 
@@ -137,11 +205,13 @@ def session_ended(process_id: str) -> None:
 def _opened(vault: Any, answer: Optional[VaultAccessSpec]) -> None:
     """The open that ran ended with ``answer``, or was stopped (None). News either way: nobody is asked any more."""
     if answer is not None:
-        denied = answer.failure == OpenFailure.DENIED  # signed in: only this vault is refused
-        _denied.pop(_sign_in(vault), None)
-        _store(vault, answer.model_copy(update={"failure": OpenFailure.NONE}) if denied else answer)
-        if denied:
-            _denied[_sign_in(vault)] = {_place(vault)}
+        known = _of(vault)
+        known.denied.clear()
+        _store(vault, answer)
+        if answer.failure == OpenFailure.DENIED:  # signed in: only this vault is refused
+            known.denied.add(_place(vault))
+        elif answer.failure:
+            known.failed = (answer.failure, answer.detail)
     announce_changed()
 
 
@@ -154,26 +224,29 @@ def _telling(vault: Any) -> Iterator[None]:
         announce_changed()
 
 
-def _keep(vault: Any, access: VaultAccessSpec) -> VaultAccessSpec:
+def _keep(vault: Any, answer: VaultAccessSpec) -> VaultAccessSpec:
     with _telling(vault):
-        _store(vault, access)
+        _store(vault, answer)
     return last_access(vault)
 
 
-def _store(vault: Any, access: VaultAccessSpec) -> None:
+def _of(vault: Any) -> _SignIn:
+    return _known.setdefault(_sign_in(vault), _SignIn(vault))
+
+
+def _store(vault: Any, answer: VaultAccessSpec) -> None:
     """Remember a manager's answer, and drop what it ends."""
-    key = _sign_in(vault)
-    before = _known.get(key, (None, None))[1]
-    if access.state == VaultAccess.OPEN:
-        _refused.pop(key, None)
+    key, known = _sign_in(vault), _of(vault)
+    known.vault, known.answer = vault, answer
+    if answer.state == VaultAccess.OPEN:
+        known.refused.clear()
     else:  # whoever signs in next may be somebody else
-        _denied.pop(key, None)
-        if before is not None and before.failure and not access.failure and access.can_open:
-            access = access.model_copy(update={"failure": before.failure, "detail": before.detail})
-    _known[key] = (vault, access)
+        known.denied.clear()
+    if not answer.can_open:
+        known.failed = _FINE
     if (waiting := _rechecks.pop(key, None)) is not None:
         waiting.cancel()
-    if access.state == VaultAccess.OPEN and (idle := managers.get_manager(key[0]).idle_seconds):
+    if answer.state == VaultAccess.OPEN and (idle := managers.get_manager(key[0]).idle_seconds):
         # Detached: the caller's context may hold a request, or a database session that is over by then.
         _rechecks[key] = asyncio.get_running_loop().call_later(
             idle + _IDLE_MARGIN_S, lambda: create_detached_task(_ask_when_idle(vault)), context=detached_context()
@@ -198,12 +271,23 @@ def _sign_in(vault: Any) -> tuple[str, str]:
     return manager, json.dumps([argv, env] if argv else config, sort_keys=True)
 
 
+def _cloud_of(vault: Any) -> str:
+    """The cloud whose command line signs ``vault``'s manager in; "" when it signs in by itself."""
+    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
+
+    try:
+        cloud = managers.get_manager(managers.vault_parts(vault)[0]).cloud_provider
+    except managers.UnknownSecretManager:
+        return ""
+    return cloud if cloud_drivers.known(cloud) else ""
+
+
 def _place(vault: Any) -> str:
     """What tells the vaults of one sign-in apart."""
     return json.dumps(managers.vault_parts(vault)[1], sort_keys=True)
 
 
 __all__ = [
-    "CHANGED_TAG", "access_of", "announce_changed", "change_access", "last_access", "reading", "refused",
-    "session_ended", "using",
+    "CHANGED_TAG", "access_of", "announce_changed", "ask_cloud_again", "change_access", "cloud_changed", "last_access",
+    "reading", "refused", "session_ended", "using",
 ]
