@@ -31,7 +31,6 @@ from flow_sdk.ingest.driver_runtime import DRIVERS, DriverRuntime
 from flow_sdk.schema.data_spec.data_driver_spec import (
     CURRENT_SCHEMA,
     AuthSpec,
-    CallStart,
     DataDriverSpec,
     DriverLimitsSpec,
     DriverOfferSpec,
@@ -109,8 +108,6 @@ class DataDriver(DriverRuntime, Entity):
     listed: bool = APIField(default=True)
     featured: bool = APIField(default=False)
     provisioned: bool = APIField(default=False)
-    #: How a person starts a call on it: ``webrtc`` | ``clip`` | ``dial``; blank takes no calls.
-    calls: CallStart = APIField(default=CallStart.NONE)
 
     #: DERIVED from the folder by the extractor (``DataDriverSpec.runtime_for_folder``), never
     #: authored; mirrored to the shadow.
@@ -314,6 +311,18 @@ class DataDriver(DriverRuntime, Entity):
         driver = self._loaded()
         cls = channel_class(driver.cls) if driver is not None else None
         return cls.starts_by if cls is not None and cls.capabilities.send_new else ""
+
+    @computed_field
+    @property
+    def calls(self) -> Literal["", "webrtc", "clip", "dial"]:
+        """How a person starts a call on a source of this driver (its class's ``capabilities.calls``): this browser's
+        microphone, a recorded file, a number the agent calls; ``""``: it takes no calls."""
+        from flow_sdk.sources.capabilities import Calls  # noqa: PLC0415
+        from flow_sdk.sources.families import channel_class  # noqa: PLC0415
+
+        driver = self._loaded()
+        cls = channel_class(driver.cls) if driver is not None else None
+        return cls.capabilities.calls.value if cls is not None and cls.capabilities.calls is not Calls.NONE else ""
 
     @computed_field
     @property

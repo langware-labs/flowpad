@@ -73,9 +73,10 @@ export const isListedChannel = (
 ): boolean => isMessageChannel(source, spec) && !(spec?.kind ?? '').startsWith(INTERNAL_KIND_PREFIX);
 
 /** Whether the channel line draws a source: once it has delivered a conversation. A help desk's (`hub_desk`) is
- *  drawn from the start: turning the desk on is what makes it listen, before anyone has asked. */
+ *  drawn from the start: turning the desk on is what makes it listen, before anyone has asked. So is a line that
+ *  takes calls (`calls`): its call button is how its first conversation begins. */
 export const onChannelLine = (spec: DataDriver | undefined | null, delivered: boolean): boolean =>
-  delivered || !!spec?.hub_desk;
+  delivered || !!spec?.hub_desk || !!spec?.calls;
 
 /** Everything that is not a message channel is a knowledge source (data source). */
 export const isKnowledgeSource = (

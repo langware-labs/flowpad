@@ -184,6 +184,22 @@ test.describe('xlsx editor', () => {
     expect(fs.readFileSync(other).equals(untouched)).toBe(true);
   });
 
+  test('an agent changed the workbook meanwhile: Save asks, Discard shows its version', async ({ page }) => {
+    const file = seed('invoice.xlsx');
+    const agents = fs.readFileSync(path.join(FIXTURES, 'multi-sheet.xlsx'));
+    await openWorkbook(page, file);
+    await typeIntoB6(page, '4');
+    fs.writeFileSync(file, agents);
+    await page.getByTestId('xlsx-save').click();
+    await expect(page.getByTestId('file-conflict')).toBeVisible();
+    expect(fs.readFileSync(file).equals(agents), 'nothing written yet').toBe(true);
+
+    await page.getByTestId('file-conflict-discard').click();
+    await expect(page.getByTestId('xlsx-grid')).toContainText('Summary Sheet');
+    await expect(page.getByTestId('file-conflict')).toHaveCount(0);
+    await expect(unsaved(page)).toHaveCount(0);
+  });
+
   test('opens a workbook with a chart read-only: nothing can be typed, nothing is written', async ({ page }) => {
     const file = seed('with-chart.xlsx');
     const before = fs.readFileSync(file);
@@ -233,7 +249,9 @@ test.describe('xlsx editor', () => {
 
     const [r, g, b] = (await pixel(page, await at(page, ...EMPTY))).split(',').map(Number);
     expect(Math.max(r, g, b), `empty cell is dark, got ${r},${g},${b}`).toBeLessThan(80);
-    const background = await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="xlsx-grid"]')!).color);
+    const background = await page.evaluate(
+      () => getComputedStyle(document.querySelector('[data-testid="xlsx-grid"]')!).color,
+    );
     expect(background).not.toBe('rgb(0, 0, 0)'); // text is light on the dark theme
   });
 });

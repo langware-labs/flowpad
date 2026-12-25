@@ -93,17 +93,17 @@ export async function setTabMark(target: NoteTarget, color: NoteColorToken, exis
   await newNote(target, '', color, { data: { tab_color: true } }).save([]);
 }
 
-/** The tab's own icon, on the same mark as its colour: a lucide name, drawn in a note colour. */
-export interface TabIcon {
+/** An icon picked for a tab or a quick prompt: a lucide name, drawn in a note colour. */
+export interface PickedIcon {
   icon: string;
-  icon_color: NoteColorToken | null;
+  color: NoteColorToken | null;
 }
 
-/** The icon a mark sets, if any. */
-export function tabMarkIcon(mark: Annotation | undefined): TabIcon | null {
+/** The icon a mark sets, if any. Its colour is `icon_color`: the mark's `color` is the tab's own. */
+export function tabMarkIcon(mark: Annotation | undefined): PickedIcon | null {
   const data = mark?.data as { icon?: unknown; icon_color?: unknown } | undefined;
   if (typeof data?.icon !== 'string' || !data.icon) return null;
-  return { icon: data.icon, icon_color: (data.icon_color as NoteColorToken | undefined) ?? null };
+  return { icon: data.icon, color: (data.icon_color as NoteColorToken | undefined) ?? null };
 }
 
 /** The tab colour a mark sets — `null` when the mark carries only an icon. */
@@ -112,15 +112,16 @@ export function tabMarkColor(mark: Annotation | undefined): NoteColorToken | nul
 }
 
 /** Sets (or, with `null`, resets) the tab's icon. The mark is removed once it holds neither colour nor icon. */
-export async function setTabIcon(target: NoteTarget, value: TabIcon | null, existing?: Annotation): Promise<void> {
+export async function setTabIcon(target: NoteTarget, value: PickedIcon | null, existing?: Annotation): Promise<void> {
   if (existing) {
     if (!value && !tabMarkColor(existing)) return deleteNote(existing);
-    existing.data = { ...existing.data, icon: value?.icon ?? null, icon_color: value?.icon_color ?? null };
+    existing.data = { ...existing.data, icon: value?.icon ?? null, icon_color: value?.color ?? null };
     return void (await existing.save([]));
   }
   if (!value) return;
   // An icon-only mark: no tab colour (`color: null` overrides the default newNote sets).
-  await newNote(target, '', DEFAULT_NOTE_COLOR, { data: { tab_color: true, color: null, ...value } }).save([]);
+  const data = { tab_color: true, color: null, icon: value.icon, icon_color: value.color };
+  await newNote(target, '', DEFAULT_NOTE_COLOR, { data }).save([]);
 }
 
 /** Clears the tab's colour; a mark that still holds an icon stays. */
@@ -128,6 +129,12 @@ export async function clearTabColor(mark: Annotation): Promise<void> {
   if (!tabMarkIcon(mark)) return deleteNote(mark);
   mark.data = { ...mark.data, color: null };
   await mark.save([]);
+}
+
+/** What a note is drawn as: the icon picked for it (`null`: the sticky note), and its colour. */
+export function noteIcon(note: Annotation): { icon: string | null; color: NoteColorToken | null } {
+  const data = note.data as Partial<PickedIcon> | undefined;
+  return { icon: data?.icon ?? null, color: data?.color ?? null };
 }
 
 export async function saveNote(
@@ -174,6 +181,7 @@ export function useNotesAndMarks(enabled = true): { notes: Annotation[]; marks: 
  * Quick prompts are notes too — subkind `quick_prompt` counts as a note, so they keep every note
  * behaviour. Scope is the target: the user (`Mine`, every project) or the project. `data.order` is the
  * manual order (a drag stamps it); a prompt never dragged sorts after those, last used first.
+ * `data.icon` is the icon picked in place of the sticky note, drawn in `data.color`.
  */
 export interface QuickPromptOwners {
   userId?: string | null;

@@ -7,14 +7,15 @@ Nothing here knows a driver by name; it reads the folder and asks.
     spec = get("chrome_debug")
     supports("extension", "codex")               # False: the manifest names claude only
     attach_for("chrome_debug", "codex")          # BrowserAttach.MCP_SERVER
-    mcp_spec_for("chrome_debug")                 # the server a session gets, config filled in
+    mcp_spec_for("canary:chrome_debug-default")  # the server a session on that browser gets
     text = instructions_for("extension")         # what a session using it is told
     driver_of("chrome:Profile 2")                # the driver that reaches that browser
 
 A browser is named by its id alone (``<app>:<profile>``). Which one a session gets is
-``browser_choice``; nothing here falls back to another browser.
+``browser_choice``; nothing here falls back to another browser. Flowpad's own ones — the one each
+managed driver comes with, and those made here — are ``own_browsers``.
 
-A driver's CONFIG (browser app, profile, port) is this machine's: the manifest's ``defaults``
+A driver's CONFIG (browser app, port) is this machine's: the manifest's ``defaults``
 under what a person saved in the instance's preferences (:func:`read_config`).
 """
 from __future__ import annotations
@@ -27,7 +28,7 @@ import stat
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from flow_sdk.schema.data_spec.browser_driver_spec import (
     ANY_WORKER,
@@ -42,6 +43,9 @@ from flow_sdk.schema.data_spec.browser_driver_spec import (
     parse_browser_id,
 )
 from flow_sdk.utils.templates import fill
+
+if TYPE_CHECKING:
+    from flow_sdk.core.own_browsers import OwnBrowser
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +65,18 @@ PREF_HIDDEN = "preferences.browser.hidden"
 PREF_VERIFIED = "preferences.browser.verified"
 #: Setup's last round trip per worker: ``{browser: {worker type: {ok, at, error}}}``.
 PREF_CHECKS = "preferences.browser.checks"
-_BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN, PREF_VERIFIED, PREF_CHECKS)
-#: A profile is a folder name of Flowpad's own — never a path, never a real user profile.
-_PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
+#: Said on the tag bus whenever what :func:`list_browsers` answers, or the selection, has changed: read it again.
+CHANGED_TAG = "browsers.changed"
+#: What is kept per browser: each a ``{<browser id>: …}``.
+BROWSER_PREFS = (PREF_NAMES, PREF_ERRORS, PREF_HIDDEN, PREF_VERIFIED, PREF_CHECKS)
+
+
+def changed() -> None:
+    """Tell every open window to read this computer's browsers again, from any thread and any process."""
+    from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
+    from flow_sdk.tags.relay import tell_app  # noqa: PLC0415
+
+    tell_app(CHANGED_TAG, target_of("browser", "list"))
 
 
 class BrowserConfigError(ValueError):
@@ -127,7 +140,7 @@ def open_browser(browser: str, url: str = "", front: bool = True, tab: str = "")
     if spec is None or not app:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
-        agent_browser.show_window(driver=spec.name, url=url, front=front, tab=tab)
+        agent_browser.show_window(browser, url=url, front=front, tab=tab)
     else:
         open_profile(app, profile, url)
 
@@ -177,8 +190,13 @@ def setup_url(browser: str, project: str, *, in_flowpad: bool = False) -> str:
 
 
 def name_of(browser: str) -> str:
-    """The name the person gave ``browser`` on this machine, "" when none — one preferences read."""
-    return str(_browser_prefs()[0].get(browser_id_of(browser), "") or "")
+    """The name the person gave ``browser`` on this machine, or made it with; "" when none."""
+    from flow_sdk.core.own_browsers import find  # noqa: PLC0415 — it imports this module
+
+    if kept := _browser_prefs()[0].get(browser_id_of(browser)):
+        return str(kept)
+    own = find(browser)
+    return own.made.name if own is not None and own.made is not None else ""
 
 
 # ── workers ────────────────────────────────────────────────────────────────
@@ -241,8 +259,6 @@ def check_config(name: str, values: Mapping[str, Any]) -> dict[str, str]:
             raise BrowserConfigError(f"{key}: {spec.title or name} has no such setting")
         if key == "app" and value and value not in spec.apps:
             raise BrowserConfigError(f"app: must be one of {', '.join(spec.apps)}")
-        if key == "profile" and not _PROFILE.fullmatch(value):
-            raise BrowserConfigError("profile: a short name of letters, digits, - and _ (a profile of Flowpad's own)")
         if key == "port" and value and not (value.isdigit() and 1024 <= int(value) <= 65535):
             raise BrowserConfigError("port: a number from 1024 to 65535")
         clean[key] = value
@@ -251,26 +267,23 @@ def check_config(name: str, values: Mapping[str, Any]) -> dict[str, str]:
 
 def write_config(name: str, values: Mapping[str, Any]) -> dict[str, str]:
     """Save ``values`` over the driver's config on this machine; answers the config as it is now."""
-    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
-
-    clean = check_config(name, values)
-    saved = _saved()
-    saved[name] = {**(saved.get(name) if isinstance(saved.get(name), dict) else {}), **clean}
-    write_instance_pref(PREF_CONFIG, saved)
+    clean, saved = check_config(name, values), _saved()
+    save({PREF_CONFIG: {**saved, name: {**(saved.get(name) if isinstance(saved.get(name), dict) else {}), **clean}}})
     return read_config(name)
 
 
 # ── what a session gets ────────────────────────────────────────────────────
 
 
-def mcp_spec_for(name: str):
-    """The driver's MCP server for a session (``McpSpec``), its templates filled; None when it brings none."""
+def mcp_spec_for(browser: str):
+    """The MCP server a session on ``browser`` gets (``McpSpec``): its driver's, the templates filled for that
+    browser; None when the driver brings none."""
     from flow_sdk.schema.data_spec.mcp_spec import McpSpec  # noqa: PLC0415
 
-    spec = get(name)
+    spec = get(driver_of(browser))
     if spec is None or spec.mcp is None:
         return None
-    values = {**read_config(name), "python": sys.executable, "driver": name}
+    values = {**read_config(spec.name), "python": sys.executable, "driver": spec.name, "browser": browser_id_of(browser)}
     return McpSpec(name=spec.mcp.name, command=fill(spec.mcp.command, values), args=[fill(arg, values) for arg in spec.mcp.args])
 
 
@@ -297,27 +310,26 @@ def family_of(tool_name: str) -> str | None:
 # ── state ──────────────────────────────────────────────────────────────────
 
 
-def window_state(name: str) -> str:
-    """A managed driver's window, whoever asks: ``running``, ``ready`` (it can start) or
+def window_state(own: OwnBrowser) -> str:
+    """The window of one of Flowpad's own browsers, whoever asks: ``running``, ``ready`` (it can start) or
     ``not_installed``. One port probe; starts nothing."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415
 
-    if agent_browser.status(driver=name).up:
+    if agent_browser.status_of(own).up:
         return "running"
-    return "ready" if agent_browser.executable_for(name) else "not_installed"
+    return "ready" if agent_browser.executable_for(own) else "not_installed"
 
 
 def worker_state(name: str, worker: str, *, has_switch: bool = False, installed: bool = True, window: str = "") -> str:
     """One word for the driver on ONE worker, for the driver's editor: ``unsupported``,
     ``setup_required``, ``connected`` (its window answers) or ``ready``. Starts nothing.
     ``installed``: what the driver needs is installed (an extension); ``window``:
-    :func:`window_state` when the caller already read it."""
+    :func:`window_state` of the browser the driver comes with, for one that owns a window."""
     spec = get(name)
     if spec is None or not supports(name, worker, has_switch=has_switch):
         return "unsupported"
     if spec.probe is BrowserProbe.EXTENSION:
         return BrowserState.READY.value if installed else BrowserState.SETUP_REQUIRED.value
-    window = window or window_state(name)
     if window == "not_installed":
         return BrowserState.SETUP_REQUIRED.value
     return (BrowserState.CONNECTED if window == "running" else BrowserState.READY).value
@@ -335,18 +347,12 @@ def app_icon(app: str) -> str:
     return "chrome" if found is not None and found.kind == "chromium" else "globe"
 
 
-def _managed_profile(driver: str, profile: str = "") -> str:
-    """The profile of a browser Flowpad owns. Named after the driver: two managed drivers on
-    "default" are two folders. :func:`driver_of` reads the driver back off it."""
-    return f"{driver}-{profile or 'default'}"
-
-
 def _browser_prefs() -> tuple[dict, dict, dict, dict, dict]:
     """What this machine keeps per browser — ``(names, errors, hidden, verified, checks)`` — in one file read. A key
     saved in the old kind form is read as the browser it named; what is saved in the new one wins."""
     from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
 
-    saved = read_instance_prefs({key: {} for key in _BROWSER_PREFS})
+    saved = read_instance_prefs({key: {} for key in BROWSER_PREFS})
 
     def by_id(kept: object) -> dict:
         out: dict = {}
@@ -356,29 +362,44 @@ def _browser_prefs() -> tuple[dict, dict, dict, dict, dict]:
                 out[now] = value
         return out
 
-    return tuple(by_id(saved[key]) for key in _BROWSER_PREFS)  # type: ignore[return-value]
+    return tuple(by_id(saved[key]) for key in BROWSER_PREFS)  # type: ignore[return-value]
 
 
-def _set_browser_pref(key: str, browser: str, value: Any) -> None:
-    """Set (or, with a falsy value, drop) what this machine keeps about one browser under ``key``."""
-    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
+def save(values: Mapping[str, Any]) -> bool:
+    """The one writer of what this machine keeps about browsers, by preference key. Every open window hears of a
+    difference, once; the same values again write nothing and say nothing. Whether anything was different."""
+    from flow_sdk.preferences import read_instance_prefs, write_instance_pref  # noqa: PLC0415
 
-    saved = _browser_prefs()[_BROWSER_PREFS.index(key)]
-    browser = browser_id_of(browser) or browser
-    if value:
-        saved[browser] = value
-    elif saved.pop(browser, None) is None:
-        return
-    write_instance_pref(key, saved)
+    before = read_instance_prefs(dict.fromkeys(values))
+    differs = {key: value for key, value in values.items() if value != before[key]}
+    for key, value in differs.items():
+        write_instance_pref(key, value)
+    if differs:
+        changed()
+    return bool(differs)
+
+
+def kept_about(browser: str, values: Mapping[str, Any]) -> dict[str, dict]:
+    """What is kept per browser with ``values`` set (a falsy one: dropped) for this one: what :func:`save` takes.
+    Only the ``BROWSER_PREFS`` keys that differ."""
+    kept, browser = dict(zip(BROWSER_PREFS, _browser_prefs())), browser_id_of(browser) or browser
+    return {
+        key: {**{one: about for one, about in kept[key].items() if one != browser}, **({browser: value} if value else {})}
+        for key, value in values.items() if kept[key].get(browser) != (value or None)
+    }
+
+
+def _keep(browser: str, values: Mapping[str, Any]) -> None:
+    save(kept_about(browser, values))
 
 
 def rename_browser(browser: str, name: str) -> None:
     """What a person calls the browser on this machine. For a browser of their own the name is
     also what sets it up (:func:`needs_name`), so it cannot be cleared (``ValueError``); "" on one
-    of Flowpad's goes back to its title."""
+    of Flowpad's goes back to the name it was made with."""
     if not name.strip() and not owned_by_flowpad(browser):
         raise ValueError("a browser needs a name")
-    _set_browser_pref(PREF_NAMES, browser, name.strip())
+    _keep(browser, {PREF_NAMES: name.strip()})
 
 
 def owned_by_flowpad(browser: object) -> bool:
@@ -408,46 +429,36 @@ def _unnamed(browser: str, names: Mapping[str, Any]) -> bool:
 
 def hide_browser(browser: str, hidden: bool) -> None:
     """Take the browser off this machine's list (or put it back). The browser itself is untouched."""
-    _set_browser_pref(PREF_HIDDEN, browser, hidden)
+    _keep(browser, {PREF_HIDDEN: hidden})
 
 
 def reset_browser(browser: str) -> None:
     """Forget everything this machine keeps about the browser (its name, hidden, its last error):
     a browser of the person's own is back to needing setup. The browser itself is untouched."""
-    for key in _BROWSER_PREFS:
-        _set_browser_pref(key, browser, None)
+    _keep(browser, dict.fromkeys(BROWSER_PREFS))
+
+
+def _failure(message: str, *, checked: bool = False) -> Optional[dict[str, Any]]:
+    from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
+
+    text = message.strip()
+    return {"message": text, "at": utc_now_iso(), **({"checked": True} if checked else {})} if text else None
 
 
 def report_error(browser: str, message: str, *, checked: bool = False) -> None:
     """A report that the browser is failing; "" clears it. ``checked``: Flowpad's own check of the browser
     found it (setup's round trip, the wrong profile), not a session's word about a page it worked on."""
-    from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
-
-    text = message.strip()
-    kept = {"message": text, "at": utc_now_iso()} if text else None
-    if kept and checked:
-        kept["checked"] = True
-    _set_browser_pref(PREF_ERRORS, browser, kept)
-
-
-def record_verified(browser: str, at: str) -> None:
-    """Setup's round trip reached ``browser`` and found it is that profile: its proof, with no
-    session. A failure reported before it is over."""
-    _set_browser_pref(PREF_VERIFIED, browser, at)
-    report_error(browser, "")
+    _keep(browser, {PREF_ERRORS: _failure(message, checked=checked)})
 
 
 def record_check(browser: str, worker: str, *, ok: bool, at: str, error: str = "", report: str = "") -> None:
-    """Setup's round trip to ``browser`` with ``worker`` ended: kept as that worker's result. A pass
-    is the browser's proof (:func:`record_verified`); a failure shows on its row (``report``: the
-    row's message, else ``error``)."""
-    kept = dict(_browser_prefs()[_BROWSER_PREFS.index(PREF_CHECKS)].get(browser_id_of(browser) or browser) or {})
+    """Setup's round trip to ``browser`` with ``worker`` ended: kept as that worker's result. A pass is the
+    browser's proof, with no session, and ends a failure reported before it; a failure shows on its row
+    (``report``: the row's message, else ``error``)."""
+    kept = dict(_browser_prefs()[BROWSER_PREFS.index(PREF_CHECKS)].get(browser_id_of(browser) or browser) or {})
     kept[worker] = {"ok": ok, "at": at, "error": "" if ok else error}
-    _set_browser_pref(PREF_CHECKS, browser, kept)
-    if ok:
-        record_verified(browser, at)
-    else:
-        report_error(browser, report or error, checked=True)
+    _keep(browser, {PREF_CHECKS: kept, **({PREF_VERIFIED: at, PREF_ERRORS: None} if ok
+                                          else {PREF_ERRORS: _failure(report or error, checked=True)})})
 
 
 def worker_title(worker: str) -> str:
@@ -469,21 +480,25 @@ def _checks_of(kept: object) -> list[BrowserWorkerCheckSpec]:
     ]
 
 
-def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str, str] = ("", "")) -> list[BrowserSpec]:
+def list_browsers(
+    *, scan: Any = None, unlisted: bool = False, proven: tuple[str, str] = ("", ""), windows: Optional[dict[str, str]] = None,
+) -> list[BrowserSpec]:
     """Every browser on this machine, one per profile: the list a person sees in the footer menu
     and an agent reads with ``flow browser list``. A browser the person hid stays in it, marked
     ``hidden``. ``unlisted``: also the browsers no list shows (a driver with ``listed: false``) —
     for the one caller that resolves a browser by its id.
 
     A driver that rides a worker's extension reaches each real browser profile (``scan``:
-    :func:`browser_profiles.scan_extension`); a managed driver reaches its own window, on the
-    profile of Flowpad's it is configured with. ``proven``: ``(browser, at)`` — the browser a
+    :func:`browser_profiles.scan_extension`); a managed driver reaches Flowpad's own browsers
+    (``own_browsers.of_driver``). ``proven``: ``(browser, at)`` — the browser a
     session proved it is in (it checked, or its last call there worked) and when: that browser is
     ``connected``, and a failure reported before it is over. Setup's round trip
-    (:func:`record_verified`) proves a browser the same way."""
-    from flow_sdk.core import agent_browser  # noqa: PLC0415
+    (:func:`record_check`) proves a browser the same way. ``windows``: each of Flowpad's own browsers'
+    :func:`window_state` by its id, filled here and read back when the list is built again."""
+    from flow_sdk.core import own_browsers  # noqa: PLC0415
     from flow_sdk.core.browser_profiles import folder_times  # noqa: PLC0415
 
+    windows = {} if windows is None else windows
     names, errors, hidden, verified, checks = _browser_prefs()
     rows: list[BrowserSpec] = []
     for spec in list_drivers():
@@ -498,14 +513,18 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
                     **({} if one.installed else {"state": BrowserState.SETUP_REQUIRED, "needs": "extension"}),
                 ))
             continue
-        folder, app, window = agent_browser.profile_dir(spec.name), agent_browser.app_for(spec.name), window_state(spec.name)
-        rows.append(BrowserSpec(
-            app=app, profile=_managed_profile(spec.name, read_config(spec.name).get("profile") or ""),
-            owner="flowpad", name=spec.title or spec.name, icon=app_icon(app), driver=spec.name, install_url=spec.install_url,
-            **folder_times(folder, folder / "Default" / "History"),
-            **({"state": BrowserState.SETUP_REQUIRED, "needs": "app"} if window == "not_installed"
-               else {"state": BrowserState.CONNECTED} if window == "running" else {}),
-        ))
+        for own in own_browsers.of_driver(spec.name):
+            window = windows[own.id] = windows.get(own.id) or window_state(own)
+            times = folder_times(own.profile, own.profile / "Default" / "History")
+            if own.made is not None:
+                times["created"] = own.made.created  # its profile's folder appears at the first start
+            rows.append(BrowserSpec(
+                app=own.app, profile=own.profile_id, owner="flowpad",
+                name=own.made.name if own.made is not None else spec.title or spec.name,
+                icon=app_icon(own.app), driver=spec.name, install_url=spec.install_url, **times,
+                **({"state": BrowserState.SETUP_REQUIRED, "needs": "app"} if window == "not_installed"
+                   else {"state": BrowserState.CONNECTED} if window == "running" else {}),
+            ))
 
     def mine(row: BrowserSpec) -> BrowserSpec:
         """The browser as this machine keeps it: its own name for it, and a reported failure."""
@@ -540,5 +559,4 @@ def open_tabs(browser: str) -> list[dict[str, str]] | None:
     pages Flowpad cannot list (one of the person's own profiles)."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
 
-    spec = get(driver_of(browser))
-    return agent_browser.tabs(driver=spec.name) if spec is not None and spec.managed else None
+    return agent_browser.tabs(browser) if owned_by_flowpad(browser) else None

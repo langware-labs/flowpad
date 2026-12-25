@@ -126,7 +126,7 @@ def document_files_in_folder_fn(
     nodes: list[FSRef],
     opts: IndexerOptions,
 ) -> list[FSRef]:
-    """For each walked FOLDER, emit its direct ``.docx`` / ``.txt`` children as
+    """For each walked FOLDER, emit its direct ``DOCUMENT_FILE_EXTS`` children as
     DOCUMENT_FILE — the same docs-folder and typed-ancestor rules as markdown."""
     from flow_sdk.assets.types.document_file import DOCUMENT_FILE_EXTS  # noqa: PLC0415
 

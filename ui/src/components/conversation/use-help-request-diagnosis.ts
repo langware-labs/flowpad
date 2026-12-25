@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  attachmentDataString,
+  attachmentFileName,
   DIAGNOSIS_FILE,
   type FlowMessage,
   type HelpRequestDiagnosis,
@@ -13,18 +13,16 @@ import { useConversationMessages } from './conversation-messages-query';
 const hasDiagnosisFile = (fm: FlowMessage) =>
   !!fm.body_downloaded &&
   (fm.attachment ?? []).some(
-    (a) => attachmentDataString(a).split('/').pop() === DIAGNOSIS_FILE && !isAttachmentMissing(fm, a),
+    (a) => attachmentFileName(a) === DIAGNOSIS_FILE && !isAttachmentMissing(fm, a),
   );
 
-/** A help request's diagnosis state (`help-request-diagnosis`), read on mount and — while the diagnosis still
- *  or its fix runs — again every few seconds until it lands. `reload` reads it now (after Report it). One reader for
- *  every surface that shows it: the diagnosis message's actions and the warning it was started from. A received
- *  request's diagnosis is a file of its message, which lands later without the state saying so: while there is no
- *  diagnosis the conversation's messages are watched, and the file landing reads again. */
-export function useHelpRequestDiagnosis(conversationId: string): [HelpRequestDiagnosis | null, () => void] {
+/** A help request's diagnosis state (`help-request-diagnosis`), read on mount and, while the diagnosis or its fix still
+ *  runs, again every few seconds until it lands: what the help task's page and the warning it was started from show. A
+ *  received request's diagnosis is a file of its message, which lands later without the state saying so: while there is
+ *  no diagnosis the conversation's messages are watched, and the file landing reads again. */
+export function useHelpRequestDiagnosis(conversationId: string): HelpRequestDiagnosis | null {
   const [state, setState] = useState<HelpRequestDiagnosis | null>(null);
   const [tick, setTick] = useState(0);
-  const reload = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
     if (!conversationId) return;
     let live = true;
@@ -34,7 +32,7 @@ export function useHelpRequestDiagnosis(conversationId: string): [HelpRequestDia
         .then((s) => {
           if (!live) return;
           setState(s);
-          if (s.state === 'diagnosing' || s.state === 'fixing') timer = window.setTimeout(load, 3000);
+          if (s.state === 'diagnosing' || s.state === 'fixing') timer = window.setTimeout(() => void load(), 3000);
         })
         .catch(() => live && setState(null));
     void load();
@@ -46,7 +44,7 @@ export function useHelpRequestDiagnosis(conversationId: string): [HelpRequestDia
 
   const landed = useConversationMessages(state && !state.diagnosis ? conversationId : null).some(hasDiagnosisFile);
   useEffect(() => {
-    if (landed) reload();
-  }, [landed, reload]);
-  return [state, reload];
+    if (landed) setTick((n) => n + 1);
+  }, [landed]);
+  return state;
 }

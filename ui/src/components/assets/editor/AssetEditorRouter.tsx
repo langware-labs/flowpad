@@ -33,6 +33,7 @@ import { useEntity } from '@sdk/react/hooks';
 import { isFolderShape, type TypeShape } from '@sdk/FlowSync/schema';
 import { lazy, Suspense, useMemo } from 'react';
 import { EDITOR_MODULES } from './editor-modules';
+import { OFFICE_EDITORS, OfficePathEditor } from './office/office-editors';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
@@ -71,9 +72,6 @@ const MediaViewer = lazy(() =>
 );
 const PdfViewer = lazy(() =>
   EDITOR_MODULES.pdf().then((m) => ({ default: m.PdfViewer })),
-);
-const DocxPathEditor = lazy(() =>
-  EDITOR_MODULES.docx().then((m) => ({ default: m.DocxPathEditor })),
 );
 const IcsViewer = lazy(() =>
   EDITOR_MODULES.ics().then((m) => ({ default: m.IcsViewer })),
@@ -431,8 +429,9 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
     // PdfViewer parses both the vpath and plain-path forms itself, like MediaViewer.
     return <PdfViewer path={ptr.value} />;
   }
-  if (ptr.editor === AssetEditor.DOCX) {
-    return <DocxPathEditor path={ptr.value} />;
+  const OfficeEditor = OFFICE_EDITORS[ptr.editor];
+  if (OfficeEditor) {
+    return <OfficePathEditor path={ptr.value} Editor={OfficeEditor} />;
   }
   if (ptr.editor === AssetEditor.ICS) {
     return <IcsViewer path={ptr.value} />;

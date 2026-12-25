@@ -1,5 +1,6 @@
 import {
   Agent,
+  AgentPlugin,
   Chart,
   Credential,
   Dataset,
@@ -17,7 +18,9 @@ import {
   Task,
   TypeId,
 } from '@sdk';
+import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
+import { NewPluginDialog } from '@src/components/project-plugins/NewPluginDialog';
 import { McpCreateDialog } from './McpCreateDialog';
 import { ChartCreateDialog } from './ChartCreateDialog';
 import { MakeAgentDialog } from './MakeAgentDialog';
@@ -306,6 +309,20 @@ export const QUICK_CREATE_REGISTRY: QuickCreateDescriptor[] = [
     create: async ({ project, name, destination }) => {
       await Prompt.createInProject(project, name, destination);
       return { toastTitle: msg`Prompt created` };
+    },
+  },
+  {
+    type: AgentPlugin.type,
+    group: 'build',
+    label: msg`Plugin`,
+    wikiword: 'Plugins',
+    allowedScopes: ['project'],
+    // A plugin is what goes in it, so its dialog asks for both.
+    Dialog: NewPluginDialog,
+    create: async ({ project, name }) => {
+      if (!project?.id) throw new Error(i18n._(msg`A plugin is made in a project. Open one first.`));
+      const pluginId = await AgentPlugin.createInProject(project.id, slugify(name), []);
+      return { pointer: DockPointer.forProjectPlugins(project.id, { pluginId }), toastTitle: msg`Plugin created` };
     },
   },
   {

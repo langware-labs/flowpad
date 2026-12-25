@@ -25,8 +25,17 @@ from typing import Any, Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import discover_port, fail, get_graph_json, ok, parse_config_pairs, post_graph_json
+from flow_sdk.cli.commands._common import (
+    discover_port,
+    fail,
+    get_graph_json,
+    ok,
+    parse_config_pairs,
+    post_graph_json,
+    safe_echo,
+)
 from flow_sdk.cli.commands.credentials_cmd import EXIT_NOT_YET, _here, _project_id, _status, _url
+from flow_sdk.cli.env_loader import caller_env
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 secrets_app = typer.Typer(
@@ -51,8 +60,9 @@ def _refused(status: int, body: dict) -> None:
     _refuse(str((body.get("data") or {}).get("error_code") or ""), str(body.get("message") or f"HTTP {status}"))
 
 
-def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = False) -> Any:
-    """``credentials/<verb>`` over the backend, else the service function in this process."""
+def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = False, may_lag: bool = False) -> Any:
+    """``credentials/<verb>`` over the backend, else the service function in this process. ``may_lag``: ``{}`` when
+    the backend is still at it (``post_graph_json``'s ``answer_may_lag``)."""
     port = discover_port(required=False)
     if needs_project:
         payload["project_id"] = _project_id(port, payload.get("project_id"))
@@ -61,7 +71,7 @@ def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = F
     if port is not None:
         if get:
             return get_graph_json(f"{_url(port)}/{verb}", params=payload or None, on_error=_refused)
-        return post_graph_json(f"{_url(port)}/{verb}", payload, on_error=_refused)
+        return post_graph_json(f"{_url(port)}/{verb}", payload, on_error=_refused, answer_may_lag=may_lag)
 
     async def here() -> Any:
         from flow_sdk.builtin import credential_service as svc  # noqa: PLC0415
@@ -83,7 +93,7 @@ def _call(verb: str, payload: dict, *, needs_project: bool = True, get: bool = F
             if verb == "vault-access":
                 return await svc.vault_access(pid, vault, payload.get("scope") or "", payload.get("change") or "")
             if verb == "vault-read":
-                return await svc.vault_read(pid, payload["names"])
+                return await svc.vault_read(pid, payload["names"], payload["given"])
             if verb == "vault-check":
                 return await svc.vault_check(pid, vault)
             if verb == "publish":
@@ -143,7 +153,7 @@ def vault_default_cmd(
 @secrets_app.command("active")
 def active_cmd(project: _ProjectOpt = None) -> None:
     """The vault in use here — the project's default, else this instance's — whether this computer can use
-    it, and its manager's own instructions. Never a value."""
+    it, its access as last known (`flow secrets status` asks now), and its manager's own instructions. Never a value."""
     port = discover_port(required=False)
     pid = _project_id(port, project) or ""
     ok(_call("active", {"project_id": pid}, needs_project=False, get=True))
@@ -151,10 +161,14 @@ def active_cmd(project: _ProjectOpt = None) -> None:
 
 def _access(vault: Optional[str], project: Optional[str], change: str) -> None:
     """``vault``'s access (default: the vault in use here), after ``change``. Exit 1 unless it ends where asked."""
-    from flow_sdk.secrets.managers import VaultAccess  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.secret_vault_spec import VaultAccess  # noqa: PLC0415
 
     pid = _project_id(discover_port(required=False), project) or ""
-    result = _call("vault-access", {"project_id": pid, "vault": vault or "", "change": change}, needs_project=False)
+    asked = {"project_id": pid, "vault": vault or "", "change": change}
+    result = _call("vault-access", asked, needs_project=False, may_lag=change == "open")
+    if not result:  # the person has not answered yet: the backend goes on waiting for them, and tells the app
+        ok({"waiting": True, "detail": "waiting for approval in the manager's app or browser; `flow secrets status` tells when it is open"})
+        raise typer.Exit(EXIT_NOT_YET)
     ok(result)
     if result.get("state") != (VaultAccess.SEALED if change == "close" else VaultAccess.OPEN):
         raise typer.Exit(EXIT_NOT_YET)
@@ -165,19 +179,20 @@ _VaultArg = Annotated[Optional[str], typer.Argument(help="The vault (default: th
 
 @secrets_app.command("status")
 def status_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Is VAULT's access open on this computer (open / sealed / not_installed / unknown)? Asks nothing of the person."""
+    """Is VAULT unlocked on this computer (open / sealed, which is locked / not_installed / unknown)? Asks nothing of the person."""
     _access(vault, project, "")
 
 
 @secrets_app.command("open")
 def open_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Open VAULT's access on this computer: its manager's sign-in, which may ask the person in its app or browser."""
+    """Unlock VAULT on this computer: its manager's sign-in, which may ask the person in its app or browser.
+    Exit 1 when it is not open yet; `waiting` says the person is still being asked."""
     _access(vault, project, "open")
 
 
 @secrets_app.command("close")
 def close_cmd(vault: _VaultArg = None, project: _ProjectOpt = None) -> None:
-    """Seal VAULT's access on this computer, when its manager can. Exit 1 when it is still open."""
+    """Lock VAULT on this computer, when its manager can. Exit 1 when it is still open."""
     _access(vault, project, "close")
 
 
@@ -188,18 +203,39 @@ def run_cmd(
     project: _ProjectOpt = None,
 ) -> None:
     """Run COMMAND with NAMES in its environment: each from this environment when it is there, else read from
-    the active vault. Nothing is printed and nothing is saved; the command's own exit code is returned."""
-    wanted = [n.strip() for n in names.split(",") if n.strip() and not os.environ.get(n.strip())]
+    the active vault. No value is printed and nothing is saved; the command's own exit code is returned. A value
+    that is not the vault's (when the vault is open) is still the one used, and stderr says so."""
+    given = caller_env()
+    asked = [n.strip() for n in names.split(",") if n.strip()]
+    held = {n: given[n] for n in asked if given.get(n)}
+    wanted = [n for n in asked if n not in held]
     # Read by the backend when one runs: it holds the manager's access, and this process is a session of its own.
-    pid = _project_id(discover_port(required=False), project) or ""
-    answer = (_call("vault-read", {"project_id": pid, "names": wanted}, needs_project=False) or {}) if wanted else {}
+    port = discover_port(required=False)
+    pid = _project_id(port, project) or ""
+    answer: dict = {}
+    # With nothing to read, only a running backend is asked to compare, and one too slow to answer fails nothing.
+    if wanted or port:
+        payload = {"project_id": pid, "names": wanted, "given": held}
+        answer = _call("vault-read", payload, needs_project=False, may_lag=not wanted) or {}
     values = answer.get("values") or {}
+    for c in answer.get("conflicts") or []:
+        name, vault, cred = c["name"], c["vault"], c["credential"]
+        where = "in this environment" if name in held else "on this computer"
+        said = f"warning: {name} has one value {where} and another in vault {vault}; the vault's is not used."
+        if cred and name in held:
+            said += f" To use the vault's: `flow secrets fetch {cred}`, then unset {name} here or start a new session."
+        elif cred:
+            said += (
+                f" Keep one: `flow secrets fetch {cred}` takes the vault's, "
+                f"`flow secrets publish {cred} --vault {vault}` keeps this computer's."
+            )
+        safe_echo(said, err=True)
     if missing := answer.get("missing"):
         # Named before the command runs: one started without a value fails later, far from why.
         lines = "; ".join(f"{m['name']}: {m['why']}" for m in missing)
         fail(int(ExitCode.NOT_FOUND), "MISSING_VALUES", f"not available: {lines}")
     try:
-        os.execvpe(command[0], command, {**os.environ, **values})
+        os.execvpe(command[0], command, {**given, **values})
     except OSError as e:
         fail(int(ExitCode.NOT_FOUND), "NO_COMMAND", f"cannot run {command[0]!r}: {e}")
 
@@ -272,6 +308,8 @@ def setup_cmd(vault: Annotated[str, typer.Argument(help="The vault to set up (e.
     code = asyncio.run(_setup(vault, project))
     if code:
         raise typer.Exit(code)
+    if discover_port(required=False) is not None:  # it ran in this process: the backend asks, and tells the app
+        _call("vault-access", {"project_id": project, "vault": vault})
 
 
 async def _setup(vault_name: str, project_id: Optional[str]) -> int:

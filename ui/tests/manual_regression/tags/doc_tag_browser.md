@@ -44,3 +44,10 @@ Each test writes its own documents into the active project, under tags of its ow
 1. Open a document with no statements. **Expect** the document icon in the address bar.
 2. In **Editor**, write a statements block.
 3. **Expect** the Statements icon in the address bar and on the document's tab, with no reload.
+
+### 4. Return to a place on the map
+
+1. Open **Map**, zoom in and switch between light and dark themes. Labels should stay readable at the same zoom.
+2. Search for a tag, pan it off centre and click it. **Tags** should show that exact path.
+3. Go **Back**. The tag should be where you left it, at the same zoom. Check **Forward** after going back again.
+4. From **Tags**, click **Map**. The selected tag should be centred.

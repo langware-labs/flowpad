@@ -30,6 +30,11 @@ from urllib.parse import parse_qs, urlparse
 PROJECT_NUMBER = "123456789012"
 
 
+class _Server(ThreadingHTTPServer):
+    #: The store opens 8 connections at once; the default backlog of 5 refuses some of them.
+    request_queue_size = 64
+
+
 @dataclass
 class FakeSecretManager:
     tokens: set[str] = field(default_factory=set)
@@ -161,7 +166,7 @@ def serving_gcp_store(monkeypatch, **kwargs) -> Iterator[FakeSecretManager]:
     gcp_secret_manager = sys.modules[store_class("gcp").__module__]
 
     state = FakeSecretManager(**kwargs)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(state, threading.Lock()))
+    server = _Server(("127.0.0.1", 0), _handler(state, threading.Lock()))
     # The poll interval is how long ``shutdown`` waits for the loop to notice; the default 0.5s is
     # half a second of every test's teardown.
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)

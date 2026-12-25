@@ -11,6 +11,7 @@ import type { Editor } from '@milkdown/core';
 import { editorViewCtx } from '@milkdown/core';
 import { linkSchema } from '@milkdown/preset-commonmark';
 import { APIEntity, dataManager, TypeId, type AnyEntity } from '@sdk';
+import { wikiHref } from '@src/components/milkdown-editor/source-text';
 import { Button } from '@src/components/ui/button';
 import {
   Dialog,
@@ -97,7 +98,6 @@ export function WikiLinkInsertDialog({
     (name: string) => {
       const editor = editorRef.current;
       if (!editor || !name) return;
-      const href = `/dock/assets/wiki/${encodeURIComponent(name)}`;
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
         const linkType = linkSchema.type(ctx);
@@ -107,7 +107,7 @@ export function WikiLinkInsertDialog({
         // markdown as `[name](/dock/assets/wiki/name)` — clickable in
         // WYSIWYG, parseable by the wiki indexer (see parser.py).
         const tr = view.state.tr.insertText(name, from, to);
-        tr.addMark(from, from + name.length, linkType.create({ href }));
+        tr.addMark(from, from + name.length, linkType.create({ href: wikiHref(name) }));
         view.dispatch(tr);
         onUserEdit?.();
       });

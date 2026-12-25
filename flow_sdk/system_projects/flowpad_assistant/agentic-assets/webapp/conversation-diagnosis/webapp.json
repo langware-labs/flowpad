@@ -1,0 +1,7 @@
+{
+  "name": "conversation-diagnosis",
+  "title": "Diagnosis",
+  "description": "Beside a help request: where it stands, the diagnosis in full, and what was not shared yet.",
+  "kind": "application.web.conversation",
+  "build": "."
+}

@@ -210,6 +210,9 @@ def next_status(
     # Background work that ended without waking the worker settles into the result it was holding.
     if current == READY_BACKGROUND and event is StatusEvent.TURN_ENDED and not background_work:
         return READY_GOAL if goal_met else READY_DONE
+    # The worker reports its running work a moment after its turn reads as ended: the result was not final.
+    if current in _UNREVIEWED and event is StatusEvent.TURN_ENDED and background_work:
+        return READY_BACKGROUND
     recut = just_cut and is_interrupted(current)  # the worker was already going down when its turn read as stopped
     if not in_turn(current) and current != STARTING and not recut and not (fresh_turn and current == READY):
         return current

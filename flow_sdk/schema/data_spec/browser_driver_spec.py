@@ -153,6 +153,16 @@ class BrowserSpec(DataSpec):
         return "show" if self.state is BrowserState.CONNECTED else "open"
 
 
+class MadeBrowserSpec(DataSpec):
+    """``browser.json`` in the folder of a browser that was made here (``core/own_browsers.py``)."""
+
+    #: What it was called when it was made; a later rename is kept with the machine's other names.
+    name: str
+    #: The browser app its profile belongs to: another app must not open it.
+    app: str
+    created: str
+
+
 class BrowserCheckSpec(DataSpec):
     """Setup's round trip for one browser with one worker: what the worker needs is there
     (``connect``), its turn opens Flowpad's whoami page in the browser, and the page says which
@@ -186,7 +196,7 @@ class WorkerSetupSpec(DataSpec):
 
 class BrowserMcpSpec(DataSpec):
     """The MCP server a session gets. ``command`` and ``args`` are templates over the driver's
-    config plus ``{python}`` (this interpreter) and ``{driver}`` (its name); a value fills ONE
+    config plus ``{python}`` (this interpreter), ``{driver}`` (its name) and ``{browser}`` (the browser's id); a value fills ONE
     argument and is never shell syntax."""
 
     name: str = Field(min_length=1)

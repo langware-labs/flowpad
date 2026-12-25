@@ -74,6 +74,13 @@ describe('editing a statement on its card', () => {
     expect(next).toBe(BLOCK.replace('A machine has one id.', 'A machine has exactly one id.'));
   });
 
+  it('makes a proposed statement stated when its sentence is edited, and leaves any other basis', () => {
+    const edit = (basis: string) =>
+      applyLwEdit(BLOCK.replace('basis: stated #', `basis: ${basis} #`), { kind: 'text', statement: 0, text: 'Mine.' });
+    expect(edit('proposed')).toBe(edit('stated'));
+    expect(parseYaml(edit('proven')).statements[0].basis).toBe('proven');
+  });
+
   it('changes a statement\'s basis and nothing else, comments included', () => {
     const next = applyLwEdit(BLOCK, { kind: 'basis', statement: 0, basis: 'proposed' });
     expect(next).toBe(BLOCK.replace('basis: stated #', 'basis: proposed #'));
@@ -120,6 +127,25 @@ describe('editing a statement on its card', () => {
     expect(statements[1].issues).toEqual(['No worker is started.']);
     expect(moved).toContain('tag: machine_access.model # the model');
     expect(applyLwEdit(BLOCK, { kind: 'move', from: 0, to: 5 })).toBe(BLOCK);
+  });
+
+  it('adds, replaces and takes off a tag the block depends on, and leaves the rest as it is written', () => {
+    const link = (source: string, was: string | null, now: string | null) =>
+      applyLwEdit(source, { kind: 'link', was, now });
+    const [tag, rest] = [BLOCK.slice(0, BLOCK.indexOf('statements:')), BLOCK.slice(BLOCK.indexOf('statements:'))];
+
+    const one = link(BLOCK, null, 'machine_access.grant');
+    expect(one).toBe(`${tag}depends_on:\n  - machine_access.grant\n${rest}`);
+    expect(link(`${tag}depends_on:\n${rest}`, null, 'machine_access.grant')).toBe(one); // an empty list
+    const noted = `${tag}depends_on:\n  - machine_access.grant # who may\n  - b.c\n${rest}`;
+    expect(link(noted, 'machine_access.grant', 'x.y')).toBe(noted.replace('machine_access.grant', 'x.y'));
+    expect(link(link(one, null, 'b.c'), 'machine_access.grant', null)).toBe(one.replace('machine_access.grant', 'b.c'));
+    expect(link(one, 'machine_access.grant', null)).toBe(BLOCK);
+
+    // Already there, or no longer there: nothing to change.
+    expect(link(noted, null, 'b.c')).toBe(noted);
+    expect(link(noted, 'b.c', 'machine_access.grant')).toBe(noted);
+    expect(link(noted, 'gone', null)).toBe(noted);
   });
 
   it('does nothing for a statement that is not there, or a block that does not parse', () => {

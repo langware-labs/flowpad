@@ -19,10 +19,12 @@ import {
   EMPTY_PUBLISHED_DIRECTORY,
   EMPTY_PUBLISHED_VIEW,
   type InstallPublishedResult,
+  type PublishedAsset,
   type PublishedDirectory,
   type InstallRequest,
   type PublishedView,
   type RequestInstallResult,
+  BROWSERS_CHANGED_TAG,
   type IBrowser,
   sameProfile,
   type IStakeholders,
@@ -31,6 +33,7 @@ import {
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
 import type { AssetSource } from '../process/asset-descriptor';
+import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
 import { EntityEnv, EnvVarType } from '../models/env_var';
 import { ViewType } from '../utils/ui/view-types';
@@ -971,6 +974,13 @@ export class Project extends APIEntity<Project> {
     return directory ?? EMPTY_PUBLISHED_DIRECTORY;
   }
 
+  /** One published row and its publisher, by typeid; null when nobody published it or the caller cannot see it. */
+  static async getPublishedAsset(typeid: string): Promise<PublishedAsset | null> {
+    const actionInfo = new ActionInfo('published_asset', Project.type, null, 'GET');
+    actionInfo.queryParameters = { typeid };
+    return dataManager.callAction<void, PublishedAsset | null>(actionInfo);
+  }
+
   /**
    * Drop one manifest row by typeid — for a `missing` row whose asset has no
    * local entity to toggle. Resolves to the typeids still listed.
@@ -1253,15 +1263,20 @@ export class Project extends APIEntity<Project> {
 
   /** Fetch / clone every required dependency that is missing (`update` also
    *  pulls the ones already here). */
-  async resolveDependencies(options: { update?: boolean } = {}): Promise<DependencyState[]> {
+  async resolveDependencies(options: { update?: boolean; only?: string } = {}): Promise<DependencyState[]> {
     return this.changingDependencies(async () => {
       const response = await this.post<({ dependencies: DependencyState[] } & ProjectContextPayload) | null>(
         'resolve-dependencies',
-        options.update ? { update: true } : undefined,
+        options.update ? { update: true, ...(options.only && { only: options.only }) } : undefined,
       );
       this.adoptContext(response);
       return response?.dependencies ?? [];
     });
+  }
+
+  /** Let the hooks and local servers of plugin package `name` start by themselves on this machine. */
+  async turnOnPlugin(name: string): Promise<void> {
+    await this.changingDependencies(() => this.post('turn-on-plugin', { name }));
   }
 
   /** Bring in an OPTIONAL dependency — optional ones are never fetched on their own. */
@@ -1341,6 +1356,23 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front, tab });
   }
 
+  /** Make a browser of Flowpad's own on this computer, with an empty profile of its own. It is not opened and
+   *  not selected. `app`: the browser app it runs (`chrome`, `edge`…); none: the one Flowpad's own runs. */
+  async createBrowser(name: string, app = ''): Promise<{ browser: IBrowser }> {
+    return this.post<{ browser: IBrowser }>('browser-create', { name, app });
+  }
+
+  /** Delete a browser made with `createBrowser`: closed, and its profile with the sign-ins in it gone for good. */
+  async deleteBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-delete', { browser });
+  }
+
+  /** Call `handler` whenever `browserStatus` must be read again, whoever made the change — a menu, another
+   *  window, a script. A window the person closes by hand is the one change nothing can say. */
+  static onBrowsersChanged(handler: () => void): () => void {
+    return onNews(BROWSERS_CHANGED_TAG, handler);
+  }
+
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */
   async renameBrowser(browser: string, name: string): Promise<{ browser: string; name: string }> {
     return this.post<{ browser: string; name: string }>('browser-name', { browser, name });
@@ -1389,6 +1421,7 @@ export class Project extends APIEntity<Project> {
    *  listener shows — announcing it anyway made every project open read its dependencies twice.
    *  Git does the work off the backend's event loop; callers fire it and go on (`void`). Never throws. */
   static async checkDependencyUpdates(projectId: string): Promise<DependencyState[]> {
+    if (isHubOnly()) return []; // the clones are a desktop's
     let dependencies: DependencyState[];
     try {
       const actionInfo = new ActionInfo('check-dependency-updates', Project.type, projectId, 'POST');

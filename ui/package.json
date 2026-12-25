@@ -59,6 +59,8 @@
     "@milkdown/utils": "^7.21.1",
     "@monaco-editor/react": "^4.7.0",
     "@msgpack/msgpack": "^3.1.2",
+    "@pptx-editor.dev/core": "0.9.1",
+    "@pptx-editor.dev/react": "0.9.1",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",
     "@radix-ui/react-aspect-ratio": "^1.1.7",

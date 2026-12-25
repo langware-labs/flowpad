@@ -1,12 +1,11 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ItOperationChip } from './ItOperationChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
 import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
-import { History, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ChevronRight, History, PanelRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { TabbedSideDrawer } from '@src/components/ui/side-drawer';
@@ -16,7 +15,15 @@ import { ProcessRunsPanel } from '@src/components/process-runs/ProcessRunsPanel'
 import type { ProcessEntry } from '@src/components/process-runs/process-run-store';
 import { ConversationView } from './ConversationView';
 import { useConversationProject } from './useConversationProject';
-import { ConversationBottomRibbon, type ConversationSideTab } from './ConversationBottomRibbon';
+import {
+  ConversationBottomRibbon,
+  type ConversationSideTab,
+  type ConversationSideTabInfo,
+} from './ConversationBottomRibbon';
+import type { AppDrawer, AppPanel } from '@src/components/conversation-app/useConversationApp';
+import { useIsMobile } from '@src/hooks/use-mobile';
+import { hasContext } from './conversation-context-aggregation';
+import { useConversationMessages } from './conversation-messages-query';
 import { ConversationContextPanel } from './ConversationContextPanel';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { ChannelParticipants } from './ChannelParticipants';
@@ -30,6 +37,12 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ConversationTasksButton } from './ConversationTasksButton';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useConversationTasks } from './task-it';
+
+/** A person closed this app's panel: it no longer opens by itself, on this computer. */
+const closedKey = (app: string) => `conversation-app-closed:${app}`;
+const isAppKeptClosed = (app: string) => localStorage.getItem(closedKey(app)) !== null;
+const keepAppClosed = (app: string, closed: boolean) =>
+  closed ? localStorage.setItem(closedKey(app), '1') : localStorage.removeItem(closedKey(app));
 
 interface ConversationPanelProps {
   /** Optional. Project-scoped conversations have no task. */
@@ -81,9 +94,9 @@ interface ConversationPanelProps {
  *   ┌─────────────────────────────────────┬──────────────┐
  *   │  Header (label only — toolbar empty)│              │
  *   │                                     │  Side drawer │
- *   │  ConversationView (bubbles + comp.) │  Cntxt|Runs  │
+ *   │  ConversationView (bubbles + comp.) │ App|Cntxt|Run│
  *   ├─────────────────────────────────────┴──────────────┤
- *   │  Bottom ribbon (toggle Context / Runs)             │
+ *   │  Bottom ribbon (the same tabs, as buttons)         │
  *   └────────────────────────────────────────────────────┘
  *
  * The drawer folds to the right when closed: instead of disappearing, it
@@ -92,7 +105,8 @@ interface ConversationPanelProps {
  * — clicking the active tab there also folds the drawer; clicking either
  * tab when folded re-opens the drawer to that tab.
  *
- * Tabs (left → right) match the ribbon order: Context, Runs.
+ * Tabs (left → right) match the ribbon order: the app, Context, Runs. One with nothing in it is not drawn.
+ *   - **The app** (`conversation-app/`) is what a special conversation shows beside its chat.
  *   - **Context** is per-message — switching the selected message
  *     wholesale-replaces the panel.
  *   - **Runs** is per-conversation — one row per AgenticProcess (Claude
@@ -271,7 +285,6 @@ export function ConversationPanel({
   // still exist in the DB stamped with task typeid; they no longer surface
   // here and need to be cleaned up out of band if visibility is desired.)
   const targetStr = convEntity?.typeId ? convEntity.typeId.toString() : '';
-  const showRuns = !!targetStr;
   const { processes: runProcesses } = useProcessesForTarget(targetStr, {
     enabled: !!targetStr,
   });
@@ -292,16 +305,34 @@ export function ConversationPanel({
   // Every task of this conversation, for the header's Tasks button.
   const conversationTasks = useConversationTasks(conversationId);
 
-  // Context first, then Runs. Runs is hidden entirely when there's no
-  // anchor to query (covered by `showRuns`).
-  const tabs = [
-    { id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) },
-    ...(showRuns
-      ? [{ id: 'runs' as const, label: runEntries.length > 0 ? `Runs ${runEntries.length}` : 'Runs', icon: History }]
-      : []),
+  // The conversation's app, drawn by the view inside the drawer's own tab. It opens by itself where there is room for
+  // it beside the chat, until the person closes it there once.
+  const mobile = useIsMobile();
+  const [appPanel, setAppPanel] = useState<AppPanel | null>(null);
+  const [appPlace, setAppPlace] = useState<HTMLElement | null>(null);
+  const appDrawer = useMemo<AppDrawer>(() => ({ element: appPlace, onPanel: setAppPanel }), [appPlace]);
+  const appName = appPanel?.app ?? null;
+  useEffect(() => {
+    if (!appName || mobile || isAppKeptClosed(appName)) return;
+    setActiveSideTab('app');
+    setSideOpen(true);
+  }, [appName, mobile, conversationId]);
+  // The app has nothing to show any more: its tab is gone, and so is a drawer that was open on it.
+  const appGone = activeSideTab === 'app' && !appPanel;
+  const activeTab: ConversationSideTab = appGone ? 'context' : activeSideTab;
+  const drawerOpen = sideOpen && !appGone;
+
+  // The app, then Context, then Runs. A tab is there when it has something to say; with none, neither are the
+  // strip and the ribbon that open them.
+  const contextShown = hasContext(useConversationMessages(conversationId), convEntity);
+  const tabs: ConversationSideTabInfo[] = [
+    ...(appPanel ? [{ id: 'app' as const, label: appPanel.title, icon: PanelRight, badge: appPanel.badge }] : []),
+    ...(contextShown ? [{ id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) }] : []),
+    ...(runEntries.length ? [{ id: 'runs' as const, label: t`Runs`, icon: History, badge: runEntries.length }] : []),
   ];
 
-  const drawerChildren: Partial<Record<ConversationSideTab, React.ReactNode>> = {
+  const drawerChildren: Record<ConversationSideTab, React.ReactNode> = {
+    app: <div ref={setAppPlace} className="flex min-h-0 flex-1 flex-col" />,
     context: (
       <ConversationContextPanel
         task={task ?? null}
@@ -313,37 +344,34 @@ export function ConversationPanel({
         onSelectEntity={selectEntity}
       />
     ),
-  };
-  if (showRuns) {
-    drawerChildren.runs = (
+    runs: (
       <ProcessRunsPanel
         entries={runEntries}
         currentEntry={runEntries.find((e) => e.process.id === focusedRunId) ?? null}
       />
-    );
-  }
-
-  const toggleSideTab = (tab: ConversationSideTab) => {
-    if (sideOpen && activeSideTab === tab) {
-      // Active tab clicked while drawer is open → collapse the drawer.
-      setSideOpen(false);
-      return;
-    }
-    setActiveSideTab(tab);
-    setSideOpen(true);
+    ),
   };
+
+  /** The person opened or closed the drawer. Closing it on the app's tab is remembered for that app. */
+  const showSide = (open: boolean, tab: ConversationSideTab = activeTab) => {
+    if (appPanel && tab === 'app') keepAppClosed(appPanel.app, !open);
+    setActiveSideTab(tab);
+    setSideOpen(open);
+  };
+  // Active tab clicked while drawer is open → collapse the drawer.
+  const toggleSideTab = (tab: ConversationSideTab) => showSide(!(sideOpen && activeTab === tab), tab);
 
   // Clicking a message's run-status one-liner opens that run in the Runs tab,
   // focused on it. Execution itself no longer pops the drawer — the user opens
   // it here on demand. No-op when the conversation has no Runs target.
   const openRun = useCallback(
     (processId: string) => {
-      if (!showRuns) return;
+      if (!targetStr) return;
       setFocusedRunId(processId);
       setActiveSideTab('runs');
       setSideOpen(true);
     },
-    [showRuns],
+    [targetStr],
   );
 
   const { cloudUser } = useAuth();
@@ -360,17 +388,17 @@ export function ConversationPanel({
     onThreadNavigate,
     agentId,
     onAnsweringChange: onAnsweringChange ?? setAnsweringId,
+    appDrawer,
   };
   const staffTicket = variant !== 'compact' && isStaffTicket(convEntity, viewerId);
 
   return (
-    <div className={`flex h-full min-h-0 flex-1 flex-col ${className ?? ''}`}>
+    <div className={`relative flex h-full min-h-0 flex-1 flex-col ${className ?? ''}`}>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {headerLabel !== null && (
             <div className={headerWrapper}>
               <EditableConversationTitle conv={convEntity ?? null} fallback={headerLabel} />
-              <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
               <HelpTurnChip conversationId={conversationId} />
               <ConversationTasksButton
@@ -394,6 +422,20 @@ export function ConversationPanel({
               answeringId={answeringId}
             />
           )}
+          {/* On a phone the strip and the ribbon are not drawn: the app's panel opens from here. */}
+          {appPanel && (
+            <button
+              type="button"
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-none border-b px-4 text-start text-sm font-medium hover:bg-accent md:hidden"
+              onClick={() => showSide(true, 'app')}
+              data-testid="conversation-app-open"
+            >
+              <PanelRight className="h-4 w-4 text-muted-foreground" />
+              {appPanel.title}
+              {appPanel.badge ? ` ${appPanel.badge}` : ''}
+              <ChevronRight className="ms-auto h-4 w-4 text-muted-foreground rtl:rotate-180" />
+            </button>
+          )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.
             <TicketPage key={conversationId} {...viewProps} />
@@ -404,39 +446,45 @@ export function ConversationPanel({
           )}
         </div>
 
-        {sideOpen ? (
-          <TabbedSideDrawer<ConversationSideTab>
-            open={sideOpen}
-            onOpenChange={setSideOpen}
-            closeIcon={PanelRightClose}
-            closeLabel="Fold drawer"
-            activeTab={activeSideTab}
-            onActiveTabChange={setActiveSideTab}
-            tabs={tabs}
-            width="w-72"
-            data-testid="conversation-side-drawer"
-          >
-            {drawerChildren}
-          </TabbedSideDrawer>
-        ) : (
-          // Collapsed strip — clicking the drawer icon folds it back open.
-          // A phone is one pane: the drawer and its ribbon are desktop chrome.
+        <TabbedSideDrawer<ConversationSideTab>
+          open={drawerOpen}
+          onOpenChange={(open) => showSide(open)}
+          closeIcon={PanelRightClose}
+          closeLabel={t`Fold drawer`}
+          activeTab={activeTab}
+          onActiveTabChange={(tab) => showSide(true, tab)}
+          tabs={tabs.map((tab) => (tab.badge ? { ...tab, label: `${tab.label} ${tab.badge}` } : tab))}
+          keepMounted={['app']}
+          width={activeTab === 'app' ? 'w-96' : 'w-72'}
+          // A phone is one pane: the open drawer takes it, over the chat.
+          className="max-md:absolute max-md:inset-0 max-md:z-30 max-md:w-full"
+          data-testid="conversation-side-drawer"
+        >
+          {drawerChildren}
+        </TabbedSideDrawer>
+        {!drawerOpen && tabs.length > 0 && (
+          // Collapsed strip — clicking the drawer icon folds it back open. Desktop chrome, like the ribbon.
           <div className="contents max-md:hidden">
             <CollapsedSideRail data-testid="conversation-side-drawer-collapsed">
-              <SideRailButton icon={PanelRightOpen} label={t`Expand drawer`} onClick={() => setSideOpen(true)} />
+              <SideRailButton
+                icon={PanelRightOpen}
+                label={t`Expand drawer`}
+                onClick={() => showSide(true, tabs.some((tab) => tab.id === activeTab) ? activeTab : tabs[0].id)}
+              />
             </CollapsedSideRail>
           </div>
         )}
       </div>
 
-      <div className="contents max-md:hidden">
-        <ConversationBottomRibbon
-          activeSideTab={sideOpen ? activeSideTab : null}
-          onToggleSideTab={toggleSideTab}
-          showRuns={showRuns}
-          runsBadge={runEntries.length}
-        />
-      </div>
+      {tabs.length > 0 && (
+        <div className="contents max-md:hidden">
+          <ConversationBottomRibbon
+            tabs={tabs}
+            activeSideTab={drawerOpen ? activeTab : null}
+            onToggleSideTab={toggleSideTab}
+          />
+        </div>
+      )}
 
       <OpenProjectComponent {...mappingDialogProps} />
     </div>

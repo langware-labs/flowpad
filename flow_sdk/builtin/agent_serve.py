@@ -786,6 +786,24 @@ def admits(source, author: str) -> bool:
     return bool(driver is not None and driver.open_inbound_for(getattr(source, "config", None)) and not allowlist)
 
 
+def call_refusal(source, person: str) -> str:
+    """Why the agent may not call *person* on the line *source*; ``""`` when it may.
+
+    It calls who the line allows, or anybody when the line is an open dialer (``open_dialer_for``). A line open
+    to every caller (``open_to_all``) is not one: that is who calls IN. A blocked person is never called, nor
+    anyone on a line that is off."""
+    from flow_sdk.builtin.agent_mailbox import on_list  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
+
+    if source.status != SourceStatus.ACTIVE.value:
+        return f"the line is {source.status}"
+    if on_list(source.blocked_senders, person):
+        return f"{person} is blocked on this line"
+    if on_list(source.allowed_senders, person) or driver_class(source).open_dialer_for(source.config or {}):
+        return ""
+    return f"{person} is not among the people this line may call. Allow them on the line, or let it call anyone"
+
+
 def is_own_outgoing(source, author: str) -> bool:
     """Did WE write this? The loop guard: an agent must never answer itself."""
     from flow_sdk.stream_inbox.projection import is_self_address  # noqa: PLC0415

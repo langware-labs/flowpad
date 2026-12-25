@@ -3,13 +3,17 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { useTheme } from 'next-themes';
 import type { IWorkbookData } from '@univerjs/presets';
 import type { FSRef } from '@sdk';
+import { errorMessage } from '@src/lib/error-message';
+import { changedOnDisk, readBytes, sameBytes } from '../file-conflict';
 import type { MountedWorkbook } from './univer-runtime';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export interface UniverXlsxEditorHandle {
-  /** Write the edits back into the .xlsx file. Resolves once the file is stored. */
-  save(): Promise<void>;
+  /** Write the edits back into the .xlsx file; `overwrite`: also over a change someone else made. */
+  save(overwrite?: boolean): Promise<void>;
+  /** Drop the edits and show the file as it is now. */
+  discard(): void;
 }
 
 interface UniverXlsxEditorProps {
@@ -22,26 +26,20 @@ interface UniverXlsxEditorProps {
   /** Non-null when the file holds something a save would lose: the editor is then read-only. */
   onReadOnlyReason?: (reason: string | null) => void;
   onSaveError?: (message: string | null) => void;
+  /** True when a save was held back because someone else changed the file; false once that is settled. */
+  onConflict?: (conflict: boolean) => void;
 }
 
 interface Session {
   mounted: MountedWorkbook;
   readOnly: boolean;
   /** The file as we last read or wrote it, and the snapshot it holds. A save writes the difference from these. */
-  stored: ArrayBuffer;
+  stored: Uint8Array<ArrayBuffer>;
   saved: IWorkbookData;
 }
 
 /** Workbooks left with unsaved edits, by file. Opening the file again shows them, until they are saved. */
 const unsaved = new Map<string, Pick<Session, 'stored' | 'saved'> & { current: IWorkbookData }>();
-
-function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
-  if (a.byteLength !== b.byteLength) return false;
-  const x = new Uint8Array(a);
-  const y = new Uint8Array(b);
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
-  return true;
-}
 
 /**
  * The .xlsx editor: the file as Excel shows it — fills, fonts, borders, widths, merges,
@@ -58,7 +56,7 @@ function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
  * our own save does not reset the selection and scroll position.
  */
 export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEditorProps>(function UniverXlsxEditor(
-  { fsRef, reloadKey, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError },
+  { fsRef, reloadKey, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError, onConflict },
   ref,
 ) {
   const { resolvedTheme } = useTheme();
@@ -71,28 +69,32 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [discarded, setDiscarded] = useState(0);
 
   // The latest props through a ref: opening and saving must not be redone because a parent re-rendered.
-  const callbacks = useRef({ fsRef, dark, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError });
-  callbacks.current = { fsRef, dark, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError };
+  const callbacks = useRef({ fsRef, dark, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError, onConflict });
+  callbacks.current = { fsRef, dark, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError, onConflict };
 
   const setDirty = useCallback((dirty: boolean) => {
     if (dirtyRef.current === dirty) return;
     dirtyRef.current = dirty;
-    if (!dirty) unsaved.delete(callbacks.current.fsRef.vpath);
+    if (!dirty) {
+      unsaved.delete(callbacks.current.fsRef.vpath);
+      callbacks.current.onConflict?.(false);
+    }
     callbacks.current.onDirtyChange?.(dirty);
   }, []);
 
   const path = fsRef.path;
 
   useEffect(() => {
-    // Unsaved edits win over an out-of-band change; the next save writes over it.
+    // Unsaved edits stay on screen over an out-of-band change; the next save asks which one to keep.
     if (dirtyRef.current) return;
     let cancelled = false;
     const load = async () => {
       try {
         const kept = unsaved.get(fsRef.vpath);
-        const bytes = kept?.stored ?? (await (await fsRef.readBlob()).arrayBuffer());
+        const bytes = kept?.stored ?? (await readBytes(fsRef));
         if (cancelled) return;
         if (sessionRef.current && sameBytes(sessionRef.current.stored, bytes)) return;
         setLoading(true);
@@ -100,7 +102,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
         const runtime = await import('./univer-runtime');
         const { snapshot, readOnlyReason } = kept
           ? { snapshot: kept.current, readOnlyReason: null } // only an editable workbook has edits to keep
-          : await runtime.workbookToUniver(bytes);
+          : await runtime.workbookToUniver(bytes.buffer);
         const container = containerRef.current;
         if (cancelled || dirtyRef.current || !container) return;
         sessionRef.current?.mounted.dispose();
@@ -119,7 +121,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
         if (kept) setDirty(true);
         callbacks.current.onReadOnlyReason?.(readOnlyReason);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        if (!cancelled) setError(errorMessage(err, String(err)));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -131,7 +133,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     // the blob is read through the same fsRef as path; keying on path + reloadKey
     // is the stable signal (see useFSRefContent's path-keying rationale).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, reloadKey]);
+  }, [path, reloadKey, discarded]);
 
   useEffect(
     () => () => {
@@ -150,35 +152,53 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     sessionRef.current?.mounted.setDarkMode(dark);
   }, [dark]);
 
-  const write = useCallback(async () => {
-    const session = sessionRef.current;
-    if (!session || session.readOnly) return;
-    const { mounted, stored, saved } = session;
-    try {
-      const runtime = await import('./univer-runtime');
-      const current = mounted.snapshot();
-      if (!runtime.hasEdits(saved, current)) {
-        setDirty(false);
-        return;
-      }
-      const bytes = await runtime.univerToWorkbook(saved, current, stored);
-      const { fsRef } = callbacks.current;
-      await fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
-      callbacks.current.onSaveError?.(null);
-      session.stored = bytes;
-      session.saved = current;
-      // An edit made while the file was being written is not in it. Once left, the edits are the kept ones.
-      const now = sessionRef.current === session ? mounted.snapshot() : unsaved.get(fsRef.vpath)?.current;
-      setDirty(!!now && runtime.hasEdits(current, now));
-    } catch (err) {
-      callbacks.current.onSaveError?.(err instanceof Error ? err.message : String(err));
-    }
+  const discard = useCallback(() => {
+    sessionRef.current?.mounted.dispose();
+    sessionRef.current = null;
+    setDirty(false);
+    setDiscarded((n) => n + 1);
   }, [setDirty]);
 
-  /** One write at a time: a save asked for during another one writes what came after it. */
-  const save = useCallback(() => (saving.current = saving.current.then(write)), [write]);
+  const write = useCallback(
+    async (overwrite: boolean) => {
+      const session = sessionRef.current;
+      if (!session || session.readOnly) return;
+      const { mounted, stored, saved } = session;
+      try {
+        const runtime = await import('./univer-runtime');
+        const current = mounted.snapshot();
+        if (!runtime.hasEdits(saved, current)) {
+          setDirty(false);
+          return;
+        }
+        const { fsRef, onConflict } = callbacks.current;
+        const bytes = new Uint8Array(await runtime.univerToWorkbook(saved, current, stored.buffer));
+        if (!overwrite && (await changedOnDisk(fsRef, stored))) {
+          onConflict?.(true);
+          return;
+        }
+        await fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
+        callbacks.current.onSaveError?.(null);
+        onConflict?.(false);
+        // An edit made while the file was being written is not in it. Once left, the edits are the kept ones.
+        const kept = sessionRef.current === session ? undefined : unsaved.get(fsRef.vpath);
+        Object.assign(kept ?? session, { stored: bytes, saved: current });
+        const now = sessionRef.current === session ? mounted.snapshot() : kept?.current;
+        setDirty(!!now && runtime.hasEdits(current, now));
+      } catch (err) {
+        callbacks.current.onSaveError?.(errorMessage(err, String(err)));
+      }
+    },
+    [setDirty],
+  );
 
-  useImperativeHandle(ref, () => ({ save }), [save]);
+  /** One write at a time: a save asked for during another one writes what came after it. */
+  const save = useCallback(
+    (overwrite = false) => (saving.current = saving.current.then(() => write(overwrite))),
+    [write],
+  );
+
+  useImperativeHandle(ref, () => ({ save, discard }), [save, discard]);
 
   // Cmd/Ctrl-S. Listened for on the window: while a cell is being edited the focus sits in
   // Univer's own editor, which it renders outside this component's subtree. The visibility

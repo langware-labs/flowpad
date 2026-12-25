@@ -138,6 +138,37 @@ One mechanism on every site — one control, one hook, two navigation calls.
   It is the `vibe` branch of a `VibeSwap` in `HomeLanding.tsx`. The strip's "+" →
   "New Vibe" goes there.
 
+## The Vibe button
+
+**"Do this with a chat", on any screen.** `VibeButton` (`ui/src/components/vibe-button/`) opens Vibe with a chat that already
+knows where it was opened and what its job is, and the screen to work in beside it. A screen says only what is its own
+(`VibeTask`):
+
+```tsx
+<VibeButton
+  title={t`Automate messages like this`}
+  about={[messageId]}                                        // what it was opened on
+  task="Use the auto-stream-inbox skill to automate messages like …"
+  beside={DockPointer.forAutomations({ creating: 'message', tag })}   // any screen: it is a DockPointer
+  ask={t`What should happen with messages like this?`}        // the empty chat's question
+  chatKey={`automate:${message.id}`}                          // the same key opens the same chat again
+/>
+```
+
+- **The chat is told** (`vibeTaskInstructions`, its standing instructions) the view, address and entity it was opened from,
+  what it is about, what is beside it, and the task. **Ids only**: a title or a message is someone else's text. What the user
+  wants to achieve is their first message; a caller that already has it passes `request`, sent as "To achieve: …".
+- **Nothing runs on the click.** The chat is created, or found by `chatKey` (the process's `context_key`), and waits.
+- `beside` opens as the chat's child tab (`openDocInChat`) and is its first `last_shown`, so a reload finds it again. Without
+  `beside` it is a plain Vibe chat.
+- `useVibeTask(task)` is the same click for a control that is not a button (a menu row). `available` is false where no
+  session can run (the hub): offer nothing there.
+- **The page and its chat work on the same thing** (`ui/src/hooks/use-chat-beside.ts`): `useChatBeside()` is the chat a page is open
+  beside, `useTellChat(chat, state)` tells it what the page shows. The message automation page is the first
+  (`docs/automations.md`).
+- A page that holds edits in progress declares `updatesItself` in `VIEWER_REGISTRY`: it follows its data by itself, and is
+  not rebuilt when the agent's turn ends.
+
 ## Asset/file → Vibe
 
 Asset-origin Vibe is target-specific:
@@ -316,6 +347,7 @@ Projectless asset entry also requires a project before a Chat can be created.
 | Enter / exit: the switch and its hook | `ui/src/components/view-mode/VibeSwitch.tsx`, `use-vibe-switch.ts` |
 | Enter / exit: the navigation calls | `ui/src/navigation/NavigationActions.ts` (`enterVibe`, `exitVibe`) |
 | Enter / exit: what happens to nested tabs | `flow_sdk/builtin/tab.py` (`_carry_children_out`, `_adopt_children_back`) |
+| The Vibe button | `ui/src/components/vibe-button/VibeButton.tsx`, `open-vibe-task.ts`; `ui/src/hooks/use-chat-beside.ts` |
 | Theme (hub palette + gradients) | `ui/src/styles/index.css` (`[data-view='vibe']`) |
 | VibeHome + build submit | `ui/src/pages/home-landing/HomeLanding.tsx` |
 | Layout rule (workspace vs home vs content) | `ui/src/navigation/dock-layout.ts` (`resolveDockLayout`); `flow-page.tsx` renders it |

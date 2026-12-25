@@ -44,8 +44,8 @@ export function SealedValuesPanel({
 
   const load = useCallback(async () => {
     if (!conversationId || !dataContext.caps.localFiles) return; // sealed values live in this machine's store
-    // Cancel any superseded read and pass an AbortSignal so `dataManager._inFlightGets` cannot
-    // dedupe a post-mutation / post-arrival reload onto an older in-flight GET.
+    // Cancel any superseded read and pass an AbortSignal so it cannot be
+    // shared with a post-mutation / post-arrival reload.
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;

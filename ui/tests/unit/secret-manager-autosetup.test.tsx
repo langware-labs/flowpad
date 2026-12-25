@@ -1,22 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { credentialsService, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
+import { credentialsService, type ActiveVault, type CloudLinkState, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
 import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { TooltipProvider } from '@src/components/ui/tooltip';
-import { ProjectCloudProjectCard } from '@src/components/project-home/ProjectCloudProjectCard';
+import { onePassword } from './_vault-fixtures';
 
 const OP = {
   name: 'onepassword',
   title: '1Password',
   fields: [],
-  sign_in_label: 'Open 1Password',
   choice_field: 'vault',
 };
 const GCP = {
   name: 'gcp',
-  title: 'Google Cloud Secret Manager',
+  title: 'Google Secret Manager',
+  vendor: 'Google',
+  choice_field: 'project',
   fields: [],
-  sign_in_label: 'Sign in with Google',
   cloud_provider: 'gcp',
 };
 
@@ -32,13 +33,18 @@ const found = (over: Partial<ManagerDiscovery>): ManagerDiscovery => ({
   ...over,
 });
 
-const open = (managers: object[]) => {
+const LINKED: CloudLinkState = { link: { provider: 'gcp', project_id: 'acme-prod' }, default: null, effective: null };
+let client: QueryClient;
+const open = (managers: object[], own?: { current: ActiveVault | null }) => {
   vi.spyOn(credentialsService, 'listManagers').mockResolvedValue(managers as SecretManagerInfo[]);
-  const props = { projectId: 'p-1', onDone: vi.fn(), onCancel: vi.fn() };
+  client = new QueryClient();
+  const props = { projectId: 'p-1', onDone: vi.fn(), onCancel: vi.fn(), own };
   render(
-    <TooltipProvider>
-      <SecretVaultPicker {...props} />
-    </TooltipProvider>,
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <SecretVaultPicker {...props} />
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
   return props;
 };
@@ -64,20 +70,26 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
     });
   });
 
-  it('locked: Open 1Password signs in, checks again, then saves', async () => {
+  it('locked: Unlock asks in 1Password, checks again, then saves', async () => {
     vi.spyOn(credentialsService, 'discoverManager')
       .mockResolvedValueOnce(
         found({ needs: 'sign_in', checks: [{ id: 'signin', label: 'Signed in', state: 'signed_out', detail: '' }] }),
       )
       .mockResolvedValueOnce(found({ name: 'Project shop', config: { vault: 'Project shop' } }));
-    const signIn = vi.spyOn(credentialsService, 'signInManager').mockResolvedValue({} as never);
+    let approve = () => {};
+    const signIn = vi
+      .spyOn(credentialsService, 'signInManager')
+      .mockReturnValue(new Promise((done) => (approve = () => done({ ok: true, detail: '' }))));
     vi.spyOn(credentialsService, 'addVault').mockResolvedValue({} as never);
     const props = open([OP]);
 
     fireEvent.click(await screen.findByTestId('secret-manager-option-onepassword'));
     const button = await screen.findByTestId('secret-discovery-sign-in');
-    expect(button.textContent).toBe('Open 1Password');
+    expect(button.textContent).toBe('Unlock');
+    expect(screen.getByTestId('secret-discovery-check-signin').textContent).toContain('1Password accountLocked');
     fireEvent.click(button);
+    expect(screen.getByTestId('secret-discovery-check-signin').textContent).toContain('Approve in 1Password');
+    approve();
     await vi.waitFor(() => expect(props.onDone).toHaveBeenCalled());
     expect(signIn).toHaveBeenCalledWith('onepassword');
   });
@@ -105,7 +117,7 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
         }),
       )
       .mockResolvedValueOnce(found({ name: 'acme-prod', config: { project: 'acme-prod', prefix: 'shop_' } }));
-    const link = vi.spyOn(credentialsService, 'setCloudLink').mockResolvedValue({} as never);
+    const link = vi.spyOn(credentialsService, 'setCloudLink').mockResolvedValue(LINKED);
     vi.spyOn(credentialsService, 'addVault').mockResolvedValue({} as never);
     const props = open([GCP]);
 
@@ -113,7 +125,8 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
     fireEvent.click(await screen.findByTestId('secret-discovery-choice-acme-prod'));
     fireEvent.click(screen.getByTestId('secret-discovery-use'));
     await vi.waitFor(() => expect(props.onDone).toHaveBeenCalled());
-    expect(link).toHaveBeenCalledWith('p-1', { provider: 'gcp', project_id: 'acme-prod' });
+    expect(link).toHaveBeenCalledWith('p-1', { provider: 'gcp', project_id: 'acme-prod' }, false);
+    expect(client.getQueryData(['cloud-link', 'p-1']), 'every row that names it shows it').toBe(LINKED);
   });
 
   it('a manager that cannot discover keeps its form', async () => {
@@ -125,68 +138,31 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
   });
 });
 
-describe('Cloud project card — the same checks as adding the vault', () => {
-  const signedOut = found({
-    needs: 'sign_in',
-    checks: [
-      { id: 'cli', label: 'Google Cloud CLI', state: 'ok', detail: '' },
-      { id: 'signin', label: 'Signed in', state: 'signed_out', detail: '' },
-    ],
-  });
-  const listed = found({ needs: 'pick', choices: [{ value: 'acme-prod', label: 'acme-prod', detail: '' }] });
+describe('SecretVaultPicker — for the project or for me', () => {
+  it('starts on the project; for me it is kept on this computer and says what it replaces', async () => {
+    const look = vi
+      .spyOn(credentialsService, 'discoverManager')
+      .mockResolvedValue(found({ name: 'Flowpad', config: { vault: 'Flowpad' } }));
+    const keep = vi.spyOn(credentialsService, 'setGlobalVault').mockResolvedValue(null);
+    const add = vi.spyOn(credentialsService, 'addVault').mockResolvedValue({} as never);
+    const props = open([OP], { current: onePassword(null) });
 
-  const card = async () => {
-    vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([OP, GCP] as SecretManagerInfo[]);
-    vi.spyOn(credentialsService, 'cloudLink').mockResolvedValue({
-      link: null,
-      default: null,
-      effective: null,
-    } as never);
-    render(
-      <TooltipProvider>
-        <ProjectCloudProjectCard project={{ id: 'p-1' } as never} />
-      </TooltipProvider>,
-    );
-    fireEvent.click(await screen.findByTestId('project-cloud-trigger'));
-  };
-
-  it('signed out: Sign in with Google, then the projects, then Link', async () => {
-    vi.spyOn(credentialsService, 'cloudProjects')
-      .mockResolvedValueOnce(signedOut)
-      .mockResolvedValue(listed);
-    const signIn = vi.spyOn(credentialsService, 'signInManager').mockResolvedValue({ ok: true, detail: '' });
-    const link = vi
-      .spyOn(credentialsService, 'setCloudLink')
-      .mockResolvedValue({ link: { provider: 'gcp', project_id: 'acme-prod' } } as never);
-    await card();
-    expect(screen.getByTestId('project-cloud-card').textContent).toContain('Cloud provider');
-    expect(screen.getByTestId('project-cloud-trigger').textContent).toBe('Not set');
-
-    const button = await screen.findByTestId('secret-discovery-sign-in');
-    expect(button.textContent).toBe('Sign in with Google');
-    fireEvent.click(button);
-    await screen.findByTestId('secret-discovery-choice-acme-prod');
-    expect(signIn).toHaveBeenCalledWith('gcp');
-    expect(screen.queryByTestId('project-cloud-provider-aws')).toBeNull();
-    fireEvent.click(screen.getByTestId('project-cloud-link'));
-    await vi.waitFor(() =>
-      expect(link).toHaveBeenCalledWith('p-1', { provider: 'gcp', project_id: 'acme-prod' }, true),
-    );
-    await vi.waitFor(() =>
-      expect(screen.getByTestId('project-cloud-trigger').textContent).toContain('Google Cloud · acme-prod'),
-    );
-    expect(screen.getByTestId('project-cloud-trigger').querySelector('[data-testid=cloud-logo-gcp]')).not.toBeNull();
+    const where = await screen.findByTestId('secret-vault-saved-for');
+    expect(where.dataset.for).toBe('project');
+    expect(where.textContent).toContain('Goes into git with the project. Teammates read from it.');
+    await screen.findByTestId('secret-manager-option-onepassword');
+    fireEvent.click(screen.getByText('Me'));
+    expect(where.textContent).toContain('Yours alone, on this computer. It replaces 1Password · Private.');
+    fireEvent.click(screen.getByTestId('secret-manager-option-onepassword'));
+    await vi.waitFor(() => expect(props.onDone).toHaveBeenCalled());
+    expect(look).toHaveBeenCalledWith('onepassword', null);
+    expect(keep).toHaveBeenCalledWith({ manager: 'onepassword', config: { vault: 'Flowpad' } });
+    expect(add).not.toHaveBeenCalled();
   });
 
-  it('gcloud missing: Install', async () => {
-    vi.spyOn(credentialsService, 'cloudProjects').mockResolvedValue(found({
-        needs: 'install',
-        checks: [{ id: 'cli', label: 'Google Cloud CLI', state: 'missing', detail: '' }],
-      }));
-    const install = vi.spyOn(credentialsService, 'installManager').mockResolvedValue({ ok: true, detail: '' });
-    await card();
-
-    fireEvent.click(await screen.findByTestId('secret-discovery-install'));
-    await vi.waitFor(() => expect(install).toHaveBeenCalledWith('gcp'));
+  it('from a share or a deploy it is the project’s, with nothing to choose', async () => {
+    open([OP]);
+    await screen.findByTestId('secret-manager-option-onepassword');
+    expect(screen.queryByTestId('secret-vault-saved-for')).toBeNull();
   });
 });

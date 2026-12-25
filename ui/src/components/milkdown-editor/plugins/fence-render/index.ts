@@ -47,5 +47,5 @@ export { registerFenceRenderer, getFenceRenderer } from './registry';
 export type { FenceRenderer, FenceRenderContext, FenceTheme } from './registry';
 export { setFenceMode, fenceModeFromDecorations, fenceModeKey } from './fence-mode';
 export { fenceHostServicesCtx, NO_HOST_SERVICES } from './host-services';
-export type { FenceHostServices } from './host-services';
+export type { BlockLinks, FenceHostServices } from './host-services';
 export type { FenceMode } from './fence-mode';

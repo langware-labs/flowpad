@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BrowserTab, QueryRequest, type BrowserStatus, type Project } from '@sdk';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BrowserTab, Project, QueryRequest, type BrowserStatus } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 
@@ -8,6 +8,28 @@ const POLL_MS = 5000;
 
 /** One request for every row that asks at once: a list of channels asks once, not once per row. */
 let shared: { project: Project; at: number; pending: Promise<BrowserStatus | null> } | null = null;
+// A change drops it before any row asks again: registered first, for the page's life.
+Project.onBrowsersChanged(() => (shared = null));
+
+/** Read this computer's browsers with `ask`: now, when one changes, when the page is shown again, and every few
+ *  seconds for what nothing says — a window closed by hand, a session's last browser call. A hidden page asks nothing. */
+export function useBrowserNews(ask: () => unknown, enabled = true): void {
+  useEffect(() => {
+    if (!enabled) return;
+    void ask();
+    const tick = () => {
+      if (!document.hidden) void ask();
+    };
+    const id = window.setInterval(tick, POLL_MS);
+    const off = Project.onBrowsersChanged(tick);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      off();
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [ask, enabled]);
+}
 
 function statusOf(project: Project, fresh: boolean, session: string): Promise<BrowserStatus | null> {
   // A session's answer also holds the browser only it was given (one no list shows): its own, never shared.
@@ -29,27 +51,21 @@ export function useChannelBrowsers(session = ''): {
 } {
   const { project } = useProjectLocation();
   const [status, setStatus] = useState<BrowserStatus | null>(null);
+  const asked = useRef(0);
   const load = useCallback(
     (fresh = false) => {
-      if (project)
-        void statusOf(project, fresh, session).then((next) =>
-          // The same answer again keeps the old object: a poll that finds nothing new re-renders nothing.
-          setStatus((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next)),
-        );
+      if (!project) return;
+      const mine = ++asked.current;
+      void statusOf(project, fresh, session).then((next) => {
+        // An answer asked for before a change never replaces the one asked for after it.
+        if (mine !== asked.current) return;
+        // The same answer again keeps the old object: a poll that finds nothing new re-renders nothing.
+        setStatus((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      });
     },
     [project, session],
   );
-  useEffect(() => {
-    load();
-    // A hidden tab shows nothing: skip its polls, catch up when it is shown again.
-    const tick = () => !document.hidden && load();
-    const id = window.setInterval(tick, POLL_MS);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [load]);
+  useBrowserNews(load);
   const refresh = useCallback(() => load(true), [load]);
   return { status, project: project ?? null, refresh };
 }

@@ -442,6 +442,10 @@ async def test_the_allowlist_is_the_rows_never_the_files(scope):
     legacy = DataSource.model_validate({"name": "old", "provider": _Mailbox.provider, "inbound_allowed_senders": ["U1"]})
     assert legacy.allowed_senders == ["U1"], "a row written before the rename still reads"
 
+    for typed in ("+972501234567\n+14155550100", "+972501234567, +14155550100"):
+        row = DataSource.model_validate({"name": "typed", "provider": _Mailbox.provider, "config": {"allowed_senders": typed}})
+        assert row.allowed_senders == ["+972501234567", "+14155550100"], "the CLI passes a list as it was typed"
+
 
 async def test_the_owner_is_the_entity_itself(scope):
     from flow_sdk.builtin.agent import Agent

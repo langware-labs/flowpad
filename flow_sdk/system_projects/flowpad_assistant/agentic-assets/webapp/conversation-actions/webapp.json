@@ -1,0 +1,7 @@
+{
+  "name": "conversation-actions",
+  "title": "Decisions",
+  "description": "Beside a conversation its channel offers actions on (approve, close): what each person decided last.",
+  "kind": "application.web.conversation",
+  "build": "."
+}

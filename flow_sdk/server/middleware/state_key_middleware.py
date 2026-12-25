@@ -2,8 +2,9 @@
 
 Runs right after the cookie gate (which already admitted the request as coming from this machine).
 Machine callers — the CLI, workers, Electron's main process — present the gate token as a header and
-pass; everything else that reaches ``/api/*`` or a WebSocket, including the app's own windows and
-every page they show, must carry a state key (``flow_sdk/server/page_state.py``).
+pass; everything else that reaches ``/api/*`` or any WebSocket, including the app's own windows and
+every page they show, must carry a state key (``flow_sdk/server/page_state.py``). Two calls need none: a page
+Flowpad did not open asking the user for one, and waiting for the answer (``flow_sdk/server/page_access.py``).
 
 What is guarded is what a page can USE the API for: requests it makes from script (`fetch`, XHR, a
 WebSocket — `Sec-Fetch-Mode: cors|websocket`) and anything that is not a plain read. A browser's own
@@ -25,7 +26,7 @@ from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from flow_sdk.instance_settings import cookie_gate
-from flow_sdk.server import page_state
+from flow_sdk.server import page_access, page_state
 from flow_sdk.utils.networking import is_loopback
 
 from .cookie_gate_middleware import deny
@@ -34,6 +35,9 @@ from .local_cookiegate_middleware import _is_cors_preflight
 _MESSAGE = "This page was not opened by Flowpad on this computer, so it may not use it."
 #: A read the browser makes on its own: it cannot carry a header, and a page cannot read the answer.
 _PLAIN_MODES = ("navigate", "no-cors")
+_CLOSE = {"type": "websocket.close", "code": 1008, "reason": "state-key"}
+#: What ends a socket, or an answer, in place of its next frame.
+_LAST = {"websocket.send": _CLOSE, "http.response.body": {"type": "http.response.body", "body": b"", "more_body": False}}
 
 
 def _is_plain_read(scope: Scope, conn: HTTPConnection) -> bool:
@@ -49,7 +53,8 @@ class StateKeyMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] not in ("http", "websocket") or not scope["path"].startswith("/api/") or not page_state.enforced():
+        guarded = scope["type"] == "websocket" or (scope["type"] == "http" and scope["path"].startswith("/api/"))
+        if not guarded or not page_state.enforced():
             await self.app(scope, receive, send)
             return
 
@@ -64,7 +69,45 @@ class StateKeyMiddleware:
         state = page_state.lookup(key)
         if state is not None:
             scope.setdefault("state", {}).update(page_state=state, page_state_key=key)
-        if state is None and not _is_plain_read(scope, conn):
+            if state.grant == "approved":
+                receive, send = _while_the_key_holds(key, scope, receive, send)
+        elif not _is_plain_read(scope, conn) and not page_access.needs_no_key(scope, conn):
             await deny(scope, receive, send, _MESSAGE, details={"state": "missing" if not key else "unknown"})
             return
         await self.app(scope, receive, send)
+
+
+def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -> tuple[Receive, Send]:
+    """What a page has open outlives the check that let it in. Once the user takes the page's key back, a call not
+    answered yet is refused, and the next frame of a socket or a streaming answer ends it instead. An answer that
+    has stated its length is let finish: cut short it breaks the connection, and a dev server in between then
+    leaves the page waiting for the rest."""
+    ended = sized = False
+
+    async def end(last) -> None:
+        nonlocal ended
+        ended = True
+        await send(last)
+
+    async def held_receive():
+        message = await receive()
+        if message["type"] == "websocket.receive" and page_state.lookup(key) is None:
+            await end(_CLOSE)
+            return {"type": "websocket.disconnect", "code": _CLOSE["code"]}
+        return message
+
+    async def held_send(message) -> None:
+        nonlocal ended, sized
+        if ended:
+            return
+        gone = page_state.lookup(key) is None
+        if message["type"] == "http.response.start":
+            if gone:
+                ended = True
+                await deny(scope, receive, send, _MESSAGE, details={"state": "unknown"})
+                return
+            sized = any(name.lower() == b"content-length" for name, _ in message.get("headers", ()))
+        last = None if sized else _LAST.get(message["type"])
+        await (end(last) if gone and last else send(message))
+
+    return held_receive, held_send

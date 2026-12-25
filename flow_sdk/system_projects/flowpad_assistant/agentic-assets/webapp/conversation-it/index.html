@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>What each machine answered</title></head>
+  <body>
+    <main class="app"></main>
+    <script type="module">
+      import { conversationApp, h } from '/sdk/flowpad-sdk.js';
+      const app = await conversationApp.start();
+      const t = app.text;
+      /** state → tone, words, whether its machine can be opened. */
+      const view = ({ state, woke }) =>
+        ({
+          done: ['good', woke ? t('Woke the paused machine · done') : t('IT session · done'), true],
+          off: ['warn', t('IT is disabled on this machine'), false],
+          failed: ['bad', t('IT session failed'), true],
+          signed_in: ['bad', t('Not run — someone is signed in on this machine'), false],
+        })[state] ?? ['', t('Unreachable'), true];
+      /** A send with no operation name is an operation of its own, keyed by a random id: nothing to show for it. */
+      const UNNAMED = /^[0-9a-f]{32}$/;
+
+      function short(value) {
+        if (value == null) return '—';
+        if (Array.isArray(value)) return String(value.length);
+        if (typeof value === 'object') return Object.keys(value).join(', ') || '—';
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        return text.length > 60 ? `${text.slice(0, 57)}…` : text;
+      }
+      const fields = (value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? h('div', { class: 'row wrap' }, ...Object.entries(value).map(([k, v]) => h('span', { class: 'chip' }, `${k}: ${short(v)}`)))
+          : null;
+      const nameOf = (m) => (m.it_reply.code_last4 ? `••••${m.it_reply.code_last4}` : t('machine'));
+      /** One button per disabled machine; it is named only where there is more than one. */
+      const runs = (rows) => rows.filter((m) => m.it_reply.state === 'off').map((m, _, off) => ({
+        id: `run-${m.id}`, act: { name: 'it.enable_and_run', args: { message: m.id } },
+        label: off.length === 1 ? t('Enable and run') : t('Enable and run on {machine}', { machine: nameOf(m) }),
+      }));
+
+      /** Each request with every machine's latest answer to it, in the order the machines first answered. An answer
+       *  that names no request here, or one its request's agent did not write, is on its own. */
+      function sendsOf(all) {
+        const sends = all.filter((m) => m.it_request?.send_id).map((m) => ({ ask: m, rows: new Map(), answers: [] }));
+        const alone = [];
+        for (const m of all.filter((m) => m.it_reply)) {
+          const send = sends.find(({ ask }) => ask.it_request.send_id === m.it_reply.send_id);
+          if (!send || (send.ask.it_request.agent_id && m.sender_id !== send.ask.it_request.agent_id)) alone.push(m);
+          else {
+            send.rows.set(m.it_reply.node_typeid, m);
+            send.answers.push(m.id);
+          }
+        }
+        return { sends: sends.filter((s) => s.rows.size).map((s) => ({ ...s, rows: [...s.rows.values()] })), alone };
+      }
+
+      const open = new Set();
+      function machine(m) {
+        const [tone, words, canOpen] = view(m.it_reply);
+        const answered = m.it_reply.state === 'done' || m.it_reply.state === 'failed';
+        const failed = h('p', { class: 'error', role: 'alert', hidden: true });
+        const does = (label, act, args) =>
+          h('button', { class: 'quiet', onclick: async ({ currentTarget: button }) => {
+            button.disabled = true;
+            failed.hidden = true;
+            try { await app.act(act, args); } catch (error) { failed.hidden = false; failed.textContent = error.message; }
+            button.disabled = false;
+          } }, label);
+        const answer = h('details', { open: open.has(m.id) },
+          h('summary', {}, m.text), fields(m.it_reply.value));
+        answer.addEventListener('toggle', () => (answer.open ? open.add(m.id) : open.delete(m.id)));
+        return h('div', { class: 'item', 'data-machine': m.it_reply.state },
+          h('div', { class: 'row wrap' }, h('code', {}, nameOf(m)), h('span', { class: 'chip', 'data-tone': tone }, words),
+            canOpen && does(t('Open machine'), 'it.open_machine', { message: m.id }),
+            m.it_reply.state === 'off' && does(t('Enable and run'), 'it.enable_and_run', { message: m.id })),
+          answered && answer, failed);
+      }
+
+      app.onMessages(({ all }) => {
+        const { sends, alone } = sendsOf(all);
+        const newest = all.filter((m) => m.it_request || m.it_reply).at(-1);
+        const operation = newest?.it_request?.op_id ?? newest?.it_reply?.op_id ?? '';
+        document.querySelector('.app').replaceChildren(
+          ...(operation && !UNNAMED.test(operation) ? [h('div', { class: 'row' }, h('span', { class: 'muted' }, t('Operation')), h('code', {}, operation))] : []),
+          ...[...sends].reverse().map(({ ask, rows }) =>
+            h('section', { class: 'card list' }, h('h2', {}, ask.text), ...rows.map(machine))),
+          ...(alone.length ? [h('section', { class: 'card list' }, ...alone.map(machine))] : []),
+          h('button', { class: 'link muted small', onclick: () => app.act('it.about') }, t('Learn more')));
+        app.show({
+          actions: Object.fromEntries([
+            ...sends.map(({ ask, rows }) => [ask.id, runs(rows)]),
+            ...alone.map((m) => [m.id, runs([m])]),
+          ]),
+          panel: sends.length || alone.length ? { title: t('Machines'), badge: sends.at(-1)?.rows.length } : null,
+          fold: sends.flatMap((s) => s.answers),
+        });
+      });
+    </script>
+  </body>
+</html>

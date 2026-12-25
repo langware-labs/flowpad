@@ -1,52 +1,57 @@
-"""``FakeRealtime`` — OpenAI's Realtime calls, sideband socket and audio endpoints on a loopback port.
+"""``FakeLive`` — OpenAI's live sessions, their sideband socket and its audio endpoints on a loopback port.
 
 A voice source is tested against this the way a mail source is tested against a loopback IMAP: the
 real SDK talks to it (``base_url``), so the call is created, accepted, held and hung up through the
-same code a live call runs. It plays one scripted caller per call:
+same code a live call runs. It plays one scripted caller per call, as the provider does — in fragments,
+with their times, and never saying that a sentence is done:
 
-1. the voice starts greeting (a response in progress);
-2. meanwhile the caller speaks ``utterance`` — as partials, then the finished sentence (``heard``);
-3. the voice asks the agent (``ask_agent`` with the utterance) and the answer comes back while the
-   greeting is still being spoken — the client must hold its ``response.create`` until it is done;
-4. the greeting finishes (``said``), the voice says the answer (``said``) and the caller hangs up.
+1. the voice starts greeting, and the caller speaks ``utterance`` over it;
+2. the voice asks its client (the request carries no text), says a filler, and waits for the answer;
+3. it reads the answer out and the caller hangs up.
 
-What the client sent is kept (``requests``, ``socket_frames``) for a test to read.
+``talks_over``: the caller says this while the answer is being read. ``drops``: the line dies while the
+agent works. What the client sent is kept (``requests``, ``frames``), and what the voice said on calls that
+ran their course (``spoken``).
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import time
 from typing import Any, Optional
 
 GREETING = "Hello, how can I help?"
+FILLER = "Let me check that."
 SDP_ANSWER = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=fake-answer\r\n"
 
 
-class FakeRealtime:
-    def __init__(self, *, utterance: str = "What is on my plate today?"):
-        self.utterance = utterance
+class FakeLive:
+    def __init__(self):
+        self.utterance = "What is on my plate today?"
+        self.talks_over = ""
+        self.drops = False
+        #: The account the key belongs to is refused (a call then cannot be taken).
+        self.refuses = False
         self.requests: list[tuple[str, str]] = []
-        self.socket_frames: list[dict] = []
-        self.answers: list[str] = []
-        #: Whether the client asked the voice to speak the answer while the greeting was still going —
-        #: which a real provider refuses (``conversation_already_has_active_response``).
-        self.asked_to_speak_early = False
-        #: Each ``accept``'s session, as posted — the instructions the voice was given.
-        self.accepted: list[dict] = []
+        self.frames: list[dict] = []
+        #: Each call's session, as created or accepted — the instructions the voice was given.
+        self.sessions: list[dict] = []
+        self.spoken: list[str] = []
         self._calls = 0
         self._runner: Any = None
         self.base_url = ""
 
-    async def __aenter__(self) -> "FakeRealtime":
+    async def __aenter__(self) -> "FakeLive":
         from aiohttp import web  # noqa: PLC0415
 
         app = web.Application()
-        app.router.add_post("/v1/realtime/calls", self._create)
-        app.router.add_post("/v1/realtime/calls/{call_id}/{verb}", self._verb)
-        app.router.add_get("/v1/realtime", self._socket)
+        app.router.add_post("/v1/live/sessions", self._create)
+        app.router.add_get("/v1/live/sessions/{session_id}/attach", self._attach)
+        app.router.add_post("/v1/live/sessions/{session_id}/{verb}", self._verb)
         app.router.add_post("/v1/audio/transcriptions", self._transcribe)
-        app.router.add_post("/v1/audio/speech", self._speech)
+        app.router.add_post("/v1/chat/completions", self._speech)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
         site = web.TCPSite(self._runner, "127.0.0.1", 0)
@@ -60,27 +65,31 @@ class FakeRealtime:
             await self._runner.cleanup()
 
     def verbs(self) -> list[str]:
-        """The call-control verbs the client used, in order (``create``, ``accept``, ``hangup`` …)."""
+        """The call-control verbs the client used, in order (``create``, ``accept``, ``attach`` …)."""
         return [verb for verb, _ in self.requests]
 
     # ── HTTP ────────────────────────────────────────────────────────────────
     async def _create(self, request):
         from aiohttp import web  # noqa: PLC0415
 
-        form = await request.post()
+        body = await request.json()
         self._calls += 1
-        call_id = f"rtc_fake{self._calls}"
-        self.requests.append(("create", str(form.get("sdp") or "")))
-        return web.Response(text=SDP_ANSWER, content_type="application/sdp",
-                            headers={"Location": f"/v1/realtime/calls/{call_id}"})
+        self.requests.append(("create", body["transport"]["sdp"]))
+        self.sessions.append(body["session"])
+        if self.refuses:
+            return web.json_response({"error": {"message": "This key may not start calls."}}, status=403)
+        return web.json_response({"session": {"id": f"live_fake{self._calls}", "model": body["session"]["model"], "status": "active"},
+                                  "transport": {"type": "webrtc", "sdp": SDP_ANSWER}})
 
     async def _verb(self, request):
         from aiohttp import web  # noqa: PLC0415
 
         verb = request.match_info["verb"]
-        self.requests.append((verb, request.match_info["call_id"]))
+        self.requests.append((verb, request.match_info["session_id"]))
         if verb == "accept":
-            self.accepted.append(await request.json())
+            self.sessions.append((await request.json())["session"])
+        if self.refuses:
+            return web.json_response({"error": {"message": "The caller is gone."}}, status=404)
         return web.json_response({})
 
     async def _transcribe(self, request):
@@ -88,110 +97,145 @@ class FakeRealtime:
 
         await request.read()
         self.requests.append(("transcribe", ""))
-        return web.Response(text=self.utterance, content_type="text/plain")
+        return web.json_response({"text": self.utterance})
 
     async def _speech(self, request):
         from aiohttp import web  # noqa: PLC0415
 
         body = await request.json()
-        self.requests.append(("speech", str(body.get("input") or "")))
-        return web.Response(body=b"ID3" + str(body.get("input") or "").encode(), content_type="audio/mpeg")
+        text = body["messages"][-1]["content"].split("<text>", 1)[1].removesuffix("</text>")
+        self.requests.append(("speech", text))
+        self.spoken.append(text)
+        clip = base64.b64encode(b"ID3" + text.encode()).decode()
+        return web.json_response({"id": "c", "object": "chat.completion", "created": 0, "model": body["model"], "choices": [
+            {"index": 0, "finish_reason": "stop", "message": {
+                "role": "assistant", "content": None, "audio": {"id": "a", "data": clip, "transcript": text, "expires_at": 0}}}]})
 
     # ── the sideband ────────────────────────────────────────────────────────
-    async def _socket(self, request):
-        from aiohttp import WSMsgType, web  # noqa: PLC0415
+    async def _attach(self, request):
+        from aiohttp import web  # noqa: PLC0415
 
         ws = web.WebSocketResponse()
         await ws.prepare(request)
-        call_id = request.query.get("call_id", "")
-        self.requests.append(("sideband", call_id))
-        answered: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
-
-        async def read() -> None:
-            async for msg in ws:
-                if msg.type != WSMsgType.TEXT:
-                    continue
-                frame = json.loads(msg.data)
-                self.socket_frames.append(frame)
-                item = frame.get("item") or {}
-                if frame.get("type") == "conversation.item.create" and item.get("type") == "function_call_output":
-                    if not answered.done():
-                        answered.set_result(str(item.get("output") or ""))
-
-        reader = asyncio.get_running_loop().create_task(read())
+        self.requests.append(("attach", request.match_info["session_id"]))
+        line = _Line(ws, self.frames)
+        # The call runs its course, or ends when the client closes it.
+        tasks = [asyncio.get_running_loop().create_task(t) for t in (self._talk(line, request), line.read())]
         try:
-            # The greeting is a response, and it is still being spoken when the caller's question and
-            # the voice's request to the agent arrive: an answer must wait for it to finish.
-            await ws.send_json({"type": "response.created", "event_id": "e", "response": {"id": "r_greet"}})
-            words = self.utterance.split(" ")
-            half = max(1, len(words) // 2)
-            for delta in (" ".join(words[:half]), " " + " ".join(words[half:])):
-                await ws.send_json({"type": "conversation.item.input_audio_transcription.delta", "event_id": "e",
-                                    "item_id": "u1", "content_index": 0, "delta": delta})
-            await ws.send_json({"type": "conversation.item.input_audio_transcription.completed", "event_id": "e",
-                                "item_id": "u1", "content_index": 0, "transcript": self.utterance})
-            await ws.send_json({"type": "response.function_call_arguments.done", "event_id": "e", "response_id": "r1",
-                                "item_id": "fc_item", "output_index": 0, "call_id": "fc1", "name": "ask_agent",
-                                "arguments": json.dumps({"request": self.utterance})})
-            answer = await answered
-            self.answers.append(answer)
-            self.asked_to_speak_early = self._responses_asked() > 0
-            await ws.send_json(_said("greet", GREETING))
-            await ws.send_json({"type": "response.done", "event_id": "e", "response": {"id": "r_greet"}})
-            await self._next_response()
-            await ws.send_json({"type": "response.created", "event_id": "e", "response": {"id": "r_answer"}})
-            await ws.send_json(_said("a1", answer))
-            await ws.send_json({"type": "response.done", "event_id": "e", "response": {"id": "r_answer"}})
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await ws.close()
-            reader.cancel()
-            await asyncio.gather(reader, return_exceptions=True)
         return ws
 
+    async def _talk(self, line: "_Line", request) -> None:
+        await line.send({"type": "session.started", "session": {"id": request.match_info["session_id"]}})
+        greeting, asking = line.sentence("output", GREETING, at=0), line.sentence("input", self.utterance, at=600)
+        await greeting.half()
+        await asking.half()
+        await greeting.rest()
+        await asking.rest()
+        await line.send({"type": "session.delegation.created", "delegation": {"id": "dlg_1"}, "offset_ms": asking.end_ms})
+        await line.sentence("output", FILLER, at=asking.end_ms + 1000).whole()
+        if self.drops:
+            self.spoken += [GREETING, FILLER]
+            request.transport.abort()  # no goodbye: the socket is just gone
+            return
+        answer = line.sentence("output", await line.told())
+        await answer.half()
+        if self.talks_over:
+            await line.sentence("input", self.talks_over, at=answer.end_ms).whole()
+        await answer.rest()
+        self.spoken += [GREETING, FILLER, answer.text]
+        await line.send({"type": "session.closed", "reason": "remote_hangup"})
 
-    def _responses_asked(self) -> int:
-        """``response.create`` frames the client sent after its greeting request."""
-        return max(0, sum(1 for f in self.socket_frames if f.get("type") == "response.create") - 1)
 
-    async def _next_response(self) -> None:
-        """Wait (briefly — it is already in flight or it is a bug) for the client's next response.create."""
-        for _ in range(200):
-            if self._responses_asked() > 0:
+class _Line:
+    """One call's sideband: sentences out in fragments, each stamped with its time on the call."""
+
+    def __init__(self, ws, frames: list[dict]):
+        self.ws, self.frames = ws, frames
+        #: When the voice's last sentence ends.
+        self.spoken_ms = 0
+        self._told: "asyncio.Queue[str]" = asyncio.Queue()
+
+    async def send(self, event: dict) -> None:
+        await self.ws.send_json({"event_id": "e", **event})
+
+    async def read(self) -> None:
+        async for msg in self.ws:
+            frame = json.loads(msg.data)
+            self.frames.append(frame)
+            if frame["type"] == "session.instructions.append":
+                text = frame["content"].split("<say>", 1)[1].split("</say>", 1)[0]
+                if frame["delegation_id"] is None:  # not the answer it waits for: said at once
+                    await self.sentence("output", text).whole()
+                else:
+                    self._told.put_nowait(text)
+            elif frame["type"] == "session.close":
+                await self.send({"type": "session.closed", "reason": "close_requested"})
                 return
-            await asyncio.sleep(0.005)
-        raise AssertionError("the client never asked the voice to speak the answer")
+
+    async def told(self) -> str:
+        """The agent's answer, as the client hands it over."""
+        return await self._told.get()
+
+    def sentence(self, side: str, text: str, *, at: Optional[int] = None) -> "_Spoken":
+        """One side's sentence from *at* (ms into the call); by default right behind the voice's last."""
+        return _Spoken(self, side, text, self.spoken_ms if at is None else at)
 
 
-def _said(item_id: str, transcript: str) -> dict:
-    return {"type": "response.output_audio_transcript.done", "event_id": "e", "response_id": "r", "item_id": item_id,
-            "output_index": 0, "content_index": 0, "transcript": transcript}
+class _Spoken:
+    """One sentence, sent word by word, a fifth of a second each. As the provider does, its first word
+    comes with no space before it."""
+
+    def __init__(self, line: _Line, side: str, text: str, at: int):
+        self.line, self.side, self.text, self.end_ms = line, side, text, at
+        words = text.split(" ")
+        self._words = [words[0], *(f" {w}" for w in words[1:])]
+
+    async def half(self) -> None:
+        await self._say(max(1, len(self._words) // 2))
+
+    async def rest(self) -> None:
+        await self._say(len(self._words))
+
+    whole = rest
+
+    async def _say(self, count: int) -> None:
+        for word in self._words[:count]:
+            start, self.end_ms = self.end_ms, self.end_ms + 200
+            await self.line.send({"type": f"session.{self.side}_transcript.delta", "delta": word, "start_ms": start, "end_ms": self.end_ms})
+        del self._words[:count]
+        if self.side == "output":
+            self.line.spoken_ms = self.end_ms
 
 
-def sign(body: bytes, secret: str, *, webhook_id: str = "wh_1", timestamp: Optional[int] = None) -> dict[str, str]:
+def sign(body: bytes, secret: str) -> dict[str, str]:
     """Standard Webhooks headers for ``body`` under ``secret`` (``whsec_<base64>``) — what OpenAI sends."""
-    import base64  # noqa: PLC0415
     import hashlib  # noqa: PLC0415
     import hmac  # noqa: PLC0415
-    import time  # noqa: PLC0415
 
-    ts = str(timestamp or int(time.time()))
+    webhook_id, ts = "wh_1", str(int(time.time()))
     key = base64.b64decode(secret.removeprefix("whsec_"))
     mac = hmac.new(key, f"{webhook_id}.{ts}.".encode() + body, hashlib.sha256).digest()
     return {"webhook-id": webhook_id, "webhook-timestamp": ts, "webhook-signature": "v1," + base64.b64encode(mac).decode()}
 
 
-def incoming_call(call_id: str, *, caller: str, dialled: str, number_header: str = "",
+def incoming_call(session_id: str, *, caller: str, dialled: str, number_header: str = "",
                   extra_headers: Optional[dict[str, str]] = None) -> dict:
-    """A ``realtime.call.incoming`` webhook body, as OpenAI posts it for a SIP call. ``extra_headers``
+    """A ``live.transport.incoming`` webhook body, as OpenAI posts it for a SIP call. ``extra_headers``
     are the custom ones the bridging TwiML put on the leg (Twilio passes a SIP URI's ``X-`` params)."""
     headers = [{"name": "From", "value": f"sip:{caller}@pstn.twilio.com"},
                {"name": "To", "value": f"sip:{dialled}@sip.api.openai.com"},
-               {"name": "Call-ID", "value": f"sip-{call_id}"}]
+               {"name": "Call-ID", "value": f"sip-{session_id}"}]
     if number_header:
         headers.append({"name": "X-Flow-Number", "value": number_header})
     headers.extend({"name": k, "value": v} for k, v in (extra_headers or {}).items())
-    return {"object": "event", "id": f"evt_{call_id}", "type": "realtime.call.incoming", "created_at": 1750287018,
-            "data": {"call_id": call_id, "sip_headers": headers}}
+    return {"object": "event", "id": f"evt_{session_id}", "type": "live.transport.incoming", "created_at": 1750287018,
+            "data": {"type": "sip", "session_id": session_id, "sip_headers": headers}}
 
 
-__all__ = ["GREETING", "SDP_ANSWER", "FakeRealtime", "incoming_call", "sign"]
+__all__ = ["FILLER", "GREETING", "SDP_ANSWER", "FakeLive", "incoming_call", "sign"]

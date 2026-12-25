@@ -499,6 +499,9 @@ terminal would look dead after a server restart.
   (an unopened session stays dead until the user loads it). This guards against
   the boot-time mass-respawn that exhausted the OS pty pool
   (`OSError: out of pty devices`).
+- The terminal **on screen** does not wait for that tick: its re-attach carries a
+  size (`cols`/`rows`, which only a visible view claims), and `_attach_pty_session`
+  respawns it at once through `recover_on_screen`, then attaches.
 - Respawn goes through the locked `proc.start_pty()` → `_perform_open`: the
   reattach gate fails (PTY+worker dead), so it **soft-drops** the stale shell
   (`preserve_shell_id=True` — keeps the `.pty` file so scrollback replays and
@@ -545,7 +548,7 @@ A plain shell tab (`worker_pid=None`) is recovered by `_recover_bare_shells`
 (pty_recovery.py:258): watched + `status=running` + not attachable + within a
 1-hour recency window → `Shell.start_pty()` (a **fresh** shell — there is no
 conversation to resume). The recency window is a secondary guard against reviving
-an abandoned tab whose disk row was never closed.
+an abandoned tab whose disk row was never closed; the on-screen attach skips it.
 
 ---
 

@@ -2,18 +2,22 @@
 
 Each case drives a real ``DataSource`` of the channel through the application's own ingestion (a poll pass, or
 the push chokepoint) against the channel's ``ChannelDouble``, and reads what landed as ``SourceItem`` rows. A
-channel's author runs the same cases: ``cases_for(cls)``, then ``await case.run(Subject(...))``.
+channel people call is rung instead of written to: its cases hold whole calls against its ``CallDouble`` and read
+the conversation each left. A channel's author runs the same cases: ``cases_for(cls)``, then
+``await case.run(Subject(...))``; a line people call comes as a ``Subject`` from ``line(double)``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any, AsyncIterator, Awaitable, Callable
 
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, Threads
-from flow_sdk.sources.testing.double import ChannelDouble, Failing, Taking
+from flow_sdk.sources.testing.double import CallDouble, ChannelDouble, Failing, Taking
 
 #: Messages in a burst: more than one page on every channel (the largest shipped page is 100). Sized to what the
 #: application really does per message once the StreamInbox projection is on (about 0.2 s to place one in its conversation),
@@ -21,13 +25,51 @@ from flow_sdk.sources.testing.double import ChannelDouble, Failing, Taking
 BURST = 120
 
 
+class AnsweringAgent:
+    """The agent a line belongs to, in a call case: it answers every turn at once, each with words of its own,
+    and no worker runs. What it was asked is kept in ``turns``."""
+
+    def __init__(self, agent: Any):
+        self.agent = agent
+        self.turns: list = []
+
+    def answer_to(self, turn: Any) -> str:
+        return f"Answer {self.turns.index(turn) + 1} to you."
+
+    async def run(self, turn: Any) -> Any:
+        from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
+
+        self.turns.append(turn)
+        return PromptResult.satisfied("answered", text=self.answer_to(turn))
+
+
 @dataclass
 class Subject:
-    """One saved, active source of the channel and the double it reads."""
+    """One saved, active source of the channel and the double it reads. ``agent``: who owns a line people call."""
 
     source: Any
-    double: ChannelDouble
+    double: ChannelDouble | CallDouble
     capabilities: ChannelCapabilitiesSpec
+    agent: AnsweringAgent | None = None
+
+    async def ring(self) -> Any:
+        """Somebody calls the line: the call the runtime is handed."""
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+        return await self.double.ring(DataDriver.loaded(self.double.provider), self.source)
+
+    async def hold(self, call: Any) -> str | None:
+        """Hold one call to its end: the conversation it left."""
+        from flow_sdk.builtin.agent_calls import answer_call  # noqa: PLC0415
+
+        return await answer_call(self.agent, self.source, call)
+
+    async def said_in(self, conversation_id: str) -> list[tuple[str, str]]:
+        """A conversation as ``(who, text)``, oldest first: ``external`` is the caller, ``agent`` us."""
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+        conversation = await Conversation.get_one({"id": conversation_id})
+        return [(m.sender.kind, m.text) for m in await conversation.messages()]
 
     async def take(self, delivered: dict) -> None:
         """Ingest one delivery the way the backend does: the channel's own door, the push chokepoint, or a poll pass."""
@@ -65,6 +107,30 @@ class Subject:
         return [r for r in rows if marker in (r.body or "") and not r.sent_by_us]
 
 
+@asynccontextmanager
+async def line(double: CallDouble) -> AsyncIterator[Subject]:
+    """A line people call, over its open double: saved, active, owned by an ``AnsweringAgent``. Gone at the end."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
+    from flow_sdk.ingest.testing import make_data_source  # noqa: PLC0415
+
+    name = f"suite {double.provider} {uuid.uuid4().hex[:6]}"
+    agent = Agent(name=name, worker_type="claude", system_prompt="Be brief.")
+    await agent.save()
+    source = make_data_source(
+        double.provider, name=name, config=dict(double.config), owner=agent.typeid, status=SourceStatus.ACTIVE.value,
+        allowed_senders=[double.sender], **dict(double.fields),
+    )
+    await source.save()
+    try:
+        capabilities = DataDriver.loaded(double.provider).cls.capabilities
+        yield Subject(source, double, capabilities, AnsweringAgent(agent))
+    finally:
+        await source.delete()
+        await agent.delete()
+
+
 @dataclass(frozen=True)
 class Case:
     name: str
@@ -90,12 +156,20 @@ def cases_for(capabilities: ChannelCapabilitiesSpec, *, stress: bool = False) ->
 
 
 def _arrives(caps: ChannelCapabilitiesSpec) -> bool:
-    """Written messages reach us (a line people call is rung, not written to: ``test_voice_channel_matrix``)."""
+    """Written messages reach us (a line people call is rung, not written to)."""
     return caps.calls is Calls.NONE and bool(caps.arrival & {Arrival.POLL, Arrival.PUSH})
 
 
 def _polls(caps: ChannelCapabilitiesSpec) -> bool:
     return caps.calls is Calls.NONE and Arrival.POLL in caps.arrival
+
+
+def _called(caps: ChannelCapabilitiesSpec) -> bool:
+    return caps.calls is not Calls.NONE
+
+
+def _live(caps: ChannelCapabilitiesSpec) -> bool:
+    return caps.calls.live
 
 
 def _marker() -> str:
@@ -186,4 +260,84 @@ async def late_replies_on_many_old_threads_each_join_their_root(s: Subject) -> N
     assert not apart, f"{len(apart)} late replies left their root's thread ({apart[:5]})"
 
 
-__all__ = ["BURST", "CASES", "Case", "Subject", "case", "cases_for"]
+@case(_called)
+async def a_call_is_one_conversation_with_every_sentence_once_in_order_from_its_side(s: Subject) -> None:
+    from flow_sdk.builtin.agent_calls import CALL_ENDED, call_started  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+    call = await s.ring()
+    conversation = await Conversation.get_one({"id": await s.hold(call)})
+    assert str(conversation.owner) == str(s.agent.agent.typeid) and conversation.ended_at is not None
+    said = await s.said_in(str(conversation.id))
+    ours = [text for who, text in said if who == "agent"]
+    assert ours == [call_started(call), *s.double.fake.spoken, CALL_ENDED], said
+    assert [text for who, text in said if who != "agent"] == [s.double.fake.utterance], said
+    assert said.index(("external", s.double.fake.utterance)) < said.index(("agent", s.double.fake.spoken[-1])), said
+
+
+@case(_called)
+async def what_a_caller_asks_reaches_the_agent_and_its_answer_is_what_is_said(s: Subject) -> None:
+    conversation = await s.hold(await s.ring())
+    (turn,) = s.agent.turns
+    assert turn.session == f"conversation-{conversation}" and s.double.fake.utterance in turn.body, turn
+    assert s.double.fake.spoken[-1] == s.agent.answer_to(turn)
+
+
+@case(_called)
+async def a_second_call_from_the_same_person_is_a_second_conversation(s: Subject) -> None:
+    first, second = await s.hold(await s.ring()), await s.hold(await s.ring())
+    assert first and second and first != second
+    assert len(await s.said_in(first)) == len(await s.said_in(second)), "one call's sentences landed in the other's"
+
+
+@case(_called)
+async def a_caller_who_is_not_allowed_is_refused_before_anything_is_said(s: Subject) -> None:
+    s.source.allowed_senders = ["+10000000000"]
+    assert await s.hold(await s.ring()) is None
+    assert (s.agent.turns, s.double.fake.spoken, await s.rows("")) == ([], [], [])
+
+
+@case(_called)
+async def one_ring_delivered_twice_is_one_call(s: Subject) -> None:
+    from flow_sdk.builtin.agent_calls import _CALLS, answer  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+    call = await s.ring()
+    answer(s.agent, s.source, call)
+    answer(s.agent, s.source, call)
+    conversation = await _CALLS[call.call_id]["task"]
+    assert await s.hold(call) is None, "a ring that comes again after the call is over is not a call"
+    assert len(s.agent.turns) == 1 and len(await Conversation.get_all({"channel_source_id": str(s.source.id)})) == 1
+    assert len(await s.said_in(conversation)) == len(s.double.fake.spoken) + 3, "its opening, the question and its end"
+
+
+@case(_live)
+async def a_caller_who_talks_over_the_answer_leaves_both_sentences_whole(s: Subject) -> None:
+    s.double.fake.talks_over = "And also for tomorrow please."
+    said = await s.said_in(await s.hold(await s.ring()))
+    assert said.count(("external", s.double.fake.talks_over)) == 1 and said.count(("agent", s.double.fake.spoken[-1])) == 1, said
+
+
+@case(_live)
+async def a_line_that_drops_while_the_agent_works_ends_its_conversation(s: Subject) -> None:
+    from flow_sdk.builtin.agent_calls import CALL_ENDED  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+    s.double.fake.drops = True
+    conversation = await s.hold(await s.ring())
+    assert (await s.said_in(conversation))[-1] == ("agent", CALL_ENDED) and len(s.agent.turns) == 1
+    assert (await Conversation.get_one({"id": conversation})).ended_at is not None
+
+
+@case(_called, stress=True)
+async def several_calls_at_once_each_keep_their_own_words(s: Subject) -> None:
+    calls = [await s.ring() for _ in range(8)]
+    conversations = await asyncio.gather(*(s.hold(call) for call in calls))
+    assert len(set(conversations)) == len(calls) == len(s.agent.turns)
+    for turn in s.agent.turns:
+        said = await s.said_in(turn.session.removeprefix("conversation-"))
+        answers = [text for who, text in said if who == "agent" and text.startswith("Answer ")]
+        assert answers == [s.agent.answer_to(turn)], said
+
+
+__all__ = ["AnsweringAgent", "BURST", "CASES", "Case", "Subject", "case", "cases_for", "line"]

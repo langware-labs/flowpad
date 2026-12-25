@@ -2,7 +2,8 @@
 
 The ``flow`` commands name their process (``X-Flow-Process-Id``); whatever the request then sends the hub -- an
 action reflected there, a channel send -- carries the agent's name (``flow_sdk/cloud_client/acting_agent.py``). A
-process held to an allow list (a desk's support agent) takes a ticket's actions on the ticket it works only.
+process held to an allow list (a desk's support agent) takes a ticket's actions on the ticket it works only. What the request
+does is done for that session (``request_context.calling_process``).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import re
 from starlette.responses import JSONResponse
 
 from flow_sdk.cloud_client.acting_agent import acting_as
+from flow_sdk.request_context.calling_process import called_by
 from flow_sdk.responses.response import ApiFailResponse
 
 logger = logging.getLogger(__name__)
@@ -53,5 +55,5 @@ class ActingAgentMiddleware:
         except Exception as e:  # noqa: BLE001 -- the request still runs, as the login; the hub then refuses what is the agent's
             logger.warning("could not tell which agent process %s speaks as: %s", process_id, e)
             agent_id = ""
-        with acting_as(agent_id):
+        with acting_as(agent_id), called_by(process_id.decode("latin-1")):
             await self.app(scope, receive, send)

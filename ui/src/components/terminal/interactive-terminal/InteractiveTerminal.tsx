@@ -61,6 +61,7 @@ import { FrozenWhenHidden } from './FrozenWhenHidden';
 
 import { useIsAdvanced } from '@src/components/view-mode';
 import { PtySyncProvider, usePtySyncSession } from './PtySyncContext';
+import { TryPluginBar } from '@src/components/project-plugins/TryPluginBar';
 import { TerminalRuntimeErrorBanner } from './TerminalRuntimeErrorBanner';
 import { SIDE_TABS, SideTabId, parseSideTabId } from './side-windows/SideWindowTypes';
 import { usePromptsForProcess } from './side-windows/usePromptsForProcess';
@@ -1720,6 +1721,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   return (
     <ChatPlanModeProvider process={process}>
       <FileDropZone className={`relative flex h-full flex-col ${className}`}>
+        {process && <TryPluginBar process={process} />}
         {/* Top bar — ProcessToolbar (Claude pane) or PaneBar (Shell pane) */}
         {process && activePane === 'claude' && !bare && (
           <FrozenWhenHidden active={active}>

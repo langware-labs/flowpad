@@ -50,7 +50,8 @@ collaborator's machine, and it is a session.
    `prompt_limit = 1`. It is shown as `Prompt request · <other side>` under the
    sender's message (text + prompt stay visible): the host answers **Run & Update
    <guest>** (`reply_policy=auto`, then approve) / **Run** (`review`: the answer stays
-   a host draft) / **Decline**; while it runs the guest has Open / Cancel; when done
+   a host draft, marked "not sent to <guest>" on the card, until **Send now** there or
+   Send in the session view) / **Decline**; while it runs the guest has Open / Cancel; when done
    the guest sees the update under the row. The host counts answered turns in
    `prompts_used` and, once the limit is reached and the reply has gone out, ends
    the session (`end("ended")`, as Disconnect) — approving one prompt never leaves

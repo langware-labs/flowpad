@@ -631,6 +631,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     through :func:`_release_after_armed_flush`, which lets an armed flush
     finish first. The flush itself releases when it finds the row terminal.
     """
+    from flow_sdk.secrets.access import session_ended
     from flow_sdk.server.pty_recovery import forget_recovered
 
     key = str(process.id)
@@ -643,6 +644,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     forget_recovered(key)
     forget_subagents(key)
     turn_cut.forget(key)
+    session_ended(key)  # it waits for no vault any more
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
     if task is not None and not task.done() and task is not asyncio.current_task():
@@ -1098,8 +1100,8 @@ class AgenticProcess(Entity):
         stamped = ("last_active_at",) if current_data.get("last_active_at") is not None else ()
         written = self.__dict__.pop("_status_written", False)
         projected = () if written or not current_data else _STATUS_FIELDS
-        # One writer each: worker_identity, recap_trigger.
-        projected = (*projected, "worker_proc", "recap") if current_data else projected
+        # One writer each: worker_identity, recap_trigger, settle_on (often mid-turn).
+        projected = (*projected, "worker_proc", "recap", "context_key") if current_data else projected
         return (*projected, *naming, *stamped, "last_mode")
 
     # ── Status: one writer ────────────────────────────────────────────────────
@@ -1361,7 +1363,7 @@ class AgenticProcess(Entity):
             raise ValueError(no_browser(launch)[0])
         async with browser_tabs.one_at_a_time(str(self.typeid)):
             tab = row = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
-            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
+            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.browser, {tab.target}):
                 await browser_tabs.terminate(tab)  # closed in the browser itself: no page to open again
                 row = None
             elif tab and tab.browser != launch.browser:
@@ -1386,7 +1388,7 @@ class AgenticProcess(Entity):
             raise ValueError(f"no browser tab {tab_id}")
         if own_browser(self) and row.browser != await self.session_browser():
             raise ValueError(f"that tab is in {row.browser}, not in this session's browser")
-        if await asyncio.to_thread(agent_browser.gone, row.driver, {row.target}):
+        if await asyncio.to_thread(agent_browser.gone, row.browser, {row.target}):
             raise ValueError("that tab is not open any more")
         return await browser_tabs.claim(tab_id, str(self.typeid))
 
@@ -1421,13 +1423,13 @@ class AgenticProcess(Entity):
         """GET /graph/agentic_process/<id>/browser-tabs — the session's browser and its open tabs, each with who
         holds it: what the tab card lists."""
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
-        from flow_sdk.core import agent_browser, browser_drivers, browser_tabs  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, browser_tabs  # noqa: PLC0415
 
         browser = await self.session_browser()
         held = {t.target: t for t in await BrowserTab.get_all({"browser": browser}) or [] if t.target}
         me = str(self.typeid)
         mine = {target for target, row in held.items() if row.owner == me}
-        for target in await asyncio.to_thread(agent_browser.gone, browser_drivers.driver_of(browser), mine):
+        for target in await asyncio.to_thread(agent_browser.gone, browser, mine):
             await browser_tabs.let_go(held[target])  # closed in the browser itself
         tabs = []
         for page in await asyncio.to_thread(browser_tabs.tabs_of, browser):
@@ -7526,12 +7528,25 @@ class AgenticProcess(Entity):
         finally:
             self._set_display_authoritative(())
 
-    async def propose_form(self, fields: dict | None) -> dict:
-        """Put ``fields`` in the automation form this session is docked at (``None``: drop what it proposed).
-        The page shows them unsaved; the person saves. ``NoFormOpen`` when no form is open beside it."""
-        self.context_data = with_proposed_form(self.context_data, fields)
+    async def propose_form(self, fields: dict, automation: str | None = None) -> dict:
+        """Put ``fields`` in the form of ``automation`` (None: a new one) beside this chat. The page shows them unsaved."""
+        self.context_data = with_proposed_form(self.context_data, fields, automation)
         await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         return self.context_data[AUTOMATION_FORM_KEY]
+
+    async def settle_on(self, entity: TypeId, context_key: str, beside: dict | None = None) -> None:
+        """What this chat worked on is now ``entity``: the chat links it and is found by ``context_key`` from here on,
+        what it proposed is spent, and ``beside`` (a display target) replaces the page beside it."""
+        linked = self.add_shared_context_entities(entity, via="user")
+        renamed = self.context_key != context_key
+        if renamed:  # stored first: a whole save keeps the stored key (``preserved_fields_on_save``)
+            self.context_key = context_key
+            await self.save_fields({"context_key": context_key})
+        if linked or renamed or (self.context_data.get(AUTOMATION_FORM_KEY) or {}).get("form"):
+            self.context_data = with_proposed_form(self.context_data, None)
+            await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
+        if beside:
+            await self.on_show(beside)
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -7550,7 +7565,8 @@ class AgenticProcess(Entity):
         such save — cheaper than a lost show, and shows are rare vs saves."""
         if not getattr(self, "exist_in_db", False):
             return
-        mirrored = [k for k in DISPLAY_KEYS if k not in self._authoritative_display_keys()]
+        authoritative = self._authoritative_display_keys()
+        mirrored = [k for k in DISPLAY_KEYS if k not in authoritative]
         current_context = self.context_data if isinstance(self.context_data, dict) else {}
         latest = await AgenticProcess.get_by_id(self.id)
         if latest is None or latest is self:
@@ -8567,6 +8583,8 @@ class AgenticProcess(Entity):
             assets_str = str(assets_path)
             if assets_str not in dirs:
                 dirs.append(assets_str)
+        # The skills of the plugins this session has, for an agent that reads folders of them.
+        dirs += [d for p in self.__dict__.get("_plugins") or () for d in p.skill_roots]
         # The run's input folder — pasted files and a ``run(input=…)`` DataSpec — is mounted, not just
         # named in a prompt, so the worker can read it under its own permissions.
         from flow_sdk.builtin.agentic_process.process_io import input_dir  # noqa: PLC0415
@@ -9093,6 +9111,7 @@ class AgenticProcess(Entity):
     async def get_project(self) -> None:
         """Resolve project_id and workdir from DB ancestry."""
         from flow_sdk.builtin.project import Project
+        from flow_sdk.plugins.package import folders_only  # noqa: PLC0415
 
         if not self.project_id:
             if self.context_data.get("project_id"):
@@ -9131,7 +9150,9 @@ class AgenticProcess(Entity):
             if project:
                 if not self.workdir and project.fs_storage_mount_path:
                     self.workdir = str(project.fs_storage_mount_path)
+                # A plugin it uses is loaded as one (``plugins.session``), not as a folder of files.
                 context_dirs = list(getattr(project, "include_dirs", []) or [])
+                context_dirs = await asyncio.to_thread(folders_only, context_dirs) if context_dirs else []
                 locale = getattr(project, "locale", None)
         object.__setattr__(self, "_project_context_dirs", context_dirs)
         # Same fetch, same lifetime: the LANGUAGE system-prompt layer reads it
@@ -9701,6 +9722,8 @@ class AgenticProcess(Entity):
             buffered = _PENDING_ENTRIES.get(key)
             if buffered is not None:
                 del buffered[: len(entries)]
+            # What a hook reported during the wait (the work still running) is on the row, not on this copy.
+            self.context_data = durable.context_data
             await self._process_transcript_entries(entries)
 
             # Raw worker status ("what we found") — same helper the serializer

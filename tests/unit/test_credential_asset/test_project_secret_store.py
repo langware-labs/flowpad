@@ -17,7 +17,7 @@ from dotenv import dotenv_values
 from flow_sdk.assets.project_manifest import ManifestError, manifest_path, read_secret_vaults, set_secret_vault
 from flow_sdk.builtin.credential_service import CredentialError, fetch, publish, save_credential, set_credential_values
 from flow_sdk.builtin.credential_store import UnknownVault, project_vault, project_vaults
-from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec, SecretVaultSpec
+from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec, SecretVaultSpec, VaultAccess, VaultAccessSpec
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -347,6 +347,9 @@ async def test_a_fetch_from_a_vault_whose_manager_is_not_installed_answers_manag
     await _bright_data(project, secret_ref={"vault": "team", "key": "BRIGHT_DATA_API"})
 
     class Unreadable:
+        async def access(self):
+            return VaultAccessSpec(state=VaultAccess.NOT_INSTALLED)
+
         async def load(self, _names):
             raise StoreToolMissing("the team CLI is not installed on this machine")
 

@@ -85,7 +85,12 @@ describe('CallControls', () => {
   });
 
   it('a refused start says why, in the panel', async () => {
-    post.mockRejectedValue(new Error('Phone number must be E.164'));
+    // What the client throws: the server's reason is in the answer, the error's own text is only the status.
+    post.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: { status: 'FAIL', message: 'Phone number must be E.164', data: null } },
+      }),
+    );
     render(<CallControls rows={ROWS} specFor={specFor} />);
     open('dial');
     fireEvent.change(screen.getByTestId('voice-dial-to'), { target: { value: '+1' } });
@@ -102,6 +107,9 @@ describe('browser call (mic + speakers)', () => {
 
   class FakePeer {
     connectionState = 'new';
+    iceGatheringState = 'new';
+    onicegatheringstatechange: (() => void) | null = null;
+    localDescription: RTCSessionDescriptionInit | null = null;
     onconnectionstatechange: (() => void) | null = null;
     ontrack: ((e: { streams: MediaStream[] }) => void) | null = null;
     added: unknown[] = [];
@@ -117,7 +125,15 @@ describe('browser call (mic + speakers)', () => {
     async createOffer() {
       return { type: 'offer', sdp: 'v=0 browser-offer' };
     }
-    async setLocalDescription() {}
+    async setLocalDescription(d: RTCSessionDescriptionInit) {
+      this.localDescription = d;
+    }
+    /** The browser found its network addresses: only now does its offer carry them. */
+    gather() {
+      this.iceGatheringState = 'complete';
+      this.localDescription = { type: 'offer', sdp: 'v=0 browser-offer with addresses' };
+      this.onicegatheringstatechange?.();
+    }
     async setRemoteDescription(d: RTCSessionDescriptionInit) {
       this.remote = d;
     }
@@ -147,32 +163,37 @@ describe('browser call (mic + speakers)', () => {
   });
 
   it('offers the mic, applies the answer the backend brings back, goes live, and ending releases the mic', async () => {
-    post.mockResolvedValue({ sdp: 'v=0 provider-answer', call_id: 'rtc_1' });
+    post.mockResolvedValue({ sdp: 'v=0 provider-answer', call_id: 'live_1' });
     render(<CallControls rows={ROWS} specFor={specFor} />);
     open('webrtc');
     expect(screen.getByTestId('voice-call-state').dataset.state).toBe('idle');
     fireEvent.click(screen.getByTestId('voice-call-start'));
+    await waitFor(() => expect(peer.onicegatheringstatechange).not.toBeNull());
+    expect(post).not.toHaveBeenCalled();
+    peer.gather();
     await waitFor(() => expect(peer.remote).not.toBeNull());
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({ audio: true });
     expect(peer.added).toEqual(tracks);
     expect(post).toHaveBeenCalledWith(`/api/v1/data_source/${uuidOf(1)}/call`, {
-      offer: { sdp: 'v=0 browser-offer', caller: 'Ada', caller_name: 'Ada' },
+      offer: { sdp: 'v=0 browser-offer with addresses', caller: 'Ada', caller_name: 'Ada' },
     });
     expect(peer.remote).toEqual({ type: 'answer', sdp: 'v=0 provider-answer' });
     act(() => peer.connect());
     expect(screen.getByTestId('voice-call-state').dataset.state).toBe('live');
     fireEvent.click(screen.getByTestId('voice-call-end'));
-    expect(post).toHaveBeenLastCalledWith(`/api/v1/data_source/${uuidOf(1)}/call/rtc_1/hangup`, {});
+    expect(post).toHaveBeenLastCalledWith(`/api/v1/data_source/${uuidOf(1)}/call/live_1/hangup`, {});
     expect(peer.closed).toBe(true);
     expect(tracks[0].stop).toHaveBeenCalled();
     expect(screen.getByTestId('voice-call-state').dataset.state).toBe('ended');
   });
 
   it('the call outlives the control: leaving the view keeps the mic and the voice, coming back finds it live', async () => {
-    post.mockResolvedValue({ sdp: 'v=0 provider-answer', call_id: 'rtc_2' });
+    post.mockResolvedValue({ sdp: 'v=0 provider-answer', call_id: 'live_2' });
     const first = render(<CallControls rows={ROWS} specFor={specFor} />);
     open('webrtc');
     fireEvent.click(screen.getByTestId('voice-call-start'));
+    await waitFor(() => expect(peer.onicegatheringstatechange).not.toBeNull());
+    peer.gather();
     await waitFor(() => expect(peer.remote).not.toBeNull());
     act(() => peer.connect());
     // Watching the call means opening its conversation — the channel bar goes away.

@@ -51,7 +51,8 @@ import {
 import { useRemoteControlOwnNode } from '@src/components/remote-control/RemoteControlPanel';
 import { useRemoteAccess } from '@src/components/remote-control/useRemoteAccess';
 import { useRemoteControlMachine } from '@src/components/remote-control/useRemoteControlMachine';
-import { NODE_PARAM } from '@src/navigation/DockPointer';
+import { APP_PAGE_PARAM, NODE_PARAM } from '@src/navigation/DockPointer';
+import { ViewType } from '@sdk/utils/ui/view-types';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
@@ -82,12 +83,12 @@ import { useAttentionPolling } from '@src/components/data-sources/useAttentionPo
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
 import {
   FlowMessageKind,
+  helpRequestOf,
   markFlowMessagesReceived,
-  DIAGNOSIS_FILE,
-  HELP_REQUEST_FILE,
 } from '@sdk/entities/flow-message';
 import { FlowMessageBubble } from './FlowMessageBubble';
-import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
+import { messageSummary } from './ChannelMessageExtras';
+import { attachedEntities } from './useAttachments';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
@@ -113,7 +114,7 @@ import {
   type ConversationItem,
 } from './conversation-items';
 import { indexCalls, runningProcessCalls } from './process-call';
-import { indexItSends, itOperationOf } from './it-sends';
+import { itOperationOf } from './it-sends';
 import { itMessageRequestOf } from '@src/components/assets/editor/agent-profile/it-message';
 import { indexForms } from './message-form';
 import { resolveAttachmentProjectId } from './conversation-context-aggregation';
@@ -122,6 +123,10 @@ import { requestUiAction } from '@src/navigation/ui-actions';
 import { useConversationMessageAttachments } from './useMessageAttachments';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
+import type { AppAction } from '@sdk/apps/conversation-app';
+import { foldFeed, isFoldedRun, mayFold } from '@src/components/conversation-app/fold';
+import { FoldedLine } from '@src/components/conversation-app/FoldedLine';
+import { useConversationApp, type AppDrawer } from '@src/components/conversation-app/useConversationApp';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -137,11 +142,11 @@ import {
 import { useApproveLiveSession } from '@src/components/collaboration/useApproveLiveSession';
 import {
   failedPromptOf,
-  heldResultOf,
   lastAnsweredTurnOf,
+  newestReplyOf,
   pendingPromptOf,
   promptTextOf,
-  sentResultOf,
+  resultTextOf,
   sentRunSummaryOf,
   sessionEventOf,
 } from './session-turns';
@@ -151,11 +156,11 @@ import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
 import { useRetryFailedPrompt } from './useRetryFailedPrompt';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
-import { detachMessageFromSession, startAutomateSession, useConversationSession } from './useConversationSession';
-import { usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
+import { detachMessageFromSession, useConversationSession } from './useConversationSession';
 import { applyProjectToConversation } from './apply-project-choice';
 import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
@@ -190,6 +195,8 @@ interface ConversationViewProps {
   agentId?: string | null;
   /** Told which message the composer answers (null: the newest). Must be stable. */
   onAnsweringChange?: (messageId: string | null) => void;
+  /** The place beside the chat where the conversation's app is drawn (`conversation-app/`), when the host has one. */
+  appDrawer?: AppDrawer;
   /** Drawn as one side of a page that holds two conversations on one timeline (a help-desk ticket and its
    *  team conversation): the host places every feed item and owns where the controls and the composer go. */
   embed?: ConversationEmbed | null;
@@ -229,14 +236,6 @@ export interface ConversationEmbed {
   staff?: ConversationParticipant[];
 }
 
-/** The file a message carries, by name (a row a channel delivered may have lost its kind; the file still says it). */
-const carriesFile = (fm: FlowMessage, name: string) =>
-  (fm.attachment ?? []).some((f) => attachmentFileName(f) === name);
-const isHelpRequestMessage = (fm?: FlowMessage | null): boolean =>
-  !!fm && (fm.kind === FlowMessageKind.HELP_REQUEST || carriesFile(fm, HELP_REQUEST_FILE));
-const isDiagnosisMessage = (fm?: FlowMessage | null): boolean =>
-  !!fm && !isHelpRequestMessage(fm) && (fm.kind === FlowMessageKind.DIAGNOSIS || carriesFile(fm, DIAGNOSIS_FILE));
-
 /** No drafts: one array, so a query with nothing to show hands the feed the same list every render. */
 const NO_DRAFTS: FlowMessage[] = [];
 
@@ -252,6 +251,7 @@ export function ConversationView({
   onThreadNavigate,
   agentId,
   onAnsweringChange,
+  appDrawer,
   embed,
 }: ConversationViewProps) {
   const { t } = useLingui();
@@ -533,7 +533,8 @@ export function ConversationView({
   // strip that says open / locked and unlocks; at the machine itself the top bar says it, and there is no strip.
   const isRemoteControl = isRemoteControlKind(conversation?.kind) || conversation?.channel === REMOTE_CONTROL_CHANNEL;
   const ownNode = useRemoteControlOwnNode();
-  const dockNode = useCurrentDock()?.options?.[NODE_PARAM] ?? null;
+  const currentDock = useCurrentDock();
+  const dockNode = currentDock?.options?.[NODE_PARAM] ?? null;
   const namedNode = isRemoteControl ? dockNode : null;
   // Opened from the Stream Inbox the conversation names no machine: on the hub page it is looked up among the person's own.
   const lookedUpNode = useRemoteControlMachine(
@@ -656,14 +657,6 @@ export function ConversationView({
     const all = lifecyclesOf(ordered, handledKeys, automationSessions);
     return answered ? all : onlyWithSessions(all, automationSessions);
   }, [answered, orderedItems, messagesById, handledKeys, automationSessions]);
-  // "Automate messages like this": a background session builds it; the page stays on the conversation.
-  const automateWorker = usePrimaryWorkerType();
-  const handleAutomate = useCallback(
-    async (messageId: string, request: string) => {
-      if (conversation) await startAutomateSession({ conversation, messageId, worker: automateWorker, request });
-    },
-    [conversation, automateWorker],
-  );
   const quotedFor = (fm: FlowMessage | null) => {
     if (!fm?.reply_to_id) return null;
     const parent = messagesById.get(fm.reply_to_id);
@@ -779,12 +772,7 @@ export function ConversationView({
   // A prompt call's answer is a message of its own on the wire, but it reads as the call's status:
   // it renders on the call's card, never as a bubble.
   const calls = useMemo(() => indexCalls(messagesById.values()), [messagesById]);
-  // An IT request draws each machine's answer to its send as a row of a table under it, never as a bubble.
-  const itSends = useMemo(() => indexItSends(messagesById.values()), [messagesById]);
-  const itOperation = useMemo(
-    () => itOperationOf(messagesById.values(), itSends.sendByMessage),
-    [messagesById, itSends],
-  );
+  const itOperation = useMemo(() => itOperationOf([...messagesById.values()]), [messagesById]);
   const itAgentId = itOperation?.agentId ?? null;
   // The operation's conversation sends the operation again, to every machine of its agent.
   const sendItAgain = useMemo(() => {
@@ -831,12 +819,10 @@ export function ConversationView({
     if (!call) return null;
     return { call, answer: calls.answerByCall.get(call.call_id) ?? null, running: runningCalls.has(call.call_id) };
   };
-  /** The message that carries the diagnosis card: the first help request, else the first diagnosis. */
-  const diagnosisCardId = useMemo(() => {
-    const feed = orderedItems.flatMap((it) =>
-      it.kind === ConversationItemKind.POINTER ? [messagesById.get(it.messageId)] : [],
-    );
-    return (feed.find(isHelpRequestMessage) ?? feed.find(isDiagnosisMessage))?.id ?? null;
+  /** The message a help request is, which a worker is started on: the request, else its diagnosis. */
+  const helpRequestId = useMemo(() => {
+    const feed = orderedItems.flatMap((it) => (it.kind === ConversationItemKind.POINTER ? (messagesById.get(it.messageId) ?? []) : []));
+    return helpRequestOf(feed)?.id ?? null;
   }, [orderedItems, messagesById]);
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
   // it would tell it a new feed again -- a loop that starved every tab switch.
@@ -845,15 +831,7 @@ export function ConversationView({
     const getFm = (id: string) => messagesById.get(id) ?? null;
     const feed = orderedItems.filter(
       (it) =>
-        !(
-          it.kind === ConversationItemKind.POINTER &&
-          (calls.answerMessageIds.has(it.messageId) ||
-            itSends.replyMessageIds.has(it.messageId) ||
-            // A diagnosis shows on the conversation's one card (DiagnosisCard), not as a message of its own.
-            (it.messageId !== diagnosisCardId && isDiagnosisMessage(getFm(it.messageId))) ||
-            // The hub's "Resolved: …" line repeats what the issue's card already shows (it is updated in place).
-            !!getFm(it.messageId)?.issue_reply?.follow_up)
-        ),
+        !(it.kind === ConversationItemKind.POINTER && calls.answerMessageIds.has(it.messageId)),
     );
     // A help-desk ticket is one thread: its messages are never folded into threads of their own.
     if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
@@ -876,8 +854,6 @@ export function ConversationView({
     flatThreadIds,
     sessionAnchors,
     calls,
-    itSends,
-    diagnosisCardId,
     embedded,
     conversation?.kind,
   ]);
@@ -961,8 +937,7 @@ export function ConversationView({
             failed: failedPromptOf(fms),
             pending: pendingPromptOf(fms),
             lastAnswered: lastAnsweredTurnOf(fms),
-            result: sentResultOf(fms),
-            held: heldResultOf(fms),
+            reply: newestReplyOf(fms),
             runSummary: sentRunSummaryOf(fms),
             prompt: fms.map(promptTextOf).find((text) => text.trim()) ?? null,
           },
@@ -1104,14 +1079,14 @@ export function ConversationView({
           requesterId={conversation?.initiated_by ?? null}
           deskName={deskName}
           conversationTitle={conversation?.title}
-          diagnosisCard={id === diagnosisCardId}
+          appActions={appActionsOf(id)}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
           messageAttachments={attachmentsByMessage.get(id)}
           showEmailHeaders={!!agentId}
           channelTraits={channelTraits}
           lifecycle={lifecycles?.get(id) ?? null}
-          onAutomate={!mobile && conversation && dataContext.caps.localFiles ? handleAutomate : undefined}
+          canAutomate={!mobile && dataContext.caps.localFiles}
           automateSession={automateSessions.get(id) ?? null}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
@@ -1123,7 +1098,6 @@ export function ConversationView({
           taskPeople={taskPeople}
           onLaunchWorker={mobile ? undefined : launchWorkerOnMessage}
           promptCall={promptCallFor(id)}
-          itSend={itSends.sendByMessage.get(id) ?? null}
           messageForm={messageFormFor(id)}
           formAnswers={formAnswersFor(id)}
           callPeerName={otherParticipant?.name ?? otherParticipant?.email ?? null}
@@ -1332,6 +1306,42 @@ export function ConversationView({
   // A Monitoring conversation also tells the hub its issues were seen.
   useMarkIssuesSeen(conversation?.kind, messagesById, selfIds);
 
+  // The app this conversation is shown through, when it has one. It reads the messages this view draws.
+  const appMessages = useMemo(() => [...messagesById.values()], [messagesById]);
+  const appViewer = useMemo(
+    () => ({
+      selfIds,
+      nameOf: (fm: FlowMessage) => participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
+      entitiesOf: attachedEntities,
+    }),
+    [selfIds, participants],
+  );
+  const app = useConversationApp({
+    conversation,
+    messages: appMessages,
+    viewer: appViewer,
+    drawer: appDrawer,
+    page: !embed && currentDock?.viewType === ViewType.CONVERSATION && currentDock.options?.[APP_PAGE_PARAM] === 'page',
+    onPage: (open) => dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
+    showMessage: (id) => onSelectMessage?.(id),
+  });
+  const appActionsOf = (id: string) => {
+    const actions = app.shown?.actions?.[id];
+    return actions ? { actions, press: (action: AppAction, words: string) => app.press(action, words, id) } : null;
+  };
+  // The messages the app folded and Flowpad lets it: drawn as one line where they are, opened in place.
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const folded = app.shown?.fold;
+  const feedRows = useMemo(() => {
+    const asked = new Set(folded);
+    if (!asked.size) return groupedItems;
+    const asks = (id: string) => calls.callByMessage.has(id) || forms.formByMessage.has(id);
+    return foldFeed(groupedItems, (item) => {
+      const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : null;
+      return !!fm?.id && asked.has(fm.id) && !selectedMessageIds?.includes(fm.id) && mayFold(fm, selfIds, asks);
+    });
+  }, [groupedItems, folded, messagesById, calls, forms, selfIds, selectedMessageIds]);
+
   // Delete a message everywhere. The loader/live-query owns the list, so we
   // only fire the SDK action and let the resulting data-op re-render the view
   // (no optimistic list mutation — URL/loader-first).
@@ -1438,6 +1448,17 @@ export function ConversationView({
       startingLiveSession.current = false;
     }
   }, [conversationId, ensureCloudLogin, openLiveSession, t]);
+
+  /** Send the answer the host held back; the card reads "sent" from the message itself. */
+  const sendHeldReply = async (reply: FlowMessage) => {
+    try {
+      const gate = await ensureCloudLogin();
+      if (!gate.ok) throw new Error(gate.error);
+      await reply.sendDraft();
+    } catch (e) {
+      notify.error({ title: t`Could not send the answer`, message: errorMessage(e, ''), forceToast: true });
+    }
+  };
 
   const [settling, setSettling] = useState(false);
   const isClosed = isClosedConversation(conversation?.status);
@@ -1632,6 +1653,7 @@ export function ConversationView({
           conversation={conversation}
           messages={conversationMessages}
           selfIds={selfIds}
+          app={app}
           onDone={() => void handleRefresh()}
         />
       )}
@@ -1643,6 +1665,99 @@ export function ConversationView({
       )}
     </>
   );
+
+  /** One row of the feed: a thread, a live session, or a message. */
+  const drawRow = (item: (typeof groupedItems)[number]) => {
+    if (item.kind === ConversationItemKind.THREAD_GROUP) {
+      return (
+        <ThreadStack
+          messageCount={item.messageCount}
+          onOpenThread={onThreadNavigate ? () => onThreadNavigate(item.threadId) : undefined}
+        >
+          {renderConversationItem(item.head, threadTaskOf(item.threadId))}
+        </ThreadStack>
+      );
+    }
+    if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
+      const session = sessionsById.get(item.sessionId) ?? null;
+      const role = sessionRole(session, cloudUserId);
+      const turns = turnsBySession.get(item.sessionId);
+      const failedPrompt = turns?.failed;
+      const promptRequest = !!session?.isPromptRequest;
+      const reply = promptRequest ? turns?.reply : null;
+      return (
+        // The session's ONE line — a live session's opening prompt (or request)
+        // is not drawn as a bubble; the turns live in the session view. A prompt
+        // request keeps the sender's message: its text and prompt ARE the request.
+        <div data-testid="session-anchor" className="flex flex-col gap-1">
+          {promptRequest && (
+            <PromptRequestAnswerContext.Provider
+              value={
+                role === 'host' && session && sessionCardState(session.status) === 'pending'
+                  ? {
+                      onRun: () => approveSession(session, { replyPolicy: SessionReplyPolicy.REVIEW }),
+                      onDecline: () => session.decline(),
+                    }
+                  : null
+              }
+            >
+              {renderConversationItem(item.anchor)}
+            </PromptRequestAnswerContext.Provider>
+          )}
+          <SessionCard
+            sessionId={item.sessionId}
+            session={session}
+            role={role}
+            otherName={iAmTheRequester ? deskName : null}
+            promptCount={item.promptCount}
+            replyCount={item.replyCount}
+            onOpen={() => openLiveSession(item.sessionId)}
+            onApprove={
+              role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
+            }
+            onDecline={role === 'host' && session ? () => session.decline() : undefined}
+            onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
+            lastPromptFailed={!!turns?.failed}
+            runningPrompt={turns?.pending ?? null}
+            chatProcessId={role === 'host' ? (session?.host_process_id ?? null) : null}
+            onRun={
+              role === 'host' && session
+                ? (replyPolicy: SessionReplyPolicy) => approveSession(session, { replyPolicy })
+                : undefined
+            }
+            resultText={reply ? resultTextOf(reply) : null}
+            onSendResult={role === 'host' && reply?.is_draft ? () => sendHeldReply(reply) : undefined}
+            promptText={turns?.prompt ?? null}
+            lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
+            runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
+            onRunAgain={
+              role === 'host' && promptRequest && session
+                ? () => session.runAgain()
+                : role === 'guest' && promptRequest && turns?.prompt && conversationId
+                  ? () => retryFailedPrompt(conversationId, null, turns.prompt!)
+                  : undefined
+            }
+            onRetry={
+              role === 'guest' && failedPrompt && conversationId
+                ? () => retryFailedPrompt(conversationId, item.sessionId, failedPrompt.text)
+                : undefined
+            }
+          />
+          {/* Only a live session: an old one's process may be busy with something else. */}
+          {role === 'host' &&
+            session &&
+            !promptRequest &&
+            isSessionActive(session.status) &&
+            !isSessionExpired(session, Date.now()) && (
+              <div className="px-2">
+                <LiveSessionActivity session={session} />
+              </div>
+            )}
+        </div>
+      );
+    }
+    return renderConversationItem(item, null, continuations.has(item.key));
+  };
 
   const feed = (
     <>
@@ -1674,97 +1789,32 @@ export function ConversationView({
         )
       ) : (
         <div className={embed ? 'contents' : 'flex flex-col gap-3'}>
-          {groupedItems.map((item) => {
-            if (item.kind === ConversationItemKind.THREAD_GROUP) {
-              return placed(
-                item.key,
-                <ThreadStack
-                  messageCount={item.messageCount}
-                  onOpenThread={onThreadNavigate ? () => onThreadNavigate(item.threadId) : undefined}
-                >
-                  {renderConversationItem(item.head, threadTaskOf(item.threadId))}
-                </ThreadStack>,
-              );
-            }
-            if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
-              const session = sessionsById.get(item.sessionId) ?? null;
-              const role = sessionRole(session, cloudUserId);
-              const turns = turnsBySession.get(item.sessionId);
-              const failedPrompt = turns?.failed;
-              const promptRequest = !!session?.isPromptRequest;
-              return placed(
-                item.key,
-                // The session's ONE line — a live session's opening prompt (or request)
-                // is not drawn as a bubble; the turns live in the session view. A prompt
-                // request keeps the sender's message: its text and prompt ARE the request.
-                <div data-testid="session-anchor" className="flex flex-col gap-1">
-                  {promptRequest && (
-                    <PromptRequestAnswerContext.Provider
-                      value={
-                        role === 'host' && session && sessionCardState(session.status) === 'pending'
-                          ? {
-                              onRun: () => approveSession(session, { replyPolicy: SessionReplyPolicy.REVIEW }),
-                              onDecline: () => session.decline(),
-                            }
-                          : null
+          {feedRows.map((row) => {
+            if (!isFoldedRun(row)) return placed(row.key, drawRow(row));
+            const [first, ...rest] = row.folded;
+            const open = openFolds.has(row.key);
+            return (
+              <Fragment key={row.key}>
+                {placed(
+                  first.key,
+                  <div className="flex flex-col gap-3">
+                    <FoldedLine
+                      count={row.folded.length}
+                      open={open}
+                      onToggle={() =>
+                        setOpenFolds((held) => {
+                          const next = new Set(held);
+                          if (!next.delete(row.key)) next.add(row.key);
+                          return next;
+                        })
                       }
-                    >
-                      {renderConversationItem(item.anchor)}
-                    </PromptRequestAnswerContext.Provider>
-                  )}
-                  <SessionCard
-                    sessionId={item.sessionId}
-                    session={session}
-                    role={role}
-                    otherName={iAmTheRequester ? deskName : null}
-                    promptCount={item.promptCount}
-                    replyCount={item.replyCount}
-                    onOpen={() => openLiveSession(item.sessionId)}
-                    onApprove={
-                      role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
-                    }
-                    onDecline={role === 'host' && session ? () => session.decline() : undefined}
-                    onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
-                    lastPromptFailed={!!turns?.failed}
-                    runningPrompt={turns?.pending ?? null}
-                    chatProcessId={role === 'host' ? (session?.host_process_id ?? null) : null}
-                    onRun={
-                      role === 'host' && session
-                        ? (replyPolicy: SessionReplyPolicy) => approveSession(session, { replyPolicy })
-                        : undefined
-                    }
-                    resultText={promptRequest ? (turns?.held ?? turns?.result ?? null) : null}
-                    resultHeld={promptRequest && !!turns?.held}
-                    promptText={turns?.prompt ?? null}
-                    lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
-                    runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
-                    onRunAgain={
-                      role === 'host' && promptRequest && session
-                        ? () => session.runAgain()
-                        : role === 'guest' && promptRequest && turns?.prompt && conversationId
-                          ? () => retryFailedPrompt(conversationId, null, turns.prompt!)
-                          : undefined
-                    }
-                    onRetry={
-                      role === 'guest' && failedPrompt && conversationId
-                        ? () => retryFailedPrompt(conversationId, item.sessionId, failedPrompt.text)
-                        : undefined
-                    }
-                  />
-                  {/* Only a live session: an old one's process may be busy with something else. */}
-                  {role === 'host' &&
-                    session &&
-                    !promptRequest &&
-                    isSessionActive(session.status) &&
-                    !isSessionExpired(session, Date.now()) && (
-                      <div className="px-2">
-                        <LiveSessionActivity session={session} />
-                      </div>
-                    )}
-                </div>,
-              );
-            }
-            return placed(item.key, renderConversationItem(item, null, continuations.has(item.key)));
+                    />
+                    {open && drawRow(first)}
+                  </div>,
+                )}
+                {open && rest.map((item) => placed(item.key, drawRow(item)))}
+              </Fragment>
+            );
           })}
         </div>
       )}
@@ -1829,13 +1879,14 @@ export function ConversationView({
     />
   ) : (
     <>
+      {app.reply}
       <HelpRequestBar
         conversationId={conversationId}
         people={taskPeople}
         onLaunchWorker={
-          mobile || !diagnosisCardId || manualSessions.has(diagnosisCardId)
+          mobile || !helpRequestId || manualSessions.has(helpRequestId)
             ? undefined
-            : (worker) => launchWorkerOnMessage(diagnosisCardId, worker)
+            : (worker) => launchWorkerOnMessage(helpRequestId, worker)
         }
       />
       <MessageComposer
@@ -1888,6 +1939,7 @@ export function ConversationView({
     return (
       <>
         {embed.controlsSlot && createPortal(controls, embed.controlsSlot)}
+        {app.frame}
         {feed}
         {embed.composerSlot &&
           createPortal(
@@ -1900,7 +1952,7 @@ export function ConversationView({
       </>
     );
   }
-  return (
+  const chat = (
     <FileDropZone className="flex min-h-0 flex-1 flex-col">
       <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
         <div className="space-y-3">
@@ -1910,5 +1962,13 @@ export function ConversationView({
         </div>
       </LatestScroll>
     </FileDropZone>
+  );
+  // On the app's page the chat stays mounted, unseen: it is what feeds the app.
+  return (
+    <>
+      {app.page}
+      <div className={app.page ? 'hidden' : 'contents'}>{chat}</div>
+      {app.frame}
+    </>
   );
 }

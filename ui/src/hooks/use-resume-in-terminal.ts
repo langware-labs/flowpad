@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useRef } from 'react';
 import { AgenticProcess } from '@sdk';
+import type { NavigationCommitOptions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 
@@ -16,7 +17,7 @@ import { notify } from '@src/notifications';
  * notification id, so whichever rendered second silently replaced the other's
  * toast.
  */
-export function useResumeInTerminal() {
+export function useResumeInTerminal(commit?: NavigationCommitOptions) {
   const { navigation } = useDockNavigation();
   const creatingRef = useRef(false);
 
@@ -49,7 +50,7 @@ export function useResumeInTerminal() {
           // terminal pointer so the URL contains the process id and the
           // ``?t=`` query param the test asserts.
           const opts = { ...(timestamp ? { t: timestamp } : {}), ...options };
-          navigation.openDockPointer(p.terminalDockPointer, Object.keys(opts).length ? opts : undefined);
+          navigation.openDockPointer(p.terminalDockPointer, Object.keys(opts).length ? opts : undefined, commit);
         } catch (error) {
           console.error('[useResumeInTerminal] Failed to resume process:', error);
         } finally {
@@ -57,7 +58,7 @@ export function useResumeInTerminal() {
         }
       })();
     },
-    [navigation],
+    [navigation, commit],
   );
 
   return { resumeInTerminal };

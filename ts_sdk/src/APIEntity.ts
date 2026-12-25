@@ -1558,10 +1558,16 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Use this when rendering a chip that may navigate to an entity that
    * hasn't been indexed yet — pass ``data.path`` as ``?hint_path=...`` to
    * the entity GET so the BE can self-heal the 404 by single-file-indexing.
+   *
+   * `private` leaves out what others shared: for a mark that decides something on this computer.
    */
-  public getContextEntryData(typeid: TypeId | string): Record<string, unknown> | undefined {
+  public getContextEntryData(
+    typeid: TypeId | string,
+    bucket: 'private' | 'both' = 'both',
+  ): Record<string, unknown> | undefined {
     const key = typeid instanceof TypeId ? typeid.toString() : typeid;
-    return this._private_context_entity_data[key] ?? this._shared_context_entity_data[key];
+    const own = this._private_context_entity_data[key];
+    return bucket === 'private' ? own : (own ?? this._shared_context_entity_data[key]);
   }
 
   // NOTE: ``addContextEntities`` / ``removeContextEntities`` lived here as

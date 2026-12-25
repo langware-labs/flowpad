@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { FlowMessage, TypeId } from '@sdk';
+import { Conversation, FlowMessage, TypeId } from '@sdk';
 import { AttachmentType, BodyStatus, isAttachmentMissing } from '@sdk/entities/flow-message';
 import { AttachmentDownloadWarning } from '@src/components/conversation/AttachmentDownloadWarning';
-import { buildSharedEntities } from '@src/components/conversation/conversation-context-aggregation';
+import { buildSharedEntities, hasContext } from '@src/components/conversation/conversation-context-aggregation';
 
 const missing = {
   attachment_type: AttachmentType.TYPE_ID,
@@ -24,6 +24,17 @@ const TIME_PARTS = {
 } as const;
 
 afterEach(cleanup);
+
+it('the Context tab is there when its panel has a row: not for the links every message carries to itself', () => {
+  const [id, talk] = ['11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333333'];
+  const carries = (...data: string[]) => [
+    new FlowMessage({ id, attachment: data.map((d) => ({ attachment_type: AttachmentType.TYPE_ID, data: d })) }),
+  ];
+  const conversation = new Conversation({ id: talk } as never);
+  expect(hasContext(carries(`conversation-${talk}`, `flow_message-${id}`), conversation)).toBe(false);
+  expect(hasContext(carries(available.data), conversation)).toBe(true);
+  expect(hasContext(carries(available.data), null), 'not loaded yet: neither is the panel').toBe(false);
+});
 
 describe('partial attachment downloads', () => {
   it('keeps available assets usable and reports only missing assets after download', () => {

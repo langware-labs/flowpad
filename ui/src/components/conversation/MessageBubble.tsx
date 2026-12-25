@@ -28,7 +28,9 @@ import type { IMessageReaction } from '@sdk/entities/flow-message';
 import type { WorkerType } from './conversation-session-constants';
 import { personName } from '@src/components/conversation/participant-display';
 import { MessageTags } from '@src/components/tags/MessageTags';
-import { AutomateMessageButton, AutomateSessionChip } from './AutomateMessage';
+import { VibeButtonFace, useVibeTask } from '@src/components/vibe-button/VibeButton';
+import type { VibeTask } from '@src/components/vibe-button/open-vibe-task';
+import { AutomateSessionChip } from './AutomateMessage';
 
 interface MessageBubbleProps {
   message: ConversationMessage;
@@ -62,9 +64,8 @@ interface MessageBubbleProps {
   /** "Task it": make this message a task (a ⋮ menu item) — or, once it is one (`task`), open it
    *  from the chips under the body, which also show its status and owner. */
   taskIt?: { onClick: () => void; task?: Task | null; people?: TaskPeople };
-  /** "Automate messages like this": the Vibe icon beside the tags and the ⋮ item open one card (`onOpen`), which
-   *  starts a session with the person's words (`onSubmit`). */
-  automate?: { onOpen: () => void; onSubmit: (request: string) => Promise<unknown> };
+  /** "Automate messages like this": what the Vibe button beside the tags and the ⋮ item open. */
+  automate?: VibeTask;
   /** The session building an automation from this message. */
   automateSession?: AgenticProcess | null;
   /** The session an automation started on this message: ⚡ + who, a link to it. */
@@ -374,6 +375,7 @@ export function MessageBubble({
   hoverOnly = false,
 }: MessageBubbleProps) {
   const { t } = useLingui();
+  const vibe = useVibeTask(automate);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -560,8 +562,8 @@ export function MessageBubble({
           )}
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
           {!editing && flowMessage && !extraItems && <MessageTags message={flowMessage} />}
-          {!editing && !extraItems && flowMessageId && automate && (
-            <AutomateMessageButton messageId={flowMessageId} onAutomate={automate.onSubmit} />
+          {!editing && !extraItems && automate && vibe.available && (
+            <VibeButtonFace vibe={vibe} title={automate.title} className="self-center p-0.5" testId="message-automate-button" />
           )}
           {!editing && (
             <span className="self-center">
@@ -575,7 +577,7 @@ export function MessageBubble({
                 onLaunchWorker={onLaunchWorker}
                 extraItems={extraItems}
                 onTaskIt={taskIt && !taskIt.task ? taskIt.onClick : undefined}
-                onAutomate={extraItems ? undefined : automate?.onOpen}
+                onAutomate={!extraItems && vibe.available ? vibe.open : undefined}
                 onEditName={!isBot && onEditName ? startEdit : undefined}
                 onDelete={onDeleteMessage ? () => setConfirmingDelete(true) : undefined}
                 deleteLocalCopyOnly={deleteLocalCopyOnly}
@@ -680,6 +682,7 @@ export function MessageBubble({
         {reactions && reactions.length > 0 && <ReactionChips reactions={reactions} onToggle={onReact} />}
         {!latest && <div className="mt-2 border-t border-border/60" data-testid="message-divider" />}
       </div>
+      {vibe.dialog}
       {onDeleteMessage && (
         <ConfirmDialog
           open={confirmingDelete}

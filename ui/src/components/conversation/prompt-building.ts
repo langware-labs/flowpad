@@ -120,16 +120,6 @@ export function buildMessageStartPrompt(conversationTypeId: TypeId, messageTypeI
   );
 }
 
-/** The instruction behind "Automate messages like this": the auto-stream-inbox skill, the message, the person's words. */
-export function buildAutomateMessagePrompt(conversationTypeId: TypeId, messageTypeId: TypeId, request: string): string {
-  return (
-    `Use the auto-stream-inbox skill to automate messages like ${messageTypeId.toUrlString()} in the Flowpad conversation ` +
-    `${conversationTypeId.toUrlString()}.\n\n` +
-    `What the user wants done with messages like it:\n${request.trim()}\n\n` +
-    `Read the message with \`flow conversation message ${messageTypeId.toUrlString()}\`.`
-  );
-}
-
 /** The live session the launching user is the GUEST of in this conversation, for the launch prompt. */
 export interface LiveSessionNote {
   hostName: string;

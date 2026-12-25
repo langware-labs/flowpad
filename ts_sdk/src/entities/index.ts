@@ -32,6 +32,7 @@ export * from './data-driver';
 export * from './selectable-driver';
 export * from './asset-setup';
 export * from './compute-op';
+export * from './agent-plugin';
 export * from './credential';
 export * from './agent-mailbox';
 export * from './source-item';

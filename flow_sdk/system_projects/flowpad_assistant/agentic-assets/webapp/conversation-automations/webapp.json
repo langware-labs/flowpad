@@ -1,0 +1,7 @@
+{
+  "name": "conversation-automations",
+  "title": "Automation results",
+  "description": "Beside an automation's conversation: its latest result with its status and details, and the earlier ones.",
+  "kind": "application.web.conversation",
+  "build": "."
+}

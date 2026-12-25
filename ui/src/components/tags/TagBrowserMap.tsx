@@ -32,7 +32,7 @@ function drawMap(layer: SVGSVGElement) {
   const bounds = map.getBoundingClientRect();
   const rtl = getComputedStyle(map).direction === 'rtl';
   const paths: SVGPathElement[] = [];
-  function connect(from: Element, to: Element, color: string, dashed = false, offset = 0) {
+  function connect(from: Element, to: Element, color: string, dashed = false, offset = 0, endOffset = 0) {
     const a = from.getBoundingClientRect();
     const b = to.getBoundingClientRect();
     if (!a.width || !b.width) return;
@@ -40,7 +40,7 @@ function drawMap(layer: SVGSVGElement) {
     const end = (rtl ? b.right : b.left) - bounds.left + (to.tagName === 'H2' ? (rtl ? 8 : -8) : 0);
     if (rtl ? end >= x : x >= end) return;
     const y = a.top + a.height / 2 - bounds.top + offset;
-    const target = b.top + b.height / 2 - bounds.top;
+    const target = b.top + b.height / 2 - bounds.top + endOffset;
     const mid = (x + end) / 2;
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', `M${x} ${y} C${mid} ${y}, ${mid} ${target}, ${end} ${target}`);
@@ -58,20 +58,25 @@ function drawMap(layer: SVGSVGElement) {
       connect(row, title, exact ? 'var(--tb-active)' : 'var(--tb-muted)', !exact);
     }
   }
-  function fan(source: Element | null, selector: string) {
-    if (!source) return;
-    const rows = map.querySelectorAll<HTMLElement>(selector);
-    if (!rows.length) return;
+  /** The curves from a point to the rows of the next column; `into`: from the rows of the one before it to the point. */
+  function fan(selector: string, into = false) {
+    const source = map.querySelector(selector);
+    const side = source?.closest('section');
+    const rows = (into ? side?.previousElementSibling : side?.nextElementSibling)?.querySelectorAll<HTMLElement>('.tb-row');
+    if (!source || !rows?.length) return;
     const clip = rows[0].parentElement!.getBoundingClientRect();
     const step = Math.min(6, 36 / rows.length);
     rows.forEach((row, i) => {
       const box = row.getBoundingClientRect();
       const center = box.top + box.height / 2;
-      if (center >= clip.top && center <= clip.bottom)
-        connect(source, row, row.style.color, false, (i - (rows.length - 1) / 2) * step);
+      if (center < clip.top || center > clip.bottom) return;
+      const spread = (i - (rows.length - 1) / 2) * step;
+      if (into) connect(row, source, row.style.color, false, 0, spread);
+      else connect(source, row, row.style.color, false, spread);
     });
   }
-  fan(map.querySelector('.tb-hub'), '.tb-primary .tb-row');
-  fan(map.querySelector('.tb-preview'), '.tb-secondary .tb-row');
+  fan('.tb-in', true);
+  fan('.tb-hub:not(.tb-in)');
+  fan('.tb-preview');
   layer.replaceChildren(...paths);
 }

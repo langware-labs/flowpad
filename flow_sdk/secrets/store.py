@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Iterable, Mapping, Optional, Un
 from pydantic import SecretStr
 
 from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef  # noqa: F401 — its old home
+from flow_sdk.schema.data_spec.secret_vault_spec import VaultAccess, VaultAccessSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import MissingSecrets, NoCurrentProject, UnknownSecretStore
 
@@ -139,6 +140,19 @@ class SecretStore:
         missing = [name for name in wanted if name not in held]
         if missing:
             raise MissingSecrets(missing, store=self.type_name)
+
+    # ── its access on this machine (a store a secret manager holds: ``managers.ManagedStore``) ──
+    async def access(self) -> VaultAccessSpec:
+        """Can this machine read the store now? Never prompts. A store of its own files is always open."""
+        return VaultAccessSpec(state=VaultAccess.OPEN)
+
+    async def open(self) -> VaultAccessSpec:
+        """Open it — the person may be asked, in the manager's app or browser — and answer the state after."""
+        return await self.access()
+
+    async def close(self) -> VaultAccessSpec:
+        """Seal it, when it can be, and answer the state after."""
+        return await self.access()
 
     # ── setting itself up (a secret manager's store answers these; others keep the defaults) ──
     @classmethod

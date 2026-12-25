@@ -17,6 +17,7 @@ from typing import Any
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.log_writer import mask_keys
 
 
 def _cli_log_dir() -> Path:
@@ -78,7 +79,7 @@ def append_entry(record: CliLogEntry | dict) -> None:
     try:
         _cli_log_dir().mkdir(parents=True, exist_ok=True)
         entry = dict(record) if not isinstance(record, dict) else record
-        line = json.dumps(entry, default=str) + "\n"
+        line = mask_keys(json.dumps(entry, default=str)) + "\n"
         with open(_cli_log_file(), "a") as f:
             f.write(line)
         _enforce_cap()

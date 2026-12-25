@@ -3,6 +3,7 @@ import { ApiFailResponse, ApiWarning } from './ApiResponse';
 import { alert } from './alert';
 import { APIStats } from './apiStats';
 import config from './config';
+import { askForAccess } from './page-access';
 import { STATE_HEADER, callAnswered, callUnanswered, showPageStateError, stateKey, stateRefusal } from './page-state';
 import { API_PREFIX } from './config/SDKConfig';
 
@@ -241,6 +242,8 @@ function initApiClient(client: ApiAxiosInstance) {
       // The local server refused the page's key: say why inside the page (the reason rides a header).
       const refusal = stateRefusal(error.response?.headers);
       if (refusal) showPageStateError(refusal);
+      // No answer at all can be a refusal too: a page the browser withholds the gate's cookie from cannot read one.
+      if (refusal || !error.response) void askForAccess();
 
       // Check for network errors (backend unavailable)
       if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_REFUSED' || !error.response) {

@@ -7,7 +7,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FlowMessage, fsManager } from '@sdk';
 import { NANO_OPEN_MESSAGE, NANO_SIZE_MESSAGE, nano } from '@sdk/apps/nano';
-import { NANO_BLOCK_MAX_HEIGHT, NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
+import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
+import { NANO_BLOCK_MAX_HEIGHT } from '@src/components/nano-app/NanoFrame';
 
 const nav = { openDock: vi.fn() };
 vi.mock('@sdk/main', () => ({ initSdk: vi.fn(() => Promise.resolve()) }));

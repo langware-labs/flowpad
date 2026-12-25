@@ -15,6 +15,17 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import apiClient from '@sdk/client';
+import { errorMessage } from '@src/lib/error-message';
+
+/** The offer carries this browser's network addresses only once they are gathered, and it is sent once. */
+async function gathered(pc: RTCPeerConnection): Promise<void> {
+  if (pc.iceGatheringState === 'complete') return;
+  await new Promise<void>((resolve) => {
+    pc.onicegatheringstatechange = () => {
+      if (pc.iceGatheringState === 'complete') resolve();
+    };
+  });
+}
 
 export type BrowserCallState = 'idle' | 'mic' | 'connecting' | 'live' | 'ended' | 'error';
 
@@ -86,16 +97,16 @@ class BrowserCall {
         if (pc.connectionState === 'connected') this.set({ state: 'live' });
         else if (['failed', 'closed', 'disconnected'].includes(pc.connectionState) && this.peer === pc) this.end();
       };
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
       const answer = (await apiClient.post(`/api/v1/data_source/${this.sourceId}/call`, {
-        offer: { sdp: offer.sdp, caller: caller.id, caller_name: caller.name ?? '' },
+        offer: { sdp: pc.localDescription?.sdp, caller: caller.id, caller_name: caller.name ?? '' },
       })) as unknown as CallAnswer;
       this.set({ callId: answer.call_id });
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
     } catch (err) {
       this.release();
-      this.set({ state: 'error', error: err instanceof Error ? err.message : String(err) });
+      this.set({ state: 'error', error: errorMessage(err, String(err)) });
     }
   };
 

@@ -238,10 +238,22 @@ class MessageChannel(RecordSource):
         return None
 
     @classmethod
+    def outbound_spec_for(cls, config: Mapping[str, Any]) -> Optional[type]:
+        """``outbound_spec`` for ONE configured source. The class's by default; a driver that serves several channels
+        (the browser agent) says which rule this one follows."""
+        return cls.outbound_spec()
+
+    @classmethod
     def open_inbound_for(cls, config: Mapping[str, Any]) -> bool:
         """``open_inbound`` for ONE configured source. The class's by default; a driver some of whose
         sources are a closed room (a group whose hub claim already admits only its members) says so per config."""
         return cls.open_inbound
+
+    @classmethod
+    def open_dialer_for(cls, config: Mapping[str, Any]) -> bool:
+        """Whether the agent may call anybody on ONE configured source, not only the people it allows
+        (``agent_serve.call_refusal``). Never by default: a line whose person turned it on says so per config."""
+        return False
 
     async def rooms(self) -> list[dict]:
         """The rooms (groups) this account can post in, each ``{"id", "name"}`` with ``id`` what ``room_of``

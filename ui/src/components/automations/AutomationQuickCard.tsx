@@ -1,26 +1,26 @@
 /**
  * One automation at a glance, over the screen it was opened from: what it does, how its runs stand, its switch,
- * Run now — and the way to its page. Mount it only while it is open: the automation is read (and polled) here.
+ * Run now, delete — and the way to its page. Mount it only while it is open: the automation is read (and polled) here.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Trash2 } from 'lucide-react';
 import { EntityCardRows } from '@src/components/entity-card/EntityCardRows';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
-import { useAutomation, useRunOnce, useSetAutomationEnabled } from '@src/hooks/automations/useAutomations';
+import { useAutomation, useRunOnce } from '@src/hooks/automations/useAutomations';
 import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { notify } from '@src/notifications';
 import { canSwitch, RunNow } from './AutomationRow';
 import { nextRunOf, useAutomationWords } from './automation-words';
+import { failed, useAutomationControls } from './use-automation-controls';
 
 export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string; onClose: () => void }) {
   const { t } = useLingui();
   const words = useAutomationWords();
   const { navigation } = useDockNavigation();
   const { automation: a, isLoading, error } = useAutomation(triggerId);
-  const setEnabled = useSetAutomationEnabled();
+  const { switching, setOn, askDelete } = useAutomationControls();
   const runOnce = useRunOnce();
 
   if (!a) {
@@ -41,8 +41,6 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
     { label: t`Next run`, value: ended ? '' : words.at(nextRunOf(a)) },
     ended ? { label: ended, value: words.at(a.ended_at) } : { label: t`Ends`, value: words.at(a.until) },
   ].filter((row) => row.value);
-  const failed = (title: string) => (e: Error) =>
-    notify.error({ title, message: errorMessage(e, title), forceToast: true });
 
   return (
     <div data-testid="automation-card">
@@ -61,13 +59,27 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
           ) : (
             <Switch
               checked={a.enabled}
-              disabled={setEnabled.isPending || !canSwitch(a)}
-              onCheckedChange={(enabled) =>
-                setEnabled.mutate({ triggerId, enabled }, { onError: failed(t`Could not change it`) })
-              }
+              disabled={switching || !canSwitch(a)}
+              onCheckedChange={(enabled) => setOn(a, enabled)}
               aria-label={a.enabled ? t`Turn off` : t`Turn on`}
               data-testid="automation-card-toggle"
             />
+          )}
+          {!a.read_only && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                onClose();
+                askDelete(a);
+              }}
+              title={t`Delete`}
+              aria-label={t`Delete`}
+              data-testid="automation-card-delete"
+            >
+              <Trash2 className="size-3.5" aria-hidden />
+            </Button>
           )}
         </div>
         <p className="text-[11px] text-muted-foreground" data-testid="automation-card-when">

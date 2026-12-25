@@ -186,8 +186,8 @@ def test_only_a_machine_can_mint_and_a_minted_key_is_always_a_page_key():
     client = _client()
     body = {"context": {"process": "agentic_process-2"}, "grant": "app"}
 
-    # The app's key now reaches every page the app shows, so it mints nothing either.
-    for held in (_key("page"), _key("app")):
+    # The app's key now reaches every page the app shows, so it mints nothing either; nor does a page let in.
+    for held in (_key("page"), _key("app"), _key("approved")):
         assert client.post("/api/v1/page-state", json=body, headers={page_state.HEADER: held}).status_code == 403
     minted = client.post("/api/v1/page-state", json=body, headers=MACHINE).json()["data"]["key"]
     assert page_state.lookup(minted).grant == "page"
@@ -257,7 +257,7 @@ async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, 
     from flow_sdk.core.connections import specs
     from flow_sdk.core.oauth import provider_registry
 
-    async def vault_read(_project, _names):
+    async def vault_read(_project, _names, _given=None):
         return {"values": {"KEY": "s3cret"}}
 
     async def listed():

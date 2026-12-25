@@ -8,6 +8,7 @@ manager by name; it reads the folder and asks.
     spec = get_manager(vault.manager)
     store = store_for(vault)                      # a SecretStore over that one vault
     ready = await run_check(vault)                # the manager's ``check`` exits 0
+    await store.access()                          # open / sealed here (``ManagedStore``); ``secrets.access`` keeps it
     await run_grant(vault, "bob@acme.com")        # the manager's ``grant``
     cli_command(vault.manager, "login", "darwin")
 
@@ -25,14 +26,15 @@ import shlex
 import shutil
 import subprocess
 import sys
-from enum import StrEnum
+import tempfile
+from contextlib import suppress
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional, Union
 
 from flow_sdk.assets.python_module import load_package_module
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec, OsCommandsSpec, SecretManagerSpec
-from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.schema.data_spec.secret_vault_spec import OpenFailure, VaultAccess, VaultAccessSpec
 from flow_sdk.secrets.errors import SecretStoreError
 from flow_sdk.secrets.store import SecretStore
 from flow_sdk.utils.templates import Keep
@@ -45,37 +47,6 @@ STORE_FILE = "store.py"
 PACKAGE_PREFIX = "flowpad_secret_manager_"
 OPS = ("install", "login", "check", "grant", "status", "close", "sign_in")
 OSES = ("darwin", "linux", "win32")
-
-
-class VaultAccess(StrEnum):
-    """Whether this machine can read a vault right now."""
-
-    OPEN = "open"
-    SEALED = "sealed"
-    NOT_INSTALLED = "not_installed"
-    #: The manager declares no ``status``: only a read tells.
-    UNKNOWN = "unknown"
-
-
-class AccessChange(StrEnum):
-    """What a person asks of a vault's access."""
-
-    OPEN = "open"
-    CLOSE = "close"
-
-
-class VaultAccessSpec(DataSpec):
-    """A vault's access on this machine, and what can be done about it. Never a value."""
-
-    spec_kind: ClassVar[str] = "secrets.vault_access"
-
-    state: VaultAccess
-    #: It is not open and the manager has a sign-in to run (``login`` on this OS).
-    can_open: bool = False
-    #: It is open and the manager can seal it (``close``).
-    can_close: bool = False
-    #: Why an open or a close did not work — the tool's last line, or the manager's own sign-in help.
-    detail: str = ""
 
 
 class UnknownSecretManager(SecretStoreError, KeyError):
@@ -161,7 +132,7 @@ def store_class(name: str) -> type[SecretStore]:
 
 def store_for(vault: Any) -> SecretStore:
     """The ``SecretStore`` over one vault (a ``SecretVaultSpec`` or ``{manager, config}``)."""
-    manager, config = _vault_parts(vault)
+    manager, config = vault_parts(vault)
     store_class(manager)
     return SecretStore.from_ref({"type": manager, "config": config})
 
@@ -195,7 +166,7 @@ def command_argv(template: str, values: Mapping[str, Any]) -> list[str]:
 def _prepared(vault: Any, name: str = "") -> tuple["SecretManagerSpec", dict[str, Any]]:
     """The vault's manager and the values its commands are filled from: the config with the store's
     defaults filled in, plus ``vault`` (its name in the manager; ``name``, the project's, when unset)."""
-    manager, config = _vault_parts(vault)
+    manager, config = vault_parts(vault)
     spec = get_manager(manager)
     config = _with_defaults(manager, config)
     return spec, {**config, "vault": _vault_name(vault, config) or name}
@@ -230,23 +201,6 @@ def instructions_for(vault: Any, *, name: str = "") -> str:
     return text.strip().format_map(_Keep({**{k: str(v) for k, v in values.items()}, "name": name}))
 
 
-def title_of(manager: str) -> str:
-    """The manager's title for a screen; its name when it has none or is unknown here."""
-    try:
-        return get_manager(manager).title or manager
-    except UnknownSecretManager:
-        return manager
-
-
-def missing_tool(vault: Any) -> str:
-    """What this computer lacks to use ``vault``: its manager's command line, or the manager's own name when
-    it is unknown here; "" when nothing. Runs nothing."""
-    try:
-        return tool_missing(vault)
-    except UnknownSecretManager:
-        return _vault_parts(vault)[0]
-
-
 def tool_missing(vault: Any) -> str:
     """The tool the vault's manager drives (its ``check``'s program) when it is not on this machine, else "".
     Runs nothing — no unlock prompt — so it is cheap enough for every status read."""
@@ -261,43 +215,69 @@ async def run_check(vault: Any) -> bool:
     return code == 0
 
 
-def _access(vault: Any, state: VaultAccess, detail: str = "") -> VaultAccessSpec:
-    """``state`` with what can be done from it: open what is not open, close what is."""
-    try:
-        spec, _ = _prepared(vault)
-    except UnknownSecretManager:
-        return VaultAccessSpec(state=VaultAccess.NOT_INSTALLED, detail=detail)
-    return VaultAccessSpec(
-        state=state, detail=detail,
-        can_open=state in (VaultAccess.SEALED, VaultAccess.UNKNOWN) and bool(cli_command(spec, "login")),
-        can_close=state == VaultAccess.OPEN and bool(spec.close),
-    )
+class ManagedStore(SecretStore):
+    """A store a secret manager holds: its access is the manager's own ``status`` / ``login`` / ``close``
+    commands. A manager's ``store.py`` extends it, and overrides these when a command is not enough."""
 
+    #: The manager's name, when the store is registered under another.
+    manager: ClassVar[str] = ""
 
-async def access_of(vault: Any, *, detail: str = "") -> VaultAccessSpec:
-    """Is ``vault`` open on this machine? Runs the manager's ``status`` — nothing that prompts."""
-    if missing_tool(vault):
-        return _access(vault, VaultAccess.NOT_INSTALLED, detail)
-    spec, values = _prepared(vault)
-    if not spec.status:
-        return _access(vault, VaultAccess.UNKNOWN, detail)
-    code, _ = await _run(spec.status, values, spec.env)
-    return _access(vault, VaultAccess.OPEN if code == 0 else VaultAccess.SEALED, detail)
+    @property
+    def _vault(self) -> dict[str, Any]:
+        return {"manager": self.manager or self.type_name, "config": self.config.model_dump(mode="json")}
 
+    async def access(self) -> VaultAccessSpec:
+        if self.connection:  # a bound account signs in elsewhere: the manager's commands do not answer for it
+            return VaultAccessSpec(state=VaultAccess.UNKNOWN)
+        return await self._ask()
 
-async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
-    """Open ``vault``'s access on this machine (the manager's ``login``: it may ask the person in its own app
-    or browser) or seal it (its ``close``), and answer the state after. A change that worked IS the state; one
-    that did not asks the manager where it stands."""
-    spec, values = _prepared(vault)
-    op = "login" if change == AccessChange.OPEN else "close"
-    template = cli_command(spec, op)
-    if not template:
-        return await access_of(vault, detail=f"{spec.title or spec.name} has no {change.value} on this machine")
-    code, err = await _run(template, values, spec.env)
-    if code == 0:
-        return _access(vault, VaultAccess.OPEN if change == AccessChange.OPEN else VaultAccess.SEALED)
-    return await access_of(vault, detail=(spec.login_help if change == AccessChange.OPEN else "") or err or "failed")
+    async def open(self) -> VaultAccessSpec:
+        return await self._change(VaultAccess.OPEN)
+
+    async def close(self) -> VaultAccessSpec:
+        return await self._change(VaultAccess.SEALED)
+
+    def why_not_opened(self, err: str) -> OpenFailure:
+        """What ``err``, the ``login``'s last line, says went wrong — a manager that can tell overrides it."""
+        return OpenFailure.OTHER
+
+    async def _ask(self, detail: str = "") -> VaultAccessSpec:
+        """The manager's ``status`` as a state — nothing that prompts; ``detail`` rides along."""
+        if tool_missing(self._vault):
+            return self._state(VaultAccess.NOT_INSTALLED, detail)
+        spec, values = _prepared(self._vault)
+        if not spec.status:
+            return self._state(VaultAccess.UNKNOWN, detail)
+        code, _ = await _run(spec.status, values, spec.env)
+        return self._state(VaultAccess.OPEN if code == 0 else VaultAccess.SEALED, detail)
+
+    async def _change(self, goal: VaultAccess) -> VaultAccessSpec:
+        """Run ``login`` or ``close``. One that worked IS the state; one that did not asks the manager where it stands."""
+        if self.connection:  # as :meth:`access`: the manager's sign-in is not the account this store acts as
+            return await self.access()
+        spec, values = _prepared(self._vault)
+        opening = goal == VaultAccess.OPEN
+        template = cli_command(spec, "login" if opening else "close")
+        if not template:
+            return await self._ask(f"{spec.title or spec.name} has no {'open' if opening else 'close'} on this machine")
+        code, err = await _run(template, values, spec.env)
+        if code == 0:
+            return self._state(goal)
+        after = await self._ask((spec.login_help if opening else "") or err or "failed")
+        failure = self.why_not_opened(err) if opening else OpenFailure.NONE
+        if after.state == VaultAccess.OPEN and failure != OpenFailure.DENIED:  # it is open all the same
+            return after
+        return after.model_copy(update={"failure": failure})
+
+    def _state(self, state: VaultAccess, detail: str = "") -> VaultAccessSpec:
+        """``state`` with what can be done from it: open what is not open, close what is."""
+        spec = get_manager(self._vault["manager"])
+        return VaultAccessSpec(
+            state=state,
+            detail=detail,
+            can_open=state in (VaultAccess.SEALED, VaultAccess.UNKNOWN) and bool(cli_command(spec, "login")),
+            can_close=state == VaultAccess.OPEN and bool(spec.close),
+        )
 
 
 # ── setting a vault up by itself (the add-vault screen) ─────────────────────
@@ -326,7 +306,7 @@ async def sign_in(manager: str) -> tuple[bool, str]:
 
 async def prepare(vault: Any) -> None:
     """Make the place a vault names exist before it is saved (``SecretStore.prepare``)."""
-    manager, config = _vault_parts(vault)
+    manager, config = vault_parts(vault)
     entry = _registry().get(manager)
     if entry is not None:  # a manager with no store here has nothing to make; saving it is refused elsewhere
         await entry[1].prepare(_with_defaults(manager, config))
@@ -352,18 +332,28 @@ def command_env(env: Mapping[str, str], values: Mapping[str, Any]) -> dict[str, 
 
 
 async def _run(template: str, values: Mapping[str, Any], env: Optional[Mapping[str, str]] = None) -> tuple[int, str]:
-    """``(exit code, last stderr line)``; 127 when the tool is not installed. Stdout is never read."""
+    """``(exit code, last stderr line)``; 127 when the tool is not installed. Stdout is never read. Cancelled, it
+    stops the command — that one process: it shares this server's process group."""
     if not template:
         return 1, "no command"
     argv = command_argv(template, values)
     if shutil.which(argv[0]) is None:
         return 127, f"{argv[0]} is not installed"
-    proc = await asyncio.create_subprocess_exec(
-        *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, **command_env(env or {}, values)},
-    )
-    _, err = await proc.communicate()
-    lines = err.decode(errors="replace").strip().splitlines()
+    # A file, not a pipe: a browser the command opens inherits it, and would keep a pipe open past the command's end.
+    with tempfile.TemporaryFile() as err:
+        proc = await asyncio.create_subprocess_exec(
+            *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=err,
+            env={**os.environ, **command_env(env or {}, values)},
+        )
+        try:
+            await proc.wait()
+        except asyncio.CancelledError:
+            with suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
+            raise
+        err.seek(0)
+        lines = err.read().decode(errors="replace").strip().splitlines()
     return proc.returncode or 0, (lines[-1] if lines else "")
 
 
@@ -380,7 +370,8 @@ def _with_defaults(manager: str, config: Mapping[str, Any]) -> dict[str, Any]:
     return {**spec.model_validate(dict(config)).model_dump(), **{k: v for k, v in config.items() if k not in spec.model_fields}}
 
 
-def _vault_parts(vault: Any) -> tuple[str, dict[str, Any]]:
+def vault_parts(vault: Any) -> tuple[str, dict[str, Any]]:
+    """``(manager, config)`` of a ``SecretVaultSpec`` or ``{manager, config}``."""
     if isinstance(vault, Mapping):
         return str(vault["manager"]), dict(vault.get("config") or {})
     return str(vault.manager), dict(vault.config or {})
@@ -391,7 +382,8 @@ def _vault_name(vault: Any, config: Mapping[str, Any]) -> str:
 
 
 __all__ = [
-    "OSES", "AccessChange", "SecretManagerSpec", "UnknownSecretManager", "VaultAccess", "VaultAccessSpec", "access_of",
-    "change_access", "cli_command", "cloud_manager", "discover", "get_manager", "prepare", "sign_in", "instructions_for", "list_managers",
-    "load_managers", "missing_tool", "run_check", "run_grant", "shell_line", "store_class", "store_for", "title_of", "tool_missing", "vault_command",
+    "ManagedStore", "OSES", "SecretManagerSpec", "UnknownSecretManager", "cli_command", "cloud_manager", "discover",
+    "get_manager", "instructions_for", "list_managers", "load_managers", "prepare",
+    "run_check", "run_grant", "shell_line", "sign_in", "store_class", "store_for", "tool_missing",
+    "vault_command", "vault_parts",
 ]

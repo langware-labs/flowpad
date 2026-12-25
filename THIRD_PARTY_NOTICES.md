@@ -195,6 +195,40 @@ are in `THIRD_PARTY_LICENSES.txt`, under that package.
 - Caladea: Apache License, Version 2.0.
 - TeX Gyre Adventor: GUST Font License (LPPL 1.3c or later).
 
+### 1.10 Standard shape definitions (from `@pptx-editor.dev/core` 0.9.1)
+
+The PowerPoint editor ships, in the built UI, tables of the preset shapes and
+text warps. They are generated from `presetShapeDefinitions.xml` and
+`presetTextWarpDefinitions.xml` in ECMA-376 Part 1, 5th edition (2016), by Ecma
+International, https://ecma-international.org/publications-and-standards/standards/ecma-376/,
+and are used under this notice:
+
+```
+COPYRIGHT NOTICE
+
+© Ecma International
+
+By obtaining and/or copying this work, you (the licensee) agree that you have read, understood, and will comply with the following terms and conditions.
+
+This document may be copied, published and distributed to others, and certain derivative works of it may be prepared, copied, published, and distributed, in whole or in part, provided that the above copyright notice and this Copyright License and Disclaimer are included on all such copies and derivative works. The only derivative works that are permissible under this Copyright License and Disclaimer are:
+
+(i) works which incorporate all or portion of this document for the purpose of providing commentary or explanation (such as an annotated version of the document),
+
+(ii) works which incorporate all or portion of this document for the purpose of incorporating features that provide accessibility,
+
+(iii) translations of this document into languages other than English and into different formats and
+
+(iv) works by making use of this specification in standard conformant products by implementing (e.g. by copy and paste wholly or partly) the functionality therein.
+
+However, the content of this document itself may not be modified in any way, including by removing the copyright notice or references to Ecma International, except as required to translate it into languages other than English or into a different format.
+
+The official version of an Ecma International document is the English language version on the Ecma International website. In the event of discrepancies between a translated version and the official version, the official version shall govern.
+
+The limited permissions granted above are perpetual and will not be revoked by Ecma International or its successors or assigns.
+
+This document and the information contained herein is provided on an "AS IS" basis and ECMA INTERNATIONAL DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTY THAT THE USE OF THE INFORMATION HEREIN WILL NOT INFRINGE ANY OWNERSHIP RIGHTS OR ANY IMPLIED WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+```
+
 ## 2. Microsoft runtime components
 
 These components are Microsoft software. They are **not** licensed under the

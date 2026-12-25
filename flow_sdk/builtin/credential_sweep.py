@@ -5,7 +5,7 @@ value can live is read for a trace of it:
 
 * the vault: every ``credential.`` entry under the project (any environment); with no project, the
   user scope's entries for a named variable;
-* every ``.env*`` file in the project folder (with no project, the user home) and any extra root: a
+* every ``.env*`` file in the project folder (with no project, this instance's user folder) and any extra root: a
   named variable;
 * each store a data source binds that is not local (e.g. GCP Secret Manager): a named variable;
 * the hub's own secret store, through its ``leftovers`` script in a local hub checkout: any key of

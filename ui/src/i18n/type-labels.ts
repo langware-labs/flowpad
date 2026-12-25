@@ -86,6 +86,7 @@ const TYPE_LABELS: Record<string, MessageDescriptor> = {
   llm_endpoint: msg`LLM Endpoints`,
   markdown: msg`Documents`,
   markdown_index: msg`Markdown Index`,
+  agent_plugin: msg`Plugins`,
   mcp: msg`MCP`,
   mcp_server: msg`Mcp Server`,
   message_attachment: msg`Message Attachment`,

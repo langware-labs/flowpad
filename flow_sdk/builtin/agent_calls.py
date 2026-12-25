@@ -7,12 +7,12 @@ so its shape differs, but it lands in exactly the same places:
   (``said``) go through the one ingestion chokepoint as ``VoiceTurnData`` and are projected into the
   call's own thread — one conversation per call, start to end — which reads in the stream inbox like
   any chat, on any voice channel.
-* **The agent is the brain.** When the voice asks (``delegate``), the request runs as an ordinary
-  :class:`~flow_sdk.builtin.agent_serve.Turn` in that conversation's session — the same process and
+* **The agent is the brain.** When the voice asks (``delegate``), what was said since it last asked runs as an
+  ordinary :class:`~flow_sdk.builtin.agent_serve.Turn` in that conversation's session — the same process and
   memory that answers the caller on every other channel — and the answer is handed back to be spoken.
 * **Visible while it happens.** The call opens with a marker message, "Call with <caller>" (so its
-  conversation exists, titled, before anyone speaks); a caller mid-sentence is announced as ``voice.call.partial``; the agent's own
-  turn is the conversation's process, which the conversation view already follows live.
+  conversation exists, titled, before anyone speaks) and closes with one that says how it went; a caller
+  mid-sentence is announced as ``voice.call.partial``; the agent's own turn is the conversation's process, which the conversation view already follows live.
 
 Which transport carried the audio — a phone line, a browser, a sound file — is the source's
 business (its ``accept``); nothing below knows it.
@@ -24,7 +24,7 @@ import asyncio
 import itertools
 import logging
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from flow_sdk.sources.protocols import Calling
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
@@ -36,6 +36,7 @@ _CALLS: dict[str, dict[str, Any]] = {}
 _SEQ = itertools.count(1)
 
 CALL_ENDED = "Call ended"
+CALL_FAILED = "The call could not be answered"
 
 
 def call_started(call: IncomingCall) -> str:
@@ -56,56 +57,97 @@ def active_calls() -> dict[str, dict[str, Any]]:
     return {k: {n: v.get(n) for n in ("source_id", "caller", "conversation_id")} for k, v in _CALLS.items()}
 
 
-def voice_instructions(agent, call: IncomingCall) -> str:
-    """What the voice is told: it speaks for the agent and knows nothing on its own."""
-    who = call.caller_name or call.caller or "the caller"
+def voice_instructions(agent, who: str, *, brief: str = "") -> str:
+    """What the voice is told: it speaks for the agent and knows nothing on its own. Laid out as the voice
+    model's own guide asks. *who* is on the line; *brief*: what a call we placed is for."""
     name = str(getattr(agent, "name", "") or "the agent")
-    lines = [
-        f"You are the voice of {name}, on a live call with {who}.",
-        "Speak briefly and naturally, in the caller's language.",
-        "You know nothing yourself: for any question, request or fact, call ask_agent with the caller's full "
-        "request, say a short filler while you wait, then say its answer in your own words.",
-    ]
-    if call.brief:
-        lines.append(f"You placed this call. Its purpose: {call.brief}. Open by greeting them and saying why you call.")
-    return " ".join(lines)
+    placed = f"\n\nYou placed this call. Its purpose: {brief}" if brief else ""
+    return f"""You are the voice of {name}, on a live call with {who or 'a caller'}. Speak briefly and naturally, in the caller's language. You are an AI assistant.{placed}
+
+Backchannel policy: Stay quiet while the caller speaks; at most a short word when they pause mid-thought.
+
+Interruption policy: When the caller starts to speak, stop and listen.
+
+Delegation policy:
+Backend tools: the agent {name} itself. It knows the caller's data and does all the work. You know nothing yourself.
+Delegate to the backend when: the caller asks a question, asks for something to be done, or tells you something to act on. Do this even when you think you know the answer, simple sums included.
+Do not delegate when: the caller only greets you, thanks you, says goodbye, or asks you to repeat what you just said.
+Delegate to the backend before giving an answer that depends on backend work. Do not guess the result while waiting.
+The backend's answer is final: tell the caller every fact, name and number as given, even when it looks odd or wrong to you. Never correct, complete or replace it."""
 
 
-def turn_body(call: IncomingCall, request: str) -> str:
-    """A delegated request as the agent's turn: said on a call, so the answer is for speaking."""
+def turn_body(call: IncomingCall, said: list[str]) -> str:
+    """What was said since the voice last asked, as the agent's turn: the answer is for speaking."""
+    talk = "\n".join(said)
     return (
-        f"[Live voice call with {call.caller_name or call.caller}] The caller asks: {request}\n"
-        "Answer in one to three short sentences that can be spoken aloud — no markdown, no lists."
+        f"[Live voice call with {call.caller_name or call.caller}] Said on the call since your last answer, as it was "
+        f"heard (words may be misheard):\n{talk}\n\n"
+        "Answer the caller in one to three short sentences that can be spoken aloud — no markdown, no lists."
     )
 
 
-async def ring(source, call: IncomingCall) -> bool:
-    """A call reached *source*: answer it on this machine, in the background. ``False`` when nothing here answers it."""
+async def engine_for(source):
+    """The engine of the agent that answers *source*'s calls on this machine, or ``None`` when nothing here does."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.agent_serve import TurnEngine, answers_here  # noqa: PLC0415
     from flow_sdk.builtin.deployment_process import in_standby  # noqa: PLC0415
-    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
 
     owner = await owner_of(source)
     agent = await Agent.get_by_id(owner.id) if owner is not None and owner.type == EntityType.AGENT.value else None
     if agent is None:
-        logger.warning("[voice] call %s on %s: the source is not an agent's — nobody answers", call.call_id, source.id)
-        return False
+        logger.warning("[voice] calls on %s: the source is not an agent's — nobody answers", source.id)
+        return None
     deployment = await agent.local_deployment()
     if not await answers_here(source, deployment):
-        logger.info("[voice] call %s on %s is answered elsewhere", call.call_id, source.id)
-        return False
+        logger.info("[voice] calls on %s are answered elsewhere", source.id)
+        return None
     if in_standby(str(deployment.id)):
-        logger.info("[voice] call %s on %s: its code is being changed, nobody answers", call.call_id, source.id)
+        logger.info("[voice] calls on %s: the agent's code is being changed, nobody answers", source.id)
+        return None
+    return TurnEngine(agent, deployment)
+
+
+async def ring(source, call: IncomingCall) -> bool:
+    """A call reached *source*: answer it on this machine, in the background. ``False`` when nothing here answers it."""
+    engine = await engine_for(source)
+    if engine is None:
         return False
-    engine = TurnEngine(agent, deployment)
+    answer(engine, source, call)
+    return True
+
+
+async def start(source, offer: Mapping[str, Any]) -> "tuple[dict, Optional[IncomingCall]]":
+    """Start a call on *source* from our side: what its starter needs back (an SDP answer, a dial), and the
+    call when it is on the line now. Whether an agent answers here is settled before the provider is asked
+    for a call. ``ValueError`` / ``SourceError`` say why there is none."""
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+    if not answers_live(source):
+        raise ValueError(f"{source.provider} takes no calls")
+    engine = await engine_for(source)
+    if engine is None:
+        raise ValueError("nothing on this machine answers this source's calls")
+    who = str(offer.get("caller_name") or offer.get("caller") or "")
+    live_source = await DataDriver.loaded(source.provider).open(source)
+    async with live_source:
+        started, call = await live_source.start_call(offer, instructions=voice_instructions(engine.agent, who))
+    if call is not None:
+        answer(engine, source, call)
+    return started, call
+
+
+def answer(engine, source, call: IncomingCall) -> None:
+    """Hold *call* in the background. A call already held is left alone: a provider may deliver one ring twice."""
+    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+    if call.call_id in _CALLS:
+        return
     _CALLS[call.call_id] = {"source_id": str(source.id), "caller": call.caller}
     _CALLS[call.call_id]["task"] = create_detached_task(
         answer_call(engine, source, call), name=f"voice-call:{call.call_id}"
     )
-    return True
 
 
 async def hangup(call_id: str) -> bool:
@@ -130,55 +172,77 @@ async def answer_call(engine, source, call: IncomingCall) -> Optional[str]:
             return await _hold(engine, driver, live_source, source, call, entry)
     except Exception:  # noqa: BLE001 — a call that breaks is logged; the line is released
         logger.exception("[voice] call %s on %s failed", call.call_id, source.id)
-        return entry.get("conversation_id")
+        if not entry.get("conversation_id"):
+            return None  # it never opened: somebody we do not talk to leaves no conversation
+        return await _line_down(driver, source, call, CALL_ENDED if entry.get("session") else CALL_FAILED)
     finally:
         _CALLS.pop(call.call_id, None)
 
 
 async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: dict) -> Optional[str]:
-    from flow_sdk.builtin.agent_serve import Turn, admits  # noqa: PLC0415
+    from flow_sdk.builtin.agent_serve import Turn, admits, call_refusal  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
+    from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
-    from flow_sdk.stream_inbox.projection import end_conversation  # noqa: PLC0415
 
-    if not admits(source, call.caller):
-        logger.info("[voice] call %s from an unlisted caller on %s refused", call.call_id, source.id)
+    if source.status != SourceStatus.ACTIVE.value:
+        why = f"the line is {source.status}"
+    elif call.conversation:  # we placed it, by the rule it was dialled under
+        why = call_refusal(source, call.caller)
+    else:
+        why = "" if admits(source, call.caller) else "the caller is not allowed"
+    if why:
+        logger.info("[voice] call %s on %s refused: %s", call.call_id, source.id, why)
         await live_source.reject(call)
         return None
     await ensure_identity(source, driver)
-    session = await live_source.accept(call, instructions=voice_instructions(engine.agent, call))
-    entry["session"] = session
-    conversation = await record(driver, source, call, CallEvent(kind="said", text=call_started(call), item_id="start"))
+    opening = CallEvent(kind="said", text=call_started(call), item_id="start")
+    if await SourceItem.find_existing(str(source.id), sentence_item(source, driver, call, opening).origin) is not None:
+        logger.info("[voice] call %s on %s: rang again after it was over", call.call_id, source.id)
+        return None
+    conversation = await record(driver, source, call, opening)
     entry["conversation_id"] = conversation
+    who = call.caller_name or call.caller
+    session = await live_source.accept(call, instructions=voice_instructions(engine.agent, who, brief=call.brief))
+    entry["session"] = session
     turn_session = (
         str(TypeId(type=EntityType.CONVERSATION.value, id=conversation)) if conversation else f"call-{call.call_id}"
     )
-    #: The caller's sentence so far, per sentence: a partial carries only its newest words.
-    speaking: dict[str, str] = {}
+    #: What was said since the voice last asked the agent.
+    talk: list[str] = []
     asking: set = set()
     async for event in session.events():
         if event.kind in ("heard", "said"):
-            speaking.pop(event.item_id, None)
+            talk.append(f"{'Caller' if event.kind == 'heard' else 'Voice'}: {event.text}")
             await record(driver, source, call, event)
         elif event.kind == "partial":
-            speaking[event.item_id] = speaking.get(event.item_id, "") + event.text
-            announce_partial(source, call, conversation, speaking[event.item_id])
+            announce_partial(source, call, conversation, event.text)
         elif event.kind == "delegate":
             # Beside the stream, not in it: the caller keeps being heard while the agent works.
             turn = Turn(
                 session=turn_session,
                 key=f"{call.call_id}:{event.ask_id or next(_SEQ)}",
-                body=turn_body(call, event.text),
+                body=turn_body(call, talk),
                 name=" · ".join(p for p in (engine.agent.name, source.channel or source.provider, call.caller) if p)
                 or None,
             )
+            talk = []
             asking.add(asyncio.get_running_loop().create_task(_delegate(engine, session, turn, event.ask_id)))
         elif event.kind == "ended":
             break
-    if asking:
+    await _line_down(driver, source, call, CALL_ENDED)
+    if asking:  # what was asked is still done, though nobody is on the line for the answer
         await asyncio.gather(*asking, return_exceptions=True)
-    ended = await record(driver, source, call, CallEvent(kind="said", text=CALL_ENDED, item_id="end"))
-    await end_conversation(ended or conversation or "")  # the line is down
+    return conversation
+
+
+async def _line_down(driver, source, call: IncomingCall, text: str) -> Optional[str]:
+    """The call is over: *text* is its last message, and its conversation is ended."""
+    from flow_sdk.stream_inbox.projection import end_conversation  # noqa: PLC0415
+
+    conversation = await record(driver, source, call, CallEvent(kind="said", text=text, item_id="end"))
+    await end_conversation(conversation or "")
     return conversation
 
 
@@ -233,7 +297,7 @@ def sentence_item(source, driver, call: IncomingCall, event: CallEvent):
             conversation=thread_origin(kind, account, call.caller, call.conversation_key),
             sender=person_profile(kind, account, address, name),
             recipients=(person_profile(kind, account, call.caller),) if ours else (),
-            sent_at=datetime.now(timezone.utc),
+            sent_at=event.began_at or datetime.now(timezone.utc),
             attachments=attachments,
         ),
     )
@@ -278,15 +342,19 @@ def _reset_for_tests() -> None:
 
 __all__ = [
     "CALL_ENDED",
-    "call_started",
+    "CALL_FAILED",
     "active_calls",
     "announce_partial",
+    "answer",
     "answer_call",
     "answers_live",
+    "call_started",
+    "engine_for",
     "hangup",
     "record",
     "ring",
     "sentence_item",
+    "start",
     "turn_body",
     "voice_instructions",
 ]

@@ -10,8 +10,8 @@ bound is what it uses, and the binding is saved on the row so every background p
   whoever the token is, and an inbound message from the human reads as a stranger's — the thing
   that makes a reply addressable — only when we are NOT that human. The user token is the fallback,
   so an instance connected before the app half existed keeps working, degraded rather than broken.
-* ``env`` — variable names, loaded from the bound store; unbound, from the default store (the
-  current project's ``.env.local``), then the process environment for any still missing.
+* ``env`` — variable names, loaded from the bound store; unbound, from the row's own project, then the
+  default store (the current project's ``.env.local``), then the process environment for any still missing.
 * ``secrets`` — ``{value key: machine secret name}``, loaded by value key from the bound (or
   default) store; otherwise the named machine secret. A config is value-free: never read here.
 * ``credential`` + ``vars`` — ``{value key: env var}`` of a named Credential, resolved for the
@@ -144,19 +144,27 @@ async def owner_project(row: Any) -> Any:
 
 
 async def _stored_values(row: Any, names: list[str]) -> dict[str, str]:
-    """``names`` from the row's bound store, else the default store. A store that cannot answer
-    (no current project, an unreadable file) holds nothing; only its type is logged."""
+    """``names`` from the row's bound store; unbound, each from the row's own project (``owner_project``), else
+    from the default store. A store that cannot answer (no current project, an unreadable file) holds
+    nothing; only its type is logged."""
+    from flow_sdk.builtin.credential_store import project_scope  # noqa: PLC0415
     from flow_sdk.secrets import NoCurrentProject, SecretStore, load_all  # noqa: PLC0415
 
     if not names:
         return {}
-    ref = getattr(row, "secret_store", None)
-    try:
-        store = SecretStore.from_ref(ref) if ref else await SecretStore.get()
-    except NoCurrentProject:
-        return {}
-    (loaded,) = await load_all([(store, names)])  # a store that fails holds nothing
-    return {name: text for name, value in loaded.items() if (text := value.get_secret_value().strip())}
+    if ref := getattr(row, "secret_store", None):
+        stores = [SecretStore.from_ref(ref)]
+    else:
+        own = await owner_project(row)
+        stores = [SecretStore.from_ref(project_scope(own).env_file_ref())] if own is not None else []
+        try:
+            stores.append(await SecretStore.get())
+        except NoCurrentProject:
+            pass
+    held: dict[str, str] = {}
+    for loaded in reversed(await load_all([(store, names) for store in stores])):  # the first store wins
+        held |= {name: text for name, value in loaded.items() if (text := value.get_secret_value().strip())}
+    return held
 
 
 async def _covers(oauth: Any, account: str = "") -> bool:

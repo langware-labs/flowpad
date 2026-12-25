@@ -22,8 +22,8 @@ from flow_sdk.schema.data_spec.project_manifest_spec import (
     PublishedAssetSpec,
     split_typeid,
 )
-from flow_sdk.schema.types import EntityType
 from flow_sdk.schema.data_spec.secret_vault_spec import SecretVaultSpec
+from flow_sdk.schema.types import EntityType
 
 logger = logging.getLogger(__name__)
 
@@ -316,6 +316,30 @@ async def resolve_published_row(typeid: str) -> dict:
     return data
 
 
+async def install_plugin(project, plugin: dict) -> dict:
+    """Add a released plugin to ``project`` as a package: its release branch, so it follows the versions. The person
+    was shown what starts by itself and pressed Install, so that is on."""
+    from flow_sdk.core.display_target import entity_target  # noqa: PLC0415
+    from flow_sdk.plugins import package, places  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.agent_plugin_spec import PublishedPluginSpec  # noqa: PLC0415
+
+    try:
+        spec = PublishedPluginSpec.model_validate(plugin)
+    except ValueError as exc:
+        raise PublishRefused("bad_request", f"not a published plugin: {exc}") from exc
+    mount = _mount_of(project)
+    if mount is None:
+        raise PublishRefused("no_project", "the target project has no folder")
+    source = f"git+https://github.com/{spec.repo}#{spec.branch}"
+    if places.repo_of(mount) == spec.repo:
+        raise PublishRefused("same_project", f"{spec.name} is made in this project")
+    if any(state.source == source for state in await project.dependencies()):
+        raise PublishRefused("already_there", f"{spec.name} is already in this project")
+    state = await project.add_dependency(source, name=spec.name, background=True)
+    package.turn_on(str(project.id), state.name, package.starts_itself(spec.parts))
+    return {"installed": None, "show": entity_target("project", str(project.id)), "posix_path": "", "id": str(project.id)}
+
+
 async def install_published(project, request: dict, *, overwrite: bool = False) -> dict:
     """Copy one published asset (a manifest row, as the hub relays it) into
     ``project`` at its type's placement, index it keeping the publisher's id,
@@ -329,6 +353,8 @@ async def install_published(project, request: dict, *, overwrite: bool = False) 
     from flow_sdk.schema.data_spec.project_manifest_spec import PublishedAssetSpec  # noqa: PLC0415
 
     request = request if isinstance(request, dict) else {}
+    if request.get("plugin"):
+        return await install_plugin(project, request["plugin"])
     try:
         entry = PublishedAssetSpec.model_validate(
             {

@@ -2,7 +2,7 @@
 
 §1 declares the credential; §2 (variant A) leaves an agent-owned, verified source that the agent's
 running local deployment answers on the channel; §3 (variant B) is the loop, driven by a mock worker until its first reply leaves through
-the channel; §4 is a phone agent against the voice doubles (a loopback Twilio and OpenAI Realtime): the
+the channel; §4 is a phone agent against the voice doubles (a loopback Twilio and OpenAI GPT-Live): the
 call it places and a call made to it are each one Conversation it answers. The Docker proof of §3 is ``tests/long_tests/test_whatsapp_agent_in_docker.py``.
 """
 from __future__ import annotations
@@ -244,7 +244,7 @@ async def test_4_the_call_it_placed_and_a_strangers_are_answered_on_the_line(pho
         assert held.started_at is not None and held.ended_at is not None
         texts = [m.text for m in sorted(await FlowMessage.get_all({"conversation_id": str(call.id)}), key=lambda m: str(m.sent_at))]
         assert texts[0] == f"Calling {phone.sender}: Confirm tomorrow's delivery window.", texts
-        assert phone.fake.answers == ["You have two meetings 4."], "the voice was not handed the agent's answer"
+        assert phone.fake.spoken[-1] == "You have two meetings 4.", "the voice was not handed the agent's answer"
 
         # a call from a number the line does not list is refused before anything is said
         assert await _answered(phone, line, phone.calls_in("+10000000000")) is None

@@ -158,7 +158,7 @@ describe('VibeRecentSessions', () => {
     // URL by `openDock`). Pinning vibe here dragged a session the user had put
     // in Terminal back into the vibe skin every time they reopened it. A
     // session with no memory still inherits vibe, the mode it was picked from.
-    await waitFor(() => expect(openDockPointer).toHaveBeenCalledWith(terminalDockPointer, undefined));
+    await waitFor(() => expect(openDockPointer).toHaveBeenCalledWith(terminalDockPointer, undefined, undefined));
   });
 
   it('opens a full mixed activity dialog from More', async () => {

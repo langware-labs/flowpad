@@ -57,6 +57,9 @@ export class SecretManager extends APIEntity<SecretManager> {
   }
 }
 
+/** A cloud command line was signed in or out here, by any window (`CHANGED_TAG`, `flow_sdk/core/cloud_drivers.py`). */
+export const CLOUD_DRIVER_CHANGED_TAG = 'cloud_driver.changed';
+
 /** A cloud command line's sign-in on this machine (`CloudAccessSpec`). Never a credential. */
 export interface CloudAccessState {
   state: 'signed_in' | 'signed_out' | 'not_installed';
@@ -66,8 +69,14 @@ export interface CloudAccessState {
   can_logout: boolean;
   /** Why a login or a logout did not work. */
   detail: string;
+  /** A login runs: the person is being asked in a browser. */
+  waiting: boolean;
+  /** The last login did not work, until the next one or until it is signed in. */
+  failed: boolean;
   /** The browser its login opens in, by id; '' is the default browser. */
   browser?: string;
+  /** What this computer's default browser is called; '' when that is not known. */
+  default_browser?: string;
   /** The browsers that can be linked; empty when its login cannot be pointed at one. */
   browsers?: { id: string; name: string }[];
 }
@@ -79,6 +88,8 @@ export class CloudDriver extends APIEntity<CloudDriver> {
   title: string = '';
   description: string = '';
   // `icon` is the base entity's: the manifest's mark (`brands.gcp`), else the type's glyph.
+  /** The provider's own page, `{project}` filled with a cloud project's id; '' when it has none. */
+  console_url: string = '';
 
   /** As `BrowserDriver`: assign again after the field defaults have run. */
   constructor(json: Record<string, unknown> | undefined = undefined) {
@@ -86,19 +97,28 @@ export class CloudDriver extends APIEntity<CloudDriver> {
     if (json) dataManager.deepAssign(this, json);
   }
 
-  /** Whether the command line is signed in here, and as whom. It asks nothing of the person. */
-  access(): Promise<CloudAccessState> {
-    return this.call('access', 'GET');
+  // No method may carry the name of a manifest field (`login`, `logout`, `status`, `account`): the row's value
+  // is assigned over it.
+
+  /** Whether the command line is signed in here, and as whom. It asks nothing of the person. `known`: the backend's
+   *  last answer, for a window told that it changed; the command line is not run again. */
+  access(known = false): Promise<CloudAccessState> {
+    return this.call('access', 'GET', known ? { known } : undefined);
   }
 
   /** Sign it in: the provider's own page opens in a browser, and this answers when it is finished. */
-  login(): Promise<CloudAccessState> {
+  signIn(): Promise<CloudAccessState> {
     return this.call('login', 'POST');
   }
 
   /** Sign it out — for every terminal on this computer. */
-  logout(): Promise<CloudAccessState> {
+  signOut(): Promise<CloudAccessState> {
     return this.call('logout', 'POST');
+  }
+
+  /** Stop a login that runs: nobody is asked any more. */
+  cancel(): Promise<CloudAccessState> {
+    return this.call('cancel', 'POST');
   }
 
   /** The browser its login opens in, on this computer; '' is the default browser. */
@@ -106,9 +126,9 @@ export class CloudDriver extends APIEntity<CloudDriver> {
     return this.call('browser', 'POST', { browser });
   }
 
-  private call(action: string, method: 'GET' | 'POST', body?: { browser: string }): Promise<CloudAccessState> {
+  private call(action: string, method: 'GET' | 'POST', given?: Record<string, string | boolean>): Promise<CloudAccessState> {
     const info = new ActionInfo(action, CloudDriver.type, String(this.id), method);
-    if (body) info.bodyParameters = body;
+    if (given) info[method === 'GET' ? 'queryParameters' : 'bodyParameters'] = given;
     return dataManager.callAction<undefined, CloudAccessState>(info);
   }
 }

@@ -6,17 +6,17 @@ description: Automates messages like one the user points at — "automate messag
   "auto-reply to messages like that one". Checks the message's tag, picks the simplest
   design that does the job (a ready-made step, a script, a prompt, or a skill), then
   builds the automation and leaves it switched on. Starts from one message and what
-  the user wants done with messages like it. Also when you are the helper docked under
-  a message automation the user has open — explains it, finds out why it failed or did
-  not run, and fills in its form. NOT for tagging many conversations at once
+  the user wants done with messages like it. Also when a message automation's page is
+  open beside the chat — explains it, finds out why it failed or did not run, fills in
+  its form, saves it and switches it on or off. NOT for tagging many conversations at once
   (stream-inbox-classifier), schedules or other events with no message behind them
   (the Automations screen), or connecting a channel (connect-data-source).
 ---
 
 # auto-stream-inbox
 
-**Docked under an automation the user has open?** Your instructions say so. Then only "On the automation page", at
-the end, applies: the user saves, not you.
+**The automation page is open beside the chat?** Your instructions say so. Then work in it, by "With the page beside
+the chat" at the end: steps 1 and 2 say how to choose the tag and the design, and that page takes the place of 3 and 4.
 
 Otherwise you are given **one message** and **what the user wants done with messages like it**. You leave behind one
 automation, switched on, that catches messages like it and does that.
@@ -105,33 +105,41 @@ most four lines: its name, what it catches, what it does, which design and why, 
 screen switches it off). Name any tag you added.
 `sender_untrusted`: say that nothing runs on this sender's messages until the user presses **Trust** on them.
 
-## On the automation page
+## With the page beside the chat
 
-The user has one message automation open, new or saved, and you are docked under its form. You explain it, find out
-what is wrong with it, and fill in its form. **They press Save.** `define`, `tag`, `create` and `update` refuse here.
+The user sees one message automation, new or saved, beside the chat. The page and you are the same thing: whatever
+it can do, you can do, and each sees what the other did. They can type in it at any time.
 
 ```bash
 CTL form              # START HERE, every time: the form on their screen with unsaved edits, the saved automation,
                       # `missing` and `problems` in it, whether it is on, and its last runs with their errors
-CTL run <run id>      # one run from `last_runs`, step by step
-CTL decide            # would this form run on the message they came from, and why not   (--message <id>: another one)
 CTL propose <file>    # put fields in the form: only the ones in the file change, and nothing is saved
+CTL save              # the page's Save: stores the form as it is on their screen, their own edits included
+CTL on | off          # the page's Enabled switch, on a saved automation
+CTL decide            # would this form run on the message they came from, and why not   (--message <id>: another one)
+CTL try               # which recent messages the saved automation would catch. Runs nothing
+CTL run <run id>      # one run from `last_runs`, step by step
+CTL run-existing      # how many messages that already have its tag it would run on   (--yes: run it on them)
+CTL delete            # which automation would go   (--yes: delete it)
 ```
 
 | They ask | Do |
 | --- | --- |
+| "Do X with messages like this" | Step 1 for the tag and step 2 for the design, then `propose` with a `name`. Say what you put in the form, and that pressing Save or telling you "save it" makes it real |
+| "Save it", "… and turn it on" | `save`. A new one is saved switched on |
+| "Turn it off", "turn it on" | `off`, `on` |
+| Change it | `propose`, then the same as above |
 | What does it do? | Say what the form on screen does. `unsaved` is not empty: say it is not saved yet |
 | Why did it fail? | `run` the failed one. Say the real cause in plain words, then `propose` the fix |
 | Why did it not run on this message? | `on` is false: it is off. Otherwise `decide`, and say which part said no: the tag, the condition, or the classifier |
 | Why is nothing happening? | In this order: `on`, `missing` and `problems`, `last_runs`, then `decide` |
-| Change it / make one | `propose`, then say what you put in the form and that Save turns it into the real thing |
-| Save it, turn it on, turn it off | You cannot: say to press Save, or to use the Enabled switch at the top |
+| Run it on what is already there, delete it | The command without `--yes`, ask them with the number or the name it gave, and `--yes` once they agree |
 
-The file for `propose` holds only the fields that change, with the names `form` uses: `name`, `message_tags` (tags
-that exist), `condition`, `channels`, `then`, `report_to`. `then` is all of the steps, so to add one, take the steps
-from `form` and add yours. Pick the design by the table in step 2, without Skill: write a Prompt instead. A script
-step is one shell command. The rules on replying, posting, deleting and paying are the same here.
-
+- **`save`, `on`, `off`, `run-existing` and `delete` only when the user's words ask for it.** A form that is complete is
+  not a request to save it. `create` and `update` are not for here: they skip the form.
+- The file for `propose` holds only the fields that change, with the names `form` uses: `name`, `message_tags` (tags
+  that exist: `define` a missing one first), `condition`, `channels`, `then`, `report_to`. `then` is all of the steps,
+  so to add one, take the steps from `form` and add yours.
 - Answer in at most four lines, in the words on their screen. Never name a file, a command of yours or a field name.
 - You are told the state of the page with each message, but it goes old while you work: run `form` again before you
   propose on top of something you read earlier.

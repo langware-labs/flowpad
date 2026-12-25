@@ -37,6 +37,8 @@ class CloudDriverSpec(AssetDocumentSpec):
     #: The variable the tool's login reads for the program that opens its page (``BROWSER``): how
     #: the page opens in the browser a person linked. Empty: it opens wherever the tool decides.
     browser_env: str = ""
+    #: The provider's own page for a ``{project}`` of it. Empty: it has none.
+    console_url: str = ""
 
 
 class CloudAccess(StrEnum):
@@ -66,7 +68,13 @@ class CloudAccessSpec(DataSpec):
     can_logout: bool = False
     #: Why a login or a logout did not work — the tool's last line.
     detail: str = ""
+    #: A login runs: the person is being asked in a browser.
+    waiting: bool = False
+    #: The last login did not work (``detail`` says why), until the next one or until it is signed in.
+    failed: bool = False
     #: The browser its login opens in, by id; "" is wherever the tool decides (the default browser).
     browser: str = ""
+    #: What that default browser is called on this machine; "" when it cannot be told.
+    default_browser: str = ""
     #: The browsers that can be linked; empty when the driver's login cannot be pointed at one.
     browsers: list[CloudBrowserSpec] = Field(default_factory=list)

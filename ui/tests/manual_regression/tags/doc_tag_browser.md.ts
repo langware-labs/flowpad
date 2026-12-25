@@ -1,55 +1,140 @@
 /** From a statements block to its tag and back — see doc_tag_browser.md. */
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
 
-import { activeProject, createProjectMarkdown, deleteMarkdown, type SeededMarkdown } from '../editor/_seed';
 import { apiBase } from '../_shared/api';
+import { block, byId, deleteSeeded, open, seed } from './_docs';
 
-const byId = (page: Page, id: string) => page.getByTestId(id);
 const statementsIcon = (page: Page, area: string) => byId(page, area).locator('.fp-icon[style*="statements.svg"]');
-const block = (tag: string, ...basis: string[]) =>
-  [
-    '```statements',
-    `tag: ${tag}`,
-    'statements:',
-    ...basis.map((b) => `  - text: A rule.\n    basis: ${b}`),
-    '```',
-  ].join('\n');
 const LONG = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n');
-
-const seeded: SeededMarkdown[] = [];
-
-/** Write a document under the header its create made (it carries the id), and index what was written. */
-async function seed(request: APIRequestContext, name: string, body: string): Promise<SeededMarkdown> {
-  const doc = await createProjectMarkdown(request, name);
-  seeded.push(doc);
-  const [header] = readFileSync(doc.assetRef, 'utf8').match(/^---\n[\s\S]*?\n---\n/) ?? [''];
-  writeFileSync(doc.assetRef, `${header}\n${body}\n`, 'utf8');
-  const { id: project } = await activeProject(request);
-  const indexed = await request.post(
-    `${apiBase()}/api/v1/graph/compute_node/@local/fs-records/index?type=markdown&user=false&projects=${project}`,
-  );
-  expect(indexed.ok()).toBe(true);
-  return doc;
-}
-
-async function open(page: Page, doc: SeededMarkdown, mode: 'view' | 'editor') {
-  await page.goto(`/dock/assets/editor/markdown/typeid/markdown-${doc.id}`);
-  const chip = byId(page, `editor-mode-chip-${mode}`);
-  await expect(chip).toBeEnabled({ timeout: 20_000 });
-  await expect(page.locator('.milkdown h1')).toBeVisible();
-  await expect(async () => {
-    if ((await chip.getAttribute('data-mode-active')) !== 'true') await chip.click();
-    await expect(chip).toHaveAttribute('data-mode-active', 'true', { timeout: 500 });
-  }).toPass();
-}
 
 const scrolled = (page: Page) => page.locator('.milkdown').evaluate((el) => Math.round(el.scrollTop));
 
-test.afterEach(async ({ request }) => {
-  for (const doc of seeded.splice(0)) {
-    rmSync(doc.assetRef, { force: true });
-    await deleteMarkdown(request, doc.id);
+test.afterEach(({ request }) => deleteSeeded(request));
+
+test('changing theme repaints map text without resetting zoom', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
+  await page.goto('/dock/tag/browse?view=map');
+  const canvas = byId(page, 'tag-map-canvas');
+  await byId(page, 'tag-map-zoom-in').click();
+  const zoom = page.locator('.tb-zoom output');
+  await expect(zoom).toHaveText('125%');
+  for (const theme of ['light', 'dark']) {
+    await page.getByRole('button', { name: 'Toggle theme' }).click();
+    await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+    // Check painted pixels. CSS changes alone leave the old bitmap in place.
+    await expect
+      .poll(() =>
+        canvas.evaluate((el: HTMLCanvasElement) => {
+          const [r, g, b] = getComputedStyle(el).color.match(/\d+/g)!.map(Number);
+          const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255) return true;
+          }
+          return false;
+        }),
+      )
+      .toBe(true);
+    await expect(zoom).toHaveText('125%');
+  }
+});
+
+test('Tags and Map share the projection, exact tag and search', async ({ page, request }) => {
+  const root = `qa_map_${Date.now()}`;
+  const target = `${root}.right.shape`;
+  await seed(
+    request,
+    root,
+    `# Map rules\n\n${block(`${root}.left.shape`, ['stated'])}\n\n${block(target, ['proven'])}`,
+  );
+  await page.goto(`/dock/tag/browse/${root}.left.shape?type=statement_doc&sort=name`);
+  await expect(page.locator('.tb-item')).toContainText('Map rules');
+  const projections: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/v1/subgraph/tag') projections.push(req.url());
+  });
+  await byId(page, 'tb-switch-map').click();
+  await expect(byId(page, 'tag-map-canvas')).toBeVisible();
+  await expect(page).toHaveURL(/view=map/);
+  await byId(page, 'tag-map-fit').click();
+  await expect(page).toHaveURL(/\/tag\/browse\?.*view=map/);
+  await byId(page, 'tag-map-zoom-in').click();
+  await expect(page.locator('.tb-zoom output')).toHaveText('125%');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tb-zoom output')).toHaveText('100%');
+  const search = page.locator('.tag-browser .tb-search input');
+  await search.fill(target);
+  await page.getByRole('option', { name: target, exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname.endsWith('/' + target) && url.searchParams.get('view') === 'map');
+  await byId(page, 'tb-switch-tags').click();
+  await expect(page.locator('.tb-item')).toContainText('1 statement · proven');
+  // A fresh Map visit centres the tag. Pan it away from centre, then follow it.
+  const canvas = byId(page, 'tag-map-canvas');
+  await byId(page, 'tb-switch-map').click();
+  await byId(page, 'tag-map-zoom-in').click();
+  await canvas.press('ArrowDown');
+  const zoom = page.locator('.tb-zoom output');
+  const before = await zoom.innerText();
+  const position = await canvas.evaluate((el) => ({ x: el.clientWidth / 2, y: el.clientHeight / 2 - 60 }));
+  await canvas.click({ position });
+  await expect(page.locator('.tb-item')).toContainText('1 statement · proven');
+  await expect(search).toHaveValue(target);
+  const url = new URL(page.url());
+  expect(url.searchParams.has('view')).toBe(false);
+  expect(url.searchParams.get('type')).toBe('statement_doc');
+  expect(url.searchParams.get('sort')).toBe('name');
+  await byId(page, 'top-nav-back').click();
+  await expect(zoom).toHaveText(before);
+  await canvas.hover({ position });
+  await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
+  await page.goBack();
+  await expect(page.locator('.tb-item')).toContainText('1 statement · proven');
+  await page.goForward();
+  await expect(zoom).toHaveText(before);
+  await canvas.hover({ position });
+  await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
+  await byId(page, 'tb-switch-tags').click();
+  await byId(page, 'tb-switch-map').click();
+  await canvas.hover();
+  await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
+  expect(projections).toEqual([]);
+});
+
+test('edit a derived tag, then update the same tag from its hover card', async ({ page, request }) => {
+  const name = `qa_card_${Date.now()}`;
+  await seed(request, name, block(name, ['stated']));
+  await page.goto(`/dock/tag/browse/${name}`);
+  const card = page.locator('.tb-card');
+  const button = (name: string) => card.getByRole('button', { name, exact: true });
+  await button('Edit').click();
+  await card.getByLabel('Title').fill('Engineering');
+  await button('Color').click();
+  await page.getByRole('option', { name: 'teal' }).click();
+  await page.keyboard.press('Escape');
+  await button('Icon').click();
+  await page.getByRole('option', { name: 'Star', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/graph/tag'));
+  await button('Save').click();
+  const { data } = await (await created).json();
+  try {
+    await expect(card.locator('h2')).toHaveText('Engineering');
+    await byId(page, 'tb-switch-map').click();
+    await byId(page, 'tag-map-canvas').hover();
+    await expect(card).toBeHidden();
+    await expect(card.locator('code')).toHaveText(name);
+    await button('Edit').click();
+    await card.getByLabel('Description').fill('Build and test');
+    await button('Save').click();
+    await byId(page, 'tb-switch-tags').click();
+    await expect(card).toContainText('Build and test');
+    await page.reload();
+    await expect(card).toContainText('Build and test');
+    await expect(card.locator('.tb-mark')).toHaveCSS('color', 'rgb(13, 148, 136)');
+    await expect(card.locator('.lucide-tag')).toBeVisible();
+    await expect(card.locator('.lucide-star')).toBeVisible();
+  } finally {
+    await request.delete(`${apiBase()}/api/v1/graph/tag/${data.id}`);
   }
 });
 
@@ -58,12 +143,12 @@ test('from a block to its tag, and back to a block', async ({ page, request }) =
   const first = await seed(
     request,
     `${root}-first`,
-    `# First rules\n\n${block(`${root}.shape`, 'stated', 'proposed')}`,
+    `# First rules\n\n${block(`${root}.shape`, ['stated', 'proposed'])}`,
   );
   await seed(
     request,
     `${root}-second`,
-    `# Second rules\n\n${LONG}\n\n## Naming\n\n${block(`${root}.names.kinds`, 'stated')}\n\n${LONG}\n\n${block(`${root}.names.files`, 'stated')}\n\n${LONG}`,
+    `# Second rules\n\n${LONG}\n\n## Naming\n\n${block(`${root}.names.kinds`, ['stated'])}\n\n${LONG}\n\n${block(`${root}.names.files`, ['stated'])}\n\n${LONG}`,
   );
   const rows = page.locator('.tb-item');
 
@@ -105,8 +190,8 @@ test('from a block to its tag, and back to a block', async ({ page, request }) =
 
 test('the pencil changes the tag', async ({ page, request }) => {
   const root = `qa_tags_${Date.now()}`;
-  await seed(request, `${root}-other`, `# Other\n\n${block(`${root}.after`, 'stated')}`);
-  const doc = await seed(request, `${root}-doc`, `# Rules\n\n${block(`${root}.before`, 'stated')}`);
+  await seed(request, `${root}-other`, `# Other\n\n${block(`${root}.after`, ['stated'])}`);
+  const doc = await seed(request, `${root}-doc`, `# Rules\n\n${block(`${root}.before`, ['stated'])}`);
   await open(page, doc, 'editor');
 
   const pencil = byId(page, 'fence-render-retag');

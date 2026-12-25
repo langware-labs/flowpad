@@ -76,13 +76,14 @@ throws (read `e.response?.data?.message`, or `sdk.errorText(e)`). It sends the p
 
 ## Nano-app — one `.html` file with slots
 
-A nano-app is a page that says what it is and can be shown in three sizes. The file carries its manifest and its
+A nano-app is a page that says what it is and can be shown in several places. The file carries its manifest and its
 slots; the host asks for one with `?slot=`:
 
 ```html
 <script type="application/json" id="nano-app">{"name": "review", "title": "Review", "input": "crm.lead"}</script>
 <template data-slot="header">{{status}} · {{summary}}</template>   <!-- one line of TEXT, filled by the backend; no scripts -->
 <template data-slot="block">…</template>                           <!-- inside a message or a section -->
+<template data-slot="panel">…</template>                           <!-- beside what it is about -->
 <main data-slot="page">…</main>                                     <!-- a tab: the default, and what a bare browser shows -->
 <script type="module">
   // Served by Flowpad there is no `api`, so this is `/sdk/…`; as a file in a browser its opener names the backend.
@@ -107,6 +108,30 @@ the SDK (`dataManager`, an entity's action).
 the block's markup lives in its `<template>`, so query it only after `start()`. Keep the block short (the host
 caps its height and it scrolls inside). Python reads the same file: `read_nano_app(html)`, `render_header(html, data)`
 (`flow_sdk.schema.data_spec.nano_app_spec`).
+
+A nano-app from someone else runs **locked**: scripts and nothing else, with no key and no Flowpad API. It is handed its
+value, hears its host with `app.on(name, fn)` and answers with `app.emit(name, data)`.
+
+## Conversation app — a conversation shown through one `.html` file
+
+```html
+<main class="app"></main>
+<script type="module">
+  import { conversationApp, h } from '/sdk/flowpad-sdk.js';   // always locked: no initSdk, no dataManager
+  const app = await conversationApp.start();
+  app.onMessages(({ all, changed, removed }) => app.show({
+    toolbar: [{ id: 'close', label: 'Close' }],
+    actions: { [all.at(-1)?.id]: [{ id: 'rerun', label: 'Run again' }] },
+    panel: { title: 'Findings', badge: 3 },                   // or null; draw it in the page yourself, with `h`
+    fold: [],                                                 // ids drawn as one line
+  }));
+  app.onAction(({ id, messageId }) => app.proposeReply('…')); // only the person's own Send sends it
+</script>
+```
+
+Save it as a web app and choose it for a conversation with `await conversation.setApp(webApp)` (Python:
+`await conversation.set_app(web_app)`); it is chosen for this computer only. Everything it can do:
+`docs/snippets/conversation-apps.md`.
 
 ## Dev server
 

@@ -72,6 +72,11 @@ export interface FenceRenderContext {
    */
   memory?: Map<string, unknown>;
   /**
+   * Call `redraw` whenever the project's blocks are read anew (`BlockLinks`), until the block is drawn again.
+   * It changes only what depends on them, so a field being typed in stays.
+   */
+  onBlocksChange?(redraw: () => void): void;
+  /**
    * Which of the renderer's extra views to draw (a `FenceView.id` from its
    * `chrome`), or `undefined` for the main one.
    */

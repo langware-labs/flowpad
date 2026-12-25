@@ -30,6 +30,7 @@ context.
 - [[Markdown documents]] — a plain document.
 - [[Charts]] — a sequence diagram, an Excalidraw drawing, or a mermaid diagram.
 - [[Prompt library]] — reusable prompt text you can queue into a session.
+- [[Plugins]] — your skills, servers and hooks in one install, for every coding agent.
 - [[Credentials]] — a named set of environment variables (an API key) that agents and terminals receive.
 - [[Diagnosis requests]] — diagnose Flowpad on someone else's computer: they run one command, you read the result.
 

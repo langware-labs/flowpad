@@ -12,6 +12,7 @@ import { useAuth } from '@src/hooks/useAuth';
 import {
   addQuickPrompt,
   deleteNote,
+  noteIcon,
   noteTitle,
   quickPromptMatch,
   quickPromptTime,
@@ -22,8 +23,9 @@ import {
   useQuickPrompts,
 } from '@src/hooks/use-entity-notes';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
-import { noteColor } from './note-palette';
-import { NoteColorPicker } from './NoteViews';
+import { IconColorPicker } from './IconColorPicker';
+import { DEFAULT_NOTE_COLOR, noteColor, type NoteColorToken } from './note-palette';
+import { NoteIcon } from './NoteIcon';
 import { StickyNoteShape } from './StickyNoteShape';
 
 /** The folder tree the quick prompts live in (docs/entities-groups.md). */
@@ -116,7 +118,9 @@ export function QuickPromptsMenu({
       <PopoverContent
         side="top"
         align="start"
-        className="w-max min-w-80 max-w-[70vw] p-0"
+        collisionPadding={8}
+        // Grows up from the button to the whole room above it; the list scrolls only past that.
+        className="flex w-max min-w-80 max-w-[min(36rem,70vw)] flex-col p-0"
         data-testid="quick-prompts-popover"
       >
         <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
@@ -137,9 +141,10 @@ export function QuickPromptsMenu({
             <FolderPlus className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-80 space-y-0.5 overflow-y-auto p-1.5">
+        {/* One text size for the whole list: a tree row sets its own, smaller one. */}
+        <div className="space-y-0.5 overflow-y-auto p-1.5 text-sm [&_[role=treeitem]]:text-sm">
           {prompts.length === 0 && (
-            <p className="px-1.5 py-2 text-xs text-muted-foreground">
+            <p className="px-1.5 py-2 text-muted-foreground">
               <Trans>No quick prompts yet. Type one below and press Enter.</Trans>
             </p>
           )}
@@ -156,7 +161,7 @@ export function QuickPromptsMenu({
                 saveMine(text);
                 e.currentTarget.value = '';
               }}
-              className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+              className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5 text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
           {offerLast && (
@@ -167,7 +172,7 @@ export function QuickPromptsMenu({
                   onClick={() => saveMine(last)}
                   data-testid="quick-prompt-last"
                   // w-0 + min-w-full: fills the menu without its long text setting the menu's width.
-                  className="mt-1 flex w-0 min-w-full items-center gap-1.5 rounded px-1.5 py-1.5 text-start text-xs text-muted-foreground hover:bg-muted"
+                  className="mt-1 flex w-0 min-w-full items-center gap-1.5 rounded px-1.5 py-1.5 text-start text-muted-foreground hover:bg-muted"
                 >
                   <Plus className="h-3 w-3 shrink-0" />
                   <span className="shrink-0">
@@ -205,45 +210,49 @@ export function QuickPromptsMenu({
 
 const ROW_BUTTON = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground';
 
-/** One saved prompt: click runs it, its note picks its colour, the pencil edits its text in place, and
- *  delete takes two clicks. */
+/** One saved prompt: click runs it, its icon picks its icon and colour, the pencil edits its text in place,
+ *  and delete takes two clicks. */
 function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
-  const [picking, setPicking] = useState(false);
   // Delete takes two clicks: the first arms it (the bin turns into a check), the second deletes.
   const [armed, setArmed] = useState(false);
+  const { icon, color } = noteIcon(note);
+  const setIcon = (nextIcon: string | null, nextColor: NoteColorToken | null) =>
+    void saveNote(note, { data: { icon: nextIcon, color: nextColor } });
   const deleteLabel = armed ? t`Confirm: Delete` : t`Delete`;
 
   return (
     <div data-testid="quick-prompt-row" className="flex w-full items-center gap-2">
       <ScopeIcon project={note.target_type === 'project'} />
-      <Popover open={picking} onOpenChange={setPicking}>
+      <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
-            title={t`Color`}
-            aria-label={t`Color`}
-            data-testid="quick-prompt-color"
-            className="shrink-0 rounded hover:bg-muted"
+            title={t`Change icon`}
+            aria-label={t`Change icon`}
+            data-testid="quick-prompt-icon"
+            className="flex shrink-0 rounded hover:bg-muted"
           >
-            <StickyNoteShape color={note.data?.color as string | undefined} size={18} />
+            <NoteIcon note={note} size={22} />
           </button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-auto p-2" data-testid="quick-prompt-color-picker">
-          <NoteColorPicker
-            value={noteColor(note.data?.color).token}
-            onChange={(color) => {
-              if (color) void saveNote(note, { color });
-              setPicking(false);
-            }}
+        <PopoverContent side="top" align="start" className="w-auto p-0">
+          <IconColorPicker
+            icon={icon}
+            // The sticky note always has a colour; an icon can go without.
+            color={icon ? color : noteColor(color).token}
+            typeIcon={<StickyNoteShape size={14} />}
+            typeTitle={t`sticky note`}
+            onChange={setIcon}
+            onReset={() => setIcon(null, DEFAULT_NOTE_COLOR)}
           />
         </PopoverContent>
       </Popover>
       {editing ? (
         <textarea
           autoFocus
-          rows={Math.min(6, (note.content ?? '').split('\n').length)}
+          rows={1}
           defaultValue={note.content ?? ''}
           data-testid="quick-prompt-edit-input"
           onBlur={() => setEditing(false)}
@@ -254,19 +263,20 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
             if (text && text !== (note.content ?? '').trim()) void saveNote(note, { content: text });
             setEditing(false);
           }}
-          className="min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-xs text-foreground outline-none"
+          className="max-h-40 min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-foreground outline-none [field-sizing:content]"
         />
       ) : (
         <button
           type="button"
+          title={note.content ?? undefined}
           onClick={onRun}
           data-testid="quick-prompt-run"
           className="flex min-w-0 flex-1 items-center text-start"
         >
-          <span className="block min-w-0 flex-1 truncate text-xs text-foreground">{noteTitle(note)}</span>
+          <span className="block min-w-0 flex-1 truncate text-foreground">{noteTitle(note)}</span>
         </button>
       )}
-      <span className="shrink-0 text-[10px] text-muted-foreground">{formatTimeAgoShort(quickPromptTime(note))}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{formatTimeAgoShort(quickPromptTime(note))}</span>
       <button
         type="button"
         title={t`Edit`}

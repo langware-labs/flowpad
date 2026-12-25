@@ -100,6 +100,7 @@ const worldRows: Row[] = [
     name: 'project: the project deployments page, on a deployment / with a main agent preset',
     url: `/dock/project/${P}/project-deployments?deployment=${PROC}&deploy_main_agent=${PROC}`,
   },
+  { name: 'project: a plugin the project makes, on its checks', url: `/dock/project/${P}/project-plugins?plugin=${PROC}&tab=checks` },
   { name: 'vibe: an agentic process as the Vibe host (aligned to its project)', url: `/dock/vibe/agentic_process-${PROC}` },
   {
     name: 'vibe: an agentic process as the Vibe host (scoped)',
@@ -261,6 +262,14 @@ it('rejects malformed tag names and clears the shared tab error on a valid impli
   await runDockLoader('/dock/tag/browse/wrong..name');
   expect(getDockLoadError(tags)?.kind).toBe('malformed_tag_pointer');
   await runDockLoader('/dock/tag/browse/ingest.gmail');
+  expect(getDockLoadError(tags)).toBeNull();
+  await runDockLoader('/dock/tag/blocks/wrong..name');
+  expect(getDockLoadError(tags)?.kind).toBe('malformed_tag_pointer');
+  await runDockLoader('/dock/tag/blocks/data_management.assets');
+  expect(getDockLoadError(tags)).toBeNull();
+  // What a click on the Tags tab opens: its stored pointer has no page.
+  await runDockLoader('/dock/tag/blocks/wrong..name');
+  await runDockLoader('/dock/tag');
   expect(getDockLoadError(tags)).toBeNull();
 });
 

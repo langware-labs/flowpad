@@ -17,10 +17,9 @@ data, seed it the app's own way (fixtures, seed script, the UI itself) or fill i
 name what you added in your reply. If the app cannot run here at all, STOP and ask (fast mode needs
 the person's words).
 
-**Seed only into what the dev run owns.** A throwaway instance's USER scope is the person's real home
-folder (`~/.env.local`, `~/agentic-assets/`): a command that falls back to it — `flow credentials set` on a name
-the instance's project does not declare — writes into the person's own files. Create the record in a project
-the instance owns (`~/.flow/instances/<name>/workspace/…`), pass that project explicitly, and check where each
+**Seed only into what the dev run owns.** A throwaway instance keeps its own user-scope keys and assets
+(`~/.flow/instances/<name>/home/`) but still READS the person's `~/.env.local`, and its harness assets
+(`~/.claude/skills`) are the person's real ones. Create the record in a project the instance owns (`~/.flow/instances/<name>/workspace/…`), pass that project explicitly, and check where each
 write landed before the next step.
 
 ## 2. Drive it to EVERY screen of the journey, in a real browser

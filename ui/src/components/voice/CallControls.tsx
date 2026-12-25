@@ -15,6 +15,7 @@ import { type CallStart, type DataDriver, type DataSource } from '@sdk';
 import apiClient from '@sdk/client';
 import { FileAudio, Mic, PhoneOff, PhoneOutgoing } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
@@ -118,7 +119,7 @@ function useStartCall(source: DataSource) {
       const answer = (await apiClient.post(`/api/v1/data_source/${source.id}/call`, { offer })) as unknown as Record<string, string>;
       setStatus({ ok: true, text: done(answer) });
     } catch (err) {
-      setStatus({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      setStatus({ ok: false, text: errorMessage(err, String(err)) });
     } finally {
       setBusy(false);
     }

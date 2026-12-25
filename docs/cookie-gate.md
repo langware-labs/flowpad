@@ -76,6 +76,7 @@ browser SDK under `/sdk/` (below). Every other legitimate caller can present a c
   the key its opener minted (`flow_sdk/server/page_state.py`) is what it has. An unknown key is refused.
 - A read (`GET`/`HEAD`) under **`/sdk/`**: the browser SDK that page loads. Public code, and its own chunks
   and stylesheet carry no key.
+- `POST /api/v1/page-access/ask` and `/wait`, from a page that may ask for access (below).
 
 **The sandbox gate** takes two credentials, by three transports:
 
@@ -97,6 +98,37 @@ grant, and an audience door (`server/audience_listener.py`, ports `AUDIENCE_PORT
 **The off switch.** `FLOWPAD_COOKIE_GATE=off`, read on every request, turns both gates off. The test
 suite, instance_ctl dev instances, docker-compose and CI e2e set it. Hub-launched boxes must not.
 With the switch unset, a token that can be neither read nor created refuses every request.
+
+## A page Flowpad did not open: page access
+
+Past this gate, every `/api/*` call and every WebSocket of a page also needs a **state key**
+(`flow_sdk/server/page_state.py`). A page Flowpad opened has one. A page the user opened themselves on another
+port — a dev server — has none, so it asks for one (`flow_sdk/server/page_access.py`, `ts_sdk/src/page-access.ts`):
+
+1. Its first refused call asks, once per load. Flowpad writes a message with a card into the "Page access"
+   conversation, on this computer only; its arrival is the notification. The page's banner says it waits.
+2. **Approve** gives the page a key of its own, and the page reloads its own address, unchanged, with `state=<key>`.
+   **Reject** says so in the banner. **Request again** in the banner asks once more.
+3. **Remove access** on the card ends the key, the page's open sockets and any answer still streaming to it, and
+   counts as a reject.
+
+| Rule | Why |
+|---|---|
+| Who asks is the browser's `Origin` header: `localhost` or `127.0.0.1`, on a port that is not Flowpad's | a website, a sandboxed frame (`null`) and Flowpad's own pages cannot ask. The body's content type proves nothing: `JsonBodyRelabelMiddleware` accepts any |
+| The page holds a ticket, the card a request id | the ticket collects the key, only for the origin that asked; the id only decides |
+| Only a page of Flowpad's own origin that holds the app's key decides | not the asking page, an approved page, the CLI or an agent |
+| One open request per origin, open for 10 minutes; 20 over all origins | a script that asks in a loop writes one message |
+| After a reject only the button asks again; three rejects end it until Flowpad restarts | |
+| An approved key (`grant: approved`) mints no key, is in no file, and ends with the process | |
+| The card reads the request from the server by its id, and is drawn by Flowpad, never by a kind's viewer | an old or made-up message offers nothing |
+| Approve works after the card was in plain view for a second | a click aimed at something else cannot land on it |
+
+**What an approval means:** the page can do anything the user can do in Flowpad, commands included. It can therefore
+also read this instance's files, so removing access stops a page that behaves, not one that already took something.
+
+**Keys in logs.** A key rides in addresses (`?state=`, `?stateKey=`, `?cookie-gate=`), and addresses are logged.
+`flow_sdk/log_writer.py:mask_keys` replaces them in every line of the server's logs, in the CLI log and in what a
+diagnosis sends; the desktop app's log has the same rule (`electron/support-bundle.js`).
 
 ## Who presents it
 
@@ -193,6 +225,8 @@ top-level GET navigation does, and the hub/provider redirects back into the app 
 - **Same site, other port.** Pages on another `localhost` port are the same site to the browser and
   ride the `Lax` cookie.
 - **CORS still allows the `null` origin.**
+- **A page shown inside Flowpad runs with the app's own key** on the app's own origin when Flowpad serves it, so it
+  could answer a page access request.
 - **Traffic still reaches the app.** It serves Forbidden rather than rejecting at the edge.
 - **A dev server that binds every interface on an e2b box is public.** Flowpad launches servers with
   `HOST=127.0.0.1` and the templates bind loopback, so the audience door is the only way in; an app

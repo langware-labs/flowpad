@@ -50,20 +50,24 @@ class SecretManagerSpec(AssetDocumentSpec):
     status: str = ""
     #: Seals access on this machine (sign out, lock); ``login`` opens it again. Empty: it cannot be closed.
     close: str = ""
+    #: How long an open access lasts unused before the manager seals it by itself; 0: it does not. Its state is
+    #: asked again once that time has passed — not before, because asking may count as using it.
+    idle_seconds: int = 0
     #: Environment for every command, filled like a command (``{"OP_ACCOUNT": "{account}"}``); a
     #: variable whose placeholder the vault's config does not fill is left out.
     env: dict[str, str] = Field(default_factory=dict)
     #: What the person does when sign-in fails (a desktop-app setting, an approval): shown by the setup wizard.
     login_help: str = ""
-    #: Signs this machine in to the manager itself, before any vault exists (``op signin``; Google's
-    #: application-default sign-in). Run by the add-vault screen's sign-in button.
+    #: Signs this machine in to the manager itself, before any vault exists (``op signin``). Run by the
+    #: add-vault screen's sign-in button, unless ``cloud_provider`` is a cloud driver: its login runs instead.
     sign_in: OsCommandsSpec = Field(default_factory=OsCommandsSpec)
-    #: That button's words ("Open 1Password", "Sign in with Google").
-    sign_in_label: str = ""
+    #: Whose account signs in ("Google"), when that is not the title.
+    vendor: str = ""
     #: The vault config field a person may change afterwards from the discovered choices (``vault``).
     choice_field: str = ""
     #: The cloud (``CloudLinkSpec.provider``) whose projects this manager can list; its store's
-    #: ``discover`` lists them as ``choices`` when no project is linked. Empty: none.
+    #: ``discover`` lists them as ``choices`` when no project is linked. A cloud driver by that name
+    #: (``cloud_driver.json``) is also what signs this manager in and out. Empty: none.
     cloud_provider: str = ""
 
 

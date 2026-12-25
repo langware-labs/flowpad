@@ -1,4 +1,4 @@
-"""Type metadata for DOCUMENT_FILE (a .docx / .txt in a docs folder)."""
+"""Type metadata for DOCUMENT_FILE (an Office document or a text file in a docs folder)."""
 from typing import Optional
 
 from flow_sdk.assets.identity import derived_identity, resolved_path_key

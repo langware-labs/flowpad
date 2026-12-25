@@ -2,6 +2,7 @@ import type { IEntity } from '../IEntity';
 import type { IDockPointer } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
 import { EntityTypes } from '../schema/types';
+import { ViewType } from '../utils/ui/view-types';
 import { Tab, type ConfirmedStops, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
 import { ConnectionManager, type BroadcastMessage, type DataOpType } from '../websocket';
 import { TabLifecycleRegistry } from './tab-lifecycle-registry';
@@ -328,8 +329,20 @@ export class TabManager {
     return result;
   }
 
-  resolveDockTarget(dock: IDockPointer): ReturnType<typeof Tab.resolveDockTarget> {
-    return this.gateway.resolveDockTarget(dock);
+  /** The open session tab `dock` is a sub tab of (`<hash>|@<session>`), or null. */
+  hostTab(dock: IDockPointer): Tab | null {
+    const host = dock.tabHash?.split('|@')[1];
+    return host ? this.findByDockKey(`${ViewType.SHELL}|${host}`) : null;
+  }
+
+  /** That session's project: a sub tab belongs there, whatever project owns its content. */
+  hostProject(dock: IDockPointer): string | null {
+    return this.hostTab(dock)?.project_id ?? null;
+  }
+
+  async resolveDockTarget(dock: IDockPointer): ReturnType<typeof Tab.resolveDockTarget> {
+    const resolved = await this.gateway.resolveDockTarget(dock);
+    return { ...resolved, projectId: this.hostProject(dock) ?? resolved.projectId };
   }
 
   activate(tabId: string): Promise<void> {

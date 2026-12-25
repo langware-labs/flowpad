@@ -18,7 +18,7 @@ import secrets
 from pathlib import Path
 from typing import Any, ClassVar, Optional
 
-from flow_sdk.external_apis.voice import speech
+from flow_sdk.external_apis.voice import live, speech
 from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.files import FileSupport
@@ -77,9 +77,9 @@ class VoiceFileSource(VoiceChannel):
         return Path(str(self.config.get("folder") or DEFAULT_FOLDER)).expanduser()
 
     def _voice(self) -> str:
-        return str(self.config.get("voice") or "").strip() or speech.SPEECH_VOICE
+        return str(self.config.get("voice") or "").strip() or live.DEFAULT_VOICE
 
-    async def start_call(self, offer: Any) -> "tuple[dict, Optional[IncomingCall]]":
+    async def start_call(self, offer: Any, *, instructions: str) -> "tuple[dict, Optional[IncomingCall]]":
         offer = dict(offer or {})
         clip = self._clip_of(offer)
         call_id = f"clip_{secrets.token_hex(6)}"
@@ -113,8 +113,7 @@ class VoiceFileSource(VoiceChannel):
         client = self.client()
         out = await speech.speak(client, text, self.root / "out" / f"{_safe(person)}-{secrets.token_hex(4)}{REPLY_SUFFIX}",
                                  voice=self._voice())
-        item = self.said(person, text, f"note-{out.stem}")
-        return item
+        return self.said(person, text, f"note-{out.stem}")
 
 
 class ClipCall:
@@ -128,7 +127,7 @@ class ClipCall:
         heard = await speech.transcribe(self.client, self.clip)
         yield CallEvent(kind="heard", text=heard or "(no words in the recording)", item_id="heard", audio=_file(self.clip))
         if heard:
-            yield CallEvent(kind="delegate", text=heard, ask_id="clip")
+            yield CallEvent(kind="delegate", ask_id="clip")
             answer = await self._answer
             out = await speech.speak(self.client, answer, self.out_dir / f"{self.clip.stem}-reply{REPLY_SUFFIX}", voice=self.voice)
             yield CallEvent(kind="said", text=answer, item_id="said", audio=_file(out))

@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 // Matching lives in the shared dot-taxonomy grammar (./grammar.ts), which the
 // SDK barrel also re-exports (`tagMatches` et al. keep their import paths).
 import { segmentsMatch } from './grammar';
+import { readAnew } from '../FlowSync/shared-reads';
 
 /**
  * The unified event bus ("tags" system) — see docs/tags.md for the agreed
@@ -145,9 +146,11 @@ export class TagEventBus {
   /**
    * Dispatch a PRE-BUILT envelope — the RELAY entry (WS bridge, future hub
    * bridge). id/timestamp/actor are never rewritten on relay; the sender
-   * stamped `origin` for the arriving hop.
+   * stamped `origin` for the arriving hop. It is news from elsewhere, so what
+   * a handler reads now never joins a read that began before it.
    */
   deliver(event: FlowEvent): void {
+    readAnew();
     const tagSegments = event.tag.split('.');
     for (const sub of this.subs.values()) {
       if (!TagEventBus.subMatches(sub, tagSegments, event.target)) continue;

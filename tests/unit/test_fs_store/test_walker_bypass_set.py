@@ -31,6 +31,7 @@ BESPOKE: dict[str, str] = {
     "claude_hook": "two-stage into-file walk: settings.json → one ref per hook entry (json_path)",
     "mcp_server": "two-stage into-file walk over .mcp.json/.toml/settings sources → per-server refs",
     "plugin": "one user-global registry file, one ref per plugin entry",
+    "agent_plugin": "plugin.json at a project's ROOT: a declared walk would make the whole project this asset's folder",
     # markdown's docs walk IS declared; its per-FOLDER project emitter stays bespoke.
     "markdown": "markdown_in_folder_fn: the typed-ancestor fence (skip .md under any dir another type claims) is a cross-type rule",
     "document_file": "document_files_in_folder_fn: the same docs-folder + typed-ancestor fence as markdown, for .docx/.txt",

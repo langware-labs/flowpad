@@ -11,7 +11,9 @@
  */
 import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
+import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
+import { CLOUD_DRIVER_CHANGED_TAG } from '../entities/selectable-driver';
 import type { CredentialRequirement, CredentialVarCommand, CredentialVarKind, CredentialWay } from '../entities/credential';
 
 export type CredentialScopeName = 'user' | 'project';
@@ -141,7 +143,7 @@ export interface DetectedEnvKey {
 /** A file a scope's env store falls back to: read, never written. */
 export interface CredentialEnvFallback {
   path: string;
-  /** As the project manifest declares it (`backend/.env`). */
+  /** As the project manifest declares it (`backend/.env`); empty for the person's home file on a named instance. */
   extra_path: string;
   exists: boolean;
   detected: DetectedEnvKey[];
@@ -193,9 +195,6 @@ export interface CredentialsStatus {
   /** Credential files in scope that are not read, each with a Rewrite (`CredentialFileRefusedSpec`). */
   refused?: CredentialFileRefused[];
   files: CredentialScopeFile[];
-  /** The project's vault names (`secret_vaults` in project_manifest.json) — where a teammate's
-   *  values are published and fetched. Empty: none. */
-  secret_vaults?: string[];
 }
 
 /** What a write answers: which credential, and where it lives. */
@@ -236,23 +235,42 @@ export interface ActiveVault {
   name: string;
   vault: SecretVault;
   manager_title: string;
+  /** The manager's icon tag (`brands.1password`); "" when it has none or is unknown here. */
+  icon: string;
   /** The manager's command line when it is not on this computer, else "". */
   missing_tool: string;
-  /** This computer has the manager's command line. */
-  usable: boolean;
+  /** Where in its manager it points: the 1Password vault, the cloud project. */
+  place: string;
+  /** The person signs in to it in a browser, not in the manager's own app. */
+  in_browser: boolean;
+  /** Seconds without use after which it locks by itself; 0: it does not. */
+  idle_seconds: number;
+  /** Its access on this computer as last answered; null: nobody asked yet (`vaultAccess` asks). */
+  access: VaultAccessState | null;
   /** A project vault: it is the project's default. */
   is_default: boolean;
   /** The person chose it for this project on this computer; it wins over every other scope. */
   picked?: boolean;
 }
 
-/** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/secrets/managers.py`). */
+/** A vault was opened or sealed, or which vaults there are changed (`CHANGED_TAG`, `flow_sdk/secrets/access.py`). */
+export const SECRETS_CHANGED_TAG = 'secrets.changed';
+
+/** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/schema/data_spec/secret_vault_spec.py`). */
 export enum VaultAccess {
   OPEN = 'open',
   SEALED = 'sealed',
   NOT_INSTALLED = 'not_installed',
   /** The manager has no status of its own: only a read tells. */
   UNKNOWN = 'unknown',
+}
+
+/** Why the last open of a vault did not work (`OpenFailure`); `NONE` (`''`) when none failed. */
+export enum OpenFailure {
+  NONE = '',
+  DISMISSED = 'dismissed',
+  TIMED_OUT = 'timed_out',
+  OTHER = 'other',
 }
 
 /** Why a vault-has check answered no (`VaultKeyAnswer`); `HELD` (`''`) when the vault holds the key. */
@@ -280,7 +298,20 @@ export interface VaultAccessState {
   can_close: boolean;
   /** Why an open or a close did not work. */
   detail: string;
+  /** An open runs: the person is being asked, in the manager's app or in a browser. */
+  waiting: boolean;
+  /** Why the last open did not work, until the next one or until it is open. */
+  failure: OpenFailure;
+  /** The signed-in account may not read this vault. */
+  denied: boolean;
+  /** Who is signed in, when the manager's cloud says it. */
+  account: string;
+  /** How many running sessions were refused a value since it was last open. */
+  sessions: number;
 }
+
+/** What is asked of a vault's access (`AccessChange`); '' only asks where it stands. */
+export type VaultAccessChange = '' | 'open' | 'close' | 'cancel';
 
 /** A vault by where it was declared: a project's by name, or this instance's (`SecretScope.GLOBAL`). */
 export interface VaultRef {
@@ -310,11 +341,13 @@ export interface SecretManagerInfo {
   login: Record<string, string>;
   check: string;
   grant: string;
-  /** The add-vault screen's sign-in button words; absent when the manager has no sign-in. */
-  sign_in_label?: string;
+  /** Whose account signs in ("Google"), when that is not the title. */
+  vendor?: string;
+  /** How long an open vault lasts unused before the manager locks it by itself; 0: it does not. */
+  idle_seconds?: number;
   /** The vault config field a person may change afterwards from the discovered choices. */
   choice_field?: string;
-  /** The cloud whose projects this manager lists (`gcp`). */
+  /** The cloud whose projects this manager lists (`gcp`), and whose sign-in opens its vaults. */
   cloud_provider?: string;
 }
 
@@ -369,22 +402,6 @@ export interface SecretPublishResult {
 
 /** What `fetch` brought from the vaults — names only. `missing`: no ref or no value in the vault;
  *  `denied`: vaults this person may not read. */
-/** One step of a vault's setup wizard, as it ended. */
-export interface VaultSetupStep {
-  id: string;
-  label: string;
-  state: 'done' | 'already_done' | 'failed' | 'not_reached';
-  detail: string;
-}
-
-/** What `vault-setup` answers: whether the vault is readable here now, and each step. */
-export interface VaultSetupResult {
-  vault: string;
-  ready: boolean;
-  reason: string;
-  steps: VaultSetupStep[];
-}
-
 export interface SecretFetchResult {
   fetched: string[];
   missing: string[];
@@ -604,12 +621,23 @@ export class CredentialsService {
     return res?.discovery ?? null;
   }
 
-  /** The project's vaults described, this instance's global one and the one in use. Runs no manager,
-   *  so it never raises an unlock prompt. */
+  /** The project's vaults described, this instance's global one and the one in use, each with its `access` as last
+   *  answered. Runs no manager, so it never raises an unlock prompt. */
   async vaultList(projectId: string): Promise<SecretVaultList> {
     const action = this.action('vaults', 'GET');
     action.queryParameters = { project_id: projectId };
     return this.asVaultList(await dataManager.callAction<unknown, Partial<SecretVaultList>>(action));
+  }
+
+  /** Call `handler` whenever `vaultList` must be read again, whoever made the change: the backend said so, or the
+   *  connection came back (an event missed, or a restarted backend that has asked no manager yet). */
+  onVaultsChanged(handler: () => void): () => void {
+    return onNews(SECRETS_CHANGED_TAG, handler);
+  }
+
+  /** The same for a cloud account's `access`. */
+  onCloudsChanged(handler: () => void): () => void {
+    return onNews(CLOUD_DRIVER_CHANGED_TAG, handler);
   }
 
   private asVaultList(res: Partial<SecretVaultList> | null | undefined): SecretVaultList {
@@ -655,12 +683,12 @@ export class CredentialsService {
   }
 
   /** The vault's access on this computer: as it is (asks nothing of the person), or after `change` — `open`
-   *  runs the manager's sign-in, which may ask the person in its own app or browser; `close` seals it. */
-  async vaultAccess(projectId: string, vault: VaultRef, change: '' | 'open' | 'close' = ''): Promise<VaultAccessState> {
+   *  runs the manager's sign-in, which may ask the person in its own app or browser; `close` locks it; `cancel` stops
+   *  an open that runs. */
+  async vaultAccess(projectId: string, vault: VaultRef, change: VaultAccessChange = ''): Promise<VaultAccessState> {
     const action = this.action('vault-access', 'POST');
     action.bodyParameters = { project_id: projectId, vault: vault.name, scope: vault.scope, change };
-    const res = await dataManager.callAction<unknown, Partial<VaultAccessState>>(action);
-    return { state: res?.state ?? VaultAccess.UNKNOWN, can_open: !!res?.can_open, can_close: !!res?.can_close, detail: res?.detail ?? '' };
+    return dataManager.callAction<unknown, VaultAccessState>(action);
   }
 
   /** Add or replace the project's vault `name`; answers every vault. */
@@ -709,14 +737,6 @@ export class CredentialsService {
     action.bodyParameters = { project_id: projectId, vault, key };
     const res = await dataManager.callAction<unknown, Partial<VaultKeyCheck>>(action);
     return { vault, key, found: !!res?.found, reason: res?.reason ?? VaultKeyAnswer.HELD, detail: res?.detail ?? '' };
-  }
-
-  /** Run `vault`'s secret-manager setup wizard on this computer: install its CLI, sign in, check the vault. */
-  async vaultSetup(projectId: string, vault: string): Promise<VaultSetupResult> {
-    const action = this.action('vault-setup', 'POST');
-    action.bodyParameters = { project_id: projectId, vault };
-    const res = await dataManager.callAction<unknown, Partial<VaultSetupResult>>(action);
-    return { vault: res?.vault ?? vault, ready: !!res?.ready, reason: res?.reason ?? '', steps: res?.steps ?? [] };
   }
 
   /** Run credential `name`'s `test` with this computer's values; `untested` when it declares none. */

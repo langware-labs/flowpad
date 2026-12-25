@@ -40,7 +40,8 @@ export interface ViewerHost {
   /** What the app does when a viewer opens a part on its own (`ctx.open`) or an entity (`ctx.navigate`). */
   open?: ViewerContext['open'];
   navigate?: ViewerContext['navigate'];
-  act?: ViewerContext['act'];
+  /** What a button on the value may POST; `null`: nothing, for a value somebody else wrote. */
+  act?: ViewerContext['act'] | null;
 }
 
 export interface StoredValue {
@@ -165,7 +166,7 @@ export function createViewerContext(host: ViewerHost = {}): ViewerContext {
     generic: { single: genericSingle, collection: genericCollection },
     open: host.open,
     navigate: host.navigate,
-    act: host.act ?? ((path, body) => apiClient.post(path, body ?? {})),
+    act: host.act === null ? undefined : (host.act ?? ((path, body) => apiClient.post(path, body ?? {}))),
     candidates: host.candidates,
     render: async (el: HTMLElement, request: ViewRequest) => {
       const got = await dereference(request.value);

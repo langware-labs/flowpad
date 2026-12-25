@@ -1,6 +1,6 @@
 # ui/tests/browser_render - how to run
 
-**What**: bugs that only exist with a real layout engine (xterm RTL/bidi, terminal link clicks). Tier: real Chromium, SELF-CONTAINED: no app, no backend, no dev server; specs mount the production module on a blank page.
+**What**: what only a real browser can show: layout (xterm RTL/bidi, terminal link clicks), and what a locked nano-app can reach (`nano-app-locked`). Tier: real Chromium, SELF-CONTAINED: no app, no backend, no dev server; specs mount the production module on a blank page.
 
 ## Prerequisites
 `cd ui && npm ci && npx playwright install chromium`. Nothing else, no credentials.

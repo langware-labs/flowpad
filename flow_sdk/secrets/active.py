@@ -21,8 +21,8 @@ Which vault ONE variable is read from, most specific first (:func:`read_from_vau
 3. the credential's own ``secret_ref`` (the project's pointer, ``{vault, key}``);
 4. the active vault (the table above).
 
-Only :func:`read_from_vault` and :func:`read_deployment_refs` run a manager's command line, and a caller asks for
-them by name: describing a vault never raises an unlock prompt.
+Only :func:`read_from_vault`, :func:`read_deployment_refs` and :func:`held_in_vault` (an open vault only) run a
+manager's command line, and a caller asks for them by name: describing a vault never raises an unlock prompt.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from typing import Any, ClassVar, Iterable, Mapping, Optional
 
 from pydantic import SecretStr, TypeAdapter, ValidationError
 
-from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec, SecretVaultSpec
+from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec, SecretVaultSpec, VaultAccess, VaultAccessSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import MissingSecrets, SecretStoreError
 
@@ -70,10 +70,21 @@ class ActiveVaultSpec(DataSpec):
     vault: SecretVaultSpec
     #: The manager's title (``1Password``); its name when the manager is unknown here.
     manager_title: str = ""
+    #: The manager's icon tag (``brands.1password``); "" when it has none or is unknown here.
+    icon: str = ""
     #: The manager's command line when it is not on this computer (or the unknown manager's name), else "".
     missing_tool: str = ""
-    #: This computer has what the manager needs (its command line). Signed in or not is only known by asking it.
+    #: This computer has what the manager needs (its command line). Signed in or not is ``access``.
     usable: bool = True
+    #: Where in its manager it points (the manager's ``choice_field``: a 1Password vault, a cloud project); a project
+    #: vault's name when the manager has no such field.
+    place: str = ""
+    #: Its sign-in is a cloud's, in a browser — not the manager's own app.
+    in_browser: bool = False
+    #: Seconds without use after which it locks by itself; 0: it does not.
+    idle_seconds: int = 0
+    #: Its access on this computer as last answered (``secrets.access``); None: nobody asked yet.
+    access: Optional[VaultAccessSpec] = None
     #: A project vault: it is the project's default.
     is_default: bool = False
     #: The person chose it for this project on this computer — it wins over every other scope.
@@ -109,16 +120,31 @@ class VaultUnread(StrEnum):
 
 
 def describe(scope: SecretScope, name: str, vault: SecretVaultSpec, *, is_default: bool = False) -> ActiveVaultSpec:
-    from flow_sdk.secrets import managers  # noqa: PLC0415  (lazy: managers load assets)
+    """``vault`` as a screen or an agent sees it. Runs no manager: its access is the last answer."""
+    from flow_sdk.secrets import access, managers  # noqa: PLC0415  (lazy: managers load assets)
 
-    missing = managers.missing_tool(vault)
+    try:
+        manager, missing = managers.get_manager(vault.manager), managers.tool_missing(vault)
+    except managers.UnknownSecretManager:
+        manager, missing = None, vault.manager
+    chosen = vault.config.get(manager.choice_field) if manager and manager.choice_field else None
+    last = access.last_access(vault)
+    if missing:  # known without asking
+        last = VaultAccessSpec(state=VaultAccess.NOT_INSTALLED)
+    elif last is not None and last.state == VaultAccess.NOT_INSTALLED:  # installed since
+        last = None
     return ActiveVaultSpec(
         scope=scope,
         name=name,
         vault=vault,
-        manager_title=managers.title_of(vault.manager),
+        manager_title=(manager.title if manager else "") or vault.manager,
+        icon=manager.icon if manager else "",
         missing_tool=missing,
         usable=not missing,
+        place=str(chosen or ("" if scope == SecretScope.GLOBAL else name)),
+        in_browser=bool(access.cloud_of(vault)),
+        idle_seconds=manager.idle_seconds if manager else 0,
+        access=last,
         is_default=is_default,
     )
 
@@ -225,27 +251,37 @@ async def read_from_vault(names: Iterable[str], target: Any = None) -> dict[str,
     Call it in the process that holds the manager's access — an instance's backend: a manager that grants its
     command line a sign-in per process session (1Password) asks again in every other one."""
     wanted = list(dict.fromkeys(names))
+    refs = await _vault_of_each(wanted, target)
+    if nowhere := [name for name in wanted if name not in refs]:
+        raise NoActiveVault(
+            f"{', '.join(nowhere)} not in the environment, and no secret vault is set here or on this instance"
+        )
     found: dict[str, SecretStr] = {}
-    refs = await _referenced(wanted, target)
     for vault, keys in _by_vault(refs):
         held = await _load(vault, list(keys.values()))
         found.update({name: held[key] for name, key in keys.items() if key in held})
-        missing = [name for name in keys if name not in found]
-        if missing:
+        if missing := [name for name in keys if name not in found]:
             raise MissingSecrets(missing, store=f"{vault.name} vault")
-    rest = [name for name in wanted if name not in refs]
-    if not rest:
-        return found
-    active = await active_vault_of(target)
-    if active is None:
-        raise NoActiveVault(
-            f"{', '.join(rest)} not in the environment, and no secret vault is set here or on this instance"
-        )
-    held = await _load(active, rest)
-    missing = [name for name in rest if name not in held]
-    if missing:
-        raise MissingSecrets(missing, store=f"{active.name} vault")
-    return found | held
+    return found
+
+
+async def held_in_vault(
+    names: Iterable[str], target: Any = None, *, declared: Optional[Mapping[str, Any]] = None
+) -> dict[str, tuple[str, SecretStr]]:
+    """``{NAME: (vault's name, value)}`` for those of ``names`` held by the vault :func:`read_from_vault` would read
+    them from — to compare with a value kept elsewhere. Asks only a vault that is OPEN here, so it never raises an
+    unlock prompt, and never raises: a check must not fail the read it is made for."""
+    from flow_sdk.secrets.access import access_of, read  # noqa: PLC0415
+
+    out: dict[str, tuple[str, SecretStr]] = {}
+    for vault, keys in _by_vault(await _vault_of_each(list(names), target, declared=declared)):
+        try:
+            if (await access_of(vault.vault)).state == VaultAccess.OPEN:
+                held = await read(vault.vault, list(keys.values()))
+                out.update({name: (vault.name, held[key]) for name, key in keys.items() if key in held})
+        except Exception as e:  # noqa: BLE001
+            logger.debug("[secrets] vault %s not compared: %s", vault.name, type(e).__name__)
+    return out
 
 
 async def read_deployment_refs(
@@ -271,16 +307,16 @@ async def referenced_vault_access(project: Any, names: Iterable[str]) -> tuple[s
     vault is open on this computer, sealed when it is sealed or its tool is missing. Each vault is asked once."""
     import asyncio  # noqa: PLC0415
 
-    from flow_sdk.secrets import managers  # noqa: PLC0415
+    from flow_sdk.secrets.access import access_of  # noqa: PLC0415
 
     groups = _by_vault(await _referenced(list(dict.fromkeys(names)), project))
-    states = await asyncio.gather(*(managers.access_of(vault.vault) for vault, _ in groups), return_exceptions=True)
+    states = await asyncio.gather(*(access_of(vault.vault) for vault, _ in groups), return_exceptions=True)
     available: set[str] = set()
     sealed: set[str] = set()
     for (_vault, keys), access in zip(groups, states):
         if isinstance(access, BaseException):
             continue
-        blocked = access.state in (managers.VaultAccess.SEALED, managers.VaultAccess.NOT_INSTALLED)
+        blocked = access.state in (VaultAccess.SEALED, VaultAccess.NOT_INSTALLED)
         (sealed if blocked else available).update(keys)
     return available, sealed
 
@@ -350,19 +386,24 @@ def dump_vault_refs(refs: Mapping[str, SecretRefSpec]) -> str:
 
 async def refuse_sealed(vault: SecretVaultSpec, label: str) -> None:
     """:class:`VaultSealed` when ``vault`` (``label`` in the message) is sealed on this computer — said before its
-    manager is asked: asked then, it prompts."""
-    from flow_sdk.secrets import managers  # noqa: PLC0415
+    manager is asked: asked then, it prompts. The session that wanted the value now waits for the vault."""
+    from flow_sdk.secrets.access import access_of, refused  # noqa: PLC0415
 
-    if (await managers.access_of(vault)).state == managers.VaultAccess.SEALED:
-        raise VaultSealed(f"vault {label} is sealed on this computer")
+    if (await access_of(vault)).state == VaultAccess.SEALED:
+        refused(vault)
+        raise VaultSealed(f"vault {label} is locked on this computer")
+
+
+async def read_open(vault: SecretVaultSpec, label: str, keys: list[str]) -> dict[str, SecretStr]:
+    """``keys`` from ``vault`` — refused before the manager is asked when it is sealed (:func:`refuse_sealed`)."""
+    from flow_sdk.secrets.access import read  # noqa: PLC0415
+
+    await refuse_sealed(vault, label)
+    return await read(vault, keys)
 
 
 async def _load(vault: ActiveVaultSpec, keys: list[str]) -> dict[str, SecretStr]:
-    """``keys`` from ``vault`` — refused before the manager is asked when it is sealed (:func:`refuse_sealed`)."""
-    from flow_sdk.secrets import managers  # noqa: PLC0415
-
-    await refuse_sealed(vault.vault, f"{vault.name} ({vault.manager_title})")
-    return await managers.store_for(vault.vault).load(keys)
+    return await read_open(vault.vault, f"{vault.name} ({vault.manager_title})", keys)
 
 
 def _by_vault(refs: Mapping[str, tuple[ActiveVaultSpec, str]]) -> list[tuple[ActiveVaultSpec, dict[str, str]]]:
@@ -373,7 +414,19 @@ def _by_vault(refs: Mapping[str, tuple[ActiveVaultSpec, str]]) -> list[tuple[Act
     return list(groups.values())
 
 
-async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVaultSpec, str]]:
+async def _vault_of_each(
+    names: list[str], target: Any, *, declared: Optional[Mapping[str, Any]] = None
+) -> dict[str, tuple[ActiveVaultSpec, str]]:
+    """``{NAME: (vault, key)}`` in the order this module's docstring gives; a name with no vault at all is left out."""
+    refs = await _referenced(names, target, declared=declared)
+    if (rest := [name for name in names if name not in refs]) and (active := await active_vault_of(target)) is not None:
+        refs |= {name: (active, name) for name in rest}
+    return refs
+
+
+async def _referenced(
+    names: list[str], target: Any, *, declared: Optional[Mapping[str, Any]] = None
+) -> dict[str, tuple[ActiveVaultSpec, str]]:
     """``{NAME: (vault, key)}`` for each of ``names`` pointed at one of the project's vaults: by the deployment
     (:data:`VAULT_REFS_VAR`), else — unless the person picked a vault for the project here — by its credential's
     ``secret_ref``. A name with neither, or pointing at a vault the project does not declare, is left out."""
@@ -381,7 +434,7 @@ async def _referenced(names: list[str], target: Any) -> dict[str, tuple[ActiveVa
 
     if getattr(target, "fs_storage_mount_path", None) is None:
         return {}
-    declared = await declared_vars(target)
+    declared = await declared_vars(target) if declared is None else declared
     out: dict[str, tuple[ActiveVaultSpec, str]] = {}
     rows = project_vaults(target)
     if _picked(rows, vault_pick(getattr(target, "id", None))) is None:
@@ -442,6 +495,7 @@ __all__ = [
     "describe",
     "dump_vault_refs",
     "global_vault",
+    "held_in_vault",
     "parse_vault_refs",
     "project_vaults",
     "read_deployment_refs",

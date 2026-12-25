@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
-from flow_sdk.core import browser_drivers
+from flow_sdk.core import browser_drivers, own_browsers
 from flow_sdk.schema.data_spec.browser_driver_spec import BrowserAttach, BrowserSpec, browser_id_of
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -84,7 +84,7 @@ class BrowserLaunch(DataSpec):
 
     def mcp_spec(self):
         """The MCP server this launch adds to the session, or None when it rides the worker's switch."""
-        return browser_drivers.mcp_spec_for(self.kind) if self.attach is BrowserAttach.MCP_SERVER else None
+        return browser_drivers.mcp_spec_for(self.browser) if self.attach is BrowserAttach.MCP_SERVER else None
 
 
 #: Browser tools a session may carry that are no driver of ours, by tool-name prefix.
@@ -157,21 +157,16 @@ def browser_control() -> bool:
 
 def set_browser_control(on: bool) -> bool:
     """Turn browser control on or off on this computer. Sessions that already launched keep theirs."""
-    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
-
-    write_instance_pref(PREF_CONTROL, bool(on))
+    browser_drivers.save({PREF_CONTROL: bool(on)})
     return bool(on)
 
 
 def set_selected_browser(name: object) -> str:
     """Select ``name`` on this computer; "" selects none. Selecting a browser ends a failure
     reported on it. ``ValueError`` for what cannot be selected."""
-    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
-
     browser = known_browser(name)
-    write_instance_pref(PREF_SELECTED, browser)
-    if browser:
-        browser_drivers.report_error(browser, "")
+    ended = browser_drivers.kept_about(browser, {browser_drivers.PREF_ERRORS: None}) if browser else {}
+    browser_drivers.save({PREF_SELECTED: browser, **ended})
     return browser
 
 
@@ -185,6 +180,8 @@ def known_browser(name: object, *, unlisted: bool = False) -> str:
     browser = browser_id_of(value)
     if not browser or not browser_drivers.driver_of(browser):
         raise ValueError(f"browser {value!r} is not a browser (`flow browser list`)")
+    if browser_drivers.owned_by_flowpad(browser) and own_browsers.find(browser) is None:
+        raise ValueError(f"browser {browser!r} is not on this computer (`flow browser list`)")
     if not unlisted and not browser_drivers.listed(browser):
         raise ValueError(f"browser {browser!r} cannot be selected: it is used only when a session is given it")
     if browser_drivers.needs_name(browser):
@@ -278,11 +275,13 @@ def machine_scan():
     return scan_extension(wanted)
 
 
-def machine_view(*, unlisted: bool = False, proven: tuple[str, str] = ("", ""), scan: Any = None) -> list[BrowserSpec]:
+def machine_view(
+    *, unlisted: bool = False, proven: tuple[str, str] = ("", ""), scan: Any = None, windows: Optional[dict[str, str]] = None,
+) -> list[BrowserSpec]:
     """This machine's browsers, one per profile — the same for every worker. Reads files and
-    probes ports; starts nothing. ``unlisted`` and ``proven``: :func:`browser_drivers.list_browsers`;
+    probes ports; starts nothing. ``unlisted``, ``proven`` and ``windows``: :func:`browser_drivers.list_browsers`;
     ``scan``: :func:`machine_scan` when the caller already ran it."""
-    return browser_drivers.list_browsers(scan=scan if scan is not None else machine_scan(), unlisted=unlisted, proven=proven)
+    return browser_drivers.list_browsers(scan=scan if scan is not None else machine_scan(), unlisted=unlisted, proven=proven, windows=windows)
 
 
 def choices_for(worker_type: object, browsers: Sequence[BrowserSpec]) -> list[str]:

@@ -155,8 +155,8 @@ class EntityType(StrEnum):
     # A flat tabular file asset — a .csv or an .xlsx workbook, both editable,
     # discovered anywhere in a project, rendered in a grid editor.
     SPREADSHEET = "spreadsheet"
-    # A read-only document file (.docx / .txt) inside a docs folder — listed with
-    # the markdown Documents and opened in a read-only preview.
+    # An Office document or a text file (DOCUMENT_FILE_EXTS) inside a docs folder —
+    # listed with the markdown Documents.
     DOCUMENT_FILE = "document_file"
     FLOWPAD_DIAGNOSIS = "flowpad_diagnosis"
     # A diagnosis someone ELSE runs and writes into on the hub, by id, with no login
@@ -297,6 +297,9 @@ class EntityType(StrEnum):
     #: The command line of one cloud provider, signed in on this machine: a folder asset,
     #: ``agentic-assets/cloud_driver/<name>/``.
     CLOUD_DRIVER = "cloud_driver"
+    #: A plugin a project makes and releases for coding agents: a ``plugin.json`` at its root or in
+    #: ``plugins/<name>/``. ``PLUGIN`` is a Claude Code plugin installed on this machine.
+    AGENT_PLUGIN = "agent_plugin"
     # One thread of ingested cloud messages (a Gmail thread, a Slack
     # `thread_ts`). MANY threads may point at ONE conversation — that is the
     # merge seam, and why the conversation id is not derived from the thread.

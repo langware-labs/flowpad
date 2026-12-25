@@ -869,10 +869,10 @@ class Project(SetupSkippable, Entity):
         data = (process.context_data or {}) if process is not None else {}
 
         def _probe() -> tuple[Any, ...]:
-            scan = browser_choice.machine_scan()
+            scan, windows = browser_choice.machine_scan(), {}
             selected = browser_choice.selected_browser()
             control = browser_choice.browser_control()
-            found = browser_choice.machine_view(unlisted=True, scan=scan)
+            found = browser_choice.machine_view(unlisted=True, scan=scan, windows=windows)
             launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected, control=control)
             last_use = None
             if process is not None:
@@ -885,7 +885,7 @@ class Project(SetupSkippable, Entity):
                 last_use = max(uses, key=lambda u: u["at"] or "") if uses else None
             proven = browser_choice.proof(process, launch, last_use) if process is not None else ("", "")
             if proven[0]:  # only a proof changes a row: the list is built again with it
-                found = browser_choice.machine_view(unlisted=True, proven=proven, scan=scan)
+                found = browser_choice.machine_view(unlisted=True, proven=proven, scan=scan, windows=windows)
             # The session's own browser is shown even when no list holds it (one it was given by name).
             rows = [b for b in found if browser_drivers.listed(b.id) or b.id == launch.browser]
             # The selected one first, then the ones set up, then the ones used last: with nothing
@@ -893,7 +893,7 @@ class Project(SetupSkippable, Entity):
             rows.sort(key=lambda b: b.last_used or "", reverse=True)
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
             # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
-            tabs = {b.id: t for b in rows if (t := browser_drivers.open_tabs(b.id)) is not None}
+            tabs = {b.id: browser_drivers.open_tabs(b.id) if windows[b.id] == "running" else [] for b in rows if b.id in windows}
             return launch, last_use, rows, selected, tabs, control, browser_choice.choices_for(worker_type, found)
 
         launch, last_use, rows, selected, tabs, control, choices = await asyncio.to_thread(_probe)
@@ -978,6 +978,31 @@ class Project(SetupSkippable, Entity):
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})
+
+    @action.post(action_name="browser-create")
+    async def browser_create_action(self, name: str = "", app: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-create {name, app}` — make a browser of Flowpad's own on this computer, with
+        an empty profile of its own (``browsers.create_browser``). Not opened and not selected."""
+        from flow_sdk import browsers  # noqa: PLC0415
+
+        try:
+            made = await asyncio.to_thread(browsers.create_browser, name, app)
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return ApiSuccessResponse(data={"browser": made.model_dump(mode="json")})
+
+    @action.post(action_name="browser-delete")
+    async def browser_delete_action(self, browser: str = "") -> "ApiResponse":
+        """`POST /project/<id>/browser-delete {browser}` — delete a browser made here, with its profile and the
+        sign-ins in it (``browsers.delete_browser``). Any other browser is refused."""
+        from flow_sdk import browsers  # noqa: PLC0415
+        from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
+
+        try:
+            deleted = await browsers.delete_browser(browser)
+        except (ValueError, AgentBrowserError) as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        return ApiSuccessResponse(data={"browser": deleted})
 
     @action.post(action_name="browser-name")
     async def browser_name_action(self, browser: str = "", name: str = "") -> "ApiResponse":
@@ -1203,6 +1228,42 @@ class Project(SetupSkippable, Entity):
         """`GET /project/<id>/mcp-servers` — the project's MCP servers: name, transport, url/command,
         credential, state (ok / needs_credential / vault_sealed / unlinked). Never a value."""
         return ApiSuccessResponse(data={"servers": await self.mcp_server_rows()})
+
+    @action.get(action_name="plugins")
+    async def plugins_action(self) -> "ApiResponse":
+        """`GET /project/<id>/plugins` — the plugins this project makes, as its home lists them."""
+        from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
+
+        rows = await asyncio.gather(*(p.summary() for p in await AgentPlugin.of_project(str(self.id))))
+        return ApiSuccessResponse(data={"plugins": [r.model_dump(mode="json") for r in rows]})
+
+    @action.get(action_name="plugin-parts")
+    async def plugin_parts_action(self) -> "ApiResponse":
+        """`GET /project/<id>/plugin-parts` — what the project has that a plugin could carry."""
+        from flow_sdk.plugins.parts import candidates  # noqa: PLC0415
+
+        root = self.fs_storage_mount_path
+        found = await asyncio.to_thread(candidates, Path(root)) if root else []
+        return ApiSuccessResponse(data={"parts": [c.model_dump(mode="json") for c in found]})
+
+    @action.post(action_name="create-plugin")
+    async def create_plugin_action(self, name: str, parts: list[dict[str, str]]) -> "ApiResponse":
+        """`POST /project/<id>/create-plugin {name, parts: [{kind, name}]}` — a new plugin of these parts."""
+        from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
+        from flow_sdk.plugins.checks import name_ok  # noqa: PLC0415
+        from flow_sdk.plugins.edit import create  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.agent_plugin_spec import PartKind  # noqa: PLC0415
+
+        root = self.fs_storage_mount_path
+        if not root or not name_ok(name):
+            return ApiFailResponse(message="A plugin's name is lowercase letters, digits, dots and dashes.", status_code=422, data={"code": "name_invalid"})
+        chosen = [(PartKind(p["kind"]), str(p["name"])) for p in parts]
+        try:
+            path = await asyncio.to_thread(create, Path(root), name, chosen)
+        except FileExistsError as exc:
+            return ApiFailResponse(message=str(exc), status_code=409, data={"code": "exists"})
+        row = await AgentPlugin.index_file(path, str(self.id))
+        return ApiSuccessResponse(data={"id": str(row.id)})
 
     @action.post(action_name="mcp-check")
     async def mcp_check_action(self, name: str = "") -> "ApiResponse":
@@ -2911,6 +2972,17 @@ class Project(SetupSkippable, Entity):
         except PublishRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=400, data={"code": exc.code})
 
+    @classmethod
+    @action.get(action_name="published_asset")
+    async def published_asset_action(cls, typeid: str = "") -> "ApiResponse":
+        """`GET /project/published_asset?typeid=`: one published row and its publisher, as the hub answers it."""
+        from flow_sdk.builtin.project_manifest import PublishRefused, resolve_published_row  # noqa: PLC0415
+
+        try:
+            return ApiSuccessResponse(data=await resolve_published_row(typeid))
+        except PublishRefused as exc:
+            return ApiFailResponse(message=str(exc), status_code=404, data={"code": exc.code})
+
     @action.get(action_name="get-assets")
     async def get_assets_action(
         self,
@@ -3793,12 +3865,12 @@ class Project(SetupSkippable, Entity):
                 raise ValueError(f"{source!r} is not a data source in this project")
         return await project_dependencies.inspect_dependencies(self, asset=asset, sources=sources)
 
-    async def resolve_dependencies(self, *, update: bool = False) -> "list[DependencyState]":
+    async def resolve_dependencies(self, *, update: bool = False, only: str = "") -> "list[DependencyState]":
         """Fetch what is missing (clone, hub), link and index it. ``update`` fast-forwards
-        the clones Flowpad made; a checkout you made is never pulled."""
+        the clones Flowpad made (``only`` that one); a checkout you made is never pulled."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
-        return await project_dependencies.resolve(self, fetch=True, update=update)
+        return await project_dependencies.resolve(self, fetch=True, update=update, only=only)
 
     async def check_dependency_updates(self) -> "list[DependencyState]":
         """Fetch the remotes of the clones Flowpad made, so their ``behind`` counts are current."""
@@ -3908,14 +3980,18 @@ class Project(SetupSkippable, Entity):
         disk is never touched."""
         from flow_sdk.assets import flow_json  # noqa: PLC0415
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
+        from flow_sdk.plugins import package  # noqa: PLC0415
 
         if asset:
             return await project_dependencies.remove_from_asset(self, asset, name)
         if not self.fs_storage_mount_path:
             return []
+        plugins = await asyncio.to_thread(package.packages_of, self)
         if not project_dependencies.drop_local_package(str(self.id), name):
             flow_json.drop_dependency(Path(self.fs_storage_mount_path), name)
-        return await self.dependencies()
+        states = await self.dependencies()
+        await package.left(self, plugins)
+        return states
 
     async def update_dependency(
         self,
@@ -4089,8 +4165,8 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"dependencies": self._states(states), **self._context_payload()})
 
     @action.post(action_name="resolve-dependencies")
-    async def resolve_dependencies_action(self, update: bool = False) -> "ApiResponse":
-        states = await self.resolve_dependencies(update=update)
+    async def resolve_dependencies_action(self, update: bool = False, only: str = "") -> "ApiResponse":
+        states = await self.resolve_dependencies(update=update, only=only)
         return ApiSuccessResponse(data={"dependencies": self._states(states), **self._context_payload()})
 
     @action.post(action_name="check-dependency-updates")
@@ -4105,6 +4181,18 @@ class Project(SetupSkippable, Entity):
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=404)
         return ApiSuccessResponse(data={"dependency": state.model_dump(mode="json"), **self._context_payload()})
+
+    @action.post(action_name="turn-on-plugin")
+    async def turn_on_plugin_action(self, name: str = "") -> "ApiResponse":
+        """`POST /project/<id>/turn-on-plugin {name}`: let the hooks and local servers of plugin package ``name``
+        start by themselves on this machine. The person's choice, kept here and in no file of the project."""
+        from flow_sdk.plugins import package  # noqa: PLC0415
+
+        found = (await asyncio.to_thread(package.packages_of, self)).get(name)
+        if found is None:
+            return ApiFailResponse(message=f"{name!r} is not a plugin of this project", status_code=404)
+        package.turn_on(str(self.id), name, found[1].runs)
+        return ApiSuccessResponse(data={"dependencies": self._states(await self.dependencies())})
 
     @action.post(action_name="dismiss-dependency-warning")
     async def dismiss_dependency_warning_action(self, name: str = "") -> "ApiResponse":

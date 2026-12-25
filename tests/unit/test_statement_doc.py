@@ -41,6 +41,12 @@ def test_the_row_keeps_each_block_with_its_statements_by_basis():
     }
 
 
+def test_a_title_with_links_is_kept_as_words():
+    title = "# How [[data_mgmt.records]] follow [[The plan v1.2]] and [[crm.lead|a lead]]"
+    heading = statement_doc_of(f"{title}\n\n{_block('a', 'stated')}", Path("x.md"))["heading"]
+    assert heading == "How records follow The plan v1.2 and a lead"
+
+
 @pytest.mark.parametrize(
     "text, blocks",
     [
@@ -118,3 +124,45 @@ async def test_docs_indexed_before_the_field_are_marked_once(tmp_path):
     assert data["none"] == {} and data["skill"] == {}
     assert conn.execute("SELECT count(*) FROM entities WHERE data LIKE '%statement_doc%'").fetchone() == (2,)
     assert (await lift(dry_run=False, db_path=str(db))).moved == []
+
+
+@pytest.mark.asyncio
+async def test_a_projects_blocks_with_the_links_that_lead_nowhere(tmp_path):
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.tags.bindings import project_blocks
+
+    project, other = mint_uuid(), mint_uuid()
+
+    async def write(name: str, text: str, owner: str = project) -> Path:
+        path = tmp_path / name
+        path.write_text(text)
+        entity = await _index(path, mint_uuid())
+        entity.project_id = owner
+        await entity.save()
+        return path
+
+    def linked(tag: str, *deps: str) -> str:
+        depends = "depends_on:\n" + "".join(f"  - {dep}\n" for dep in deps)
+        return _block(tag, "stated").replace("statements:\n", f"{depends}statements:\n", 1)
+
+    await write("base.md", f"# Base\n\n{_block('truth', 'stated')}\n```statements\ntag: [\n```\n")
+    await write("own.md", "---\ntags: [--sd--.doc]\n---\n# A doc with a tag of its own\n")
+    await write("elsewhere.md", f"# Elsewhere\n\n{_block('elsewhere', 'stated')}", other)
+    gone = await write("gone.md", f"# Gone\n\n{_block('gone', 'stated')}")
+    assets = await write(
+        "assets.md",
+        "# Assets\n\n" + linked("assets", "--sd--.truth", "--sd--.doc", "--sd--.elsewhere", "--sd--.gone").replace("--sd--", "sd"),
+    )
+    gone.unlink()
+
+    blocks, missing = await project_blocks(project)
+    # Not the broken one, the other project's, or the deleted doc's.
+    assert {p.block.tag: p.doc_title for p in blocks} == {"--sd--.truth": "Base", "sd.assets": "Assets"}
+    assert missing == ["sd.doc", "sd.elsewhere", "sd.gone", "sd.truth"]
+
+    # The file is what is read: a link repaired there counts before the doc is indexed again. Another project's tag is
+    # never called missing; a doc's own tag is a place to link to.
+    assets.write_text("# Assets\n\n" + linked("assets", "--other--.x", "--sd--.doc").replace("tag: --sd--", "tag: sd"))
+    blocks, missing = await project_blocks(project)
+    assert [p.block.depends_on for p in blocks if p.block.tag == "sd.assets"] == [["--other--.x", "--sd--.doc"]]
+    assert missing == []

@@ -905,13 +905,6 @@ async def _diagnosis_worker(messages) -> str:
     return ""
 
 
-async def _worker_name(process_id: str) -> str:
-    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-
-    process = await AgenticProcess.get_by_id(process_id) if process_id else None
-    return (getattr(process, "name", "") or "") if process is not None else ""
-
-
 def _state(conv, diagnosis, *, diagnosing: bool, reported: bool) -> str:
     """Where a request stands -- the one author of its status chip."""
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisStatus  # noqa: PLC0415
@@ -1008,7 +1001,6 @@ async def help_request_diagnosis() -> ApiResponse:
     desk, pass_on = "", ""
     if not reported and state not in ("diagnosing", "fixing"):  # asked on every poll of a run: no hub call then
         _id, desk, pass_on = await _report_target(conv, diagnosis)
-    worker = await _diagnosis_worker(messages)
     request = next((m for m in messages if _kind(m) == FlowMessageKind.HELP_REQUEST.value), None)
     availability, finding = _availability(messages, request, diagnosis, diagnosing=diagnosing)
     return ApiSuccessResponse(
@@ -1026,8 +1018,7 @@ async def help_request_diagnosis() -> ApiResponse:
             "replied": reported and _desk_replied(messages),
             "desk": desk,
             "pass_on": pass_on,
-            "worker_process_id": worker,
-            "worker_process_name": await _worker_name(worker),
+            "worker_process_id": await _diagnosis_worker(messages),
         }
     )
 

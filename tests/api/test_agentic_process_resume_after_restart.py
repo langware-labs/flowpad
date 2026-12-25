@@ -83,7 +83,7 @@ def _make_fake_jsonl(session_id: str) -> Path:
     return path
 
 
-async def _create_post_restart_state(client, compute_node_id: str, session_id: str):
+async def _create_post_restart_state(client, compute_node_id: str, session_id: str, status: str = "running"):
     """
     Directly create the DB entities in the state they would be in after a server
     restart: shell.status="running" but no real PTY, process.state.status="running".
@@ -107,7 +107,7 @@ async def _create_post_restart_state(client, compute_node_id: str, session_id: s
         json={
             "shell_id": shell_id,
             "session_id": session_id,
-            "status": "running",   # <-- stale: Claude exited at restart
+            "status": status,   # <-- stale: Claude exited at restart
         },
     )
     assert proc_resp.status_code == 200, proc_resp.text
@@ -209,6 +209,28 @@ async def test_open_correctly_reconnects_claude_session(bootstrapped_client):
         assert proc["shell_id"] is not None
         assert proc["session_id"] == session_id
 
+    finally:
+        jsonl_path.unlink(missing_ok=True)
+
+
+@pytest.mark.asyncio
+async def test_on_screen_attach_resumes_the_session(bootstrapped_client):
+    """The open terminal's own re-attach resumes Claude in it, without waiting for the watchdog."""
+    cn_id = _compute_node_id(await bootstrapped_client.get("/api/v1/graph/bootstrap"))
+    session_id = str(uuid.uuid4())
+    jsonl_path = _make_fake_jsonl(session_id)
+    try:
+        _, shell_id = await _create_post_restart_state(bootstrapped_client, cn_id, session_id, status="ready")
+
+        resp = await bootstrapped_client.post(
+            f"/api/v1/graph/compute_node/{cn_id}/terminal-command/attach",
+            json={"shell_id": shell_id, "connection_id": str(uuid.uuid4()), "cols": 100, "rows": 30},
+        )
+
+        assert resp.json()["data"]["content"]["status"] == "reattached", resp.text
+        shell = ApiResponse(**(await bootstrapped_client.get(f"/api/v1/graph/shell/{shell_id}")).json()).data
+        assert shell["last_launch_cmd"]["session_id"] == session_id, "a plain shell was started, not the session"
+        await bootstrapped_client.post(f"/api/v1/graph/shell/{shell_id}/close")
     finally:
         jsonl_path.unlink(missing_ok=True)
 

@@ -6,7 +6,7 @@ import {
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from 'react';
-import { ArrowRight, Clock, Forward, GitFork, Repeat, Reply, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Clock, Forward, GitFork, Pause, Play, Repeat, Reply, Trash2, type LucideIcon } from 'lucide-react';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
@@ -21,7 +21,9 @@ import {
 import { sessionStatusLabel } from '@sdk/process/status-labels';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { AutomationQuickCard } from '@src/components/automations/AutomationQuickCard';
+import { canSwitch } from '@src/components/automations/AutomationRow';
 import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
+import { useAutomationControls } from '@src/components/automations/use-automation-controls';
 import { useAutomation } from '@src/hooks/automations/useAutomations';
 import { ContextEntityChip, chipStyleFor, iconForEntity } from '@src/components/conversation/EntityChip';
 import { DirectionMarker, MessageDirectionMarker, type MarkerTone } from '@src/components/conversation/DirectionMarker';
@@ -361,7 +363,8 @@ function useCallbackStanding(rule: CallbackRule | undefined): { ended: string; t
 }
 
 /** One of a session's several callbacks: its kind's icon, its name, then how often it runs, how it stands and
- *  when it runs next ("Every 10 min · 2/6 · next 23:58") — an ended one dimmed. */
+ *  when it runs next ("Every 10 min · 2/6 · next 23:58") — an ended one dimmed. Beside it: pause or resume a
+ *  repeating one, delete any. */
 function CallbackRow({ tid }: { tid: TypeId }) {
   const { t } = useLingui();
   const open = useOpenLink();
@@ -371,6 +374,7 @@ function CallbackRow({ tid }: { tid: TypeId }) {
   const { ended, text } = useCallbackStanding(rule);
   // The schedule and the next run come with the automations list; until it is read the row says what it can.
   const { automation } = useAutomation(String(tid.id));
+  const { switching, setOn, askDelete } = useAutomationControls();
   if (notFound) return <ContextEntityChip typeId={tid} />;
   const schedule = automation?.when?.schedule;
   const kind = callbackKind(rule, schedule);
@@ -381,28 +385,69 @@ function CallbackRow({ tid }: { tid: TypeId }) {
   else if (kind === 'repeat') {
     // A repeating one that runs again today says the time alone.
     const time = words.at(next, { bareToday: true });
-    parts = [words.howOften(schedule), text, time && t`next ${time}`];
+    const paused = automation && !ended && !automation.enabled;
+    parts = [words.howOften(schedule), text, paused ? t`Paused` : time && t`next ${time}`];
   } else parts = [words.howOften(schedule), text, words.at(next)];
   const said = parts.filter(Boolean).join(' · ');
   const Icon = iconForEntity(tid.type);
   return (
-    <DropdownMenuItem
-      onSelect={() => open(tid, data)}
-      data-testid={`process-source-trigger-${tid.id}`}
-      data-ended={ended ? 'true' : undefined}
-      className={ROW}
-    >
-      {mark ? (
-        <span title={t(mark.label)} data-kind={kind} className="inline-flex shrink-0">
-          <mark.icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+    <div className="flex items-center">
+      <DropdownMenuItem
+        onSelect={() => open(tid, data)}
+        data-testid={`process-source-trigger-${tid.id}`}
+        data-ended={ended ? 'true' : undefined}
+        className={cn(ROW, 'min-w-0 flex-1')}
+      >
+        {mark ? (
+          <span title={t(mark.label)} data-kind={kind} className="inline-flex shrink-0">
+            <mark.icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+          </span>
+        ) : (
+          <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+        )}
+        <span className={cn(ROW_NAME, ended && 'font-normal text-muted-foreground line-through')}>
+          {rule?.name ?? ''}
         </span>
-      ) : (
-        <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+        <span className={ROW_END}>{said}</span>
+      </DropdownMenuItem>
+      {automation && kind === 'repeat' && !ended && canSwitch(automation) && (
+        <RowAction
+          icon={automation.enabled ? Pause : Play}
+          label={automation.enabled ? t`Pause` : t`Resume`}
+          disabled={switching}
+          onSelect={(e) => {
+            e.preventDefault(); // the list stays open, to show it paused
+            setOn(automation, !automation.enabled);
+          }}
+          data-testid={`callback-pause-${tid.id}`}
+        />
       )}
-      <span className={cn(ROW_NAME, ended && 'font-normal text-muted-foreground line-through')}>
-        {rule?.name ?? ''}
-      </span>
-      <span className={ROW_END}>{said}</span>
+      {automation && !automation.read_only && (
+        <RowAction
+          icon={Trash2}
+          label={t`Delete`}
+          onSelect={() => askDelete(automation)}
+          data-testid={`callback-delete-${tid.id}`}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A row's own action, as a menu item beside it: the keyboard reaches it, and it never opens the row. */
+function RowAction({
+  icon: Icon,
+  label,
+  ...props
+}: { icon: LucideIcon; label: string } & ComponentPropsWithoutRef<typeof DropdownMenuItem>) {
+  return (
+    <DropdownMenuItem
+      title={label}
+      aria-label={label}
+      {...props}
+      className="size-6 shrink-0 cursor-pointer justify-center rounded-md p-0 text-muted-foreground [&>svg]:size-3"
+    >
+      <Icon aria-hidden />
     </DropdownMenuItem>
   );
 }

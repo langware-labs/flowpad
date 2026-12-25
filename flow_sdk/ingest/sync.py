@@ -71,6 +71,7 @@ async def sync_source(source: DataSource, *, now: Optional[datetime] = None, tri
 
 
 async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[datetime] = None) -> IngestReport:
+    await source.reload_runtime()  # the caller's copy may be from before a read this one waited for
     now = now or datetime.now(timezone.utc)
     report = IngestReport()
 

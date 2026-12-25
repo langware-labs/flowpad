@@ -42,3 +42,27 @@ def test_the_user_home_walk_finds_the_instance_root(own_root):
     refs = repo_assets_fn([FSRef(own_root.user_home, record_type=RecordType.USER_HOME_FOLDER)], IndexerOptions())
 
     assert [ref._path for ref in refs] == [folder]
+
+
+@pytest.mark.asyncio
+async def test_a_key_stored_on_an_instance_never_replaces_the_persons(own_root):
+    """A test instance's `flow credentials set` wrote ~/.env.local: a test bot's key replaced the real app's.
+    The instance has no folder of its own yet, as a new one has not."""
+    from flow_sdk.builtin.credential_store import user_scope
+    from flow_sdk.secrets import SecretStore
+
+    async def read() -> dict[str, str]:
+        held = await SecretStore.from_ref(user_scope().env_file_ref()).load(["SHARED", "ONLY_THEIRS"])
+        return {name: value.get_secret_value() for name, value in held.items()}
+
+    own_root.user_home.mkdir()
+    theirs = own_root.user_home / ".env.local"
+    theirs.write_text("SHARED=theirs\nONLY_THEIRS=kept\n")
+
+    assert await read() == {"SHARED": "theirs", "ONLY_THEIRS": "kept"}, "an instance with no file of its own"
+
+    await SecretStore.from_ref(user_scope().env_file_ref()).save({"SHARED": "the test's"})
+
+    assert await read() == {"SHARED": "the test's", "ONLY_THEIRS": "kept"}
+    assert theirs.read_text() == "SHARED=theirs\nONLY_THEIRS=kept\n"
+    assert user_scope().env_files()[1:] == [(theirs, "")], "read here, and declared by no project"

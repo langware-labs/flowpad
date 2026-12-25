@@ -5193,6 +5193,18 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
     return ApiSuccessResponse(data=_tag_state(await FlowMessage.get_by_id(str(self.id)) or self))
 
 
+@action.post(action_name="set-app", types=["conversation"])
+async def conversation_set_app(self: Conversation) -> ApiResponse:
+    """``POST /graph/conversation/<id>/set-app`` ``{app: "micro_app-<id>" | null}``: show the conversation through a
+    web app, on this computer only (``Conversation.set_app``)."""
+    body = await get_current_request_info().get_post_data() or {}
+    try:
+        await self.set_app(body.get("app") or None)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ApiSuccessResponse(data={"app": str(self.app) if self.app else None})
+
+
 @action.post(action_name="trust-senders", types=["conversation"])
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""

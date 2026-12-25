@@ -8,6 +8,9 @@ While a write is blocked, up to ``MAX_WAITING`` characters wait. What comes afte
 line in the log says how much. A write slower than ``SLOW_WRITE_S`` gets a line too: the disk stood
 still, and nothing else shows it.
 
+An address in a log keeps its place but not its access key (``mask_keys``): whoever holds a page's state key or
+the gate token can use this machine, and a log is copied, attached and read by agents.
+
 Standard library only: ``server/run.py`` installs this before anything else on the boot path.
 """
 
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import re
 import sys
 import threading
 import time
@@ -27,6 +31,13 @@ MAX_WAITING = 4 * 1024 * 1024
 #: What a waiting write costs besides its text, so that a flood of tiny ones is bounded too.
 WRITE_COST = 100
 SLOW_WRITE_S = 1.0
+#: The access keys an address can carry: a page's state key under its two names, and the cookie gate's token.
+_KEY_IN_ADDRESS = re.compile(r"((?:[?&]|%3F|%26)(?:state|stateKey|cookie-gate)(?:=|%3D))[A-Za-z0-9_-]{16,}", re.I)
+
+
+def mask_keys(text: str) -> str:
+    """``text`` with the value of every access key in an address replaced."""
+    return _KEY_IN_ADDRESS.sub(r"\1[key]", text)
 
 
 class QueuedStream:
@@ -118,6 +129,7 @@ class LogWriter:
 
 
 def _write(stream: IO[str], text: str) -> bool:
+    text = mask_keys(text)  # here, on the writer's thread: never on the one that logs
     try:
         try:
             stream.write(text)

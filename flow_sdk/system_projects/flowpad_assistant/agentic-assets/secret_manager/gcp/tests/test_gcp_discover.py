@@ -51,7 +51,7 @@ async def test_a_linked_project_needs_nothing(gcloud):
     found = await discover("gcp", project_name="my shop", cloud=CloudLinkSpec(provider="gcp", project_id="acme-prod"))
     assert found.needs == "" and found.name == "acme-prod"
     assert found.config == {"project": "acme-prod", "prefix": "my_shop_"}
-    assert found.checks[-1].detail == "acme-prod · linked to this project"
+    assert found.checks[-1].detail == "acme-prod"
 
 
 async def test_another_clouds_link_is_not_a_gcp_project(gcloud):

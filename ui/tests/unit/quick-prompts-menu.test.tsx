@@ -93,13 +93,46 @@ describe('QuickPromptsMenu', () => {
     expect(notes.del).toHaveBeenCalledWith(notes.prompts[0]);
   });
 
-  it("a click on the prompt's note picks its colour and sends nothing", async () => {
+  it("a click on the prompt's icon picks its colour or its icon, resets both, and sends nothing", async () => {
     const onSend = await open();
-    await userEvent.click(screen.getByTestId('quick-prompt-color'));
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
     await userEvent.click(await screen.findByRole('option', { name: 'blue' }));
-    expect(notes.save).toHaveBeenCalledWith(notes.prompts[0], { color: 'blue' });
+    expect(notes.save).toHaveBeenLastCalledWith(notes.prompts[0], { data: { icon: null, color: 'blue' } });
+    await userEvent.click(screen.getByRole('option', { name: 'Rocket' }));
+    expect(notes.save).toHaveBeenLastCalledWith(notes.prompts[0], { data: { icon: 'Rocket', color: 'yellow' } });
+    await userEvent.click(screen.getByTestId('icon-color-reset'));
+    expect(notes.save).toHaveBeenLastCalledWith(notes.prompts[0], { data: { icon: null, color: 'yellow' } });
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it('the X on the icon picker closes the picker and keeps the prompts open', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.click(await screen.findByTestId('icon-color-close'));
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it.each([
+    ['a new icon', 'Star', [{ data: { icon: 'Star', color: 'blue' } }]],
+    ['a new colour', 'yellow', [{ data: { icon: 'Rocket', color: 'yellow' } }]],
+    ['the icon already picked', 'Rocket', []],
+    ['the colour already picked', 'blue', []],
+  ])('a double click on %s keeps it picked and closes the picker', async (_what, name, saves) => {
+    (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.dblClick(await screen.findByRole('option', { name }));
+    expect(notes.save.mock.calls.map(([, patch]) => patch)).toEqual(saves);
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it('a prompt with its own icon is drawn as that icon', async () => {
+    (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
+    await open();
+    expect(screen.getByTestId('quick-prompt-icon').querySelector('[data-testid="colored-icon"]')).toBeTruthy();
   });
 
   it('edit changes the text in place and sends nothing', async () => {

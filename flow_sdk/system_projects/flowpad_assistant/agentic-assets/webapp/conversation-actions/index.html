@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Who decided what</title></head>
+  <body>
+    <main class="app"></main>
+    <script type="module">
+      import { conversationApp, h } from '/sdk/flowpad-sdk.js';
+      const app = await conversationApp.start();
+      const t = app.text;
+      const TONE = { positive: 'good', negative: 'bad' };
+
+      app.onMessages(({ all }) => {
+        // A person's latest mark is what they say now: an approval after "changes requested" replaces it.
+        const people = new Map();
+        for (const m of all.filter((m) => m.mark)) {
+          people.delete(m.sender_id || m.sender_name);
+          people.set(m.sender_id || m.sender_name, m);
+        }
+        const rows = [...people.values()].reverse();
+        document.querySelector('.app').replaceChildren(
+          h('div', { class: 'card list' }, ...rows.map((m) =>
+            h('button', { class: 'line', onclick: () => app.act('message.show', { message: m.id }) },
+              h('span', { class: 'grow' }, m.mine ? t('You') : m.sender_name),
+              h('span', { class: 'chip', 'data-tone': TONE[m.mark.tone] ?? '' }, m.mark.label),
+              h('span', { class: 'muted small' }, new Date(m.at).toLocaleDateString([], { dateStyle: 'medium' }))))));
+        // No `toolbar`: the channel's own actions stay as the channel says them.
+        app.show({ panel: rows.length ? { title: t('Decisions'), badge: rows.length } : null });
+      });
+    </script>
+  </body>
+</html>

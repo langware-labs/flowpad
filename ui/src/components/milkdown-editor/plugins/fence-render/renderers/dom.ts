@@ -86,6 +86,9 @@ export function addButton(testId: string, label: string, onClick: () => void): H
  *
  * A `multiline` value (a sentence that may run over several lines) keeps Enter
  * for a new line; Cmd/Ctrl+Enter or a click away commits it.
+ *
+ * `draw` formats the value while it is read (the node's `textContent` must stay the value); it is raw text while
+ * it is edited.
  */
 export function editable(
   className: string,
@@ -93,19 +96,21 @@ export function editable(
   testId: string,
   canEdit: boolean,
   onCommit: (next: string) => void,
-  options: { multiline?: boolean } = {},
+  options: { multiline?: boolean; draw?: (node: HTMLElement, text: string) => void } = {},
 ): HTMLElement {
+  const draw = options.draw ?? ((node, text) => (node.textContent = text));
   // Read-only host (the vibe display, any `view` mode asset): draw the value as
   // plain text. The controls sit in a `contenteditable="false"` pane, outside
   // ProseMirror's own editable check, so nothing else would stop a user from
   // editing a document they are only meant to be reading.
   if (!canEdit) {
-    const readonly = el('span', className, value);
+    const readonly = el('span', className);
+    draw(readonly, value);
     readonly.setAttribute('data-testid', testId);
     return readonly;
   }
 
-  const node = el('span', `${className} fence-editable`, value);
+  const node = el('span', `${className} fence-editable`);
   // setAttribute, not the `contentEditable` IDL property: the property does not
   // reflect to the attribute in jsdom, so component tests could not observe it.
   // `plaintext-only` makes Enter a line break in the text itself, not a wrapping element, so
@@ -115,24 +120,21 @@ export function editable(
   node.setAttribute('role', 'textbox');
   node.setAttribute('data-testid', testId);
 
-  const revert = () => {
-    node.textContent = value;
-  };
+  const show = () => draw(node, value);
+  show();
+  if (options.draw) rawWhileEdited(node);
 
   const commit = () => {
     if (node.dataset.moving != null) return;
     const next = (node.textContent ?? '').trim();
-    if (!next) {
-      // An emptied field would delete the key from the YAML; treat it as a
-      // mistake and restore rather than silently dropping the author's data.
-      revert();
-      return;
-    }
-    if (next === value) {
-      node.textContent = value; // normalize away stray whitespace
+    // An emptied field would delete the key from the YAML; treat it as a
+    // mistake and restore rather than silently dropping the author's data.
+    if (!next || next === value) {
+      show(); // also normalizes away stray whitespace
       return;
     }
     value = next;
+    show();
     onCommit(next);
   };
 
@@ -148,13 +150,49 @@ export function editable(
       node.blur();
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      revert();
+      show();
       node.blur();
     }
   });
   node.addEventListener('blur', commit);
 
   return node;
+}
+
+/** Turn the formatted `node` into its raw text, the caret where it was, once it is being edited. */
+function rawWhileEdited(node: HTMLElement): void {
+  const write = () => {
+    if (!node.firstElementChild) return; // nothing is formatted
+    const caret = textCaret(node);
+    node.replaceChildren(node.textContent ?? '');
+    placeCaret(node, caret);
+  };
+  // The raw text is longer: under a pressed mouse it would move away from the word being clicked or selected.
+  let pressed = false;
+  node.addEventListener('mousedown', (event) => {
+    // The first click of a double click moved the words: select the one the caret is on, not the one there now.
+    const word = event.detail === 2 ? wordAt(node.textContent ?? '', textCaret(node)[0]) : null;
+    if (word) {
+      event.preventDefault();
+      placeCaret(node, word);
+    }
+    pressed = true;
+    const release = () => {
+      pressed = false;
+      if (node.ownerDocument.activeElement === node) write();
+    };
+    node.ownerDocument.addEventListener('mouseup', release, { once: true, capture: true });
+  });
+  node.addEventListener('focus', () => {
+    if (!pressed) write();
+  });
+}
+
+/** Where the word at `at`, or the one that ends there, starts and ends. */
+function wordAt(text: string, at: number): readonly [number, number] | null {
+  const words = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text);
+  const word = [words.containing(at), words.containing(at - 1)].find((part) => part?.isWordLike);
+  return word ? [word.index, word.index + word.segment.length] : null;
 }
 
 /** Lay the text out in its own language's direction, whatever the document's is. */
@@ -171,7 +209,8 @@ export function keepAs<T extends HTMLElement>(field: T, key: string): T {
 
 /**
  * Run `swap`, which draws `pane` anew, and put the caret back in the field it was in (`keepAs`).
- * A sentence being typed comes along with it: it is not in the document yet, only in the field.
+ * A sentence being typed comes along with it: it is not in the document yet, only in the field. A button only gets
+ * the focus back.
  */
 export function keepFocus(pane: HTMLElement, swap: () => void): void {
   const active = document.activeElement;
@@ -187,10 +226,20 @@ export function keepFocus(pane: HTMLElement, swap: () => void): void {
   const found = [...pane.querySelectorAll<HTMLElement>('[data-keep]')].filter((el) => el.dataset.keep === field.dataset.keep);
   const again = found.find((el) => el.dataset.testid === field.dataset.testid) ?? found[0];
   if (!again) return;
+  if (!input && !field.hasAttribute('contenteditable')) {
+    again.focus({ preventScroll: true });
+    return;
+  }
   if (!input) again.textContent = field.textContent;
   again.focus({ preventScroll: true });
   if (again instanceof HTMLTextAreaElement) again.setSelectionRange(...caret);
-  else if (again.firstChild) again.ownerDocument.getSelection()?.setBaseAndExtent(again.firstChild, caret[0], again.firstChild, caret[1]);
+  else placeCaret(again, caret);
+}
+
+/** Select from one place to the other in the text of `field`, which is one text node. */
+function placeCaret(field: HTMLElement, [from, to]: readonly [number, number]): void {
+  const text = field.firstChild;
+  if (text) field.ownerDocument.getSelection()?.setBaseAndExtent(text, from, text, to);
 }
 
 /** Where the selection starts and ends in the text of `field`. */

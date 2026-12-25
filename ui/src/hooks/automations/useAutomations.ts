@@ -8,6 +8,8 @@
  * tab is hidden (react-query's default `refetchIntervalInBackground: false`).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useEntityOps, type EntityOpListener } from '@sdk/react/hooks';
 import { useDebounced } from '@src/hooks/useDebounced';
 import {
   Agent,
@@ -112,12 +114,15 @@ export function useNextRuns(
  *  not the bus map, the rule code or the schedule previews. */
 function useInvalidateAutomations() {
   const client = useQueryClient();
-  return () =>
-    Promise.all(
-      [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing']].map(
-        (queryKey) => client.invalidateQueries({ queryKey }),
+  return useCallback(
+    () =>
+      Promise.all(
+        [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing']].map(
+          (queryKey) => client.invalidateQueries({ queryKey }),
+        ),
       ),
-    );
+    [client],
+  );
 }
 
 /** *Run once now*. The run keeps going in the background; the lists pick it up.
@@ -257,6 +262,18 @@ export function useAutomationTrigger(triggerId: string | null | undefined) {
     queryFn: () => Trigger.load(triggerId as string),
     enabled: !!triggerId,
   });
+}
+
+/** Reads the automation again when anyone changes it: a chat beside its page, another window. */
+export function useFollowAutomation(triggerId: string | null | undefined): void {
+  const invalidate = useInvalidateAutomations();
+  const onOp = useCallback<EntityOpListener>(
+    (typeId) => {
+      if (String(typeId.id) === triggerId) void invalidate();
+    },
+    [invalidate, triggerId],
+  );
+  useEntityOps(Trigger.type, onOp);
 }
 
 /** *Check* — a saved automation (by id) or the builder's unsaved fields. Run on demand. */

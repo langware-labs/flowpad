@@ -230,7 +230,7 @@ export function useAssetsModel() {
   // never to a type row whose list cannot show them.
   const typeCounts = useMemo(() => {
     const counts = new Map(Object.entries(assetStats.per_type));
-    // A section counts what it lists: Documents = markdown + its .docx / .txt files.
+    // A section counts what it lists: Documents = markdown + `document_file`.
     for (const [type, n] of Array.from(counts)) {
       const extra = sectionRecordTypes(type).slice(1).reduce((sum, other) => sum + (counts.get(other) ?? 0), 0);
       if (extra) counts.set(type, n + extra);

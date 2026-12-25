@@ -1551,6 +1551,64 @@ class GitRepo:
             ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg, conflicted=conflicted, sha=sha
         )
 
+    async def publish_tree(
+        self, files: str, *, branch: str, message: str, tag: str, tag_message: str
+    ) -> GitPushResult:
+        """Make the folder ``files`` the next commit of ``branch`` on the remote, tagged ``tag``, in ONE push.
+
+        The checkout is not touched: HEAD, the index, the working tree and the person's branches stay as they
+        are. The commit is written through an index of its own and only its hash is pushed, so ``branch`` never
+        has to exist here. A tag the remote already has is never moved: with these same files it is ``nothing``, so
+        publishing again after a push whose answer was lost is not a second release.
+        """
+
+        def result(kind: PushKind, said: str, sha: str | None = None) -> GitPushResult:
+            return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=said, sha=sha)
+
+        tracking, tag_ref = f"refs/remotes/origin/{branch}", f"refs/tags/{tag}"
+        listed = await self._git("ls-remote", "origin", f"refs/heads/{branch}", tag_ref)
+        if not listed.ok:
+            return result(self._classify_sync_error(_said(listed)), _said(listed) or "Could not reach the remote")
+        there = [ref for ref in (f"refs/heads/{branch}", tag_ref) if ref in listed.stdout]
+        if there:
+            fetched = await self._git("fetch", "origin", *(f"+{ref}:{tracking if ref != tag_ref else ref}" for ref in there))
+            if not fetched.ok:
+                return result(self._classify_sync_error(_said(fetched)), _said(fetched))
+        git_dir = (await self._git("rev-parse", "--absolute-git-dir")).stdout.strip()
+        index = f"{git_dir}/flowpad-{uuid4().hex}.index"
+        identity = await self._fallback_identity()
+        env = {**(identity or {}), "GIT_INDEX_FILE": index}
+        try:
+            # The bytes go in as they are: no line-ending conversion, no ignore rule of this machine.
+            added = await self._git(
+                "-C", files, "-c", "core.autocrlf=false", f"--git-dir={git_dir}", f"--work-tree={files}", "add", "-A", "-f", ".",
+                env=env,
+            )
+            tree = await self._git("write-tree", env=env) if added.ok else added
+        finally:
+            await self._remove_scratch(index)
+        if not tree.ok:
+            return result("generic", _said(tree) or "Could not write the release")
+        if tag_ref in there:
+            same = (await self._git("rev-parse", f"{tag_ref}^{{tree}}")).stdout.strip() == tree.stdout.strip()
+            return result(*(("nothing", f"{tag} is already there") if same else ("generic", f"{tag} is already there, with other files")))
+        parent = ["-p", tracking] if there else []
+        commit = await self._git("commit-tree", tree.stdout.strip(), *parent, "-m", message, env=env)
+        if not commit.ok:
+            return result("generic", _said(commit) or "Could not write the release")
+        sha = commit.stdout.strip()
+        # A tag of a push that never landed is this method's own leftover, so it may be replaced.
+        tagged = await self._git("tag", "-f", "-a", tag, sha, "-m", tag_message, env=identity)
+        if not tagged.ok:
+            return result("generic", _said(tagged) or "Could not tag the release")
+        pushed = await self._git("push", "--atomic", "origin", f"{sha}:refs/heads/{branch}", tag_ref)
+        if not pushed.ok:
+            await self._git("tag", "-d", tag)
+            kind, said, _ = await self._sync_failure(pushed, "Push failed")
+            return result(kind, said)
+        await self._git("update-ref", tracking, sha)
+        return result("pushed", "Pushed", sha)
+
     async def _bring_in(self, upstream: str) -> CliResult | None:
         """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
 

@@ -17,7 +17,9 @@ PROJECT = "7b0f6c1e-3d2a-4f5b-9c8d-1e2f3a4b5c6d"
 
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args], cwd=cwd, check=True, capture_output=True
+        # No upkeep of its own in the background: it writes to ``.git`` while a test copies the folder.
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "maintenance.auto=false", *args],
+        cwd=cwd, check=True, capture_output=True,
     )
 
 

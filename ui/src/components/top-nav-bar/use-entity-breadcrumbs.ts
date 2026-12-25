@@ -6,6 +6,7 @@ import { LayoutGrid, type LucideIcon } from 'lucide-react';
 import {
   AgenticProcess,
   Agent,
+  AgentPlugin,
   Conversation,
   DataDriver,
   DataSource,
@@ -13,6 +14,7 @@ import {
   Organization,
   PageId,
   Project,
+  PROJECT_PLUGIN_PARAM,
   tabManager,
   User,
   TypeId,
@@ -22,7 +24,7 @@ import {
   WorldViewProjection,
   type AnyEntity,
 } from '@sdk';
-import { VIEWER_REGISTRY, viewerTitle } from '@src/types/ViewType';
+import { VIEWER_REGISTRY, viewerIconName, viewerTitle } from '@src/types/ViewType';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navigation/asset-doc-types';
 import { wikiAuthorityForPage } from '@src/components/wiki/resolve-wiki';
@@ -116,7 +118,7 @@ const VIEW_CRUMB_ICON = LayoutGrid;
  * must not invent a second glyph for it.
  */
 function viewIcon(dock: DockPointer | null): LucideIcon {
-  const iconName = dock?.viewType ? VIEWER_REGISTRY[dock.viewType as ViewType]?.iconName : null;
+  const iconName = viewerIconName(dock?.viewType, dock?.pointer);
   return iconName ? lucideByName(iconName) : VIEW_CRUMB_ICON;
 }
 
@@ -276,6 +278,12 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     [dataSourcesRoute],
   );
   const { data: pageSource } = useEntity<DataSource>(sourceTypeId);
+  // One plugin's page, among its project's plugins: `<project> › <plugin>`. The hub keeps its release, not the row.
+  const pluginTypeId = useMemo(() => {
+    const id = dock?.projectLandingPage ? dock.options?.[PROJECT_PLUGIN_PARAM] : null;
+    return id && dataContext.caps.localFiles ? new TypeId(AgentPlugin.type, id) : null;
+  }, [dockKey, dock?.options?.[PROJECT_PLUGIN_PARAM]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: pagePlugin } = useEntity<AgentPlugin>(pluginTypeId);
   // A conversation read on its source's page: `Data sources › <source> › <conversation>`.
   const sourceConvTypeId = useMemo(
     () =>
@@ -729,6 +737,18 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
       return out;
     }
 
+    if (pluginTypeId) {
+      out.push({
+        key: pluginTypeId.toString(),
+        typeId: pluginTypeId,
+        label: pagePlugin?.name || labelForType(AgentPlugin.type),
+        Icon: iconForType(AgentPlugin.type),
+        pointer: null,
+        kind: 'current',
+      });
+      return out;
+    }
+
     if (dataSourcesRoute?.section === 'drivers' && dock) {
       out.push({
         key: 'data-sources',
@@ -837,6 +857,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   }, [
     dataSourcesRoute,
     pageSource,
+    pluginTypeId,
+    pagePlugin?.name,
     sourceConvTypeId,
     sourceConv,
     localUser,

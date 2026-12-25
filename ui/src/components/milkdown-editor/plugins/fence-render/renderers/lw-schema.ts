@@ -26,6 +26,7 @@
  * throws and the host shows the message with the source one tab away.
  */
 
+import { t } from '@lingui/core/macro';
 import { isSafeRelPath, normalizeTag } from '@sdk';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
@@ -84,6 +85,7 @@ const noIdNoRequirements = (value: unknown, ctx: z.RefinementCtx) => {
 /** Who stands behind a statement: `stated` by the owner, `proven`, or `proposed` for the owner to accept. */
 export const LW_BASES = ['stated', 'proven', 'proposed'] as const;
 export type LwBasis = (typeof LW_BASES)[number];
+export const basisWords = (): Record<LwBasis, string> => ({ stated: t`stated`, proven: t`proven`, proposed: t`proposed` });
 
 /** Whether a file can be written in an `about` list. */
 export const isAbout = (value: string): boolean => about.safeParse(value).success;

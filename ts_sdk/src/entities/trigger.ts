@@ -11,6 +11,7 @@ import { AgentHook } from './agent-hook';
 import type {
   BusMap,
   AutomationCheck,
+  AutomationForm,
   AutomationRun,
   AutomationSample,
   AutomationSummary,
@@ -522,10 +523,19 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return (await dataManager.callAction<undefined, AutomationRun>(action)) as AutomationRun;
   }
 
-  /** Drops what the helper beside this automation's form proposed — the person saved it. */
-  static async clearProposal(processId: string): Promise<void> {
+  /** Puts fields in the form of `automation` (null: a new one) beside the chat `processId`: unsaved, only the ones
+   *  named change. */
+  static async propose(processId: string, automation: string | null, form: AutomationForm): Promise<void> {
     const action = new ActionInfo('propose', Trigger.type, null, 'POST' as HttpMethod);
-    action.bodyParameters = { process_id: processId, form: null };
+    action.bodyParameters = { process_id: processId, automation, form };
+    await dataManager.callAction(action);
+  }
+
+  /** This automation, just saved, is the one the chat `processId` works on: the chat links it, and the page beside
+   *  the chat becomes the saved automation. */
+  static async linkChat(triggerId: string, processId: string): Promise<void> {
+    const action = byId(new ActionInfo('link-chat', Trigger.type, triggerId, 'POST' as HttpMethod));
+    action.bodyParameters = { process_id: processId };
     await dataManager.callAction(action);
   }
 

@@ -248,6 +248,13 @@ export const RECORD_TYPE_NAV: Partial<Record<string, RecordTypeNav>> = {
       return DockPointer.forSchemaTree(row.project_id, node ? [node.kind] : []);
     },
   },
+  // A plugin's page is its project's.
+  agent_plugin: {
+    dockPointer: (r) => {
+      const tid = resultTypeId(r);
+      return r.project_id && tid ? DockPointer.forProjectPlugins(r.project_id, { pluginId: tid.id }) : null;
+    },
+  },
   // A help desk opens as its project's portal.
   helpdesk: {
     dockPointer: (r) => (r.project_id ? DockPointer.forHelpdesk(r.project_id) : null),

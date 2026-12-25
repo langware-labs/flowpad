@@ -14,6 +14,7 @@ export const EDITOR_MODULES = {
   code: () => import('@src/components/code-editor/CodeEditor'),
   pdf: () => import('@src/components/pdf-viewer/PdfViewer'),
   docx: () => import('./docx/DocxAssetEditor'),
+  pptx: () => import('./pptx/PptxAssetEditor'),
   ics: () => import('@src/components/ics-viewer/IcsViewer'),
   archive: () => import('@src/components/archive-preview/ArchivePreview'),
   value: () => import('@src/components/value-viewer/ValueViewer'),

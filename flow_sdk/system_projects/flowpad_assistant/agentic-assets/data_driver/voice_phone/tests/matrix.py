@@ -1,20 +1,22 @@
 """The ``voice_phone`` source's case in the voice matrix: the agent dials (a loopback Twilio records
-it), OpenAI rings back by a signed webhook, and a loopback OpenAI Realtime plays the callee."""
+it), OpenAI rings back by a signed webhook, and a loopback GPT-Live plays the callee."""
 from __future__ import annotations
 
 import base64
 import json
 from contextlib import contextmanager
-from urllib.parse import parse_qsl, unquote
+from urllib.parse import parse_qsl, unquote, urlencode
 from xml.sax.saxutils import unescape
 
 from pydantic import SecretStr
 
-from flow_sdk.external_apis.voice.testing import FakeRealtime, incoming_call, sign
+from flow_sdk.external_apis.voice.testing import FakeLive, incoming_call, sign
+from flow_sdk.ingest.driver_registry import asset_module
 from flow_sdk.ingest.testing import local_http_server
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
 NUMBER = "+14155550100"
+TOKEN = "twilio-token"
 SECRET = "whsec_" + base64.b64encode(b"voice-matrix-webhook-secret").decode()
 
 
@@ -22,11 +24,10 @@ class Double:
     provider = "voice_phone"
     #: The person the agent calls.
     sender = "+972501234567"
-    greets = True
     keeps_audio = False
 
-    def __init__(self, *, utterance: str = "What is on my plate today?"):
-        self.fake = FakeRealtime(utterance=utterance)
+    def __init__(self):
+        self.fake = FakeLive()
         self.config: dict = {}
         self.fields: dict = {}
         self.dials: list[dict] = []
@@ -47,7 +48,7 @@ class Double:
     async def credentials(self, _row):
         return ResolvedSecrets(shape=AuthShape.ENV, values={
             "OPENAI_API_KEY": SecretStr("sk-test"), "OPENAI_WEBHOOK_SECRET": SecretStr(SECRET),
-            "TWILIO_ACCOUNT_SID": SecretStr("AC" + "0" * 32), "TWILIO_AUTH_TOKEN": SecretStr("twilio-token"),
+            "TWILIO_ACCOUNT_SID": SecretStr("AC" + "0" * 32), "TWILIO_AUTH_TOKEN": SecretStr(TOKEN),
         })
 
     def offer(self) -> dict:
@@ -61,10 +62,17 @@ class Double:
         self.dials.append({"path": path, **dict(parse_qsl(str(headers.get("_body", ""))))})
         return 201, json.dumps({"sid": f"CA{len(self.dials):032d}", "status": "queued"}).encode(), {"Content-Type": "application/json"}
 
+    def asks(self, url: str, caller: str = "") -> dict:
+        """Twilio's signed question about a call *caller* places to our number: what to do with it. ``url``:
+        the address it calls, which it signs."""
+        raw = urlencode({"CallSid": "CA123", "From": caller or self.sender, "To": NUMBER, "Direction": "inbound"}).encode()
+        signature = asset_module("voice_phone").carrier_signature(url, raw, TOKEN)
+        return {"body": raw, "headers": {"Content-Type": "application/x-www-form-urlencoded", "X-Twilio-Signature": signature}}
+
     def rings_back(self, call_id: str = "") -> dict:
-        """OpenAI's signed ``realtime.call.incoming`` for the dialled call: our number calling out.
-        Each call its own id, as OpenAI mints one per call (``rtc_phone<n>``, n = the dial it answers)."""
-        call_id = call_id or f"rtc_phone{len(self.dials)}"
+        """OpenAI's signed ``live.transport.incoming`` for the dialled call: our number calling out.
+        Each call its own id, as OpenAI mints one per call (``live_phone<n>``, n = the dial it answers)."""
+        call_id = call_id or f"live_phone{len(self.dials)}"
         # The leg carries the X- params of the TwiML the dial handed Twilio — our dial's token among them.
         twiml = unescape(self.dials[-1].get("Twiml", "")) if self.dials else ""
         sip_params = dict(parse_qsl(twiml.split("?", 1)[1].split("<", 1)[0])) if "?" in twiml else {}
@@ -77,7 +85,7 @@ class Double:
         """The agent dials; the callee answers; OpenAI rings us back through the webhook's chokepoint."""
         source = await driver.open(row)
         async with source:
-            placed, call = await source.start_call(self.offer())
+            placed, call = await source.start_call(self.offer(), instructions="Be brief.")
         assert call is None and placed["call_sid"], placed
         return await self.ring_back(driver, row)
 
@@ -89,7 +97,7 @@ class Double:
         (call,) = result["calls"]
         return call
 
-    def calls_in(self, caller: str, call_id: str = "rtc_in1") -> dict:
+    def calls_in(self, caller: str, call_id: str = "live_in1") -> dict:
         """OpenAI's signed ring for a call *caller* places to our number."""
         raw = json.dumps(incoming_call(call_id, caller=caller, dialled="proj_matrix",
                                        number_header=f"sip:{NUMBER}@pstn.twilio.com")).encode()
@@ -111,13 +119,8 @@ def case(monkeypatch, tmp_path):
         dials.append({"path": path})
         return 201, json.dumps({"sid": f"CA{len(dials):032d}", "status": "queued"}).encode(), {"Content-Type": "application/json"}
 
-    async def credentials(_row):
-        return ResolvedSecrets(shape=AuthShape.ENV, values={
-            "OPENAI_API_KEY": SecretStr("sk-test"), "OPENAI_WEBHOOK_SECRET": SecretStr(SECRET),
-            "TWILIO_ACCOUNT_SID": SecretStr("AC" + "0" * 32), "TWILIO_AUTH_TOKEN": SecretStr("twilio-token"),
-        })
-
-    monkeypatch.setattr(DataDriver.loaded("voice_phone"), "credentials_for", credentials)
+    monkeypatch.setattr(DataDriver.loaded("voice_phone"), "credentials_for", Double().credentials)
     with local_http_server(carrier) as twilio:
-        yield {"config": {"number": NUMBER, "project": "proj_matrix", "twilio_base_url": twilio}, "fields": {},
+        yield {"config": {"number": NUMBER, "project": "proj_matrix", "twilio_base_url": twilio,
+                          "allowed_senders": ["+972501234567"]}, "fields": {},
                "min_items": 0, "send": {"to": "+972501234567", "text": "matrix send"}, "dials": dials}

@@ -39,6 +39,29 @@ async def test_tag_generic_crud_roundtrip(client):
     assert any(t["id"] == tag_id for t in listed)
 
 
+async def test_the_names_a_doc_can_mention_leave_out_the_pages_of_its_project(client, tmp_path):
+    from flow_sdk.builtin.chart import Chart  # noqa: PLC0415
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.wiki.service import bind, ensure_default_wiki  # noqa: PLC0415
+
+    here, there = [Project(name=f"mention-{n}", fs_storage_mount_path=str(tmp_path / n)) for n in ("here", "there")]
+    for project in (here, there):
+        await project.save()
+    for name in ("mn.plain", "mn.page", "mn.bound", "mn.elsewhere"):
+        assert (await client.post("/api/v1/graph/tag", json={"name": name})).status_code == 200
+    page = Chart(name="mn.page", project_id=str(here.id), asset_ref=str(tmp_path / "here" / "page"))
+    await page.save()
+    await Chart(name="mn.elsewhere", project_id=str(there.id), asset_ref=str(tmp_path / "there" / "page")).save()
+    await bind(await ensure_default_wiki(here), "mn.bound", page.typeid)
+
+    async def names(query: str = "") -> list[str]:
+        answer = (await client.get(f"/api/v1/tags/names{query}")).json()["data"]["names"]
+        return [name for name in answer if name.startswith("mn.")]
+
+    assert await names() == ["mn.bound", "mn.elsewhere", "mn.page", "mn.plain"]
+    assert await names(f"?project={here.id}") == ["mn.elsewhere", "mn.plain"]
+
+
 async def test_tag_reserved_root_rejected_via_api(client):
     resp = await client.post("/api/v1/graph/tag", json={"name": "graph_workflow.hacked"})
     assert 400 <= resp.status_code < 500, resp.text

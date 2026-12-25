@@ -38,6 +38,7 @@ import { type TabStripContextMenuItem } from '@src/components/tabs/TabStrip';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';
 import { notify } from '@src/notifications';
 import { PROVIDER_META } from '@src/tabs/provider-meta';
+import type { NavigationCommitOptions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openNewChat } from '@src/navigation/open-new-chat';
 import { Cloud, History, Sparkles, SquareTerminal } from 'lucide-react';
@@ -68,6 +69,9 @@ const ClaudeResumeIcon: React.FC<{ className?: string }> = ({ className }) => (
     badgeClassName="text-foreground/80"
   />
 );
+
+/** How the strip's openers open: a tab of its own, at the end of the strip. */
+const NEW_TAB: NavigationCommitOptions = { topLevel: true, last: true };
 
 export interface TerminalStripControllerOptions {
   /** Whether to expose the "Add Tab" opener toolbar as `trailing`. */
@@ -125,7 +129,7 @@ export function useTerminalStripController({
   // Shared with the vibe chat's first prompt — the other route that discovers a
   // missing harness (see use-harness-install-prompt).
   const { promptToInstall, confirmMissingThen, dialog: installDialog } = useHarnessInstallPrompt();
-  const { resumeInTerminal } = useResumeInTerminal();
+  const { resumeInTerminal } = useResumeInTerminal(NEW_TAB);
 
   const clearPending = useCallback(() => {
     tabCreationLockRef.current = false;
@@ -157,11 +161,14 @@ export function useTerminalStripController({
         // The strip's openers start the Chat or Terminal the user last picked,
         // whatever is on screen — never another Vibe ("New Vibe" is its own
         // opener). Only `launchIn` (the quick-launch slot) names another shape.
-        await openNewChat(navigation, {
-          ...(spawnProjectId ? { projectId: spawnProjectId } : {}),
-          ...(workerType ? { workerType } : {}),
-          ...(mode ? { mode } : {}),
-        });
+        await openNewChat(
+          { openShellProcess: (id, options) => navigation.openShellProcess(id, options, NEW_TAB) },
+          {
+            ...(spawnProjectId ? { projectId: spawnProjectId } : {}),
+            ...(workerType ? { workerType } : {}),
+            ...(mode ? { mode } : {}),
+          },
+        );
       } catch (error: unknown) {
         // Launch failure → its card (Try again re-runs this opener); a missing
         // harness → the install dialog; anything else → Capabilities.
@@ -197,8 +204,7 @@ export function useTerminalStripController({
         clearPending();
         return;
       }
-      // A top-level tab, never a child of the Vibe tab on screen.
-      await navigation.openShell(result.shellId, { topLevel: true });
+      await navigation.openShell(result.shellId, undefined, NEW_TAB);
       clearPending();
     },
     [clearPending, navigation, spawnProjectId],
@@ -240,7 +246,7 @@ export function useTerminalStripController({
       });
       return;
     }
-    navigation.openDock(DockPointer.forGraphContext(gc.typeId.id));
+    navigation.openDock(DockPointer.forGraphContext(gc.typeId.id), undefined, NEW_TAB);
   }, [navigation]);
 
   const handleStartSandbox = useCallback(async () => {
@@ -437,7 +443,7 @@ export function useTerminalStripController({
                     return;
                   }
                   // No mode: the session reopens in the one it was last shown in (`last_mode`).
-                  await navigation.openShellProcess(processId);
+                  await navigation.openShellProcess(processId, undefined, NEW_TAB);
                 } catch (err) {
                   console.error('[TabbedTerminal] Failed to open session from history:', err);
                 }

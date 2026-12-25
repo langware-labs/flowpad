@@ -1,14 +1,15 @@
 """The ``voice_file`` source's case in the voice matrix: a clip handed in as bytes, transcribed and
-answered as a spoken clip, against a loopback OpenAI audio API (``FakeRealtime``)."""
+answered as a spoken clip, against a loopback OpenAI audio API (``FakeLive``)."""
 from __future__ import annotations
 
 import base64
-
+import json
+import tempfile
 from contextlib import contextmanager
 
 from pydantic import SecretStr
 
-from flow_sdk.external_apis.voice.testing import FakeRealtime
+from flow_sdk.external_apis.voice.testing import FakeLive
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
 #: A 44-byte silent WAV header: bytes a clip is made of; the fake transcribes it as the utterance.
@@ -18,22 +19,22 @@ WAV = bytes.fromhex("52494646240000005741564566d7420100000001000100401f0000803e0
 class Double:
     provider = "voice_file"
     sender = "sound-file"
-    greets = False
     keeps_audio = True
 
-    def __init__(self, *, utterance: str = "What is on my plate today?", folder: str = ""):
-        self.fake = FakeRealtime(utterance=utterance)
-        self.folder = folder
+    def __init__(self):
+        self.fake = FakeLive()
+        self._tmp = tempfile.TemporaryDirectory()
         self.config: dict = {}
         self.fields: dict = {}
 
     async def __aenter__(self) -> "Double":
         await self.fake.__aenter__()
-        self.config = {"folder": self.folder, "base_url": self.fake.base_url}
+        self.config = {"folder": self._tmp.name, "base_url": self.fake.base_url}
         return self
 
     async def __aexit__(self, *exc) -> None:
         await self.fake.__aexit__(*exc)
+        self._tmp.cleanup()
 
     async def credentials(self, _row):
         return ResolvedSecrets(shape=AuthShape.ENV, values={"OPENAI_API_KEY": SecretStr("sk-test")})
@@ -44,7 +45,7 @@ class Double:
     async def ring(self, driver, row):
         source = await driver.open(row)
         async with source:
-            answer, call = await source.start_call(self.offer())
+            answer, call = await source.start_call(self.offer(), instructions="Be brief.")
         assert answer["clip"].endswith("question.wav"), answer
         return call
 
@@ -56,7 +57,8 @@ def case(monkeypatch, tmp_path):
     from flow_sdk.ingest.testing import local_http_server  # noqa: PLC0415
 
     def speech(path, headers):
-        return 200, b"ID3matrix", {"Content-Type": "audio/mpeg"}
+        clip = {"audio": {"id": "a", "data": base64.b64encode(b"ID3matrix").decode(), "transcript": "", "expires_at": 0}}
+        return 200, json.dumps({"choices": [{"index": 0, "message": {"role": "assistant", **clip}}]}).encode(), {"Content-Type": "application/json"}
 
     async def credentials(_row):
         return ResolvedSecrets(shape=AuthShape.ENV, values={"OPENAI_API_KEY": SecretStr("sk-test")})

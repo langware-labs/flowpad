@@ -24,7 +24,9 @@ import {
   ComputeNode,
   ContextEntitiesEnum,
   dataContext,
+  Markdown,
   Project,
+  Shell,
   tabManager,
   TypeId,
   WebApp,
@@ -181,4 +183,36 @@ it("clicking another project's app shown beside a session stays on the strip hol
 
   const strip = tabManager.forProject(dataContext.project?.id ?? null);
   expect(strip.map((tab) => tab.target_id)).toContain(MICRO_APP);
+});
+
+/**
+ * RCA 2026-12-25 (prod 0.2.302): a session's sub tab showing another project's content moved the
+ * whole window to that project when clicked, and the session's own tab left the strip.
+ */
+describe("a session's sub tab keeps the session's project", () => {
+  const SESSION = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const TERMINAL = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const DOC = '99999999-9999-4999-8999-999999999999';
+
+  it.each([
+    ['an app', new DockPointer(ViewType.APP, `micro_app-${MICRO_APP}`)],
+    ['a document', new DockPointer(ViewType.ASSETS, `editor/markdown/typeid/markdown-${DOC}`)],
+    ['a terminal', DockPointer.forShell(TERMINAL)],
+  ])('%s of another project', async (_name, content) => {
+    const own = { project_id: ENTERED, name: 'theirs' };
+    new WebApp({ id: MICRO_APP, ...own } as never).markAsExpanded();
+    new Shell({ id: TERMINAL, ...own } as never).markAsExpanded();
+    new Markdown({ id: DOC, ...own } as never).markAsExpanded();
+    new AgenticProcess({ id: SESSION, name: 's', project_id: LEFT } as never).markAsExpanded();
+    recordRequests([
+      fakeTabStore(),
+      (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
+    ]);
+    await presentDockTab(DockPointer.forVibeSession(SESSION), { projectId: LEFT });
+
+    const url = content.nestedInVibe(`agentic_process-${SESSION}`).toUrl('/');
+    expect(await runDockLoader(url)).toEqual({ outcome: 'ok' });
+
+    expect(dataContext.project?.id).toBe(LEFT);
+  });
 });

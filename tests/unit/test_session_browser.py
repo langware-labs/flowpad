@@ -17,10 +17,10 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import to_mcp_config_json
 from flow_sdk.core import agent_browser as ab
 from flow_sdk.core.agent_browser import mcp_spec
-from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
-from flow_sdk.builtin.agentic_process.cli_drivers import get_driver
 from flow_sdk.flowpad_types.vendors import VENDORS
 from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec
+from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process.cli_drivers import get_driver
 
 WORK, DEBUG, INTERNAL = "chrome:Profile 2", "canary:chrome_debug-default", "chrome:agent-default"
 
@@ -129,7 +129,7 @@ def test_a_browser_is_a_folder(tmp_path, monkeypatch):
     (root / "lynx").mkdir(parents=True)
     (root / "lynx" / "browser_driver.json").write_text(json.dumps({
         "name": "lynx", "title": "Lynx", "workers": {"codex": {"setup": "install lynx"}}, "managed": True,
-        "mcp": {"name": "lynx", "command": "lynx-mcp", "args": ["--port", "{port}", "--as", "{driver}"]},
+        "mcp": {"name": "lynx", "command": "lynx-mcp", "args": ["--port", "{port}", "--as", "{driver}", "--on", "{browser}"]},
         "config_fields": [{"name": "port"}], "defaults": {"port": "7000"}, "tool_prefixes": ["mcp__lynx__"],
         "about": "Lynx.",
     }))
@@ -144,7 +144,7 @@ def test_a_browser_is_a_folder(tmp_path, monkeypatch):
         ask = dict(selected=lynx.id, browsers=[lynx])
         on_codex = bc.decide(**ask, worker="codex")
         assert (on_codex.kind, bd.instructions_for(on_codex.kind)) == ("lynx", "Lynx.")
-        assert on_codex.mcp_spec().args == ["--port", "7000", "--as", "lynx"]
+        assert on_codex.mcp_spec().args == ["--port", "7000", "--as", "lynx", "--on", lynx.id]
         bd.write_config("lynx", {"port": "7100"})
         assert bc.decide(**ask, worker="codex").mcp_spec().args[1] == "7100", "a saved setting fills the server's arguments"
         with pytest.raises(bd.BrowserConfigError):
@@ -339,7 +339,7 @@ def test_each_worker_renders_the_launch_as_cli_switches(vendor, selected, no_glo
         assert not opts.STRICT_MCP_FLAG or opts.STRICT_MCP_FLAG not in argv, "Flowpad's server alone is additive"
     if not launch.extension:
         assert not opts.EXTENSION_FLAG or opts.EXTENSION_FLAG not in argv
-    assert not re.search(r"--driver\W+agent\b", rendered), f"{vendor.key}: the internal browser joined a launch that did not name it"
+    assert not re.search(r"--browser\W+\w+:agent\b", rendered), f"{vendor.key}: the internal browser joined a launch that did not name it"
     assert not no_global_writes, f"{vendor.key} wrote global config: {no_global_writes}"
 
 
@@ -368,7 +368,9 @@ def test_scan_extension_finds_the_profile_it_is_installed_in(tmp_path, monkeypat
 def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     """The list the footer menu and `flow browser list` share: one browser per real profile and a
     listed managed driver's own window. Flowpad's internal browser is in no list."""
-    from flow_sdk.core import agent_browser, browser_drivers as bd, browser_profiles as bp
+    from flow_sdk.core import browser_drivers as bd
+    from flow_sdk.core import browser_profiles as bp
+    from flow_sdk.core import own_browsers
 
     root = tmp_path / "Google/Chrome"
     (root / "Profile 2/Extensions/ext-id").mkdir(parents=True)
@@ -376,11 +378,12 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     (root / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Home"}, "Profile 2": {"name": "Work"}}}}))
     monkeypatch.setattr(bp, "_profile_roots", lambda b, os_name: [root] if b.id == "chrome" else [])
     monkeypatch.setattr(bp, "app_binary", lambda app, os_name=None: "/bin/chrome" if app == "chrome" else None)
-    monkeypatch.setattr(agent_browser, "profile_dir", lambda driver="agent", instance=None: tmp_path / driver)
+    monkeypatch.setattr(own_browsers, "base_dir", lambda: tmp_path / "browser")
     monkeypatch.setattr(bd, "read_config", lambda name: {"app": "", "profile": "default"})
 
-    window = {"chrome_debug": "ready"}
-    monkeypatch.setattr(bd, "window_state", lambda name: window.get(name, "ready"))
+    debug, work = "chrome:chrome_debug-default", "chrome:Profile 2"
+    window = {debug: "ready"}
+    monkeypatch.setattr(bd, "window_state", lambda own: window.get(own.id, "ready"))
     saved: dict = {}
     monkeypatch.setattr("flow_sdk.preferences.read_instance_prefs", lambda keys: {key: saved.get(key, default) for key, default in keys.items()})
     monkeypatch.setattr("flow_sdk.preferences.write_instance_pref", lambda key, value: saved.__setitem__(key, value))
@@ -389,7 +392,6 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     rows = lambda **k: {b.id: b for b in bd.list_browsers(scan=scan, **k)}  # noqa: E731
     assert {b.icon for b in rows().values()} == {"chrome"}, "a browser is drawn as the browser app it is, never as its driver"
     shape = lambda **k: {i: (b.name, b.owner, b.driver, b.state, b.needs, b.action, b.pickable) for i, b in rows(**k).items()}  # noqa: E731
-    debug, work = "chrome:chrome_debug-default", "chrome:Profile 2"
     assert shape() == {
         debug: ("Chrome debug", "flowpad", "chrome_debug", "ready", "", "open", True),
         "chrome:Default": ("Home", "user", "extension", "setup_required", "name", "setup", False),
@@ -399,9 +401,9 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     assert bd.needs_name(work) and not bd.needs_name(debug) and not bd.needs_name("extension")
     with pytest.raises(ValueError, match="not set up"):
         bc.known_browser(work)
-    window["chrome_debug"] = "not_installed"
+    window[debug] = "not_installed"
     assert shape()[debug][3:] == ("setup_required", "app", "install", False)
-    window["chrome_debug"] = "running"
+    window[debug] = "running"
     assert shape()[debug][3::2] == ("connected", "show"), "a window that answers: its button brings it forward"
     bd.report_error(debug, "the page returned 401")
     assert (rows()[debug].state, rows()[debug].error) == ("connected", "the page returned 401"), \
@@ -508,7 +510,7 @@ class _FakeChild:
 
 def _serve(monkeypatch, tmp_path, lines, ensure):
     spawned = []
-    monkeypatch.setattr(ab, "_base_dir", lambda instance=None: tmp_path)
+    monkeypatch.setattr(ab.own_browsers, "base_dir", lambda: tmp_path)
     (tmp_path / "tools.json").write_text(json.dumps({"server": ab.PLAYWRIGHT_MCP, "tools": [{"name": "browser_navigate"}]}))
     monkeypatch.setattr(ab, "ensure_running", ensure)
     def spawn(port, target=""):
@@ -528,7 +530,7 @@ _CALL = {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "browser_n
 
 
 def test_agent_browser_list_opens_no_window(monkeypatch, tmp_path):
-    def ensure(**_):
+    def ensure(_):
         raise AssertionError("no window before the first call")
 
     replies, spawned = _serve(monkeypatch, tmp_path, [_INIT, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}], ensure)
@@ -537,7 +539,7 @@ def test_agent_browser_list_opens_no_window(monkeypatch, tmp_path):
 
 def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
     calls = []
-    ensure = lambda **_: calls.append(1) or ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    ensure = lambda _: calls.append(1) or ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     _, spawned = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}], ensure)
     assert calls == [1] and len(spawned) == 1
     assert [m.get("id") for m in spawned[0].sent] == ["proxy-init", None, 3, 4]
@@ -545,7 +547,7 @@ def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
 
 def _window_with(monkeypatch, tabs):
     """The driver's window is up, with these tabs open (read on every call)."""
-    monkeypatch.setattr(ab, "status", lambda **_: ab.AgentBrowserStatus(up=True, port=1234))
+    monkeypatch.setattr(ab, "status", lambda browser=None: ab.AgentBrowserStatus(up=True, port=1234))
     monkeypatch.setattr(ab, "_listed", lambda port: [{"id": t} for t in tabs])
 
 
@@ -554,7 +556,7 @@ def test_a_run_with_its_own_tab_cannot_open_select_or_close_tabs(monkeypatch, tm
     (tmp_path / "tab").write_text("T1")
     monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "tab"))
     _window_with(monkeypatch, ["T1"])
-    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    ensure = lambda _: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
     listing = {**_CALL, "id": 4, "params": {"name": "browser_tabs", "arguments": {"action": "list"}}}
     replies, spawned = _serve(monkeypatch, tmp_path, [_INIT, select, listing], ensure)
@@ -566,7 +568,7 @@ def test_a_session_moves_to_its_new_tab_on_the_next_call_and_has_none_once_remov
     tab = tmp_path / "tab"
     tab.write_text("T1")
     monkeypatch.setenv(ab.TAB_FILE_ENV, str(tab))
-    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    ensure = lambda _: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     open_tabs = ["T1", "T2"]
     _window_with(monkeypatch, open_tabs)
     lines = [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}, lambda: tab.write_text("T2"), {**_CALL, "id": 5},
@@ -581,14 +583,14 @@ def test_a_session_moves_to_its_new_tab_on_the_next_call_and_has_none_once_remov
 
 def test_a_session_never_given_a_tab_sees_the_whole_browser(monkeypatch, tmp_path):
     monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "never-written"))
-    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    ensure = lambda _: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
     _, spawned = _serve(monkeypatch, tmp_path, [_INIT, select], ensure)
     assert spawned[0].target == "" and [m.get("id") for m in spawned[0].sent][-1] == 3
 
 
 def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
-    def ensure(**_):
+    def ensure(_):
         raise ab.AgentBrowserError("NO_BROWSER: neither Chrome nor Edge is installed")
 
     replies, _ = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {"jsonrpc": "2.0", "id": 5, "method": "ping"}], ensure)
@@ -599,25 +601,31 @@ def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
 def test_a_browser_that_relaunched_itself_is_still_up(tmp_path, monkeypatch):
     """Chrome's update restart keeps the port and profile under a new pid: status follows it, so
     Open brings that window forward instead of failing to start a second one on the same profile."""
-    monkeypatch.setattr(ab, "_driver_dir", lambda instance=None, driver="agent": tmp_path)
-    profile = ab.profile_dir("agent")
+    monkeypatch.setattr(ab.own_browsers, "base_dir", lambda: tmp_path)
+    profile = ab.own_browsers.main_browser("agent").profile
     (tmp_path / "state.json").write_text(json.dumps({"mode": "agent", "browser": "chrome", "pid": 111, "port": 5555}))
     monkeypatch.setattr(ab, "pid_is_alive", lambda pid: pid == 222)
     monkeypatch.setattr(ab, "cdp_up", lambda port: port == 5555)
-    monkeypatch.setattr(ab, "_fixed_port", lambda driver: None)
     monkeypatch.setattr(ab, "_window_process", lambda port: ("chrome", str(profile), 222))
 
-    assert ab.status(driver="agent") == ab.AgentBrowserStatus(up=True, pid=222, port=5555, browser="chrome")
+    assert ab.status() == ab.AgentBrowserStatus(up=True, pid=222, port=5555, browser="chrome")
     assert json.loads((tmp_path / "state.json").read_text())["pid"] == 222
 
 
 def test_sessions_that_find_the_browser_down_at_once_start_one(tmp_path, monkeypatch):
     """Each session's browser server starts the window itself: a second one on the same profile never answers."""
     up, started = ab.AgentBrowserStatus(up=True, port=5555), []
-    all_saw_it_down = threading.Barrier(4)  # asked for the folder: each found it down, none holds the lock yet
-    monkeypatch.setattr(ab, "_driver_dir", lambda *a: (all_saw_it_down.wait(), tmp_path)[1])
-    monkeypatch.setattr(ab, "status", lambda *a: up if started else ab.AgentBrowserStatus())
-    monkeypatch.setattr(ab, "_start", lambda instance, driver: started.append(driver) or up)
+    all_saw_it_down, asked = threading.Barrier(4), threading.local()
+
+    def status(own):
+        first, asked.once = not hasattr(asked, "once"), True
+        if first:
+            all_saw_it_down.wait()  # each found it down, none holds the lock yet
+        return up if started else ab.AgentBrowserStatus()
+
+    monkeypatch.setattr(ab.own_browsers, "base_dir", lambda: tmp_path)
+    monkeypatch.setattr(ab, "status_of", status)
+    monkeypatch.setattr(ab, "_start", lambda own: started.append(own.driver) or up)
     with ThreadPoolExecutor(4) as pool:
         assert list(pool.map(lambda _: ab.ensure_running(), range(4))) == [up] * 4
     assert started == ["agent"]

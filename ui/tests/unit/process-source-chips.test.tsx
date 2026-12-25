@@ -2,7 +2,7 @@
  * A session's toolbar: one chip per KIND of link (messages, tasks, sessions, callbacks), each opening
  * its list. And a message's icon says which way it went.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypeId, dataManager, type AgenticProcess } from '@sdk';
 
@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   automations: {} as Record<string, unknown>,
   setEnabled: vi.fn(),
   runOnce: vi.fn(),
+  remove: vi.fn(),
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({
   useEntity: (tid: unknown) => (state.rows[String(tid)] ? { data: state.rows[String(tid)] } : state.entity),
@@ -31,8 +32,10 @@ vi.mock('@src/hooks/automations/useAutomations', () => ({
   useAutomation: (id: string) => ({ automation: state.automations[id] ?? state.automation, isLoading: false, error: null }),
   useSetAutomationEnabled: () => ({ mutate: state.setEnabled, isPending: false }),
   useRunOnce: () => ({ mutate: state.runOnce, isPending: false }),
+  useDeleteAutomation: () => ({ mutateAsync: state.remove }),
 }));
 
+import { DeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { ProcessSourceChips } from '@src/components/terminal/interactive-terminal/ProcessSourceChips';
 import { messageDirection, messageIconTag } from '@src/components/conversation/message-direction';
 
@@ -206,6 +209,41 @@ describe('ProcessSourceChips', () => {
     expect(row(3).textContent).toBe('Reply to "Can you send it?"On reply · waiting');
     expect(row(4).textContent).toBe('Reply to "Sorry"On reply · Done · 1/1');
   });
+
+  it('pauses, resumes and deletes from the row: pause on a live repeating one only, and the row never opens', async () => {
+    const every = { kind: 'schedule', text: '', schedule: { preset: 'every', expr: '30m', interval_seconds: 1800 } };
+    const automation = (n: number, more: object) => ({ id: trig(n).id, name: `Check ${n}`, enabled: true, when: every, ...more });
+    state.rows[String(trig(1))] = { name: 'Check 1', counter: 31 };
+    state.rows[String(trig(2))] = { name: 'Check 2' };
+    state.rows[String(trig(3))] = { name: 'Check 3', counter: 2, ended_reason: 'cancelled' };
+    state.automations = {
+      [trig(1).id]: automation(1, {}),
+      [trig(2).id]: automation(2, { when: { kind: 'schedule', text: '', schedule: { preset: 'once', expr: '' } } }),
+      [trig(3).id]: automation(3, {}),
+    };
+    const chips = () => <ProcessSourceChips process={proc([trig(1), trig(2), trig(3)])} />;
+    const view = render(chips());
+    render(<DeleteAssetModal />);
+    listed('triggers', /^process-source-trigger-/);
+    const pauses = screen.getAllByTestId(/^callback-pause-/);
+    expect(pauses.map((el) => el.title)).toEqual(['Pause']);
+    fireEvent.click(pauses[0]);
+    expect(state.setEnabled.mock.calls[0][0]).toEqual({ triggerId: trig(1).id, enabled: false });
+
+    state.automations[trig(1).id] = automation(1, { enabled: false });
+    view.rerender(chips());
+    expect(screen.getByTestId(`process-source-trigger-${trig(1).id}`).textContent).toBe('Check 1Every 30 min · 31 · Paused');
+    fireEvent.click(screen.getByTitle('Resume'));
+    expect(state.setEnabled.mock.calls[1][0]).toEqual({ triggerId: trig(1).id, enabled: true });
+
+    expect(screen.getAllByTestId(/^callback-delete-/)).toHaveLength(3);
+    fireEvent.click(screen.getByTestId(`callback-delete-${trig(3).id}`));
+    expect(state.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('delete-asset-modal-confirm'));
+    expect(state.remove).toHaveBeenCalledWith(trig(3).id);
+    await waitFor(() => expect(screen.queryByTestId('delete-asset-modal')).toBeNull());
+    expect(nav.openDock).not.toHaveBeenCalled();
+  });
 });
 
 describe('the quick card of a session with one automation', () => {
@@ -270,6 +308,23 @@ describe('the quick card of a session with one automation', () => {
     open();
     fireEvent.click(screen.getByTestId('automation-card-run'));
     expect(state.runOnce.mock.calls[0][0]).toMatchObject({ triggerId: trig(1).id });
+  });
+
+  it('deletes it once confirmed', async () => {
+    open();
+    render(<DeleteAssetModal />);
+    fireEvent.click(screen.getByTestId('automation-card-delete'));
+    expect(screen.queryByTestId('automation-card')).toBeNull();
+    expect(state.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('delete-asset-modal-confirm'));
+    expect(state.remove).toHaveBeenCalledWith(trig(1).id);
+    await waitFor(() => expect(screen.queryByTestId('delete-asset-modal')).toBeNull());
+  });
+
+  it('offers no delete on a built-in one', () => {
+    state.automation = { ...state.automation, read_only: true };
+    open();
+    expect(screen.queryByTestId('automation-card-delete')).toBeNull();
   });
 
   it('keeps the unavailable chip for an automation that is not on this machine', () => {

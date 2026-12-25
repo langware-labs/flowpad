@@ -15,6 +15,7 @@ import { Asterisk, Pencil, Trash2 } from 'lucide-react';
 
 import type { FenceRenderContext } from '../registry';
 import { addButton, el, iconButton, iconMarkup, keepAs, ownDirection } from './dom';
+import { drawInline } from './inline-markdown';
 import type { LwEdit } from './lw-edit';
 import { isAbout, type LwBlock, type LwException, type LwStatement } from './lw-schema';
 import { fileNameChip } from './site-chip';
@@ -54,6 +55,7 @@ const same = (a: LwException | undefined, b: LwException) => JSON.stringify(a) =
 
 /** Carry the panels over an edit made on this card, before it is drawn again. */
 export function followEdit(panels: Panel[], change: LwEdit, block: LwBlock): void {
+  if (change.kind === 'link') return;
   // The statements' old places in their new order; -1 is a new one.
   const order = block.statements.map((_, i) => i);
   if (change.kind === 'add') order.splice(change.at ?? order.length, 0, -1);
@@ -182,6 +184,7 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
 
   const paint = (opening = false) => {
     const body = el('div', 'lw-exc-list');
+    body.appendChild(el('div', 'lw-card-label', t`Exceptions`));
     const formAt = (at: number | null) => panel!.drafts.filter((d) => d.at === at).map((d) => form(d));
     list.forEach((exception, at) => {
       const forms = editable ? formAt(at) : [];
@@ -212,8 +215,8 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
     const node = el('div', 'lw-exc-item');
     node.setAttribute('data-testid', 'lw-exception');
     const body = el('div', 'lw-exc-body');
-    body.appendChild(ownDirection(el('div', '', exception.text)));
-    if (exception.why) body.appendChild(ownDirection(el('div', 'lw-exc-why', exception.why)));
+    body.appendChild(ownDirection(drawInline(el('div', ''), exception.text)));
+    if (exception.why) body.appendChild(ownDirection(drawInline(el('div', 'lw-exc-why'), exception.why)));
     if (exception.about.length) {
       const chips = el('div', 'lw-card-chips');
       exception.about.forEach((where) => chips.appendChild(fileNameChip('lw-exception-file', where, root, ctx)));

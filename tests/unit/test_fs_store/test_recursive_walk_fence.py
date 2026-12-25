@@ -28,6 +28,8 @@ ALLOWED: dict[str, str] = {
     ),
     "flow_sdk/sources/email.py": "`Message.walk()` walks one email's MIME parts, not the filesystem",
     "flow_sdk/assets/projection.py": "checks ONE pushed asset folder for symlinks that leave the checkout; reads no file",
+    "flow_sdk/plugins/session.py": "ONE plugin's copy that Flowpad wrote for a session, to drop what the plugin no longer has",
+    "flow_sdk/plugins/listing.py": "reads ONE release's files that Flowpad wrote into its own instance folder",
     "flow_sdk/core/webapp/stamps.py": (
         "walks ONE app's folder for its newest mtime, pruning generated dirs, dot dirs and the app's "
         "own build output on every level, and gives up past WALK_LIMIT files"

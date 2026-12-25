@@ -53,7 +53,7 @@ async def test_a_signed_in_machine_needs_nothing_and_names_the_project_vault(op)
     found = await discover("onepassword", project_name="shop")
     assert found.needs == "" and found.name == "Project shop" and found.config == {"vault": "Project shop"}
     assert [(c.id, c.state, c.detail) for c in found.checks] == [
-        ("cli", "ok", "2.41.1"), ("signin", "ok", "noa@acme.dev"), ("vault", "ok", "Project shop")]
+        ("cli", "ok", "op 2.41.1"), ("signin", "ok", "noa@acme.dev"), ("vault", "ok", "Project shop")]
     assert [c.value for c in found.choices] == ["Private", "Project shop"]
 
 

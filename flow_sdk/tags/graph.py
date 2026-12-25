@@ -83,6 +83,8 @@ async def build_tag_graph(
                     "entity_id": row["id"],
                     "title": row["title"],
                     "description": row["description"],
+                    "color": row["color"],
+                    "icon_key": row["icon_key"],
                     "system": row["system"],
                 }
             )

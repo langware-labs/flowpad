@@ -59,6 +59,8 @@ export enum AssetMode {
   PROJECT_DEPLOYMENTS = 'project-deployments',
   // Project Home's People tab: the project's members beside its stakeholders (rooms and people attached to it).
   PROJECT_PEOPLE = 'project-people',
+  // The plugins the project makes, and one plugin's page (`?plugin=<id>`). Value = `PROJECT_PLUGINS_PAGE`.
+  PROJECT_PLUGINS = 'project-plugins',
 }
 
 /** Default wiki space (the local compute node). */
@@ -118,6 +120,7 @@ export const PROJECT_LANDING_PAGES: Record<string, ProjectLandingPage> = {
   [AssetMode.PROJECT_SETUP]: { label: msg`Project setup`, underProjectDock: true },
   [AssetMode.PROJECT_DEPLOYMENTS]: { label: msg`Deployments`, underProjectDock: true },
   [AssetMode.PROJECT_PEOPLE]: { label: msg`People`, underProjectDock: true },
+  [AssetMode.PROJECT_PLUGINS]: { label: msg`Plugins`, underProjectDock: true },
 };
 
 /** The Project Home page `pointer` addresses under the given dock, else null. */

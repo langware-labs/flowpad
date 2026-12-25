@@ -881,6 +881,83 @@
   color: hsl(var(--foreground));
 }
 
+/* What the block depends on and what uses it, side by side, and the way into the block browser. */
+.milkdown-editor-wrapper .lw-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 2.25rem;
+}
+
+.milkdown-editor-wrapper .lw-links > .lw-card-section {
+  margin-top: 0;
+}
+
+.milkdown-editor-wrapper .lw-links .lw-card-chips {
+  min-height: 1.5rem;
+}
+
+.milkdown-editor-wrapper .lw-links > .lw-links-open {
+  margin-inline-start: auto;
+  align-self: flex-end;
+}
+
+.milkdown-editor-wrapper .lw-links .lw-card-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.milkdown-editor-wrapper .lw-links .lw-card-tag-chip[data-missing] {
+  background-color: hsl(var(--destructive) / 0.14);
+  box-shadow: inset 0 0 0 1px hsl(var(--destructive) / 0.7);
+  color: hsl(var(--foreground));
+}
+
+/* The way to take a link off comes with the pointer or the keyboard. The pointer's grows over the space after it,
+   so what follows does not move from under the hand. */
+.milkdown-editor-wrapper .lw-link {
+  position: relative;
+  display: inline-flex;
+}
+
+.milkdown-editor-wrapper .lw-link-off {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.375rem;
+  display: none;
+  align-items: center;
+  color: hsl(var(--muted-foreground));
+}
+
+.milkdown-editor-wrapper .lw-link-off:hover {
+  color: hsl(var(--foreground));
+}
+
+.milkdown-editor-wrapper .lw-link:is(:hover, :focus-within) .lw-link-off {
+  display: flex;
+}
+
+.milkdown-editor-wrapper .lw-link:is(:hover, :focus-within) .lw-card-tag-chip {
+  padding-inline-end: 1.5rem;
+  color: hsl(var(--foreground));
+}
+
+.milkdown-editor-wrapper .lw-link:hover:not(:focus-within) {
+  z-index: 1;
+  margin-inline-end: -1rem;
+}
+
+@media (hover: none) {
+  .milkdown-editor-wrapper .lw-link .lw-link-off {
+    display: flex;
+  }
+
+  .milkdown-editor-wrapper .lw-link .lw-card-tag-chip {
+    padding-inline-end: 1.5rem;
+  }
+}
+
 .milkdown-editor-wrapper .lw-card-row {
   position: relative; /* holds `.lw-card-insert` */
   padding: 0.4375rem 0;
@@ -1075,7 +1152,7 @@
   box-shadow: inset 0 2px 0 hsl(var(--primary));
 }
 
-/* The line between two statements that adds one there. The strip stays inside the rows' padding, so it
+/* The line above, between or after the statements that adds one there. The strip stays inside the rows' padding, so it
    never covers a sentence; the line is inset, to read apart from the full-width line of a drop. */
 .milkdown-editor-wrapper .lw-card-insert {
   position: absolute;

@@ -229,6 +229,20 @@ export function attachmentDataString(a: Pick<Attachment, 'data'>): string {
   return '';
 }
 
+/** The name of the file it carries: the last segment of its `data/<name>` subpath. */
+export const attachmentFileName = (a: Pick<Attachment, 'data'>): string => attachmentDataString(a).split('/').pop() ?? '';
+
+/** Entity id of a prompt it carries as an entity (`prompt-<id>`), or null for anything else. */
+export function promptEntityIdOf(a: AttachmentReference): string | null {
+  const data = attachmentDataString(a);
+  return a.attachment_type === AttachmentType.TYPE_ID && data.startsWith('prompt-') ? data.slice('prompt-'.length) : null;
+}
+
+/** It carries a prompt, of either generation: inline text or a `prompt/<file>` path, or a library `prompt` entity.
+ *  Mirrors the backend's `_is_prompt_attachment` (`notification_action.py`). */
+export const isPromptAttachment = (a: AttachmentReference): boolean =>
+  a.attachment_type === AttachmentType.PROMPT || promptEntityIdOf(a) !== null;
+
 /** `value` as the `<kind>-<id>` TYPE_ID attachment a message carries it in — what `carriedValue` reads back, the
  *  mirror of `value_attachment` in `flow_message.py`. */
 export const valueAttachment = (kind: string, id: string, value: object) => ({
@@ -274,6 +288,19 @@ export interface Attachment {
 }
 
 export type AttachmentReference = Pick<Attachment, 'attachment_type' | 'data'>;
+
+/** What a message is. The hub drops `kind` from some rows; the file a help request or a diagnosis carries says it too. */
+export function messageKind(fm: Pick<IFlowMessage, 'kind' | 'attachment'>): FlowMessageKind | null {
+  const carries = (name: string) => (fm.attachment ?? []).some((a) => attachmentFileName(a) === name);
+  if (fm.kind === FlowMessageKind.HELP_REQUEST || carries(HELP_REQUEST_FILE)) return FlowMessageKind.HELP_REQUEST;
+  return carries(DIAGNOSIS_FILE) ? FlowMessageKind.DIAGNOSIS : (fm.kind ?? null);
+}
+
+/** The message a conversation's request for help is: the request, else the first diagnosis (one only received). */
+export function helpRequestOf<M extends Pick<IFlowMessage, 'kind' | 'attachment'>>(messages: readonly M[]): M | null {
+  const first = (kind: FlowMessageKind) => messages.find((m) => messageKind(m) === kind);
+  return first(FlowMessageKind.HELP_REQUEST) ?? first(FlowMessageKind.DIAGNOSIS) ?? null;
+}
 
 /** Read the backend's missing-asset result; pending downloads are not warnings. */
 export function isAttachmentMissing(

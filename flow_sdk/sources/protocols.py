@@ -211,7 +211,8 @@ class StableHandle(Protocol):
 @runtime_checkable
 class CallSession(Protocol):
     """One call on the line. The provider carries the audio; this is the call's control channel —
-    what was said, what the voice asks the agent, and the few things we can tell the call to do."""
+    what was said, what the voice asks the agent, and the few things we can tell the call to do. What
+    ``say`` had it say does not come back as an event: whoever said it keeps it."""
 
     def events(self) -> AsyncIterator[CallEvent]: ...
     async def resolve(self, ask_id: str, answer: str) -> None: ...
@@ -225,10 +226,13 @@ class Calling(Protocol):
     (``calls_from_webhook``) or is started from our side (``start_call``: a browser's offer, a sound
     file, a number to dial); either way the runtime ``accept``s it and holds the ``CallSession``.
 
-    ``start_call`` answers the starter (an SDP answer, a call id) and the call when it is on the line
-    now — or ``None`` when the provider will ring back through the webhook (a dialled phone)."""
+    ``start_call`` answers the starter (an SDP answer, a dial) and the call when it is on the line
+    now — or ``None`` when the provider will ring back through the webhook (a dialled phone).
 
-    async def start_call(self, offer: Mapping[str, Any]) -> "tuple[dict, Optional[IncomingCall]]": ...
+    ``instructions`` are what the voice is told. Both take them: a provider may fix them when the call is
+    created (``start_call``) or when it is taken (``accept``), and a source uses the one that is its own."""
+
+    async def start_call(self, offer: Mapping[str, Any], *, instructions: str) -> "tuple[dict, Optional[IncomingCall]]": ...
     async def accept(self, call: IncomingCall, *, instructions: str) -> CallSession: ...
     async def reject(self, call: IncomingCall) -> None: ...
 

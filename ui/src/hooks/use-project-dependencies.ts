@@ -205,9 +205,12 @@ export function useProjectDependencies(
     [],
   );
 
-  /** Fetch whatever required dependency is missing (`update` also pulls). */
+  /** Let what a plugin package starts by itself run on this machine. */
+  const turnOn = useCallback(async (name: string) => projectRef.current?.turnOnPlugin(name), []);
+
+  /** Fetch whatever required dependency is missing (`update` also pulls, `only` that one). */
   const resolve = useCallback(
-    async (options: { update?: boolean } = {}) => {
+    async (options: { update?: boolean; only?: string } = {}) => {
       const p = projectRef.current;
       if (!p) return;
       await p.resolveDependencies(options);
@@ -230,6 +233,7 @@ export function useProjectDependencies(
     remove,
     update,
     install,
+    turnOn,
     resolve,
   } as const;
 }

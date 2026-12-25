@@ -16,7 +16,9 @@ async def test_tag_projection_served(client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "SUCCESS"
+    assert set(body) == {"status", "message", "data"}
     data = body["data"]
+    assert data["root"] is None
     assert data["projection"] == "tag"
     assert isinstance(data["nodes"], list) and isinstance(data["edges"], list)
     assert data["counts"] == {"nodes": len(data["nodes"]), "edges": len(data["edges"])}

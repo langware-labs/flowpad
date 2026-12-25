@@ -1,7 +1,10 @@
 ---
+id: 081e54fe-0a2a-4639-b9d2-50aa0a03d3ea
 title: Tab @uname Project Resolution
-tags: [breadcrumb.test.tab_uname_project.rules]
-description: Resolve @uname project references (e.g. @flowpad_assistant) to canonical Project UUIDs before tab persistence and orphan reaping.
+tags:
+- breadcrumb.test.tab_uname_project.rules
+description: Resolve @uname project references (e.g. @flowpad_assistant) to canonical
+  Project UUIDs before tab persistence and orphan reaping.
 ---
 # Tab @uname Project Resolution
 

@@ -1,6 +1,7 @@
-import { dataContext, Project, type InstallRequest } from '@sdk';
+import { dataContext, Project, type InstallRequest, type PublishedPlugin } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { keyWords, refusalWords, startsItself, startsWords } from '@src/components/project-plugins/plugin-words';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
@@ -9,7 +10,7 @@ import { describeApiError } from '@src/lib/error-message';
 import { openDisplayTarget } from '@src/navigation/open-display-target';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
-import { Loader2, PackagePlus } from 'lucide-react';
+import { KeyRound, Loader2, PackagePlus, Webhook } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { closeInstallRequest, useInstallRequestStore } from './install-request-store';
 
@@ -52,6 +53,7 @@ export function AddAssetDialog({ request, onOpenChange }: { request: InstallRequ
   }, [projects, activeId, t]);
 
   const Icon = iconForType(request.type);
+  const { plugin } = request;
   const install = async (overwrite = false) => {
     if (!projectId || busy) return;
     setBusy(true);
@@ -77,7 +79,11 @@ export function AddAssetDialog({ request, onOpenChange }: { request: InstallRequ
             <Trans>Add asset</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Published by {request.source_project_name || t`another project`} — install a copy into one of yours.</Trans>
+            {plugin ? (
+              <Trans>Published by {plugin.author || request.source_project_name}. It is added to your project as a package.</Trans>
+            ) : (
+              <Trans>Published by {request.source_project_name || t`another project`} — install a copy into one of yours.</Trans>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -87,10 +93,14 @@ export function AddAssetDialog({ request, onOpenChange }: { request: InstallRequ
           </span>
           <div className="min-w-0">
             <div className="truncate font-semibold" data-testid="add-asset-name">{request.name || request.typeid}</div>
-            <div className="text-[11px] text-muted-foreground">{labelForType(request.type)}</div>
+            <div className="text-[11px] text-muted-foreground">
+              {plugin ? `${t`Plugin`} · ${plugin.version}` : labelForType(request.type)}
+            </div>
             {request.description && <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{request.description}</p>}
           </div>
         </div>
+
+        {plugin && <PluginAsksAndRuns plugin={plugin} />}
 
         <label className="space-y-1.5 text-sm">
           <span className="text-xs font-medium text-muted-foreground">
@@ -112,7 +122,7 @@ export function AddAssetDialog({ request, onOpenChange }: { request: InstallRequ
 
         {error && (
           <p className="text-sm text-destructive" data-testid="add-asset-error">
-            {error.message}
+            {plugin ? refusalWords(error.code, error.message) : error.message}
           </p>
         )}
 
@@ -134,5 +144,31 @@ export function AddAssetDialog({ request, onOpenChange }: { request: InstallRequ
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What pressing Install agrees to: what the plugin starts by itself, and the keys it will ask for. */
+function PluginAsksAndRuns({ plugin }: { plugin: PublishedPlugin }) {
+  const starts = plugin.parts.filter(startsItself);
+  if (!starts.length && !plugin.asks.length) return null;
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm" data-testid="add-asset-plugin">
+      {starts.map((part) => (
+        <li key={part.name} className="flex items-start gap-2">
+          <Webhook className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <span>
+            <Trans>It runs by itself: {startsWords(part)}</Trans>
+          </span>
+        </li>
+      ))}
+      {plugin.asks.map((name) => (
+        <li key={name} className="flex items-start gap-2">
+          <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <span>
+            <Trans>It asks for your own {keyWords(name)}</Trans>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

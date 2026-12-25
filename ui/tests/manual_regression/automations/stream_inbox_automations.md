@@ -16,11 +16,11 @@ cd ui && FLOW_INSTANCE=auto-7 VITE_PORT=5056 AUTOMATIONS_SHOTS=/tmp/stream-inbox
   npx playwright test --config tests/manual_regression/automations/playwright.config.ts stream_inbox
 ```
 
-## 1. A message arrives; its menu opens the two-box screen prefilled
+## 1. A message arrives; its menu opens a new automation beside a chat
 
 - Deliver a message through the double, sync the source, open the Stream Inbox: the row is there.
 - Open the conversation, open the message's ⋮ menu: "Automate messages like this…" is the door.
-- It lands on `/dock/automations?creating=message&source=<id>`, the channel chip pressed.
+- It opens Vibe: a new automation's page, beside a chat that asks what should happen with messages like it.
 
 ## 2. Sentence, agent, prompt; the fast test and Try answer; Save turns it on
 

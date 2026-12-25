@@ -105,8 +105,8 @@ export interface WikiLinkTarget {
 interface MarkdownEditorProps {
   /** FSRef to the .md file — carries path + typeId + read/write. */
   fsRef: FSRef;
-  /** Existing entity whose durable content is edited by this surface. */
-  editEntity?: { markEdit(): void } | null;
+  /** Existing entity whose content this surface shows; it may be of another project than the open one. */
+  editEntity?: { markEdit(): void; project_id?: string | null } | null;
   /**
    * Serialized TypeId of the entity this markdown belongs to (e.g. `"plan-<id>"`).
    * Keys Editor + Backlinks tabs. Null disables editor persistence on this file.
@@ -787,6 +787,7 @@ function MarkdownEditorContent({
       landAtTag={landAtTag}
       onLanded={handleLanded}
       direction={normalizeDirection(fields.direction)}
+      projectId={editEntity?.project_id}
       docTags={docTags}
       onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}
       toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}

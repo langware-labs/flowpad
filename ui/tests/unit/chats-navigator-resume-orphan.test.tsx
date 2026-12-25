@@ -94,7 +94,7 @@ describe('ChatsNavigator — resume orphan (no agentic_process_id) session', () 
     fireEvent.click(title);
     expect(lookup).toHaveBeenCalledTimes(1);
     await vi.waitFor(() =>
-      expect(navMocks.openDockPointer).toHaveBeenCalledWith({ sentinel: 'terminal-dock' }, undefined),
+      expect(navMocks.openDockPointer).toHaveBeenCalledWith({ sentinel: 'terminal-dock' }, undefined, undefined),
     );
   });
 
@@ -127,7 +127,7 @@ describe('ChatsNavigator — resume orphan (no agentic_process_id) session', () 
     );
     // ...and opens the LIVE terminal (not the read-only transcript)...
     await vi.waitFor(() =>
-      expect(navMocks.openDockPointer).toHaveBeenCalledWith({ sentinel: 'terminal-dock' }, undefined),
+      expect(navMocks.openDockPointer).toHaveBeenCalledWith({ sentinel: 'terminal-dock' }, undefined, undefined),
     );
     // ...never the dead "no resumable session" gate.
     expect(notify.error).not.toHaveBeenCalled();

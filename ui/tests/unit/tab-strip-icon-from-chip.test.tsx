@@ -26,12 +26,15 @@ describe('tab icon', () => {
 
     fireEvent.click(screen.getByTestId('tab-chip-icon-other'));
     expect(onSelect).toHaveBeenCalledWith('other');
-    expect(screen.queryByTestId('tab-icon-picker')).toBeNull();
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
 
     onSelect.mockClear();
     fireEvent.click(screen.getByTestId('tab-chip-icon-here'));
-    screen.getByTestId('tab-icon-picker');
+    screen.getByTestId('icon-color-picker');
     expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('icon-color-close'));
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
   });
 
   it('closes the hover card when the icon change opens from it', () => {
@@ -48,7 +51,7 @@ describe('tab icon', () => {
     fireEvent.click(screen.getByTestId('chip'));
     fireEvent.click(screen.getAllByTestId('tab-change-icon-here')[0]);
 
-    screen.getByTestId('tab-icon-picker');
+    screen.getByTestId('icon-color-picker');
     expect(screen.queryAllByTestId('tab-change-icon-here')).toHaveLength(0);
   });
 });

@@ -169,8 +169,9 @@ application transport; `message_for` reads a send's arguments; `query` names the
 `events_from_webhook` take provider delivery through the generic route,
 `/api/v1/data_source/webhook/<name>`. A driver with batched accounts or account parts declares
 `webhook_targets(payload)`, returning `WebhookTargetSpec(account, part, payload)` values.
-The public route requires `webhook_authentic` and authenticates the original raw bytes against
-every matched target before any target is ingested; invalid signatures answer 401.
+The public route requires `webhook_authentic(headers, body, credentials, url)` and authenticates the
+original raw bytes against every matched target before any target is ingested; invalid signatures answer
+401. `url` is the public address the provider called, for one that signs it (Twilio).
 The per-target payload still passes through `DataDriver.ingest_pushed` and its shared digest gate. Hub claim delivery instead names the source at
 `/api/v1/data_source/<id>/webhook` and passes `verified_by_hub=True`: the hub already checked
 the signature before splitting the batch, and the receiving route relies on trusted hub
@@ -550,7 +551,8 @@ on the spec, not in drivers: `occurred_at` is coerced to aware-UTC ISO, and an
 * A source's code runs in the backend process; the sandboxed source host is a later step
   (no asset changes when it lands).
 * Resolved: every provider's outbound message spec (`TelegramMessageSpec`, …) lives in its
-  driver's `source.py`, reached via `outbound_spec`; the gate test fails on a
+  driver's `source.py`, reached via `outbound_spec` (`outbound_spec_for(config)` where one driver
+  serves channels with different rules); the gate test fails on a
   `<Driver>MessageSpec` outside an asset folder.
 
 **Key source files:** `flow_sdk/builtin/data_source.py` (the `send`, `reply`, `items`,

@@ -174,16 +174,17 @@ def _checkout_for(origin: Any, cached: Optional[str]) -> Optional[Path]:
     instance's dependency — adopting it registers a duplicate-named project here.
     """
     from flow_sdk.config import all_workspace_roots  # noqa: PLC0415
+    from flow_sdk.plugins.package import stands_for  # noqa: PLC0415
     from flow_sdk.utils.git import _in_another_instance, find_local_repo_for_url, find_project_root  # noqa: PLC0415
 
     roots = [root.resolve() for root in all_workspace_roots()]
 
     if cached and Path(cached).is_dir():
         repo = find_project_root(cached)
-        if repo and not _in_another_instance(repo) and origin.matches_checkout(Path(repo)):
+        if repo and not _in_another_instance(repo) and origin.matches_checkout(Path(repo)) and stands_for(Path(repo), origin.branch):
             return Path(repo)
     local = find_local_repo_for_url(origin.clone_url(), within=roots)
-    if local and origin.matches_checkout(Path(local)):
+    if local and origin.matches_checkout(Path(local)) and stands_for(Path(local), origin.branch):
         return Path(local)
     return None
 
@@ -225,35 +226,31 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
     from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
     from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
     from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
+    from flow_sdk.plugins.package import is_release  # noqa: PLC0415
     from flow_sdk.utils.git import git_clone, git_current_branch  # noqa: PLC0415
 
     origin = GitOrigin.from_url(url, branch=branch, rel_path=dep.path)
     if origin is None:
         raise _NotReady("invalid", f"not a recognizable git URL: {url}")
-    folder = await Folder.mint_for_origin(origin)
-    cached_root: Optional[str] = None
-    if folder.path:
-        # ``folder.path`` is the asset root (repo + path); walk back to the repo.
-        cached_root = folder.path
-    repo = await asyncio.to_thread(_checkout_for, origin, cached_root)
-    made = False
-    pull_error = None
+    known = await Folder.find_for_origin(origin.key())
+    # ``path`` is the asset root (repo + path); walked back to the repo.
+    repo = await asyncio.to_thread(_checkout_for, origin, known.path if known else None)
     if repo is None:
         target, here = await asyncio.to_thread(_clone_slot, origin)
-        if here:
-            # Already here: the hub delivered it with the project (a deployed machine never clones a
-            # dependency itself), or an earlier clone that no project registered yet. Adopting it
-            # needs no network, so a status read finds it too.
-            repo = target
-        elif not fetch:
+        # Already here: the hub delivered it with the project (a deployed machine never clones a
+        # dependency itself), or an earlier clone that no project registered yet. Adopting it
+        # needs no network, so a status read finds it too.
+        repo = target if here else None
+    # A plugin's release is only ever checked out by Flowpad: whichever project asked for it, it is ours to update.
+    cloned = cloned or (repo is not None and await asyncio.to_thread(is_release, repo))
+    pull_error = None
+    if repo is None:
+        if not fetch:
             raise _NotReady("missing", "not on this computer yet")
-        else:
-            result = await git_clone(
-                origin.clone_url(), str(target), branch=branch or None, token=await _github_token()
-            )
-            if not result.ok:
-                raise _NotReady("unreachable", f"could not clone {origin.clone_url()}: {result.detail}")
-            repo, made = target, True
+        result = await git_clone(origin.clone_url(), str(target), branch=branch or None, token=await _github_token())
+        if not result.ok:
+            raise _NotReady("unreachable", f"could not clone {origin.clone_url()}: {result.detail}")
+        repo, cloned = target, True
     elif update and cloned:
         if _has_local_changes(await _checkout_status(repo)):
             # ``pull --autostash`` would replay them onto the new commits and leave conflict markers in
@@ -273,10 +270,11 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
         if current and current != branch:
             note = f"the checkout is on branch {current}; flow.json asks for {branch}"
     path = canonical_posix_path(str(root))
+    folder = await Folder.mint_for_origin(origin, variant=branch if await asyncio.to_thread(is_release, repo) else "")
     if folder.path != path:
         folder.path = path
         await folder.save()
-    return _Found(folder, path, "git", True, cloned=made or cloned, note=note, pull_error=pull_error)
+    return _Found(folder, path, "git", True, cloned=cloned, note=note, pull_error=pull_error)
 
 
 async def _file(target: str, base: Path) -> _Found:
@@ -437,6 +435,8 @@ def _declared_by(found: _Found) -> tuple[list[FlowDependency], Path]:
 
 def _identity(dep: FlowDependency, base: Path) -> str:
     """What makes two declarations the SAME dependency, without touching the network."""
+    from flow_sdk.plugins.package import release_branch  # noqa: PLC0415
+
     source = dep.parsed
     if source.kind == "ref":
         from flow_sdk.dependencies.resolve import typeid_of  # noqa: PLC0415
@@ -446,7 +446,9 @@ def _identity(dep: FlowDependency, base: Path) -> str:
         from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
 
         origin = GitOrigin.from_url(source.target, rel_path=dep.path)
-        return f"git:{origin.key()}" if origin else f"git:{source.target}:{dep.path}"
+        key = f"git:{origin.key()}" if origin else f"git:{source.target}:{dep.path}"
+        # A plugin's release is not the repository it is made in, nor another plugin's release.
+        return f"{key}#{branch}" if (branch := release_branch(source.branch)) else key
     if source.kind == "hub":
         return f"hub:{source.target}:{dep.path}"
     return f"file:{canonical_posix_path(str(expand_file_target(source.target, base=base)))}"
@@ -532,6 +534,18 @@ def undeclared_use(
 def _links(project: "Project") -> dict[str, dict]:
     """The project's folder links: typeid → sidecar."""
     return {str(tid): dict(project.get_context_entry_data(tid) or {}) for tid in project.context_of_type("folder", bucket="both")}
+
+
+def linked(project: "Project") -> list[dict]:
+    """What ``project``'s packages that are on this machine remember: name (``DEP_KEY``), source and ``path``."""
+    return [data for data in _links(project).values() if data.get(DEP_KEY) and data.get("path") and Path(data["path"]).is_dir()]
+
+
+def missing_packages(project: "Project") -> bool:
+    """``project``'s own file names a repository that is not on this machine yet."""
+    here = {data[DEP_KEY] for data in linked(project)}
+    root = getattr(project, "fs_storage_mount_path", None)
+    return any(d.name not in here and d.source.startswith("git+") for d in flow_json.read(Path(root) if root else None).entries())
 
 
 _LOCAL_KEY = "local_packages"
@@ -624,26 +638,48 @@ def safe_name(raw: str) -> str:
     return (name or "dependency")[:64]
 
 
+async def _reread_links(project: "Project") -> None:
+    """``project`` was loaded before its turn came, and the run before it may have written links since: going on
+    without them would write them again as if Flowpad had not made those clones."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    now = await Project.get_by_id(str(project.id))
+    if now is None or now is project:
+        return
+    for field in ("shared_context_entities", "private_context_entities_", "shared_context_entity_data", "private_context_entity_data"):
+        setattr(project, field, getattr(now, field))
+
+
 async def resolve(
     project: "Project",
     *,
     fetch: bool = True,
     install: Iterable[str] = (),
     update: bool = False,
+    only: str = "",
     index: bool = True,
 ) -> list[DependencyState]:
     """Resolve ``flow.json`` and make the project's folder links match. Returns one state per dependency.
 
     ``fetch=False`` never touches the network (no clone, no hub call) — what a status read
     uses. ``install`` names optional dependencies to bring in. ``update`` fast-forwards the
-    clones this module made.
+    clones this module made, or ``only`` that one.
     """
+    from flow_sdk.plugins import package  # noqa: PLC0415
+    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
     root_str = getattr(project, "fs_storage_mount_path", None)
     if not root_str:
         return []
     lock = keyed_loop_lock(_LOCKS, str(project.id))
     async with lock:
-        states = await _resolve(project, Path(root_str), fetch=fetch, install=install, update=update, index=index)
+        await _reread_links(project)
+        before = await asyncio.to_thread(package.packages_of, project)
+        states = await _resolve(project, Path(root_str), fetch=fetch, install=install, update=update, only=only, index=index)
+        states = await package.with_plugins(project, states, settle=fetch)
+    had, has = [p.typeid for _f, p in before.values()], [s.plugin.typeid for s in states if s.plugin]
+    if set(had) != set(has):
+        create_detached_task(package.count_use(project, had, has), name=f"plugin-use:{project.id}")
     return [await describe_dependency(state) for state in states]
 
 
@@ -761,6 +797,7 @@ async def check_updates(project: "Project") -> list[DependencyState]:
     then answer with the states. The fetches run together as git subprocesses, off the event loop;
     a fetch that fails leaves that checkout's last known count."""
     from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
+    from flow_sdk.plugins.package import with_plugins  # noqa: PLC0415
 
     states = await resolve(project, fetch=False)
 
@@ -773,7 +810,8 @@ async def check_updates(project: "Project") -> list[DependencyState]:
             logger.info("[deps] update check for %s: %s", state.local_path, status.error)
         return state.model_copy(update={"behind": status.behind})
 
-    return list(await asyncio.gather(*(fetched(s) for s in states)))
+    # The fetch may have brought a plugin's newer version.
+    return await with_plugins(project, list(await asyncio.gather(*(fetched(s) for s in states))))
 
 
 async def settled(project_id: str) -> None:
@@ -815,7 +853,7 @@ def schedule_add(project: "Project", name: str, *, install: Iterable[str] = ()) 
 
 
 async def _resolve(
-    project: "Project", root: Path, *, fetch: bool, install: Iterable[str], update: bool, index: bool,
+    project: "Project", root: Path, *, fetch: bool, install: Iterable[str], update: bool, index: bool, only: str = "",
     read_only: bool = False, local: bool = False, asset: Optional[str] = None, declarations: Optional[AssetFlowJsonSpec] = None,
     declarers: Optional[list[DependencyDeclarer]] = None,
     own_entries: Optional[list[tuple[str, list[FlowDependency], Optional[str], Path]]] = None,
@@ -889,11 +927,12 @@ async def _resolve(
             states.append(state("invalid", reason=f"more than {MAX_NODES} dependencies; the rest were not resolved"))
             break
         visited += 1
+        pull = update and only in ("", dep.name)
         try:
             if source.kind == "ref":
                 found = await _ref(project, dep, source, via, root, fetch=fetch, rows=rows, read_only=read_only)
             else:
-                found = None if (fetch and update) else await _from_link(project, dep, via)
+                found = None if (fetch and pull) else await _from_link(project, dep, via)
                 if found is None:
                     if read_only:
                         # An unlinked local folder needs no entity to be inspected. Remote
@@ -903,7 +942,7 @@ async def _resolve(
                             raise _NotReady("missing", "not on this computer yet")
                         found = _Found(None, canonical_posix_path(str(path)), "local", False)
                     else:
-                        found = await _materialize(dep, base, fetch=fetch, update=update, cloned=_was_cloned(project, dep.name, via))
+                        found = await _materialize(dep, base, fetch=fetch, update=pull, cloned=_was_cloned(project, dep.name, via))
         except _NotReady as exc:
             if fetch:
                 _LAST_FAILURE[key] = (exc.state, exc.reason)
@@ -932,7 +971,7 @@ async def _resolve(
         # Only a checkout Flowpad cloned is Flowpad's to keep current; one the person made is theirs.
         checkout = await _checkout_status(found.path) if source.kind == "git" and found.cloned and found.path else None
         behind = checkout.behind if checkout else 0
-        if fetch and update:
+        if fetch and pull:
             # The last pull's answer outlives the request: a listing (no git pull) still says why it stayed.
             _LAST_PULL_ERROR[key] = found.pull_error
         states.append(state(

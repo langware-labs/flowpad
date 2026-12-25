@@ -1,5 +1,7 @@
 // The lw (langware) cards: ```statements and ```test_debug fences (docs/lw.md).
 import { describe, expect, it, vi } from 'vitest';
+import { indexBlocks, type PlacedBlock } from '@src/components/tags/block-index';
+import { NO_HOST_SERVICES } from '@src/components/milkdown-editor/plugins/fence-render/host-services';
 import { getFenceRenderer } from '@src/components/milkdown-editor/plugins/fence-render/registry';
 import { keepFocus } from '@src/components/milkdown-editor/plugins/fence-render/renderers/dom';
 import { lwChrome, renderLwCard, renderTestDebugCard } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw';
@@ -83,6 +85,105 @@ describe('a statements card', () => {
     chip(render('statements', STATEMENTS, { openTag })).click();
     expect(openTag).toHaveBeenCalledWith('machine_access.connected_machine');
     expect(chip(render('statements', STATEMENTS)).tagName).toBe('SPAN');
+  });
+
+  describe('beside the other blocks of its project', () => {
+    const SELF = 'machine_access.remote_control';
+    const placed = (tag: string, depends_on: string[] = []): PlacedBlock => ({
+      doc_id: tag,
+      doc_title: 'Doc',
+      block: { tag, depends_on, statements: [{ text: 'A rule.' }] },
+    });
+    const PROJECT = [
+      placed('machine_access.privileged_access'),
+      placed(SELF, ['machine_access.privileged_access']),
+      placed('sessions.live', [SELF]),
+    ];
+    const MISSING = ['machine_access.connected_machine'];
+
+    /** The card in a host that knows the project's blocks. `read` is the host reading them anew. */
+    function linked(options: { editable?: boolean; blocks?: PlacedBlock[] | null; source?: string } = {}) {
+      const host = document.body.appendChild(document.createElement('div'));
+      const [open, openTag, pick, commit] = [vi.fn(), vi.fn(), vi.fn(), vi.fn((_next: string) => true)];
+      let index = options.blocks === null ? undefined : indexBlocks(options.blocks ?? PROJECT, MISSING);
+      let redraw = () => {};
+      renderLwCard('statements', options.source ?? STATEMENTS, host, {
+        theme: 'dark',
+        blockId: 'b1',
+        editable: options.editable ?? false,
+        host: { ...NO_HOST_SERVICES, openTag, blocks: { index: () => index, watch: () => () => {}, open, pick } },
+        commit,
+        onBlocksChange: (next) => (redraw = next),
+      });
+      const get = (testId: string) => host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      const read = (blocks: PlacedBlock[]) => {
+        index = indexBlocks(blocks, MISSING);
+        redraw();
+      };
+      return { host, get, read, open, openTag, pick, commit };
+    }
+
+    it('shows what it depends on and what uses it, by short names that open the block browser', () => {
+      const { host, get, open, openTag } = linked();
+      expect(texts(host, 'lw-depends-on')).toEqual(['connected_machine · not found', 'privileged_access']);
+      expect(texts(host, 'lw-used-by')).toEqual(['sessions.live']);
+      get('lw-used-by')!.click();
+      host.querySelectorAll<HTMLElement>('[data-testid="lw-depends-on"]')[1].click();
+      get('lw-links-open')!.click();
+      expect(open.mock.calls).toEqual([['sessions.live'], ['machine_access.privileged_access'], [SELF]]);
+
+      // Only read: what leads nowhere says so and goes nowhere, and nothing changes a link.
+      expect([get('lw-depends-on')!.tagName, get('lw-depends-on')!.title]).toEqual([
+        'SPAN',
+        'No statement has the tag machine_access.connected_machine',
+      ]);
+      expect(get('lw-link-add')).toBeNull();
+
+      // Another project's tag is not looked up here: it opens the tag browser.
+      const away = linked({ source: STATEMENTS.replace('machine_access.connected_machine', '--other--.x') });
+      away.get('lw-depends-on')!.click();
+      expect(away.openTag).toHaveBeenCalledWith('--other--.x');
+    });
+
+    it('has no row when a block that is only read has no links, and says nothing is missing before they are read', () => {
+      const alone = 'tag: a.b\nstatements:\n  - text: x\n';
+      expect(linked({ source: alone }).get('lw-links')).toBeNull();
+      expect(linked({ source: alone, editable: true }).get('lw-link-add')).not.toBeNull();
+      expect(texts(linked({ blocks: null }).host, 'lw-depends-on')).toEqual(['connected_machine', 'privileged_access']);
+    });
+
+    it('adds the block picked from the list, takes one off, and puts another in the place of a missing one', () => {
+      const { host, get, pick, commit } = linked({ editable: true });
+      const chosen = ['machine_access.connected_machine', 'machine_access.privileged_access'];
+      get('lw-link-add')!.click();
+      expect(pick.mock.calls[0].slice(0, 3)).toEqual([get('lw-link-add'), SELF, chosen]);
+      pick.mock.calls[0][3]('sessions.live');
+      expect(commit.mock.lastCall![0]).toContain('privileged_access\n  - sessions.live\nstatements:');
+      expect(document.activeElement).toBe(host.querySelectorAll('[data-testid="lw-depends-on"]')[2]); // on the new one
+
+      get('lw-link-off-machine_access.privileged_access')!.click();
+      expect(commit.mock.lastCall![0]).not.toContain('privileged_access\n');
+
+      get('lw-depends-on')!.click(); // the missing one
+      pick.mock.calls[1][3]('machine_access.grant');
+      expect(commit.mock.lastCall![0]).toContain('depends_on:\n  - machine_access.grant\n  - sessions.live\n');
+      expect(texts(host, 'lw-depends-on')).toEqual(['grant', 'sessions.live']);
+    });
+
+    it('redraws the links alone when the blocks are read anew: a sentence being typed stays', () => {
+      const { host, get, read } = linked({ editable: true });
+      const sentence = get('lw-statement-text-0')!;
+      sentence.focus();
+      sentence.textContent = 'Half a sen';
+      const add = get('lw-link-add');
+      read(PROJECT);
+      expect(get('lw-link-add')).toBe(add); // nothing new: an open list keeps its button
+
+      read([...PROJECT, placed('machine_access.connected_machine', [SELF])]);
+      expect(texts(host, 'lw-used-by')).toEqual(['connected_machine', 'sessions.live']);
+      expect(document.activeElement).toBe(sentence);
+      expect(sentence.textContent).toBe('Half a sen');
+    });
   });
 
   it('names its tag, and an Issues and a References tab with their counts', () => {
@@ -205,6 +306,18 @@ statements:
     expect(render('statements', STATEMENTS).querySelector('select')).toBeNull();
   });
 
+  it('shows a proposed statement as stated once its sentence is edited', () => {
+    const commit = vi.fn();
+    const host = render('statements', STATEMENTS.replace('basis: stated', 'basis: proposed'), { editable: true, commit });
+    const badge = host.querySelector<HTMLSelectElement>('[data-testid="lw-basis"]')!;
+    const field = host.querySelector<HTMLElement>('[data-testid="lw-statement-text-0"]')!;
+    field.textContent = 'In my words.';
+    field.dispatchEvent(new FocusEvent('blur'));
+    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements[0]).toMatchObject({ text: 'In my words.', basis: 'stated' });
+    expect(host.querySelector('[data-testid="lw-basis"]')).toBe(badge); // the card is not drawn anew
+    expect([badge.value, badge.dataset.basis]).toEqual(['stated', 'stated']);
+  });
+
   it('adds a statement from the row at the end, ready to be typed over', () => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
@@ -220,19 +333,15 @@ statements:
     host.remove();
   });
 
-  it('adds a statement between two others, ready to be typed over', () => {
+  it.each([0, 1, 2])('adds a statement on line %i of the list, ready to be typed over', (at) => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
     document.body.appendChild(host);
-    // One line per gap: none above the first statement.
-    expect(host.querySelectorAll('[data-testid^="lw-statement-insert-"]')).toHaveLength(1);
-    host.querySelector<HTMLButtonElement>('[data-testid="lw-statement-insert-1"]')!.click();
-    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.text)).toEqual([
-      'Remote control is flow connect with a node created locked.',
-      'New statement',
-      'A machine may protect its privileged access with a device passkey.',
-    ]);
-    expect(document.activeElement).toBe(host.querySelector('[data-testid="lw-statement-text-1"]'));
+    expect(host.querySelectorAll('[data-testid^="lw-statement-insert-"]')).toHaveLength(3);
+    host.querySelector<HTMLButtonElement>(`[data-testid="lw-statement-insert-${at}"]`)!.click();
+    const added = parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.text);
+    expect([added.length, added.indexOf('New statement')]).toEqual([3, at]);
+    expect(document.activeElement).toBe(host.querySelector(`[data-testid="lw-statement-text-${at}"]`));
     host.remove();
   });
 
@@ -272,6 +381,53 @@ statements:
     const host = render('statements', 'tag: a\nstatements:\n  - text: "<img src=x onerror=alert(1)> is text"\n');
     expect(host.querySelector('img')).toBeNull();
     expect(texts(host, 'lw-statement')[0]).toContain('<img src=x onerror=alert(1)> is text');
+  });
+
+  describe('markdown in a sentence', () => {
+    const SOURCE = 'tag: a\nstatements:\n  - text: "The **id** is a *uuid*, see `a*b*c` and docs/**/*.md"\n';
+    const RAW = 'The **id** is a *uuid*, see `a*b*c` and docs/**/*.md';
+    const READ = 'The <strong>id</strong> is a <em>uuid</em>, see <code>a*b*c</code> and docs/**/*.md';
+    /** What is on screen: the hidden marks left out. */
+    const seen = (field: HTMLElement) => {
+      const copy = field.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[hidden]').forEach((mark) => mark.remove());
+      return copy.innerHTML;
+    };
+    const field = (editable: boolean, commit?: (next: string) => void) => {
+      const host = document.body.appendChild(render('statements', SOURCE, { editable, commit }));
+      return host.querySelector<HTMLElement>('[data-testid="lw-statement-text-0"]')!;
+    };
+
+    it('is formatted while read, and is the raw text while edited', () => {
+      expect(seen(field(false))).toBe(READ);
+      const commit = vi.fn();
+      const text = field(true, commit);
+      expect([seen(text), text.textContent]).toEqual([READ, RAW]);
+      text.focus();
+      expect(text.innerHTML).toBe(RAW);
+      text.blur();
+      expect(seen(text)).toBe(READ);
+      expect(commit).not.toHaveBeenCalled();
+
+      text.focus();
+      text.textContent = 'The `id`';
+      text.blur();
+      expect(commit.mock.calls[0][0]).toBe('tag: a\nstatements:\n  - text: "The `id`"\n');
+      expect(seen(text)).toBe('The <code>id</code>');
+    });
+
+    it('becomes raw when the mouse is released, on the word that was clicked; a double click selects that word', () => {
+      const text = field(true);
+      text.dispatchEvent(new MouseEvent('mousedown', { detail: 1 }));
+      text.focus();
+      expect(seen(text)).toBe(READ);
+      document.getSelection()!.collapse(text.querySelector('em')!.firstChild, 2);
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      const { anchorNode, anchorOffset } = document.getSelection()!;
+      expect([text.innerHTML, anchorNode, anchorOffset]).toEqual([RAW, text.firstChild, RAW.indexOf('uuid') + 2]);
+      text.dispatchEvent(new MouseEvent('mousedown', { detail: 2 }));
+      expect(document.getSelection()!.toString()).toBe('uuid');
+    });
   });
 
   it('refuses a block that does not match the schema', () => {

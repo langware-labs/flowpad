@@ -1,9 +1,9 @@
 """The auto-stream-inbox agent with no model: a ``MockDriver`` behavior (``MOCK_BEHAVIOR``).
 
 It does what the skill tells a real agent to, with the skill's own ``auto_stream_inbox_ctl.py`` run as this
-session: docked at an automation page it reads the form, explains, and proposes; asked from a message to
-automate it, it builds the automation. Only the thinking is scripted. A classification run and every other turn
-answer as in :mod:`tests.utils.classifier_run_behavior`; the prompt step of an automation answers ``Drafted.``
+session: with an automation page beside its chat it reads the form, explains, proposes, saves and switches it. Only
+the thinking is scripted. A classification run and every other turn answer as in
+:mod:`tests.utils.classifier_run_behavior`; the prompt step of an automation answers ``Drafted.``
 """
 
 from __future__ import annotations
@@ -11,13 +11,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 
 from flow_sdk.stream_inbox.classification import review_app
 from tests.utils.classifier_run_behavior import classifier_run, run_ctl
 
 CTL = review_app().parents[1] / "auto-stream-inbox" / "scripts" / "auto_stream_inbox_ctl.py"
-_ASKED = re.compile(r"Use the auto-stream-inbox skill to automate messages like (\S+) in.*?with messages like it:\n(.*?)\n\n", re.S)
 #: How long it thinks before it acts: long enough for a person, or a test, to see it at work.
 WORK_SECONDS = 1.5
 _ARCHIVE = {"id": "archive", "ref": "archive-conversation"}
@@ -46,10 +44,9 @@ class _Agent:
 
 async def agent(turn) -> str:
     me = _Agent(turn)
-    if "automation_form" in (getattr(turn.process, "context_data", None) or {}):
+    beside = (getattr(turn.process, "context_data", None) or {}).get("last_shown") or {}
+    if beside.get("view_type") == "automations":
         return await _beside_the_form(me, turn.prompt.lower())
-    if asked := _ASKED.search(turn.prompt):
-        return await _automate(me, asked[1], asked[2].lower())
     if "stream-inbox-classifier" in turn.prompt:
         return await classifier_run(turn)
     return "Drafted."
@@ -58,9 +55,8 @@ async def agent(turn) -> str:
 async def _beside_the_form(me: _Agent, asked: str) -> str:
     me.turn.say("I'll read the form first.")
     page = await me.ctl("form")
-    if "save" in asked:
-        refused = await me.with_file("create", page["form"], "--message", page.get("message") or "none")
-        return "Press Save, at the bottom of the form. I can only fill it in." if not refused["ok"] else "I saved it."
+    if "turn it off" in asked:
+        return "It is off." if (await me.ctl("off"))["ok"] else "I could not turn it off."
     if "fail" in asked:
         failed = next(run for run in page["last_runs"] if run["status"] == "failed")
         run = (await me.ctl("run", failed["id"]))["run"]
@@ -74,15 +70,11 @@ async def _beside_the_form(me: _Agent, asked: str) -> str:
             await asyncio.sleep(WORK_SECONDS)
         if not put["ok"]:
             return f"I could not put it in the form: {put['error']}"
-        return "It's in the form. The draft waits for you; nothing is sent.\n\nPress Save to turn it on, or tell me what to change."
+        if "save it" not in asked:
+            return "It's in the form. The draft waits for you; nothing is sent.\n\nPress Save to turn it on, or tell me to save it."
+    if "save it" in asked:
+        saved = await me.ctl("save")
+        return "Saved, and it is on." if saved["ok"] else f"I could not save it: {saved['error']}"
+    only = f", only if it {page['form']['condition']}" if page["form"]["condition"] else ""
     unsaved = " It is not saved yet." if page["unsaved"] else ""
-    return f"It catches messages tagged {', '.join(page['form']['message_tags'])}.{unsaved}"
-
-
-async def _automate(me: _Agent, message: str, asked: str) -> str:
-    tags = (await me.ctl("ground", message))["message_tags"]
-    await asyncio.sleep(WORK_SECONDS)
-    made = await me.with_file("create", {
-        "name": f"{', '.join(tag.split('.')[-1] for tag in tags)} → reply", "message_tags": tags,
-        "then": _steps(*[name for name in ("reply", "archive") if name in asked] or ["archive"])}, "--message", message)
-    return "The automation is on." if made["ok"] else f"I could not make it: {made['error']}"
+    return f"It catches messages tagged {', '.join(page['form']['message_tags'])}{only}.{unsaved}"

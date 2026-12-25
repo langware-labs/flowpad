@@ -6,6 +6,7 @@ import {
 import {
   PROJECT_DEPLOY_MAIN_AGENT_PARAM,
   PROJECT_DEPLOYMENT_PARAM,
+  PROJECT_PLUGIN_PARAM,
   UUID_SOURCE,
   pointerForWebUrl,
   webUrlFromPointer,
@@ -101,6 +102,8 @@ export const THREAD_PARAM = 'thread';
 /** Agent mailbox scope carried from an agent's Stream Inbox into its conversation. */
 export const AGENT_PARAM = 'agent';
 export const NODE_PARAM = 'node';
+/** A conversation shown as its app's full page (`conversation-app/`), in place of the chat. */
+export const APP_PAGE_PARAM = 'app';
 export const PANEL_PARAM = 'panel';
 
 /** The graph-workflow studio's panel tabs, as they appear in the URL. */
@@ -1418,6 +1421,27 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** The project's plugins, rebased onto `/dock/project/<projectId>/project-plugins`: on one plugin's page
+   *  (`pluginId`), and there on one of its tabs. */
+  static forProjectPlugins(
+    projectId: string,
+    opts: { pluginId?: string | null; tab?: string | null } = {},
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    const options: Record<string, string> = {};
+    if (opts.pluginId) options[PROJECT_PLUGIN_PARAM] = opts.pluginId;
+    if (opts.tab) options.tab = opts.tab;
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_PLUGINS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
+      projectId,
+    );
+  }
+
   /**
    * The project's Deployments page, rebased onto `/dock/project/<projectId>/project-deployments`: on one
    * deployment (`deploymentId`), or with New deployment open and `mainAgentId` (an agent id) preset as main.
@@ -2129,6 +2153,18 @@ export class DockPointer implements IDockPointer {
   }
 
   /**
+   * A project's statements blocks: all of them, the ones under a tag, or the one with that tag.
+   * `options.project` says whose (absent: the open project's). Not a scope: that would move the window there.
+   */
+  static forBlockBrowser(
+    tag?: string | null,
+    options?: Record<string, string>,
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    return new DockPointer(ViewType.TAG, tag ? `blocks/${encodeURIComponent(tag)}` : 'blocks', options, layout);
+  }
+
+  /**
    * Tag graph/tree at `/dock/tag/graph[/<name>]` — <name> is a dot-path
    * TAG NAME (not a typeid; ghost tags are first-class). Focus lives in
    * the pointer (dependency pattern); `view=tree` and friends ride options.
@@ -2157,11 +2193,13 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.TAG, pointer, DockPointer.subgraphOptions({ ...options, carry }), layout);
   }
 
-  /** Tags share one tab. The first segment selects the browser or the graph. */
-  static parseTagPointer(pointer: string | undefined): { sub: 'browse' | 'graph'; tag: string | null } | null {
-    if (!pointer) return null;
-    const [sub, tag, extra] = pointer.split('/');
-    if ((sub !== 'browse' && sub !== 'graph') || extra !== undefined) return null;
+  /** Tags share one tab. The first segment selects the tag browser, the block browser or the graph;
+   *  without one it is the tag browser, which is what the shared tab's stored pointer ('') opens. */
+  static parseTagPointer(
+    pointer: string | undefined,
+  ): { sub: 'browse' | 'blocks' | 'graph'; tag: string | null } | null {
+    const [sub, tag, extra] = (pointer || 'browse').split('/');
+    if ((sub !== 'browse' && sub !== 'blocks' && sub !== 'graph') || extra !== undefined) return null;
     return { sub, tag: tag ? DockPointer.tryDecode(tag) : null };
   }
 
@@ -2354,7 +2392,7 @@ export class DockPointer implements IDockPointer {
    */
   static forConversation(
     conversationId: string,
-    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null },
+    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null; appPage?: boolean },
     layout: Layout = Layout.DOCK,
   ): DockPointer {
     const pointer = sub?.messageId ? `${conversationId}/message/${sub.messageId}` : conversationId;
@@ -2365,6 +2403,7 @@ export class DockPointer implements IDockPointer {
     const options: Record<string, string> = {};
     if (sub?.thread) options[THREAD_PARAM] = sub.thread;
     if (sub?.agentId) options[AGENT_PARAM] = sub.agentId;
+    if (sub?.appPage) options[APP_PAGE_PARAM] = 'page';
     return new DockPointer(ViewType.CONVERSATION, pointer, options, layout);
   }
 

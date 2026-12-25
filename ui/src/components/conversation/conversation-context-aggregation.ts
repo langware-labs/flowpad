@@ -245,6 +245,14 @@ export function buildAttachmentEntries(orderedMessages: FlowMessage[]): Attachme
   return out;
 }
 
+/** Whether the Context panel has anything to show: a row of Shared Context, or something linked on this computer. */
+export function hasContext(messages: FlowMessage[], conversation: Conversation | null | undefined): boolean {
+  if (!conversation?.id) return false;
+  if (conversation.privateContextEntities.length || buildAttachmentEntries(messages).length) return true;
+  const own = buildSkipKeys(flowMessageIdSet(messages), conversation.id);
+  return buildSharedEntities(messages, own, conversation).length > 0;
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 //  Private Context
 // ─────────────────────────────────────────────────────────────────────────

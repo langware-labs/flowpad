@@ -48,6 +48,7 @@ from flow_sdk.schema.data_spec.credential_contract import (
 from flow_sdk.schema.data_spec.credential_status_spec import CredentialDeletedSpec, CredentialFileRefusedSpec
 from flow_sdk.schema.data_spec.deployment_secrets_spec import store_ref
 from flow_sdk.secrets import SecretStore, VaultNotEnabled
+from flow_sdk.secrets import access as vault_state
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.credential import Credential
@@ -1076,9 +1077,10 @@ async def publish(name: str, project_id: str, vault: str) -> dict[str, Any]:
         by_vault.setdefault(refs[var].vault, {})[refs[var].key] = value
     with store_errors():
         for vault_name, values in by_vault.items():
-            await _vault_store(vaults, vault_name).save(
-                values, description=f"{spec.name} · {', '.join(sorted(values))}"
-            )
+            async with vault_state.using(_vault_spec(vaults, vault_name)):
+                await _vault_store(vaults, vault_name).save(
+                    values, description=f"{spec.name} · {', '.join(sorted(values))}"
+                )
     if new_refs:
         await _write_refs(spec, new_refs)
     return {"published": sorted(mine), "not_here": sorted(set(stored) - set(mine)), "vault": vault}
@@ -1088,7 +1090,8 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     """Fetch credential ``name``'s values from the vaults its variables' refs name into this computer's
     store (``.env.local`` by default — the same writer as ``flow credentials set``):
     ``{fetched, missing, denied: [vault], vaults}`` — names only. ``missing``: no ref, or the vault
-    holds no value; ``denied``: vaults this person may not read (the rest are still fetched)."""
+    holds no value; ``denied``: vaults this person may not read (the rest are still fetched). A person asked for it
+    (a page, a project's setup), so a locked vault's manager may ask them to unlock it."""
     project, spec, stored = await _shared_credential(name, project_id)
     groups: dict[str, dict[str, str]] = {}
     for var in stored:
@@ -1102,7 +1105,8 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     denied: list[str] = []
     for vault_name, keys in groups.items():
         try:
-            held = await _vault_store(vaults, vault_name).load(list(keys.values()))
+            async with vault_state.using(place := _vault_spec(vaults, vault_name)):
+                held = await vault_state.read(place, list(keys.values()))
         except Exception as e:
             refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
             if refusal is None:
@@ -1129,7 +1133,8 @@ async def vault_check(project_id: str, vault: str) -> dict[str, Any]:
 
     spec = _vault_spec(_vault_specs(await _project_of(project_id)), vault)
     try:
-        ready = bool(await managers.run_check(spec))
+        async with vault_state.using(spec):
+            ready = bool(await managers.run_check(spec))
         reason = "" if ready else f"the {spec.manager} secret manager is not installed or not signed in"
     except Exception as e:
         ready, reason = False, str(_store_refusal(e) or e)
@@ -1153,7 +1158,7 @@ class VaultKeyAnswer(StrEnum):
 async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
     """Does ``vault`` hold ``key``? ``{vault, key, found, reason}`` — ``reason`` (:class:`VaultKeyAnswer`) says why
     the answer is no. A sealed vault is refused before its manager is asked, which would prompt. Never a value."""
-    from flow_sdk.secrets.active import refuse_sealed  # noqa: PLC0415
+    from flow_sdk.secrets.active import read_open  # noqa: PLC0415
 
     def no(reason: VaultKeyAnswer, detail: str = "") -> dict[str, Any]:
         return {"vault": vault, "key": key, "found": False, "reason": reason.value, "detail": detail}
@@ -1164,8 +1169,7 @@ async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
     if vault not in vaults:
         return no(VaultKeyAnswer.UNKNOWN_VAULT, f"this project has no vault named {vault!r}")
     try:
-        await refuse_sealed(vaults[vault], vault)
-        held = await _vault_store(vaults, vault).load([key])
+        held = await read_open(vaults[vault], vault, [key])
     except Exception as e:
         refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
         if refusal is None:
@@ -1180,15 +1184,6 @@ async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
     }
 
 
-async def vault_setup(project_id: str, vault: str) -> dict[str, Any]:
-    """Run ``vault``'s secret-manager setup wizard on this computer (install the CLI, sign in, check the vault —
-    each skipped when it holds): ``{vault, ready, reason, steps: [{id, label, state, detail}]}``."""
-    from flow_sdk.secrets.setup_wizard import run_vault_setup  # noqa: PLC0415
-
-    project = await _project_of(project_id)
-    return await run_vault_setup(project, vault, _vault_spec(_vault_specs(project), vault))
-
-
 async def grant(project_id: str, vault: str, email: str) -> dict[str, Any]:
     """Give ``email`` read access to ``vault`` through its manager's own sharing: ``{vault, email}``."""
     from flow_sdk.secrets import managers  # noqa: PLC0415
@@ -1197,7 +1192,8 @@ async def grant(project_id: str, vault: str, email: str) -> dict[str, Any]:
         raise CredentialError("grant needs the email of the person to give access")
     spec = _vault_spec(_vault_specs(await _project_of(project_id)), vault)
     with store_errors():
-        await managers.run_grant(spec, email.strip())
+        async with vault_state.using(spec):
+            await managers.run_grant(spec, email.strip())
     return {"vault": vault, "email": email.strip()}
 
 
@@ -1234,6 +1230,7 @@ async def set_default_vault(project_id: str, name: str) -> dict[str, Any]:
     except ManifestError as e:
         raise CredentialError(str(e), code="unknown_vault") from e
     await project._reindex_manifest()
+    vault_state.announce_changed()
     return await list_vaults(project_id)
 
 
@@ -1247,6 +1244,7 @@ async def set_vault_pick(project_id: str, name: str) -> dict[str, Any]:
     if name not in known:
         raise CredentialError(f"no vault named {name!r} in this project", code="unknown_vault")
     active.set_vault_pick(project.id, name)
+    vault_state.announce_changed()
     return await list_vaults(project_id)
 
 
@@ -1261,6 +1259,7 @@ def set_global_vault(vault: Optional[Mapping[str, Any]]) -> dict[str, Any]:
             active.set_global_vault(SecretVaultSpec.model_validate(dict(vault)) if vault is not None else None)
     except ValidationError as e:
         raise CredentialError(str(e)) from e
+    vault_state.announce_changed()
     shared = active.global_vault()
     return {"global": shared.model_dump(mode="json") if shared is not None else None}
 
@@ -1290,17 +1289,18 @@ async def active_vault(project_id: str = "", target: str = "") -> dict[str, Any]
     return {"active": used.model_dump(mode="json"), "instructions": instructions}
 
 
-async def vault_read(project_id: str, names: list[str]) -> dict[str, Any]:
+async def vault_read(project_id: str, names: list[str], given: Optional[Mapping[str, str]] = None) -> dict[str, Any]:
     """``names`` through :func:`load`: stored here for the project, else from the vault it is read from — the
     deployment's vault choice, else the person's pick here, else its credential's ``secret_ref``, else the
     project's active vault (``secrets.active``):
     ``{values: {NAME: value}}``. THE ONE verb that answers values — for `flow secrets run` alone, which hands them to one command's environment and saves nothing.
+    ``given``: the values the command already has, compared with the vault's (``conflicts``, see :func:`load`).
     It is asked of the backend so that every read uses the backend's own access to the manager: 1Password
     grants its command line a sign-in per process session, and each agent command is a session of its own."""
     from flow_sdk.secrets.active import read_from_vault  # noqa: PLC0415
     from flow_sdk.secrets.errors import SecretStoreError  # noqa: PLC0415
 
-    return await load(project_id, names, read=read_from_vault, error=SecretStoreError)
+    return await load(project_id, names, read=read_from_vault, error=SecretStoreError, compare=given or {})
 
 
 _BY_ID: Any = object()
@@ -1316,6 +1316,7 @@ async def load(
     placement: Any = None,
     credential: str = "",
     strict: bool = True,
+    compare: Optional[Mapping[str, str]] = None,
 ) -> dict[str, Any]:
     """``names``' values — THE one read of a Credential's values, for a command, a process and a data source
     alike: a connection's variable from its sign-in (the token, refreshed — ``token_for``); the rest from where
@@ -1323,7 +1324,9 @@ async def load(
     vault for what is still missing. ``{values, missing: [{name, why}]}`` — what is not there is named with its
     reason, never dropped in silence. ``project``: the reader's, already read (else by ``project_id``);
     ``credential``: only that Credential's declarations; ``strict=False``: a vault that cannot answer names its
-    variables missing instead of raising (a poll must not fail on it)."""
+    variables missing instead of raising (a poll must not fail on it). ``compare``: values the caller already
+    holds; also answers ``conflicts``, those of them and of the ones stored here that are not the vault's
+    (:func:`_conflicts`). None: nothing is compared."""
     from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare, resolve_project_secrets  # noqa: PLC0415
     from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
 
@@ -1348,15 +1351,18 @@ async def load(
         else:
             group = f" --group {var.group}" if var.group else ""
             missing.append({"name": name, "why": f"not connected: flow connections connect {var.provider}{group}"})
+    used = dict(compare or {})
+    declared = declare(pairs)
     if stored and pairs:
         # As a spawn reads them (``resolve_attached_secrets``): a variable the deployment points at a vault
         # comes from that vault, the rest from where they are stored.
         from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
 
-        declared = declare(pairs)
         here = await resolve_project_secrets(project, only=stored, declared=declared, placement=placement)
-        here |= await read_deployment_refs(project, stored, placement=placement, declared=declared)
-        values.update({n: text for n, v in here.items() if (text := v.get_secret_value().strip())})
+        chosen = await read_deployment_refs(project, stored, placement=placement, declared=declared)
+        texts = {n: text for n, v in (here | chosen).items() if (text := v.get_secret_value().strip())}
+        values.update(texts)
+        used.update({n: text for n, text in texts.items() if n not in chosen})
         stored = [n for n in stored if n not in values]
     if stored:
         try:
@@ -1368,12 +1374,30 @@ async def load(
             return {"values": values, "missing": missing + [{"name": n, "why": str(e)} for n in stored]}
         values.update({name: value.get_secret_value() for name, value in held.items()})
         missing += [{"name": n, "why": "no value in the vault"} for n in stored if n not in held]
-    return {"values": values, "missing": missing}
+    out = {"values": values, "missing": missing}
+    if compare is not None:
+        out["conflicts"] = await _conflicts(used, project, declared)
+    return out
+
+
+async def _conflicts(used: Mapping[str, str], project: Any, declared: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Of ``used`` (``{NAME: the value here}``), those whose vault holds ANOTHER value: ``{name, vault, credential}``,
+    never a value. ``credential``: the one pointing the variable at that vault, which `flow secrets fetch` and
+    `publish` bring back in step; "" when none does. The same value in both places is no conflict."""
+    from flow_sdk.secrets.active import held_in_vault  # noqa: PLC0415
+
+    out = []
+    for name, (vault, value) in (await held_in_vault(used, project, declared=declared)).items():
+        if value.get_secret_value().strip() != used[name].strip():
+            ref = declared[name].spec.vars[name].secret_ref if name in declared else None
+            credential = declared[name].spec.name if ref is not None and ref.vault == vault else ""
+            out.append({"name": name, "vault": vault, "credential": credential})
+    return out
 
 
 async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     """``flow credentials load``: read, now, every variable Credential ``name`` gives a process here, and answer
-    their NAMES — ``{name, loaded, missing: [{name, why}], run}``, never a value. Nothing is kept: a command gets
+    their NAMES — ``{name, loaded, missing: [{name, why}], conflicts, run}``, never a value. Nothing is kept: a command gets
     the values by running through ``run`` (``flow secrets run``), which reads them again, a token refreshed.
     Of several sign-in methods: the one status names (``satisfied_method``); none met, what that one lacks."""
     from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
@@ -1386,7 +1410,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         raise CredentialError(f"no credential named {name!r} here")
     vars = spec.vars or {}
     grouped = ways(vars)
-    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli], project=project)
+    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli], project=project, compare={})
     held = set(got["values"])
     uncovered = None
     if spec.signin_methods:
@@ -1419,6 +1443,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         "name": name,
         "loaded": loaded,
         "missing": missing,
+        "conflicts": [c for c in got["conflicts"] if c["name"] in loaded],
         "run": f"flow secrets run {','.join(loaded)} -- <command>" if loaded else "",
     }
 
@@ -1454,18 +1479,18 @@ async def vault_link(project_id: str, vault: str, scope: str = "") -> dict[str, 
 
 
 async def vault_access(project_id: str, vault: str = "", scope: str = "", change: str = "") -> dict[str, Any]:
-    """Is ``vault`` (default: the one in use) open on this computer — after ``change`` (``open`` / ``close``)
-    when one is asked: ``{vault, state, can_open, can_close, detail}`` (``VaultAccessSpec``). A status runs
+    """Is ``vault`` (default: the one in use) open on this computer — after ``change`` (``open`` / ``close`` /
+    ``cancel``, which stops an open that runs) when one is asked: ``{vault, **VaultAccessSpec}``. A status runs
     nothing that prompts; an open may ask the person in the manager's own app or browser."""
-    from flow_sdk.secrets import managers  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange  # noqa: PLC0415
 
     name, spec = await _scoped_vault(project_id, vault, scope)
     try:
-        asked = managers.AccessChange(change) if change else None
+        asked = AccessChange(change) if change else None
     except ValueError:
-        raise CredentialError(f"unknown access change {change!r}; open or close") from None
+        raise CredentialError(f"unknown access change {change!r}; one of {', '.join(AccessChange)}") from None
     with store_errors():
-        access = await (managers.change_access(spec, asked) if asked else managers.access_of(spec))
+        access = await (vault_state.change_access(spec, asked) if asked else vault_state.access_of(spec))
     return {"vault": name, **access.model_dump(mode="json")}
 
 
@@ -1483,6 +1508,7 @@ async def set_vault(project_id: str, name: str, vault: Optional[Mapping[str, Any
     except (ManifestError, KeyError, ValueError, LookupError) as e:
         raise CredentialError(str(e)) from e
     await project._reindex_manifest()
+    vault_state.announce_changed()
     return await list_vaults(project_id)
 
 
@@ -1497,7 +1523,8 @@ async def prepare_vault(vault: Mapping[str, Any]) -> None:
     from flow_sdk.secrets import managers  # noqa: PLC0415
 
     with store_errors():
-        await managers.prepare(vault)
+        async with vault_state.using(managers.vault_parts(vault)[0]):  # looking for the place can sign in
+            await managers.prepare(vault)
 
 
 async def cloud_link(project_id: str) -> dict[str, Any]:
@@ -1555,15 +1582,21 @@ async def discover_manager(manager: str, project_id: str = "") -> dict[str, Any]
 
         used = read_cloud_link(Path(project.fs_storage_mount_path)) or _cloud_default()
     with store_errors():
-        found = await managers.discover(manager, project_name=project.name if project else "", cloud=used)
+        async with vault_state.using(manager):
+            found = await managers.discover(manager, project_name=project.name if project else "", cloud=used)
     return {"discovery": found.model_dump(mode="json") if found is not None else None}
 
 
 async def sign_in_manager(manager: str) -> dict[str, Any]:
     """Sign this machine in to ``manager`` (it may ask in its app or browser): ``{ok, detail}``."""
+    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.cloud_driver_spec import CloudAccess  # noqa: PLC0415
     from flow_sdk.secrets import managers  # noqa: PLC0415
 
-    ok, detail = await managers.sign_in(manager)
+    if cloud_drivers.known(cloud := managers.get_manager(manager).cloud_provider):  # one sign-in, the cloud's
+        signed = await cloud_drivers.change_access(cloud, cloud_drivers.AccessChange.LOGIN)
+        return {"ok": signed.state == CloudAccess.SIGNED_IN and not signed.detail, "detail": signed.detail}
+    ok, detail = await vault_state.sign_in(manager)
     return {"ok": ok, "detail": detail}
 
 
@@ -1571,7 +1604,8 @@ async def install_manager(manager: str) -> dict[str, Any]:
     """Install ``manager``'s command line here: ``{ok, detail}``."""
     from flow_sdk.secrets.setup_wizard import install_manager as install  # noqa: PLC0415
 
-    ok, detail = await install(manager)
+    async with vault_state.using(manager):
+        ok, detail = await install(manager)
     return {"ok": ok, "detail": detail}
 
 
@@ -1585,7 +1619,8 @@ async def cloud_projects(provider: str) -> dict[str, Any]:
         return {"discovery": None}
     with store_errors():
         # No project and no link: the store lists the projects instead of proposing one.
-        found = await managers.discover(spec.name, project_name="", cloud=None)
+        async with vault_state.using(spec.name):
+            found = await managers.discover(spec.name, project_name="", cloud=None)
     return {"discovery": found.model_dump(mode="json") if found else None}
 
 

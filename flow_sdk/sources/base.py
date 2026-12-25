@@ -119,8 +119,8 @@ class Source:
     webhook_account: ClassVar[Optional[Callable[..., Any]]] = None
     #: ``webhook_targets(payload) -> list[WebhookTargetSpec]``: one delivery split by the account it is for.
     webhook_targets: ClassVar[Optional[Callable[..., Any]]] = None
-    #: ``webhook_authentic(headers, body, credentials) -> bool``: the provider's signature over a delivery's
-    #: raw body; declared, it is required.
+    #: ``webhook_authentic(headers, body, credentials, url) -> bool``: the provider's signature over a delivery's
+    #: raw body (and, for a provider that signs it, the address it called); declared, it is required.
     webhook_authentic: ClassVar[Optional[Callable[..., bool]]] = None
     #: ``webhook_reply(payload, config) -> (body, media_type) | None``: what the provider is answered with.
     webhook_reply: ClassVar[Optional[Callable[..., Any]]] = None

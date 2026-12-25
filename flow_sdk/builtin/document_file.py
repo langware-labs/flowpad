@@ -1,8 +1,7 @@
-"""``DocumentFile`` — a ``.docx`` / ``.txt`` file inside a docs folder.
+"""``DocumentFile`` — an Office document or a text file inside a docs folder.
 
-Listed with the markdown Documents. A ``.docx`` opens in the Word editor, a
-``.txt`` as text. The extractor lives in
-``flow_sdk/assets/types/document_file.py``, the type registration in
+Listed with the markdown Documents. The formats (``DOCUMENT_FILE_EXTS``) and the
+extractor live in ``flow_sdk/assets/types/document_file.py``, the type registration in
 ``flow_sdk/schema/type_info/document_file_type_info.py``.
 """
 from __future__ import annotations
@@ -14,7 +13,7 @@ from flow_sdk.core import Entity
 class DocumentFile(Entity):
     type: str = APIField(default="document_file")
     title: str = APIField("")
-    # "docx" | "txt" — the on-disk format; picks the preview renderer.
+    # The file's extension, without the dot; picks what opens it.
     format: str = APIField("")
     asset_ref: str = APIField(default="", sharing=Sharing.PRIVATE)
     # The containing directory, so the Documents folder view lists this file.

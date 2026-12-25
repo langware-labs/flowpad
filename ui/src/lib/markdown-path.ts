@@ -30,8 +30,7 @@ export function isMarkdownDocumentPath(path?: string | null): boolean {
   return Boolean(path && markdownPathRe().test(path));
 }
 
-/** A read-only document file (`.docx` / `.txt`) the Documents tree lists beside
- *  markdown — the `document_file` type, opened in its read-only preview. */
+/** A document file the Documents tree lists beside markdown — the `document_file` type. */
 export function isDocumentFilePath(path?: string | null): boolean {
   const lower = path?.toLowerCase();
   return Boolean(lower && documentFileExtensions().some((ext) => lower.endsWith(`.${ext.toLowerCase()}`)));

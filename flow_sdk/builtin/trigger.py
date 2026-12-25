@@ -1647,32 +1647,47 @@ class Trigger(ProjectedFields, Entity):
 
     @core_action.post(action_name="propose")
     async def propose_action(cls, request: Request) -> ApiResponse:
-        """POST /api/v1/graph/trigger/propose — a helper's change to the automation form a person has open.
+        """POST /api/v1/graph/trigger/propose — a change to the automation form beside a chat.
 
-        Body ``{"process_id", "form": {<AutomationForm fields>}}``: only the fields named change, on the page,
-        unsaved. ``"form": null`` drops what was proposed (the page, after Save). No automation is created,
-        changed or turned on here."""
+        Body ``{"process_id", "automation": <id, or null for a new one>, "form": {<AutomationForm fields>}}``: only
+        the fields named change, on the page, unsaved. No automation is created, changed or turned on here."""
         from pydantic import ValidationError  # noqa: PLC0415
 
         from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.builtin.agentic_process.display_context import NoFormOpen  # noqa: PLC0415
         from flow_sdk.schema.data_spec.automation_spec import AutomationForm  # noqa: PLC0415
         from flow_sdk.schema.data_spec.spec import validation_summary  # noqa: PLC0415
 
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else None) or {}
-        given = body.get("form")
         try:
-            fields = None if given is None else AutomationForm.model_validate(given).model_dump(mode="json", exclude_unset=True)
+            fields = AutomationForm.model_validate(body.get("form") or {}).model_dump(mode="json", exclude_unset=True)
         except ValidationError as exc:
             return ApiFailResponse(message=f"That can't go in the form: {validation_summary(exc)}", status_code=422)
         process = await AgenticProcess.get_by_id(str(body.get("process_id") or ""))
         if process is None:
             return ApiFailResponse(message="That session does not exist.", status_code=404)
-        try:
-            return ApiSuccessResponse(data=await process.propose_form(fields))
-        except NoFormOpen as exc:
-            return ApiFailResponse(message=str(exc), status_code=409)
+        return ApiSuccessResponse(data=await process.propose_form(fields, body.get("automation") or None))
+
+    @core_action.post(action_name="link-chat")
+    async def link_chat_action(self, request: Request) -> ApiResponse:
+        """POST /api/v1/graph/trigger/{id}/link-chat ``{"process_id"}`` — this automation is the one that chat
+        works on, and an automations page beside it becomes this one. Called after every save, the page's and the
+        chat's own."""
+        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() if request_info else None) or {}
+        process = await AgenticProcess.get_by_id(str(body.get("process_id") or ""))
+        if process is None:
+            return ApiFailResponse(message="That session does not exist.", status_code=404)
+        shown = (process.context_data or {}).get("last_shown") or {}
+        options, beside = shown.get("options") or {}, None
+        if shown.get("view_type") == "automations" and options.get("trigger") != str(self.id):
+            came_from = {k: options[k] for k in ("message", "conversation", "back") if k in options}
+            beside = {**shown, "options": {"trigger": str(self.id), **came_from}}
+        # The same key as the page's Vibe button (``MessageRulePage.tsx``).
+        await process.settle_on(self.typeid, f"automation:{self.id}", beside)
+        return ApiSuccessResponse(data={"id": self.id})
 
     @core_action.get(action_name="samples")
     async def samples_action(self, request: Request) -> ApiResponse:

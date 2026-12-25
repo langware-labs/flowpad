@@ -14,7 +14,9 @@ from pydantic import SecretStr
 from flow_sdk.builtin import credential_service as svc
 from flow_sdk.schema.data_spec.secret_vault_spec import SecretVaultSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
-from flow_sdk.secrets import StoreAccessDenied
+from flow_sdk.secrets import StoreAccessDenied, access
+from flow_sdk.secrets.errors import SecretStoreError
+from flow_sdk.secrets.managers import ManagedStore
 from flow_sdk.secrets.store import SecretStore, plain_values, register_store
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
@@ -27,10 +29,11 @@ READY: set[str] = set()
 
 class _MemConfig(DataSpec):
     vault: str
+    account: str = ""
 
 
 @register_store
-class MemVaultStore(SecretStore):
+class MemVaultStore(ManagedStore):
     type_name = "memvault"
     config_spec = _MemConfig
 
@@ -56,13 +59,15 @@ def memvault(monkeypatch):
     from flow_sdk.secrets import managers
 
     VAULTS.clear(), DENIED.clear(), GRANTS.clear(), READY.clear()
+    monkeypatch.setattr(access, "_known", {})
+    monkeypatch.setattr(access, "_rechecks", {})
     real_get, real_list = managers.get_manager, managers.list_managers
     fake = managers.SecretManagerSpec.model_validate(
         {"name": "memvault", "title": "Mem vault", "check": "true", "grant": "true"}
     )
 
     def store_for(vault):
-        return SecretStore.from_ref({"type": "memvault", "config": {"vault": vault.config["vault"]}})
+        return SecretStore.from_ref({"type": "memvault", "config": managers.vault_parts(vault)[1]})
 
     async def run_check(vault):
         return vault.config["vault"] in READY
@@ -278,22 +283,80 @@ async def test_a_vault_read_answers_values_refuses_a_sealed_vault_and_saves_noth
     assert not (Path(project.fs_storage_mount_path) / ".env.local").exists()
 
 
-async def test_vault_access_status_open_close(home, project, pid, monkeypatch, tmp_path):
-    """A manager's ``status`` / ``login`` / ``close`` are its access API: sealed → open → sealed, by its own commands."""
+async def test_a_value_that_is_not_the_vaults_is_a_conflict_named_and_never_shown(home, project, pid, switch):
+    """A key stored here and an older or newer one in the vault: the one here was used and nobody was told."""
+
+    async def conflicts(**given: str) -> list[dict]:
+        return (await svc.vault_read(pid, ["ACME_KEY"], given))["conflicts"]
+
+    switch.flag.touch()
+    await _vault(pid, "team")
+    await _cred(pid, {"ACME_KEY": "same"})
+    await svc.publish("acme", pid, "team")
+    assert await conflicts(ACME_TOKEN="only here") == [], "equal values, and a name the vault lacks, are no conflict"
+
+    VAULTS["v-team"].update(ACME_KEY="rotated", ACME_TOKEN="rotated")
+    named = [{"name": n, "vault": "team", "credential": "acme"} for n in ("ACME_TOKEN", "ACME_KEY")]
+    assert await conflicts(ACME_TOKEN="from a session") == named
+    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "same"}, "warned, not switched"
+    loaded = await svc.load_credential("acme", pid)
+    assert loaded["conflicts"] == named[1:] and "rotated" not in str(loaded)
+
+    switch.flag.unlink()
+    assert await conflicts() == [], "a sealed vault is not asked: it would prompt"
+    switch.flag.touch()
+    await svc.fetch("acme", pid)
+    assert await conflicts() == [], "fetch ends it"
+
+
+@pytest.fixture
+def switch(monkeypatch, tmp_path):
+    """A manager that is open while a file exists: ``switch.flag``; ``switch(**over)`` changes its manifest."""
     from flow_sdk.secrets import managers
 
     flag = tmp_path / "open"
     sh = lambda body: f"sh -c '{body}'"  # noqa: E731
-    fake = managers.SecretManagerSpec.model_validate(
-        {
-            "name": "memvault",
-            "check": "true",
-            "status": sh(f"test -f {flag}"),
-            "close": sh(f"rm -f {flag}"),
-            "login": {os_name: sh(f"touch {flag}") for os_name in managers.OSES},
-        }
-    )
-    monkeypatch.setattr(managers, "get_manager", lambda n: fake)
+    base = {
+        "name": "memvault",
+        "title": "Mem vault",
+        "icon": "brands.1password",
+        "check": "true",
+        "status": sh(f"test -f {flag}"),
+        "close": sh(f"rm -f {flag}"),
+        "login": {os_name: sh(f"touch {flag}") for os_name in managers.OSES},
+    }
+
+    def change(**over):
+        spec = managers.SecretManagerSpec.model_validate(base | over)
+        monkeypatch.setattr(managers, "get_manager", lambda n: spec)
+
+    change.flag = flag
+    change()
+    return change
+
+
+@pytest.fixture
+def said(monkeypatch) -> list[str]:
+    """One entry per ``secrets.changed`` the app would hear."""
+    from flow_sdk.tags import on_tag
+
+    heard: list[str] = []
+    off = on_tag(access.CHANGED_TAG, lambda event: heard.append(event.tag))
+    yield heard
+    off()
+
+
+async def _heard(said: list[str]) -> int:
+    from flow_sdk.tags.bus import drain
+
+    await drain()
+    count = len(said)
+    said.clear()
+    return count
+
+
+async def test_vault_access_status_open_close(home, project, pid, switch):
+    """A manager's ``status`` / ``login`` / ``close`` are its access API: sealed → open → sealed, by its own commands."""
     await _vault(pid, "team")
     sealed = await svc.vault_access(pid, "team")
     assert (sealed["state"], sealed["can_open"], sealed["can_close"]) == ("sealed", True, False)
@@ -301,12 +364,147 @@ async def test_vault_access_status_open_close(home, project, pid, monkeypatch, t
     assert (opened["state"], opened["can_open"], opened["can_close"]) == ("open", False, True)
     assert (await svc.vault_access(pid)) == {**opened, "vault": "team"}, "no name: the vault in use"
     assert (await svc.vault_access(pid, "team", change="close"))["state"] == "sealed"
-    monkeypatch.setattr(managers, "get_manager", lambda n: fake.model_copy(update={"status": "", "close": ""}))
+    switch(status="", close="")
     unknown = await svc.vault_access(pid, "team", change="close")
     assert (unknown["state"], unknown["can_close"]) == ("unknown", False) and "no close" in unknown["detail"]
     for bad in ({"scope": "global"}, {"scope": "nope"}, {"change": "nope"}):
         with pytest.raises(svc.CredentialError):
             await svc.vault_access(pid, "team", **bad)
+
+
+async def test_opening_from_the_terminal_says_the_person_is_still_being_asked(monkeypatch):
+    """A person may take longer than a request waits: that is not a server that does not answer."""
+    from typer.testing import CliRunner
+
+    from flow_sdk.cli.commands import secrets_cmd
+
+    lagging: list[bool] = []
+    monkeypatch.setattr(secrets_cmd, "discover_port", lambda required=True: 4321)
+    monkeypatch.setattr(secrets_cmd, "_project_id", lambda port, project: "p")
+    monkeypatch.setattr(secrets_cmd, "post_graph_json", lambda url, body, **kw: lagging.append(kw["answer_may_lag"]) or {})
+    ended = CliRunner().invoke(secrets_cmd.secrets_app, ["open", "team"])
+    assert (ended.exit_code, lagging) == (1, [True])
+    assert '"waiting": true' in ended.stdout and "did not answer" not in ended.output
+
+
+async def test_a_local_store_is_always_open(tmp_path):
+    local = SecretStore.from_ref({"type": "env_file", "config": {"env_file_path": str(tmp_path / ".env.local")}})
+    closed = await local.close()
+    assert (closed.state, closed.can_close) == ("open", False)
+
+
+async def test_every_listing_says_the_manager_and_the_last_known_access(home, project, pid, switch, said):
+    """Type and state travel together, a listing runs no manager, and the app hears each change once."""
+    await _vault(pid, "team")
+    await _vault(pid, "ops")
+    assert await _heard(said) == 2, "each vault added"
+    row = (await svc.list_vaults(pid))["active"]
+    assert (row["name"], row["icon"], row["access"]) == ("ops", "brands.1password", None), "nobody asked yet"
+    await svc.vault_access(pid, "ops")
+    assert await _heard(said) == 1
+    await svc.vault_access(pid, "team")
+    assert await _heard(said) == 0, "the same sign-in, the same answer"
+
+    opened = await svc.vault_access(pid, "ops", change="open")
+    assert await _heard(said) == 2, "asking the person, then open"
+    listed = await svc.list_vaults(pid)
+    assert [r["access"]["state"] for r in listed["rows"]] == ["open", "open"], "one sign-in opened the other vault too"
+    assert {"vault": "ops", **(await svc.active_vault(pid))["active"]["access"]} == opened
+
+    switch.flag.unlink()  # sealed by itself: the listing keeps the last answer until someone asks
+    assert (await svc.list_vaults(pid))["active"]["access"]["state"] == "open"
+    with pytest.raises(svc.CredentialError):
+        await svc.vault_read(pid, ["STRIPE_API_KEY"])
+    assert (await svc.list_vaults(pid))["active"]["access"]["state"] == "sealed", "a refused read told"
+    await svc.set_vault_pick(pid, "team")
+    assert await _heard(said) == 2, "the seal, then the pick"
+
+
+async def test_a_store_saved_under_the_old_name_answers_as_its_manager(monkeypatch):
+    from flow_sdk.secrets import managers
+
+    managers.store_class("gcp")  # loads its store.py
+    monkeypatch.setattr(managers, "tool_missing", lambda vault: "gcloud")
+    store = SecretStore.from_ref({"type": "gcp_secret_manager", "config": {"project": "p"}})
+    assert (await store.access()).state == "not_installed"
+
+
+async def test_each_account_is_a_sign_in_of_its_own(switch):
+    """What a ``status`` runs with tells sign-ins apart: 1Password's account, never the vault's name."""
+    switch(env={"ACCOUNT": "{account}"})
+    a, same, b = [
+        SecretVaultSpec(manager="memvault", config={"vault": v, "account": account})
+        for v, account in (("one", "acme"), ("two", "acme"), ("one", "home"))
+    ]
+    await access.access_of(a)
+    assert access.last_access(same).state == "sealed" and access.last_access(b) is None
+
+
+async def test_saving_a_vault_tells_when_it_signed_in_even_if_the_save_was_refused(home, project, pid, switch, monkeypatch):
+    """Looking for the place a vault names can unlock its manager: 1Password's ``op vault get``."""
+    from flow_sdk.secrets import managers
+
+    await _vault(pid, "team")
+    assert (await svc.vault_access(pid, "team"))["state"] == "sealed"
+
+    async def prepare(vault):
+        switch.flag.touch()
+        raise SecretStoreError("no such vault")
+
+    monkeypatch.setattr(managers, "prepare", prepare)
+    with pytest.raises(SecretStoreError):
+        await _vault(pid, "ops")
+    assert [r["access"]["state"] for r in (await svc.list_vaults(pid))["rows"]] == ["open"]
+
+
+async def test_a_vault_that_seals_itself_is_asked_once_when_its_idle_time_is_over(
+    home, project, pid, switch, said, monkeypatch
+):
+    """Asking may count as a use, so it is never polled: one question per sign-in, after the idle time, and none
+    while it is sealed."""
+    import asyncio
+
+    asked: list[str] = []
+    real = access.access_of
+
+    async def counted(vault):
+        asked.append(vault.config["vault"])
+        return await real(vault)
+
+    monkeypatch.setattr(access, "_IDLE_MARGIN_S", -0.9)  # idle_seconds 1 → 0.1s
+    switch(idle_seconds=1)
+    await _vault(pid, "team")
+    await _vault(pid, "ops")
+    await svc.vault_access(pid, "team", change="open")
+    await svc.vault_access(pid, "ops")
+    await _heard(said)
+    monkeypatch.setattr(access, "access_of", counted)
+    switch.flag.unlink()
+    assert asked == [] and len(access._rechecks) == 1, "one timer for both vaults"
+    async with asyncio.timeout(5):
+        while access._rechecks or not asked:
+            await asyncio.sleep(0.02)
+    assert len(asked) == 1, "asked once, and never again while sealed"
+    assert await _heard(said) == 1
+    assert {r["access"]["state"] for r in (await svc.list_vaults(pid))["rows"]} == {"sealed"}
+
+
+async def test_a_missing_tool_or_an_unknown_manager_is_not_installed_without_asking(switch):
+    from flow_sdk.secrets import active, managers
+
+    switch(check="no-such-tool-here get", status="no-such-tool-here whoami")
+    row = active.describe(active.SecretScope.GLOBAL, "global", SecretVaultSpec(manager="memvault", config={"vault": "v"}))
+    assert (row.access.state, row.usable) == ("not_installed", False)
+    assert (await access.access_of(row.vault)).state == "not_installed"
+    switch()  # installed since: what was known is no answer any more
+    assert active.describe(active.SecretScope.GLOBAL, "global", row.vault).access is None
+    with pytest.MonkeyPatch.context() as patch:
+
+        def unknown(name):
+            raise managers.UnknownSecretManager(name, [])
+
+        patch.setattr(managers, "store_for", lambda vault: unknown(vault.manager))
+        assert (await access.access_of(SecretVaultSpec(manager="gone"))).state == "not_installed"
 
 
 async def test_a_vault_read_follows_the_vault_a_variable_is_referenced_to(home, project, pid):
@@ -464,6 +662,7 @@ async def test_loading_a_credential_answers_names_and_the_run_command_never_a_va
     got = await svc.load_credential("mail", pid)
     assert got == {
         "name": "mail", "loaded": ["MAIL_ADDRESS", "MAIL_TOKEN"], "missing": [],
+        "conflicts": [],
         "run": "flow secrets run MAIL_ADDRESS,MAIL_TOKEN -- <command>",
     }
     state = "partial"  # signed in, short of a scope: the same verdict the Credentials screen shows
