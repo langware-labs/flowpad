@@ -50,6 +50,10 @@ async def line(request, monkeypatch):
 on = pytest.mark.parametrize
 
 
+async def test_each_way_of_starting_a_call_has_one_shipped_channel():
+    assert sorted(DataDriver.loaded(name).cls.capabilities.calls.value for name in VOICE_CHANNELS) == ["clip", "dial", "webrtc"]
+
+
 @on("line", VOICE_CHANNELS, indirect=True)
 async def test_a_call_on_any_voice_channel_reads_as_the_same_kind_of_thread(line):
     from flow_sdk.builtin.deployment_timeline import threads

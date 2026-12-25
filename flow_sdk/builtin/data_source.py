@@ -346,8 +346,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             data["config"] = config
             if not data.get("allowed_senders"):
                 data["allowed_senders"] = moved
-        if isinstance(data.get("allowed_senders"), (list, tuple)):
-            data["allowed_senders"] = [s for s in (str(x).strip() for x in data["allowed_senders"]) if s]
+        senders = data.get("allowed_senders")
+        if isinstance(senders, str):  # as typed (the CLI's ``--config``): split like any other list setting
+            from flow_sdk.sources.config import coerce_value  # noqa: PLC0415
+
+            senders = coerce_value(cls.model_fields["allowed_senders"], senders)
+        if isinstance(senders, (list, tuple)):
+            data["allowed_senders"] = [s for s in (str(x).strip() for x in senders) if s]
         return data
 
     @model_validator(mode="after")
