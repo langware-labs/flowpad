@@ -106,6 +106,14 @@ describe('QuickPromptsMenu', () => {
     expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
   });
 
+  it('the X on the icon picker closes the picker and keeps the prompts open', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.click(await screen.findByTestId('icon-color-close'));
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
   it('a prompt with its own icon is drawn as that icon', async () => {
     (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
     await open();

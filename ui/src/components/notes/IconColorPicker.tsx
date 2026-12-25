@@ -1,12 +1,15 @@
 import React from 'react';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { X } from 'lucide-react';
 import { IconGrid } from '@src/components/ui/icon-picker';
+import { PopoverClose } from '@src/components/ui/popover';
 import { noteSwatchHex, type NoteColorToken } from './note-palette';
 import { NoteColorPicker } from './NoteViews';
 
 /**
  * Picks an icon and its colour — a tab's, a quick prompt's: the note swatches, a search over every icon,
- * and Reset back to the icon it has by default. Only the grid scrolls.
+ * and Reset back to the icon it has by default. Only the grid scrolls. Lives in a `PopoverContent`,
+ * which its X closes.
  */
 export function IconColorPicker({
   icon,
@@ -25,10 +28,19 @@ export function IconColorPicker({
   onChange: (icon: string | null, color: NoteColorToken | null) => void;
   onReset: () => void;
 }) {
+  const { t } = useLingui();
   return (
     <div className="w-[344px] p-2" data-testid="icon-color-picker">
-      <div className="mb-2">
+      <div className="mb-2 flex items-center justify-between">
         <NoteColorPicker value={color} onChange={(next) => onChange(icon, next)} />
+        <PopoverClose
+          title={t`Close`}
+          aria-label={t`Close`}
+          data-testid="icon-color-close"
+          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </PopoverClose>
       </div>
       <IconGrid
         value={icon}

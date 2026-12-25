@@ -231,7 +231,7 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
             data-testid="quick-prompt-icon"
             className="flex shrink-0 rounded hover:bg-muted"
           >
-            <NoteIcon note={note} size={18} />
+            <NoteIcon note={note} size={27} />
           </button>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-auto p-0">
