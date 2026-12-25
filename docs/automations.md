@@ -228,7 +228,7 @@ ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_pro
 session id is one machine's, so no `trigger.json` can say it.
 
 - **Linked both ways, in shared context.** `Trigger.link_process` puts the rule and the session in each
-  other's shared context; the session's toolbar shows the rule as a chip that opens its quick card (`AutomationQuickCard`: runs, switch, delete, Run now), the rule's page shows the session
+  other's shared context; the session's toolbar shows the rule as a chip that opens its quick card (`AutomationQuickCard`: runs, switch, delete, Run now) — several share one chip, whose list pauses or resumes a repeating one and deletes any — the rule's page shows the session
   as "Created through", and `pending_callbacks(process)` reads the waiting ones back through that link. The screen says it as "run process <name> with prompt"
   (`ThenPart` kind `run_process`): the name is the session's chip, "prompt" opens the text. At most `MAX_PENDING_CALLBACKS` wait per session.
 - **The fire** (`PromptProcessActionHandler` → `AgenticProcess.deliver_when_idle`): the session's closed

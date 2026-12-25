@@ -4,31 +4,24 @@
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowRight, Trash2 } from 'lucide-react';
-import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { EntityCardRows } from '@src/components/entity-card/EntityCardRows';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
-import {
-  useAutomation,
-  useDeleteAutomation,
-  useRunOnce,
-  useSetAutomationEnabled,
-} from '@src/hooks/automations/useAutomations';
+import { useAutomation, useRunOnce } from '@src/hooks/automations/useAutomations';
 import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { notify } from '@src/notifications';
 import { canSwitch, RunNow } from './AutomationRow';
 import { nextRunOf, useAutomationWords } from './automation-words';
+import { failed, useAutomationControls } from './use-automation-controls';
 
 export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string; onClose: () => void }) {
   const { t } = useLingui();
   const words = useAutomationWords();
   const { navigation } = useDockNavigation();
   const { automation: a, isLoading, error } = useAutomation(triggerId);
-  const setEnabled = useSetAutomationEnabled();
+  const { switching, setOn, askDelete } = useAutomationControls();
   const runOnce = useRunOnce();
-  const remove = useDeleteAutomation();
 
   if (!a) {
     return (
@@ -48,8 +41,6 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
     { label: t`Next run`, value: ended ? '' : words.at(nextRunOf(a)) },
     ended ? { label: ended, value: words.at(a.ended_at) } : { label: t`Ends`, value: words.at(a.until) },
   ].filter((row) => row.value);
-  const failed = (title: string) => (e: Error) =>
-    notify.error({ title, message: errorMessage(e, title), forceToast: true });
 
   return (
     <div data-testid="automation-card">
@@ -68,10 +59,8 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
           ) : (
             <Switch
               checked={a.enabled}
-              disabled={setEnabled.isPending || !canSwitch(a)}
-              onCheckedChange={(enabled) =>
-                setEnabled.mutate({ triggerId, enabled }, { onError: failed(t`Could not change it`) })
-              }
+              disabled={switching || !canSwitch(a)}
+              onCheckedChange={(enabled) => setOn(a, enabled)}
               aria-label={a.enabled ? t`Turn off` : t`Turn on`}
               data-testid="automation-card-toggle"
             />
@@ -83,11 +72,7 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
               className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
               onClick={() => {
                 onClose();
-                showDeleteAssetModal({
-                  name: a.name,
-                  description: words.deleteNote(a),
-                  onConfirm: () => remove.mutateAsync(triggerId),
-                });
+                askDelete(a);
               }}
               title={t`Delete`}
               aria-label={t`Delete`}
