@@ -8,7 +8,7 @@ import { ME, message, OTHER, uuid } from '../support/conversation-screen';
 import { AUTOMATIONS, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, MONITORING, PULL_REQUEST, type ConversationType } from '../support/conversation-types';
 
 const files = Object.fromEntries(
-  await Promise.all(Object.entries(SHIPPED_APPS).map(async ([name, app]) => [name, await app.load()] as const)),
+  await Promise.all(Object.entries(SHIPPED_APPS).map(async ([name, load]) => [name, await load()] as const)),
 );
 const underTest = ({ app, conversation, answers = {} }: ConversationType, over: Record<string, unknown> = {}): AppUnderTest => ({
   html: files[app],

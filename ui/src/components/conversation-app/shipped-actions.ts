@@ -21,7 +21,7 @@ import {
   type FlowMessage,
   type IssueManualStatus,
 } from '@sdk';
-import { fixPointer, resolveFixPointer } from '@src/components/asset-counters/issue-counters';
+import { resolveFixPointer } from '@src/components/asset-counters/issue-counters';
 import { openWikiModal } from '@src/components/wiki-tip';
 import { entityDock } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -105,7 +105,7 @@ export const SHIPPED_APP: Record<string, Action> = {
   },
   'issue.fix': async ({ message, navigation }, args) => {
     const { issue } = issueOf(message(args.message));
-    const to = (await resolveFixPointer(issue)) ?? fixPointer(issue);
+    const to = await resolveFixPointer(issue);
     if (to) navigation.openDockOnThisPage(to);
   },
 

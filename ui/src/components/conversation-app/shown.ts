@@ -74,7 +74,6 @@ export function readShown(raw: unknown, rules: ShownRules): AppShown | null {
         .filter(([, list]) => list.length),
     ),
     panel: title ? { title, badge: typeof badge === 'number' && badge > 0 ? Math.floor(badge) : undefined } : null,
-    page: raw.page === true,
     fold: Array.isArray(raw.fold) ? [...new Set(raw.fold.filter(known))] : [],
   };
 }

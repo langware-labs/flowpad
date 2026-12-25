@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('CSS', { escape: (id: string) => id });
   Element.prototype.scrollIntoView = vi.fn();
-  SHIPPED_APPS.findings = { name: 'findings', load };
+  SHIPPED_APPS.findings = load;
   APP_OF_KIND.findings = 'findings';
 });
 afterEach(() => {

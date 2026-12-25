@@ -56,14 +56,13 @@ describe('what an app may show', () => {
         toolbar: [{ id: 'ok', label: ' Go ' }, { id: 'ok', label: 'twice' }, { label: 'no id' }, 'x', { id: 'y', label: 7 }],
         actions: { m1: [{ id: 'a', label: 'A' }], unknown: [{ id: 'b', label: 'B' }] },
         panel: { title: 'x'.repeat(200), badge: 'many' },
-        page: 'yes',
         fold: ['m1', 'm1', 'unknown', 3],
       },
       rules,
     )!;
     expect(shown.toolbar!.map((a) => [a.id, a.label])).toEqual([['ok', 'Go']]);
     expect(Object.keys(shown.actions!)).toEqual(['m1']);
-    expect([shown.panel?.title.length, shown.panel?.badge, shown.page, shown.fold]).toEqual([40, undefined, false, ['m1']]);
+    expect([shown.panel?.title.length, shown.panel?.badge, shown.fold]).toEqual([40, undefined, ['m1']]);
     expect(readShown({ toolbar: Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, label: 'x' })) }, rules)!.toolbar!.length).toBe(8);
   });
 
@@ -118,7 +117,7 @@ describe('which app a conversation is shown through', () => {
   afterEach(() => void delete SHIPPED_APPS.fake);
 
   it('the channel says, before what this computer chose', () => {
-    SHIPPED_APPS.fake = { name: 'fake', load: () => Promise.resolve('') };
+    SHIPPED_APPS.fake = () => Promise.resolve('');
     const conversation = has('private', { role: 'app' });
     expect(activeAppOf(conversation)).toMatchObject({ key: chosen, shipped: false });
     vi.spyOn(conversation, 'channel_spec', 'get').mockReturnValue({ app: 'fake' } as never);

@@ -284,7 +284,6 @@ export function ConversationPanel({
   // still exist in the DB stamped with task typeid; they no longer surface
   // here and need to be cleaned up out of band if visibility is desired.)
   const targetStr = convEntity?.typeId ? convEntity.typeId.toString() : '';
-  const showRuns = !!targetStr;
   const { processes: runProcesses } = useProcessesForTarget(targetStr, {
     enabled: !!targetStr,
   });
@@ -331,7 +330,7 @@ export function ConversationPanel({
     ...(runEntries.length ? [{ id: 'runs' as const, label: t`Runs`, icon: History, badge: runEntries.length }] : []),
   ];
 
-  const drawerChildren: Partial<Record<ConversationSideTab, React.ReactNode>> = {
+  const drawerChildren: Record<ConversationSideTab, React.ReactNode> = {
     app: <div ref={setAppPlace} className="flex min-h-0 flex-1 flex-col" />,
     context: (
       <ConversationContextPanel
@@ -344,15 +343,13 @@ export function ConversationPanel({
         onSelectEntity={selectEntity}
       />
     ),
-  };
-  if (showRuns) {
-    drawerChildren.runs = (
+    runs: (
       <ProcessRunsPanel
         entries={runEntries}
         currentEntry={runEntries.find((e) => e.process.id === focusedRunId) ?? null}
       />
-    );
-  }
+    ),
+  };
 
   /** The person opened or closed the drawer. Closing it on the app's tab is remembered for that app. */
   const showSide = (open: boolean, tab: ConversationSideTab = activeTab) => {
@@ -368,12 +365,12 @@ export function ConversationPanel({
   // it here on demand. No-op when the conversation has no Runs target.
   const openRun = useCallback(
     (processId: string) => {
-      if (!showRuns) return;
+      if (!targetStr) return;
       setFocusedRunId(processId);
       setActiveSideTab('runs');
       setSideOpen(true);
     },
-    [showRuns],
+    [targetStr],
   );
 
   const { cloudUser } = useAuth();

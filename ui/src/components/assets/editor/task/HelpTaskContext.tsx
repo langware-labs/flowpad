@@ -89,7 +89,7 @@ export function DiscussInConversation({ conversationId }: { conversationId: stri
  * none, with a line saying whether one is coming. A received request's diagnosis is a file of its message: the hook reads again once that lands.
  */
 export function HelpTaskContextSection({ conversationId, fallback }: { conversationId: string; fallback: ReactNode }) {
-  const [state] = useHelpRequestDiagnosis(conversationId);
+  const state = useHelpRequestDiagnosis(conversationId);
   if (!state?.availability) return <>{fallback}</>;
   if (!state.diagnosis && !state.finding) {
     return (

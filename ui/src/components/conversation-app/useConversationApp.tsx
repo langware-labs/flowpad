@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
 import type { AppAction, AppShown } from '@sdk/apps/conversation-app';
@@ -6,7 +6,6 @@ import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
 import { deepEqual } from '@sdk/utils/deep-equal';
 import { ProposedReply } from '@src/components/nano-app/ProposedReply';
-import { errorMessage } from '@src/lib/error-message';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { runAction } from './actions';
 import { activeAppOf } from './active-app';
@@ -55,7 +54,7 @@ export interface ConversationAppView {
   page: ReactNode;
 }
 
-const NOTHING = { html: null, shown: null, stopped: null, failure: null, proposed: null };
+const NOTHING = { html: null, shown: null, stopped: false, failure: null, proposed: null };
 
 /** The app this conversation is shown through, running (`active-app.ts` says which one). */
 export function useConversationApp(input: ConversationAppInput): ConversationAppView {
@@ -69,11 +68,15 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
   const [state, setState] = useState<{
     html: string | null;
     shown: AppShown | null;
-    stopped: string | null;
+    stopped: boolean;
     failure: string | null;
     proposed: string | null;
   }>(NOTHING);
-  const say = useCallback((next: Partial<typeof state>) => setState((held) => ({ ...held, ...next })), []);
+  const say = (next: Partial<typeof state>) => setState((held) => ({ ...held, ...next }));
+  const stop = (why: unknown) => {
+    console.error(`[conversation app ${key}]`, why);
+    say({ stopped: true });
+  };
 
   useEffect(() => {
     setState(NOTHING);
@@ -81,52 +84,44 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     let current = true;
     app.load().then(
       (html) => current && say({ html }),
-      (error) => current && say({ stopped: errorMessage(error, 'not loaded') }),
+      (error) => current && stop(error),
     );
     return () => void (current = false);
-  }, [app, attempt, say]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `say` and `stop` only write the state
+  }, [app, attempt]);
 
   // A stopped app shows nothing of its own, so the chat is whole again; its tab stays, to say so.
-  const shown = state.stopped === null ? state.shown : null;
-  const panelTitle = state.stopped === null ? shown?.panel?.title : (state.shown?.panel?.title ?? 'App');
+  const shown = state.stopped ? null : state.shown;
+  const panelTitle = state.stopped ? (state.shown?.panel?.title ?? 'App') : shown?.panel?.title;
   const badge = shown?.panel?.badge;
   const onPanel = drawer?.onPanel;
   useEffect(() => {
     onPanel?.(key && panelTitle ? { app: key, title: panelTitle, badge } : null);
   }, [onPanel, key, panelTitle, badge]);
 
-  const now = useRef({ conversation, messages, showMessage, navigation });
-  now.current = { conversation, messages, showMessage, navigation };
-  const run = useCallback(
-    (name: string, args: Record<string, unknown>, pressed: boolean) => {
-      const { conversation, messages, showMessage, navigation } = now.current;
-      const context = {
-        conversation: conversation!,
-        showMessage,
-        navigation,
-        message: (id: unknown) => {
-          const message = messages.find((m) => m.id === id);
-          if (!message) throw new Error('No such message in this conversation');
-          return message;
-        },
-      };
-      return runAction({ shipped: !!app?.shipped, pressed }, context, name, args);
-    },
-    [app],
-  );
+  const run = (name: string, args: Record<string, unknown>, pressed: boolean) => {
+    const context = {
+      conversation: conversation!,
+      showMessage,
+      navigation,
+      message: (id: unknown) => {
+        const message = messages.find((m) => m.id === id);
+        if (!message) throw new Error('No such message in this conversation');
+        return message;
+      },
+    };
+    return runAction({ shipped: !!app?.shipped, pressed }, context, name, args);
+  };
   const frame = useRef<ConversationAppHandle>(null);
-  const press = useCallback(
-    async (action: AppAction, text: string, messageId?: string) => {
-      say({ failure: null });
-      if (action.act) await run(action.act.name, { ...action.act.args, text }, true);
-      frame.current?.press({ id: action.id, messageId, text });
-    },
-    [run, say],
-  );
+  const press = async (action: AppAction, text: string, messageId?: string) => {
+    say({ failure: null });
+    if (action.act) await run(action.act.name, { ...action.act.args, text }, true);
+    frame.current?.press({ id: action.id, messageId, text });
+  };
 
   // An app says all it shows each time, also when nothing moved: only what is new draws the chat again.
   const onShown = (shown: AppShown) =>
-    setState((held) => (held.stopped === null && deepEqual(held.shown, shown) ? held : { ...held, shown, stopped: null }));
+    setState((held) => (!held.stopped && deepEqual(held.shown, shown) ? held : { ...held, shown, stopped: false }));
   const frameIn = (slot: 'panel' | 'page') =>
     app && conversation && state.html !== null ? (
       <ConversationAppFrame
@@ -144,16 +139,13 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
         onOpenPage={() => onPage(true)}
         onCall={(name, args) => run(name, args, false)}
         onActionFailed={(failure) => say({ failure })}
-        onStopped={(stopped) => {
-          console.error(`[conversation app ${app.key}]`, stopped);
-          say({ stopped });
-        }}
+        onStopped={stop}
       />
     ) : null;
 
   const body = app && (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      {state.stopped !== null && (
+      {state.stopped && (
         <div role="alert" className="m-2 flex items-center gap-2 rounded border border-red-500/60 bg-red-500/10 px-2 py-1 text-xs">
           <span className="min-w-0 flex-1">
             <Trans>This panel stopped working. The conversation still works.</Trans>

@@ -47,13 +47,13 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 | `app` | what it is |
 |---|---|
 | `onMessages(({conversation, all, changed, removed}) => …)` | everything loaded at once, then every change |
-| `show({toolbar, actions, panel, page, fold})` | what to show from now on; it replaces what was shown before |
+| `show({toolbar, actions, panel, fold})` | what to show from now on; it replaces what was shown before |
 | `onAction(({id, messageId, text}) => …)` | a button was pressed. What the handler throws is said beside the button |
 | `proposeReply(text)` | puts an answer before the person; only their own Send sends it |
 | `act(name, args)` | asks Flowpad for something by name; it refuses what this app may not do |
 | `text(words, values)` | the app's own words in the person's language, `{name}` filled from `values` |
 | `save(data)` / `saved` | kept for the next visit to this conversation, on this computer |
-| `openPage()` | the full page, when `show` said `page: true` |
+| `openPage()` | the app in place of the chat: its `<main data-slot="page">` |
 
 `h(tag, attributes, ...children)` builds elements, and what people wrote goes in as text. The look (`.card`, `.row`,
 `.chip`, `.muted` …) is `ui/src/components/conversation-app/app-look.css`, given to every conversation app.

@@ -1317,18 +1317,13 @@ export function ConversationView({
     }),
     [selfIds, participants],
   );
-  const onAppPage = useCallback(
-    (open: boolean) =>
-      dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
-    [dockNavigation, conversationId, agentId],
-  );
   const app = useConversationApp({
     conversation,
     messages: appMessages,
     viewer: appViewer,
     drawer: appDrawer,
     page: !embed && currentDock?.viewType === ViewType.CONVERSATION && currentDock.options?.[APP_PAGE_PARAM] === 'page',
-    onPage: onAppPage,
+    onPage: (open) => dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
     showMessage: (id) => onSelectMessage?.(id),
   });
   const appActionsOf = (id: string) => {

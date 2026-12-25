@@ -21,7 +21,6 @@
           toolbar: [{ id: 'answer', label: 'Answer them' }, { id: 'page', label: 'Open all' }],
           actions: last ? { [last.id]: [{ id: 'again', label: 'Check again', confirm: 'Check it again?' }] } : {},
           panel: findings.length ? { title: 'Findings', badge: findings.length } : null,
-          page: true,
           fold: all.map((m) => m.id),
         });
       });

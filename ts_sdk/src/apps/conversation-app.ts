@@ -9,7 +9,6 @@
  *   toolbar: [{ id: 'close', label: 'Close' }],            // buttons on the whole conversation
  *   actions: { [messageId]: [{ id: 'rerun', label: 'Run again' }] },   // buttons under one message
  *   panel: { title: 'Findings', badge: 3 },                // or null: nothing to show beside the chat
- *   page: true,                                            // it can also be opened as a full page
  *   fold: [messageId2],                                    // drawn as one line that opens in place
  * }));
  * app.onAction(({ id, messageId }) => app.proposeReply('…'));        // the person presses Send
@@ -89,8 +88,6 @@ export interface AppShown {
   actions?: Record<string, AppAction[]>;
   /** The app's tab beside the chat; null while there is nothing to show. */
   panel?: { title: string; badge?: number } | null;
-  /** The app has a full page too. */
-  page?: boolean;
   /** Messages drawn as one line. The person opens it in place; nothing is removed. */
   fold?: string[];
 }

@@ -81,7 +81,7 @@ export const MONITORING: ConversationType = {
 
 export const DIAGNOSIS_STATE = {
   state: 'open', availability: 'ready', finding: '', issue: 'The app is slow', request: 'The app is slow', diagnosing: false,
-  reportable: true, reported: false, desk: 'Flowpad support', pass_on: '', worker_process_id: uuid(95), worker_process_name: 'flow diagnose',
+  reportable: true, reported: false, desk: 'Flowpad support', pass_on: '', worker_process_id: uuid(95),
   diagnosis: {
     status: 'needs_action', cause: 'project', cause_asset: '', title: 'The index is stale', summary: 's', symptoms: 'Every page waits',
     rca: 'It was never rebuilt', fix: 'Rebuild the index.', local_fix: true, bug: null, findings: [{ id: 'f', severity: 'low', title: 'Low disk' }],

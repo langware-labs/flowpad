@@ -16,9 +16,6 @@ import { runAppIn } from './locked-app';
 export interface AppUnderTest {
   /** The app's file. */
   html: string;
-  /** Comes with Flowpad, so its buttons may name what `actions.ts` does. */
-  shipped?: boolean;
-  texts?: Record<string, string>;
   conversation?: Partial<IConversation> & Record<string, unknown>;
   /** What Flowpad answers when the app asks for something by name. */
   onCall?: (name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -33,20 +30,19 @@ export interface OpenedApp {
   press: (event: AppActionEvent) => void;
   replies: string[];
   calls: { name: string; args: Record<string, unknown> }[];
-  failures: string[];
   stopped: string[];
 }
 
 const noCall = () => Promise.resolve(null);
 
 export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' | 'page' = 'panel'): Promise<OpenedApp> {
-  const { html, shipped = true, texts = {}, onCall = noCall } = app;
-  const active = { key: 'under-test', shipped, load: () => Promise.resolve(html), texts: () => texts };
+  const { html, onCall = noCall } = app;
+  const active = { key: 'under-test', shipped: true, load: () => Promise.resolve(html) };
   const conversation = new Conversation({ id: '33333333-3333-4333-8333-333333333333', title: 'A talk', ...app.conversation } as never);
   const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '', entitiesOf: attachedEntities };
   const said: AppShown[] = [];
   let answered = 0;
-  const opened = { replies: [], calls: [], failures: [], stopped: [] } as Pick<OpenedApp, 'replies' | 'calls' | 'failures' | 'stopped'>;
+  const opened = { replies: [], calls: [], stopped: [] } as Pick<OpenedApp, 'replies' | 'calls' | 'stopped'>;
   const handle = createRef<ConversationAppHandle>();
   const view = (rows: Row[]) => (
     <ConversationAppFrame
@@ -64,7 +60,7 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
         opened.calls.push({ name, args });
         return onCall(name, args).finally(() => (answered += 1));
       }}
-      onActionFailed={(why) => opened.failures.push(why)}
+      onActionFailed={() => {}}
       onStopped={(why) => opened.stopped.push(why)}
     />
   );

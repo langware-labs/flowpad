@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   APP_ACTION,
   APP_ACTION_FAILED,
@@ -19,6 +19,7 @@ import { errorMessage } from '@src/lib/error-message';
 import type { ActiveApp } from './active-app';
 import look from './app-look.css?raw';
 import { AppFeed, type Viewer } from './feed';
+import { shippedWords } from './shipped-words';
 import { readShown } from './shown';
 
 export interface ConversationAppHandle {
@@ -60,13 +61,11 @@ const readSaved = (key: string): unknown => {
  */
 export const ConversationAppFrame = forwardRef<ConversationAppHandle, ConversationAppFrameProps>(
   function ConversationAppFrame(props, handle) {
-    const { app, html, slot, conversation, messages, viewer } = props;
+    const { app, html, slot, conversation, messages, viewer, onShown, onReply, onOpenPage, onCall, onActionFailed, onStopped } = props;
     const frame = useRef<NanoFrameHandle>(null);
     const [feed] = useState(() => new AppFeed());
     // How many times the app's document loaded; 0: it has not, and hears nothing yet.
     const [loads, setLoads] = useState(0);
-    const now = useRef(props);
-    now.current = props;
 
     useImperativeHandle(handle, () => ({ press: (event) => frame.current?.send(APP_ACTION, event) }), []);
 
@@ -77,34 +76,30 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
       // The row is changed in place: the fields an app reads of it stand for it.
     }, [loads, feed, conversation, messages, viewer, title, kind, endedAt, channelSpec]);
 
-    const onOutput = useCallback(
-      (name: string, data: unknown) => {
-        const { app, conversation, onShown, onReply, onCall, onActionFailed } = now.current;
-        const said = (data ?? {}) as Record<string, unknown> & { name?: string; error?: string };
-        if (name === APP_SHOW) {
-          const shown = readShown(data, {
-            messages: feed.ids,
-            shipped: app.shipped,
-            channelActions: conversation.channel_spec?.actions ?? [],
-          });
-          if (shown) onShown?.(shown);
-        } else if (name === APP_REPLY) {
-          const text = proposedText(said.text);
-          if (text) onReply(text);
-        } else if (name === APP_ACTION_FAILED) onActionFailed(String(said.error ?? ''));
-        else if (name === APP_CALL)
-          void onCall(String(said.name ?? ''), (said.args ?? {}) as Record<string, unknown>).then(
-            (value) => frame.current?.send(APP_CALL_DONE, { call: said.call, value }),
-            (error) => frame.current?.send(APP_CALL_DONE, { call: said.call, error: errorMessage(error, '') }),
-          );
-      },
-      [feed],
-    );
+    const onOutput = (name: string, data: unknown) => {
+      const said = (data ?? {}) as Record<string, unknown> & { name?: string; error?: string };
+      if (name === APP_SHOW) {
+        const shown = readShown(data, {
+          messages: feed.ids,
+          shipped: app.shipped,
+          channelActions: conversation.channel_spec?.actions ?? [],
+        });
+        if (shown) onShown?.(shown);
+      } else if (name === APP_REPLY) {
+        const text = proposedText(said.text);
+        if (text) onReply(text);
+      } else if (name === APP_ACTION_FAILED) onActionFailed(String(said.error ?? ''));
+      else if (name === APP_CALL)
+        void onCall(String(said.name ?? ''), (said.args ?? {}) as Record<string, unknown>).then(
+          (value) => frame.current?.send(APP_CALL_DONE, { call: said.call, value }),
+          (error) => frame.current?.send(APP_CALL_DONE, { call: said.call, error: errorMessage(error, '') }),
+        );
+    };
 
     const page = `<style>${look}</style>${html}`;
     const key = savedKey(app, conversation);
     const opened = useMemo(
-      () => ({ input: { kind: 'conversation.app', value: { texts: app.texts?.() ?? {} } }, saved: readSaved(key) }),
+      () => ({ input: { kind: 'conversation.app', value: { texts: app.shipped ? shippedWords() : {} } }, saved: readSaved(key) }),
       [app, key],
     );
     return (
@@ -120,10 +115,10 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
           feed.reset();
           setLoads((n) => n + 1);
         }}
-        onOpen={(asked) => asked === 'page' && now.current.onOpenPage()}
+        onOpen={(asked) => asked === 'page' && onOpenPage()}
         onSave={(saved) => localStorage.setItem(key, JSON.stringify(saved ?? null))}
         onOutput={onOutput}
-        onError={(why) => now.current.onStopped(why)}
+        onError={onStopped}
       />
     );
   },

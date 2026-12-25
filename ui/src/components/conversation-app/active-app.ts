@@ -10,10 +10,7 @@ export interface ActiveApp {
   key: string;
   /** Comes with Flowpad, so its buttons may do what `actions.ts` lists. */
   shipped: boolean;
-  /** Only its panel is shown (`ShippedApp.trial`). */
-  trial?: boolean;
   load: () => Promise<string>;
-  texts?: () => Record<string, string>;
 }
 
 async function pageOf(typeId: TypeId): Promise<string> {
@@ -36,9 +33,9 @@ export function activeAppOf(
   messages: readonly FlowMessage[] = [],
 ): ActiveApp | null {
   if (!conversation) return null;
-  const named = APP_OF_KIND[conversation.kind ?? ''] || conversation.channel_spec?.app;
-  const shipped = SHIPPED_APPS[named || (messages.some(asksForHelp) ? HELP_REQUEST_APP : '')];
-  if (shipped) return { ...shipped, key: shipped.name, shipped: true };
+  const name =
+    APP_OF_KIND[conversation.kind ?? ''] || conversation.channel_spec?.app || (messages.some(asksForHelp) ? HELP_REQUEST_APP : '');
+  if (SHIPPED_APPS[name]) return { key: name, shipped: true, load: SHIPPED_APPS[name] };
   const chosen = conversation.appTypeId;
   return chosen && { key: chosen.toString(), shipped: false, load: () => pageOf(chosen) };
 }
