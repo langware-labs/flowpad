@@ -62,6 +62,8 @@ import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { attachmentFileName } from './ChannelMessageExtras';
 import { MessageRunStatus } from './MessageRunStatus';
+import { ActionButtons } from './ConversationActions';
+import type { AppAction } from '@sdk/apps/conversation-app';
 import { AttachmentChip, AttachmentChipState } from './AttachmentChip';
 import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { AssetEditor, LOCAL_COMPUTE_NODE, editorForPath } from '@src/navigation/asset-doc-types';
@@ -267,6 +269,8 @@ interface FlowMessageBubbleProps {
   deskName?: string | null;
   /** The parent conversation's title — names a new conversation this message is forwarded into. */
   conversationTitle?: string | null;
+  /** The buttons the conversation's app puts under this message, and what a press does. */
+  appActions?: { actions: readonly AppAction[]; press: (action: AppAction, words: string) => Promise<void> } | null;
   /** This message carries the conversation's diagnosis card (DiagnosisCard) in place of its text. */
   diagnosisCard?: boolean;
   /** The viewer's hub user id. A hub-mirrored row names its sender by hub
@@ -364,6 +368,7 @@ export function FlowMessageBubble({
   requesterId = null,
   deskName = null,
   conversationTitle,
+  appActions = null,
   diagnosisCard = false,
   viewerCloudUserId = null,
   attachmentProjectId,
@@ -572,6 +577,8 @@ export function FlowMessageBubble({
   // the backend's local user, which `localUser` is not while signed in.
   const sentByMe = isCurrentUser || (!!fm.sender_id && selfIds.includes(fm.sender_id));
   const fresh = Date.now() - new Date(fm.occurredAt ?? 0).getTime() < OWN_MESSAGE_DELETE_WINDOW_MS;
+  // Written on this computer: also Flowpad's own line while nobody is signed in, which names no sender.
+  const postedHere = sentByMe || fm.outbound || (!fm.sender_id && !fm.origin && !deleteForEveryone);
   const canDelete = isConversationOwner || (sentByMe && (!deleteForEveryone || fresh));
   const hasCreator = !!(creator?.name?.trim() || creator?.email?.trim());
   const creatorLabel = !creatorIsLocalArtifact && hasCreator ? personName(creator) : null;
@@ -973,13 +980,21 @@ export function FlowMessageBubble({
       {issueCard && <IssueReplyLine reply={issueCard} />}
       {itSend && itSend.rows.length > 0 && <ItSendTable send={itSend} conversationId={fm.conversation_id ?? ''} />}
       {diagnosisCard && <DiagnosisCard conversationId={fm.conversation_id ?? ''} isMine={isCurrentUser} />}
-      {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} />}
+      {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} foreign={!postedHere} />}
       {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
       {receivedAppPath && fm.conversation_id && (
         <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
       )}
       {fm.kind === FlowMessageKind.AUTOMATION_RESULT && !appPath && (
         <AutomationMessageActions conversationId={fm.conversation_id ?? ''} entities={entities} />
+      )}
+      {appActions && (
+        <ActionButtons
+          actions={appActions.actions}
+          run={appActions.press}
+          testId="message-action"
+          className="mt-1.5"
+        />
       )}
       {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
       {!appPath && !receivedAppPath && attachmentFooter}

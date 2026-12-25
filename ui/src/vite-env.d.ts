@@ -10,3 +10,9 @@ declare module '*.po' {
   import type { Messages } from '@lingui/core';
   export const messages: Messages;
 }
+
+// The runtime a locked nano-app is given, as one script (`nano-guest-plugin.ts`).
+declare module 'virtual:nano-guest' {
+  const script: string;
+  export default script;
+}

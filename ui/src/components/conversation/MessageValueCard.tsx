@@ -28,7 +28,16 @@ function cardAt(path: string): Promise<Shown | null> {
  * and when it cannot be. A page's request for access is the one kind drawn here, not by a viewer: a project
  * can bring its own viewer for a kind, and nothing but Flowpad may draw what the person approves.
  */
-export function MessageValueCard({ localPath, fallback }: { localPath: string; fallback?: ReactNode }) {
+export function MessageValueCard({
+  localPath,
+  fallback,
+  foreign,
+}: {
+  localPath: string;
+  fallback?: ReactNode;
+  /** Another person sent it (`KindValue`). */
+  foreign: boolean;
+}) {
   const [shown, setShown] = useState<Shown | null>(null);
   useEffect(() => {
     let current = true;
@@ -40,5 +49,5 @@ export function MessageValueCard({ localPath, fallback }: { localPath: string; f
   }, [localPath]);
   if (!shown) return <>{fallback}</>;
   if (shown.kind === PAGE_ACCESS_REQUEST) return <PageAccessCard value={shown.value} fallback={fallback} />;
-  return <KindValue kind={shown.kind} value={shown.value} testId="message-value-card" />;
+  return <KindValue kind={shown.kind} value={shown.value} foreign={foreign} testId="message-value-card" />;
 }

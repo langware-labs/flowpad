@@ -11,6 +11,7 @@ import { Callable } from '../types';
 import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
 import { ConversationEvents, FlowMessage, type IFlowMessage, type IMessageMark, type ListedFile } from './flow-message';
+import { WebApp } from './micro-app';
 
 export interface ConversationMessage {
   role: string; // "sender" | "recipient" | "bot"
@@ -466,6 +467,24 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   async blockSenders(): Promise<void> {
     if (!this.id) throw new Error('blockSenders requires this.id');
     await dataManager.callAction(new ActionInfo('block-senders', Conversation.type, this.id, 'POST'));
+  }
+
+  /** The web app THIS computer shows the conversation through (`setApp`), or null. One somebody shared into the
+   *  conversation is not it. Mirrors Python `Conversation.app`. */
+  get appTypeId(): TypeId | null {
+    return (
+      this.contextOfType(WebApp.type, 'private').find((t) => this.getContextEntryData(t, 'private')?.role === 'app') ??
+      null
+    );
+  }
+
+  /** Show this conversation through `app`, a web app whose page is a conversation app
+   *  (`apps/conversation-app.ts`), on this computer only. Null shows it plainly. */
+  async setApp(app: WebApp | TypeId | null): Promise<void> {
+    if (!this.id) throw new Error('setApp requires this.id');
+    const info = new ActionInfo('set-app', Conversation.type, this.id, 'POST');
+    info.bodyParameters = { app: app && String(app instanceof TypeId ? app : app.typeId) };
+    await dataManager.callAction(info);
   }
 
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with

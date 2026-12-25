@@ -8,7 +8,7 @@ import * as result from '../../../flow_sdk/system_projects/flowpad_assistant/age
 
 const mod = result as unknown as ViewerModule;
 const navigate = vi.fn();
-const ctx = createViewerContext({
+const host = {
   navigate,
   kindForm: () => Promise.resolve(null),
   choices: (kind, shape) =>
@@ -18,7 +18,8 @@ const ctx = createViewerContext({
         : [],
     ),
   importModule: () => Promise.resolve(mod),
-});
+} satisfies Parameters<typeof createViewerContext>[0];
+const ctx = createViewerContext(host);
 
 describe('automation result viewer', () => {
   it('shows the status and the summary, folds the details, and opens the session', async () => {
@@ -38,5 +39,15 @@ describe('automation result viewer', () => {
     expect(details.textContent).toContain('19 Nov 2026');
     el.querySelector<HTMLElement>('[data-testid="automation-result-session"]')!.click();
     expect(navigate).toHaveBeenCalledWith(session);
+  });
+
+  it('has no button that calls this computer on a value somebody else wrote', async () => {
+    const value = { status: 'expired', summary: 'Missed', actions: [{ label: 'Run now', path: '/api/v1/anything' }] };
+    const buttons = async (over: Parameters<typeof createViewerContext>[0]) => {
+      const el = document.createElement('div');
+      await createViewerContext({ ...host, ...over }).render(el, { kind: 'automation.result', value });
+      return el.querySelectorAll('[data-testid="automation-result-action"]').length;
+    };
+    expect([await buttons({}), await buttons({ act: null })]).toEqual([1, 0]);
   });
 });

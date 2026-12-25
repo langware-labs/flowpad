@@ -207,76 +207,8 @@ _FLOWPAD_CSS_PREAMBLE = """/* Flowpad design tokens for statically served pages.
    mismatch with the window around it. */
 """
 
-_FLOWPAD_CSS_EXTRAS = """
-:root {
-  /* Not tokens in the app: Tailwind's preflight supplies the body font, and the
-     radius scale is derived in tailwind.config.ts. A served page has neither.
-     The stacks below are Tailwind's stock `font-sans` / `font-mono` verbatim,
-     which is what the app uses — it declares no fontFamily override. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji",
-    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
-  color-scheme: light dark;
-}
-
-*, *::before, *::after { box-sizing: border-box; }
-
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
-}
-
-/* Controls, styled by ELEMENT so a page gets Flowpad's inputs and buttons
-   without naming a class. This is the difference between a served app that
-   merely uses the palette and one that looks like it belongs: every app was
-   otherwise re-deriving the same four rules from the tokens by hand. Override
-   freely — these are defaults, declared at element level so any class wins. */
-button {
-  font: inherit;
-  font-weight: 500;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  cursor: pointer;
-}
-button:hover { background: hsl(var(--primary) / 0.9); }
-button:disabled { opacity: 0.5; cursor: default; }
-
-input, select, textarea {
-  font: inherit;
-  padding: 0.4rem 0.55rem;
-  color: hsl(var(--foreground));
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--input));
-  border-radius: var(--radius-sm);
-}
-input::placeholder, textarea::placeholder { color: hsl(var(--muted-foreground)); }
-
-:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-}
-
-img, svg, video { max-width: 100%; height: auto; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-"""
+#: The rest of the sheet, which a locked nano-app is given too.
+APP_PAGE_CSS = REPO_ROOT / "ui" / "src" / "styles" / "app-page.css"
 
 
 def extract_token_block(css: str, selector: str) -> str:
@@ -307,7 +239,7 @@ def render_flowpad_css(css: str) -> str:
         f"{selector} {{\n{extract_token_block(css, selector)}\n}}"
         for selector in (":root", ".dark", "[data-view='vibe']", ".dark[data-view='vibe']")
     )
-    return f"{_FLOWPAD_CSS_PREAMBLE}\n{blocks}\n{_FLOWPAD_CSS_EXTRAS}"
+    return f"{_FLOWPAD_CSS_PREAMBLE}\n{blocks}\n\n{APP_PAGE_CSS.read_text(encoding='utf-8')}"
 
 
 def build_tokens_css(dest: Path | None = None) -> Path:

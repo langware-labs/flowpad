@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react-swc';
 import { lingui } from '@lingui/vite-plugin';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
+import { nanoGuestPlugin } from './nano-guest-plugin';
 import { SHARED_DEDUPE, sdkVersion, sharedAliases } from './vite.shared';
 import crypto from 'crypto';
 import type { Plugin } from 'vite';
@@ -111,6 +112,7 @@ export default defineConfig(({ mode }) => {
       // `import { messages } from './locales/<locale>/messages.po'` works in
       // dev and build without a separate `lingui compile` step in dev.
       lingui(),
+      nanoGuestPlugin(),
       // Workaround for Chromium's 2 MiB Mojo DataPipe allocation on HTTP 304
       // responses under `--disable-dev-shm-usage`: when Vite answers hundreds of
       // cached dev module revalidations with `304 Not Modified` (no Content-Length),

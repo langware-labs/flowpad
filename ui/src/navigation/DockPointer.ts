@@ -102,6 +102,8 @@ export const THREAD_PARAM = 'thread';
 /** Agent mailbox scope carried from an agent's Stream Inbox into its conversation. */
 export const AGENT_PARAM = 'agent';
 export const NODE_PARAM = 'node';
+/** A conversation shown as its app's full page (`conversation-app/`), in place of the chat. */
+export const APP_PAGE_PARAM = 'app';
 export const PANEL_PARAM = 'panel';
 
 /** The graph-workflow studio's panel tabs, as they appear in the URL. */
@@ -2390,7 +2392,7 @@ export class DockPointer implements IDockPointer {
    */
   static forConversation(
     conversationId: string,
-    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null },
+    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null; appPage?: boolean },
     layout: Layout = Layout.DOCK,
   ): DockPointer {
     const pointer = sub?.messageId ? `${conversationId}/message/${sub.messageId}` : conversationId;
@@ -2401,6 +2403,7 @@ export class DockPointer implements IDockPointer {
     const options: Record<string, string> = {};
     if (sub?.thread) options[THREAD_PARAM] = sub.thread;
     if (sub?.agentId) options[AGENT_PARAM] = sub.agentId;
+    if (sub?.appPage) options[APP_PAGE_PARAM] = 'page';
     return new DockPointer(ViewType.CONVERSATION, pointer, options, layout);
   }
 

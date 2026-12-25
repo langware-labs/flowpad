@@ -1,0 +1,128 @@
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import {
+  APP_ACTION,
+  APP_ACTION_FAILED,
+  APP_CALL,
+  APP_CALL_DONE,
+  APP_MESSAGES,
+  APP_REPLY,
+  APP_SHOW,
+  type AppActionEvent,
+  type AppShown,
+} from '@sdk/apps/conversation-app';
+import type { NanoSlot } from '@sdk/apps/nano-protocol';
+import type { Conversation } from '@sdk/entities/conversation';
+import type { FlowMessage } from '@sdk/entities/flow-message';
+import { NanoFrame, type NanoFrameHandle } from '@src/components/nano-app/NanoFrame';
+import { proposedText } from '@src/components/nano-app/ProposedReply';
+import { errorMessage } from '@src/lib/error-message';
+import type { ActiveApp } from './active-app';
+import { AppFeed, type Viewer } from './feed';
+import { readShown } from './shown';
+
+export interface ConversationAppHandle {
+  /** The person pressed one of the app's own buttons. */
+  press: (event: AppActionEvent) => void;
+}
+
+interface ConversationAppFrameProps {
+  app: ActiveApp;
+  html: string;
+  slot: Extract<NanoSlot, 'panel' | 'page'>;
+  conversation: Conversation;
+  messages: readonly FlowMessage[];
+  viewer: Viewer;
+  onShown?: (shown: AppShown) => void;
+  onReply: (text: string) => void;
+  onOpenPage: () => void;
+  /** Do what the app asks by name, or throw why not. */
+  onCall: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  /** An app's handler of a press failed. */
+  onActionFailed: (why: string) => void;
+  /** The app's script failed: it may not answer again. */
+  onStopped: (why: string) => void;
+}
+
+/** What an app kept for its next visit to this conversation, on this computer. */
+const savedKey = (app: ActiveApp, conversation: Conversation) => `conversation-app:${app.key}:${conversation.id}`;
+const readSaved = (key: string): unknown => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * One conversation app in its frame: a locked nano-app fed the conversation's messages. It passes on what the app
+ * says once it is checked (`shown.ts`), and decides nothing about where that is drawn.
+ */
+export const ConversationAppFrame = forwardRef<ConversationAppHandle, ConversationAppFrameProps>(
+  function ConversationAppFrame(props, handle) {
+    const { app, html, slot, conversation, messages, viewer } = props;
+    const frame = useRef<NanoFrameHandle>(null);
+    const [feed] = useState(() => new AppFeed());
+    // How many times the app's document loaded; 0: it has not, and hears nothing yet.
+    const [loads, setLoads] = useState(0);
+    const now = useRef(props);
+    now.current = props;
+
+    useImperativeHandle(handle, () => ({ press: (event) => frame.current?.send(APP_ACTION, event) }), []);
+
+    const { title, kind, ended_at: endedAt, channel_spec: channelSpec } = conversation;
+    useEffect(() => {
+      const batch = loads ? feed.next(conversation, messages, viewer) : null;
+      if (batch) frame.current?.send(APP_MESSAGES, batch);
+      // The row is changed in place: the fields an app reads of it stand for it.
+    }, [loads, feed, conversation, messages, viewer, title, kind, endedAt, channelSpec]);
+
+    const onOutput = useCallback(
+      (name: string, data: unknown) => {
+        const { app, conversation, onShown, onReply, onCall, onActionFailed } = now.current;
+        const said = (data ?? {}) as Record<string, unknown>;
+        if (name === APP_SHOW) {
+          const shown = readShown(data, {
+            messages: feed.ids,
+            shipped: app.shipped,
+            channelActions: conversation.channel_spec?.actions ?? [],
+          });
+          if (shown) onShown?.(shown);
+        } else if (name === APP_REPLY) {
+          const text = proposedText(said.text);
+          if (text) onReply(text);
+        } else if (name === APP_ACTION_FAILED) onActionFailed(String(said.error ?? ''));
+        else if (name === APP_CALL)
+          void onCall(String(said.name ?? ''), (said.args ?? {}) as Record<string, unknown>).then(
+            (value) => frame.current?.send(APP_CALL_DONE, { call: said.call, value }),
+            (error) => frame.current?.send(APP_CALL_DONE, { call: said.call, error: errorMessage(error, '') }),
+          );
+      },
+      [feed],
+    );
+
+    const key = savedKey(app, conversation);
+    const opened = useMemo(
+      () => ({ input: { kind: 'conversation.app', value: { texts: app.texts?.() ?? {} } }, saved: readSaved(key) }),
+      [app, key],
+    );
+    return (
+      <NanoFrame
+        ref={frame}
+        source={{ mode: 'locked', html }}
+        slot={slot}
+        title={app.key}
+        opened={opened}
+        testId={`conversation-app-${slot}`}
+        className="min-h-0 flex-1"
+        onReady={() => {
+          feed.reset();
+          setLoads((n) => n + 1);
+        }}
+        onOpen={(asked) => asked === 'page' && now.current.onOpenPage()}
+        onSave={(saved) => localStorage.setItem(key, JSON.stringify(saved ?? null))}
+        onOutput={onOutput}
+        onError={(why) => now.current.onStopped(why)}
+      />
+    );
+  },
+);

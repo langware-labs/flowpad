@@ -10,6 +10,7 @@ import { Button, buttonVariants } from '@src/components/ui/button';
 import { ContentEpochContext } from '@src/contexts/content-epoch-context';
 import PersistentIframe, { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { useFS } from '@src/hooks/useFS';
+import { PREVIEW_SANDBOX } from './sandbox';
 import { openShareLink, previewShareUrl } from './share-links';
 import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
 import { cn } from '@src/lib/utils';
@@ -73,8 +74,6 @@ import { cn } from '@src/lib/utils';
  * The frame is an app's MECHANISM, not an app's powers: it keeps the page's own short
  * sandbox and asks for no browser features (camera, microphone, clipboard, location).
  */
-export const PREVIEW_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads';
-
 export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: string }) {
   const { computeNode, flowId } = useAgentContext();
   const fs = useFS(computeNode?.typeId);

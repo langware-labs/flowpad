@@ -51,7 +51,8 @@ import {
 import { useRemoteControlOwnNode } from '@src/components/remote-control/RemoteControlPanel';
 import { useRemoteAccess } from '@src/components/remote-control/useRemoteAccess';
 import { useRemoteControlMachine } from '@src/components/remote-control/useRemoteControlMachine';
-import { NODE_PARAM } from '@src/navigation/DockPointer';
+import { APP_PAGE_PARAM, NODE_PARAM } from '@src/navigation/DockPointer';
+import { ViewType } from '@sdk/utils/ui/view-types';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
@@ -122,6 +123,10 @@ import { requestUiAction } from '@src/navigation/ui-actions';
 import { useConversationMessageAttachments } from './useMessageAttachments';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
+import type { AppAction } from '@sdk/apps/conversation-app';
+import { foldFeed, isFoldedRun, mayFold } from '@src/components/conversation-app/fold';
+import { FoldedLine } from '@src/components/conversation-app/FoldedLine';
+import { useConversationApp, type AppDrawer } from '@src/components/conversation-app/useConversationApp';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -190,6 +195,8 @@ interface ConversationViewProps {
   agentId?: string | null;
   /** Told which message the composer answers (null: the newest). Must be stable. */
   onAnsweringChange?: (messageId: string | null) => void;
+  /** The place beside the chat where the conversation's app is drawn (`conversation-app/`), when the host has one. */
+  appDrawer?: AppDrawer;
   /** Drawn as one side of a page that holds two conversations on one timeline (a help-desk ticket and its
    *  team conversation): the host places every feed item and owns where the controls and the composer go. */
   embed?: ConversationEmbed | null;
@@ -252,6 +259,7 @@ export function ConversationView({
   onThreadNavigate,
   agentId,
   onAnsweringChange,
+  appDrawer,
   embed,
 }: ConversationViewProps) {
   const { t } = useLingui();
@@ -533,7 +541,8 @@ export function ConversationView({
   // strip that says open / locked and unlocks; at the machine itself the top bar says it, and there is no strip.
   const isRemoteControl = isRemoteControlKind(conversation?.kind) || conversation?.channel === REMOTE_CONTROL_CHANNEL;
   const ownNode = useRemoteControlOwnNode();
-  const dockNode = useCurrentDock()?.options?.[NODE_PARAM] ?? null;
+  const currentDock = useCurrentDock();
+  const dockNode = currentDock?.options?.[NODE_PARAM] ?? null;
   const namedNode = isRemoteControl ? dockNode : null;
   // Opened from the Stream Inbox the conversation names no machine: on the hub page it is looked up among the person's own.
   const lookedUpNode = useRemoteControlMachine(
@@ -1095,6 +1104,7 @@ export function ConversationView({
           requesterId={conversation?.initiated_by ?? null}
           deskName={deskName}
           conversationTitle={conversation?.title}
+          appActions={appActionsOf(id)}
           diagnosisCard={id === diagnosisCardId}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
@@ -1322,6 +1332,46 @@ export function ConversationView({
   useMarkLatestRead(latestId ? messagesById.get(latestId) : undefined, cloudUserId, localUser?.id, agentId);
   // A Monitoring conversation also tells the hub its issues were seen.
   useMarkIssuesSeen(conversation?.kind, messagesById, selfIds);
+
+  // The app this conversation is shown through, when it has one. It reads the messages this view draws.
+  const appMessages = useMemo(() => [...messagesById.values()], [messagesById]);
+  const appViewer = useMemo(
+    () => ({
+      selfIds,
+      nameOf: (fm: FlowMessage) => participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
+    }),
+    [selfIds, participants],
+  );
+  const onAppPage = useCallback(
+    (open: boolean) =>
+      dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
+    [dockNavigation, conversationId, agentId],
+  );
+  const app = useConversationApp({
+    conversation,
+    messages: appMessages,
+    viewer: appViewer,
+    drawer: appDrawer,
+    page: !embed && currentDock?.viewType === ViewType.CONVERSATION && currentDock.options?.[APP_PAGE_PARAM] === 'page',
+    onPage: onAppPage,
+    showMessage: (id) => onSelectMessage?.(id),
+  });
+  const appActionsOf = (id: string) => {
+    const actions = app.shown?.actions?.[id];
+    return actions ? { actions, press: (action: AppAction, words: string) => app.press(action, words, id) } : null;
+  };
+  // The messages the app folded and Flowpad lets it: drawn as one line where they are, opened in place.
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const folded = app.shown?.fold;
+  const feedRows = useMemo(() => {
+    const asked = new Set(folded);
+    if (!asked.size) return groupedItems;
+    const asks = (id: string) => calls.callByMessage.has(id) || forms.formByMessage.has(id);
+    return foldFeed(groupedItems, (item) => {
+      const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : null;
+      return !!fm?.id && asked.has(fm.id) && !selectedMessageIds?.includes(fm.id) && mayFold(fm, selfIds, asks);
+    });
+  }, [groupedItems, folded, messagesById, calls, forms, selfIds, selectedMessageIds]);
 
   // Delete a message everywhere. The loader/live-query owns the list, so we
   // only fire the SDK action and let the resulting data-op re-render the view
@@ -1634,6 +1684,7 @@ export function ConversationView({
           conversation={conversation}
           messages={conversationMessages}
           selfIds={selfIds}
+          app={app}
           onDone={() => void handleRefresh()}
         />
       )}
@@ -1645,6 +1696,99 @@ export function ConversationView({
       )}
     </>
   );
+
+  /** One row of the feed: a thread, a live session, or a message. */
+  const drawRow = (item: (typeof groupedItems)[number]) => {
+    if (item.kind === ConversationItemKind.THREAD_GROUP) {
+      return (
+        <ThreadStack
+          messageCount={item.messageCount}
+          onOpenThread={onThreadNavigate ? () => onThreadNavigate(item.threadId) : undefined}
+        >
+          {renderConversationItem(item.head, threadTaskOf(item.threadId))}
+        </ThreadStack>
+      );
+    }
+    if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
+      const session = sessionsById.get(item.sessionId) ?? null;
+      const role = sessionRole(session, cloudUserId);
+      const turns = turnsBySession.get(item.sessionId);
+      const failedPrompt = turns?.failed;
+      const promptRequest = !!session?.isPromptRequest;
+      const reply = promptRequest ? turns?.reply : null;
+      return (
+        // The session's ONE line — a live session's opening prompt (or request)
+        // is not drawn as a bubble; the turns live in the session view. A prompt
+        // request keeps the sender's message: its text and prompt ARE the request.
+        <div data-testid="session-anchor" className="flex flex-col gap-1">
+          {promptRequest && (
+            <PromptRequestAnswerContext.Provider
+              value={
+                role === 'host' && session && sessionCardState(session.status) === 'pending'
+                  ? {
+                      onRun: () => approveSession(session, { replyPolicy: SessionReplyPolicy.REVIEW }),
+                      onDecline: () => session.decline(),
+                    }
+                  : null
+              }
+            >
+              {renderConversationItem(item.anchor)}
+            </PromptRequestAnswerContext.Provider>
+          )}
+          <SessionCard
+            sessionId={item.sessionId}
+            session={session}
+            role={role}
+            otherName={iAmTheRequester ? deskName : null}
+            promptCount={item.promptCount}
+            replyCount={item.replyCount}
+            onOpen={() => openLiveSession(item.sessionId)}
+            onApprove={
+              role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
+            }
+            onDecline={role === 'host' && session ? () => session.decline() : undefined}
+            onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
+            lastPromptFailed={!!turns?.failed}
+            runningPrompt={turns?.pending ?? null}
+            chatProcessId={role === 'host' ? (session?.host_process_id ?? null) : null}
+            onRun={
+              role === 'host' && session
+                ? (replyPolicy: SessionReplyPolicy) => approveSession(session, { replyPolicy })
+                : undefined
+            }
+            resultText={reply ? resultTextOf(reply) : null}
+            onSendResult={role === 'host' && reply?.is_draft ? () => sendHeldReply(reply) : undefined}
+            promptText={turns?.prompt ?? null}
+            lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
+            runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
+            onRunAgain={
+              role === 'host' && promptRequest && session
+                ? () => session.runAgain()
+                : role === 'guest' && promptRequest && turns?.prompt && conversationId
+                  ? () => retryFailedPrompt(conversationId, null, turns.prompt!)
+                  : undefined
+            }
+            onRetry={
+              role === 'guest' && failedPrompt && conversationId
+                ? () => retryFailedPrompt(conversationId, item.sessionId, failedPrompt.text)
+                : undefined
+            }
+          />
+          {/* Only a live session: an old one's process may be busy with something else. */}
+          {role === 'host' &&
+            session &&
+            !promptRequest &&
+            isSessionActive(session.status) &&
+            !isSessionExpired(session, Date.now()) && (
+              <div className="px-2">
+                <LiveSessionActivity session={session} />
+              </div>
+            )}
+        </div>
+      );
+    }
+    return renderConversationItem(item, null, continuations.has(item.key));
+  };
 
   const feed = (
     <>
@@ -1676,98 +1820,32 @@ export function ConversationView({
         )
       ) : (
         <div className={embed ? 'contents' : 'flex flex-col gap-3'}>
-          {groupedItems.map((item) => {
-            if (item.kind === ConversationItemKind.THREAD_GROUP) {
-              return placed(
-                item.key,
-                <ThreadStack
-                  messageCount={item.messageCount}
-                  onOpenThread={onThreadNavigate ? () => onThreadNavigate(item.threadId) : undefined}
-                >
-                  {renderConversationItem(item.head, threadTaskOf(item.threadId))}
-                </ThreadStack>,
-              );
-            }
-            if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
-              const session = sessionsById.get(item.sessionId) ?? null;
-              const role = sessionRole(session, cloudUserId);
-              const turns = turnsBySession.get(item.sessionId);
-              const failedPrompt = turns?.failed;
-              const promptRequest = !!session?.isPromptRequest;
-              const reply = promptRequest ? turns?.reply : null;
-              return placed(
-                item.key,
-                // The session's ONE line — a live session's opening prompt (or request)
-                // is not drawn as a bubble; the turns live in the session view. A prompt
-                // request keeps the sender's message: its text and prompt ARE the request.
-                <div data-testid="session-anchor" className="flex flex-col gap-1">
-                  {promptRequest && (
-                    <PromptRequestAnswerContext.Provider
-                      value={
-                        role === 'host' && session && sessionCardState(session.status) === 'pending'
-                          ? {
-                              onRun: () => approveSession(session, { replyPolicy: SessionReplyPolicy.REVIEW }),
-                              onDecline: () => session.decline(),
-                            }
-                          : null
+          {feedRows.map((row) => {
+            if (!isFoldedRun(row)) return placed(row.key, drawRow(row));
+            const [first, ...rest] = row.folded;
+            const open = openFolds.has(row.key);
+            return (
+              <Fragment key={row.key}>
+                {placed(
+                  first.key,
+                  <div className="flex flex-col gap-3">
+                    <FoldedLine
+                      count={row.folded.length}
+                      open={open}
+                      onToggle={() =>
+                        setOpenFolds((held) => {
+                          const next = new Set(held);
+                          if (!next.delete(row.key)) next.add(row.key);
+                          return next;
+                        })
                       }
-                    >
-                      {renderConversationItem(item.anchor)}
-                    </PromptRequestAnswerContext.Provider>
-                  )}
-                  <SessionCard
-                    sessionId={item.sessionId}
-                    session={session}
-                    role={role}
-                    otherName={iAmTheRequester ? deskName : null}
-                    promptCount={item.promptCount}
-                    replyCount={item.replyCount}
-                    onOpen={() => openLiveSession(item.sessionId)}
-                    onApprove={
-                      role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
-                    }
-                    onDecline={role === 'host' && session ? () => session.decline() : undefined}
-                    onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
-                    lastPromptFailed={!!turns?.failed}
-                    runningPrompt={turns?.pending ?? null}
-                    chatProcessId={role === 'host' ? (session?.host_process_id ?? null) : null}
-                    onRun={
-                      role === 'host' && session
-                        ? (replyPolicy: SessionReplyPolicy) => approveSession(session, { replyPolicy })
-                        : undefined
-                    }
-                    resultText={reply ? resultTextOf(reply) : null}
-                    onSendResult={role === 'host' && reply?.is_draft ? () => sendHeldReply(reply) : undefined}
-                    promptText={turns?.prompt ?? null}
-                    lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
-                    runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
-                    onRunAgain={
-                      role === 'host' && promptRequest && session
-                        ? () => session.runAgain()
-                        : role === 'guest' && promptRequest && turns?.prompt && conversationId
-                          ? () => retryFailedPrompt(conversationId, null, turns.prompt!)
-                          : undefined
-                    }
-                    onRetry={
-                      role === 'guest' && failedPrompt && conversationId
-                        ? () => retryFailedPrompt(conversationId, item.sessionId, failedPrompt.text)
-                        : undefined
-                    }
-                  />
-                  {/* Only a live session: an old one's process may be busy with something else. */}
-                  {role === 'host' &&
-                    session &&
-                    !promptRequest &&
-                    isSessionActive(session.status) &&
-                    !isSessionExpired(session, Date.now()) && (
-                      <div className="px-2">
-                        <LiveSessionActivity session={session} />
-                      </div>
-                    )}
-                </div>,
-              );
-            }
-            return placed(item.key, renderConversationItem(item, null, continuations.has(item.key)));
+                    />
+                    {open && drawRow(first)}
+                  </div>,
+                )}
+                {open && rest.map((item) => placed(item.key, drawRow(item)))}
+              </Fragment>
+            );
           })}
         </div>
       )}
@@ -1832,6 +1910,7 @@ export function ConversationView({
     />
   ) : (
     <>
+      {app.reply}
       <HelpRequestBar
         conversationId={conversationId}
         people={taskPeople}
@@ -1891,6 +1970,7 @@ export function ConversationView({
     return (
       <>
         {embed.controlsSlot && createPortal(controls, embed.controlsSlot)}
+        {app.frame}
         {feed}
         {embed.composerSlot &&
           createPortal(
@@ -1903,7 +1983,7 @@ export function ConversationView({
       </>
     );
   }
-  return (
+  const chat = (
     <FileDropZone className="flex min-h-0 flex-1 flex-col">
       <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
         <div className="space-y-3">
@@ -1913,5 +1993,13 @@ export function ConversationView({
         </div>
       </LatestScroll>
     </FileDropZone>
+  );
+  // On the app's page the chat stays mounted, unseen: it is what feeds the app.
+  return (
+    <>
+      {app.page}
+      <div className={app.page ? 'hidden' : 'contents'}>{chat}</div>
+      {app.frame}
+    </>
   );
 }

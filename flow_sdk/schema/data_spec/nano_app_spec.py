@@ -9,8 +9,9 @@ nothing to index). It reaches Flowpad only through the browser SDK (``sdk.nano.s
     <template data-slot="block">…</template>
     <main data-slot="page">…</main>
 
-Three slots, one file: ``header`` (one line of text, filled here by ``render_header`` -- never a frame),
-``block`` (inside a message or a section) and ``page`` (a tab; the default, and what a bare browser shows).
+Four slots, one file: ``header`` (one line of text, filled here by ``render_header`` -- never a frame),
+``block`` (inside a message or a section), ``panel`` (beside what it is about, as tall as its place: a
+conversation app's tab) and ``page`` (a tab; the default, and what a bare browser shows).
 
 An opener hands the app one thing, its state key (``flow_sdk/server/page_state.py``): the key names the
 message that carries the app, and the value it opens on (``<input kind>.value.json`` on that message) is read
@@ -27,7 +28,7 @@ from typing import Any, ClassVar, Literal, Optional
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 
-NanoSlot = Literal["header", "block", "page"]
+NanoSlot = Literal["header", "block", "panel", "page"]
 #: The manifest's element: ``<script type="application/json" id="nano-app">``.
 MANIFEST_ID = "nano-app"
 _FIELD = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
@@ -108,7 +109,7 @@ def read_nano_app(html: str) -> Optional[NanoAppSpec]:
         raise ValueError(f"the nano-app manifest is not JSON: {exc}") from exc
     if not isinstance(said, dict) or not isinstance(said.get("name"), str) or not said["name"]:
         raise ValueError("the nano-app manifest is an object with a name")
-    slots = [slot for slot in ("header", "block") if slot in reader.slots] + ["page"]
+    slots = [slot for slot in ("header", "block", "panel") if slot in reader.slots] + ["page"]
     # Field by field: a key the manifest carries that this schema does not model is dropped, not refused.
     return NanoAppSpec(
         name=said["name"], slots=slots, input=said.get("input") or None,
