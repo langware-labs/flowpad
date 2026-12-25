@@ -21,12 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sdk')>();
-  class Project {
-    static type = 'project';
-    id: string;
-    constructor(json: { id: string }) {
-      this.id = json.id;
-    }
+  class Project extends actual.Project {
     installPublished = mocks.installPublished;
   }
   return {
