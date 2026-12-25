@@ -324,6 +324,10 @@ carry the right-aligned actions: annotate, **open-in-window** (`display-open-in-
 for entities/files → in-app dock tab; `display-open-external` for webapps →
 `window.open`), and a `historySlot`.
 
+The row starts with **full screen** (`display-full-screen`): what is shown fills the window under
+this same row, without the chat, tabs and rail. The same button or Esc returns (a click inside a
+page takes the keyboard with it, so then only the button does).
+
 A viewer with actions of its own (an HTML page's refresh and open in browser) wraps them
 in `<ViewerActions>`: they join this same row, or a slim bar above the viewer where there
 is no strip (the page in its own tab). Never float them over the content. A web page and

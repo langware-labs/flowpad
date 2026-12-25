@@ -6,6 +6,16 @@ import { Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from './button';
 import { DialogClose, DialogPortal, DialogTitle } from './dialog';
 
+/** Esc leaves full screen while it is on. */
+export function useExitOnEscape(on: boolean, setOn: (on: boolean) => void) {
+  React.useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOn(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [on, setOn]);
+}
+
 /** The button that opens a FullScreenView: an icon and a label, clear enough to find in a toolbar. */
 export function FullScreenButton({ onClick, className }: { onClick: () => void; className?: string }) {
   const { t } = useLingui();

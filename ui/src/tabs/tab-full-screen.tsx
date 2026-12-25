@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
 import { create } from 'zustand';
 import { Trans } from '@lingui/react/macro';
 import { Minimize2 } from 'lucide-react';
+
+import { useExitOnEscape } from '@src/components/ui/full-screen';
 
 /**
  * Whether the content area fills the whole window. Presentation only: which tab
@@ -14,11 +15,7 @@ export const setTabFullScreen = (on: boolean) => useTabFullScreen.setState({ on 
 
 /** The Exit button over a full-screen content area; Esc exits too while it is mounted. */
 export function TabFullScreenExit() {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setTabFullScreen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useExitOnEscape(true, setTabFullScreen);
   return (
     <button
       type="button"
