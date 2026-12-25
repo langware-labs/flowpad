@@ -217,8 +217,10 @@ empty list, a statement with an id or requirements), a tag used twice, a depende
 nothing, and a dependency cycle.
 `put` replaces one block by its tag, or adds it at the end of the doc, and leaves the rest of the doc
 as it is, line ends and the block's indent included; a refused `put` writes nothing, and two writers
-of one doc take turns. An exception the old block held and the new one does not is printed in full, so
-one left out by mistake can be put back. `drop` is refused while another block depends on the one being removed.
+of one doc take turns. A `put` or a `drop` that would reword, remove or downgrade a `stated` statement is
+refused: its owner does that by hand, in the app. An exception the old block held
+and the new one does not is printed in full, so one left out by mistake can be put back. `drop` is
+refused while another block depends on the one being removed.
 `tree` lists a shared dependency under each block that uses it, with its own dependencies only the
 first time. Folders the indexer ignores (`node_modules`, dot folders, anything `.gitignore` names)
 are not read.
@@ -245,8 +247,8 @@ blocks it depends on in other projects. To link to another project's page, see
 ## Who writes it
 
 - The **`langit`** skill records an owner's design one statement at a time: it writes the statement,
-  lists what in today's code violates it, crosses it with the statements it depends on (a new
-  statement that contradicts an earlier one wins), and keeps the requirements that follow.
+  lists what in today's code violates it, crosses it with the statements it depends on, and keeps
+  the requirements that follow.
   `langit capture <topic>` starts from what is already built: it writes the rules the code and the docs
   already follow as `proposed` statements, in dependency order, and the owner decides them one after the other.
 - The **`tagit`** skill writes a proven root cause as a rules doc whose bound tests and invariants are one

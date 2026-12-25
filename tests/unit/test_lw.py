@@ -99,10 +99,12 @@ def test_put_adds_a_block_lists_its_tag_and_leaves_the_body_alone(tmp_path):
 
 def test_put_replaces_the_block_with_the_same_tag(tmp_path):
     root = _docs(tmp_path)
-    assert _put(root, "statements", "machine_access.connected", {"statements": [{"text": "One node per machine."}]}) == []
+    body = {"statements": [{"text": "A compute node represents a machine.", "basis": "stated"}, {"text": "One node per machine."}]}
+    assert _put(root, "statements", "machine_access.connected", body) == []
     before, after = DOC.split("```statements")[0], DOC.split("```\n\n```statements")[1]
     assert (root / "machine_access.md").read_text(encoding="utf-8") == (
-        before + "```statements\ntag: machine_access.connected\nstatements:\n  - text: One node per machine.\n"
+        before + "```statements\ntag: machine_access.connected\nstatements:\n"
+        "  - text: A compute node represents a machine.\n    basis: stated\n  - text: One node per machine.\n"
         "```\n\n```statements" + after
     )
 
@@ -247,6 +249,22 @@ def test_remove_deletes_one_block_unless_another_depends_on_it(tmp_path):
     assert [p.message for p in lw.remove(doc, "machine_access.connected.build", root)] == [
         "no block has the tag 'machine_access.connected.build' in this doc"
     ]
+
+
+def test_a_stated_statement_is_only_its_owners_to_change(tmp_path):
+    root = _docs(tmp_path, DOC[: DOC.index("\n```statements\ntag: machine_access.connected.build")])
+    doc = root / "machine_access.md"
+    before = doc.read_text(encoding="utf-8")
+    text = "A compute node represents a machine."
+    refused = f'stated, so only its owner changes it, in the app: "{text}"'
+    for changed in ({"text": "A node is a machine.", "basis": "stated"}, {"text": text, "basis": "proposed"}):
+        assert _put(root, "statements", "machine_access.connected", {"statements": [changed]}) == [refused]
+    assert [p.message for p in lw.remove(doc, "machine_access.connected", root)] == [refused]
+    assert doc.read_text(encoding="utf-8") == before
+    # What an agent does write: its issues, and a statement the owner accepted.
+    kept = {"text": text, "basis": "stated", "issues": ["a.py has two."]}
+    accepted = {"text": "A machine has one id.", "basis": "stated"}
+    assert _put(root, "statements", "machine_access.connected", {"statements": [kept, accepted]}) == []
 
 
 def test_a_long_sentence_stays_on_one_line(tmp_path):

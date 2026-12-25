@@ -119,9 +119,10 @@ A sentence the owner says in a discussion (a question, an idea, "what about X", 
 1. **Place it.** Keep the owner's meaning and words; fix only spelling and grammar. Choose its block: the existing block that is about the same subject, or a new block `<doc tag>.<subject>` when the statement brings a new subject. Set `depends_on` as in "What it builds on": for a new block always, and for an existing one when the statement brings a new dependency.
 2. **Check it against today.** Read the code the statement is about. The statement passes, or it gets `issues`: one sentence each, naming the file and what it does (`flow_sdk/utils/machine_id.py:29 never reads ~/.flow/machine_id`). Record only what the code shows, not what you infer from it. A violation you found in another repository is an issue too: name the repository in the sentence; `about` is for this project only. When the code does part of what the statement says, the missing part is the issue. If you could not check a statement, or a part of it (the code is not in this project), say which part under "Today" and record issues only for what you saw.
 3. **Cross-check it with the past.** Run `flow tag show <block tag>` (for a new block, show the blocks it will depend on) and compare the statement with every statement printed.
-   - **It contradicts an earlier statement:** the new statement wins. Rewrite the earlier one, or leave it out of its block when nothing of it remains, and say which one changed. The new statement is true for the rest of the discussion; do not argue it again.
-   - **You replaced a statement that other blocks depend on:** their statements were checked under the old meaning. Check each of them against the code again and update its `issues`; do not touch its text.
-   - **It does not contradict a statement but takes away its reason** (for example a block built on the statement you just replaced): leave that statement's text alone. Name it in the reply under "To decide".
+   - **It contradicts a `stated` statement:** show both sentences and the change you suggest to the earlier one, and wait until the owner has made it by hand (Rules). Then write the new statement; do not argue it.
+   - **It contradicts a `proposed` or `proven` statement:** the new statement wins. Rewrite the earlier one, or leave it out of its block when nothing of it remains, and say which one changed.
+   - **A statement that other blocks depend on was replaced:** their statements were checked under the old meaning. Check each of them against the code again and update its `issues`; do not touch its text.
+   - **It does not contradict a statement but takes away its reason** (for example a block built on the statement just replaced): leave that statement's text alone. Name it in the reply under "To decide".
 4. **Show, then write.** Show in the chat the exact text of the statement, its issues, the requirements, and every earlier statement you would change or remove. Stop there. Only after the owner says yes to that text, put the statement's block, any earlier block you changed, and the requirements:
    - Every issue means something must be built. Write it as a requirement, one sentence saying what must change and where, in the `requirements` list of this statements block.
    - Do not repeat a requirement that a block this one depends on already states; one requirement, in the block of the statement it mostly serves.
@@ -135,9 +136,9 @@ flow tag put --doc <path to the doc> \
   --json '{"depends_on": ["<tag>"], "statements": [{"text": "…", "basis": "stated", "issues": ["…"]}], "requirements": [{"text": "…"}]}'
 ```
 
-`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement, a requirement or an exception you leave out is gone. `put` prints each exception it removed (`REMOVED an exception of …`): if the owner did not ask for that, put it back at once. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. Write a block before the blocks that depend on it.
+`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement, a requirement or an exception you leave out is gone. `put` prints each exception it removed (`REMOVED an exception of …`): if the owner did not ask for that, put it back at once. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. When it is refused over a `stated` statement, put that statement back as it was (Rules). Write a block before the blocks that depend on it.
 
-To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is refused while another block depends on it; change or remove that one first.
+To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is refused while another block depends on it (change or remove that one first), and while it holds a `stated` statement.
 
 **Then answer, in a few lines** (before approval the first line is **To record:**, and nothing is written yet):
 
@@ -186,6 +187,9 @@ A doc that still has proposed statements is a capture in progress: go straight t
 - **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
   A statement of your own goes in only when the owner asks for proposals (`langit capture`, or in words),
   as `basis: proposed`; never mark your own statement `stated`.
+- **A `stated` statement is the owner's.** You never reword, remove or downgrade one, not even when the owner asks for
+  a new wording: show the wording, and they put it in on the statement's card in the app (Editor mode), or set its badge back to
+  `proposed` there for you to change. Never get around a refused `put` or `drop` by editing the file.
 - **No edit to a statements doc without the owner's explicit approval of that edit.** Adding, rewording,
   moving or deleting a statement, an issue or a requirement — yours or a reword the owner asked for — is
   first shown in the chat as the exact text, and written only after the owner says yes to it. "Make it
