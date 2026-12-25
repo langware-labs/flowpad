@@ -13,6 +13,7 @@ import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/Se
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
+import { DismissButton, traceNeedsYou } from './NeedsYouDismiss';
 import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
 
 /**
@@ -66,19 +67,13 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   /** The clock turns the summary and the actions line into the reminder form. */
   const [reminding, setReminding] = useState(false);
 
-  /** toplog `needs_you`: every click on an item, and its outcome when it fails. */
-  const trace = (what: string, run: () => Promise<unknown>) => {
-    const id = String(process.id).slice(0, 8);
-    toplog.log('needs_you', `click ${what} process=${id} status=${status}`);
-    void run().catch((err) => toplog.log('needs_you', `click ${what} failed process=${id} err=${String(err)}`));
-  };
+  const trace = (what: string, run: () => Promise<unknown>) => traceNeedsYou(process, what, run);
   const open = () =>
     trace('open', () => {
       onDone();
       return navigation.openShellProcess(process.id);
     });
   const send = (text: string) => trace(`send "${text.slice(0, 40)}"`, () => process.prompt(text));
-  const dismiss = () => trace('dismiss', () => process.dismiss());
   /** A suggestion or a typed reply is a fast prompt: it is sent, and the item leaves the list at once. */
   const leaveWith = async (text: string) => {
     // A crashed session takes no prompt until it is started again; if that fails the item stays.
@@ -152,15 +147,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
       <SessionLine process={process} onOpen={open}>
         {!process.hub_route && <RemindButton process={process} onClick={() => { setReplying(false); setReminding(true); }} />}
-        <Button
-          size="sm"
-          className={`${COMPACT} shrink-0 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
-          title={t`Dismiss: take this off the list`}
-          onClick={dismiss}
-          data-testid="needs-you-dismiss"
-        >
-          {t`Dismiss`}
-        </Button>
+        <DismissButton process={process} />
       </SessionLine>
       {reminding ? (
         <RemindForm process={process} onBack={() => setReminding(false)} onDone={() => setReminding(false)} />

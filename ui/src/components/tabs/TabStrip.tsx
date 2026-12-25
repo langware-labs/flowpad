@@ -165,6 +165,8 @@ export interface TabStripItem {
    *  own padding. What this KIND of tab has to say (a session's state, a
    *  document's path); its own name line drops out under the header. */
   card?: React.ReactNode;
+  /** The owner's own button at the end of the card's header line (a waiting session's Dismiss). */
+  cardAction?: React.ReactNode;
   /** data-testid for the chip. */
   testId?: string;
   /** Value for the data-provider attribute on the icon wrapper (test hook). */
@@ -837,6 +839,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                           `tab-open-external-${key}`,
                           ExternalLink,
                         )}
+                      {item.cardAction && <span className="ms-auto flex shrink-0">{item.cardAction}</span>}
                     </div>
                     {item.guest && <GuestNote guest={item.guest} />}
                   </div>

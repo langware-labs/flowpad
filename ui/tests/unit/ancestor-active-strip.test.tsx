@@ -30,7 +30,7 @@ const h = vi.hoisted(() => ({
   tabsProjectId: null as string | null,
   closeDock: vi.fn(),
   currentDock: null as DockPointer | null,
-  needsYou: [] as { id: string }[],
+  needsYou: [] as { id: string; dismiss?: () => Promise<void> }[],
 }));
 
 vi.mock('@src/store/session-queries', async (importOriginal) => ({
@@ -152,11 +152,19 @@ describe('ancestor-active highlight in the global strip', () => {
   it('dots only the chip whose session is on the "Needs you" list, and clears with it', () => {
     const { processRow, siblingRow } = setupStrip();
     const dot = (r: TabRow) => chipFor(r)!.querySelector('[data-testid="tab-needs-you"]');
-    h.needsYou = [{ id: AP }];
+    const dismiss = vi.fn(() => Promise.resolve());
+    h.needsYou = [{ id: AP, dismiss }];
     const { unmount } = render(<UnifiedTabStrip />);
     expect(dot(processRow)).not.toBeNull();
     expect(dot(processRow)!.textContent).toBe('');
     expect(dot(siblingRow)).toBeNull();
+    // Its card, and only its card, carries Dismiss.
+    fireEvent.focusIn(chipFor(siblingRow)!);
+    expect(screen.getAllByTestId('tab-tooltip-name').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('needs-you-dismiss')).toBeNull();
+    fireEvent.focusIn(chipFor(processRow)!);
+    fireEvent.click(screen.getAllByTestId('needs-you-dismiss')[0]);
+    expect(dismiss).toHaveBeenCalledTimes(1);
     unmount();
 
     h.needsYou = [];
