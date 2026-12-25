@@ -4,8 +4,8 @@ import { Maximize, Minus, Plus } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { TagCard } from './TagCard';
-import { itemCount, leaf, type TagIndex } from './tag-browser-model';
-import { number, PathBar, type OpenTag } from './tag-browser-parts';
+import { itemCount, leaf, searchKey, type TagIndex } from './tag-browser-model';
+import { InboxSearch, number, PathBar, type OpenTag } from './tag-browser-parts';
 import { hitTag, layoutTags, type MapNode, type TagMapLayout } from './tag-map-layout';
 import { mapPalette, paintTags, screenX, worldX, type Camera, type Label } from './tag-map-paint';
 import './TagMap.css';
@@ -19,9 +19,15 @@ type MapProps = {
   sort: string;
   open: OpenTag;
   openTag: (name: string) => void;
+  inbox?: {
+    query: string;
+    onQuery: (query: string) => void;
+    onSaved: (name: string) => void;
+    onEditing: (editing: boolean) => void;
+  };
 };
 
-export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
+export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapProps) {
   const { t, i18n } = useLingui();
   const history = useHistoryNav();
   const { key: entry } = useLocation();
@@ -32,13 +38,14 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
   const map = useRef<ReturnType<typeof mountMap> | null>(null);
   const [card, setCard] = useState<HoverCard | null>(null);
   const hovered = card && index.tags.get(card.name);
-  const all = t`All tags`;
+  const all = inbox ? layout.root.tag.label : t`All tags`;
   const count = (node: MapNode) => {
     const n = itemCount(node.tag, type);
+    if (inbox) return n === 1 ? t`1 message` : t`${number(n)} messages`;
     return type === 'tag' ? t`${number(n)} subtags` : n === 1 ? t`1 item` : t`${number(n)} items`;
   };
   const total = number(index.tags.size - 1);
-  const counts = t`${total} tags` + (type === 'tag' ? '' : ' · ' + count(layout.root));
+  const counts = t`${total} tags` + (inbox || type === 'tag' ? '' : ' · ' + count(layout.root));
   const selected = name && layout.byName.get(name);
   const peers = selected ? (index.peers.get(leaf(name)) ?? []) : [];
 
@@ -48,36 +55,47 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
     return () => mounted.destroy();
   }, [i18n.locale]);
   useLayoutEffect(() => {
-    map.current!.update({ entry, layout, name, type, open, openTag, all, counts, count });
+    map.current!.update({ entry, layout, name, type, open, openTag, all, counts, count, inbox });
   });
 
+  const controls = (
+    <div className="tb-zoom">
+      <button aria-label={t`Zoom out`} data-testid="tag-map-zoom-out" onClick={() => map.current?.scale(0.8)}>
+        <Minus />
+      </button>
+      <output ref={zoom}>100%</output>
+      <button aria-label={t`Zoom in`} data-testid="tag-map-zoom-in" onClick={() => map.current?.scale(1.25)}>
+        <Plus />
+      </button>
+      <button
+        aria-label={t`Fit all tags`}
+        title={t`Fit all tags`}
+        data-testid="tag-map-fit"
+        onClick={() => map.current?.fit()}
+      >
+        <Maximize />
+      </button>
+    </div>
+  );
   return (
     <>
-      <PathBar
-        name={name}
-        all={all}
-        label={t`Tag path`}
-        open={(path) => (path ? open(path) : map.current?.fit())}
-        back={() => (history.canGoBack ? history.goBack() : open(selected ? selected.tag.parent : ''))}
-      >
-        <div className="tb-zoom">
-          <button aria-label={t`Zoom out`} data-testid="tag-map-zoom-out" onClick={() => map.current?.scale(0.8)}>
-            <Minus />
-          </button>
-          <output ref={zoom}>100%</output>
-          <button aria-label={t`Zoom in`} data-testid="tag-map-zoom-in" onClick={() => map.current?.scale(1.25)}>
-            <Plus />
-          </button>
-          <button
-            aria-label={t`Fit all tags`}
-            title={t`Fit all tags`}
-            data-testid="tag-map-fit"
-            onClick={() => map.current?.fit()}
-          >
-            <Maximize />
-          </button>
+      {inbox ? (
+        <div className="tb-bar tb-inbox-map-bar">
+          <InboxSearch query={inbox.query} onChange={inbox.onQuery} />
+          <span>{counts}</span>
+          {controls}
         </div>
-      </PathBar>
+      ) : (
+        <PathBar
+          name={name}
+          all={all}
+          label={t`Tag path`}
+          open={(path) => (path ? open(path) : map.current?.fit())}
+          back={() => (history.canGoBack ? history.goBack() : open(selected ? selected.tag.parent : ''))}
+        >
+          {controls}
+        </PathBar>
+      )}
       <div className="tb-canvas" data-testid="tag-map">
         <canvas ref={canvas} data-testid="tag-map-canvas" tabIndex={0} aria-label={all + ' · ' + counts} />
         <div role="tooltip" ref={tip} hidden />
@@ -87,14 +105,17 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
               key={hovered.name}
               tag={hovered}
               type={type}
-              onEditing={(value) => (map.current!.editing = value)}
+              inbox={inbox && { onClose: () => map.current?.dismiss(), onSaved: inbox.onSaved }}
+              onEditing={(value) => map.current?.setEditing(value)}
             />
           </div>
         )}
       </div>
       <footer className="tb-map-footer">
         <span role="status" title={name}>
-          {selected ? (
+          {inbox ? (
+            t`Hover over a tag to edit it`
+          ) : selected ? (
             <>
               <bdi>{name}</bdi> · {count(selected)}
               {peers.length > 1 && ' · ' + t`${number(peers.length)} paths`}
@@ -106,14 +127,20 @@ export function TagMap({ index, name, type, sort, open, openTag }: MapProps) {
           )}
         </span>
         <span>
-          {t`Drag to pan`} &ensp; {t`Scroll to zoom`} &ensp; <kbd>Esc</kbd> {t`Reset`}
+          {inbox ? (
+            t`Drag to pan · Scroll to zoom`
+          ) : (
+            <>
+              {t`Drag to pan`} &ensp; {t`Scroll to zoom`} &ensp; <kbd>Esc</kbd> {t`Reset`}
+            </>
+          )}
         </span>
       </footer>
     </>
   );
 }
 
-type MapState = Pick<MapProps, 'name' | 'type' | 'open' | 'openTag'> & {
+type MapState = Pick<MapProps, 'name' | 'type' | 'open' | 'openTag' | 'inbox'> & {
   entry: string;
   layout: TagMapLayout;
   all: string;
@@ -147,6 +174,9 @@ function mountMap(
     fitTail = 1;
   let labels: Label[] = [];
   let hover: MapNode | undefined;
+  let clicked: string | undefined;
+  let pinned = false;
+  let editing = false;
   let hoverTimer = 0;
   let pointerX = 0,
     pointerY = 0;
@@ -164,7 +194,7 @@ function mountMap(
       frame = requestAnimationFrame(() => {
         frame = 0;
         if (!view.width) return;
-        const { type, name, all, counts } = state;
+        const { type, name, all, counts, inbox } = state;
         const percent = Math.round(zoom * 100) + '%';
         if (output.value !== percent) output.value = percent;
         labels = paintTags(
@@ -176,16 +206,38 @@ function mountMap(
           all,
           counts,
           hover || (name ? layout.byName.get(name) : undefined),
+          inbox && searchKey(inbox.query),
         );
       });
   }
   function clearHover() {
-    if (!hover || map.editing) return;
+    if (!hover || editing) return;
     clearTimeout(hoverTimer);
     if (tip.hidden) showCard(null);
+    pinned = false;
     hover = undefined;
     tip.hidden = true;
     canvas.style.cursor = '';
+  }
+  function openCard(node: MapNode, pin = false) {
+    clearTimeout(hoverTimer);
+    hover = node;
+    pinned = pin;
+    tip.hidden = true;
+    const width = Math.min(state.inbox ? 316 : 300, view.width - 8);
+    const below = pointerY < view.height / 2;
+    const gap = (below ? pointerY : view.height - pointerY) + 1;
+    const offset = editing ? clamp(gap, 4, view.height - 300) : gap;
+    showCard({
+      name: node.tag.name,
+      style: {
+        width,
+        left: clamp(pointerX - width / 2, 4, view.width - width - 4),
+        [below ? 'top' : 'bottom']: offset,
+        maxHeight: view.height - offset - 4,
+      },
+    });
+    queue();
   }
   function move(x: number, y: number) {
     const { left, right, top, bottom } = layout.bounds;
@@ -221,6 +273,7 @@ function mountMap(
     if (positions.size > 100) positions.delete(positions.keys().next().value!);
   }
   function scale(factor: number, x?: number, y?: number) {
+    if (editing) return;
     clearHover();
     restore({ ...position(x, y), zoom: zoom * factor }, x, y);
   }
@@ -232,7 +285,8 @@ function mountMap(
     move((view.width - screenX(view, left) - screenX(view, right)) / 2, (view.height - (top + bottom) * view.sy) / 2);
   }
   function fit() {
-    if (state.name) state.open('');
+    if (editing) return;
+    if (state.name && !state.inbox) state.open('');
     else reset();
   }
   function reveal() {
@@ -270,7 +324,9 @@ function mountMap(
       view.height = height;
       measure();
       if (saved) restore(saved);
+      else if (state.inbox && fitY > 0.55 && fitX * fitTail > 0.55) reset();
       else reveal();
+      if (state.inbox && editing && hover) openCard(hover, true);
     },
   );
   observer.observe(canvas);
@@ -303,7 +359,7 @@ function mountMap(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.button !== 0 || !e.isPrimary || map.editing) return;
+      if (e.button !== 0 || !e.isPrimary || editing) return;
       clearHover();
       canvas.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, y: e.clientY, left: view.x, top: view.y, moved: false };
@@ -313,7 +369,7 @@ function mountMap(
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (!e.isPrimary || map.editing) return;
+      if (!e.isPrimary || editing || pinned) return;
       if (drag) {
         const dx = e.clientX - drag.x,
           dy = e.clientY - drag.y;
@@ -335,19 +391,7 @@ function mountMap(
       tip.textContent = node.tag.name + ' · ' + state.count(node);
       tip.hidden = false;
       hoverTimer = window.setTimeout(() => {
-        tip.hidden = true;
-        const width = Math.min(300, view.width - 8);
-        const below = pointerY < view.height / 2;
-        const offset = (below ? pointerY : view.height - pointerY) + 1;
-        showCard({
-          name: node.tag.name,
-          style: {
-            width,
-            left: clamp(pointerX - width / 2, 4, view.width - width - 4),
-            [below ? 'top' : 'bottom']: offset,
-            maxHeight: view.height - offset - 4,
-          },
-        });
+        if (hover) openCard(hover);
       }, 1000);
       tip.style.left = clamp(screenX(view, node.x) - tip.offsetWidth / 2, 4, view.width - tip.offsetWidth - 4) + 'px';
       const above = view.y + node.y * view.sy - tip.offsetHeight - 24;
@@ -366,6 +410,7 @@ function mountMap(
   canvas.parentElement!.addEventListener(
     'pointerleave',
     () => {
+      if (pinned) return;
       clearHover();
       queue();
     },
@@ -376,8 +421,14 @@ function mountMap(
     (e) => {
       if (!e.isPrimary || !drag || drag.moved) return;
       const node = pick(e.offsetX, e.offsetY);
-      if (node) state.openTag(node.tag.name);
-      else fit();
+      if (!node) return fit();
+      if (state.inbox) {
+        pointerX = e.offsetX;
+        pointerY = e.offsetY;
+        if (node.tag.name === state.name) return openCard(node, true);
+        clicked = node.tag.name;
+      }
+      state.openTag(node.tag.name);
     },
     { signal },
   );
@@ -385,7 +436,6 @@ function mountMap(
     'wheel',
     (e) => {
       e.preventDefault();
-      if (map.editing) return;
       scale(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 0.055 : 0.0028), -0.5, 0.5)), e.offsetX, e.offsetY);
     },
     { passive: false, signal },
@@ -396,7 +446,7 @@ function mountMap(
       const el = e.target as HTMLElement;
       const browser = canvas.closest('.tag-browser');
       if (
-        map.editing ||
+        editing ||
         !browser ||
         (el !== document.body && !browser.contains(el)) ||
         e.defaultPrevented ||
@@ -413,7 +463,8 @@ function mountMap(
           break;
         case 'Escape':
         case '0':
-          fit();
+          if (e.key === 'Escape' && state.inbox && hover) map.dismiss();
+          else fit();
           break;
         case '+':
         case '=':
@@ -442,7 +493,17 @@ function mountMap(
     { signal },
   );
   const map = {
-    editing: false,
+    setEditing(value: boolean) {
+      editing = value;
+      if (state.inbox) {
+        if (value && hover) openCard(hover, true);
+        state.inbox.onEditing(value);
+      }
+    },
+    dismiss() {
+      clearHover();
+      queue();
+    },
     fit,
     scale,
     update(next: MapState) {
@@ -450,7 +511,7 @@ function mountMap(
       const changed = previous && previous.entry !== next.entry;
       if (changed) {
         remember();
-        clearHover();
+        if (!pinned || next.name !== hover?.tag.name) clearHover();
       }
       state = next;
       if (!view.width) {
@@ -464,19 +525,25 @@ function mountMap(
         // An unrelated live refresh must not interrupt a hover or a draft.
         if (hover) {
           const nextNode = layout.byName.get(hover.tag.name);
-          if (!nextNode) map.editing = false;
-          if (nextNode && (map.editing || (nextNode.x === hover.x && nextNode.y === hover.y))) hover = nextNode;
+          if (!nextNode && editing) map.setEditing(false);
+          if (nextNode && (editing || pinned || (nextNode.x === hover.x && nextNode.y === hover.y))) hover = nextNode;
           else clearHover();
         }
         measure();
         restore(center);
       }
+      // A click pins only after its URL selection reaches the map. History visits restore their own camera.
+      const selected = previous.name !== next.name;
+      const target = selected && clicked === next.name && layout.byName.get(next.name);
+      if (selected) clicked = undefined;
       if (saved) restore(saved);
-      else if (previous.name !== next.name) reveal();
-      else if (previous.type !== next.type) queue();
+      else if (target) openCard(target, true);
+      else if (selected && !pinned) reveal();
+      else if (previous.type !== next.type || previous.inbox?.query !== next.inbox?.query) queue();
     },
     destroy() {
       clearTimeout(hoverTimer);
+      if (editing) map.setEditing(false);
       remember();
       theme.disconnect();
       observer.disconnect();

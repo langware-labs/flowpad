@@ -20,6 +20,7 @@ import {
   BrowserFooter,
   BrowserSearch,
   BrowserSwitch,
+  TagBrowserLogo,
   Column,
   color,
   Namespace,
@@ -298,15 +299,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
     <div className="tag-browser" data-testid="tag-browser">
       <header>
         <div className="tb-brand">
-          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true" strokeWidth="4" strokeLinecap="round">
-            {[6, 18, 30].map((y, i) => (
-              <g key={y} style={{ color: ['var(--tb-iris)', 'var(--tb-sky)', 'var(--tb-jade)'][i] }}>
-                <path d={`M4 18C17 18 16 ${y} 29 ${y}`} stroke="currentColor" />
-                <circle cx="29" cy={y} r="3.5" fill="currentColor" />
-              </g>
-            ))}
-            <circle cx="5" cy="18" r="4" fill="currentColor" />
-          </svg>
+          <TagBrowserLogo />
           <h1>
             <Trans>Tag browser</Trans>
           </h1>

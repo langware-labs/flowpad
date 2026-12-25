@@ -59,10 +59,15 @@ async function advancedPicker(page: Page) {
   await page.getByTestId('message-tags-advanced').click();
 }
 
+async function tagAction(page: Page, name: string) {
+  await page.getByTestId('stream-inbox-tag-actions').click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
 async function openTagGraphFromChip(page: Page, container: Locator, name: string) {
   await container.locator(`[data-message-tag="${name}"] button`).first().click();
-  await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(name);
-  await page.getByRole('button', { name: 'Tag graph', exact: true }).click();
+  await expect(page.getByTestId('stream-inbox-tag-path')).toHaveText(name);
+  await tagAction(page, 'Tag graph');
   await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/dock/tag/graph/${name}` && !url.searchParams.has('manage'));
   await expect(page.locator('.graph-view-root')).toBeVisible();
 }
@@ -429,12 +434,13 @@ test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', asy
     message_tags: [created], then: { run_script: 'true' } });
   await coverage.action('tags', 'edit', async () => {
     await page.getByTestId(`stream-inbox-tag-row-${created}`).click();
-    await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(created);
+    await expect(page.getByTestId('stream-inbox-tag-path')).toHaveText(created);
   });
   await coverage.screen('tag-edit', page, info);
+  await tagAction(page, 'Rename');
   await page.getByTestId('stream-inbox-tag-name').fill(successor);
   await coverage.action('tag-edit', 'save', async () => {
-    await page.getByTestId('stream-inbox-tag-save').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
     await expect(page.getByTestId(`stream-inbox-tag-row-${successor}`)).toBeVisible();
     await expect(page.getByTestId(`stream-inbox-tag-row-${created}`)).toHaveCount(0);
   });
@@ -446,7 +452,7 @@ test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', asy
   expect(renamedMessage.message_processing!.assignments[successor]).toEqual(beforeRename);
   expect(await graph('get', `trigger/${renameRule.id}`)).toMatchObject({ message_tags: [successor] });
   await coverage.action('tags', 'delete', async () => {
-    await page.getByTestId(`stream-inbox-tag-delete-${successor}`).click();
+    await tagAction(page, 'Delete');
     await expect(page.getByTestId('stream-inbox-tag-delete-confirm')).toBeVisible();
   });
   await coverage.screen('tag-delete', page, info);
@@ -455,7 +461,7 @@ test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', asy
     await expect(page.getByTestId('stream-inbox-tag-delete-confirm')).toHaveCount(0);
     expect((await message()).tags).toContain(successor);
   });
-  await page.getByTestId(`stream-inbox-tag-delete-${successor}`).click();
+  await tagAction(page, 'Delete');
   await coverage.action('tag-delete', 'delete', async () => {
     await page.getByTestId('stream-inbox-tag-delete-confirm-confirm').click();
     await expect(page.getByTestId(`stream-inbox-tag-row-${successor}`)).toHaveCount(0);
@@ -524,10 +530,11 @@ test('stream_inbox details, picker controls and cancelled tag editors preserve U
     expect((await graph<Array<{ name: string }>>('get', 'tag')).some((tag) => tag.name === `${prefix}.cancelled`)).toBe(false);
   });
   await page.getByTestId(`stream-inbox-tag-row-${tagNames[0]}`).click();
+  await tagAction(page, 'Rename');
   await page.getByTestId('stream-inbox-tag-name').fill(`${prefix}.cancelled-rename`);
   await coverage.action('tag-edit', 'cancel', async () => {
-    await page.getByTestId('stream-inbox-tag-cancel').click();
-    await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(tagNames[0]);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('stream-inbox-tag-path')).toHaveText(tagNames[0]);
     await expect(page.getByTestId(`stream-inbox-tag-row-${tagNames[0]}`)).toBeVisible();
   });
 });

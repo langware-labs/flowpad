@@ -22,6 +22,20 @@ export const number = (n: number) => n.toLocaleString();
 export const color = (i: number, n: number) => `var(--tb-${tagColors[paletteIndex(i, n)]})`;
 export type OpenTag = (name: string, query?: string) => void;
 
+export function TagBrowserLogo() {
+  return (
+    <svg viewBox="0 0 36 36" fill="none" aria-hidden="true" strokeWidth="4" strokeLinecap="round">
+      {[6, 18, 30].map((y, i) => (
+        <g key={y} style={{ color: ['var(--tb-iris)', 'var(--tb-sky)', 'var(--tb-jade)'][i] }}>
+          <path d={`M4 18C17 18 16 ${y} 29 ${y}`} stroke="currentColor" />
+          <circle cx="29" cy={y} r="3.5" fill="currentColor" />
+        </g>
+      ))}
+      <circle cx="5" cy="18" r="4" fill="currentColor" />
+    </svg>
+  );
+}
+
 type SearchEntry = { name: string; search: string };
 
 /** Keep the best 50 by match offset and name length, even for a term that matches the whole map. */
@@ -45,6 +59,36 @@ function searchResults(entries: SearchEntry[], text: string, term: string) {
   return results;
 }
 
+function SearchReset({ text, clear }: { text: string; clear: () => void }) {
+  const { t } = useLingui();
+  return text ? (
+    <button aria-label={t`Clear search`} onClick={clear}>
+      <X />
+    </button>
+  ) : (
+    <kbd>/</kbd>
+  );
+}
+
+export function InboxSearch({ query, onChange }: { query: string; onChange: (query: string) => void }) {
+  const { t } = useLingui();
+  return (
+    <div className="tb-search">
+      <Search />
+      <input
+        aria-label={t`Search tags`}
+        placeholder={t`Search tags`}
+        value={query}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onChange('');
+        }}
+      />
+      <SearchReset text={query} clear={() => onChange('')} />
+    </div>
+  );
+}
+
 export function BrowserSearch({
   entries,
   icon,
@@ -61,7 +105,6 @@ export function BrowserSearch({
   clear: () => void;
   words: { placeholder: string; label: string; none: string };
 }) {
-  const { t } = useLingui();
   const [text, setText] = useState(query);
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -86,19 +129,13 @@ export function BrowserSearch({
           if (e.key === 'Enter' && !term && query) clear();
         }}
       />
-      {text ? (
-        <button
-          aria-label={t`Clear search`}
-          onClick={() => {
-            setText('');
-            if (query) clear();
-          }}
-        >
-          <X />
-        </button>
-      ) : (
-        <kbd>/</kbd>
-      )}
+      <SearchReset
+        text={text}
+        clear={() => {
+          setText('');
+          if (query) clear();
+        }}
+      />
       {focused && term && (
         <Command.List className="tb-results" onMouseDown={(e) => e.preventDefault()}>
           {!matches.length && <p>{words.none}</p>}
@@ -153,24 +190,14 @@ export function BrowserSwitch({
   name: string;
   noBlocks?: string;
 }) {
-  const { t } = useLingui();
   const {
     go,
     options: { type, sort, q },
   } = useBrowserDock('forTagBrowser');
   const shared = at === 'blocks' ? { type: 'statement_doc', sort: '', q: '' } : { type, sort, q };
-  const [TagIcon, BlockIcon] = [iconForType('tag'), iconForType('statement_doc')];
+  const BlockIcon = iconForType('statement_doc');
   return (
-    <div className="tb-switch" role="tablist" aria-label={t`Look at`}>
-      <button
-        role="tab"
-        data-testid="tb-switch-tags"
-        aria-selected={at === 'tags'}
-        onClick={() => at !== 'tags' && go(name, shared)}
-      >
-        <TagIcon />
-        <Trans>Tags</Trans>
-      </button>
+    <ModeSwitch at={at} onChange={(map) => go(name, map ? { ...shared, view: 'map' } : shared)}>
       <button
         role="tab"
         data-testid="tb-switch-blocks"
@@ -182,11 +209,42 @@ export function BrowserSwitch({
         <BlockIcon />
         <Trans>Statements</Trans>
       </button>
+    </ModeSwitch>
+  );
+}
+
+export function ModeSwitch({
+  at,
+  onChange,
+  disabled,
+  children,
+}: {
+  at: 'tags' | 'blocks' | 'map';
+  onChange: (map: boolean) => void;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useLingui();
+  const TagIcon = iconForType('tag');
+  return (
+    <div className="tb-switch" role="tablist" aria-label={t`Look at`}>
+      <button
+        role="tab"
+        data-testid="tb-switch-tags"
+        aria-selected={at === 'tags'}
+        onClick={() => at !== 'tags' && onChange(false)}
+      >
+        <TagIcon />
+        <Trans>Tags</Trans>
+      </button>
+      {children}
       <button
         role="tab"
         data-testid="tb-switch-map"
         aria-selected={at === 'map'}
-        onClick={() => at !== 'map' && go(name, { ...shared, view: 'map' })}
+        disabled={disabled}
+        title={disabled ? t`Save or cancel your changes first.` : undefined}
+        onClick={() => at !== 'map' && onChange(true)}
       >
         <MapIcon />
         <Trans>Map</Trans>

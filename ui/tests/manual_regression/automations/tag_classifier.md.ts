@@ -135,7 +135,7 @@ test('edit instructions marks the result stale; Rerun moves it and shows where i
   await page.getByTestId('stream-inbox-tag-try-run').click();
   await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.refund')).toBeVisible();
   await page.getByTestId('stream-inbox-tag-row-stream_inbox.support.billing').click();
-  await page.getByTestId('stream-inbox-tag-swatch-#ef4444').click();
+  await page.getByTestId('stream-inbox-tag-editor').getByRole('option', { name: 'Red', exact: true }).click();
   await page.getByTestId('stream-inbox-tag-description').fill('Charged twice: they want the money back');
   await expect(page.getByTestId('stream-inbox-tag-unsaved')).toBeVisible();
   await expect(page.getByTestId('stream-inbox-tag-try-result')).toContainText('stale');
