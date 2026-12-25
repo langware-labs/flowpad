@@ -631,6 +631,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     through :func:`_release_after_armed_flush`, which lets an armed flush
     finish first. The flush itself releases when it finds the row terminal.
     """
+    from flow_sdk.secrets.access import session_ended
     from flow_sdk.server.pty_recovery import forget_recovered
 
     key = str(process.id)
@@ -643,6 +644,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     forget_recovered(key)
     forget_subagents(key)
     turn_cut.forget(key)
+    session_ended(key)  # it waits for no vault any more
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
     if task is not None and not task.done() and task is not asyncio.current_task():

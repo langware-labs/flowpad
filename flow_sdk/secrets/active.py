@@ -261,13 +261,14 @@ async def held_in_vault(
     them from — to compare with a value kept elsewhere. Asks only a vault that is OPEN here, so it never raises an
     unlock prompt, and never raises: a check must not fail the read it is made for."""
     from flow_sdk.secrets import managers  # noqa: PLC0415
-    from flow_sdk.secrets.access import access_of  # noqa: PLC0415
+    from flow_sdk.secrets.access import access_of, reading  # noqa: PLC0415
 
     out: dict[str, tuple[str, SecretStr]] = {}
     for vault, keys in _by_vault(await _vault_of_each(list(names), target, declared=declared)):
         try:
             if (await access_of(vault.vault)).state == VaultAccess.OPEN:
-                held = await managers.store_for(vault.vault).load(list(keys.values()))
+                with reading(vault.vault):
+                    held = await managers.store_for(vault.vault).load(list(keys.values()))
                 out.update({name: (vault.name, held[key]) for name, key in keys.items() if key in held})
         except Exception as e:  # noqa: BLE001
             logger.debug("[secrets] vault %s not compared: %s", vault.name, type(e).__name__)
@@ -376,19 +377,22 @@ def dump_vault_refs(refs: Mapping[str, SecretRefSpec]) -> str:
 
 async def refuse_sealed(vault: SecretVaultSpec, label: str) -> None:
     """:class:`VaultSealed` when ``vault`` (``label`` in the message) is sealed on this computer — said before its
-    manager is asked: asked then, it prompts."""
-    from flow_sdk.secrets.access import access_of  # noqa: PLC0415
+    manager is asked: asked then, it prompts. The session that wanted the value now waits for the vault."""
+    from flow_sdk.secrets.access import access_of, refused  # noqa: PLC0415
 
     if (await access_of(vault)).state == VaultAccess.SEALED:
+        refused(vault)
         raise VaultSealed(f"vault {label} is sealed on this computer")
 
 
 async def _load(vault: ActiveVaultSpec, keys: list[str]) -> dict[str, SecretStr]:
     """``keys`` from ``vault`` — refused before the manager is asked when it is sealed (:func:`refuse_sealed`)."""
     from flow_sdk.secrets import managers  # noqa: PLC0415
+    from flow_sdk.secrets.access import reading  # noqa: PLC0415
 
     await refuse_sealed(vault.vault, f"{vault.name} ({vault.manager_title})")
-    return await managers.store_for(vault.vault).load(keys)
+    with reading(vault.vault):
+        return await managers.store_for(vault.vault).load(keys)
 
 
 def _by_vault(refs: Mapping[str, tuple[ActiveVaultSpec, str]]) -> list[tuple[ActiveVaultSpec, dict[str, str]]]:

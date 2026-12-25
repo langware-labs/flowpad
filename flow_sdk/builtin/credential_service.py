@@ -1104,8 +1104,9 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     denied: list[str] = []
     for vault_name, keys in groups.items():
         try:
-            async with vault_state.using(_vault_spec(vaults, vault_name)):
-                held = await _vault_store(vaults, vault_name).load(list(keys.values()))
+            async with vault_state.using(place := _vault_spec(vaults, vault_name)):
+                with vault_state.reading(place):
+                    held = await _vault_store(vaults, vault_name).load(list(keys.values()))
         except Exception as e:
             refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
             if refusal is None:
@@ -1169,7 +1170,8 @@ async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
         return no(VaultKeyAnswer.UNKNOWN_VAULT, f"this project has no vault named {vault!r}")
     try:
         await refuse_sealed(vaults[vault], vault)
-        held = await _vault_store(vaults, vault).load([key])
+        with vault_state.reading(vaults[vault]):
+            held = await _vault_store(vaults, vault).load([key])
     except Exception as e:
         refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
         if refusal is None:
@@ -1490,8 +1492,8 @@ async def vault_link(project_id: str, vault: str, scope: str = "") -> dict[str, 
 
 
 async def vault_access(project_id: str, vault: str = "", scope: str = "", change: str = "") -> dict[str, Any]:
-    """Is ``vault`` (default: the one in use) open on this computer — after ``change`` (``open`` / ``close``)
-    when one is asked: ``{vault, state, can_open, can_close, detail}`` (``VaultAccessSpec``). A status runs
+    """Is ``vault`` (default: the one in use) open on this computer — after ``change`` (``open`` / ``close`` /
+    ``cancel``, which stops an open that runs) when one is asked: ``{vault, **VaultAccessSpec}``. A status runs
     nothing that prompts; an open may ask the person in the manager's own app or browser."""
     from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange  # noqa: PLC0415
 
@@ -1499,7 +1501,7 @@ async def vault_access(project_id: str, vault: str = "", scope: str = "", change
     try:
         asked = AccessChange(change) if change else None
     except ValueError:
-        raise CredentialError(f"unknown access change {change!r}; open or close") from None
+        raise CredentialError(f"unknown access change {change!r}; one of {', '.join(AccessChange)}") from None
     with store_errors():
         access = await (vault_state.change_access(spec, asked) if asked else vault_state.access_of(spec))
     return {"vault": name, **access.model_dump(mode="json")}

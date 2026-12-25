@@ -406,9 +406,9 @@ async def test_every_listing_says_the_manager_and_the_last_known_access(home, pr
     assert await _heard(said) == 0, "the same sign-in, the same answer"
 
     opened = await svc.vault_access(pid, "ops", change="open")
-    assert await _heard(said) == 1, "one sign-in opened the manager's other vault too"
+    assert await _heard(said) == 2, "asking the person, then open"
     listed = await svc.list_vaults(pid)
-    assert [r["access"]["state"] for r in listed["rows"]] == ["open", "open"]
+    assert [r["access"]["state"] for r in listed["rows"]] == ["open", "open"], "one sign-in opened the other vault too"
     assert {"vault": "ops", **(await svc.active_vault(pid))["active"]["access"]} == opened
 
     switch.flag.unlink()  # sealed by itself: the listing keeps the last answer until someone asks

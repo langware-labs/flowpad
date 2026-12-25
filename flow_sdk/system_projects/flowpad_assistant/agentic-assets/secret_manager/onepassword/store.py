@@ -20,6 +20,7 @@ from pydantic import ConfigDict, Field, SecretStr
 from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryCheckSpec as Check
 from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec as Choice
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
+from flow_sdk.schema.data_spec.secret_vault_spec import OpenFailure
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError, StoreAccessDenied, StoreNeedsConnection, StoreToolMissing
 from flow_sdk.secrets.managers import ManagedStore
@@ -36,7 +37,9 @@ _R = TypeVar("_R")
 FIELD = "credential"
 _NOT_FOUND = re.compile(r"isn't an item|not found|no item", re.I)
 _NO_VAULT = re.compile(r"isn't a vault|not found", re.I)
-_SIGNED_OUT = re.compile(r"not (currently )?signed in|sign ?in|session expired|authorization prompt dismissed|authorization timeout", re.I)
+_DISMISSED = re.compile(r"authorization prompt dismissed", re.I)
+_TIMED_OUT = re.compile(r"authorization timeout", re.I)
+_SIGNED_OUT = re.compile(rf"not (currently )?signed in|sign ?in|session expired|{_DISMISSED.pattern}|{_TIMED_OUT.pattern}", re.I)
 _DENIED = re.compile(r"permission|not authorized|access denied|forbidden", re.I)
 
 
@@ -152,10 +155,18 @@ class OnePasswordStore(ManagedStore):
     def item(self, name: str) -> str:
         return f"{self.config.item_prefix}{name}"
 
+    def why_not_opened(self, err: str) -> OpenFailure:
+        if _DISMISSED.search(err):
+            return OpenFailure.DISMISSED
+        if _TIMED_OUT.search(err):
+            return OpenFailure.TIMED_OUT
+        # 1Password says of a vault this account is not a member of what it says of one that does not exist.
+        return OpenFailure.DENIED if _DENIED.search(err) or _NO_VAULT.search(err) else OpenFailure.OTHER
+
     def _raise_for(self, err: str) -> None:
         if _SIGNED_OUT.search(err):
             raise OnePasswordNotSignedIn()
-        if _DENIED.search(err):
+        if _DENIED.search(err) or _NO_VAULT.search(err):
             raise StoreAccessDenied(self.type_name, "1password", [], f"vault {self.config.vault}")
         raise SecretStoreError(f"op failed: {err.strip().splitlines()[-1] if err.strip() else 'no detail'}")
 

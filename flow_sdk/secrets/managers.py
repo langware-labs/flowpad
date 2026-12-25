@@ -26,13 +26,15 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+from contextlib import suppress
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional, Union
 
 from flow_sdk.assets.python_module import load_package_module
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec, OsCommandsSpec, SecretManagerSpec
-from flow_sdk.schema.data_spec.secret_vault_spec import VaultAccess, VaultAccessSpec
+from flow_sdk.schema.data_spec.secret_vault_spec import OpenFailure, VaultAccess, VaultAccessSpec
 from flow_sdk.secrets.errors import SecretStoreError
 from flow_sdk.secrets.store import SecretStore
 from flow_sdk.utils.templates import Keep
@@ -235,6 +237,10 @@ class ManagedStore(SecretStore):
     async def close(self) -> VaultAccessSpec:
         return await self._change(VaultAccess.SEALED)
 
+    def why_not_opened(self, err: str) -> OpenFailure:
+        """What ``err``, the ``login``'s last line, says went wrong — a manager that can tell overrides it."""
+        return OpenFailure.OTHER
+
     async def _ask(self, detail: str = "") -> VaultAccessSpec:
         """The manager's ``status`` as a state — nothing that prompts; ``detail`` rides along."""
         if tool_missing(self._vault):
@@ -257,7 +263,11 @@ class ManagedStore(SecretStore):
         code, err = await _run(template, values, spec.env)
         if code == 0:
             return self._state(goal)
-        return await self._ask((spec.login_help if opening else "") or err or "failed")
+        after = await self._ask((spec.login_help if opening else "") or err or "failed")
+        failure = self.why_not_opened(err) if opening else OpenFailure.NONE
+        if after.state == VaultAccess.OPEN and failure != OpenFailure.DENIED:  # it is open all the same
+            return after
+        return after.model_copy(update={"failure": failure})
 
     def _state(self, state: VaultAccess, detail: str = "") -> VaultAccessSpec:
         """``state`` with what can be done from it: open what is not open, close what is."""
@@ -322,18 +332,28 @@ def command_env(env: Mapping[str, str], values: Mapping[str, Any]) -> dict[str, 
 
 
 async def _run(template: str, values: Mapping[str, Any], env: Optional[Mapping[str, str]] = None) -> tuple[int, str]:
-    """``(exit code, last stderr line)``; 127 when the tool is not installed. Stdout is never read."""
+    """``(exit code, last stderr line)``; 127 when the tool is not installed. Stdout is never read. Cancelled, it
+    stops the command — that one process: it shares this server's process group."""
     if not template:
         return 1, "no command"
     argv = command_argv(template, values)
     if shutil.which(argv[0]) is None:
         return 127, f"{argv[0]} is not installed"
-    proc = await asyncio.create_subprocess_exec(
-        *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, **command_env(env or {}, values)},
-    )
-    _, err = await proc.communicate()
-    lines = err.decode(errors="replace").strip().splitlines()
+    # A file, not a pipe: a browser the command opens inherits it, and would keep a pipe open past the command's end.
+    with tempfile.TemporaryFile() as err:
+        proc = await asyncio.create_subprocess_exec(
+            *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=err,
+            env={**os.environ, **command_env(env or {}, values)},
+        )
+        try:
+            await proc.wait()
+        except asyncio.CancelledError:
+            with suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
+            raise
+        err.seek(0)
+        lines = err.read().decode(errors="replace").strip().splitlines()
     return proc.returncode or 0, (lines[-1] if lines else "")
 
 

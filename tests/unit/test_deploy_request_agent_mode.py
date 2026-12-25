@@ -211,7 +211,7 @@ async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
     async def project(_):
         return None
 
-    from flow_sdk.schema.data_spec.secret_vault_spec import VaultAccess, VaultAccessSpec
+    from flow_sdk.schema.data_spec.secret_vault_spec import SecretVaultSpec, VaultAccess, VaultAccessSpec
     from flow_sdk.secrets import access as vault_access
 
     state = VaultAccess.OPEN
@@ -220,7 +220,7 @@ async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
         return VaultAccessSpec(state=state)
 
     monkeypatch.setattr(cs, "_project_of", project)
-    monkeypatch.setattr(cs, "_vault_specs", lambda p: {"personal": object()})
+    monkeypatch.setattr(cs, "_vault_specs", lambda p: {"personal": SecretVaultSpec(manager="onepassword", config={"vault": "v"})})
     monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store())
     monkeypatch.setattr(vault_access, "access_of", access)
     assert (await cs.vault_has("p", "personal", "HELD"))["found"] is True
