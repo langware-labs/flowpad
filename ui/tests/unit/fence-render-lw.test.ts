@@ -135,7 +135,7 @@ describe('a statements card', () => {
       // Only read: what leads nowhere says so and goes nowhere, and nothing changes a link.
       expect([get('lw-depends-on')!.tagName, get('lw-depends-on')!.title]).toEqual([
         'SPAN',
-        'No block has the tag machine_access.connected_machine',
+        'No statement has the tag machine_access.connected_machine',
       ]);
       expect(get('lw-link-add')).toBeNull();
 
