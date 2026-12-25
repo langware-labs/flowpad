@@ -114,6 +114,21 @@ describe('QuickPromptsMenu', () => {
     expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
   });
 
+  it.each([
+    ['a new icon', 'Star', [{ data: { icon: 'Star', color: 'blue' } }]],
+    ['a new colour', 'yellow', [{ data: { icon: 'Rocket', color: 'yellow' } }]],
+    ['the icon already picked', 'Rocket', []],
+    ['the colour already picked', 'blue', []],
+  ])('a double click on %s keeps it picked and closes the picker', async (_what, name, saves) => {
+    (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.dblClick(await screen.findByRole('option', { name }));
+    expect(notes.save.mock.calls.map(([, patch]) => patch)).toEqual(saves);
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
   it('a prompt with its own icon is drawn as that icon', async () => {
     (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
     await open();
