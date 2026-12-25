@@ -1,15 +1,14 @@
 import { useState, type ReactNode } from 'react';
-import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Info, Lock } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Credential, type CredentialTestState, credentialsService, dataContext, type SealedCard, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
-import { saidByTheRow } from '@src/components/credentials/access-look';
 import { useTestVerdict } from '@src/components/credentials/credential-test-verdict';
 import { useCredentialsStatus, useRefreshCredentials } from '@src/components/credentials/use-credentials';
 import { useSecretManager } from '@src/components/credentials/use-secret-manager';
-import { useVaultAbout, VaultRow } from '@src/components/credentials/VaultRow';
+import { useVaultValues } from '@src/components/credentials/use-vault-values';
+import { VaultRow } from '@src/components/credentials/VaultRow';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { Button } from '@src/components/ui/button';
@@ -246,36 +245,20 @@ function VaultBody({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const refresh = useRefreshCredentials();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
+  const { busy, note, fetch, need } = useVaultValues(name, projectId, useRefreshCredentials());
   const [tested, setTested] = useState<CredentialTestState | null>(null);
   const verdict = useTestVerdict();
   // Read on open only: whether the values are here, and where the vault stands.
   const { data: status } = useCredentialsStatus(projectId);
   const { data: vaults, isSuccess } = useSecretManager(projectId);
   const held = vaults.rows.find((v) => v.name === vault) ?? null;
-  const { place } = useVaultAbout(held);
   const manager = held?.manager_title || t`your secret manager`;
-  const vaultLabel = place || vault;
+  const vaultLabel = held?.place || vault;
   const row = status?.credentials.find((c) => c.name === name);
   const here = !!row && row.vars.filter((v) => vars.includes(v.env_var)).every((v) => v.present);
 
-  const fetch = async () => {
-    setBusy(true);
-    setNote('');
-    try {
-      const res = await credentialsService.fetch(name, projectId, conversationId);
-      setTested(res.test ?? null);
-      if (res.missing.length && !res.denied.length) setNote(t`The vault holds no value for it yet. Ask its owner to publish it.`);
-    } catch (error) {
-      const { code, message } = describeApiError(error, t`Could not fetch ${name}`);
-      if (!saidByTheRow(code)) setNote(message);
-    } finally {
-      await refresh();
-      setBusy(false);
-    }
-  };
+  const fetchHere = () =>
+    void fetch(t`Could not fetch ${name}`, conversationId).then((res) => res && setTested(res.test ?? null));
   const open = () => {
     const pointer = buildDockPointer(
       { type: typeId.type, id: typeId.id },
@@ -314,18 +297,15 @@ function VaultBody({
               projectId={projectId}
               vault={held}
               siblings={vaults.rows.length}
-              need={{
-                word: plural(vars.length, { one: '# value waits', other: '# values wait' }),
-                label: t`Unlock and fetch`,
-              }}
+              need={need(vars.length)}
               whenOpen={{
                 label: t`Fetch`,
                 main: true,
-                run: () => void fetch(),
+                run: fetchHere,
                 disabled: busy,
                 testId: 'credential-lock-fetch',
               }}
-              onOpened={() => void fetch()}
+              onOpened={fetchHere}
               credential={{ id: typeId.id, title: name }}
               note={note}
               testId="credential-lock-vault"

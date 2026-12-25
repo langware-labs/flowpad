@@ -196,9 +196,6 @@ export interface CredentialsStatus {
   /** Credential files in scope that are not read, each with a Rewrite (`CredentialFileRefusedSpec`). */
   refused?: CredentialFileRefused[];
   files: CredentialScopeFile[];
-  /** The project's vault names (`secret_vaults` in project_manifest.json) — where a teammate's
-   *  values are published and fetched. Empty: none. */
-  secret_vaults?: string[];
 }
 
 /** What a write answers: which credential, and where it lives. */
@@ -243,8 +240,12 @@ export interface ActiveVault {
   icon: string;
   /** The manager's command line when it is not on this computer, else "". */
   missing_tool: string;
-  /** This computer has the manager's command line. */
-  usable: boolean;
+  /** Where in its manager it points: the 1Password vault, the cloud project. */
+  place: string;
+  /** The person signs in to it in a browser, not in the manager's own app. */
+  in_browser: boolean;
+  /** Seconds without use after which it locks by itself; 0: it does not. */
+  idle_seconds: number;
   /** Its access on this computer as last answered; null: nobody asked yet (`vaultAccess` asks). */
   access: VaultAccessState | null;
   /** A project vault: it is the project's default. */
@@ -402,22 +403,6 @@ export interface SecretPublishResult {
 
 /** What `fetch` brought from the vaults — names only. `missing`: no ref or no value in the vault;
  *  `denied`: vaults this person may not read. */
-/** One step of a vault's setup wizard, as it ended. */
-export interface VaultSetupStep {
-  id: string;
-  label: string;
-  state: 'done' | 'already_done' | 'failed' | 'not_reached';
-  detail: string;
-}
-
-/** What `vault-setup` answers: whether the vault is readable here now, and each step. */
-export interface VaultSetupResult {
-  vault: string;
-  ready: boolean;
-  reason: string;
-  steps: VaultSetupStep[];
-}
-
 export interface SecretFetchResult {
   fetched: string[];
   missing: string[];
@@ -713,18 +698,7 @@ export class CredentialsService {
   async vaultAccess(projectId: string, vault: VaultRef, change: VaultAccessChange = ''): Promise<VaultAccessState> {
     const action = this.action('vault-access', 'POST');
     action.bodyParameters = { project_id: projectId, vault: vault.name, scope: vault.scope, change };
-    const res = await dataManager.callAction<unknown, Partial<VaultAccessState>>(action);
-    return {
-      state: res?.state ?? VaultAccess.UNKNOWN,
-      can_open: !!res?.can_open,
-      can_close: !!res?.can_close,
-      detail: res?.detail ?? '',
-      waiting: !!res?.waiting,
-      failure: res?.failure ?? OpenFailure.NONE,
-      denied: !!res?.denied,
-      account: res?.account ?? '',
-      sessions: res?.sessions ?? 0,
-    };
+    return dataManager.callAction<unknown, VaultAccessState>(action);
   }
 
   /** Add or replace the project's vault `name`; answers every vault. */
@@ -773,14 +747,6 @@ export class CredentialsService {
     action.bodyParameters = { project_id: projectId, vault, key };
     const res = await dataManager.callAction<unknown, Partial<VaultKeyCheck>>(action);
     return { vault, key, found: !!res?.found, reason: res?.reason ?? VaultKeyAnswer.HELD, detail: res?.detail ?? '' };
-  }
-
-  /** Run `vault`'s secret-manager setup wizard on this computer: install its CLI, sign in, check the vault. */
-  async vaultSetup(projectId: string, vault: string): Promise<VaultSetupResult> {
-    const action = this.action('vault-setup', 'POST');
-    action.bodyParameters = { project_id: projectId, vault };
-    const res = await dataManager.callAction<unknown, Partial<VaultSetupResult>>(action);
-    return { vault: res?.vault ?? vault, ready: !!res?.ready, reason: res?.reason ?? '', steps: res?.steps ?? [] };
   }
 
   /** Run credential `name`'s `test` with this computer's values; `untested` when it declares none. */

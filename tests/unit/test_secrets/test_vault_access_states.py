@@ -10,7 +10,7 @@ import pytest
 from flow_sdk.core.pending_change import stop_all
 from flow_sdk.request_context.calling_process import called_by
 from flow_sdk.schema.data_spec.secret_vault_spec import AccessChange, SecretVaultSpec
-from flow_sdk.secrets import access, managers
+from flow_sdk.secrets import access
 from flow_sdk.secrets.active import VaultSealed, refuse_sealed
 from flow_sdk.secrets.errors import StoreAccessDenied
 from flow_sdk.tags import on_tag
@@ -99,8 +99,7 @@ async def _asking(op):
 
 
 async def _read(vault):
-    with access.reading(vault):
-        return await managers.store_for(vault).load(["KEY"])
+    return await access.read(vault, ["KEY"])
 
 
 async def _begin(op, start):

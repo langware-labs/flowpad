@@ -53,6 +53,8 @@ class AccessChange(StrEnum):
 
 #: ``{driver: its last answer}``, in this process.
 _last: dict[str, CloudAccessSpec] = {}
+#: ``{driver: why its last login did not work}``, until the next one or a sign-in.
+_failed: dict[str, str] = {}
 #: The login that runs for a driver: the person is being asked.
 _logins = PendingChanges()
 
@@ -135,30 +137,41 @@ def _signed_out(spec: CloudDriverSpec, detail: str = "") -> CloudAccessSpec:
 
 def last_access(name: str) -> Optional[CloudAccessSpec]:
     """The last answer for ``name``; None when it was never asked here, or is no driver. Runs nothing."""
-    answer, waiting = _last.get(name), _logins.running(name)
-    if answer is None and not waiting:
+    if name not in _last and not _logins.running(name):
         return None
-    return (answer or CloudAccessSpec(state=CloudAccess.SIGNED_OUT)).model_copy(update={"waiting": waiting})
+    return _shown(name, _last.get(name) or CloudAccessSpec(state=CloudAccess.SIGNED_OUT))
 
 
-def _tell(name: str, *, new_try: bool = False) -> None:
+def why_not_signed_in(name: str) -> str:
+    """Why ``name``'s last login did not work; "" when it did, or since somebody signed in."""
+    return _failed.get(name, "")
+
+
+def _shown(name: str, access: CloudAccessSpec) -> CloudAccessSpec:
+    """``access`` with the login that runs, or why the last one did not work."""
+    why = why_not_signed_in(name) if access.state == CloudAccess.SIGNED_OUT else ""
+    return access.model_copy(
+        update={"waiting": _logins.running(name), "failed": bool(why), "detail": access.detail or why}
+    )
+
+
+def _tell(name: str) -> None:
     from flow_sdk.secrets import access as vaults  # noqa: PLC0415 — it calls back here
     from flow_sdk.tags import emit_tag, target_of  # noqa: PLC0415
 
     emit_tag(CHANGED_TAG, target_of("cloud_driver", name), {})
-    vaults.cloud_changed(name, new_try=new_try)
+    vaults.cloud_changed(name)
 
 
 def _keep(name: str, access: CloudAccessSpec) -> CloudAccessSpec:
-    """``access``, told to the app when it is news. ``detail`` is not, unless it says why a login failed: it is for
-    whoever asked."""
-    before = _last.get(name)
-    if before is not None and before.failed and access.state == CloudAccess.SIGNED_OUT:  # until the next login
-        access = access.model_copy(update={"failed": True, "detail": access.detail or before.detail})
-    _last[name] = access if access.failed else access.model_copy(update={"detail": ""})
-    if _last[name] != before:
+    """``access``, told to the app when it is news. ``detail`` is not: it is for whoever asked."""
+    before = last_access(name), why_not_signed_in(name)
+    _last[name] = access.model_copy(update={"detail": ""})
+    if access.state == CloudAccess.SIGNED_IN:
+        _failed.pop(name, None)
+    if (last_access(name), why_not_signed_in(name)) != before:
         _tell(name)
-    return access.model_copy(update={"waiting": _logins.running(name)})
+    return _shown(name, access)
 
 
 def _links() -> dict:
@@ -241,10 +254,10 @@ async def change_access(name: str, change: AccessChange) -> CloudAccessSpec:
         started = not _logins.running(name)
         login = _logins.begin(name, lambda: _login(spec), done=lambda access: _logged_in(name, access))
         if started:
-            if name in _last:  # a new try: why the last one failed is over
-                _last[name] = _last[name].model_copy(update={"failed": False, "detail": ""})
-            _tell(name, new_try=True)
-        return await _logins.join(login) or last_access(name) or await access_of(name)
+            _failed.pop(name, None)
+            _tell(name)
+        access = await _logins.join(login)
+        return _shown(name, access) if access else last_access(name) or await access_of(name)
     await _logins.cancel(name)
     if change == AccessChange.CANCEL:
         access, _ = await asyncio.gather(access_of(name), ask_cloud_again(name))
@@ -260,9 +273,10 @@ async def _login(spec: CloudDriverSpec) -> CloudAccessSpec:
     from flow_sdk.secrets.managers import _run  # noqa: PLC0415
 
     code, err = await _run(_login_command(spec), {}, _login_env(spec))
-    why = "" if code == 0 else (err or "login failed")
-    access, _ = await asyncio.gather(_ask(spec, why), ask_cloud_again(spec.name, why))
-    return access.model_copy(update={"failed": bool(why) and access.state == CloudAccess.SIGNED_OUT})
+    if code != 0:
+        _failed[spec.name] = err or "login failed"
+    access, _ = await asyncio.gather(_ask(spec, why_not_signed_in(spec.name)), ask_cloud_again(spec.name))
+    return access
 
 
 async def _logout(spec: CloudDriverSpec) -> tuple[int, str]:
@@ -279,11 +293,11 @@ async def _logout(spec: CloudDriverSpec) -> tuple[int, str]:
 def _logged_in(name: str, access: Optional[CloudAccessSpec]) -> None:
     """The login that ran ended with ``access``, or was stopped (None). News either way: nobody is asked any more."""
     if access is not None:
-        _last[name] = access if access.failed else access.model_copy(update={"detail": ""})
+        _last[name] = access.model_copy(update={"detail": ""})
     _tell(name)
 
 
 __all__ = [
     "AccessChange", "CHANGED_TAG", "CloudDriverSpec", "UnknownCloudDriver", "access_of", "change_access", "get", "known", "last_access",
-    "link_browser", "linked_browser", "list_drivers",
+    "link_browser", "linked_browser", "list_drivers", "why_not_signed_in",
 ]

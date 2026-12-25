@@ -426,14 +426,7 @@ async def credentials_status(
         vault_enabled=vault_enabled,
         credentials=rows,
         files=[head for head, _ in files],
-        secret_vaults=_secret_vault_names(project),
     )
-
-
-def _secret_vault_names(project) -> list[str]:
-    from flow_sdk.builtin.credential_store import vaults_of  # noqa: PLC0415
-
-    return sorted(vaults_of(project))
 
 
 def _methods(spec: "Credential") -> list[CredentialMethodSpec]:

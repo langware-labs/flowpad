@@ -11,6 +11,7 @@ import {
   vaultState,
   type AccessAbout,
 } from '@src/components/credentials/access-look';
+import { says } from './_vault-fixtures';
 
 const VAULT: AccessAbout = { kind: 'vault', title: '1Password', inBrowser: false, tool: 'op', idleMinutes: 10 };
 const ACCOUNT: AccessAbout = { kind: 'account', title: 'Google Cloud', inBrowser: true };
@@ -62,10 +63,6 @@ it('what is said beside a state', () => {
 });
 
 describe('the state is read from what the backend says', () => {
-  const access = (over: Partial<VaultAccessState>): VaultAccessState => ({
-    state: VaultAccess.SEALED, can_open: true, can_close: false, detail: '', waiting: false, failure: OpenFailure.NONE,
-    denied: false, account: '', sessions: 0, ...over,
-  });
   it.each<[string, Partial<VaultAccessState> | null, AccessState]>([
     ['nobody asked yet', null, AccessState.CHECKING],
     ['locked', {}, AccessState.SHUT],
@@ -77,11 +74,11 @@ describe('the state is read from what the backend says', () => {
     ['not installed', { state: VaultAccess.NOT_INSTALLED }, AccessState.NOT_INSTALLED],
     ['the manager does not say', { state: VaultAccess.UNKNOWN }, AccessState.UNKNOWN],
   ])('a vault: %s', (_what, over, state) => {
-    expect(vaultState(over && access(over))).toBe(state);
+    expect(vaultState(over && says(VaultAccess.SEALED, over))).toBe(state);
   });
   it('a screen that waits for a locked vault makes it needed', () => {
-    expect(vaultState(access({}), true)).toBe(AccessState.NEEDED);
-    expect(vaultState(access({ state: VaultAccess.OPEN }), true)).toBe(AccessState.OPEN);
+    expect(vaultState(says(VaultAccess.SEALED), true)).toBe(AccessState.NEEDED);
+    expect(vaultState(says(VaultAccess.OPEN), true)).toBe(AccessState.OPEN);
   });
 
   it.each<[Partial<CloudAccessState> | null, AccessState]>([

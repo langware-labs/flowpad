@@ -71,6 +71,7 @@ async def test_login_and_logout_run_the_drivers_command_and_answer_the_state_aft
 
 
 async def test_every_window_hears_a_login_start_and_end_and_why_it_failed_until_the_next(drivers, tmp_path):
+    from flow_sdk.builtin.cloud_driver import CloudDriver
     from flow_sdk.tags import on_tag
     from flow_sdk.tags.bus import drain
 
@@ -90,6 +91,8 @@ async def test_every_window_hears_a_login_start_and_end_and_why_it_failed_until_
         again = await cd.access_of("heard")
         assert (again.failed, again.detail) == (True, "no"), "asked again, every window still reads why"
         mark.touch()  # signed in from a terminal: whoever asks next tells every window
+        told = await CloudDriver(name="heard").access_action(known=True)
+        assert told.data["failed"], "a window that is told of a change reads what is known; the tool is not run again"
         assert not (await cd.access_of("heard")).failed
         await drain()
         assert len(heard) == 4
@@ -163,6 +166,7 @@ def gcloud(tmp_path, monkeypatch):
     monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.machine_view", lambda: [])
     monkeypatch.setattr(access, "_known", {})
     monkeypatch.setattr(cd, "_last", {})
+    monkeypatch.setattr(cd, "_failed", {})
     (tmp_path / "gcloud").write_text(GCLOUD)
     (tmp_path / "gcloud").chmod(0o755)
     cd._registry.cache_clear()

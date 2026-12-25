@@ -212,7 +212,6 @@ async def credentials_action() -> ApiResponse:
                 "fetch",
                 "vault-check",
                 "vault-has",
-                "vault-setup",
                 "grant",
                 "vault-set",
                 "vault-remove",
@@ -239,8 +238,6 @@ async def credentials_action() -> ApiResponse:
                     return ApiSuccessResponse(data=await svc.vault_check(pid, vault))
                 if sub_path == "vault-has":
                     return ApiSuccessResponse(data=await svc.vault_has(pid, vault, payload.get("key") or ""))
-                if sub_path == "vault-setup":
-                    return ApiSuccessResponse(data=await svc.vault_setup(pid, vault))
                 if sub_path == "grant":
                     return ApiSuccessResponse(data=await svc.grant(pid, vault, payload.get("email") or ""))
                 if sub_path == "vault-default":

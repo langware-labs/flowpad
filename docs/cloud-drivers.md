@@ -32,7 +32,8 @@ Commands are split into arguments and run without a shell.
 `change_access(name, login | logout)` runs the command and answers the state after it, with the
 tool's last line when it did not work.
 
-The row's actions: `GET /cloud_driver/<id>/access`, `POST /cloud_driver/<id>/login`,
+The row's actions: `GET /cloud_driver/<id>/access` (`?known=true`: the last answer, without running
+the tool again; what a window reads when it is told of a change), `POST /cloud_driver/<id>/login`,
 `POST /cloud_driver/<id>/logout`, `POST /cloud_driver/<id>/browser {browser}`.
 
 ## The linked browser

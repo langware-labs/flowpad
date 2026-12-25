@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   CloudDriver,
   credentialsService,
   QueryRequest,
-  SecretScope,
-  type ActiveVault,
   type CloudAccessState,
   type CloudLink,
   type CloudLinkState,
+  type CloudProvider,
   type SecretManagerInfo,
   type SecretVaultList,
   type VaultAccessChange,
@@ -17,6 +16,7 @@ import {
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { describeApiError } from '@src/lib/error-message';
 import type { RowAct } from './access-look';
+import type { MenuChoice } from './AccessRow';
 
 export const SECRET_MANAGER_KEY = ['secret-manager'] as const;
 
@@ -41,22 +41,54 @@ export function useSecretManager(projectId: string | null, options?: { enabled?:
 
 const NO_MANAGERS: SecretManagerInfo[] = [];
 
-/** The secret managers installed here, by what each says of itself. */
-export function useSecretManagers(options?: { enabled?: boolean }): SecretManagerInfo[] {
-  const { data } = useQuery({
+/** The secret managers this Flowpad knows, by what each says of itself. */
+export function useSecretManagers(options?: { enabled?: boolean }) {
+  const query = useQuery({
     queryKey: ['secret-managers'],
     queryFn: () => credentialsService.listManagers(),
     enabled: options?.enabled !== false,
     staleTime: 60_000,
   });
-  return data ?? NO_MANAGERS;
+  return { ...query, managers: query.data ?? NO_MANAGERS };
 }
 
-/** Where in its manager a vault points: the 1Password vault, the cloud project. Its name when it has no such field. */
-export function vaultPlace(vault: ActiveVault, manager: SecretManagerInfo | undefined): string {
-  const place = manager?.choice_field ? vault.vault.config?.[manager.choice_field] : '';
-  if (typeof place === 'string' && place) return place;
-  return vault.scope === SecretScope.GLOBAL ? '' : vault.name;
+/** Install `manager`'s command line, then ask the row's state again. Throws why it did not. */
+export async function installManager(manager: string, askAgain: () => unknown) {
+  const { ok, detail } = await credentialsService.installManager(manager);
+  await askAgain();
+  if (!ok) throw new Error(detail);
+}
+
+/**
+ * What a ⋯ entry offers to point at: a cloud's projects, else a manager's own vaults. Looked up when its list opens,
+ * and kept while the person moves over the menu: each look runs the manager's command line.
+ */
+export function useChoices(
+  of: { cloud: CloudProvider | ''; manager?: string; projectId?: string | null; account?: string },
+  says: { none: string; failed: string },
+) {
+  const [opened, setOpened] = useState(false);
+  const { data, error, refetch } = useQuery({
+    queryKey: ['secret-manager-choices', of.cloud || of.manager, of.cloud ? '' : (of.projectId ?? ''), of.account ?? ''],
+    queryFn: () =>
+      of.cloud
+        ? credentialsService.cloudProjects(of.cloud)
+        : credentialsService.discoverManager(of.manager ?? '', of.projectId),
+    enabled: opened,
+    staleTime: 10_000,
+    retry: false,
+  });
+  const choices: MenuChoice[] | null = error ? [] : data === undefined ? null : (data?.choices ?? []);
+  const note = error
+    ? describeApiError(error, says.failed).message
+    : choices && !choices.length
+      ? data?.detail || says.none
+      : '';
+  const onOpen = () => {
+    setOpened(true);
+    if (error) void refetch();
+  };
+  return { choices, note, onOpen };
 }
 
 /**
@@ -143,8 +175,8 @@ export function useVaultNeeded(vault: VaultRef | null): boolean {
 const cloudDriversQuery = new QueryRequest({ type: CloudDriver.type, scope: [], name: 'cloud-drivers', query: null });
 
 /** The cloud command lines this Flowpad knows, one per provider. */
-export function useCloudDrivers(): CloudDriver[] {
-  const { data = [] } = useEntitiesQuery<CloudDriver>(cloudDriversQuery);
+export function useCloudDrivers(options?: { enabled?: boolean }): CloudDriver[] {
+  const { data = [] } = useEntitiesQuery<CloudDriver>(cloudDriversQuery, options);
   return data;
 }
 
@@ -167,16 +199,28 @@ export function useLinkCloud(projectId: string) {
   );
 }
 
-/** Accounts whose row is closed are asked again too when one changed, so a row that opens is right at once. For the
+const cloudAccessKey = (id: unknown) => ['cloud-access', String(id)];
+
+/** `driver` changed: read what the backend now knows of it. Its command line is not run once more by every window. */
+async function readChanged(qc: QueryClient, driver: CloudDriver) {
+  try {
+    qc.setQueryData<CloudAccessState>(cloudAccessKey(driver.id), await driver.access(true));
+  } catch {
+    // Still what it said before; the next time it is asked says it.
+  }
+}
+
+/** Accounts whose row is closed are read again too when one changed, so a row that opens is right at once. For the
  *  footer, which is there as long as the window. */
-export function useCloudNews() {
+export function useCloudNews(drivers: CloudDriver[]) {
   const qc = useQueryClient();
   useEffect(
     () =>
-      credentialsService.onCloudsChanged(
-        () => void qc.invalidateQueries({ queryKey: ['cloud-access'], type: 'inactive', refetchType: 'all' }),
-      ),
-    [qc],
+      credentialsService.onCloudsChanged(() => {
+        for (const driver of drivers)
+          if (qc.getQueryCache().find({ queryKey: cloudAccessKey(driver.id), type: 'inactive' })) void readChanged(qc, driver);
+      }),
+    [qc, drivers],
   );
 }
 
@@ -188,22 +232,22 @@ export function useCloudNews() {
 export function useCloudAccess(driver: CloudDriver) {
   const qc = useQueryClient();
   const id = String(driver.id);
-  const query = useQuery({ queryKey: ['cloud-access', id], queryFn: () => driver.access(), staleTime: 15_000 });
-  const askAgain = useCallback(() => void qc.invalidateQueries({ queryKey: ['cloud-access', id] }), [qc, id]);
-  useEffect(() => credentialsService.onCloudsChanged(askAgain), [askAgain]);
+  const query = useQuery({ queryKey: cloudAccessKey(id), queryFn: () => driver.access(), staleTime: 15_000 });
+  const askAgain = useCallback(() => void qc.invalidateQueries({ queryKey: cloudAccessKey(id) }, { cancelRefetch: false }), [qc, id]);
+  useEffect(() => credentialsService.onCloudsChanged(() => void readChanged(qc, driver)), [qc, driver]);
   useEffect(() => {
     window.addEventListener('focus', askAgain);
     return () => window.removeEventListener('focus', askAgain);
   }, [askAgain]);
   const change = useCallback(
     async (to: 'signIn' | 'signOut' | 'cancel') => {
-      qc.setQueryData<CloudAccessState>(['cloud-access', id], await driver[to]());
+      qc.setQueryData<CloudAccessState>(cloudAccessKey(id), await driver[to]());
     },
     [qc, id, driver],
   );
   const linkBrowser = useCallback(
     async (browser: string) => {
-      qc.setQueryData<CloudAccessState>(['cloud-access', id], await driver.linkBrowser(browser));
+      qc.setQueryData<CloudAccessState>(cloudAccessKey(id), await driver.linkBrowser(browser));
     },
     [qc, id, driver],
   );

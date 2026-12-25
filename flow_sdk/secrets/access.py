@@ -12,7 +12,7 @@ to this process: a manager can grant its sign-in per process session.
 
 Beside the state it keeps what a person needs to see of a sign-in (``VaultAccessSpec``): an open that runs, why the
 last one failed, how many sessions were refused a value while it was sealed. One fact is the vault's alone: that
-this account may not read it (:func:`reading`).
+this account may not read it (:func:`read`).
 
 A manager of a cloud (``cloud_provider``) has no sign-in of its own: opening and sealing its vaults signs the cloud's
 command line in and out (``core.cloud_drivers``), and both say so together.
@@ -30,6 +30,9 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Iterator, Optional
 
+from pydantic import SecretStr
+
+from flow_sdk.core import cloud_drivers
 from flow_sdk.core.pending_change import PendingChanges
 from flow_sdk.request_context.calling_process import calling_process
 from flow_sdk.request_context.detached import create_detached_task, detached_context
@@ -78,16 +81,16 @@ def announce_changed() -> None:
 
 def last_access(vault: Any) -> Optional[VaultAccessSpec]:
     """The last answer for ``vault`` with what is known beside it; None when it was never asked here. Runs nothing."""
-    from flow_sdk.core import cloud_drivers  # noqa: PLC0415 — it calls back here
-
-    key = _sign_in(vault)
-    cloud = cloud_drivers.last_access(_cloud_of(vault))
+    key, cloud_name = _sign_in(vault), cloud_of(vault)
+    cloud = cloud_drivers.last_access(cloud_name)
     waiting = cloud.waiting if cloud is not None else _opening.running(key)
     known = _known.get(key) or _SignIn(vault)
     if known.answer is None and not waiting:
         return None
     answer = known.answer or VaultAccessSpec(state=VaultAccess.UNKNOWN)
     failure, why = known.failed
+    if answer.can_open and (error := cloud_drivers.why_not_signed_in(cloud_name)):
+        failure, why = OpenFailure.OTHER, error
     return answer.model_copy(
         update={
             "waiting": waiting,
@@ -113,12 +116,10 @@ async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
     """Open ``vault`` (its manager may ask the person, in its own app or browser), seal it, or stop an open that
     runs, and answer the state after. One open runs per sign-in: asking again joins it, and it goes on when whoever
     asked is gone."""
-    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
-
-    if cloud := _cloud_of(vault):
+    if cloud := cloud_of(vault):
         if _of(vault).answer is None:  # known, so it is asked again with the rest
             await access_of(vault)
-        await cloud_drivers.change_access(cloud, cloud_drivers.AccessChange[_AS_CLOUD[change]])
+        await cloud_drivers.change_access(cloud, _AS_CLOUD[change])
         return last_access(vault)
     store, key = managers.store_for(vault), _sign_in(vault)
     if change == AccessChange.OPEN:
@@ -132,58 +133,66 @@ async def change_access(vault: Any, change: AccessChange) -> VaultAccessSpec:
 
 
 #: What a change of a vault's access is to the cloud it is read with.
-_AS_CLOUD = {AccessChange.OPEN: "LOGIN", AccessChange.CLOSE: "LOGOUT", AccessChange.CANCEL: "CANCEL"}
+_AS_CLOUD = {
+    AccessChange.OPEN: cloud_drivers.AccessChange.LOGIN,
+    AccessChange.CLOSE: cloud_drivers.AccessChange.LOGOUT,
+    AccessChange.CANCEL: cloud_drivers.AccessChange.CANCEL,
+}
 
 
-def cloud_changed(cloud: str, *, new_try: bool = False) -> None:
-    """``cloud``'s sign-in shows something else: so do the vaults read with it. ``new_try``: a login began."""
-    known = [one for one in _known.values() if _cloud_of(one.vault) == cloud]
-    for one in known if new_try else ():
-        one.failed = _FINE
-    if known:
+def cloud_changed(cloud: str) -> None:
+    """``cloud``'s sign-in shows something else: so do the vaults read with it."""
+    if _read_with(cloud):
         announce_changed()
 
 
-async def ask_cloud_again(cloud: str, why: str = "") -> None:
-    """``cloud`` was signed in or out: every vault read with it is asked again. ``why`` a login did not work."""
-    for one in [one for one in _known.values() if _cloud_of(one.vault) == cloud]:
-        answer = await managers.store_for(one.vault).access()
-        with _telling(one.vault):
-            _store(one.vault, answer)
-            if why and answer.state != VaultAccess.OPEN:
-                one.failed = (OpenFailure.OTHER, why)
+async def ask_cloud_again(cloud: str) -> None:
+    """``cloud`` was signed in or out: every vault read with it is asked again."""
+    await asyncio.gather(*(access_of(vault) for vault in _read_with(cloud)))
+
+
+def _read_with(cloud: str) -> list[Any]:
+    """The vaults known here that ``cloud``'s sign-in opens, one per sign-in."""
+    return [one.vault for one in _known.values() if cloud_of(one.vault) == cloud]
 
 
 @asynccontextmanager
 async def using(target: Any) -> AsyncIterator[None]:
     """Around a command that can sign in, or find nobody signed in: the state is asked again after, however it
     ended. ``target`` is the vault it works on, or a manager's name for every sign-in of it known here."""
-    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
-
     try:
         yield
     finally:
         if not isinstance(target, str):
             await access_of(target)
         else:
-            cloud = cloud_drivers.last_access(managers.get_manager(target).cloud_provider)
+            cloud = managers.get_manager(target).cloud_provider
             await asyncio.gather(
                 *(access_of(one.vault) for key, one in list(_known.items()) if key[0] == target),
-                *([cloud_drivers.access_of(managers.get_manager(target).cloud_provider)] if cloud is not None else []),
+                *([cloud_drivers.access_of(cloud)] if cloud_drivers.last_access(cloud) else []),
             )
 
 
-@contextmanager
-def reading(vault: Any) -> Iterator[None]:
-    """Around a read of ``vault``'s values: a refusal of this account is remembered, a read that worked ends it."""
+async def read(vault: Any, keys: list[str]) -> dict[str, SecretStr]:
+    """``keys`` from ``vault`` as its manager answers; a manager asked while sealed prompts (``active.read_open`` does
+    not ask then). A refusal of this account is remembered, a read that worked ends it."""
     try:
-        yield
+        held = await managers.store_for(vault).load(keys)
     except StoreAccessDenied:
         with _telling(vault):
             _of(vault).denied.add(_place(vault))
         raise
     with _telling(vault):
         _of(vault).denied.discard(_place(vault))
+    return held
+
+
+async def sign_in(manager: str) -> tuple[bool, str]:
+    """``manager``'s own sign-in, before it has a vault here: ``(worked, why not)``. One runs at a time, and it ends
+    with the app."""
+    async with using(manager):
+        running = _opening.begin((manager, ""), lambda: managers.sign_in(manager), done=lambda _: None)
+        return await _opening.join(running) or (False, "")
 
 
 def refused(vault: Any) -> None:
@@ -271,10 +280,8 @@ def _sign_in(vault: Any) -> tuple[str, str]:
     return manager, json.dumps([argv, env] if argv else config, sort_keys=True)
 
 
-def _cloud_of(vault: Any) -> str:
+def cloud_of(vault: Any) -> str:
     """The cloud whose command line signs ``vault``'s manager in; "" when it signs in by itself."""
-    from flow_sdk.core import cloud_drivers  # noqa: PLC0415
-
     try:
         cloud = managers.get_manager(managers.vault_parts(vault)[0]).cloud_provider
     except managers.UnknownSecretManager:
@@ -288,6 +295,6 @@ def _place(vault: Any) -> str:
 
 
 __all__ = [
-    "CHANGED_TAG", "access_of", "announce_changed", "ask_cloud_again", "change_access", "cloud_changed", "last_access",
-    "reading", "refused", "session_ended", "using",
+    "CHANGED_TAG", "access_of", "announce_changed", "ask_cloud_again", "change_access", "cloud_changed", "cloud_of",
+    "last_access", "read", "refused", "session_ended", "sign_in", "using",
 ]

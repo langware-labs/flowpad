@@ -1,32 +1,35 @@
 import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, type CloudDriver, type CloudLink, type CloudProvider } from '@sdk';
+import type { CloudDriver, CloudLink, CloudProvider } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator } from '@src/components/ui/dropdown-menu';
-import { describeApiError } from '@src/lib/error-message';
 import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
 import { AccessAct, AccessState, accountState, shownState, useAccessLook } from './access-look';
-import { AccessRow, MenuLink, MenuPick, type AccessButton, type MenuChoice } from './AccessRow';
-import { useActing, useCloudAccess, useCloudLink, useLinkCloud, useSecretManagers } from './use-secret-manager';
+import { AccessRow, buttonOf, MenuLink, MenuPick } from './AccessRow';
+import {
+  installManager,
+  useActing,
+  useChoices,
+  useCloudAccess,
+  useCloudLink,
+  useLinkCloud,
+  useSecretManagers,
+} from './use-secret-manager';
 
 /**
- * One cloud's account on this computer: the same row as a vault's. It says who is signed in, or, with `shows`
- * "project", which cloud project this project uses. The project, the browser it signs in with and Sign out are in ⋯.
+ * One cloud's account on this computer: the same row as a vault's. In the footer's menu it says who is signed in; on
+ * the project's `page`, which cloud project this project uses. The project, the browser it signs in with and Sign out
+ * are in ⋯.
  */
 export function CloudAccountRow({
   projectId,
   driver,
-  shows = 'account',
-  slot,
-  lg,
+  page,
 }: {
   projectId: string;
   driver: CloudDriver;
-  shows?: 'account' | 'project';
-  /** Keep room for the check of the rows above it. */
-  slot?: boolean;
-  lg?: boolean;
+  page?: boolean;
 }) {
   const { t } = useLingui();
   const { access, askAgain, change, linkBrowser } = useCloudAccess(driver);
@@ -38,9 +41,8 @@ export function CloudAccountRow({
   const title = driver.title || provider;
   const unreachable = t`Could not reach ${title}.`;
   const known = accountState(access);
-  const manager = useSecretManagers({ enabled: known === AccessState.NOT_INSTALLED }).find(
-    (m) => m.cloud_provider === provider,
-  );
+  const { managers } = useSecretManagers({ enabled: known === AccessState.NOT_INSTALLED });
+  const manager = managers.find((m) => m.cloud_provider === provider);
   const project = link?.provider === provider ? link.project_id : '';
 
   const state = shownState(known, acting, failed?.what ?? null);
@@ -56,36 +58,24 @@ export function CloudAccountRow({
     [AccessAct.CANCEL]: () => void act(AccessAct.CANCEL, () => change('cancel'), unreachable),
     [AccessAct.INSTALL]:
       manager &&
-      (() =>
-        void act(
-          AccessAct.INSTALL,
-          async () => {
-            const res = await credentialsService.installManager(manager.name);
-            askAgain();
-            if (!res.ok) throw new Error(res.detail);
-          },
-          t`It did not install.`,
-        )),
+      (() => void act(AccessAct.INSTALL, () => installManager(manager.name, askAgain), t`It did not install.`)),
   };
   const testId = `cloud-driver-row-${provider}`;
-  const does = look.button && run[look.button.act];
-  const button: AccessButton | undefined = look.button &&
-    does && { label: look.button.label, main: look.button.main, run: does, testId: `${testId}-${look.button.act}` };
   return (
     <AccessRow
       testId={testId}
       icon={
         <FlowIcon
           icon={driver.icon ?? ''}
-          className={cn('shrink-0', lg ? 'h-4 w-4' : 'h-3.5 w-3.5', state !== AccessState.OPEN && 'grayscale')}
+          className={cn('shrink-0', page ? 'h-4 w-4' : 'h-3.5 w-3.5', state !== AccessState.OPEN && 'grayscale')}
         />
       }
       name={title}
-      place={shows === 'project' ? project || t`no project` : state === AccessState.OPEN ? access?.account : ''}
+      place={page ? project || t`no project` : state === AccessState.OPEN ? access?.account : ''}
       look={look}
-      button={button}
-      check={slot ? { on: false } : undefined}
-      lg={lg}
+      button={buttonOf(look, run, testId)}
+      check={page ? undefined : { on: false }}
+      lg={page}
       menu={
         <>
           {driver.console_url && (
@@ -99,6 +89,7 @@ export function CloudAccountRow({
           <CloudProjectPick
             provider={provider}
             project={project}
+            account={access?.account}
             signedIn={known === AccessState.OPEN}
             onPick={(link, asDefault) =>
               void act('menu', () => linkCloud(link, asDefault), t`Could not link the project.`)
@@ -141,31 +132,24 @@ export function CloudAccountRow({
 function CloudProjectPick({
   provider,
   project,
+  account,
   signedIn,
   onPick,
   testId,
 }: {
   provider: CloudProvider;
   project: string;
+  account?: string;
   signedIn: boolean;
   onPick: (link: CloudLink, asDefault: boolean) => void;
   testId: string;
 }) {
   const { t } = useLingui();
-  const [choices, setChoices] = useState<MenuChoice[] | null>(null);
-  const [note, setNote] = useState('');
+  const { choices, note, onOpen } = useChoices(
+    { cloud: provider, account },
+    { none: t`This account has no projects.`, failed: t`Could not list the projects.` },
+  );
   const [asDefault, setAsDefault] = useState(true);
-  const load = async () => {
-    setNote('');
-    try {
-      const found = await credentialsService.cloudProjects(provider);
-      setChoices(found?.choices ?? []);
-      if (!found?.choices.length) setNote(found?.detail || t`This account has no projects.`);
-    } catch (err) {
-      setChoices([]);
-      setNote(describeApiError(err, t`Could not list the projects.`).message);
-    }
-  };
   return (
     <MenuPick
       label={<Trans>Cloud project</Trans>}
@@ -174,7 +158,7 @@ function CloudProjectPick({
       choices={choices}
       note={note}
       blocked={signedIn ? undefined : t`Sign in first`}
-      onOpen={() => void load()}
+      onOpen={onOpen}
       onPick={(id) => onPick({ provider, project_id: id }, asDefault)}
       testId={testId}
     >

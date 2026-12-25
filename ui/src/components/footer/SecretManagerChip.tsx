@@ -14,7 +14,7 @@ import {
   useVaultAccess,
   useVaultNeeded,
 } from '@src/components/credentials/use-secret-manager';
-import { RemoveVault, useVaultAbout, useVaultLook, VaultIcon, VaultRow } from '@src/components/credentials/VaultRow';
+import { RemoveVault, useVaultLook, VaultIcon, VaultRow } from '@src/components/credentials/VaultRow';
 import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
@@ -46,10 +46,9 @@ export function SecretManagerChip() {
   const { data, isSuccess } = useSecretManager(projectId, { enabled: started });
   const { rows, active, global: own } = data;
   const refresh = useRefreshSecretManager();
-  const clouds = useCloudDrivers();
-  useCloudNews();
+  const clouds = useCloudDrivers({ enabled: started });
+  useCloudNews(clouds);
   useVaultAccess(projectId, active, started && !active?.access);
-  const { place } = useVaultAbout(active);
   const look = useVaultLook(active, useVaultNeeded(active));
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
@@ -59,7 +58,7 @@ export function SecretManagerChip() {
   if (!projectId || !isSuccess) return null;
 
   const word = look.state === AccessState.WAITING ? t`Waiting for you` : look.word;
-  const label = active ? [active.manager_title, place, word].filter(Boolean).join(' · ') : t`No secret manager`;
+  const label = active ? [active.manager_title, active.place, word].filter(Boolean).join(' · ') : t`No secret manager`;
   const inUse = (row: ActiveVault) =>
     active?.name === row.name && (active.scope === SecretScope.GLOBAL) === (row.scope === SecretScope.GLOBAL);
   /** Use `row` on this computer. The project's own choice is not a pick: choosing it goes back to it. */
@@ -148,7 +147,7 @@ export function SecretManagerChip() {
           {clouds.length > 0 && (
             <Section title={<Trans>Cloud</Trans>}>
               {clouds.map((driver) => (
-                <CloudAccountRow key={String(driver.id)} projectId={projectId} driver={driver} slot />
+                <CloudAccountRow key={String(driver.id)} projectId={projectId} driver={driver} />
               ))}
             </Section>
           )}

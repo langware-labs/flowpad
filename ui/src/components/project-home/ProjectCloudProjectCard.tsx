@@ -32,7 +32,7 @@ export const ProjectCloudProjectCard: React.FC<{ project: Project }> = ({ projec
       {drivers.length ? (
         <div className="divide-y rounded-md border">
           {drivers.map((driver) => (
-            <CloudAccountRow key={String(driver.id)} projectId={String(project.id)} driver={driver} shows="project" lg />
+            <CloudAccountRow key={String(driver.id)} projectId={String(project.id)} driver={driver} page />
           ))}
         </div>
       ) : (

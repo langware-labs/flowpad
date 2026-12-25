@@ -3,21 +3,14 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { credentialsService, OpenFailure, SecretScope, VaultAccess, VaultKeyAnswer, type ActiveVault, type VaultAccessState } from '@sdk';
+import { credentialsService, VaultAccess, VaultKeyAnswer } from '@sdk';
 
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
+vi.mock('@src/hooks/use-project-name', () => ({ useProject: () => ({ name: 'storefront' }) }));
 vi.mock('@src/components/help/AskForHelpDialog', () => ({ AskForHelpDialog: () => null }));
 
 import { SetValuePanel } from '@src/components/assets/editor/agent-profile/SetValuePanel';
-
-const says = (state: VaultAccess): VaultAccessState => ({
-  state, can_open: state === VaultAccess.SEALED, can_close: state === VaultAccess.OPEN, detail: '', waiting: false,
-  failure: OpenFailure.NONE, denied: false, account: '', sessions: 0,
-});
-const team = (state: VaultAccess): ActiveVault => ({
-  scope: SecretScope.PROJECT, name: 'acme-prod', vault: { manager: 'gcp', config: {} }, manager_title: 'Google Secret Manager',
-  icon: '', missing_tool: '', usable: true, access: says(state), is_default: true,
-});
+import { google, says } from './_vault-fixtures';
 
 afterEach(() => {
   cleanup();
@@ -28,7 +21,7 @@ it('locked: the answer is the vault’s row; unlocking looks the key up again', 
   let state = VaultAccess.SEALED;
   vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([]);
   vi.spyOn(credentialsService, 'vaultList').mockImplementation(() =>
-    Promise.resolve({ vaults: {}, rows: [team(state)], global: null, active: null }),
+    Promise.resolve({ vaults: {}, rows: [google('acme-prod', says(state))], global: null, active: null }),
   );
   vi.spyOn(credentialsService, 'vaultAccess').mockImplementation((_p, _v, change) => {
     if (change === 'open') state = VaultAccess.OPEN;

@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangle, KeyRound } from 'lucide-react';
-import { credentialsService, type ActiveVault } from '@sdk';
-import { AccessState, saidByTheRow } from '@src/components/credentials/access-look';
-import { AccessRow, type AccessButton } from '@src/components/credentials/AccessRow';
+import type { ActiveVault } from '@sdk';
+import { AccessState } from '@src/components/credentials/access-look';
+import { AccessRow } from '@src/components/credentials/AccessRow';
 import { useSecretManager } from '@src/components/credentials/use-secret-manager';
+import { useVaultValues } from '@src/components/credentials/use-vault-values';
 import { VaultRow } from '@src/components/credentials/VaultRow';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
 import { Button } from '@src/components/ui/button';
-import { describeApiError } from '@src/lib/error-message';
 
 /** One stored variable, the vault its value is shared through (`secret_ref`; null: none yet), and whether this
  *  computer has it. */
@@ -149,48 +148,20 @@ function CredentialVault({
   onChanged: () => Promise<void> | void;
 }) {
   const { t } = useLingui();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
-  const run = async (work: () => Promise<string>, failed: string) => {
-    setBusy(true);
-    setNote('');
-    try {
-      setNote(await work());
-      await onChanged();
-    } catch (error) {
-      const { code, message } = describeApiError(error, failed);
-      if (!saidByTheRow(code)) setNote(message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fetch = () =>
-    void run(async () => {
-      const res = await credentialsService.fetch(name, projectId);
-      return res.missing.length && !res.denied.length
-        ? t`The vault holds no value for it yet. Ask its owner to publish it.`
-        : '';
-    }, t`Could not fetch the values.`);
-  const publish = () =>
-    void run(async () => {
-      await credentialsService.publish(name, projectId, vault.name);
-      return '';
-    }, t`It was not written.`);
-  const whenOpen: AccessButton = waiting
-    ? { label: t`Fetch`, main: true, run: fetch, disabled: busy, testId: 'credential-vault-fetch' }
-    : { label: t`Publish`, main: false, run: publish, disabled: busy, testId: 'credential-vault-publish' };
+  const { busy, note, fetch, publish, need } = useVaultValues(name, projectId, onChanged);
+  const fetchHere = () => void fetch(t`Could not fetch the values.`);
   return (
     <VaultRow
       projectId={projectId}
       vault={vault}
       siblings={siblings}
-      need={
+      need={waiting ? need(waiting) : undefined}
+      whenOpen={
         waiting
-          ? { word: plural(waiting, { one: '# value waits', other: '# values wait' }), label: t`Unlock and fetch` }
-          : undefined
+          ? { label: t`Fetch`, main: true, run: fetchHere, disabled: busy, testId: 'credential-vault-fetch' }
+          : { label: t`Publish`, main: false, run: () => void publish(vault.name), disabled: busy, testId: 'credential-vault-publish' }
       }
-      whenOpen={whenOpen}
-      onOpened={waiting ? fetch : undefined}
+      onOpened={waiting ? fetchHere : undefined}
       credential={credential}
       note={note}
       lg

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Check, Ellipsis, ExternalLink, Loader2 } from 'lucide-react';
-import type { AccessLook, AccessTone } from './access-look';
+import type { AccessAct, AccessLook, AccessTone } from './access-look';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +41,18 @@ export interface AccessButton {
   run: () => void;
   disabled?: boolean;
   testId: string;
+}
+
+/** The button `look` asks for, when this row can `run` it. */
+export function buttonOf(
+  look: AccessLook,
+  run: Partial<Record<AccessAct, () => void>>,
+  testId: string,
+): AccessButton | undefined {
+  const does = look.button && run[look.button.act];
+  return look.button && does
+    ? { label: look.button.label, main: look.button.main, run: does, testId: `${testId}-${look.button.act}` }
+    : undefined;
 }
 
 /** The second click of a double click is not one more press: Cancel takes the place of the button just pressed. */

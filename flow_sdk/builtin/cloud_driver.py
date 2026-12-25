@@ -37,12 +37,12 @@ class CloudDriver(Entity):
 
     _api_visible: ClassVar[bool] = True
 
-    async def _access(self, change: Optional[AccessChange] = None):
+    async def _access(self, change: Optional[AccessChange] = None, *, known: bool = False):
         from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
         try:
             if change is None:
-                access = await cloud_drivers.access_of(self.name or "")
+                access = known and cloud_drivers.last_access(self.name or "") or await cloud_drivers.access_of(self.name or "")
             else:
                 access = await cloud_drivers.change_access(self.name or "", change)
         except cloud_drivers.UnknownCloudDriver as exc:
@@ -50,9 +50,10 @@ class CloudDriver(Entity):
         return ApiSuccessResponse(data=access.model_dump(mode="json"))
 
     @core_action.get(action_name="access")
-    async def access_action(self):
-        """`GET /cloud_driver/<id>/access` — signed in or not on this machine, and as whom. Never prompts."""
-        return await self._access()
+    async def access_action(self, known: bool = False):
+        """`GET /cloud_driver/<id>/access` — signed in or not on this machine, and as whom. Never prompts. ``known``:
+        the last answer, when there is one — for a window told that it changed: the tool is not run again."""
+        return await self._access(known=known)
 
     @core_action.post(action_name="login")
     async def login_action(self):

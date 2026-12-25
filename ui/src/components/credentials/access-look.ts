@@ -87,10 +87,6 @@ export interface AccessAbout {
   need?: { word?: string; label?: string };
 }
 
-/** The codes a read of a vault is refused with that its row already says: locked, not installed, no access. */
-const SAID_BY_THE_ROW = new Set(['denied', 'sealed', 'needs_connection', 'manager_missing']);
-export const saidByTheRow = (code: string | null | undefined) => SAID_BY_THE_ROW.has(code ?? '');
-
 export function vaultState(access: VaultAccessState | null | undefined, needed = false): AccessState {
   if (!access) return AccessState.CHECKING;
   if (access.waiting) return AccessState.WAITING;

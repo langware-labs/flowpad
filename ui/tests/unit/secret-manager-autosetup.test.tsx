@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { credentialsService, SecretScope, type ActiveVault, type CloudLinkState, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
+import { credentialsService, type ActiveVault, type CloudLinkState, type ManagerDiscovery, type SecretManagerInfo } from '@sdk';
 import { SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { TooltipProvider } from '@src/components/ui/tooltip';
+import { onePassword } from './_vault-fixtures';
 
 const OP = {
   name: 'onepassword',
@@ -33,9 +34,10 @@ const found = (over: Partial<ManagerDiscovery>): ManagerDiscovery => ({
 });
 
 const LINKED: CloudLinkState = { link: { provider: 'gcp', project_id: 'acme-prod' }, default: null, effective: null };
-const client = new QueryClient();
+let client: QueryClient;
 const open = (managers: object[], own?: { current: ActiveVault | null }) => {
   vi.spyOn(credentialsService, 'listManagers').mockResolvedValue(managers as SecretManagerInfo[]);
+  client = new QueryClient();
   const props = { projectId: 'p-1', onDone: vi.fn(), onCancel: vi.fn(), own };
   render(
     <QueryClientProvider client={client}>
@@ -137,17 +139,13 @@ describe('SecretVaultPicker — a manager that discovers sets itself up', () => 
 });
 
 describe('SecretVaultPicker — for the project or for me', () => {
-  const mine = {
-    scope: SecretScope.GLOBAL, name: 'global', manager_title: '1Password', vault: { manager: 'onepassword', config: { vault: 'Private' } },
-  } as unknown as ActiveVault;
-
   it('starts on the project; for me it is kept on this computer and says what it replaces', async () => {
     const look = vi
       .spyOn(credentialsService, 'discoverManager')
       .mockResolvedValue(found({ name: 'Flowpad', config: { vault: 'Flowpad' } }));
     const keep = vi.spyOn(credentialsService, 'setGlobalVault').mockResolvedValue(null);
     const add = vi.spyOn(credentialsService, 'addVault').mockResolvedValue({} as never);
-    const props = open([OP], { current: mine });
+    const props = open([OP], { current: onePassword(null) });
 
     const where = await screen.findByTestId('secret-vault-saved-for');
     expect(where.dataset.for).toBe('project');

@@ -100,9 +100,10 @@ export class CloudDriver extends APIEntity<CloudDriver> {
   // No method may carry the name of a manifest field (`login`, `logout`, `status`, `account`): the row's value
   // is assigned over it.
 
-  /** Whether the command line is signed in here, and as whom. It asks nothing of the person. */
-  access(): Promise<CloudAccessState> {
-    return this.call('access', 'GET');
+  /** Whether the command line is signed in here, and as whom. It asks nothing of the person. `known`: the backend's
+   *  last answer, for a window told that it changed; the command line is not run again. */
+  access(known = false): Promise<CloudAccessState> {
+    return this.call('access', 'GET', known ? { known } : undefined);
   }
 
   /** Sign it in: the provider's own page opens in a browser, and this answers when it is finished. */
@@ -125,9 +126,9 @@ export class CloudDriver extends APIEntity<CloudDriver> {
     return this.call('browser', 'POST', { browser });
   }
 
-  private call(action: string, method: 'GET' | 'POST', body?: { browser: string }): Promise<CloudAccessState> {
+  private call(action: string, method: 'GET' | 'POST', given?: Record<string, string | boolean>): Promise<CloudAccessState> {
     const info = new ActionInfo(action, CloudDriver.type, String(this.id), method);
-    if (body) info.bodyParameters = body;
+    if (given) info[method === 'GET' ? 'queryParameters' : 'bodyParameters'] = given;
     return dataManager.callAction<undefined, CloudAccessState>(info);
   }
 }

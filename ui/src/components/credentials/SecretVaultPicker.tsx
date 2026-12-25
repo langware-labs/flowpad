@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { KeyRound, Loader2 } from 'lucide-react';
 import {
@@ -18,7 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tool
 import { describeApiError } from '@src/lib/error-message';
 import { useCheckLook } from './access-look';
 import { AccessAction, AccessWord, type AccessButton } from './AccessRow';
-import { useLinkCloud, vaultPlace } from './use-secret-manager';
+import { useLinkCloud, useSecretManagers } from './use-secret-manager';
 
 /** The manager's own mark (`icon` in its secret_manager.json), a key when it names none. */
 function managerIcon(m: SecretManagerInfo) {
@@ -165,7 +165,7 @@ function ManagerDiscoveryView({
           />
         ))}
       </div>
-      {found.needs === 'pick' && found.pick_label && <div className="text-xs font-medium">{found.pick_label}</div>}
+      {found.needs === 'pick' && found.pick_label && <div className="mt-1.5 text-xs font-medium">{found.pick_label}</div>}
       {found.needs === 'pick' && (
         <div
           className="flex max-h-64 flex-col gap-1 overflow-y-auto"
@@ -217,7 +217,7 @@ export function SecretVaultPicker({
   onCancel: () => void;
 }) {
   const { t } = useLingui();
-  const [managers, setManagers] = useState<SecretManagerInfo[] | null>(null);
+  const { managers, isPending, error: unlisted } = useSecretManagers();
   const [savedFor, setSavedFor] = useState<'me' | 'project'>('project');
   const mine = !!own && savedFor === 'me';
   const linkCloud = useLinkCloud(projectId);
@@ -225,28 +225,14 @@ export function SecretVaultPicker({
   const [vault, setVault] = useState('');
   const [config, setConfig] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | null>(null);
+  const error = failure ?? (unlisted && describeApiError(unlisted, t`Could not list the secret managers.`).message);
   /** What the chosen manager found: undefined while it looks, null when it cannot (its form is shown). */
   const [found, setFound] = useState<ManagerDiscovery | null | undefined>(undefined);
   const [picked, setPicked] = useState('');
 
-  useEffect(() => {
-    let live = true;
-    credentialsService
-      .listManagers()
-      .then((list) => live && setManagers(list))
-      .catch((err) => live && (setManagers([]), setError(describeApiError(err, t`Could not list the secret managers.`).message)));
-    return () => {
-      live = false;
-    };
-  }, [t]);
-
-  const chosen = managers?.find((m) => m.name === manager);
-  const currentOwn = own?.current
-    ? [own.current.manager_title, vaultPlace(own.current, managers?.find((m) => m.name === own.current?.vault.manager))]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
+  const chosen = managers.find((m) => m.name === manager);
+  const currentOwn = [own?.current?.manager_title, own?.current?.place].filter(Boolean).join(' · ');
   const fields = chosen?.config_fields ?? [];
   const ready = (mine || !!vault.trim()) && fields.every((f) => !f.required || (config[f.name] ?? '').trim());
 
@@ -392,7 +378,7 @@ export function SecretVaultPicker({
             </p>
           ))}
       </div>
-      {managers === null ? (
+      {isPending ? (
         <Loader2 className="h-4 w-4 animate-spin" />
       ) : !chosen ? (
         <TileSection title={<Trans>Keep the values in</Trans>}>

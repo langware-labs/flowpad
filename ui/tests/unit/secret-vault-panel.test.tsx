@@ -9,7 +9,6 @@ import {
   OpenFailure,
   SecretScope,
   VaultAccess,
-  type ActiveVault,
   type VaultAccessState,
 } from '@sdk';
 
@@ -20,19 +19,14 @@ vi.mock('@src/components/help/AskForHelpDialog', () => ({
   ),
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
+vi.mock('@src/hooks/use-project-name', () => ({ useProject: () => ({ name: 'storefront' }) }));
 
 import { SecretVaultPanel } from '@src/components/credentials-view/SecretVaultPanel';
 import { useVaultNeeded } from '@src/components/credentials/use-secret-manager';
+import { google, says } from './_vault-fixtures';
 
-const says = (state: VaultAccess, over: Partial<VaultAccessState> = {}): VaultAccessState => ({
-  state, can_open: state === VaultAccess.SEALED, can_close: state === VaultAccess.OPEN, detail: '', waiting: false,
-  failure: OpenFailure.NONE, denied: false, account: '', sessions: 0, ...over,
-});
 const OPEN = says(VaultAccess.OPEN);
-const team = (access: VaultAccessState): ActiveVault => ({
-  scope: SecretScope.PROJECT, name: 'team', vault: { manager: 'gcp', config: { project: 'acme-prod' } },
-  manager_title: 'Google Secret Manager', icon: '', missing_tool: '', usable: true, access, is_default: true,
-});
+const team = (access: VaultAccessState) => google('team', access, { place: 'acme-prod' });
 const ref = (env_var: string, present: boolean, vault: string | null = 'team') => ({ env_var, vault, present });
 const onChanged = vi.fn();
 
@@ -81,7 +75,7 @@ describe('SecretVaultPanel — values travel only through the project vaults', (
     expect(screen.getByTestId('footer').dataset.needed).toBe('true');
     fireEvent.click(screen.getByText('Unlock and fetch'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(fetch).toHaveBeenCalledWith('stripe', 'p-1');
+    expect(fetch).toHaveBeenCalledWith('stripe', 'p-1', undefined);
     expect(screen.getByTestId('footer').dataset.needed).toBe('false');
   });
 
@@ -93,10 +87,12 @@ describe('SecretVaultPanel — values travel only through the project vaults', (
   });
 
   it('every value here: Publish into its vault; what went wrong is said on the row', async () => {
-    const publish = vi.spyOn(credentialsService, 'publish').mockRejectedValue(new Error('the vault is full'));
+    // Read but not written: the row stays "Unlocked", so the refusal must be said.
+    const refused = { response: { status: 400, data: { message: 'read only', data: { code: 'denied' } } } };
+    const publish = vi.spyOn(credentialsService, 'publish').mockRejectedValue(refused);
     show([ref('A', true)], OPEN);
     fireEvent.click(await screen.findByTestId('credential-vault-publish'));
-    expect(await screen.findByTestId('credential-vault-row-why')).toHaveTextContent('the vault is full');
+    expect(await screen.findByTestId('credential-vault-row-why')).toHaveTextContent('read only');
     expect(publish).toHaveBeenCalledWith('stripe', 'p-1', 'team');
   });
 

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { credentialsService, dataContext, OpenFailure, SecretScope, TypeId, VaultAccess, type ActiveVault, type VaultAccessState } from '@sdk';
+import { credentialsService, dataContext, SecretScope, TypeId, VaultAccess, type VaultAccessState } from '@sdk';
 import { CredentialValueLock } from '@src/components/conversation/CredentialValueLock';
+import { onePassword, says } from './_vault-fixtures';
 
 let credential: object | null = null;
 vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: credential }), useOnTag: () => {} }));
@@ -20,16 +21,11 @@ vi.mock('@src/notifications', () => ({ notify: { success: vi.fn(), error: vi.fn(
 const TYPEID = new TypeId('credential', '550ff3e3-69a4-4595-adf0-248b3870795e');
 const REF = { secret_ref: { vault: 'team', key: 'BRIGHT_DATA_API' } };
 
-const says = (over: Partial<VaultAccessState> = {}): VaultAccessState => ({
-  state: VaultAccess.OPEN, can_open: false, can_close: true, detail: '', waiting: false, failure: OpenFailure.NONE,
-  denied: false, account: '', sessions: 0, ...over,
-});
-
 function stub({
   sealed = [],
   vars = {},
   present = false,
-  access = says(),
+  access = says(VaultAccess.OPEN),
 }: {
   sealed?: object[];
   vars?: object;
@@ -42,16 +38,13 @@ function stub({
   const status = vi.spyOn(credentialsService, 'status').mockResolvedValue({
     credentials: [{ name: 'bright_data', vars: [{ env_var: 'BRIGHT_DATA_API', present }] }],
   } as never);
-  const team = {
-    scope: SecretScope.PROJECT, name: 'team', vault: { manager: 'onepassword', config: { vault: 'GTM Studio' } },
-    manager_title: '1Password', icon: '', missing_tool: '', usable: true, access, is_default: true,
-  } as ActiveVault;
+  const team = onePassword(access, { scope: SecretScope.PROJECT, name: 'team', place: 'GTM Studio', is_default: true });
   vi.spyOn(credentialsService, 'vaultList').mockImplementation(() =>
     Promise.resolve({ vaults: {}, rows: [{ ...team }], global: null, active: null }),
   );
   vi.spyOn(credentialsService, 'vaultAccess').mockImplementation((_p, _v, change) => {
-    if (change === 'open') team.access = says();
-    return Promise.resolve(team.access ?? says());
+    if (change === 'open') team.access = says(VaultAccess.OPEN);
+    return Promise.resolve(team.access ?? says(VaultAccess.OPEN));
   });
   vi.spyOn(credentialsService, 'listManagers').mockResolvedValue([
     { name: 'onepassword', title: '1Password', choice_field: 'vault' } as never,
@@ -115,7 +108,7 @@ describe('CredentialValueLock — a lock only when the value travelled too', () 
   });
 
   it('secret manager, locked: the same vault row, and Unlock and fetch does both', async () => {
-    stub({ vars: { BRIGHT_DATA_API: REF }, access: says({ state: VaultAccess.SEALED, can_open: true, can_close: false }) });
+    stub({ vars: { BRIGHT_DATA_API: REF }, access: says(VaultAccess.SEALED) });
     const fetch = vi
       .spyOn(credentialsService, 'fetch')
       .mockResolvedValue({ fetched: ['BRIGHT_DATA_API'], missing: [], denied: [], vaults: ['team'] });
@@ -129,7 +122,7 @@ describe('CredentialValueLock — a lock only when the value travelled too', () 
   });
 
   it('secret manager, no access: Request access on the row', async () => {
-    stub({ vars: { BRIGHT_DATA_API: REF }, access: says({ denied: true, account: 'noa@acme.test' }) });
+    stub({ vars: { BRIGHT_DATA_API: REF }, access: says(VaultAccess.OPEN, { denied: true, account: 'noa@acme.test' }) });
     mount();
     fireEvent.click(await screen.findByTestId('credential-lock'));
     expect((await screen.findByTestId('credential-lock-vault-why')).textContent).toContain('noa@acme.test may not read this vault.');

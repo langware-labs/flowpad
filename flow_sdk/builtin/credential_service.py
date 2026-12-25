@@ -1090,7 +1090,8 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     """Fetch credential ``name``'s values from the vaults its variables' refs name into this computer's
     store (``.env.local`` by default — the same writer as ``flow credentials set``):
     ``{fetched, missing, denied: [vault], vaults}`` — names only. ``missing``: no ref, or the vault
-    holds no value; ``denied``: vaults this person may not read (the rest are still fetched)."""
+    holds no value; ``denied``: vaults this person may not read (the rest are still fetched). A person asked for it
+    (a page, a project's setup), so a locked vault's manager may ask them to unlock it."""
     project, spec, stored = await _shared_credential(name, project_id)
     groups: dict[str, dict[str, str]] = {}
     for var in stored:
@@ -1105,8 +1106,7 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     for vault_name, keys in groups.items():
         try:
             async with vault_state.using(place := _vault_spec(vaults, vault_name)):
-                with vault_state.reading(place):
-                    held = await _vault_store(vaults, vault_name).load(list(keys.values()))
+                held = await vault_state.read(place, list(keys.values()))
         except Exception as e:
             refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
             if refusal is None:
@@ -1158,7 +1158,7 @@ class VaultKeyAnswer(StrEnum):
 async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
     """Does ``vault`` hold ``key``? ``{vault, key, found, reason}`` — ``reason`` (:class:`VaultKeyAnswer`) says why
     the answer is no. A sealed vault is refused before its manager is asked, which would prompt. Never a value."""
-    from flow_sdk.secrets.active import refuse_sealed  # noqa: PLC0415
+    from flow_sdk.secrets.active import read_open  # noqa: PLC0415
 
     def no(reason: VaultKeyAnswer, detail: str = "") -> dict[str, Any]:
         return {"vault": vault, "key": key, "found": False, "reason": reason.value, "detail": detail}
@@ -1169,9 +1169,7 @@ async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
     if vault not in vaults:
         return no(VaultKeyAnswer.UNKNOWN_VAULT, f"this project has no vault named {vault!r}")
     try:
-        await refuse_sealed(vaults[vault], vault)
-        with vault_state.reading(vaults[vault]):
-            held = await _vault_store(vaults, vault).load([key])
+        held = await read_open(vaults[vault], vault, [key])
     except Exception as e:
         refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
         if refusal is None:
@@ -1184,17 +1182,6 @@ async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
         "found": found,
         "reason": (VaultKeyAnswer.HELD if found else VaultKeyAnswer.NOT_FOUND).value,
     }
-
-
-async def vault_setup(project_id: str, vault: str) -> dict[str, Any]:
-    """Run ``vault``'s secret-manager setup wizard on this computer (install the CLI, sign in, check the vault —
-    each skipped when it holds): ``{vault, ready, reason, steps: [{id, label, state, detail}]}``."""
-    from flow_sdk.secrets.setup_wizard import run_vault_setup  # noqa: PLC0415
-
-    project = await _project_of(project_id)
-    spec = _vault_spec(_vault_specs(project), vault)
-    async with vault_state.using(spec.manager):
-        return await run_vault_setup(project, vault, spec)
 
 
 async def grant(project_id: str, vault: str, email: str) -> dict[str, Any]:
@@ -1609,8 +1596,7 @@ async def sign_in_manager(manager: str) -> dict[str, Any]:
     if cloud_drivers.known(cloud := managers.get_manager(manager).cloud_provider):  # one sign-in, the cloud's
         signed = await cloud_drivers.change_access(cloud, cloud_drivers.AccessChange.LOGIN)
         return {"ok": signed.state == CloudAccess.SIGNED_IN and not signed.detail, "detail": signed.detail}
-    async with vault_state.using(manager):
-        ok, detail = await managers.sign_in(manager)
+    ok, detail = await vault_state.sign_in(manager)
     return {"ok": ok, "detail": detail}
 
 

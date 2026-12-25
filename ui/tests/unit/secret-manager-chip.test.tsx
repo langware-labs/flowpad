@@ -8,9 +8,7 @@ import {
   credentialsService,
   OpenFailure,
   SECRETS_CHANGED_TAG,
-  SecretScope,
   VaultAccess,
-  type ActiveVault,
   type SecretManagerInfo,
   type SecretVaultList,
   type VaultAccessState,
@@ -21,7 +19,7 @@ import { TooltipProvider } from '@src/components/ui/tooltip';
 
 vi.mock('@sdk/react/primary-content', () => ({ useAfterPrimaryContent: () => true }));
 vi.mock('@src/hooks/use-project-location', () => ({ useProjectLocation: () => ({ project: { id: 'p-1' } }) }));
-vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: { id: 'p-1', name: 'storefront' } }) }));
+vi.mock('@src/hooks/use-project-name', () => ({ useProject: () => ({ name: 'storefront' }) }));
 vi.mock('@src/components/help/AskForHelpDialog', () => ({ AskForHelpDialog: () => <div data-testid="ask-for-help" /> }));
 const clouds = vi.hoisted(() => ({ data: [] as unknown[] }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => clouds }));
@@ -30,19 +28,9 @@ vi.mock('@sdk/react/FlowIcon', () => ({
 }));
 
 import { SecretManagerChip } from '@src/components/footer/SecretManagerChip';
+import { google, onePassword as own, says } from './_vault-fixtures';
 
-const says = (state: VaultAccess, over: Partial<VaultAccessState> = {}): VaultAccessState => ({
-  state, can_open: state === VaultAccess.SEALED, can_close: state === VaultAccess.OPEN, detail: '', waiting: false,
-  failure: OpenFailure.NONE, denied: false, account: '', sessions: 0, ...over,
-});
-const own = (access: VaultAccessState | null): ActiveVault => ({
-  scope: SecretScope.GLOBAL, name: 'global', vault: { manager: 'onepassword', config: { vault: 'Private' } },
-  manager_title: '1Password', icon: 'brands.1password', missing_tool: '', usable: true, access, is_default: false,
-});
-const team = (name: string, access = says(VaultAccess.OPEN), is_default = true): ActiveVault => ({
-  scope: SecretScope.PROJECT, name, vault: { manager: 'gcp', config: { project: name } }, manager_title: 'Google Secret Manager',
-  icon: 'brands.google-secret-manager', missing_tool: '', usable: true, access, is_default,
-});
+const team = (name: string, is_default = true) => google(name, says(VaultAccess.OPEN), { is_default });
 const MANAGERS = [
   { name: 'onepassword', title: '1Password', choice_field: 'vault', idle_seconds: 600 },
   { name: 'gcp', title: 'Google Secret Manager', vendor: 'Google', choice_field: 'project', cloud_provider: 'gcp' },
@@ -246,7 +234,7 @@ describe('the project’s vaults and your own', () => {
     expect(within(await more('acme-prod')).queryByText('Make project default')).toBeNull();
 
     cleanup();
-    backend({ rows: [team('acme-prod'), team('acme-dev', says(VaultAccess.OPEN), false)], active: team('acme-prod') });
+    backend({ rows: [team('acme-prod'), team('acme-dev', false)], active: team('acme-prod') });
     const makeDefault = vi.spyOn(credentialsService, 'setDefaultVault').mockResolvedValue({} as never);
     await open();
     expect(await row('acme-prod')).toHaveTextContent('acme-prod · default');

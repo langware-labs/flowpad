@@ -14,7 +14,7 @@ import { KeyRound } from 'lucide-react';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@src/components/ui/dropdown-menu';
-import { useContext } from '@src/hooks/useContext';
+import { useProject } from '@src/hooks/use-project-name';
 import { describeApiError } from '@src/lib/error-message';
 import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
@@ -27,16 +27,17 @@ import {
   type AccessAbout,
   type AccessLook,
 } from './access-look';
-import { AccessRow, MenuLink, MenuPick, type AccessButton, type MenuChoice } from './AccessRow';
+import { AccessRow, buttonOf, MenuLink, MenuPick, type AccessButton } from './AccessRow';
 import { useCredentialsStatus } from './use-credentials';
 import {
+  installManager,
   useActing,
+  useChoices,
   useCloudDrivers,
   useNeedsVault,
   useRefreshSecretManager,
   useSecretManagers,
   useVaultAccess,
-  vaultPlace,
 } from './use-secret-manager';
 
 /** A vault's manager as its own mark: in its colours while this computer can read the vault, grey while it cannot.
@@ -47,36 +48,25 @@ export function VaultIcon({ vault, className }: { vault: ActiveVault | null; cla
   return vault?.icon ? <FlowIcon icon={vault.icon} className={look} /> : <KeyRound className={look} />;
 }
 
-/** The project's name, when it is the one on screen. */
-function useProjectName(projectId: string): string {
-  const { project } = useContext();
-  return (String(project?.id ?? '') === projectId && project?.name) || '';
-}
+/** What is known of `vault`, as its row needs it. */
+const aboutVault = (vault: ActiveVault | null): AccessAbout => ({
+  kind: 'vault',
+  title: vault?.manager_title ?? '',
+  inBrowser: !!vault?.in_browser,
+  detail: vault?.access?.detail,
+  failure: vault?.access?.failure,
+  account: vault?.access?.account,
+  sessions: vault?.access?.sessions,
+  tool: vault?.missing_tool,
+  idleMinutes: Math.round((vault?.idle_seconds ?? 0) / 60),
+  canOpen: !!vault?.access?.can_open,
+});
 
-/** What `vault`'s manager says of itself, as its row needs it. */
-export function useVaultAbout(vault: ActiveVault | null) {
-  const manager = useSecretManagers().find((m) => m.name === vault?.vault.manager);
-  const place = vault ? vaultPlace(vault, manager) : '';
-  const about: AccessAbout = {
-    kind: 'vault',
-    title: vault?.manager_title ?? '',
-    inBrowser: !!manager?.cloud_provider,
-    detail: vault?.access?.detail,
-    failure: vault?.access?.failure,
-    account: vault?.access?.account,
-    sessions: vault?.access?.sessions,
-    tool: vault?.missing_tool,
-    idleMinutes: Math.round((manager?.idle_seconds ?? 0) / 60),
-    canOpen: !!vault?.access?.can_open,
-  };
-  return { manager, place, about };
-}
+const useManagerOf = (vault: ActiveVault) => useSecretManagers().managers.find((m) => m.name === vault.vault.manager);
 
 /** `vault` as it is drawn now. */
 export function useVaultLook(vault: ActiveVault | null, needed = false): AccessLook {
-  const lookOf = useAccessLook();
-  const { about } = useVaultAbout(vault);
-  return lookOf(vaultState(vault?.access, needed), about);
+  return useAccessLook()(vaultState(vault?.access, needed), aboutVault(vault));
 }
 
 /**
@@ -118,9 +108,11 @@ export function VaultRow({
   testId?: string;
 }) {
   const { t } = useLingui();
-  const { manager, place, about } = useVaultAbout(vault);
+  const manager = useManagerOf(vault);
+  const { place } = vault;
+  const about = aboutVault(vault);
   const lookOf = useAccessLook();
-  const projectName = useProjectName(projectId);
+  const projectName = useProject(projectId)?.name;
   const change = useVaultAccess(projectId, vault, true);
   const { acting, failed, act } = useActing();
   const [removing, setRemoving] = useState(false);
@@ -171,23 +163,14 @@ export function VaultRow({
     [AccessAct.INSTALL]: () =>
       void act(
         AccessAct.INSTALL,
-        async () => {
-          const res = await credentialsService.installManager(vault.vault.manager);
-          await change('');
-          if (!res.ok) throw new Error(res.detail);
-        },
+        () => installManager(vault.vault.manager, () => change('')),
         t`It did not install.`,
       ),
     [AccessAct.REQUEST]: () => void act(AccessAct.REQUEST, request, unreachable),
   };
+  const does = buttonOf(look, run, testId);
   const asked = requested && look.button?.act === AccessAct.REQUEST;
-  const own: AccessButton | undefined = look.button && {
-    label: asked ? t`Requested` : look.button.label,
-    main: look.button.main,
-    disabled: asked,
-    run: run[look.button.act],
-    testId: `${testId}-${look.button.act}`,
-  };
+  const own = does && asked ? { ...does, label: t`Requested`, disabled: true } : does;
   // A manager that does not say whether it is open: only a read tells, so what the screen came for is offered.
   const button = state === AccessState.OPEN || (state === AccessState.UNKNOWN && whenOpen) ? whenOpen : own;
 
@@ -208,13 +191,12 @@ export function VaultRow({
           <VaultMenu
             projectId={projectId}
             vault={vault}
-            place={place}
             cloud={(manager?.cloud_provider as CloudProvider) || ''}
             field={manager?.choice_field ?? ''}
             open={known === AccessState.OPEN}
             canMakeDefault={several && !vault.is_default}
             onLock={vault.access?.can_close ? () => void act('close', () => change('close'), unreachable) : undefined}
-            onRemove={() => (onRemove ?? (() => setRemoving(true)))()}
+            onRemove={onRemove ?? (() => setRemoving(true))}
             run={(work, otherwise) => void act('menu', work, otherwise)}
             testId={testId}
           />
@@ -243,7 +225,6 @@ export function VaultRow({
 function VaultMenu({
   projectId,
   vault,
-  place,
   cloud,
   field,
   open,
@@ -255,7 +236,6 @@ function VaultMenu({
 }: {
   projectId: string;
   vault: ActiveVault;
-  place: string;
   cloud: CloudProvider | '';
   /** The config field that says where the vault points; '': it cannot be changed. */
   field: string;
@@ -270,27 +250,16 @@ function VaultMenu({
   const { t } = useLingui();
   const refresh = useRefreshSecretManager();
   const opensIn = useCloudDrivers().find((d) => d.name === cloud)?.title || vault.manager_title;
-  const [choices, setChoices] = useState<MenuChoice[] | null>(null);
-  const [note, setNote] = useState('');
   const own = vault.scope === SecretScope.GLOBAL;
+  const { choices, note, onOpen } = useChoices(
+    { cloud, manager: vault.vault.manager, projectId: own ? null : projectId, account: vault.access?.account },
+    { none: t`Nothing to choose from.`, failed: t`Could not list them.` },
+  );
 
   const goTo = async () => {
     const url = await credentialsService.vaultLink(projectId, vault);
     if (!url) throw new Error(t`${vault.manager_title} has no link to a vault. Open it in the app.`);
     openExternal(url);
-  };
-  const load = async () => {
-    setNote('');
-    try {
-      const found = cloud
-        ? await credentialsService.cloudProjects(cloud)
-        : await credentialsService.discoverManager(vault.vault.manager, own ? null : projectId);
-      setChoices(found?.choices ?? []);
-      if (!found?.choices.length) setNote(found?.detail || t`Nothing to choose from.`);
-    } catch (err) {
-      setChoices([]);
-      setNote(describeApiError(err, t`Could not list them.`).message);
-    }
   };
   const point = async (value: string) => {
     const spec = { manager: vault.vault.manager, config: { ...vault.vault.config, [field]: value } };
@@ -314,11 +283,11 @@ function VaultMenu({
       {field && (
         <MenuPick
           label={cloud ? <Trans>Change project</Trans> : <Trans>Change vault</Trans>}
-          current={place}
+          current={vault.place}
           choices={choices}
           note={note}
           blocked={open ? undefined : t`Unlock first`}
-          onOpen={() => void load()}
+          onOpen={onOpen}
           onPick={(value) => run(() => point(value), t`Could not change the vault.`)}
           testId={`${testId}-change`}
         />
@@ -353,8 +322,9 @@ export function RemoveVault({
 }) {
   const { t } = useLingui();
   const refresh = useRefreshSecretManager();
-  const { manager, place: what } = useVaultAbout(vault);
-  const projectName = useProjectName(projectId);
+  const manager = useManagerOf(vault);
+  const what = vault.place;
+  const projectName = useProject(projectId)?.name;
   const { data: status } = useCredentialsStatus(projectId);
   const where = manager?.vendor || vault.manager_title;
   const readers = (status?.credentials ?? [])
