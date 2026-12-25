@@ -11640,6 +11640,10 @@ msgstr "Could not load the bus"
 msgid "Could not load the context."
 msgstr "Could not load the context."
 
+#: src/components/conversation/ContactDialog.tsx
+msgid "Could not load the conversations."
+msgstr "Could not load the conversations."
+
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Could not load the held message"
 msgstr "Could not load the held message"

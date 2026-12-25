@@ -17,7 +17,6 @@ import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { personName } from '@src/components/conversation/participant-display';
 import { useOrgRoute } from '@src/components/organization/tabs/org-route';
 import { RoomDialog } from '@src/components/stakeholders/StakeholderProjects';
-import { useTaskViewer } from '@src/hooks/use-my-email';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { canOpenContact, contactsAvailable, type PersonRef } from './person';
@@ -87,13 +86,12 @@ const NOTHING: Opener = { canOpen: false, open: () => undefined, card: null };
 export function useContactCard(contactLike: ContactLike | null | undefined): Opener {
   const contact = asContact(contactLike);
   const [shown, setShown] = useState(false);
-  const viewer = useTaskViewer();
   const close = () => setShown(false);
   const open = () => setShown(true);
 
   switch (contact?.kind) {
     case 'person': {
-      const canOpen = canOpenContact(contact, viewer);
+      const canOpen = canOpenContact(contact);
       return { canOpen, open, card: shown && canOpen ? <PersonCard person={contact} onClose={close} /> : null };
     }
     case 'room':
@@ -196,7 +194,7 @@ function GroupPageName(props: NameProps & { contact: TeamContact | OrganizationC
 
 /**
  * A contact's name, wherever one is drawn: it opens what the contact is ({@link useContactCard}). Plain text
- * when there is nothing to open: nobody, a bare name, the viewer, a runtime with no address book.
+ * when there is nothing to open: nobody, a bare name, a runtime with no address book.
  */
 export function ContactName({
   contact,

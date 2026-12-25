@@ -14,7 +14,7 @@ vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: state.m
 vi.mock('@src/hooks/use-projects', () => ({ useProjects: () => ({ projects: state.projects }) }));
 vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({ localUser: null }) }));
 vi.mock('@src/components/conversation/channel-attribution', () => ({
-  useChannelAttribution: () => ({ attributionForConversation: () => null }),
+  useChannelAttribution: () => ({ attributionForConversation: () => null, attributionForChannel: () => null }),
   SourceChip: ({ room }: { room?: string }) => room ?? null,
 }));
 const AGENT_POINTER = { viewType: 'agent', pointer: 'qa-cycle-manager' };
@@ -178,6 +178,7 @@ describe('ParticipantsLine', () => {
     const guest = '88888888-8888-4888-8888-888888888888';
     state.me = mine;
     const conversation = channelConversation();
+    conversation.channel_spec = { transport: 'source', address_kind: 'flowpad' } as never;
     conversation.participants = [
       { channel: 'helpdesk', address: guest, name: 'Shay' },
       { channel: 'helpdesk', address: mine, name: 'Eran' },
@@ -190,7 +191,7 @@ describe('ParticipantsLine', () => {
     expect(me.textContent).toBe('Eranyou');
   });
 
-  it("a Flowpad member's name opens their contact card; our own name is plain text", () => {
+  it("a Flowpad member's name opens their contact card", () => {
     state.contacts = [
       new User({ id: '22222222-2222-4222-8222-222222222222', user_id: 'hub-noa', name: 'Noa Levi', trusted: true }),
     ];
@@ -205,10 +206,9 @@ describe('ParticipantsLine', () => {
       />,
     );
 
-    const [me, other] = people();
-    expect(within(me).queryByTestId('participant-name')).toBeNull();
+    const [, other] = people();
     fireEvent.click(within(other).getByTestId('participant-name'));
-    expect(within(screen.getByTestId('contact-dialog')).getByTestId('contact-details-tab')).toBeTruthy();
+    expect(within(screen.getByTestId('contact-dialog')).getByTestId('contact-details')).toBeTruthy();
   });
 
   it('the hub runtime draws the people without trust: it is a fact of the desktop', () => {

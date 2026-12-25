@@ -254,7 +254,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
-                          {canOpenContact(people.person(taskAssignee(task)), people.me) && (
+                          {canOpenContact(people.person(taskAssignee(task))) && (
                             <DropdownMenuItem onSelect={() => setContactCard(people.person(taskAssignee(task)))} data-testid="open-contact">
                               <Trans>Open contact</Trans>
                             </DropdownMenuItem>

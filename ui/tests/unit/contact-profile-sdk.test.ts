@@ -40,16 +40,23 @@ describe('contact profiles in the SDK', () => {
     ]);
   });
 
-  it('holds: a profile on the same channel whatever the case, or the contact email; never another channel', () => {
+  it('holds: this very account, or their email; the same number on another channel is another account', () => {
     const contact = new User({
       id: ID,
       email: 'dana@acme.example',
-      profiles: [{ channel: 'slack', address: 'U123ABC' }],
+      profiles: [
+        { channel: 'slack', address: 'U123ABC' },
+        { channel: 'whatsapp', address: '972500000142' },
+      ],
+      person_keys: ['email:dana@acme.example', 'slack:u123abc', 'phone:972500000142'],
     });
-    expect(contact.holds('slack', ' u123abc ')).toBe(true);
-    expect(contact.holds('teams', 'U123ABC')).toBe(false);
-    expect(contact.holds('gmail', 'Dana@Acme.example')).toBe(true);
-    expect(contact.holds('gmail', 'someone@else.example')).toBe(false);
+    const phone = { address: '+972 50-000-0142', address_kind: 'phone' as const };
+    expect(contact.holds({ channel: 'slack', address: ' u123abc ' })).toBe(true);
+    expect(contact.holds({ channel: 'teams', address: 'U123ABC' })).toBe(false);
+    expect(contact.holds({ channel: 'gmail', address: 'Dana@Acme.example' })).toBe(true);
+    expect(contact.holds({ channel: 'gmail', address: 'someone@else.example' })).toBe(false);
+    expect(contact.holds({ channel: 'whatsapp', ...phone })).toBe(true);
+    expect(contact.holds({ channel: 'voice', ...phone })).toBe(false);
   });
 
   it('a held message says so, and Run once / Run always call their actions and take the new state', async () => {

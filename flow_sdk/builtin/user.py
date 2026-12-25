@@ -600,6 +600,10 @@ class User(Entity):
         more than one row, the others are folded into the first (``absorb``). Nobody found: a new contact. Saves only
         what changed. Returns the contact, or None when there is no usable identity at all.
         """
+        from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
+        from flow_sdk.builtin.agent_calls import retitle_calls  # noqa: PLC0415
+        from flow_sdk.db import get_db_driver  # noqa: PLC0415
+
         email = normalize_email(email)
         user_id = (user_id or "").strip() or None
         name = (name or "").strip() or None
@@ -610,51 +614,39 @@ class User(Entity):
             email = normalize_email(profile.address)
 
         accounts = [profile] if profile is not None else []
-        keys = {email_key(email), user_key(user_id), *keys_of(accounts)}
-        rows = await cls.holding(keys)
-        if not rows:
-            from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
+        # The look and the write are one step: whoever learns the same person at this moment waits, then finds this row.
+        async with get_db_driver().write_transaction():
+            rows = await cls.holding({email_key(email), user_key(user_id), *keys_of(accounts)})
+            if not rows:
+                return await cls(
+                    id=mint_uuid(),
+                    email=email,
+                    user_id=user_id,
+                    name=name,
+                    picture=picture,
+                    remote=remote,
+                    profiles=accounts,
+                ).save()
 
-            contact = cls(
-                id=mint_uuid(),
-                email=email,
-                user_id=user_id,
-                name=name,
-                picture=picture,
-                remote=remote,
-                profiles=accounts,
-            )
-            try:
-                return await contact.save()
-            except HTTPException as exc:
-                # Another conversation may have learned this address between lookup
-                # and insert. Merge into its row, preserving any extra roster data.
-                if exc.status_code != 409 or not email:
-                    raise
-                rows = await cls.holding(keys)
-                if not rows or rows[0].email != email:
-                    raise
-
-        existing = rows[0]
-        before = existing.model_dump(include={"email", "user_id", "name", "picture", "profiles"})
-        # An email and a hub id are stable: set when absent, never replaced.
-        existing.email = existing.email or email
-        if user_id != existing.id:
-            existing.user_id = existing.user_id or user_id
-        duplicates = existing.duplicates(rows)
-        existing.name = name or existing.name
-        existing.picture = picture or existing.picture
-        for account in accounts:
-            existing.list_account(account)
+            existing = rows[0]
+            before = existing.model_copy()
+            # An email and a hub id are stable: set when absent, never replaced.
+            existing.email = existing.email or email
+            if user_id != existing.id:
+                existing.user_id = existing.user_id or user_id
+            duplicates = existing.duplicates(rows)
+            existing.name = name or existing.name
+            existing.picture = picture or existing.picture
+            for account in accounts:
+                existing.list_account(account)
+            if duplicates:
+                existing = await existing.absorb(duplicates)
+            elif existing != before:
+                existing = await existing.save()
         if duplicates:
-            existing = await existing.absorb(duplicates)
             await existing.accounts_added(existing.profiles)
-        elif existing.model_dump(include=set(before)) != before:
-            existing = await existing.save()
-            if before["name"] != existing.name:
-                from flow_sdk.builtin.agent_calls import retitle_calls  # noqa: PLC0415
-
-                await retitle_calls(set(existing.person_keys))
+        elif before.name != existing.name:
+            await retitle_calls(set(existing.person_keys))
         return existing
 
     async def migrate_visitor_to_user(self, visitor_typeid: TypeId):

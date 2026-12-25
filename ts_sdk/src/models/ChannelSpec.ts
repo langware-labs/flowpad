@@ -1,3 +1,5 @@
+import type { AddressKind } from './ContactProfile';
+
 /**
  * What a conversation's channel is — mirrors `ChannelSpec` (flow_sdk/schema/data_spec/channel_spec.py),
  * computed by the backend from `Conversation.channel`. Surfaces read these traits; none of them
@@ -40,6 +42,8 @@ export interface IChannelSpec {
   /** The channel a conversation is born with (replaced when a source claims it). */
   home: boolean;
   transport: ChannelTransport;
+  /** What people's addresses are here: what makes two of them one person (`personKey`). */
+  address_kind?: AddressKind;
   accepts_attachments: boolean;
   /** A person can answer ONE message here (the surface offers Reply). False for a channel that
    *  only speaks (a phone line) or only records (a harness transcript). */

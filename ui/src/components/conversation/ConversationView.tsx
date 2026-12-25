@@ -151,6 +151,7 @@ import {
   sessionEventOf,
 } from './session-turns';
 import { participantLabelByUserId } from './participant-display';
+import { usePeople, writerOf } from '@src/components/contacts/person';
 import { activityOf, ticketActorName, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
@@ -258,6 +259,7 @@ export function ConversationView({
   const conversationTypeId = useMemo(() => new TypeId(Conversation.type, conversationId), [conversationId]);
   const { data: conversation, refetch } = useEntity<Conversation>(conversationTypeId);
   const { localUser } = useLocalUser();
+  const known = usePeople();
 
   // Resolve the conversation's headless run + its live status ONCE here, rather
   // than per bubble, and hand it to every executed message's run-status
@@ -619,6 +621,7 @@ export function ConversationView({
         reacts: !!channelSpec.reacts,
         answersInvites: !!channelSpec.answers_invites,
         native: channelSpec.transport === ChannelTransport.Flowpad,
+        addressKind: channelSpec.address_kind,
       }
     : null;
   // Each message come in on the channel: where it is on its way to an answer (live statuses + the feed's answers).
@@ -657,6 +660,11 @@ export function ConversationView({
     const all = lifecyclesOf(ordered, handledKeys, automationSessions);
     return answered ? all : onlyWithSessions(all, automationSessions);
   }, [answered, orderedItems, messagesById, handledKeys, automationSessions]);
+  /** A message in one line, its writer named as everywhere else. */
+  const summaryOf = (fm: FlowMessage) => {
+    const summary = messageSummary(fm, t`Someone`);
+    return { ...summary, sender: writerOf(known, fm, conversation).knownAs || summary.sender };
+  };
   const quotedFor = (fm: FlowMessage | null) => {
     if (!fm?.reply_to_id) return null;
     const parent = messagesById.get(fm.reply_to_id);
@@ -677,7 +685,7 @@ export function ConversationView({
       document
         .querySelector(`[data-testid="message-bubble-${parent.id}"]`)
         ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return { ...messageSummary(parent, t`Someone`), onJump: jump };
+    return { ...summaryOf(parent), onJump: jump };
   };
 
   // Attention-driven polling: while this source-backed conversation is the
@@ -1085,6 +1093,7 @@ export function ConversationView({
           messageAttachments={attachmentsByMessage.get(id)}
           showEmailHeaders={!!agentId}
           channelTraits={channelTraits}
+          known={known}
           lifecycle={lifecycles?.get(id) ?? null}
           canAutomate={!mobile && dataContext.caps.localFiles}
           automateSession={automateSessions.get(id) ?? null}
@@ -1311,10 +1320,11 @@ export function ConversationView({
   const appViewer = useMemo(
     () => ({
       selfIds,
-      nameOf: (fm: FlowMessage) => participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
+      nameOf: (fm: FlowMessage) =>
+        writerOf(known, fm, conversation).knownAs || participantLabelByUserId(participants, fm.sender_id) || fm.sender_name || '',
       entitiesOf: attachedEntities,
     }),
-    [selfIds, participants],
+    [selfIds, participants, known, conversation],
   );
   const app = useConversationApp({
     conversation,
@@ -1925,7 +1935,7 @@ export function ConversationView({
         channelAcceptsFiles={!!channelSpec?.accepts_attachments}
         replyTo={
           replyTo
-            ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+            ? { id: replyTo.id ?? '', ...summaryOf(replyTo), inThread: !channelSpec?.quotes }
             : null
         }
         onClearReply={() => setReplyTo(null)}

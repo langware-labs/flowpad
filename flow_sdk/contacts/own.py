@@ -28,6 +28,14 @@ async def _me() -> "Optional[User]":
     return None if _deployed_agent_machine() else await User.get_local()
 
 
+def _channels() -> dict[str, Any]:
+    """Every loaded driver that is a message channel: its name, its channel class."""
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+    from flow_sdk.sources.families import channel_class  # noqa: PLC0415
+
+    return {name: channel for name, driver in DRIVERS.items() if (channel := channel_class(driver.cls)) is not None}
+
+
 async def _connected(me: "User", source: Any) -> list[ContactProfile]:
     """The accounts of ``me``, the local person, that ``source`` is connected to."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
@@ -43,11 +51,8 @@ async def _connected(me: "User", source: Any) -> list[ContactProfile]:
 
 async def _linked_on_hub(user_id: str) -> list[ContactProfile]:
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
-    from flow_sdk.sources.families import channel_class  # noqa: PLC0415
 
-    linked = await HubProxy.try_call("GET", "user", user_id, "profiles") or []
-    channels = [channel for _, driver in DRIVERS.items() if (channel := channel_class(driver.cls)) is not None]
+    linked, channels = await HubProxy.try_call("GET", "user", user_id, "profiles") or [], _channels().values()
     return [
         ContactProfile(channel=channel.origin_kind, address=address)
         for account in linked for channel in channels
@@ -55,39 +60,53 @@ async def _linked_on_hub(user_id: str) -> list[ContactProfile]:
     ]
 
 
-async def _join(me: "User", accounts: list[ContactProfile], *, again: bool = False) -> None:
+async def _join(accounts: list[ContactProfile], *, again: bool = False) -> None:
     """``accounts`` are the local person's: each goes on their card with when it was connected (``linked_at``, what
     ``User.trusts`` asks for). A contact that turns out to be them moves onto their own row."""
     from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
 
-    seen = {(channel, key_of(channel, address)) for channel, _, address in (k.partition(":") for k in me.linked_at)}
-    fresh = [a for a in accounts if (a.channel, key_of(a.channel, a.address)) not in seen
-             or (again and not me.lists(a.channel, a.address))]
-    if not fresh:
-        return
-    now = datetime.now(timezone.utc)
-    for account in fresh:
-        me.list_account(account)
-    listed = [p for a in fresh for p in me.lists(a.channel, a.address)]
-    me.linked_at = {**me.linked_at, **{f"{p.channel}:{p.address}": now for p in listed}}
-    me = await me.absorb(me.duplicates(await User.holding(keys_of(fresh))))
+    async with get_db_driver().write_transaction():  # read and write in one step: nothing written meanwhile is lost
+        me = await User.get_local()
+        seen = {(channel, key_of(channel, address)) for channel, _, address in (k.partition(":") for k in me.linked_at)}
+        fresh = [a for a in accounts if (a.channel, key_of(a.channel, a.address)) not in seen
+                 or (again and not me.lists(a.channel, a.address))]
+        if not fresh:
+            return
+        now = datetime.now(timezone.utc)
+        for account in fresh:
+            me.list_account(account)
+        listed = [p for a in fresh for p in me.lists(a.channel, a.address)]
+        me.linked_at = {**me.linked_at, **{f"{p.channel}:{p.address}": now for p in listed}}
+        me = await me.absorb(me.duplicates(await User.holding(keys_of(fresh))))
     await me.accounts_added(fresh)
 
 
-async def _signed_in_as(me: "User", person: dict) -> "User":
-    """``person`` (the hub's record) is who sits here. Somebody else than before: nothing of the last one stays."""
+async def _signed_in_as(person: dict) -> "User":
+    """``person`` (the hub's record) is who sits here, by the name their account has. Somebody else than before:
+    nothing of the last one stays."""
+    from flow_sdk.builtin.agent_calls import retitle_calls  # noqa: PLC0415
     from flow_sdk.builtin.user import User, normalize_email  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
 
-    user_id, email = str(person["id"]), normalize_email(person.get("email"))
-    if me.user_id == user_id:
-        return me
-    if me.user_id:
-        me.email, me.user_id, me.profiles, me.linked_at, me.trusted = None, None, [], {}, False
-    me.take(User(user_id=user_id, email=email))
-    rows = await User.holding({user_key(user_id), email_key(email)})
-    # The hub gives an email to one account: whoever is filed here under it is the person who just signed in.
-    same = {str(row.id): row for row in rows if email and row.email == email and not row.uname}
-    return await me.absorb(list({**same, **{str(row.id): row for row in me.duplicates(rows)}}.values()))
+    user_id, email, name = str(person["id"]), normalize_email(person.get("email")), (person.get("name") or "").strip()
+    async with get_db_driver().write_transaction():  # read and write in one step (``User.upsert_contact``)
+        me = await User.get_local()
+        renamed = bool(name) and name != me.name
+        if me.user_id == user_id and not renamed:
+            return me
+        if me.user_id and me.user_id != user_id:
+            me.email, me.user_id, me.profiles, me.linked_at, me.trusted = None, None, [], {}, False
+        me.name = name or me.name
+        me.take(User(user_id=user_id, email=email))
+        # The hub gives an email to one account: whoever is filed here under it is the person who just signed in.
+        me = await me.absorb([
+            row for row in await User.holding({user_key(user_id), email_key(email)})
+            if not row.uname and (me.is_same_person(row) or (email and row.email == email))
+        ])
+    if renamed:
+        await retitle_calls(set(me.person_keys))
+    return me
 
 
 async def learn_account(source: Any) -> None:
@@ -95,7 +114,7 @@ async def learn_account(source: Any) -> None:
     try:
         me = await _me()
         if me is not None:
-            await _join(me, await _connected(me, source), again=True)
+            await _join(await _connected(me, source), again=True)
     except Exception:  # noqa: BLE001
         logger.warning("[contacts] the account of %s is not on the user's profile", source.id, exc_info=True)
 
@@ -106,9 +125,11 @@ async def learn_accounts() -> None:
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
     from flow_sdk.cli.auth.hub_login import hub_auth_available  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     async def connected(me: "User") -> list[ContactProfile]:
-        return [a for source in await DataSource.get_all({}) or [] for a in await _connected(me, source)]
+        channels = QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["provider", list(_channels())]))
+        return [a for source in await DataSource.get_all(channels) or [] for a in await _connected(me, source)]
 
     async def linked(person: Optional[dict]) -> list[ContactProfile]:
         return await _linked_on_hub(str(person["id"])) if person is not None and hub_auth_available() else []
@@ -118,9 +139,9 @@ async def learn_accounts() -> None:
         if me is None:
             return
         if person is not None:
-            me = await _signed_in_as(me, person)
+            me = await _signed_in_as(person)
         here, there = await asyncio.gather(connected(me), linked(person))
-        await _join(me, here + there)
+        await _join(here + there)
     except Exception:  # noqa: BLE001
         logger.warning("[contacts] the user's own accounts are not up to date", exc_info=True)
 

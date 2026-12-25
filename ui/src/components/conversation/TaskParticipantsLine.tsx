@@ -12,6 +12,7 @@ import {
   type Conversation,
   type ConversationParticipant,
   contactFromParticipant,
+  samePerson,
 } from '@sdk';
 import { Role } from '@sdk/models/roles';
 import { useAuth, useEntity } from '@sdk/react/hooks';
@@ -23,7 +24,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { useMembers } from '@src/hooks/use-members';
 import { useMyEmail } from '@src/hooks/use-my-email';
 import { ContactName } from '@src/components/contacts/ContactName';
-import { participantIsUser } from './participant-display';
 import { TaskOwnerMenu, TaskStatusMenu, useTaskAccess } from './task-it';
 
 /** A task chip on a message alone does not make a conversation that task's thread. */
@@ -88,20 +88,15 @@ function TaskLine({ task, end }: { task: Task; end?: ReactNode }) {
   const [picked, setPicked] = useState<ConversationParticipant[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  // `participantIsUser` matches a roster row by `id` or email.
-  const person = (who: ReturnType<typeof taskAssignee>) => {
-    const known = taskPeople.person(who);
-    return known && { ...known, id: known.user_id };
-  };
-  const opener = person(taskReporter(task));
-  const assignee = person(taskAssignee(task));
+  const opener = taskPeople.person(taskReporter(task));
+  const assignee = taskPeople.person(taskAssignee(task));
   const { people, includes } = useMemo(() => taskParticipants(access.canAdd ? members : []), [access.canAdd, members]);
-  const hasTaskRole = (p: ConversationParticipant) => participantIsUser(p, opener) || participantIsUser(p, assignee);
+  const hasTaskRole = (p: ConversationParticipant) => samePerson(p, opener) || samePerson(p, assignee);
   const others = people.filter((p) => !hasTaskRole(p));
   const candidate = picked[0];
   const recipient = candidate?.user_id || candidate?.email;
   const alreadyAdded =
-    candidate && (includes(candidate) || hasTaskRole(candidate) || participantIsUser(candidate, cloudUser));
+    candidate && (includes(candidate) || hasTaskRole(candidate) || samePerson(candidate, cloudUser));
   const invite = async () => {
     if (!recipient || alreadyAdded || busy || !access.canAdd) return;
     setBusy(true);

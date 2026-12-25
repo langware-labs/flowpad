@@ -1,15 +1,13 @@
 import { plural } from '@lingui/core/macro';
 import { ContactName } from '@src/components/contacts/ContactName';
+import type { PersonLookup } from '@src/components/contacts/person';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Users } from 'lucide-react';
 import { ConversationKind, isHelpdeskKind, type ConversationParticipant, contactFromParticipant } from '@sdk';
-import { useAuth } from '@sdk/react/hooks';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import {
   participantInitials,
-  participantIsUser,
-  participantName,
   participantRoleLabel,
 } from './participant-display';
 import { avatarColorForParticipant } from './avatar-color';
@@ -21,6 +19,7 @@ const MAX_INLINE_AVATARS = 4;
 
 interface ConversationParticipantsProps {
   participants: ConversationParticipant[];
+  known: PersonLookup;
   /**
    * HELPDESK rooms mask responder identity, so names aren't shown — we render
    * circles instead. DIRECT rooms allow names.
@@ -35,16 +34,14 @@ interface ConversationParticipantsProps {
  * the full {name, role} roster. For an EDITABLE roster (invite / role / remove)
  * use MembersAvatarStack instead.
  */
-export function ConversationParticipants({ participants, kind }: ConversationParticipantsProps) {
+export function ConversationParticipants({ participants, known, kind }: ConversationParticipantsProps) {
   const { t } = useLingui();
-  const { currentPrincipal } = useAuth();
 
   if (!participants || participants.length === 0) return null;
 
   // Inline summary shows OTHERS only — not me. (I still appear in the full
-  // popover roster below.) "Me" = cloud identity when logged in, else local.
-  const me = currentPrincipal;
-  const others = participants.filter((p) => !participantIsUser(p, me));
+  // popover roster below.)
+  const others = participants.filter((p) => !known(p).isMe);
   if (others.length === 0) return null;
 
   const participantCount = participants.length;
@@ -52,7 +49,7 @@ export function ConversationParticipants({ participants, kind }: ConversationPar
   const showNames = allowNames && others.length <= NAME_LIMIT;
 
   const trigger = showNames ? (
-    <span className="truncate">{others.map(participantName).join(', ')}</span>
+    <span className="truncate">{others.map((p) => known(p).name).join(', ')}</span>
   ) : (
     <span className="flex items-center -space-x-1.5">
       {others.slice(0, MAX_INLINE_AVATARS).map((p, i) => (
@@ -98,12 +95,12 @@ export function ConversationParticipants({ participants, kind }: ConversationPar
                 <>
                   <Avatar className="h-5 w-5">
                     <AvatarFallback
-                      className={`text-[9px] text-white ${avatarColorForParticipant(p, participantIsUser(p, me))}`}
+                      className={`text-[9px] text-white ${avatarColorForParticipant(p, known(p).isMe)}`}
                     >
                       {participantInitials(p)}
                     </AvatarFallback>
                   </Avatar>
-                  <ContactName contact={contactFromParticipant(p)} className="flex-1 truncate" />
+                  <ContactName contact={{ ...contactFromParticipant(p), name: known(p).name }} className="flex-1 truncate" />
                   {role && <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{role}</span>}
                 </>
               );

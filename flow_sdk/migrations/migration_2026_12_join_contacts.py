@@ -30,9 +30,14 @@ class Report:
 
 async def lift(*, dry_run: bool = True) -> Report:
     from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     report = Report(dry_run=dry_run)
-    rows = [row for row in await User.get_all({}) or [] if row.is_local or not row.uname]
+    contacts_and_me = ExpressionNode(op=QueryOp.OR, operands=[
+        ExpressionNode(op=QueryOp.IS_NULL, operands=["uname"]),
+        ExpressionNode(op=QueryOp.IN, operands=["uname", ["", "local"]]),
+    ])
+    rows = await User.get_all(QueryFilter(match=contacts_and_me)) or []
     rows.sort(key=lambda row: (not row.is_local, not row.email, not row.user_id, str(row.created_date or "")))
     holders: dict[str, list[User]] = defaultdict(list)
     for row in rows:

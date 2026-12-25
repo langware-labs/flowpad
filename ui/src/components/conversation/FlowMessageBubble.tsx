@@ -35,12 +35,13 @@ import {
   type AnyEntity,
   isRemoteControlAssistant,
   FlowpadDiagnosis,
+  personOf,
+  type AddressKind,
 } from '@sdk';
-import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
+import { canOpenContact, type PersonLookup } from '@src/components/contacts/person';
 import { PersonCard } from '@src/components/contacts/ContactName';
-import { useTaskViewer } from '@src/hooks/use-my-email';
 import { isValidIdentifier } from '@sdk/models/TypeId';
-import { profileLabel } from '@sdk/models/MessageEnvelope';
+import { profileLabel, type IUserProfile } from '@sdk/models/MessageEnvelope';
 import { SenderKind, senderOf, ticketSenderId } from '@sdk/models/MessageSender';
 import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -279,7 +280,16 @@ interface FlowMessageBubbleProps {
   /** What the conversation's channel can do (`ChannelSpec` traits) — gates Reply and React.
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
-  channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
+  channelTraits?: {
+    quotes?: boolean;
+    reacts?: boolean;
+    answersInvites?: boolean;
+    native?: boolean;
+    /** What the channel's addresses are: what finds its people among the contacts. */
+    addressKind?: AddressKind;
+  } | null;
+  /** The view looks people up once and hands every bubble the lookup. */
+  known?: PersonLookup;
   /** Offer "Automate messages like this" on it. Received messages only. */
   canAutomate?: boolean;
   /** The session building an automation from this message (`useMessageSessions`). */
@@ -324,15 +334,6 @@ interface FlowMessageBubbleProps {
   honourSenderName?: boolean;
   /** The assistant's question: its options as buttons, the picked one filled; a click answers with it. */
   remoteControlQuestion?: { options: string[]; picked: string | null; onPick?: (option: string) => void } | null;
-}
-
-/** Who wrote a message, as a person a contact can be found by: on an outside channel their address
- *  there, on Flowpad their hub id (with the roster's email for them, when it has one). */
-function senderRef(fm: FlowMessage, name: string, participants?: ConversationParticipant[]): PersonRef | null {
-  const onChannel = fm.envelope?.sender;
-  if (onChannel?.address) return { name, channel: onChannel.origin?.kind, address: onChannel.address };
-  if (!fm.sender_id) return null;
-  return { name, user_id: fm.sender_id, email: participants?.find((p) => p.user_id === fm.sender_id)?.email };
 }
 
 /** The rule an automation's conversation belongs to (its `channel_source_id`); nothing for no conversation. */
@@ -386,6 +387,7 @@ export function FlowMessageBubble({
   remoteControlQuestion = null,
   showEmailHeaders = false,
   channelTraits = null,
+  known,
   lifecycle = null,
   canAutomate = false,
   automateSession = null,
@@ -490,7 +492,6 @@ export function FlowMessageBubble({
   const ensureCloudLogin = useCloudLoginGate();
   const [forwardOpen, setForwardOpen] = useState(false);
   const [senderCardOpen, setSenderCardOpen] = useState(false);
-  const viewer = useTaskViewer();
   const forwardSource = useMemo(() => {
     if (!forwardOpen || !fm) return null;
     const firstLine = (fm.text ?? '').trim().split('\n')[0]?.slice(0, 60);
@@ -589,7 +590,8 @@ export function FlowMessageBubble({
   //      roster may still resolve the responder once they picked the ticket
   //      up, so the brand has to outrank it. INTERIM: the guest's roster
   //      should carry the brand hub-side.
-  //   3. roster lookup by sender_id (canonical hub-authoritative label)
+  //   3. who the user knows them as (their contact, or the user's own name),
+  //      then the roster by sender_id (canonical hub-authoritative label)
   //   4. it's me → my local profile name
   //   5. wire-stamped sender_name — soft cushion only; legitimate for
   //      messages from senders who left the roster or are on a different
@@ -610,6 +612,10 @@ export function FlowMessageBubble({
     isHelpdesk && (requesterId ? ticketSenderId(fm) !== requesterId : !isCurrentUser)
       ? (isCurrentUser ? deskName || wireSenderName : wireSenderName || deskName)
       : null;
+  // The person who wrote it: nobody for an agent, the assistant, or a brand that stands for nobody in particular.
+  const writer =
+    agentSender || fromAssistant || deskBrand ? null : personOf(fm, channelTraits?.addressKind, participants);
+  const { knownAs, isMe: fromMyAccount } = known?.(writer) ?? {};
   let displayName: string;
   if (overrideName) {
     displayName = overrideName;
@@ -617,6 +623,8 @@ export function FlowMessageBubble({
     displayName = wireSenderName;
   } else if (deskBrand) {
     displayName = deskBrand;
+  } else if (knownAs) {
+    displayName = knownAs;
   } else if (rosterLabel) {
     displayName = rosterLabel;
   } else if (isCurrentUser) {
@@ -640,7 +648,7 @@ export function FlowMessageBubble({
     ? fm.sender_id && task.shared_by_id && fm.sender_id === task.shared_by_id
       ? 'sender'
       : 'recipient'
-    : isCurrentUser
+    : isCurrentUser || fromMyAccount
       ? 'sender'
       : 'recipient';
 
@@ -1016,11 +1024,16 @@ export function FlowMessageBubble({
     .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
     .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
-  // A person's name opens their contact card (an agent's opens the agent). Not the assistant's, and
-  // not a help desk's brand, which stands for nobody in particular.
-  const namedSender =
-    agentSender || fromAssistant || sentByMe || deskBrand ? null : senderRef(fm, displayName, participants);
-  const personSender = canOpenContact(namedSender, viewer) ? namedSender : null;
+  // A person's name opens their contact card, the user's own included (an agent's opens the agent).
+  const personSender = canOpenContact(writer) ? { ...writer, name: displayName } : null;
+  // A mail's address line, each by the name the user knows them by.
+  const mailbox = (p: IUserProfile | null | undefined) =>
+    profileLabel(
+      p && {
+        ...p,
+        name: known?.({ channel: p.origin?.kind, address: p.address, address_kind: channelTraits?.addressKind }).knownAs || p.name,
+      },
+    );
 
   return (
     <>
@@ -1032,12 +1045,12 @@ export function FlowMessageBubble({
           <dt>
             <Trans>From</Trans>
           </dt>
-          <dd className="truncate">{profileLabel(fm.envelope.sender) || fm.sender_name || '—'}</dd>
+          <dd className="truncate">{mailbox(fm.envelope.sender) || fm.sender_name || '—'}</dd>
           <dt>
             <Trans>To</Trans>
           </dt>
           <dd className="truncate">
-            {(fm.envelope.recipients ?? []).map(profileLabel).join(', ') || fm.receiver_address || '—'}
+            {(fm.envelope.recipients ?? []).map(mailbox).join(', ') || fm.receiver_address || '—'}
           </dd>
           <dt>
             <Trans>Subject</Trans>

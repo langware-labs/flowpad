@@ -2,6 +2,7 @@
 the join of contacts that were one person."""
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -55,7 +56,7 @@ async def test_a_name_follows_the_person_and_trust_stays_on_the_account():
 
 async def test_the_users_own_accounts_are_trusted_where_the_channel_proves_who_writes(me):
     phone, typed = number(), number()
-    await own._join(me, [ContactProfile(channel="whatsapp", address=phone), ContactProfile(channel="voice", address=phone)])
+    await own._join([ContactProfile(channel="whatsapp", address=phone), ContactProfile(channel="voice", address=phone)])
     me = await (await User.get_local()).add_profile("whatsapp", typed)
     assert await User.sender_trusted(MessageSender.external("whatsapp", phone))
     assert await User.sender_trusted(MessageSender.user(me.id))
@@ -63,7 +64,7 @@ async def test_the_users_own_accounts_are_trusted_where_the_channel_proves_who_w
     assert not await User.sender_trusted(MessageSender.external("gmail", me.email)), "so is the From of a mail"
     typed_here = MessageSender.external("whatsapp", typed)
     assert (await User.find_for_sender(typed_here)).id == me.id and not await User.sender_trusted(typed_here)
-    await own._join(me, [ContactProfile(channel="whatsapp", address=f"+{typed}")])
+    await own._join([ContactProfile(channel="whatsapp", address=f"+{typed}")])
     assert await User.sender_trusted(typed_here), "the user connected it now"
 
 
@@ -87,7 +88,7 @@ async def test_connecting_an_account_puts_it_on_the_users_own_profile_once(me, m
     assert await User.get_by_id(saved.id) is None, "the contact that was the user all along is their own row now"
 
     me = await me.remove_profile("whatsapp", phone)
-    await own._join(me, await own._connected(me, source))
+    await own._join(await own._connected(me, source))
     assert not (await User.get_local()).profiles, "what the user took off stays off at the next start"
     await own.learn_account(source)
     assert (await User.get_local()).profiles, "connecting it again brings it back"
@@ -100,13 +101,24 @@ async def test_connecting_an_account_puts_it_on_the_users_own_profile_once(me, m
 async def test_somebody_else_signing_in_starts_a_new_profile(me):
     first, second = str(mint_uuid()), str(mint_uuid())
     mail = f"work-{mint_uuid()}@example.com"
-    me = await own._signed_in_as(me, {"id": first, "email": mail})
+    me = await own._signed_in_as({"id": first, "email": mail, "name": "Work Me"})
     assert me.user_id == first and me.lists("email", mail), "the hub's email is one more account of theirs"
-    me = await own._signed_in_as(me, {"id": second, "email": f"b-{mail}"})
+    assert me.name == "Work Me", "called what their account is called, here and in the app"
+    me = await own._signed_in_as({"id": second, "email": f"b-{mail}"})
     assert (me.user_id, me.email, me.profiles) == (second, f"b-{mail}", [])
     stale = await User(user_id=str(mint_uuid()), email=mail).save()
-    me = await own._signed_in_as(me, {"id": first, "email": mail})
+    me = await own._signed_in_as({"id": first, "email": mail})
     assert me.email == mail and await User.get_by_id(stale.id) is None, "the hub gives an email to one account"
+
+
+async def test_a_person_learned_twice_at_once_is_one_row(me):
+    hub_id, dana = mint_uuid(), mint_uuid()
+    await asyncio.gather(  # what a sign-in does: the conversation list names the user while their profile learns the account
+        User.upsert_contact(user_id=hub_id, name="Me"), own._signed_in_as({"id": hub_id, "email": None}),
+        User.upsert_contact(user_id=dana, name="Dana"), User.upsert_contact(user_id=dana, name="Dana"),
+    )
+    assert [row.id for row in await User.holding([f"flowpad:{hub_id}"])] == [me.id]
+    assert len(await User.holding([f"flowpad:{dana}"])) == 1
 
 
 async def test_somebody_a_channel_knows_by_name_is_found_in_any_alphabet():

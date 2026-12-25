@@ -136,7 +136,7 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         reacts=isinstance(cls, type) and issubclass(cls, Reacting),
         answers_invites=isinstance(cls, type) and issubclass(cls, InviteAnswering),
         people=caps.people.value if caps is not None else "none",
-        address_kind=channel.address_kind if channel is not None else address_kind_of(key),
+        address_kind=address_kind_of(key),  # the channel's, whichever driver reads it: a WhatsApp number is a phone
         actions=list(actions_of(cls)),
         # A channel with verdicts is one people decide things in: what each decided is shown beside it.
         app="conversation-actions" if any(a.done_mark for a in actions_of(cls)) else "",

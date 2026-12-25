@@ -3124,7 +3124,7 @@ msgstr ""
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "+ Add profile"
-msgstr ""
+msgstr "+ إضافة ملف شخصي"
 
 #: src/components/graph-view/ui/AccessTab.tsx
 #: src/components/inbound/InboundView.tsx
@@ -7160,7 +7160,7 @@ msgstr ""
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "automations are blocked"
-msgstr ""
+msgstr "عمليات الأتمتة محظورة"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "Automations are blocked: {count} untrusted senders"
@@ -7500,7 +7500,7 @@ msgstr "اعتماد \"{name}\" — إنشاء كيان Tag الخاص به"
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Block"
-msgstr ""
+msgstr "حظر"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "Block this contact: their messages are not shown"
@@ -11059,7 +11059,7 @@ msgstr "تعذّرت إضافة مفتاح الوصول. يُرجى المحاو
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "Could not add the contact"
-msgstr ""
+msgstr "تعذّرت إضافة جهة الاتصال"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Could not add the help desk."
@@ -11639,6 +11639,10 @@ msgstr "تعذّر تحميل ناقل الأحداث"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Could not load the context."
 msgstr "تعذّر تحميل السياق."
+
+#: src/components/conversation/ContactDialog.tsx
+msgid "Could not load the conversations."
+msgstr "تعذّر تحميل المحادثات."
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Could not load the held message"
@@ -26900,7 +26904,7 @@ msgstr "ليست في هذا المشروع"
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "Not in your contacts yet. Automations run only on trusted contacts."
-msgstr ""
+msgstr "ليس ضمن جهات اتصالك بعد. تعمل عمليات الأتمتة لجهات الاتصال الموثوقة فقط."
 
 #: src/components/assets/DependencyChips.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -43115,7 +43119,7 @@ msgstr "المشغّلات"
 #: src/components/conversation/trust-marks.tsx
 #: src/components/stakeholders/StakeholderMenu.tsx
 msgid "Trust"
-msgstr ""
+msgstr "منح الثقة"
 
 #: src/components/stakeholders/StakeholderMenu.tsx
 msgid "trust first"
@@ -43130,7 +43134,7 @@ msgstr ""
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Trusted"
-msgstr ""
+msgstr "موثوق"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Try"

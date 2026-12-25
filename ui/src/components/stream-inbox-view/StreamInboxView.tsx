@@ -128,7 +128,6 @@ import {
   actionsFor,
   compareConversationsByRecency,
   isDeskTicket,
-  isViewer,
 } from '@src/components/conversation/conversation-category';
 import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -136,6 +135,7 @@ import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChi
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
 import { ContactName } from '@src/components/contacts/ContactName';
+import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -351,6 +351,8 @@ interface ConversationListRowProps extends StreamInboxGroupRow {
     originLocal?: FlowMessage['origin_local'],
     channelSpec?: Conversation['channel_spec'],
   ) => ChannelAttribution | null;
+  /** The list looks people up once and hands each row the lookup. */
+  known: PersonLookup;
   refSetter: (convId: string, el: HTMLDivElement | null) => void;
   agentId?: string;
   /** A host that shows the conversation itself (a source's page): where a row opens. Still URL-first — the host
@@ -414,6 +416,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   channelMatch,
   columnFilter,
   attributionFor,
+  known,
   refSetter,
   agentId,
   onOpenConversation,
@@ -543,7 +546,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   // stable across visibility flips (Rules of Hooks).
   const participantNames = useMemo(() => {
     if (isInvitationRow) {
-      const inviter = (firstMessage?.sender_name || '').trim();
+      const inviter = firstMessage && writerOf(known, firstMessage, conv).name;
       return [inviter || t`Invitation`];
     }
     // The viewer's own name goes last: the column is short, and the others are who the thread is with.
@@ -558,17 +561,20 @@ export const ConversationListRow = memo(function ConversationListRow({
       (mine ? own : others).push(trimmed);
       seen.add(key);
     };
-    const viewer = { email: myEmail, cloudUserId, localUserId };
-    const sentByMe = (m: FlowMessage | null | undefined) => !!m && authoredBy(senderOf(m), [cloudUserId, localUserId]);
-    pushName(latestMessage?.sender_name, sentByMe(latestMessage));
+    const pushWriter = (m: FlowMessage | null | undefined) => {
+      if (!m) return;
+      const { name, isMe } = writerOf(known, m, conv);
+      pushName(name, isMe || authoredBy(senderOf(m), [cloudUserId, localUserId]));
+    };
+    pushWriter(latestMessage);
     if (conv.isChannel) {
       // A channel's people are on the channel, not on the Flowpad roster: whoever opened it (the person,
       // usually) beside whoever spoke last (often the answering agent).
-      pushName(firstMessage?.sender_name, sentByMe(firstMessage));
+      pushWriter(firstMessage);
     } else {
       for (const p of conv.members ?? []) {
-        const email = (p?.email || '').trim().toLowerCase();
-        pushName(personName(p), isViewer(p?.user_id, viewer) || (!!myEmail && email === myEmail));
+        const { name, isMe } = known(p);
+        pushName(name, isMe);
       }
     }
     if (mobile && others.length) return others;
@@ -586,8 +592,10 @@ export const ConversationListRow = memo(function ConversationListRow({
     isInvitationRow,
     firstMessage,
     latestMessage,
+    conv,
     conv.isChannel,
     conv.members,
+    known,
     cloudUserId,
     localUserId,
     myEmail,
@@ -1151,6 +1159,7 @@ export function StreamInboxView({
     [ownerChannels, specFor, withConversations, t],
   );
   const { attributionFor: attributionForOrigin } = useChannelAttribution();
+  const known = usePeople();
   const attributionFor = useCallback(
     // The message's own source (origin_local) names WHICH source delivered it: two help desks share
     // the `helpdesk` channel, so the channel alone would name the first desk for every ticket.
@@ -2507,6 +2516,7 @@ export function StreamInboxView({
                 channelMatch={grouped ? undefined : channelMatch}
                 columnFilter={rowFilter}
                 attributionFor={attributionFor}
+                known={known}
                 refSetter={setRowRef}
                 agentId={agentId}
                 onOpenConversation={onOpenConversation}

@@ -3124,7 +3124,7 @@ msgstr ""
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "+ Add profile"
-msgstr ""
+msgstr "+ הוספת פרופיל"
 
 #: src/components/graph-view/ui/AccessTab.tsx
 #: src/components/inbound/InboundView.tsx
@@ -7160,7 +7160,7 @@ msgstr ""
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "automations are blocked"
-msgstr ""
+msgstr "האוטומציות חסומות"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "Automations are blocked: {count} untrusted senders"
@@ -7500,7 +7500,7 @@ msgstr "אישור \"{name}\" — יצירת ישות Tag"
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Block"
-msgstr ""
+msgstr "חסימה"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "Block this contact: their messages are not shown"
@@ -11059,7 +11059,7 @@ msgstr "לא ניתן היה להוסיף את מפתח הגישה. יש לנס�
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "Could not add the contact"
-msgstr ""
+msgstr "לא ניתן להוסיף את איש הקשר"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "Could not add the help desk."
@@ -11639,6 +11639,10 @@ msgstr "לא ניתן לטעון את אפיק האירועים"
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Could not load the context."
 msgstr "לא ניתן לטעון את ההקשר."
+
+#: src/components/conversation/ContactDialog.tsx
+msgid "Could not load the conversations."
+msgstr "לא ניתן לטעון את השיחות."
 
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Could not load the held message"
@@ -26900,7 +26904,7 @@ msgstr "לא בפרויקט הזה"
 
 #: src/components/conversation/ContactDialog.tsx
 msgid "Not in your contacts yet. Automations run only on trusted contacts."
-msgstr ""
+msgstr "עדיין לא באנשי הקשר שלכם. אוטומציות פועלות רק עבור אנשי קשר מהימנים."
 
 #: src/components/assets/DependencyChips.tsx
 #: src/components/footer/BrowserChip.tsx
@@ -43115,7 +43119,7 @@ msgstr "טריגרים"
 #: src/components/conversation/trust-marks.tsx
 #: src/components/stakeholders/StakeholderMenu.tsx
 msgid "Trust"
-msgstr ""
+msgstr "סימון כמהימן"
 
 #: src/components/stakeholders/StakeholderMenu.tsx
 msgid "trust first"
@@ -43130,7 +43134,7 @@ msgstr ""
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Trusted"
-msgstr ""
+msgstr "מהימן"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Try"

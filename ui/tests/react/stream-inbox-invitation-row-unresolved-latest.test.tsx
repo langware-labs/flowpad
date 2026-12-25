@@ -109,6 +109,7 @@ function renderRow(conv: Conversation, onVisibilityChange = vi.fn()) {
         // from useChannelAttribution. These cases assert invitation/subject rendering,
         // not attribution, so "nothing resolved" is the honest value.
         attributionFor={() => null}
+        known={() => ({ name: '', isMe: false, trusted: false })}
         refSetter={() => {}}
       />
     </TooltipProvider>,

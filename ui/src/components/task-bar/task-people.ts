@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { samePerson, type TaskPerson } from '@sdk';
-import { useAuth } from '@sdk/react/hooks';
+import { type TaskPerson } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
-import { participantFromContact, useContacts } from '@src/components/contact-picker/use-contacts';
+import { participantFromContact } from '@src/components/contact-picker/use-contacts';
+import { usePeople } from '@src/components/contacts/person';
 import { personName } from '@src/components/conversation/participant-display';
 import { useTaskViewer } from '@src/hooks/use-my-email';
 
@@ -13,8 +13,8 @@ export interface NamedTaskPerson extends TaskPerson {
 
 /**
  * Who a task's people are, for display. A task names a person by hub user id, by email, or both; the
- * name comes from me (when it is me), else from the contact that is the same person, else from what
- * the task itself carries (`personName`: the email's name, else a short id).
+ * name is the one the user knows them by (`usePeople`), else what the task itself carries (`personName`:
+ * the email's name, else a short id).
  */
 export function useTaskPeople(): {
   me: TaskPerson | null;
@@ -24,19 +24,16 @@ export function useTaskPeople(): {
   label: (who: TaskPerson | null | undefined) => string;
 } {
   const me = useTaskViewer();
-  const { cloudUser } = useAuth();
-  const started = useAfterPrimaryContent();
-  const { contacts } = useContacts(undefined, started);
+  const known = usePeople(useAfterPrimaryContent());
   return useMemo(() => {
     const person = (who: TaskPerson | null | undefined): NamedTaskPerson | null => {
       if (!who || !(who.user_id || who.email)) return null;
-      const known = samePerson(who, me)
-        ? { user_id: me?.user_id, email: me?.email, name: cloudUser?.name }
-        : contacts.map(participantFromContact).find((c) => samePerson(c, who));
-      const full = { user_id: who.user_id || known?.user_id, email: who.email || known?.email };
-      return { ...full, name: personName({ ...full, name: known?.name }) };
+      const { isMe, contact, knownAs } = known(who);
+      const ids = isMe ? me : contact && participantFromContact(contact);
+      const full = { user_id: who.user_id || ids?.user_id, email: who.email || ids?.email };
+      return { ...full, name: personName({ ...full, name: knownAs }) };
     };
     const name = (who: TaskPerson | null | undefined) => person(who)?.name ?? '';
     return { me, person, name, label: (who) => who?.email || name(who) };
-  }, [me, cloudUser?.name, contacts]);
+  }, [me, known]);
 }

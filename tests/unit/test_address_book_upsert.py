@@ -33,7 +33,7 @@ async def test_upsert_by_email_creates_and_dedups_and_backfills():
     assert b.name == "Alice Example"
 
     everyone = await User.get_all({"email": "alice@example.com"})
-    assert len(everyone) == 1
+    assert [(u.id, u.name) for u in everyone] == [(a.id, "Alice Example")], "saved, not only answered"
 
 
 @pytest.mark.asyncio

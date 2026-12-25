@@ -6,11 +6,17 @@ import {
   groupActionRef,
   makeComputedGroup,
 } from '@src/components/contact-picker/computed-groups';
-import { mergeGroupMembers } from '@src/components/contact-picker/use-contacts-groups';
+import { membersOf, mergeGroupMembers } from '@src/components/contact-picker/use-contacts-groups';
 
 const roster: ConversationParticipant[] = [
   { user_id: 'hub-1', email: 'alice@example.com', name: 'Alice', role: 'owner' },
   { user_id: 'hub-2', email: 'bob@example.com', name: 'Bob', role: 'editor' },
+];
+
+/** The roster as a group keeps it: each person by their Flowpad account. */
+const accounts = [
+  { channel: 'flowpad', address: 'hub-1', name: 'Alice' },
+  { channel: 'flowpad', address: 'hub-2', name: 'Bob' },
 ];
 
 const UUID_V45_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -36,7 +42,7 @@ describe('makeComputedGroup', () => {
     const g = makeComputedGroup({ key: 'project-members', name: 'Project Members', scopeId: 'proj-1', members: roster });
     expect(g).not.toBeNull();
     expect(g!.computed).toBe(true);
-    expect(g!.contacts).toEqual(roster);
+    expect(g!.contacts).toEqual(accounts);
     expect(g!.id).toBe(computedGroupId('project-members', 'proj-1'));
   });
 
@@ -48,7 +54,7 @@ describe('makeComputedGroup', () => {
 
 describe('combineGroups', () => {
   const computed = makeComputedGroup({ key: 'k', name: 'Project Members', scopeId: 'proj-1', members: roster })!;
-  const stored = new ContactsGroup({ name: 'My class', contacts: [{ email: 'x@y.z' }] });
+  const stored = new ContactsGroup({ name: 'My class', contacts: [{ channel: 'email', address: 'x@y.z' }] });
   const empty = new ContactsGroup({ name: 'Empty' });
 
   it('pins computed groups first and drops only empty STORED groups', () => {
@@ -62,10 +68,10 @@ describe('combineGroups', () => {
 });
 
 describe('mergeGroupMembers with a computed group', () => {
-  it('bulk-adds the roster deduped by participantKey', () => {
+  it('bulk-adds the roster, each person once', () => {
     const computed = makeComputedGroup({ key: 'k', name: 'N', scopeId: 'proj-1', members: roster })!;
     const current: ConversationParticipant[] = [{ user_id: 'hub-1', email: 'alice@example.com', name: 'Alice' }];
-    const next = mergeGroupMembers(current, computed.contacts);
+    const next = mergeGroupMembers(current, membersOf(computed, [], undefined));
     expect(next).toHaveLength(2);
     expect(next.map((p) => p.user_id)).toEqual(['hub-1', 'hub-2']);
   });
@@ -74,7 +80,7 @@ describe('mergeGroupMembers with a computed group', () => {
 describe('groupActionRef', () => {
   it('references a computed group by roster and a stored group by id', () => {
     const computed = makeComputedGroup({ key: 'k', name: 'N', scopeId: 'proj-1', members: roster })!;
-    expect(groupActionRef(computed)).toEqual({ members: roster });
+    expect(groupActionRef(computed)).toEqual({ members: accounts });
     const stored = new ContactsGroup({ id: '2c1e0f34-6f70-4c11-9a63-3f2b8f6a1d2e', name: 'My class' });
     expect(groupActionRef(stored)).toEqual({ group_id: '2c1e0f34-6f70-4c11-9a63-3f2b8f6a1d2e' });
   });

@@ -11,6 +11,7 @@ import {
   normalizeEmail,
 } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
+import { usePeople } from '@src/components/contacts/person';
 import { InviteCard, inviteFromInvitation } from '@src/components/conversation/InviteCard';
 import { cn } from '@src/lib/utils';
 
@@ -69,6 +70,7 @@ export function MembershipInvitations({
   }, [hubMode, loadFromHub]);
 
   const invitations = hubMode ? fetched : mirrored;
+  const known = usePeople();
   const lines = useMemo(() => {
     const email = normalizeEmail(recipientEmail);
     return invitations
@@ -79,9 +81,13 @@ export function MembershipInvitations({
         if (invitationState(inv) === 'pending') return !isExpired(inv);
         return show === 'all';
       })
-      .flatMap((inv) => inviteFromInvitation(inv) ?? [])
+      .flatMap((inv) => {
+        const line = inviteFromInvitation(inv);
+        const sender = known({ user_id: inv.sender_user_id }).knownAs || line?.senderName;
+        return line ? [{ ...line, senderName: sender }] : [];
+      })
       .sort((a, b) => lineTime(b) - lineTime(a));
-  }, [invitations, recipientEmail, show]);
+  }, [invitations, recipientEmail, show, known]);
   const pendingCount = lines.filter((v) => v.state === 'pending').length;
 
   useEffect(() => {

@@ -56,6 +56,7 @@ function renderRow(conv: Conversation) {
         // from useChannelAttribution. These cases assert invitation/subject rendering,
         // not attribution, so "nothing resolved" is the honest value.
         attributionFor={() => null}
+        known={() => ({ name: '', isMe: false, trusted: false })}
         refSetter={() => {}}
       />
     </TooltipProvider>
