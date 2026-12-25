@@ -229,6 +229,8 @@ interface MilkdownEditorProps {
   changeMarks?: readonly ChangeMark[];
   /** The doc's comment threads, each drawn as a card after the passage it quotes. */
   commentLayer?: CommentLayer;
+  /** The document's own project, which need not be the open one (what its absence means): its blocks link there. */
+  projectId?: string | null;
   /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
   docTags?: DocTags;
   /** A block's tag was changed on its chip: the host keeps the file header's `tags` in step. Absent: a tag is only a label. */
@@ -1123,8 +1125,8 @@ function ChangeBox({
 // ── Editor inner ──────────────────────────────────────────────────────────────
 
 /** Reads the project's blocks for as long as it is rendered. */
-function BlockFeed({ onRead }: { onRead: (index: BlockIndex | undefined) => void }) {
-  const { data } = useBlocks();
+function BlockFeed({ project, onRead }: { project: string | null; onRead: (index: BlockIndex | undefined) => void }) {
+  const { data } = useBlocks({ project });
   useEffect(() => onRead(data), [data, onRead]);
   return null;
 }
@@ -1143,6 +1145,7 @@ function MilkdownEditorInner({
   editorRef,
   changeMarks,
   commentLayer,
+  projectId = null,
   docTags,
   onPickTag,
   onPickBlock,
@@ -1195,8 +1198,9 @@ function MilkdownEditorInner({
     documentProjectRoot: () => projectRootOf(dataContext.project),
     projectRootById: (projectId) => (dataContext.project?.id === projectId ? projectRootOf(dataContext.project) : null),
     // The list there is everything with the tag; it opens on the docs that say something about it.
-    openTag: (tag) => navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' })),
-    openBlock: (tag) => navigation.openDock(DockPointer.forBlockBrowser(tag)),
+    openTag: (tag) =>
+      navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' }).withOption('project', projectId)),
+    openBlock: (tag) => navigation.openDock(DockPointer.forBlockBrowser(tag).withOption('project', projectId)),
   };
   // The project's blocks are read while a card on screen shows links.
   const [showsLinks, setShowsLinks] = useState(false);
@@ -1598,7 +1602,7 @@ function MilkdownEditorInner({
   return (
     <div ref={wrapperRef} className="milkdown-editor-wrapper h-full" dir={direction}>
       <Milkdown />
-      {showsLinks && <BlockFeed onRead={onBlocksRead} />}
+      {showsLinks && <BlockFeed project={projectId} onRead={onBlocksRead} />}
       {tagged && <TagMentionList {...tagged} onPick={() => onUserEdit?.()} />}
     </div>
   );
@@ -1678,6 +1682,7 @@ export function MilkdownEditor({
   onCursorLineChange,
   initialLine,
   direction,
+  projectId = null,
   docTags,
   onBlockTagChange,
   scrollKey,
@@ -1772,14 +1777,14 @@ export function MilkdownEditor({
       e.stopPropagation();
       const tag = anchor.querySelector<HTMLElement>('.tag-mention')?.dataset.tag;
       if (tag) {
-        navigation.openDock(DockPointer.forTagBrowser(tag));
+        navigation.openDock(DockPointer.forTagBrowser(tag).withOption('project', projectId));
       } else if (/^https?:\/\//.test(href)) {
         window.open(href, '_blank', 'noopener,noreferrer');
       } else {
         onLinkClick?.(href);
       }
     },
-    [onLinkClick, navigation],
+    [onLinkClick, navigation, projectId],
   );
 
   const handleOpenLink = useCallback(
@@ -2008,6 +2013,7 @@ export function MilkdownEditor({
             direction={direction}
             changeMarks={changeMarks}
             commentLayer={commentLayer}
+            projectId={projectId}
             docTags={docTags}
             onPickTag={
               onBlockTagChange &&
@@ -2047,6 +2053,7 @@ export function MilkdownEditor({
       {blockPick && !isReadOnly && (
         <BlockSelector
           {...blockPick}
+          project={projectId}
           onPick={(tag) => {
             markEditIntent(); // before the edit: the menu is outside the document
             blockPick.onPick(tag);

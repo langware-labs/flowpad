@@ -78,12 +78,14 @@ export function TagSelector({
 
 /** The project's blocks as a menu at `anchor`, to pick one that the block `tag` depends on. The field only finds. */
 export function BlockSelector({
+  project,
   anchor,
   tag,
   chosen,
   onPick,
   onClose,
 }: {
+  project?: string | null;
   anchor: HTMLElement;
   tag: string;
   /** What it already depends on. */
@@ -92,7 +94,7 @@ export function BlockSelector({
   onClose: () => void;
 }) {
   const { t } = useLingui();
-  const { data: index } = useBlocks({ follow: false }); // the document it is opened in follows them
+  const { data: index } = useBlocks({ project, follow: false }); // the document it is opened in follows them
   const [find, setFind] = useState('');
   const uses = useMemo(() => reachedFrom(index, tag), [index, tag]);
   const names = useMemo(() => [...(index?.blocks.keys() ?? [])].filter((name) => name !== tag), [index, tag]);

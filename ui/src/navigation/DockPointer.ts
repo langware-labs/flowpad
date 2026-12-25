@@ -2150,7 +2150,10 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.TAG, tag ? `browse/${encodeURIComponent(tag)}` : 'browse', options, layout);
   }
 
-  /** The project's statements blocks: all of them, the ones under a tag, or the one with that tag. */
+  /**
+   * A project's statements blocks: all of them, the ones under a tag, or the one with that tag.
+   * `options.project` says whose (absent: the open project's). Not a scope: that would move the window there.
+   */
   static forBlockBrowser(
     tag?: string | null,
     options?: Record<string, string>,

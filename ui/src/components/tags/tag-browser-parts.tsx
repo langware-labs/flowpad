@@ -129,18 +129,15 @@ export function Namespace({ name }: { name: string }) {
 /** From a tag to its blocks and back: the same name in the other browser. `noBlocks` says why there is nothing to see. */
 export function BrowserSwitch({ at, name, noBlocks }: { at: 'tags' | 'blocks'; name: string; noBlocks?: string }) {
   const { t } = useLingui();
-  const { navigation, currentDock } = useDockNavigation();
+  const { go } = useBrowserDock(at === 'tags' ? 'forBlockBrowser' : 'forTagBrowser');
   const [TagIcon, BlockIcon] = [iconForType('tag'), iconForType('statement_doc')];
-  const layout = currentDock?.layout;
   return (
     <div className="tb-switch" role="tablist" aria-label={t`Look at`}>
       <button
         role="tab"
         data-testid="tb-switch-tags"
         aria-selected={at === 'tags'}
-        onClick={() =>
-          at !== 'tags' && navigation.openDock(DockPointer.forTagBrowser(name, { type: 'statement_doc' }, layout))
-        }
+        onClick={() => at !== 'tags' && go(name, { type: 'statement_doc' })}
       >
         <TagIcon />
         <Trans>Tags</Trans>
@@ -151,7 +148,7 @@ export function BrowserSwitch({ at, name, noBlocks }: { at: 'tags' | 'blocks'; n
         aria-selected={at === 'blocks'}
         disabled={!!noBlocks}
         title={noBlocks}
-        onClick={() => at !== 'blocks' && navigation.openDock(DockPointer.forBlockBrowser(name, undefined, layout))}
+        onClick={() => at !== 'blocks' && go(name, {})}
       >
         <BlockIcon />
         <Trans>Blocks</Trans>
@@ -233,7 +230,8 @@ export function useBrowserDock(dock: 'forTagBrowser' | 'forBlockBrowser') {
   const options: Record<string, string> = currentDock?.options ?? {};
   const go = (target: string, next: Record<string, string>) => {
     const params = Object.fromEntries(Object.entries(next).filter(([, value]) => value));
-    navigation.openDock(DockPointer[dock](target, params, currentDock?.layout));
+    // Whose blocks these are stays the same wherever it goes.
+    navigation.openDock(DockPointer[dock](target, params, currentDock?.layout).withOption('project', options.project));
   };
   /** The way a column (`key`) turns its page; `more` are the options that change with it. */
   const move = (key: 'page' | 'right', more: Record<string, string>) => (page: number) =>

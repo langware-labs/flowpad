@@ -5,7 +5,6 @@ import { dataContext, TypeId } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { drawInline } from '@src/components/milkdown-editor/plugins/fence-render/renderers/inline-markdown';
 import { basisWords } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
-import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { humanizeType } from '@src/utils/humanize';
@@ -74,7 +73,7 @@ function BlockRows({
   hover?: (tag: string) => void;
 }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const { go: openTag } = useBrowserDock('forTagBrowser');
   const statementLine = useStatementLine();
   const steady = useSteadyHover(preview, hover);
   const [BlockIcon, TagIcon] = [iconForType(BLOCK), iconForType('tag')];
@@ -101,7 +100,7 @@ function BlockRows({
         style={{ color: missing ? 'var(--tb-muted)' : color(i, tags.length) }}
         disabled={missing}
         {...steady(tag)}
-        onClick={() => (placed ? open(tag) : navigation.openDock(DockPointer.forTagBrowser(tag)))}
+        onClick={() => (placed ? open(tag) : openTag(tag, {}))}
       >
         <Icon />
         <span>
@@ -174,7 +173,8 @@ const Note = ({ children }: { children: ReactNode }) => (
 );
 
 export function BlockBrowserView() {
-  const { data, refetch, isFetching } = useBlocks();
+  const { currentDock } = useDockNavigation();
+  const { data, refetch, isFetching } = useBlocks({ project: currentDock?.options?.project });
   if (!dataContext.caps.localFiles)
     return (
       <Note>

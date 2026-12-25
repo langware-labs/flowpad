@@ -43,11 +43,12 @@ function touchesBlocks(index: BlockIndex | undefined, { id }: GraphEndpoint, row
 }
 
 /**
- * The statements blocks of the open project, kept up to date. A desktop feature, like the tag browser.
+ * The statements blocks of `project` (absent: the open one), kept up to date. A desktop feature, like the tag browser.
  * With `follow: false` it only shows what another reader on screen keeps up to date.
  */
-export function useBlocks({ follow = true } = {}) {
-  const projectId = useContext().project?.id;
+export function useBlocks({ project, follow = true }: { project?: string | null; follow?: boolean } = {}) {
+  const open = useContext().project?.id;
+  const projectId = project ?? open;
   const query = useQuery({
     queryKey: ['tags', 'blocks', projectId ?? ''],
     queryFn: async () => {

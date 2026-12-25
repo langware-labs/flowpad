@@ -293,11 +293,11 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
   const hasParents = !!tag.parent || peers.length > 1;
   const descendants = subtagCount(tag, type);
   const TagIcon = iconForType('tag');
-  const noBlocks = hasBlocks(tag, project?.id)
+  const noBlocks = hasBlocks(tag, options.project ?? project?.id)
     ? undefined
     : overview
-      ? t`The open project has no blocks`
-      : t`The open project has no block with this tag`;
+      ? t`No blocks in this project yet.`
+      : t`No block in this project has the tag ${name}.`;
   const moveRight = move('right', { branch: preview?.name ?? '' });
 
   return (

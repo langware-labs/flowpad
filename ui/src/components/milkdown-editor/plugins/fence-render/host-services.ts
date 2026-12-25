@@ -15,7 +15,7 @@ import { $ctx } from '@milkdown/utils';
 
 import type { BlockIndex } from '@src/components/tags/block-index';
 
-/** The statements blocks of the open project, as a block shows its own links. Absent where the app has none (the hub). */
+/** The statements blocks of the document's project, as a block shows its own links. Absent where the app has none (the hub). */
 export interface BlockLinks {
   /** `undefined` until they are read. */
   index(): BlockIndex | undefined;

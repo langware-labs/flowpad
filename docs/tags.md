@@ -179,8 +179,10 @@ again when a document with blocks is saved; `block-index.ts` derives the rest (u
   be added: that would be a loop.
 - **In the block browser**, `/dock/tag/blocks[/<tag>]`: a block between what it depends on and what uses it. A tag no
   block has shows the blocks under it, starting from the base blocks: those that depend on none of the others shown.
-- **Tags | Blocks** switches between the two browsers on the same tag, in one tab. A block is of the open project
-  only; the tag browser is of all of them. On the hub a block shows its dependencies as plain labels.
+- **Whose blocks**: the document's project, whatever project it is open in. Both browsers keep it in their address,
+  `?project=<id>` (absent: the open project), and the window stays in the project it is in.
+- **Tags | Blocks** switches between the two browsers on the same tag, in one tab. Blocks are of one project; the tag
+  browser is of all of them. On the hub a block shows its dependencies as plain labels.
 
 ## Incoming message classification and automations
 
