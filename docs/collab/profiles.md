@@ -70,9 +70,8 @@ tag: profiles.local
 statements:
   - text: All of the user's profiles are saved locally.
     basis: stated
-    issues:
-      - No code in flow_sdk, ts_sdk/src or ui/src reads the hub's `profiles` action, so the user's own linked cloud profiles are not saved locally.
     about:
+      - flow_sdk/contacts/own.py
       - flow_sdk/builtin/user.py
       - flow_sdk/schema/data_spec/contact_profile_spec.py
   - text: 'A profile has local fields that let the user manage contacts, for example trusted: bool. The user may allow automations to run only for approved users, to avoid prompt injection from outsiders.'
@@ -84,13 +83,14 @@ statements:
     basis: stated
     issues:
       - flow_sdk/app/actions/flow_message_action.py `_learn_address_book` still saves every member of a Flowpad conversation roster as a contact (untrusted, with no profile) when a conversation is created, received, shared or accepted, without the user adding them.
-      - flow_sdk/app/actions/address_book_action.py `scan_address_book` still saves the people of known rosters when a contact's conversations are listed; the user-facing scan action and its Refresh button are gone.
     about:
       - flow_sdk/app/actions/flow_message_action.py
-      - flow_sdk/app/actions/address_book_action.py
-requirements:
-  - text: The user's own linked cloud profiles are read from the hub and saved locally.
-  - text: '`_learn_address_book` and `scan_address_book` stop saving people on their own; the roster names a conversation needs are read from the roster, not from contact rows (flow_sdk/builtin/conversation.py reads contacts as an identity cache today).'
+  - text: The accounts the user connects are saved as the user's own profiles. They are trusted, except on a channel where the sender's address can be faked, such as email or a phone call.
+    basis: stated
+    about:
+      - flow_sdk/contacts/own.py
+      - flow_sdk/builtin/user.py
+      - flow_sdk/sources/families.py
 ```
 
 ```statements
@@ -100,15 +100,10 @@ depends_on:
 statements:
   - text: The user may store a channel with several participants as a group. This is optional, never mandatory. Groups are local to the user, for their own management.
     basis: stated
-    issues:
-      - ui/src/components/contact-picker/CreateContactsGroupDialog.tsx is opened only from ContactsDialog and builds a group from picked contacts; no action stores a channel conversation as a group.
-      - flow_sdk/builtin/contacts_group.py:25 a group member is `{user_id, email, name}`, so a participant known by a phone number or a channel id cannot be a member.
     about:
-      - flow_sdk/builtin/contacts_group.py:22
-      - ui/src/components/contact-picker/CreateContactsGroupDialog.tsx
-requirements:
-  - text: A channel conversation offers "Save as group", which stores its participants as a local ContactsGroup.
-  - text: A ContactsGroup member names a profile, on any provider, in place of a copied `{user_id, email, name}` entry (flow_sdk/builtin/contacts_group.py).
+      - flow_sdk/builtin/contacts_group.py
+      - ui/src/components/conversation/ParticipantsLine.tsx
+      - ui/src/components/contact-picker/ContactsGroupDialog.tsx
 ```
 
 ```statements
