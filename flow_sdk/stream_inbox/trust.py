@@ -1,8 +1,8 @@
 """The hold on a message from an untrusted sender, and its release.
 
 A message whose sender the user has not trusted is stamped ``classification="blocked"`` on arrival
-(``message_tags.enroll``): it is not classified, queues no automation, and its arrival is not announced
-to rules. Only the user lifts it — for one message (:func:`release`, "Run once") or by trusting the
+(``message_tags.enroll``): it is not classified, runs no automation (one its tags queue waits), and its
+arrival is not announced to rules. Only the user lifts it — for one message (:func:`release`, "Run once") or by trusting the
 contact (``User.set_trusted`` → :func:`release_contacts`, "Run always").
 
 A BLOCKED CONTACT (``User.blocked``, "Block") is another thing than a held message: the user refused the
