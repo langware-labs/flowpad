@@ -9720,6 +9720,8 @@ class AgenticProcess(Entity):
             buffered = _PENDING_ENTRIES.get(key)
             if buffered is not None:
                 del buffered[: len(entries)]
+            # What a hook reported during the wait (the work still running) is on the row, not on this copy.
+            self.context_data = durable.context_data
             await self._process_transcript_entries(entries)
 
             # Raw worker status ("what we found") — same helper the serializer
