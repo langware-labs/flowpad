@@ -15,7 +15,9 @@ import platform
 import tempfile
 import unicodedata
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path, PureWindowsPath
 
 
@@ -51,6 +53,28 @@ def source_gone(ref: Path | str) -> bool:
         return False
 
 
+#: The paths resolved so far inside ``resolve_paths_once``; None outside of it.
+_RESOLVED_PATHS: ContextVar[dict[str, str] | None] = ContextVar("resolved_paths", default=None)
+
+
+@contextmanager
+def resolve_paths_once() -> Iterator[None]:
+    """Inside this block ``canonical_posix_path`` asks the disk about each path once.
+
+    For one synchronous piece of work that asks about the same folders again and again, such as serializing a
+    project: several of its fields are computed from its folder. Nothing is kept after the block,
+    so a folder that is moved or relinked is seen by the next one.
+    """
+    if _RESOLVED_PATHS.get() is not None:
+        yield
+        return
+    token = _RESOLVED_PATHS.set({})
+    try:
+        yield
+    finally:
+        _RESOLVED_PATHS.reset(token)
+
+
 def canonical_posix_path(p: Path | str) -> str:
     """Canonical POSIX form of a filesystem path.
 
@@ -61,7 +85,14 @@ def canonical_posix_path(p: Path | str) -> str:
     - ``unicodedata.normalize("NFC", ...)`` defuses macOS APFS NFD vs NFC
       pitfalls; no-op for ASCII paths.
     """
-    return unicodedata.normalize("NFC", Path(p).resolve().as_posix())
+    resolved = _RESOLVED_PATHS.get()
+    known = resolved.get(str(p)) if resolved is not None else None
+    if known is not None:
+        return known
+    canonical = unicodedata.normalize("NFC", Path(p).resolve().as_posix())
+    if resolved is not None:
+        resolved[str(p)] = canonical
+    return canonical
 
 
 def disk_spelling(p: Path | str) -> Path:

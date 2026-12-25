@@ -26,7 +26,7 @@ from typing import Callable, Iterable, Literal, Optional
 
 from flow_sdk.core.dev_server import LOOPBACKS, dev_command, port_open
 from flow_sdk.core.sockets import is_listener
-from flow_sdk.utils.process_tree import wait_procs
+from flow_sdk.utils.process_tree import parent_pids, wait_procs
 
 logger = logging.getLogger(__name__)
 
@@ -172,13 +172,10 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
 
 
 def _parents() -> dict[int, int]:
-    """``pid -> parent pid`` for every process, from ONE read of the process table. Asking each process
-    for its parent re-reads the whole table per question on Windows (a look took over 20 s there)."""
-    import psutil  # noqa: PLC0415
-
+    """``pid -> parent pid`` for every process, or empty when it cannot be read."""
     try:
-        return dict(psutil._ppid_map())  # noqa: SLF001 -- psutil's own one-read map, what ``children()`` uses
-    except Exception:  # noqa: BLE001 -- not there on this psutil: ancestors are simply not read
+        return parent_pids()
+    except Exception:  # noqa: BLE001 -- the table cannot be read: ancestors are simply not read
         return {}
 
 

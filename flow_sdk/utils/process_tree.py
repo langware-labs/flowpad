@@ -19,6 +19,7 @@ from __future__ import annotations
 import errno
 import os
 import signal
+import sys
 import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
@@ -48,6 +49,82 @@ def kill_process_tree(proc) -> None:
         proc.kill()
     except ProcessLookupError:
         pass
+
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    _TH32CS_SNAPPROCESS = 0x00000002
+    _ERROR_NO_MORE_FILES = 18
+    _INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
+
+    class _ProcessEntry(ctypes.Structure):
+        """Win32 ``PROCESSENTRY32W``."""
+
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", wintypes.LONG),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * wintypes.MAX_PATH),
+        ]
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    _kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    _kernel32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_ProcessEntry))
+    _kernel32.Process32FirstW.restype = wintypes.BOOL
+    _kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_ProcessEntry))
+    _kernel32.Process32NextW.restype = wintypes.BOOL
+    _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+
+    def _read_windows_parent_pids() -> dict[int, int]:
+        """The parent map from one Toolhelp snapshot. Raises ``OSError`` when the table cannot be read to its end."""
+        snapshot = _kernel32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
+        if snapshot == _INVALID_HANDLE_VALUE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            parents: dict[int, int] = {}
+            entry = _ProcessEntry(dwSize=ctypes.sizeof(_ProcessEntry))
+            more = _kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+            while more:
+                parents[entry.th32ProcessID] = entry.th32ParentProcessID
+                more = _kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+            error = ctypes.get_last_error()
+            if error != _ERROR_NO_MORE_FILES:
+                raise ctypes.WinError(error)
+        finally:
+            _kernel32.CloseHandle(snapshot)
+        return parents
+
+
+def parent_pids() -> dict[int, int]:
+    """``pid -> parent pid`` for every process; one that cannot be read is left out.
+
+    On Windows this is ONE read of the process table: asking each process for its parent re-reads the whole table
+    per question. The numbers are as recorded: Windows gives a dead parent's pid out again, so check that a parent
+    started before its child.
+    """
+    if sys.platform == "win32":
+        parents = _read_windows_parent_pids()
+    else:
+        import psutil
+
+        # Read off the process, never ``p.info``: psutil shares it with every scan running at the same time.
+        parents = {}
+        for p in psutil.process_iter():
+            try:
+                parents[p.pid] = p.ppid()
+            except psutil.Error:
+                continue
+    return parents
 
 
 def wait_procs(
