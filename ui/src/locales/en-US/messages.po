@@ -909,7 +909,7 @@ msgid "{0} estimated · {1} unpriced"
 msgstr "{0} estimated · {1} unpriced"
 
 #. placeholder {0}: number(tag.events)
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 msgid "{0} events observed"
 msgstr "{0} events observed"
 
@@ -946,8 +946,8 @@ msgstr "{0} files over {MAX_FILE_SIZE_LABEL} were not attached: {1}."
 msgid "{0} fix{1} available"
 msgstr "{0} fix{1} available"
 
-#. placeholder {0}: statusLabel(reply.status)
-#: src/components/conversation/IssueReplyLine.tsx
+#. placeholder {0}: '{status}'
+#: src/components/conversation-app/shipped-words.ts
 msgid "{0} for {open}"
 msgstr "{0} for {open}"
 
@@ -1821,6 +1821,10 @@ msgstr "{count, plural, one {# connection} other {# connections}}"
 #: src/components/terminal/interactive-terminal/side-windows/AnalysisPanel.tsx
 msgid "{count, plural, one {# issue} other {# issues}}"
 msgstr "{count, plural, one {# issue} other {# issues}}"
+
+#: src/components/conversation-app/FoldedLine.tsx
+msgid "{count, plural, one {# message} other {# messages}} · in the panel"
+msgstr "{count, plural, one {# message} other {# messages}} · in the panel"
 
 #: src/components/credentials/use-vault-values.ts
 msgid "{count, plural, one {# value waits} other {# values wait}}"
@@ -3051,6 +3055,10 @@ msgstr "← All sources"
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "← Back"
 msgstr "← Back"
+
+#: src/components/conversation-app/useConversationApp.tsx
+msgid "← Back to the conversation"
+msgstr "← Back to the conversation"
 
 #: src/components/inbound/InboundView.tsx
 msgid "← Channels"
@@ -5399,7 +5407,7 @@ msgstr "All statuses"
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/tags/TagMap.tsx
 msgid "All tags"
 msgstr "All tags"
@@ -5626,6 +5634,7 @@ msgstr "Also delete the project folder from my computer"
 msgid "Also deliver to…"
 msgstr "Also deliver to…"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Also noticed"
 msgstr "Also noticed"
@@ -6498,7 +6507,7 @@ msgstr "Ask {managers} — who manages the budget you were given — to make you
 msgid "Ask a teammate to join it and write there. The agent answers as you."
 msgstr "Ask a teammate to join it and write there. The agent answers as you."
 
-#: src/components/conversation/AutomationMessageActions.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Ask about this"
 msgstr "Ask about this"
 
@@ -6541,7 +6550,7 @@ msgstr "Ask Flowpad Assistant to change the instructions…"
 
 #: src/components/account/system-diagnoses.tsx
 #: src/components/account/system-diagnoses.tsx
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/helpdesk/HelpdeskAsk.tsx
@@ -6892,7 +6901,6 @@ msgid "Attach to project…"
 msgstr "Attach to project…"
 
 #: src/components/contact-picker/ContactsDialog.tsx
-#: src/components/conversation/FlowMessageBubble.tsx
 msgid "Attached"
 msgstr "Attached"
 
@@ -7075,7 +7083,6 @@ msgstr "Automating…"
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/conversation/AutomationMessageActions.tsx
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
@@ -7302,7 +7309,7 @@ msgstr "Back to the conversation message that started this session"
 msgid "Back to the desk queue"
 msgstr "Back to the desk queue"
 
-#: src/components/conversation/AutomationMessageActions.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Back to the session"
 msgstr "Back to the session"
 
@@ -8178,6 +8185,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
@@ -8234,6 +8242,7 @@ msgstr "cancelled"
 #: src/components/automations/AutomationsList.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Cancelled"
 msgstr "Cancelled"
@@ -9508,7 +9517,7 @@ msgstr "Cloning…"
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/floating-chat/FloatingChatWindow.tsx
@@ -9519,6 +9528,8 @@ msgstr "Cloning…"
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
 #: src/components/login-required-dialog.tsx
+#: src/components/notes/IconColorPicker.tsx
+#: src/components/notes/IconColorPicker.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
@@ -9670,9 +9681,8 @@ msgstr "Close ticket"
 msgid "Close to the Right"
 msgstr "Close to the Right"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/conversation-category.ts
-#: src/components/conversation/IssueReplyLine.tsx
-#: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
@@ -9688,7 +9698,7 @@ msgstr "Closed — reopen to reply to {asker}"
 msgid "Closed · onboarded"
 msgstr "Closed · onboarded"
 
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Closed after {took}"
 msgstr "Closed after {took}"
 
@@ -9915,6 +9925,7 @@ msgstr "Collecting…"
 
 #: src/components/prompt-library/PromptEditDialog.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/color-picker.tsx
 msgid "Color"
@@ -10490,7 +10501,6 @@ msgstr "Contents"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 #: src/components/conversation/ConversationPanel.tsx
-#: src/components/conversation/DiagnosisCard.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
@@ -11056,7 +11066,6 @@ msgstr "Could not answer the request."
 #~ msgid "Could not apply"
 #~ msgstr "Could not apply"
 
-#: src/components/conversation/DiagnosisCard.tsx
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Could not ask for help"
 msgstr "Could not ask for help"
@@ -11669,8 +11678,8 @@ msgid "Could not make the file"
 msgstr "Could not make the file"
 
 #: src/components/conversation/DiagnosisCard.tsx
-msgid "Could not mark it done"
-msgstr "Could not mark it done"
+#~ msgid "Could not mark it done"
+#~ msgstr "Could not mark it done"
 
 #: src/navigation/NavigationActions.ts
 msgid "Could not move the document into Vibe"
@@ -11758,10 +11767,10 @@ msgid "Could not open the link"
 msgstr "Could not open the link"
 
 #: src/components/conversation/use-it-reply-actions.ts
-msgid "Could not open the machine"
-msgstr "Could not open the machine"
+#~ msgid "Could not open the machine"
+#~ msgstr "Could not open the machine"
 
-#: src/components/conversation/AutomationMessageActions.tsx
+#: src/components/conversation-app/shipped-actions.ts
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not open the session"
 msgstr "Could not open the session"
@@ -12087,6 +12096,7 @@ msgid "Could not revoke the code"
 msgstr "Could not revoke the code"
 
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/project-plugins/PluginTests.tsx
 msgid "Could not run"
@@ -12107,8 +12117,8 @@ msgid "Could not run it again"
 msgstr "Could not run it again"
 
 #: src/components/conversation/use-it-reply-actions.ts
-msgid "Could not run it there"
-msgstr "Could not run it there"
+#~ msgid "Could not run it there"
+#~ msgstr "Could not run it there"
 
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Could not run schedule"
@@ -12165,6 +12175,7 @@ msgid "Could not save schedule"
 msgstr "Could not save schedule"
 
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagCard.tsx
 msgid "Could not save tag"
 msgstr "Could not save tag"
 
@@ -12297,7 +12308,6 @@ msgstr "Could not set up Git"
 #~ msgstr "Could not set up vault {vault}"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-#: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not share"
 msgstr "Could not share"
 
@@ -12401,8 +12411,8 @@ msgid "Could not start the diagnosis"
 msgstr "Could not start the diagnosis"
 
 #: src/components/conversation/DiagnosisCard.tsx
-msgid "Could not start the fix"
-msgstr "Could not start the fix"
+#~ msgid "Could not start the fix"
+#~ msgstr "Could not start the fix"
 
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Could not start the install"
@@ -12529,8 +12539,8 @@ msgid "Could not update the deployment"
 msgstr "Could not update the deployment"
 
 #: src/components/conversation/IssueReplyLine.tsx
-msgid "Could not update the issue."
-msgstr "Could not update the issue."
+#~ msgid "Could not update the issue."
+#~ msgstr "Could not update the issue."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Could not update the machines"
@@ -13412,6 +13422,10 @@ msgstr "Decides, runs nothing"
 msgid "Decision API"
 msgstr "Decision API"
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "Decisions"
+msgstr "Decisions"
+
 #: src/components/assets/editor/deck-template/DeckTemplateViewer.tsx
 msgid "Deck template"
 msgstr "Deck template"
@@ -14274,6 +14288,8 @@ msgstr "Describe the logical application, service, resource, or content and its 
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-manager/TriggerForm.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
+#: src/components/tags/TagCard.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Description"
 msgstr "Description"
@@ -14345,8 +14361,9 @@ msgstr "Detail"
 #: src/components/assets/editor/agent-trace/AgentTraceView.tsx
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/connections-manager/harness-connection-rows.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/ContactDialog.tsx
-#: src/components/conversation/StatusCard.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/credentials/VariableDetails.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/graph-view/ui/NodePanel.tsx
@@ -14436,7 +14453,7 @@ msgstr "Diagnose this warning"
 msgid "Diagnosed: {0}"
 msgstr "Diagnosed: {0}"
 
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Diagnosing"
 msgstr "Diagnosing"
 
@@ -14452,6 +14469,7 @@ msgstr "Diagnosing…"
 msgid "Diagnosing… you'll get a message when it's done"
 msgstr "Diagnosing… you'll get a message when it's done"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/conversation/context-files.ts
 #: src/components/conversation/DiagnosisSummary.tsx
@@ -14731,6 +14749,7 @@ msgstr "Disk I/O backend"
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/nano-app/ProposedReply.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -14927,9 +14946,8 @@ msgstr "done"
 #: src/components/calendar-view/run-words.ts
 #: src/components/contact-picker/AddressBookButton.tsx
 #: src/components/contact-picker/ContactsDialog.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/ContactDialog.tsx
-#: src/components/conversation/DiagnosisCard.tsx
-#: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/entity-execution-panel/SubagentStreams.tsx
@@ -15385,6 +15403,7 @@ msgstr "Each variable needs a unique name."
 msgid "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
 msgstr "Each visitor gets a copy of this agent's project in their own sandbox. Review the Git history before enabling public deployments. Earlier commits may include names and email addresses."
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "Earlier"
 msgstr "Earlier"
@@ -15424,6 +15443,7 @@ msgstr "Edges by kind"
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/TagCard.tsx
 msgid "Edit"
 msgstr "Edit"
 
@@ -15690,9 +15710,14 @@ msgstr "Enable all"
 msgid "Enable All Project MCP Servers"
 msgstr "Enable All Project MCP Servers"
 
-#: src/components/conversation/ItReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Enable and run"
 msgstr "Enable and run"
+
+#. placeholder {0}: '{machine}'
+#: src/components/conversation-app/shipped-words.ts
+msgid "Enable and run on {0}"
+msgstr "Enable and run on {0}"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "Enable browser automation via Chrome (--chrome)"
@@ -15966,6 +15991,7 @@ msgstr "Env:"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/settings-view/settings-utils.ts
@@ -16005,7 +16031,7 @@ msgstr "error"
 #: src/components/agent-layout/error-screen/error-screen.tsx
 #: src/components/api-keys-view/use-user-api-keys.ts
 #: src/components/api-keys-view/use-user-api-keys.ts
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/machine-overview/node-secrets.tsx
 msgid "Error"
@@ -16565,6 +16591,7 @@ msgid "Expert details"
 msgstr "Expert details"
 
 #: src/components/automations/AutomationsList.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Expired"
 msgstr "Expired"
@@ -16669,6 +16696,7 @@ msgstr "failed"
 #: src/components/automations/automation-words.ts
 #: src/components/automations/RunsView.tsx
 #: src/components/calendar-view/run-words.ts
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/SessionCard.tsx
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/project-activity-strip/LearningCard.tsx
@@ -17637,7 +17665,7 @@ msgstr "Fit Atlas"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Fix"
@@ -17678,7 +17706,7 @@ msgstr "Fix the configuration — credentials or settings — then press Verify 
 #~ msgid "Fix…"
 #~ msgstr "Fix…"
 
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Fixed"
 msgstr "Fixed"
 
@@ -17695,7 +17723,7 @@ msgstr "Fixed once created, and you must be able to administer it — this endpo
 msgid "Fixed: {0}"
 msgstr "Fixed: {0}"
 
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Fixing"
 msgstr "Fixing"
 
@@ -18006,6 +18034,10 @@ msgstr "Focused"
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "Fold"
 msgstr "Fold"
+
+#: src/components/conversation/ConversationPanel.tsx
+msgid "Fold drawer"
+msgstr "Fold drawer"
 
 #: src/components/open-project-component/project-actions-row.tsx
 msgid "folder"
@@ -18424,8 +18456,8 @@ msgid "Generated"
 msgstr "Generated"
 
 #: src/components/conversation/AutomationMessageActions.tsx
-msgid "Generated by:"
-msgstr "Generated by:"
+#~ msgid "Generated by:"
+#~ msgstr "Generated by:"
 
 #: src/components/assets/MarkdownIndexPanel.tsx
 msgid "generated:"
@@ -18961,8 +18993,8 @@ msgstr "Handling"
 msgid "Handlings — webapp_handlings.json"
 msgstr "Handlings — webapp_handlings.json"
 
-#. placeholder {0}: reply.count
-#: src/components/conversation/IssueReplyLine.tsx
+#. placeholder {0}: '{count}'
+#: src/components/conversation-app/shipped-words.ts
 msgid "Happened {0} times"
 msgstr "Happened {0} times"
 
@@ -19648,6 +19680,7 @@ msgid "I want…  (e.g. email, slack, calendar)"
 msgstr "I want…  (e.g. email, slack, calendar)"
 
 #: src/components/prompt-library/PromptEditDialog.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icon"
 msgstr "Icon"
@@ -19853,7 +19886,7 @@ msgstr "In other agents it does not run."
 msgid "in progress"
 msgstr "in progress"
 
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/my-tasks/MobileTasks.tsx
 msgid "In progress"
 msgstr "In progress"
@@ -20611,6 +20644,7 @@ msgid "issue"
 msgstr "issue"
 
 #: src/components/asset-counters/issue-counters.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/items/IssueView.tsx
 msgid "Issue"
@@ -20623,6 +20657,7 @@ msgstr "Issue diagnoses recorded by the assistant. Click a row to view the full 
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/issue-counters.tsx
 #: src/components/asset-counters/issue-counters.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Issues"
@@ -20805,7 +20840,7 @@ msgstr "It has something in it"
 msgid "It has to be made for one agent at least"
 msgstr "It has to be made for one agent at least"
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 msgid "IT is disabled on this machine"
 msgstr "IT is disabled on this machine"
 
@@ -20920,11 +20955,11 @@ msgstr "It runs when the agent finishes."
 msgid "It says what it does"
 msgstr "It says what it does"
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 msgid "IT session · done"
 msgstr "IT session · done"
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 msgid "IT session failed"
 msgstr "IT session failed"
 
@@ -20970,11 +21005,11 @@ msgstr "It's in your projects list, marked new."
 msgid "Italic"
 msgstr "Italic"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 msgid "item"
 msgstr "item"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 msgid "items"
 msgstr "items"
 
@@ -21566,6 +21601,10 @@ msgstr "Latest on GitHub"
 msgid "Latest on PyPI"
 msgstr "Latest on PyPI"
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "Latest result"
+msgstr "Latest result"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/project-home/ProjectHome.tsx
@@ -21666,6 +21705,7 @@ msgstr "Learn about duplicates"
 msgid "Learn about your data"
 msgstr "Learn about your data"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/top-nav-bar/RuntimeChip.tsx
@@ -21693,6 +21733,7 @@ msgstr "Leave empty to keep"
 msgid "Leave it running. This card turns Running by itself once the machine connects."
 msgstr "Leave it running. This card turns Running by itself once the machine connects."
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 msgid "Leave out"
 msgstr "Leave out"
@@ -22809,14 +22850,13 @@ msgstr "Looking up project…"
 msgid "Lowercase letters, digits, - and _ (not development)."
 msgstr "Lowercase letters, digits, - and _ (not development)."
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/items/IssueView.tsx
 msgid "machine"
 msgstr "machine"
 
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
-#: src/components/conversation/ItSendTable.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/hub/AddMachineDialog.tsx
 #: src/components/inbound/DestinationPicker.tsx
@@ -22862,6 +22902,7 @@ msgstr "Machine: {0}"
 
 #: src/components/asset-counters/agent-counters.tsx
 #: src/components/asset-counters/hub-counters.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneMenu.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -23072,7 +23113,7 @@ msgstr "Mark done"
 msgid "Mark Done"
 msgstr "Mark Done"
 
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Mark in progress"
 msgstr "Mark in progress"
 
@@ -23651,6 +23692,7 @@ msgstr "misrouted"
 msgid "Misroutes ×{0}: the place answered 404 — that channel is not there any more. Pick another destination."
 msgstr "Misroutes ×{0}: the place answered 404 — that channel is not there any more. Pick another destination."
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Missed"
 msgstr "Missed"
@@ -24248,6 +24290,7 @@ msgstr "Needs git"
 msgid "Needs key"
 msgstr "Needs key"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Needs review"
 msgstr "Needs review"
@@ -25887,7 +25930,7 @@ msgstr "No place of its own: it falls through to \"everything else\""
 msgid "No plugins installed"
 msgstr "No plugins installed"
 
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "No problem found"
 msgstr "No problem found"
 
@@ -26976,6 +27019,7 @@ msgstr "Not released"
 msgid "Not reported"
 msgstr "Not reported"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Not requested"
 msgstr "Not requested"
@@ -26984,7 +27028,7 @@ msgstr "Not requested"
 msgid "Not run"
 msgstr "Not run"
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 msgid "Not run — someone is signed in on this machine"
 msgstr "Not run — someone is signed in on this machine"
 
@@ -27074,7 +27118,7 @@ msgstr "Not set up for publishing"
 msgid "Not set up yet. Add your own provider key to start spending."
 msgstr "Not set up yet. Add your own provider key to start spending."
 
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Not shared"
 msgstr "Not shared"
 
@@ -27742,6 +27786,7 @@ msgstr "on every message"
 #~ msgid "on first browser step"
 #~ msgstr "on first browser step"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "On its way"
 msgstr "On its way"
@@ -28053,6 +28098,7 @@ msgstr "Oops! Page not found"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
@@ -28061,10 +28107,7 @@ msgstr "Oops! Page not found"
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
-#: src/components/conversation/DiagnosisCard.tsx
-#: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/InviteCard.tsx
-#: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/SealedTypedCard.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/task-it.tsx
@@ -28685,7 +28728,7 @@ msgid "Open Logs Folder"
 msgstr "Open Logs Folder"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#: src/components/conversation/ItReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Open machine"
 msgstr "Open machine"
 
@@ -28906,6 +28949,7 @@ msgstr "Open the app"
 msgid "Open the assistant in its own window, beside Flowpad"
 msgstr "Open the assistant in its own window, beside Flowpad"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Open the automation"
 msgstr "Open the automation"
@@ -28931,7 +28975,7 @@ msgstr "Open the copy"
 msgid "Open the data source"
 msgstr "Open the data source"
 
-#: src/components/conversation/DiagnosisCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Open the diagnosis worker"
 msgstr "Open the diagnosis worker"
 
@@ -29266,8 +29310,8 @@ msgstr "OpenRouter"
 msgid "OpenRouter hosts to avoid (one per line)"
 msgstr "OpenRouter hosts to avoid (one per line)"
 
-#. placeholder {0}: state.desk
-#: src/components/conversation/DiagnosisCard.tsx
+#. placeholder {0}: '{desk}'
+#: src/components/conversation-app/shipped-words.ts
 msgid "Opens a support conversation with {0}"
 msgstr "Opens a support conversation with {0}"
 
@@ -29285,6 +29329,7 @@ msgid "Opens the student page in a new tab with this code filled in"
 msgstr "Opens the student page in a new tab with this code filled in"
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Operation"
 msgstr "Operation"
 
@@ -29575,6 +29620,10 @@ msgstr "Output: {0}"
 #: src/components/graph-workflows/panels/RunsPanel.tsx
 msgid "outputs"
 msgstr "outputs"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Over"
+msgstr "Over"
 
 #: src/components/search-calibration/SearchCalibrationPanel.tsx
 msgid "Overfetch"
@@ -31985,6 +32034,7 @@ msgid "ready"
 msgstr "ready"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/project-setup/ProjectSetupPage.tsx
@@ -32579,6 +32629,7 @@ msgid "Releasing"
 msgstr "Releasing"
 
 #: src/components/agent-layout/error-screen/error-screen.tsx
+#: src/components/conversation-app/useConversationApp.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 #: src/components/terminal/TerminalPanel.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
@@ -33124,7 +33175,7 @@ msgstr "Renew key"
 
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/assets/editor/office/CommentsPanel.tsx
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "Reopen"
@@ -33281,7 +33332,7 @@ msgstr "Reply to sender…"
 #~ msgid "Reply to the person"
 #~ msgstr "Reply to the person"
 
-#: src/components/nano-app/ReceivedNanoAppFrame.tsx
+#: src/components/nano-app/ProposedReply.tsx
 msgid "Reply:"
 msgstr "Reply:"
 
@@ -33605,18 +33656,18 @@ msgid "Resolve"
 msgstr "Resolve"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/items/item-state.ts
 msgid "Resolved"
 msgstr "Resolved"
 
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/items/IssueView.tsx
 msgid "Resolved by itself"
 msgstr "Resolved by itself"
 
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Resolved by itself after {took}"
 msgstr "Resolved by itself after {took}"
 
@@ -33646,8 +33697,8 @@ msgid "response"
 msgstr "response"
 
 #: src/components/conversation/ItSendTable.tsx
-msgid "Response"
-msgstr "Response"
+#~ msgid "Response"
+#~ msgstr "Response"
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "responses"
@@ -34081,6 +34132,7 @@ msgid "Root"
 msgstr "Root"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/diagnose/diagnosis-details.tsx
@@ -34610,6 +34662,7 @@ msgstr "runs"
 #: src/components/automations/AutomationsNavigator.tsx
 #: src/components/automations/RunsView.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
+#: src/components/conversation/ConversationPanel.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -34816,6 +34869,7 @@ msgstr "Sandbox upgraded"
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/token-plan/SetBudgetSheet.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
@@ -35663,7 +35717,7 @@ msgid "See what went wrong"
 msgstr "See what went wrong"
 
 #: src/components/automations/BusView.tsx
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Seen"
 msgstr "Seen"
 
@@ -35907,7 +35961,7 @@ msgstr "Self-Summary"
 #: src/components/conversation/task-it.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
 #: src/components/help/AskForHelpDialog.tsx
-#: src/components/nano-app/ReceivedNanoAppFrame.tsx
+#: src/components/nano-app/ProposedReply.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Send"
@@ -36748,8 +36802,8 @@ msgid "Several times a day"
 msgstr "Several times a day"
 
 #: src/components/artifacts/artifact-card.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
-#: src/components/conversation/DiagnosisCard.tsx
 #: src/components/entity-actions/ShareButton.tsx
 #: src/components/entity-actions/ShareButton.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
@@ -36997,7 +37051,6 @@ msgstr "Sharing options"
 msgid "Sharing sends files over Git, so the receiver can pull them. {folderName} isn't set up with Git yet."
 msgstr "Sharing sends files over Git, so the receiver can pull them. {folderName} isn't set up with Git yet."
 
-#: src/components/conversation/DiagnosisCard.tsx
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Sharing…"
@@ -38689,8 +38742,7 @@ msgstr "status"
 #: src/components/assets/editor/task/DelegationBlock.tsx
 #: src/components/assets/editor/task/MobileTaskDetails.tsx
 #: src/components/connections-manager.tsx
-#: src/components/conversation/DiagnosisCard.tsx
-#: src/components/conversation/ItSendTable.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/data-sources/DataSourceDetail.tsx
@@ -39159,11 +39211,11 @@ msgstr "subprocess (isolated, full stdio record)"
 msgid "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 msgstr "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 msgid "subtag"
 msgstr "subtag"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 msgid "subtags"
 msgstr "subtags"
 
@@ -39183,6 +39235,7 @@ msgstr "Succeeded"
 msgid "Suggest a new tag"
 msgstr "Suggest a new tag"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Suggested fix"
 msgstr "Suggested fix"
@@ -39268,6 +39321,7 @@ msgstr "Survey Data:"
 msgid "Survey Error"
 msgstr "Survey Error"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Suspected bug"
 msgstr "Suspected bug"
@@ -39463,6 +39517,11 @@ msgstr "Tag"
 msgid "Tag {0}"
 msgstr "Tag {0}"
 
+#. placeholder {0}: tag.name
+#: src/components/tags/TagCard.tsx
+msgid "Tag {0} is unavailable."
+msgstr "Tag {0} is unavailable."
+
 #. placeholder {0}: github.facts.tag
 #. placeholder {1}: github.facts.repo
 #: src/components/project-plugins/PluginReleases.tsx
@@ -39524,7 +39583,7 @@ msgstr "Tag Tree"
 msgid "Tag view not found"
 msgstr "Tag view not found"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagCard.tsx
 msgid "tags"
 msgstr "tags"
 
@@ -40575,8 +40634,8 @@ msgstr "The install on your machine failed."
 #~ msgstr "The internal agent"
 
 #: src/components/conversation/ItOperationChip.tsx
-msgid "The IT operation: every send under this name lands in this conversation."
-msgstr "The IT operation: every send under this name lands in this conversation."
+#~ msgid "The IT operation: every send under this name lands in this conversation."
+#~ msgstr "The IT operation: every send under this name lands in this conversation."
 
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "The key box is empty."
@@ -41714,10 +41773,14 @@ msgstr "This is the first key on your account. To check it is you, we emailed a 
 msgid "This is the project that makes it. Pick another one."
 msgstr "This is the project that makes it. Pick another one."
 
-#. placeholder {0}: conversation?.title ?? ''
+#. placeholder {0}: conversation.title ?? ''
+#: src/components/conversation-app/shipped-actions.ts
+msgid "This is what my automation \"{0}\" reported ({report}, attached as context). Read it, then wait for my questions."
+msgstr "This is what my automation \"{0}\" reported ({report}, attached as context). Read it, then wait for my questions."
+
 #: src/components/conversation/AutomationMessageActions.tsx
-msgid "This is what my automation \"{0}\" reported ({target}, attached as context). Read it, then wait for my questions."
-msgstr "This is what my automation \"{0}\" reported ({target}, attached as context). Read it, then wait for my questions."
+#~ msgid "This is what my automation \"{0}\" reported ({target}, attached as context). Read it, then wait for my questions."
+#~ msgstr "This is what my automation \"{0}\" reported ({target}, attached as context). Read it, then wait for my questions."
 
 #: src/components/harness-login/StatusRow.tsx
 msgid "This is your default assistant"
@@ -41916,6 +41979,10 @@ msgstr "This page is not attached to a session, so what you sent reached no one.
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "This page was opened by a link, not by Flowpad. Once it runs it can read and change what Flowpad holds, so allow it only if you trust where it came from."
 msgstr "This page was opened by a link, not by Flowpad. Once it runs it can read and change what Flowpad holds, so allow it only if you trust where it came from."
+
+#: src/components/conversation-app/useConversationApp.tsx
+msgid "This panel stopped working. The conversation still works."
+msgstr "This panel stopped working. The conversation still works."
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This passkey is already one of your access keys."
@@ -42563,6 +42630,8 @@ msgstr "Times this event happened since Flowpad started"
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
+#: src/components/tags/TagCard.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "Title"
 msgstr "Title"
@@ -43483,7 +43552,7 @@ msgstr "Unpushed changes"
 msgid "unreachable"
 msgstr "unreachable"
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 #: src/pages/hub-home/HubHome.tsx
 msgid "Unreachable"
 msgstr "Unreachable"
@@ -44814,7 +44883,7 @@ msgid "wants to run prompts on your machine"
 msgstr "wants to run prompts on your machine"
 
 #: src/components/account/network-errors.tsx
-#: src/components/conversation/IssueReplyLine.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Warning"
 msgstr "Warning"
 
@@ -44995,6 +45064,7 @@ msgstr "What Flowpad found when it checked this project's Git setup."
 msgid "What goes in"
 msgstr "What goes in"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/items/IssueView.tsx
 msgid "What happened"
@@ -45155,6 +45225,7 @@ msgstr "What this source places in the project is added to .gitignore — it may
 msgid "What to look at"
 msgstr "What to look at"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "What was done"
 msgstr "What was done"
@@ -45465,6 +45536,7 @@ msgstr "Whole computer"
 msgid "Whole image"
 msgstr "Whole image"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 msgid "Whose it is"
 msgstr "Whose it is"
@@ -45581,7 +45653,7 @@ msgstr "Wizard"
 msgid "Wizard close failed"
 msgstr "Wizard close failed"
 
-#: src/components/conversation/it-reply.ts
+#: src/components/conversation-app/shipped-words.ts
 msgid "Woke the paused machine · done"
 msgstr "Woke the paused machine · done"
 
@@ -45906,6 +45978,7 @@ msgstr "you"
 
 #: src/components/assets/editor/task/DelegationBlock.tsx
 #: src/components/collaboration/LiveSessionView.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/ChannelMessageExtras.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/conversation/TicketClosedBar.tsx
