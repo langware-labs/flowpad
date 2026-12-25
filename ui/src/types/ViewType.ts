@@ -316,7 +316,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     title: msg`Tags`,
     iconName: 'Tag',
     screenFor: (pointer) =>
-      /^blocks(\/|$)/.test(pointer) ? { title: msg`Blocks`, iconName: 'flowpad.statements' } : undefined,
+      /^blocks(\/|$)/.test(pointer) ? { title: msg`Statements`, iconName: 'flowpad.statements' } : undefined,
     tabLocation: 'dedicated',
     canAddAsTab: false,
     // <tag> in the pointer is in-view focus navigation — every focused

@@ -301,7 +301,7 @@ describe('useEntityBreadcrumbs', () => {
     const last = (at: DockPointer) => renderHook(() => useEntityBreadcrumbs(at)).result.current.crumbs.at(-1)!;
     const tags = last(DockPointer.forTagBrowser('data.assets'));
     const blocks = last(DockPointer.forBlockBrowser('data.assets'));
-    expect([tags.label, blocks.label]).toEqual(['Tags', 'Blocks']);
+    expect([tags.label, blocks.label]).toEqual(['Tags', 'Statements']);
     expect(blocks.Icon).toBe(lucideByName('flowpad.statements'));
     expect(tags.Icon).not.toBe(blocks.Icon);
   });

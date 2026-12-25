@@ -168,11 +168,14 @@ export function statementsAt(item: GraphNodePayload, tag: string) {
 }
 
 /** Whether a doc of the project has a block with the tag or under it (all tags: any block). */
-export const hasBlocks = (tag: TagBranch, projectId: string | undefined) =>
-  [...tag.items].some((item) => {
-    const said = item.properties?.project_id === projectId && statementsAt(item, tag.name);
-    return said && (!tag.name || said.inBlock);
-  });
+export function hasBlocks(tag: TagBranch, projectId: string | undefined) {
+  for (const item of tag.items) {
+    if (item.properties?.project_id !== projectId) continue;
+    const doc = item.properties?.statement_doc as StatementDoc | undefined;
+    if (doc?.blocks?.length && (!tag.name || doc.blocks.some((block) => tagIsWithin(block.tag, tag.name)))) return true;
+  }
+  return false;
+}
 
 export function pageOf<T>(list: T[], requested: string | undefined, size: number) {
   const last = Math.max(1, Math.ceil(list.length / size));

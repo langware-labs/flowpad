@@ -75,11 +75,14 @@ export function blocksUnder(index: BlockIndex, root: string, sort: BlockSort) {
     base.push(tag);
     for (const user of [tag, ...reachedFrom(index, tag)]) reached.add(user);
   }
-  return {
-    all,
-    base: sortBlocks(index, base, sort),
-    docs: new Set(all.map((tag) => index.blocks.get(tag)!.doc_id)).size,
-  };
+  const docs = new Set<string>();
+  let statements = 0;
+  for (const tag of all) {
+    const placed = index.blocks.get(tag)!;
+    docs.add(placed.doc_id);
+    statements += placed.block.statements.length;
+  }
+  return { all, base: sortBlocks(index, base, sort), docs: docs.size, statements };
 }
 
 /** The tag one level up; `''` for a tag of one part. */

@@ -98,7 +98,7 @@ function linkChip(
   const name = tagBeside(tag, self);
   const open = { block: () => host.blocks?.open(tag), elsewhere: () => host.openTag?.(tag), missing: repair }[kind];
   const chip = keepAs(tagChip(missing ? t`${name} · not found` : name, testId, open), `${testId}-${tag}`);
-  chip.title = missing ? t`No block has the tag ${tag}` : tag;
+  chip.title = missing ? t`No statement has the tag ${tag}` : tag;
   if (missing) {
     chip.dataset.missing = 'true';
     chip.insertAdjacentHTML('afterbegin', GONE_ICON);
@@ -144,7 +144,7 @@ function linksRow(block: LwBlock, links: BlockLinks, ctx: FenceRenderContext, ed
       users.map((tag) => linkChip(tag, block.tag, 'lw-used-by', ctx)),
     );
   }
-  const open = iconButton('fence-render-action lw-links-open', 'lw-links-open', t`Open in block browser`, LINKS_ICON, () =>
+  const open = iconButton('fence-render-action lw-links-open', 'lw-links-open', t`Open in Statements`, LINKS_ICON, () =>
     links.open(block.tag),
   );
   row.appendChild(keepAs(open, 'lw-links-open'));

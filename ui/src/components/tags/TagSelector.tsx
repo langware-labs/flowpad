@@ -127,14 +127,14 @@ export function BlockSelector({
           const first = rows.find((row) => open(row.name));
           if (first) pick(first.name);
         }}
-        placeholder={t`Add block…`}
-        aria-label={t`Find a block`}
+        placeholder={t`Link statements…`}
+        aria-label={t`Find statements`}
         className="h-6 w-full rounded border-none bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
         data-testid="block-selector-find"
       />
       <div ref={openNear}>
         {index && !rows.length && (
-          <p className="mt-2 px-1 text-xs text-muted-foreground">{names.length ? t`No matching blocks` : t`This project has no other blocks`}</p>
+          <p className="mt-2 px-1 text-xs text-muted-foreground">{names.length ? t`No matching statements` : t`This project has no other statements`}</p>
         )}
         <TagTreeList
           className="mt-2 max-h-64 overflow-auto"

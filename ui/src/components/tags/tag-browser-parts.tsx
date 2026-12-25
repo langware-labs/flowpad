@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Map as MapIcon, Search, X } from 'lucide-react';
 import { Command } from 'cmdk';
 import type { TypeId } from '@sdk';
 import { splitNamespace, tagAncestors } from '@sdk/tags/grammar';
@@ -13,15 +13,37 @@ import { dockPointerForTypeId } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { humanizeType } from '@src/utils/humanize';
+import { paletteIndex, tagColors } from './tag-browser-colors';
 import { leaf, searchKey, type pageOf, type StatementCounts } from './tag-browser-model';
 
-/* What the tag browser and the block browser are both made of. */
+/* Shared controls for Tags, Statements and Map. */
 
 export const number = (n: number) => n.toLocaleString();
-const colors = ['iris', 'blue', 'sky', 'jade', 'lime', 'amber', 'orange', 'rose', 'pink'];
-export const color = (i: number, n: number) =>
-  `var(--tb-${colors[Math.round((i * (colors.length - 1)) / Math.max(n - 1, 1))]})`;
+export const color = (i: number, n: number) => `var(--tb-${tagColors[paletteIndex(i, n)]})`;
 export type OpenTag = (name: string, query?: string) => void;
+
+type SearchEntry = { name: string; search: string };
+
+/** Keep the best 50 by match offset and name length, even for a term that matches the whole map. */
+function searchResults(entries: SearchEntry[], text: string, term: string) {
+  const exact = text.trim().toLowerCase();
+  const results: { entry: SearchEntry; offset: number }[] = [];
+  for (const entry of entries) {
+    const match = entry.search.indexOf(term);
+    if (match < 0) continue;
+    const offset = entry.name === exact ? -1 : match;
+    let i = results.length;
+    while (i > 0) {
+      const prev = results[i - 1];
+      if (prev.offset < offset || (prev.offset === offset && prev.entry.name.length <= entry.name.length)) break;
+      i--;
+    }
+    if (i === 50) continue;
+    results.splice(i, 0, { entry, offset });
+    if (results.length > 50) results.pop();
+  }
+  return results;
+}
 
 export function BrowserSearch({
   entries,
@@ -31,7 +53,7 @@ export function BrowserSearch({
   clear,
   words,
 }: {
-  entries: { name: string; search: string }[];
+  entries: SearchEntry[];
   /** The type whose icon a result has. */
   icon: string;
   query: string;
@@ -44,12 +66,7 @@ export function BrowserSearch({
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const term = searchKey(text);
-  const matches =
-    focused && term
-      ? entries
-          .filter((entry) => entry.search.includes(term))
-          .sort((a, b) => a.search.indexOf(term) - b.search.indexOf(term) || a.name.length - b.name.length)
-      : [];
+  const matches = focused && term ? searchResults(entries, text, term) : [];
   const Icon = iconForType(icon);
   return (
     <Command className="tb-search" shouldFilter={false} loop onBlur={() => setFocused(false)}>
@@ -85,7 +102,7 @@ export function BrowserSearch({
       {focused && term && (
         <Command.List className="tb-results" onMouseDown={(e) => e.preventDefault()}>
           {!matches.length && <p>{words.none}</p>}
-          {matches.slice(0, 50).map((entry) => (
+          {matches.map(({ entry }) => (
             <Command.Item
               key={entry.name}
               value={entry.name}
@@ -126,10 +143,22 @@ export function Namespace({ name }: { name: string }) {
   );
 }
 
-/** From a tag to its blocks and back: the same name in the other browser. `noBlocks` says why there is nothing to see. */
-export function BrowserSwitch({ at, name, noBlocks }: { at: 'tags' | 'blocks'; name: string; noBlocks?: string }) {
+/** The same canonical name in all three modes. Only Tags and Map share search, filters and sorting. */
+export function BrowserSwitch({
+  at,
+  name,
+  noBlocks,
+}: {
+  at: 'tags' | 'blocks' | 'map';
+  name: string;
+  noBlocks?: string;
+}) {
   const { t } = useLingui();
-  const { go } = useBrowserDock(at === 'tags' ? 'forBlockBrowser' : 'forTagBrowser');
+  const {
+    go,
+    options: { type, sort, q },
+  } = useBrowserDock('forTagBrowser');
+  const shared = at === 'blocks' ? { type: 'statement_doc', sort: '', q: '' } : { type, sort, q };
   const [TagIcon, BlockIcon] = [iconForType('tag'), iconForType('statement_doc')];
   return (
     <div className="tb-switch" role="tablist" aria-label={t`Look at`}>
@@ -137,7 +166,7 @@ export function BrowserSwitch({ at, name, noBlocks }: { at: 'tags' | 'blocks'; n
         role="tab"
         data-testid="tb-switch-tags"
         aria-selected={at === 'tags'}
-        onClick={() => at !== 'tags' && go(name, { type: 'statement_doc' })}
+        onClick={() => at !== 'tags' && go(name, shared)}
       >
         <TagIcon />
         <Trans>Tags</Trans>
@@ -148,10 +177,19 @@ export function BrowserSwitch({ at, name, noBlocks }: { at: 'tags' | 'blocks'; n
         aria-selected={at === 'blocks'}
         disabled={!!noBlocks}
         title={noBlocks}
-        onClick={() => at !== 'blocks' && go(name, {})}
+        onClick={() => at !== 'blocks' && go(name, {}, 'forBlockBrowser')}
       >
         <BlockIcon />
-        <Trans>Blocks</Trans>
+        <Trans>Statements</Trans>
+      </button>
+      <button
+        role="tab"
+        data-testid="tb-switch-map"
+        aria-selected={at === 'map'}
+        onClick={() => at !== 'map' && go(name, { ...shared, view: 'map' })}
+      >
+        <MapIcon />
+        <Trans>Map</Trans>
       </button>
     </div>
   );
@@ -228,10 +266,12 @@ export function useBrowserDock(dock: 'forTagBrowser' | 'forBlockBrowser') {
   useEffect(() => setHover(''), [currentDock]);
   const name = DockPointer.parseTagPointer(currentDock?.pointer)?.tag ?? '';
   const options: Record<string, string> = currentDock?.options ?? {};
-  const go = (target: string, next: Record<string, string>) => {
+  const go = (target: string, next: Record<string, string>, destination = dock) => {
     const params = Object.fromEntries(Object.entries(next).filter(([, value]) => value));
     // Whose blocks these are stays the same wherever it goes.
-    navigation.openDock(DockPointer[dock](target, params, currentDock?.layout).withOption('project', options.project));
+    navigation.openDock(
+      DockPointer[destination](target, params, currentDock?.layout).withOption('project', options.project),
+    );
   };
   /** The way a column (`key`) turns its page; `more` are the options that change with it. */
   const move = (key: 'page' | 'right', more: Record<string, string>) => (page: number) =>
@@ -358,6 +398,10 @@ export function PathBar({
 }) {
   const { t } = useLingui();
   const history = useHistoryNav();
+  const current = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    current.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [name]);
   return (
     <div className="tb-bar">
       <nav aria-label={label}>
@@ -368,14 +412,23 @@ export function PathBar({
           <ArrowRight />
         </button>
         <button onClick={() => open('')}>{name ? all : t`Overview`}</button>
-        {(name ? tagAncestors(name, true) : []).map((path) => (
-          <span key={path}>
-            <ChevronRight />
-            <button aria-current={path === name ? 'page' : undefined} title={path} onClick={() => open(path)}>
-              {humanizeType(leaf(path))}
-            </button>
-          </span>
-        ))}
+        {name && (
+          <div className="tb-trail">
+            {tagAncestors(name, true).map((path) => (
+              <span key={path}>
+                <ChevronRight />
+                <button
+                  ref={path === name ? current : undefined}
+                  aria-current={path === name ? 'page' : undefined}
+                  title={path}
+                  onClick={() => open(path)}
+                >
+                  {humanizeType(leaf(path))}
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </nav>
       {children}
     </div>

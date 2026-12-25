@@ -14,6 +14,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { messageLabel } from './tag-chip';
 import { TagBrowserMap } from './TagBrowserMap';
+import { TagMap } from './TagMap';
 import {
   BrowserFooter,
   BrowserSearch,
@@ -49,6 +50,8 @@ import {
 import { useFollowRows } from './use-blocks';
 import './tag-browser.css';
 
+// Repeated leaf names can have thousands of parents. Open the page containing the selected path.
+const PARENTS_PER_PAGE = 20;
 function ParentList({
   index,
   tag,
@@ -62,34 +65,43 @@ function ParentList({
 }) {
   const { t } = useLingui();
   const TagIcon = iconForType('tag');
-  const names = peers.map((p) => index.tags.get(p.parent)?.label || t`All tags`);
-  const list = useRef<HTMLDivElement>(null);
+  const { options, go } = useBrowserDock('forTagBrowser');
+  const selectedPage = Math.floor(peers.indexOf(tag) / PARENTS_PER_PAGE) + 1;
+  const paging = pageOf(peers, options.parents ?? String(selectedPage), PARENTS_PER_PAGE);
+  const counts = new Map<string, number>();
+  const names = peers.map((p) => {
+    const name = index.tags.get(p.parent)?.label || t`All tags`;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+    return name;
+  });
+  const current = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [tag]);
+    current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tag, paging.page]);
   return (
-    <section className="tb-parents">
-      <div className="tb-heading">
-        <h3>{peers.length > 1 ? t`Parents` : t`Parent`}</h3>
-      </div>
-      <div className="tb-list" ref={list}>
-        {peers.map((peer, i) => {
-          const exact = peer === tag;
-          const name = names[i];
-          return (
-            <button
-              key={peer.name}
-              aria-current={exact || undefined}
-              title={exact ? t`Open ${name}` : t`Switch to ${peer.name}`}
-              onClick={() => open(exact ? peer.parent : peer.name)}
-            >
-              <TagIcon />
-              <bdi>{names.indexOf(name) !== names.lastIndexOf(name) ? peer.parent || name : name}</bdi>
-            </button>
-          );
-        })}
-      </div>
-    </section>
+    <Column
+      className="tb-parents"
+      title={peers.length > 1 ? t`Parents` : t`Parent`}
+      paging={paging}
+      move={(page) => go(tag.name, { ...options, parents: String(page) })}
+    >
+      {paging.rows.map((peer, i) => {
+        const exact = peer === tag;
+        const name = names[paging.start + i];
+        return (
+          <button
+            key={peer.name}
+            ref={exact ? current : undefined}
+            aria-current={exact || undefined}
+            title={exact ? t`Open ${name}` : t`Switch to ${peer.name}`}
+            onClick={() => open(exact ? peer.parent : peer.name)}
+          >
+            <TagIcon />
+            <bdi>{counts.get(name)! > 1 ? peer.parent || name : name}</bdi>
+          </button>
+        );
+      })}
+    </Column>
   );
 }
 
@@ -233,29 +245,36 @@ export function TagBrowserView() {
 
 function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => void; busy: boolean }) {
   const { t } = useLingui();
-  const { navigation, name, options, hover, setHover, go, move } = useBrowserDock('forTagBrowser');
+  const dock = useBrowserDock('forTagBrowser');
+  const { navigation, name, options, go } = dock;
   const { project } = useContext();
-  const history = useHistoryNav();
+
   const { sort = 'items', q = '' } = options;
   const typeLabel = (key: string) =>
     key === FlowMessage.type ? t`Messages` : key === 'file' ? t`Files` : labelForType(key);
   const tag = index.tags.get(name);
-  const type = options.type === 'tag' || tag?.counts.has(options.type) ? options.type : '';
+  const projectId = options.project ?? project?.id;
+  const hasProjectBlocks = useMemo(() => tag && hasBlocks(tag, projectId), [tag, projectId]);
+  const isMap = options.view === 'map';
+  const view = isMap ? 'map' : '';
+  // Selecting a dimmed branch must not clear a map-wide filter or narrow search.
+  const scope = isMap ? index.tags.get('') : tag;
+  const type = options.type === 'tag' || scope?.counts.has(options.type) ? options.type : '';
+  const searchType = isMap ? '' : type;
   const tags = useMemo(
-    () => [...index.tags.values()].filter((a) => a.name && (!type || type === 'tag' || a.counts.has(type))),
-    [index, type],
+    () =>
+      [...index.tags.values()].filter(
+        (a) => a.name && (!searchType || searchType === 'tag' || a.counts.has(searchType)),
+      ),
+    [index, searchType],
   );
-  const map = useRef<HTMLDivElement>(null);
-  const size = useMapSize(map, !!name, tag);
-
-  const open: OpenTag = (target, query = '') =>
+  const open: OpenTag = (target, query = isMap ? q : '') =>
     go(target, {
-      type: type === 'tag' || index.tags.get(target)?.counts.has(type) ? type : '',
+      view,
+      type: isMap || type === 'tag' || index.tags.get(target)?.counts.has(type) ? type : '',
       sort: options.sort,
       q: query,
     });
-  const back = () => (history.canGoBack ? history.goBack() : open(tag?.parent ?? ''));
-  useBrowserKeys(map, back);
 
   if (!tag && busy) return <LoadingTags />;
   if (!tag)
@@ -271,34 +290,11 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
     );
 
   const overview = !name;
-  const children = tagList(tag, type, sort);
-  const hasItems = !!tag.items.size && type !== 'tag';
-  const compact = !overview && hasItems && children.length > 0 && children.length <= 3;
-  const both = !overview && hasItems && children.length > 0 && !compact;
-  const showTags = !compact && !!children.length && !(both && size.narrow && options.show === 'items');
-  const first = pageOf(children, options.page, size.rows);
-  const preview =
-    overview && !size.narrow
-      ? (first.rows.find((a) => a.name === (hover || options.branch)) ?? first.rows[0])
-      : undefined;
-  const rightTag = preview ?? tag;
-  const rightTags = preview && (!type || type === 'tag') ? tagList(preview, type, sort) : [];
-  const rightPage = preview && preview.name !== options.branch ? undefined : options.right;
-  const subtags = pageOf(rightTags, rightPage, size.rows);
-  const showRight = overview ? !!preview : !showTags || (both && !size.narrow);
-  const items = showRight && !rightTags.length && type !== 'tag' ? Array.from(rightTag.items) : [];
-  const matching = type ? items.filter((item) => shownType(item) === type) : items;
-  const linked = pageOf(matching, rightPage, size.items);
-  const peers = index.peers.get(leaf(name)) ?? [];
-  const hasParents = !!tag.parent || peers.length > 1;
-  const descendants = subtagCount(tag, type);
-  const TagIcon = iconForType('tag');
-  const noBlocks = hasBlocks(tag, options.project ?? project?.id)
+  const noBlocks = hasProjectBlocks
     ? undefined
     : overview
-      ? t`No blocks in this project yet.`
-      : t`No block in this project has the tag ${name}.`;
-  const moveRight = move('right', { branch: preview?.name ?? '' });
+      ? t`No statements in this project yet.`
+      : t`No statement in this project has the tag ${name}.`;
 
   return (
     <div className="tag-browser" data-testid="tag-browser">
@@ -317,18 +313,18 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
             <Trans>Tag browser</Trans>
           </h1>
           <Namespace name={name} />
-          <BrowserSwitch at="tags" name={name} noBlocks={noBlocks} />
+          <BrowserSwitch at={isMap ? 'map' : 'tags'} name={name} noBlocks={noBlocks} />
         </div>
         <div className="tb-filters" role="group" aria-label={t`Filter by link type`}>
           {['', ...index.types].map((key) => {
             const Icon = iconForType(key);
-            const count = itemCount(tag, key);
+            const count = itemCount(scope!, key);
             return (
               <button
                 key={key}
                 aria-pressed={type === key}
                 disabled={!!key && !count && key !== type}
-                onClick={() => go(name, { type: key, sort: options.sort, q })}
+                onClick={() => go(name, { view, type: key, sort: options.sort, q })}
               >
                 {key ? (
                   <>
@@ -375,6 +371,71 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
           <GitFork />
         </button>
       </header>
+      {isMap ? (
+        <TagMap
+          index={index}
+          name={name}
+          type={type}
+          sort={sort}
+          open={open}
+          openTag={(target) => go(target, { type, sort: options.sort, q })}
+        />
+      ) : (
+        <TagColumns index={index} tag={tag} type={type} dock={dock} open={open} />
+      )}
+    </div>
+  );
+}
+
+function TagColumns({
+  index,
+  tag,
+  type,
+  dock,
+  open,
+}: {
+  index: TagIndex;
+  tag: TagBranch;
+  type: string;
+  dock: ReturnType<typeof useBrowserDock>;
+  open: OpenTag;
+}) {
+  const { t } = useLingui();
+  const { name, options, hover, setHover, go, move } = dock;
+  const { sort = 'items', q = '' } = options;
+  const history = useHistoryNav();
+  const map = useRef<HTMLDivElement>(null);
+  const size = useMapSize(map, !!name, tag);
+  const back = () => (history.canGoBack ? history.goBack() : open(tag.parent));
+  useBrowserKeys(map, back);
+
+  const overview = !name;
+  const children = tagList(tag, type, sort);
+  const hasItems = !!tag.items.size && type !== 'tag';
+  const compact = !overview && hasItems && children.length > 0 && children.length <= 3;
+  const both = !overview && hasItems && children.length > 0 && !compact;
+  const showTags = !compact && !!children.length && !(both && size.narrow && options.show === 'items');
+  const first = pageOf(children, options.page, size.rows);
+  const preview =
+    overview && !size.narrow
+      ? (first.rows.find((a) => a.name === (hover || options.branch)) ?? first.rows[0])
+      : undefined;
+  const rightTag = preview ?? tag;
+  const rightTags = preview && (!type || type === 'tag') ? tagList(preview, type, sort) : [];
+  const rightPage = preview && preview.name !== options.branch ? undefined : options.right;
+  const subtags = pageOf(rightTags, rightPage, size.rows);
+  const showRight = overview ? !!preview : !showTags || (both && !size.narrow);
+  const items = showRight && !rightTags.length && type !== 'tag' ? Array.from(rightTag.items) : [];
+  const matching = type ? items.filter((item) => shownType(item) === type) : items;
+  const linked = pageOf(matching, rightPage, size.items);
+  const peers = index.peers.get(leaf(name)) ?? [];
+  const hasParents = !!tag.parent || peers.length > 1;
+  const descendants = subtagCount(tag, type);
+  const TagIcon = iconForType('tag');
+  const moveRight = move('right', { branch: preview?.name ?? '' });
+
+  return (
+    <>
       <PathBar name={name} all={t`All tags`} label={t`Tag path`} back={back} open={open}>
         {both && size.narrow && (
           <button onClick={() => go(name, { ...options, show: showTags ? 'items' : '' })}>
@@ -479,6 +540,6 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
         </TagBrowserMap>
       </div>
       <BrowserFooter>{overview ? t`Select a tag to explore` : t`Select a tag or item to open it`}</BrowserFooter>
-    </div>
+    </>
   );
 }

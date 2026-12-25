@@ -54,7 +54,7 @@
   & .tb-icon {padding:8px; color:var(--tb-muted)}
   & .tb-graph {color:var(--tb-active); border:1px solid var(--tb-line)}
   & .tb-icon svg {width:18px; height:18px}
-  & .tb-filters {min-width:0; overflow:auto; gap:3px; scrollbar-width:thin; margin:auto; color:var(--tb-muted); font-size:13px}
+  & .tb-filters {min-width:0; flex-wrap:wrap; gap:3px; margin:auto; color:var(--tb-muted); font-size:13px}
   & .tb-filters button {flex:none; font-weight:550; white-space:nowrap}
   & .tb-filters small {font-size:11px; color:inherit}
   & .tb-search {position:relative; width:clamp(205px,23cqw,344px); margin-inline-start:auto; padding:0 10px;
@@ -68,7 +68,8 @@
   & [cmdk-item][data-selected=true] {background:var(--tb-hover); color:var(--tb-ink)}
   & .tb-bar, & footer {justify-content:space-between; min-height:48px; font-size:13px; color:var(--tb-muted)}
   & nav {min-width:0; gap:2px; overflow:auto; scrollbar-width:none}
-  & nav span {min-width:0; gap:1px}
+  & .tb-trail {display:flex; overflow:auto; scrollbar-width:none}
+  & nav span {flex:none; max-width:min(240px,100%); gap:1px}
   & nav button {white-space:nowrap; font-weight:550; padding:6px}
   & nav span button {display:block; overflow:hidden; text-overflow:ellipsis}
   & nav [aria-current] {color:var(--tb-ink)}
@@ -116,7 +117,8 @@
   & h3 {font-weight:650; text-transform:uppercase; letter-spacing:.1em; margin-inline-end:auto}
   & .tb-heading button {padding:4px}
   & .tb-list {display:flex; flex-direction:column; margin-block:auto; gap:clamp(3px,1vh,10px); min-height:0; overflow:auto; scrollbar-width:thin}
-  & .tb-parents button {min-height:42px; font-weight:500; color:var(--tb-muted); flex:none}
+  & .tb-parents .tb-heading {flex-wrap:wrap; height:auto; min-height:48px}
+  & .tb-parents .tb-list button {min-height:42px; font-weight:500; color:var(--tb-muted); flex:none}
   & .tb-row {flex:0 0 auto; min-height:44px; width:100%; gap:9px; padding:6px 10px; font-size:clamp(14px,1.15cqw,18px); font-weight:550; border-radius:12px}
   & .tb-row .fp-icon {width:18px; height:18px; flex:none}
   & .tb-row bdi {color:var(--tb-ink); line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
@@ -147,6 +149,9 @@
   & .tb-block .tb-open {align-self:flex-start; margin-inline-start:-6px; padding:6px 8px}
   & .tb-open .fp-icon {width:16px; height:16px; flex:none}
 }
+@container (min-width: 1251px) {
+  .tag-browser .tb-search {flex:1 0 205px; max-width:min(23cqw,344px)}
+}
 @container (max-width: 1250px) {
   .tag-browser header {flex-wrap:wrap; gap:8px}
   .tag-browser .tb-filters {order:3; flex:1 0 calc(100% - 48px)}
@@ -161,6 +166,9 @@
   .tb-map h3 {letter-spacing:.02em}
 }
 @container (max-width: 650px) {
+  .tag-browser .tb-brand {flex:1 0 100%; flex-wrap:wrap}
+  .tag-browser .tb-switch {margin-inline-start:auto}
+  .tag-browser .tb-switch button {padding-inline:7px}
   .tag-browser .tb-brand svg, .tb-search kbd, .tag-browser footer span:last-child, .tag-browser nav span:not(:last-child) {display:none}
   .tag-browser .tb-search {min-width:0; flex:1; padding-inline:6px; font-size:12px; gap:4px}
   .tag-browser .tb-results {inset-inline-end:-40px}
@@ -175,8 +183,8 @@
   .tb-map[data-overview=false] .tb-origin {align-self:stretch; padding:12px 0; gap:5px}
   .tb-map .tb-parents {flex-direction:row; align-items:center; gap:7px; flex:none}
   .tb-map .tb-parents .tb-list {flex-direction:row}
-  .tb-map .tb-parents button {font-size:12px; min-height:32px; white-space:nowrap}
-  .tb-map .tb-parents button::after {content:''; width:18px; border-top:2px dashed}
+  .tb-map .tb-parents .tb-list button {font-size:12px; min-height:32px; white-space:nowrap}
+  .tb-map .tb-parents .tb-list button::after {content:''; width:18px; border-top:2px dashed}
   .tb-map .tb-parents [aria-current]::after {border-top-style:solid}
   .tb-map[data-overview=false] .tb-curves {display:none}
   .tb-map[data-overview=false] .tb-row {border-bottom:1px solid var(--tb-line)}

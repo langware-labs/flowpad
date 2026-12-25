@@ -137,6 +137,12 @@ files as ghost nodes. It is served through the generic entity-subgraph route
 to its parent. Dashed lines show other paths ending in the same name. Select
 one to switch paths, or open the graph to see the selection in Atlas.
 
+**Map** opens the full hierarchy at `/dock/tag/browse?view=map`. It shares the
+tag browser’s data, search, filters and sort order. Zoom in to read crowded
+branches, or search for a full path. Click a tag to open it in **Tags**.
+Back and Forward restore the previous position and zoom. Clicking **Map**
+from **Tags** centres the selected tag.
+
 ### A tag in the text of a doc
 
 `[[crm.lead]]` or `[[crm.lead|the new customer]]` in a title, a heading or plain text is an ordinary wiki link in
@@ -166,23 +172,24 @@ A block's tag opens the browser there, filtered to Statements; the pencil beside
 A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
 once there, so Back returns to the reading place.
 
-### Blocks: what a statement block depends on, and what uses it
+### What statements depend on and what uses them
 
 A block names the tags it builds on (`depends_on`, [lw.md](lw.md)). What uses it is never written: it is read from
 the other blocks. `GET /api/v1/tags/blocks?project=<id>` answers with every block of one project with its document,
 and the links that lead nowhere (`missing`); the index says which files hold blocks, the files say what is in them. A
 link to another project (`--<package>--.<tag>`) is never called missing. `useBlocks` reads it once per project and
-again when a document with blocks is saved; `block-index.ts` derives the rest (users, base blocks, blocks under a tag).
+again when a document with blocks is saved. `ui/src/components/tags/block-index.ts` derives the links and totals.
 
 - **On the block:** "Depends on" and "Used by". In Editor, **+** adds a block, **×** takes one off, and a click on a
   link marked "not found" picks another in its place. A block that uses this one, directly or through others, cannot
   be added: that would be a loop.
-- **In the block browser**, `/dock/tag/blocks[/<tag>]`: a block between what it depends on and what uses it. A tag no
-  block has shows the blocks under it, starting from the base blocks: those that depend on none of the others shown.
+- **Statements** at `/dock/tag/blocks[/<tag>]` shows a tag’s statements between **Depends on** and **Used by**.
+  A parent tag with no statements of its own shows the individual statement count across its descendants.
+  **Base statements** lists the tags that depend on none of the others shown.
 - **Whose blocks**: the document's project, whatever project it is open in. Both browsers keep it in their address,
   `?project=<id>` (absent: the open project), and the window stays in the project it is in.
-- **Tags | Blocks** switches between the two browsers on the same tag, in one tab. Blocks are of one project; the tag
-  browser is of all of them. On the hub a block shows its dependencies as plain labels.
+- **Tags**, **Statements** and **Map** keep the same tag in one tab. Statements belong to one project.
+  Tags and Map cover all projects. On the hub a block shows its dependencies as plain labels.
 
 ## Incoming message classification and automations
 

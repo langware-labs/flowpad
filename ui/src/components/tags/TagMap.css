@@ -1,0 +1,41 @@
+.tb-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  overflow: hidden;
+  isolation: isolate;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(circle, var(--tb-line) .8px, transparent 1px) center / 19px 19px;
+    mask-image: linear-gradient(transparent, black 8%, black 92%, transparent);
+  }
+  & canvas {display:block; position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:none}
+  & [role=tooltip] {
+    position: absolute;
+    pointer-events: none;
+    font-size: 12px;
+    padding: 5px 9px;
+    max-width: calc(100% - 8px);
+    overflow-wrap: anywhere;
+    background: var(--tb-paper);
+    border: 1px solid var(--tb-line);
+    border-radius: 8px;
+    box-shadow: 0 4px 14px rgb(28 30 56 / 12%);
+  }
+}
+.tb-zoom {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--tb-line);
+  border-radius: 10px;
+  & output {min-width:4ch; text-align:center; font-variant-numeric:tabular-nums; color:var(--tb-ink)}
+  & button:last-child {margin-inline-start:4px; border-inline-start:1px solid var(--tb-line)}
+}
+.tb-map-footer span:first-child {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tb-map-footer span:last-child {flex:none}

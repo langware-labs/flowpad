@@ -11,6 +11,94 @@ const scrolled = (page: Page) => page.locator('.milkdown').evaluate((el) => Math
 
 test.afterEach(({ request }) => deleteSeeded(request));
 
+test('changing theme repaints map text without resetting zoom', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
+  await page.goto('/dock/tag/browse?view=map');
+  const canvas = byId(page, 'tag-map-canvas');
+  await byId(page, 'tag-map-zoom-in').click();
+  const zoom = page.locator('.tb-zoom output');
+  await expect(zoom).toHaveText('125%');
+  for (const theme of ['light', 'dark']) {
+    await page.getByRole('button', { name: 'Toggle theme' }).click();
+    await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+    // Check painted pixels. CSS changes alone leave the old bitmap in place.
+    await expect
+      .poll(() =>
+        canvas.evaluate((el: HTMLCanvasElement) => {
+          const [r, g, b] = getComputedStyle(el).color.match(/\d+/g)!.map(Number);
+          const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255) return true;
+          }
+          return false;
+        }),
+      )
+      .toBe(true);
+    await expect(zoom).toHaveText('125%');
+  }
+});
+
+test('Tags and Map share the projection, exact tag and search', async ({ page, request }) => {
+  const root = `qa_map_${Date.now()}`;
+  const target = `${root}.right.shape`;
+  await seed(
+    request,
+    root,
+    `# Map rules\n\n${block(`${root}.left.shape`, ['stated'])}\n\n${block(target, ['proven'])}`,
+  );
+  await page.goto(`/dock/tag/browse/${root}.left.shape?type=statement_doc&sort=name`);
+  await expect(page.locator('.tb-item')).toContainText('Map rules');
+  const projections: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/v1/subgraph/tag') projections.push(req.url());
+  });
+  await byId(page, 'tb-switch-map').click();
+  await expect(byId(page, 'tag-map-canvas')).toBeVisible();
+  await expect(page).toHaveURL(/view=map/);
+  await byId(page, 'tag-map-fit').click();
+  await expect(page).toHaveURL(/\/tag\/browse\?.*view=map/);
+  await byId(page, 'tag-map-zoom-in').click();
+  await expect(page.locator('.tb-zoom output')).toHaveText('125%');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tb-zoom output')).toHaveText('100%');
+  const search = page.locator('.tag-browser .tb-search input');
+  await search.fill(target);
+  await page.getByRole('option', { name: target, exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname.endsWith('/' + target) && url.searchParams.get('view') === 'map');
+  await byId(page, 'tb-switch-tags').click();
+  await expect(page.locator('.tb-item')).toContainText('1 statement · proven');
+  // A fresh Map visit centres the tag. Pan it away from centre, then follow it.
+  const canvas = byId(page, 'tag-map-canvas');
+  await byId(page, 'tb-switch-map').click();
+  await byId(page, 'tag-map-zoom-in').click();
+  await canvas.press('ArrowDown');
+  const zoom = page.locator('.tb-zoom output');
+  const before = await zoom.innerText();
+  const position = await canvas.evaluate((el) => ({ x: el.clientWidth / 2, y: el.clientHeight / 2 - 60 }));
+  await canvas.click({ position });
+  await expect(page.locator('.tb-item')).toContainText('1 statement · proven');
+  await expect(search).toHaveValue(target);
+  const url = new URL(page.url());
+  expect(url.searchParams.has('view')).toBe(false);
+  expect(url.searchParams.get('type')).toBe('statement_doc');
+  expect(url.searchParams.get('sort')).toBe('name');
+  await byId(page, 'top-nav-back').click();
+  await expect(zoom).toHaveText(before);
+  await canvas.hover({ position });
+  await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
+  await page.goBack();
+  await expect(page.locator('.tb-item')).toContainText('1 statement · proven');
+  await page.goForward();
+  await expect(zoom).toHaveText(before);
+  await canvas.hover({ position });
+  await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
+  await byId(page, 'tb-switch-tags').click();
+  await byId(page, 'tb-switch-map').click();
+  await canvas.hover();
+  await expect(page.locator('.tb-canvas [role=tooltip]')).toContainText(target);
+  expect(projections).toEqual([]);
+});
+
 test('from a block to its tag, and back to a block', async ({ page, request }) => {
   const root = `qa_tags_${Date.now()}`;
   const first = await seed(

@@ -25,7 +25,7 @@ test('from a block to the ones around it, to the tags, and back to its document'
 
   await assets.getByTestId('lw-depends-on').click();
   await expect(page).toHaveURL(new RegExp(`/dock/tag/blocks/${root}\\.truth`));
-  await expect(byId(page, 'top-nav-address')).toContainText('Blocks');
+  await expect(byId(page, 'top-nav-address')).toContainText('Statements');
   await expect(side('Depends on')).toHaveCount(0);
   await expect(side('Used by')).toHaveText([/Assets.*1 statement · stated/s]);
 
@@ -49,9 +49,9 @@ test('from a block to the ones around it, to the tags, and back to its document'
 
   // Up: the blocks under the tag, starting from the ones that depend on nothing there.
   await page.locator(`.tag-browser nav button[title="${root}"]`).click();
-  await expect(side('Base blocks')).toHaveText([/Truth/]);
+  await expect(side('Base statements')).toHaveText([/Truth/]);
   await expect(side('Used by')).toHaveText([/Assets/]);
-  await expect(page.locator('.tb-counts')).toContainText('3 blocks');
+  await expect(page.locator('.tb-counts')).toContainText('4 statements');
 });
 
 test('links are added, taken off and repaired on the block', async ({ page, request }) => {

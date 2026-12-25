@@ -2,9 +2,9 @@
 id: bc3c84a5-1821-4213-a139-968ce466f24c
 ---
 
-# What a block depends on, and what uses it
+# What statements depend on and what uses them
 
-The links on a statements block, and the block browser that shows a block between them. What jsdom cannot prove: that
+The links on a statements block and the **Statements** view that shows it between them. Check that
 a link changed on one block shows on the other once it is saved, that a tag renamed in another document is seen here,
 and that the way back to a document lands on the block.
 
@@ -19,12 +19,12 @@ into the active project, under tags of its own, and deletes them.
 
 1. Open a document in **View**, at a block that depends on `truth` and is used by `scope`.
    **Expect** both by their short names, and nothing to change them with.
-2. Click `truth`. **Expect** the block browser on it, "Blocks" in the address, no block on the left, and the first
+2. Click `truth`. **Expect** "Statements" in the address, no block on the left, and the first
    block under **Used by** with its statements counted.
 3. Click that block. **Expect** one block on each side, and a curve to each.
-4. Press **Tags**, then **Blocks**. **Expect** the same tag in the tag browser (filtered to Statements), then this block again.
+4. Press **Tags**, then **Statements**. **Expect** the same tag in the tag browser (filtered to Statements), then this block again.
 5. Press **Open in** the document. **Expect** the block at the top of the page, lit. Press **Back**.
-6. Click the parent in the path. **Expect** its blocks, starting from the one that depends on none of them.
+6. Click the parent in the path. **Expect** four statements across the three tags and `truth` under **Base statements**.
 
 ### 2. Links are added, taken off and repaired on the block
 

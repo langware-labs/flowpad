@@ -1103,6 +1103,11 @@ msgstr "{0} בעיות"
 msgid "{0} issues · {1} divergences · {2} lanes · {3}"
 msgstr "{0} בעיות · {1} סטיות · {2} נתיבים · {3}"
 
+#. placeholder {0}: number(n)
+#: src/components/tags/TagMap.tsx
+msgid "{0} items"
+msgstr ""
+
 #. placeholder {0}: k.provider
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "{0} key"
@@ -1312,6 +1317,11 @@ msgstr "ספירת יתומים"
 msgid "{0} participants · {1} messages"
 msgstr "{0} משתתפים · {1} הודעות"
 
+#. placeholder {0}: number(peers.length)
+#: src/components/tags/TagMap.tsx
+msgid "{0} paths"
+msgstr ""
+
 #. placeholder {0}: problems.length
 #: src/components/code-editor/SnippetView.tsx
 msgid "{0} problems"
@@ -1443,6 +1453,11 @@ msgstr "{0} היגדים"
 #. placeholder {0}: name(trouble.source)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
+msgstr ""
+
+#. placeholder {0}: number(n)
+#: src/components/tags/TagMap.tsx
+msgid "{0} subtags"
 msgstr ""
 
 #. placeholder {0}: tasks.length
@@ -2796,6 +2811,10 @@ msgstr ""
 msgid "{total, plural, one {# change} other {# changes}}"
 msgstr "{total, plural, one {שינוי אחד} other {# שינויים}}"
 
+#: src/components/tags/TagMap.tsx
+msgid "{total} tags"
+msgstr ""
+
 #. placeholder {0}: totalOrphans === 1 ? '' : 's'
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "{totalOrphans} orphan record{0} pending review."
@@ -3443,6 +3462,10 @@ msgstr "אחת מושבתת ב-IT"
 msgid "1 issue"
 msgstr "בעיה אחת"
 
+#: src/components/tags/TagMap.tsx
+msgid "1 item"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "1 Machine"
 msgstr "מכונה אחת"
@@ -3625,10 +3648,6 @@ msgstr "מפתח {label} שמור במחשב הזה"
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a {label} OAuth login on this machine"
 msgstr "התחברות OAuth של {label} במחשב הזה"
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "A block holds the statements a document makes on one subject. Write one in any document."
-msgstr ""
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; replies go out as your bot."
@@ -4479,10 +4498,6 @@ msgstr "יש להוסיף לפחות משתנה אחד"
 msgid "Add automation"
 msgstr "הוספת אוטומציה"
 
-#: src/components/tags/TagSelector.tsx
-msgid "Add block…"
-msgstr ""
-
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "Add Bookmark"
 msgstr "הוסיפו סימנייה"
@@ -4720,6 +4735,10 @@ msgstr "הוספת היגד"
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Add statement here"
 msgstr "הוספת היגד כאן"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Add statements to a document to see them here."
+msgstr ""
 
 #: src/components/assets/editor/wizard/WizardForm.tsx
 #: src/components/automations/ThenStepsEditor.tsx
@@ -5240,12 +5259,6 @@ msgstr "כל העוזרים"
 msgid "All automations"
 msgstr "כל האוטומציות"
 
-#: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/BlockBrowserView.tsx
-msgid "All blocks"
-msgstr ""
-
 #: src/components/favorites/FavoritesBreadcrumb.tsx
 #: src/components/favorites/FavoritesBreadcrumb.tsx
 msgid "All bookmarks"
@@ -5373,6 +5386,12 @@ msgstr "כל היכולות"
 msgid "All sources"
 msgstr "כל המקורות"
 
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "All statements"
+msgstr ""
+
 #: src/components/assets/filters/taskFilters.tsx
 msgid "All statuses"
 msgstr "כל הסטטוסים"
@@ -5381,6 +5400,7 @@ msgstr "כל הסטטוסים"
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagMap.tsx
 msgid "All tags"
 msgstr ""
 
@@ -7343,13 +7363,13 @@ msgstr "לא טוב"
 msgid "Balanced"
 msgstr "מאוזן"
 
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Base blocks"
-msgstr ""
-
 #: src/components/artifacts/artifact-form.tsx
 msgid "Base path"
 msgstr "נתיב בסיס"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Base statements"
+msgstr ""
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
@@ -7450,21 +7470,9 @@ msgstr "חיוב ומפתחות ←"
 msgid "Bless \"{name}\" — create its Tag entity"
 msgstr "אישור \"{name}\" — יצירת ישות Tag"
 
-#: src/components/tags/BlockBrowserView.tsx
-msgid "block"
-msgstr ""
-
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/trust-marks.tsx
 msgid "Block"
-msgstr ""
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Block browser"
-msgstr ""
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Block path"
 msgstr ""
 
 #: src/components/conversation/trust-marks.tsx
@@ -7490,19 +7498,6 @@ msgstr "חסום על ידי: "
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "Blocked tools"
 msgstr "כלים חסומים"
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "blocks"
-msgstr ""
-
-#: src/components/tags/tag-browser-parts.tsx
-#: src/types/ViewType.ts
-msgid "Blocks"
-msgstr ""
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Blocks are available on your desktop."
-msgstr ""
 
 #: src/components/project-plugins/PluginChecks.tsx
 msgid "Blocks the release"
@@ -9374,6 +9369,10 @@ msgstr "סטטוס עובד CLI"
 #: src/components/graph-view/ui/NodePanel.tsx
 msgid "Click a node to view its properties,<0/>edges, and neighbors."
 msgstr "לחצו על צומת לצפייה במאפייניו,<0/>הקשרים והשכנים שלו."
+
+#: src/components/tags/TagMap.tsx
+msgid "Click a tag to open it"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Click Restart to spawn a fresh PTY."
@@ -12643,7 +12642,7 @@ msgid "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 msgstr "לא ניתן היה לטעון את {0}… ({1}) — נפתח {fallbackPointer} במקומו."
 
 #: src/components/tags/BlockBrowserView.tsx
-msgid "Couldn’t load blocks. Try again"
+msgid "Couldn’t load statements. Try again"
 msgstr ""
 
 #: src/components/tags/TagBrowserView.tsx
@@ -15180,6 +15179,10 @@ msgstr "גררו אל הקנבס, או לחצו כדי למקם."
 msgid "Drag to move"
 msgstr ""
 
+#: src/components/tags/TagMap.tsx
+msgid "Drag to pan"
+msgstr ""
+
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Drag to pan · scroll to zoom · click a node to read"
 msgstr "גררו כדי להזיז · גללו כדי להגדיל/הקטין · לחצו על צומת כדי לקרוא"
@@ -17456,10 +17459,6 @@ msgstr "סינונים ומגבלות"
 msgid "Final"
 msgstr "סופי"
 
-#: src/components/tags/TagSelector.tsx
-msgid "Find a block"
-msgstr ""
-
 #: src/components/automations/AutomationPage.tsx
 msgid "Find agent rules"
 msgstr "חפשו כללי סוכן"
@@ -17479,6 +17478,10 @@ msgstr "חיפוש מכונה"
 #: src/components/git/RepoPicker.tsx
 msgid "Find or type an organization…"
 msgstr "חפשו או הקלידו ארגון…"
+
+#: src/components/tags/TagSelector.tsx
+msgid "Find statements"
+msgstr ""
 
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
@@ -17622,6 +17625,11 @@ msgstr "התאמה"
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Fit (f)"
 msgstr "התאמה (f)"
+
+#: src/components/tags/TagMap.tsx
+#: src/components/tags/TagMap.tsx
+msgid "Fit all tags"
+msgstr ""
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Fit Atlas"
@@ -21915,6 +21923,10 @@ msgstr "קשרו את הפרויקט לענן"
 msgid "Link project to cloud to securely and privately manage your shared assets."
 msgstr "קשרו את הפרויקט לענן כדי לנהל את הנכסים המשותפים שלכם בצורה מאובטחת ופרטית."
 
+#: src/components/tags/TagSelector.tsx
+msgid "Link statements…"
+msgstr ""
+
 #: src/components/assets/editor/markdown/LinkSuggestDialog.tsx
 msgid "Link target not found"
 msgstr "יעד הקישור לא נמצא"
@@ -22246,11 +22258,6 @@ msgstr "טוען נכסים…"
 msgid "Loading backlinks…"
 msgstr "טוען קישורים חוזרים…"
 
-#: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Loading blocks…"
-msgstr ""
-
 #: src/components/git/BranchPicker.tsx
 msgid "Loading branches…"
 msgstr "טוען ענפים…"
@@ -22457,6 +22464,11 @@ msgstr "טוען הגדרות..."
 #: src/components/spec-editor/SpecEditor.tsx
 msgid "Loading spec…"
 msgstr "טוען spec…"
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Loading statements…"
+msgstr ""
 
 #: src/components/survey/SurveyView.tsx
 msgid "Loading survey..."
@@ -23020,6 +23032,10 @@ msgstr "מנוהל על ידי FlowPad sniffer"
 
 #: src/components/tags/MessageTags.tsx
 msgid "manually"
+msgstr ""
+
+#: src/components/tags/tag-browser-parts.tsx
+msgid "Map"
 msgstr ""
 
 #: src/components/graph-view/ui/AccessTab.tsx
@@ -24987,19 +25003,6 @@ msgstr "אין קבצים מצורפים"
 msgid "No backlinks yet."
 msgstr "אין קישורים חוזרים עדיין."
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/tags/BlockBrowserView.tsx
-msgid "No block has the tag {tag}"
-msgstr ""
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "No block in this project has the tag {name}."
-msgstr ""
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "No blocks in this project yet."
-msgstr ""
-
 #: src/components/favorites/FavoritesTreeMenu.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "No bookmarks yet"
@@ -25707,11 +25710,6 @@ msgstr "אין התאמות."
 msgid "No matching access key on this account."
 msgstr "אין מפתח גישה תואם בחשבון הזה."
 
-#: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/TagSelector.tsx
-msgid "No matching blocks"
-msgstr ""
-
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No matching conversations"
 msgstr "אין שיחות תואמות"
@@ -25721,6 +25719,11 @@ msgstr "אין שיחות תואמות"
 #: src/components/terminal/HistoryModal.tsx
 msgid "No matching sessions"
 msgstr "אין סשנים תואמים"
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/TagSelector.tsx
+msgid "No matching statements"
+msgstr ""
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "No matching tags"
@@ -26284,6 +26287,21 @@ msgstr ""
 msgid "No starred conversations"
 msgstr "אין שיחות מסומנות בכוכב"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/BlockBrowserView.tsx
+msgid "No statement has the tag {tag}"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "No statement in this project has the tag {name}."
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "No statements in this project yet."
+msgstr ""
+
 #: src/components/graph-workflows/MobileWorkflow.tsx
 msgid "No steps yet."
 msgstr ""
@@ -26352,6 +26370,10 @@ msgstr "אין תגיות — הוסיפו אחת"
 #: src/components/tags/MessageTags.tsx
 msgid "No tags yet"
 msgstr "אין תגיות עדיין"
+
+#: src/components/tags/TagMap.tsx
+msgid "No tags yet. Tag an item to see it here."
+msgstr ""
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
@@ -28494,10 +28516,6 @@ msgstr "פתיחה בכרטיסיית דפדפן חדשה"
 msgid "Open in a new tab"
 msgstr "פתיחה בכרטיסייה חדשה"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-msgid "Open in block browser"
-msgstr ""
-
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/entity-card/EntityCard.tsx
 #: src/components/links/LinkMenu.tsx
@@ -28580,6 +28598,10 @@ msgstr "פתיחה בהרצות"
 #: src/components/project-activity-strip/LearningCard.tsx
 msgid "Open in Skills tab"
 msgstr "פתחו בכרטיסית מיומנויות"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Open in Statements"
+msgstr ""
 
 #: src/components/tags/TagBrowserButton.tsx
 msgid "Open in Tag Browser"
@@ -32380,11 +32402,6 @@ msgstr "רעננו פעילות"
 msgid "Refresh analysis"
 msgstr "רעננו ניתוח"
 
-#: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Refresh blocks"
-msgstr ""
-
 #: src/components/docs-viewer/DocsNavigator.tsx
 msgid "Refresh docs"
 msgstr "רענון תיעוד"
@@ -32432,6 +32449,11 @@ msgstr "עדכנו נתוני חיפוש"
 #: src/components/terminal/HistoryModal.tsx
 msgid "Refresh sessions"
 msgstr "רעננו סשנים"
+
+#: src/components/tags/BlockBrowserView.tsx
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Refresh statements"
+msgstr ""
 
 #: src/components/account/db-stats.tsx
 msgid "Refresh stats"
@@ -33488,6 +33510,7 @@ msgstr "איפוס"
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Reset"
 msgstr "איפוס"
 
@@ -35214,6 +35237,10 @@ msgstr "גללו לתחתית"
 msgid "scroll to navigate"
 msgstr "גללו כדי לנווט"
 
+#: src/components/tags/TagMap.tsx
+msgid "Scroll to zoom"
+msgstr ""
+
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 msgid "Scroll to zoom · drag to pan · click a number for the steps"
 msgstr "גלילה לזום · גרירה להזזה · לחיצה על מספר להצגת השלבים"
@@ -35252,11 +35279,6 @@ msgstr "נאטמו במחשב הזה עבור ה-Flowpad של כל נמען — 
 #: src/types/ViewType.ts
 msgid "Search"
 msgstr "חיפוש"
-
-#. placeholder {0}: number(entries.length)
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Search {0} blocks"
-msgstr ""
 
 #. placeholder {0}: channel.label
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
@@ -35303,10 +35325,6 @@ msgstr "חפשו כל ישות. בחירה של אחת מכניסה [[wikilink]]
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 msgid "Search assets…"
 msgstr "חפשו assets…"
-
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Search blocks"
-msgstr ""
 
 #: src/components/hooks-view/HooksBrowser.tsx
 msgid "Search by event, command, matcher, path, scope, or plugin"
@@ -35459,6 +35477,14 @@ msgstr "הגדרות חיפוש"
 #: src/components/settings-view/ClaudeSettingsPanel.tsx
 msgid "Search settings..."
 msgstr "חיפוש הגדרות..."
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Search statements"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Search statements by tag"
+msgstr ""
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -35679,10 +35705,6 @@ msgstr "בחרו את {label}"
 msgid "Select {name}"
 msgstr "בחרו את {name}"
 
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Select a block to open it"
-msgstr ""
-
 #: src/components/graph-context/GraphContextViewer.tsx
 msgid "Select a context."
 msgstr "בחרו הקשר."
@@ -35724,6 +35746,10 @@ msgstr ""
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "Select a tag to explore"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Select a tag to see its statements"
 msgstr ""
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
@@ -38079,10 +38105,6 @@ msgstr "במקום אחר"
 #~ msgid "soon"
 #~ msgstr ""
 
-#: src/components/tags/BlockBrowserView.tsx
-msgid "Sort blocks"
-msgstr ""
-
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Sort by added lines"
 msgstr "מיון לפי שורות שנוספו"
@@ -38108,6 +38130,10 @@ msgstr "מיינו לפי זמן: הקדומות ראשונות (לחצו לחד
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "Sort prompts by time"
 msgstr "מיינו פרומפטים לפי זמן"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Sort statements"
+msgstr ""
 
 #: src/components/tags/TagBrowserView.tsx
 msgid "Sort tags"
@@ -38618,11 +38644,33 @@ msgstr "מצב"
 msgid "stated"
 msgstr "הוצהר"
 
+#: src/components/tags/BlockBrowserView.tsx
+msgid "statement"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Statement browser"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Statement path"
+msgstr ""
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "statements"
+msgstr ""
+
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/tag-browser-parts.tsx
 #: src/i18n/type-labels.ts
+#: src/types/ViewType.ts
 msgid "Statements"
 msgstr "היגדים"
+
+#: src/components/tags/BlockBrowserView.tsx
+msgid "Statements are available on your desktop."
+msgstr ""
 
 #: src/components/entity-actions/ContextMenuButton.tsx
 msgid "Static"
@@ -39452,6 +39500,7 @@ msgid "Tag Graph"
 msgstr "גרף תגים"
 
 #: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Tag path"
 msgstr ""
 
@@ -40677,14 +40726,6 @@ msgstr "המספר שלפני הנקודתיים בטוקן הבוט."
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
 msgstr "זה שכבר ביצעתם"
-
-#: src/components/tags/TagBrowserView.tsx
-msgid "The open project has no block with this tag"
-msgstr ""
-
-#: src/components/tags/TagBrowserView.tsx
-msgid "The open project has no blocks"
-msgstr ""
 
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
@@ -42016,7 +42057,7 @@ msgid "This project has no hosted repository yet."
 msgstr "לפרויקט הזה אין עדיין מאגר מתארח."
 
 #: src/components/tags/TagSelector.tsx
-msgid "This project has no other blocks"
+msgid "This project has no other statements"
 msgstr ""
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
@@ -46391,6 +46432,7 @@ msgstr "קבצי ZIP יתווספו כחיבורי קוד בסיס"
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Zoom in"
 msgstr "הגדילו"
 
@@ -46399,5 +46441,6 @@ msgstr "הגדילו"
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Zoom out"
 msgstr "הקטינו"

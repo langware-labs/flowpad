@@ -41,7 +41,12 @@ describe('the blocks of a project', () => {
   it('starts an area from the blocks that depend on nothing in it', () => {
     expect(blocksUnder(index, '', 'used')).toMatchObject({ base: ['data.truth', 'data.shapes'], docs: 2 });
     expect(blocksUnder(index, '', 'name').base).toEqual(['data.shapes', 'data.truth']);
-    expect(blocksUnder(index, 'kinds', 'used')).toEqual({ all: ['kinds.id'], base: ['kinds.id'], docs: 1 });
+    expect(blocksUnder(index, 'kinds', 'used')).toEqual({
+      all: ['kinds.id'],
+      base: ['kinds.id'],
+      docs: 1,
+      statements: 1,
+    });
     expect(blocksUnder(index, 'dat', 'used').all).toEqual([]);
   });
 

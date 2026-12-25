@@ -95,7 +95,7 @@ function BlockRows({
       <button
         key={tag}
         data-tag-name={tag}
-        title={missing ? t`No block has the tag ${tag}` : tag}
+        title={missing ? t`No statement has the tag ${tag}` : tag}
         className={preview === tag ? 'tb-row tb-item tb-preview' : 'tb-row tb-item'}
         style={{ color: missing ? 'var(--tb-muted)' : color(i, tags.length) }}
         disabled={missing}
@@ -178,17 +178,17 @@ export function BlockBrowserView() {
   if (!dataContext.caps.localFiles)
     return (
       <Note>
-        <Trans>Blocks are available on your desktop.</Trans>
+        <Trans>Statements are available on your desktop.</Trans>
       </Note>
     );
   if (data) return <Browser index={data} refresh={() => void refetch()} busy={isFetching} />;
   return (
     <Note>
       {isFetching ? (
-        <Trans>Loading blocks…</Trans>
+        <Trans>Loading statements…</Trans>
       ) : (
         <button onClick={() => void refetch()}>
-          <Trans>Couldn’t load blocks. Try again</Trans>
+          <Trans>Couldn’t load statements. Try again</Trans>
         </button>
       )}
     </Note>
@@ -218,23 +218,23 @@ function Browser({ index, refresh, busy }: { index: BlockIndex; refresh: () => v
     return (
       <Note>
         {busy ? (
-          <Trans>Loading blocks…</Trans>
+          <Trans>Loading statements…</Trans>
         ) : name ? (
           <>
             <p>
-              <Trans>No block in this project has the tag {name}.</Trans>
+              <Trans>No statement in this project has the tag {name}.</Trans>
             </p>
             <button className="text-primary" onClick={() => open('')}>
-              <Trans>All blocks</Trans>
+              <Trans>All statements</Trans>
             </button>
           </>
         ) : (
           <>
             <p>
-              <Trans>No blocks in this project yet.</Trans>
+              <Trans>No statements in this project yet.</Trans>
             </p>
             <p className="text-muted-foreground">
-              <Trans>A block holds the statements a document makes on one subject. Write one in any document.</Trans>
+              <Trans>Add statements to a document to see them here.</Trans>
             </p>
           </>
         )}
@@ -266,7 +266,7 @@ function Browser({ index, refresh, busy }: { index: BlockIndex; refresh: () => v
             <rect x="13" y="13" width="10" height="10" rx="2.5" fill="currentColor" />
           </svg>
           <h1>
-            <Trans>Block browser</Trans>
+            <Trans>Statement browser</Trans>
           </h1>
           <Namespace name={name} />
           <BrowserSwitch at="blocks" name={name} />
@@ -279,25 +279,25 @@ function Browser({ index, refresh, busy }: { index: BlockIndex; refresh: () => v
           open={open}
           clear={() => go(name, { ...options, q: '' })}
           words={{
-            placeholder: t`Search ${number(entries.length)} blocks`,
-            label: t`Search blocks`,
-            none: t`No matching blocks`,
+            placeholder: t`Search statements by tag`,
+            label: t`Search statements`,
+            none: t`No matching statements`,
           }}
         />
         <button
           className="tb-icon"
-          aria-label={t`Refresh blocks`}
-          title={t`Refresh blocks`}
+          aria-label={t`Refresh statements`}
+          title={t`Refresh statements`}
           disabled={busy}
           onClick={refresh}
         >
           <RefreshCw />
         </button>
       </header>
-      <PathBar name={name} all={t`All blocks`} label={t`Block path`} back={back} open={open}>
+      <PathBar name={name} all={t`All statements`} label={t`Statement path`} back={back} open={open}>
         {!placed && (
           <select
-            aria-label={t`Sort blocks`}
+            aria-label={t`Sort statements`}
             value={sort}
             onChange={(e) => go(name, { q, sort: e.target.value === 'name' ? 'name' : '' })}
           >
@@ -327,11 +327,11 @@ function Browser({ index, refresh, busy }: { index: BlockIndex; refresh: () => v
           ) : (
             <>
               <section className="tb-origin">
-                <h2>{name ? humanizeType(leaf(name)) : t`All blocks`}</h2>
+                <h2>{name ? humanizeType(leaf(name)) : t`All statements`}</h2>
                 {name && <code dir="ltr">{name}</code>}
                 <div className="tb-counts">
                   <span>
-                    {number(under.all.length)} {under.all.length === 1 ? t`block` : t`blocks`}
+                    {number(under.statements)} {under.statements === 1 ? t`statement` : t`statements`}
                   </span>
                   <span>
                     {number(under.docs)} {under.docs === 1 ? t`doc` : t`docs`}
@@ -341,7 +341,7 @@ function Browser({ index, refresh, busy }: { index: BlockIndex; refresh: () => v
               </section>
               <Column
                 className="tb-primary"
-                title={t`Base blocks`}
+                title={t`Base statements`}
                 paging={left}
                 move={move('page', { branch: '', right: '' })}
               >
@@ -371,7 +371,7 @@ function Browser({ index, refresh, busy }: { index: BlockIndex; refresh: () => v
         </TagBrowserMap>
       </div>
       <BrowserFooter>
-        <Trans>Select a block to open it</Trans>
+        <Trans>Select a tag to see its statements</Trans>
       </BrowserFooter>
     </div>
   );
