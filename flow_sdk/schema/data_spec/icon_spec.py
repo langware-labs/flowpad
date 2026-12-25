@@ -51,6 +51,8 @@ class IconSpec(DataSpec):
 
     #: The leaf segment. The full tag is ``<pack.kind>.<kind>``.
     kind: str
+    #: What a person reads, when the leaf does not say it (``gcp`` -> ``Google Cloud``).
+    title: str = ""
     #: Path to the artwork, relative to the pack's ``base``. Empty for a bundle
     #: pack, whose renderer already holds the geometry.
     asset: str = ""

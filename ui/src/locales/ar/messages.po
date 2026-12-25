@@ -1304,6 +1304,14 @@ msgstr "{0} جلسة حية مفتوحة"
 msgid "{0} options · pick one"
 msgstr ""
 
+#: src/components/ui/icon-picker.tsx
+msgid "Brands"
+msgstr "علامات تجارية"
+
+#: src/components/ui/icon-picker.tsx
+msgid "Common"
+msgstr "شائعة"
+
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
 #. placeholder {1}: row.orphan_count === 1 ? '' : 's'
@@ -1495,6 +1503,10 @@ msgstr "{0} للدفع"
 #: src/components/assets/editor/agent-trace/TraceDetailPanel.tsx
 msgid "{0} tool calls"
 msgstr "{0} استدعاءات أداة"
+
+#: src/components/notes/IconColorPicker.tsx
+msgid "This icon has its own colors"
+msgstr "لهذه الأيقونة ألوانها الخاصة"
 
 #. js-lingui-explicit-id
 #. placeholder {0}: typeRows.length

@@ -41,9 +41,7 @@ class Tag(Entity):
     title: Optional[str] = APIField(default=None, description="UX display label")
     description: Optional[str] = APIField(default=None, description="What events/things under this tag mean")
     color: Optional[str] = APIField(default=None, description="Optional #RRGGBB chip colour")
-    icon_key: Optional[str] = APIField(
-        default=None, pattern=r"^[A-Za-z][A-Za-z0-9]*$", description="Lucide badge shown on the tag icon"
-    )
+    icon_key: Optional[str] = APIField(default=None, description="Icon tag of the badge shown on the tag icon")
     stream_inbox: bool = APIField(default=False, description="Shown in Stream Inbox tags management; not a classifier eligibility gate")
 
     @field_validator("color")
@@ -54,6 +52,17 @@ class Tag(Entity):
         if value is not None and not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
             raise ValueError("color must be #RRGGBB or null")
         return value
+
+    @field_validator("icon_key")
+    @classmethod
+    def _icon_key(cls, value):
+        """A name the icon system can hold: ``Rocket``, ``brands.slack``. Raises on anything else."""
+        from flow_sdk.icons.registry import icon_tag  # noqa: PLC0415
+
+        if value is not None:
+            icon_tag(value)
+        return value
+
     # Rename seam: renames never mutate identity (name IS identity) — the old
     # tag stays, deprecated, pointing at its successor.
     alias_of: Optional[str] = APIField(default=None, description="Canonical successor name when this tag was renamed")

@@ -1304,6 +1304,14 @@ msgstr "{0} open live sessions"
 msgid "{0} options · pick one"
 msgstr "{0} options · pick one"
 
+#: src/components/ui/icon-picker.tsx
+msgid "Brands"
+msgstr "Brands"
+
+#: src/components/ui/icon-picker.tsx
+msgid "Common"
+msgstr "Common"
+
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
 #. placeholder {1}: row.orphan_count === 1 ? '' : 's'
@@ -1495,6 +1503,10 @@ msgstr "{0} to push"
 #: src/components/assets/editor/agent-trace/TraceDetailPanel.tsx
 msgid "{0} tool calls"
 msgstr "{0} tool calls"
+
+#: src/components/notes/IconColorPicker.tsx
+msgid "This icon has its own colors"
+msgstr "This icon has its own colors"
 
 #. js-lingui-explicit-id
 #. placeholder {0}: typeRows.length

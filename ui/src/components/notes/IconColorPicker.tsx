@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
+import { useIcon } from '@sdk/react/hooks/useIcon';
 import { IconGrid } from '@src/components/ui/icon-picker';
 import { PopoverClose } from '@src/components/ui/popover';
 import { noteSwatchHex, type NoteColorToken } from './note-palette';
@@ -32,6 +33,8 @@ export function IconColorPicker({
 }) {
   const { t } = useLingui();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const { icon: drawn } = useIcon(icon);
+  const ownColors = drawn.kind === 'asset' && !drawn.tintable;
   return (
     <div
       className="w-[344px] p-2"
@@ -45,7 +48,14 @@ export function IconColorPicker({
       onDoubleClick={(e) => optionOf(e) && closeRef.current?.click()}
     >
       <div className="mb-2 flex items-center justify-between">
-        <NoteColorPicker value={color} onChange={(next) => onChange(icon, next)} />
+        <fieldset
+          disabled={ownColors}
+          title={ownColors ? t`This icon has its own colors` : undefined}
+          // The buttons let the pointer through, so the reason shows and not the name of a colour.
+          className="disabled:opacity-40 [&:disabled_button]:pointer-events-none"
+        >
+          <NoteColorPicker value={color} onChange={(next) => onChange(icon, next)} />
+        </fieldset>
         <PopoverClose
           ref={closeRef}
           title={t`Close`}

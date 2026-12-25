@@ -66,6 +66,26 @@ the wheel through the `server/icons/**/*` entry in `pyproject.toml`.
 be a second copy that drifts; instead the pack declares a `base` and the asset
 is `<leaf>.svg` under it.
 
+**A project or a person can own a pack too**: an `icon_pack` asset at
+`agentic-assets/icon_pack/<name>/`, with the same manifest and SVG artwork only.
+It is served at `/icon-packs/<kind>/`. Two checkouts of one project hold the same
+pack (the same asset id): it counts once, and the copy whose manifest is newest is
+served. Two different packs with one `kind` are an error on both. A pack whose
+folder is gone leaves the list.
+
+## The picker
+
+One grid, `IconGrid` (`ui/src/components/ui/icon-picker.tsx`), is behind every
+icon picker: tab, quick prompt, tag, agent, web app. It lists every pack
+(`ui/src/lib/pickable-icons.ts`): the user's and the project's own packs first,
+then the common lucide icons, then the shipped packs; a search also covers every
+other lucide icon. An icon is listed once per resolved tag, so `Slack`, which
+lucide's old name and `brands.slack` both answer for, shows once.
+
+What is saved is a lucide name (`Rocket`) or a full tag (`brands.slack`). Both
+resolve through `resolveIcon`, so whatever stores an icon must accept both. A
+`tintable: false` icon keeps its colours, so the colour swatches are off for it.
+
 ## The two shapes
 
 `IconSpec` and `IconPackSpec` (`flow_sdk/schema/data_spec/icon_spec.py`) are
@@ -75,6 +95,7 @@ misspelled manifest key is a load error.
 | Field | Why it exists |
 |---|---|
 | `kind` | the leaf; the full tag is `<pack.kind>.<kind>` |
+| `title` | what the picker shows, when the leaf does not say it (`gcp` → Google Cloud) |
 | `asset` | path under the pack's `base` |
 | `tintable` | **picks the render strategy** — see below |
 | `color` | a brand's own colour, declared once instead of at every call site |

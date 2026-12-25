@@ -10,6 +10,8 @@
 export interface IconSpec {
   /** The leaf segment — `slack`. */
   kind: string;
+  /** What a person reads, when the leaf does not say it (`gcp` -> `Google Cloud`). */
+  title?: string;
   /** Path to the artwork, relative to the pack's `base`. */
   asset?: string;
   /**

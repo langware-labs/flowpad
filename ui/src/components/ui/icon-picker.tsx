@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { Input } from '@src/components/ui/input';
-import { getLucideIconNames, lucideByName } from '@src/lib/lucide-by-name';
+import { useIconPacks } from '@sdk/react/hooks';
+import { lucideByName } from '@src/lib/lucide-by-name';
+import { COMMON_GROUP, iconValueTag, pickableIcons } from '@src/lib/pickable-icons';
 import { cn } from '@src/lib/utils';
+import { humanizeType } from '@src/utils/humanize';
 import { Trans, useLingui } from '@lingui/react/macro';
 
 /**
@@ -10,27 +13,12 @@ import { Trans, useLingui } from '@lingui/react/macro';
  *
  * Stores a single string value of either kind (rendered everywhere by
  * `FlowIcon`):
- *  - lucide tab: a curated, searchable subset of lucide export names — the
- *    app's existing `lucideByName` convention;
+ *  - icons tab: every icon pack plus lucide, searchable. A lucide icon stores its
+ *    export name, a pack's icon its tag (`brands.slack`);
  *  - emoji tab: a curated emoji grid, stores the character.
  *
  * Pure selection — zero business logic.
  */
-
-/** Curated lucide subset (export names). Generic-purpose, search-filtered. */
-export const ICON_PICKER_LUCIDE_NAMES: readonly string[] = [
-  'Search', 'BookMarked', 'BookOpen', 'Bookmark', 'Star', 'Heart', 'Flag', 'Tag',
-  'Folder', 'FolderOpen', 'File', 'FileText', 'FileCode', 'Files', 'Archive',
-  'Code', 'Terminal', 'Bug', 'Wrench', 'Hammer', 'Settings', 'Cog',
-  'GitBranch', 'GitMerge', 'GitPullRequest', 'Github',
-  'Rocket', 'Zap', 'Flame', 'Sparkles', 'Wand2', 'Lightbulb', 'Brain',
-  'MessageSquare', 'MessagesSquare', 'Send', 'Mail', 'Bell',
-  'Eye', 'Shield', 'Lock', 'Key', 'AlertTriangle', 'CircleAlert',
-  'Check', 'CheckCircle', 'ListChecks', 'ListTodo', 'ClipboardList',
-  'Play', 'Repeat', 'RefreshCw', 'Clock', 'Calendar', 'Timer',
-  'Database', 'Server', 'Cloud', 'Globe', 'Link', 'Paperclip',
-  'Pencil', 'Eraser', 'Trash2', 'Scissors', 'Layers', 'Package',
-] as const;
 
 /** Curated emoji grid. */
 export const ICON_PICKER_EMOJI: readonly string[] = [
@@ -42,9 +30,9 @@ export const ICON_PICKER_EMOJI: readonly string[] = [
 ] as const;
 
 interface GridProps {
-  /** Currently selected value (lucide name or emoji), or null/undefined. */
+  /** Currently selected value (icon name, icon tag or emoji), or null/undefined. */
   value?: string | null;
-  /** Fires with the lucide export name or the emoji character. */
+  /** Fires with the icon's name or tag, or the emoji character. */
   onChange: (value: string | null) => void;
 }
 
@@ -62,52 +50,57 @@ export interface IconPickerProps extends GridProps {
 const cell = (selected: boolean) =>
   cn('flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted', selected && 'ring-2 ring-ring bg-muted');
 
-/** The searchable lucide grid — the "Icons" tab, reusable on its own. */
+/** The searchable icon grid — the "Icons" tab, reusable on its own. Before a search, the icons stand in groups. */
 export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, gridClassName, color }) => {
   const { t } = useLingui();
   const [query, setQuery] = useState('');
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    // Empty: the curated set. A query searches every lucide icon, curated hits first.
-    if (!q) return ICON_PICKER_LUCIDE_NAMES;
-    const hits = new Set(ICON_PICKER_LUCIDE_NAMES.filter((n) => n.toLowerCase().includes(q)));
-    for (const n of getLucideIconNames()) {
-      if (hits.size >= 200) break;
-      if (n.toLowerCase().includes(q)) hits.add(n);
-    }
-    return [...hits];
-  }, [query]);
+  const packs = useIconPacks();
+  const icons = useMemo(() => pickableIcons(packs), [packs]);
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(
+    () => (q ? icons.filter((icon) => icon.words.includes(q)).slice(0, 200) : icons.filter((icon) => icon.group)),
+    [icons, q],
+  );
+  const selected = value ? iconValueTag(value, packs) : null;
+  const titles: Record<string, string> = { [COMMON_GROUP]: t`Common`, brands: t`Brands` };
 
   return (
     <div className="space-y-2">
       <Input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={t`Search ${getLucideIconNames().length.toLocaleString()} icons`}
+        placeholder={t`Search ${icons.length.toLocaleString()} icons`}
         className="h-7 text-xs"
         aria-label={t`Search icons`}
       />
       <div
         role="listbox"
         aria-label={t`Icon`}
-        className={cn('grid max-h-40 grid-cols-8 gap-1 overflow-y-auto', gridClassName)}
+        className={cn('grid max-h-40 grid-cols-8 content-start gap-1 overflow-y-auto p-0.5', gridClassName)}
         style={color ? { color } : undefined}
       >
-        {filtered.map((name) => {
-          const Icon = lucideByName(name);
+        {shown.map((icon, i) => {
+          const Icon = lucideByName(icon.value);
+          const picked = selected === icon.tag;
           return (
-            <button
-              key={name}
-              type="button"
-              role="option"
-              aria-selected={value === name}
-              aria-label={name}
-              title={name}
-              onClick={() => onChange(value === name ? null : name)}
-              className={cell(value === name)}
-            >
-              <Icon className="h-4 w-4" />
-            </button>
+            <React.Fragment key={icon.tag}>
+              {!q && icon.group && icon.group !== shown[i - 1]?.group && (
+                <div className="col-span-full px-1 pt-1 text-[11px] text-muted-foreground">
+                  {titles[icon.group] ?? humanizeType(icon.group)}
+                </div>
+              )}
+              <button
+                type="button"
+                role="option"
+                aria-selected={picked}
+                aria-label={icon.name}
+                title={icon.name}
+                onClick={() => onChange(picked ? null : icon.value)}
+                className={cell(picked)}
+              >
+                <Icon className="h-4 w-4" />
+              </button>
+            </React.Fragment>
           );
         })}
       </div>

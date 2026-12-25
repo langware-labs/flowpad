@@ -43,6 +43,8 @@ and its ``base`` says so, so the frontend resolves it like any other pack.
 
 **Two packs with one kind is an error, never a precedence.** Both are named in
 the problem and neither asset pack is served; a built-in pack keeps its kind.
+Two folders with one asset id are not two packs: they are copies of one (a second
+checkout of its project), and the copy written last is served.
 An asset pack is validated before anything of it is served: the manifest
 parses, its tags are legal, every asset exists inside the folder, and every SVG
 is inert (``svg_problems``). A failing icon is dropped and reported; the rest of
@@ -62,6 +64,7 @@ from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
+from flow_sdk.assets.identity import main_file_mtime
 from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.schema.data_spec.icon_spec import IconPackDocSpec, IconPackPayload, IconPackSpec, IconSpec
 from flow_sdk.schema.data_spec.spec import validation_summary
@@ -144,6 +147,10 @@ class AssetPack:
     folder: Path
     spec: Optional[IconPackSpec]
     problems: tuple[str, ...] = ()
+    #: The asset's id, which travels with its folder: two checkouts of one project hold the SAME pack.
+    id: str = ""
+    #: When its manifest was last written -- which copy of one pack is served.
+    written: int = 0
 
 
 def read_asset_pack(folder: Path) -> AssetPack:
@@ -202,7 +209,17 @@ def read_asset_pack(folder: Path) -> AssetPack:
     spec = IconPackSpec(
         version=doc.version, kind=kind, base=f"{ASSET_PACK_ROUTE}/{kind}", license=doc.license, icons=kept,
     )
-    return AssetPack(folder, spec if kept else None, tuple(problems))
+    from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415 -- the type registry imports this module
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    try:
+        pack_id = SchemaRegistry.get(FAMILY).read_id(folder) or ""
+    except ValueError as exc:  # a damaged identity file: the pack still serves, as a pack of its own
+        pack_id = ""
+        problems.append(str(exc))
+    return AssetPack(
+        folder, spec if kept else None, tuple(problems), id=pack_id, written=main_file_mtime(FSRef(folder), MANIFEST),
+    )
 
 
 def asset_pack_folders(root: Path) -> list[Path]:
@@ -322,6 +339,8 @@ class IconRegistry:
 
         Folders that are gone from disk drop out; nothing indexed is re-read
         unless it is new to this process."""
+        for folder in [f for f in self._assets if not (f / MANIFEST).is_file()]:
+            self.remove_asset_pack(folder)
         try:
             from flow_sdk.builtin.icon_pack import IconPack  # noqa: PLC0415
 
@@ -329,26 +348,26 @@ class IconRegistry:
         except Exception:  # noqa: BLE001 -- no store (a bare CLI): the shipped packs still serve
             return
         for row in rows:
-            ref = getattr(row, "asset_ref", "") or ""
-            if not ref:
-                continue
-            folder = Path(ref)
-            folder = folder.parent if folder.name == MANIFEST else folder
-            if (folder / MANIFEST).is_file() and folder.resolve() not in self._assets:
-                self.add_asset_pack(folder)
+            # Every copy of the pack, not only the one the row names: the newest is served.
+            for ref in {row.asset_ref, *(copy.get("path") for copy in row.asset_occurrences)} - {"", None}:
+                folder = Path(ref)
+                folder = folder.parent if folder.name == MANIFEST else folder
+                if (folder / MANIFEST).is_file() and folder.resolve() not in self._assets:
+                    self.add_asset_pack(folder)
 
     @cached_property
     def _accepted(self) -> tuple[dict[str, AssetPack], dict[Path, list[str]]]:
         """(kind -> the asset pack serving it, folder -> collision problems)."""
         self._ensure_shipped()
         builtin = {p.kind for p in self._builtin}
-        by_kind: dict[str, list[AssetPack]] = {}
-        for pack in self._assets.values():
+        by_kind: dict[str, dict[str, AssetPack]] = {}
+        for pack in sorted(self._assets.values(), key=lambda p: p.written):  # a newer copy takes the older one's place
             if pack.spec is not None:
-                by_kind.setdefault(pack.spec.kind, []).append(pack)
+                by_kind.setdefault(pack.spec.kind, {})[pack.id or str(pack.folder)] = pack
         served: dict[str, AssetPack] = {}
         clashes: dict[Path, list[str]] = {}
-        for kind, claimants in by_kind.items():
+        for kind, copies in by_kind.items():
+            claimants = list(copies.values())
             if kind in builtin or len(claimants) > 1:
                 names = ([f"the built-in {kind!r} pack"] if kind in builtin else []) + [
                     str(p.folder) for p in claimants
