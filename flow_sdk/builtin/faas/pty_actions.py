@@ -910,7 +910,21 @@ class PtyActionsMixin:
 
         logging.info(f"[PTY] Attaching with connection_id: {request_connection_id}")
 
+        # 0/missing dims → None (no size override); a real 0 is not a valid size.
+        try:
+            cols = int(body.get("cols") or 0) or None
+            rows = int(body.get("rows") or 0) or None
+        except (TypeError, ValueError):
+            cols = rows = None
+
         pty_handle = self.get_pty(pty_id)
+        if not pty_handle and cols and rows:
+            # Only the view on screen claims a size: bring its terminal back now. Hidden ones
+            # answer not_found and wait for the recovery watchdog.
+            from flow_sdk.server.pty_recovery import recover_on_screen
+
+            await recover_on_screen(pty_id)
+            pty_handle = self.get_pty(pty_id)
         if not pty_handle:
             # Session not found or expired (expected after server restart)
             logging.debug(f"[PTY] Session {pty_id} not found")
@@ -948,12 +962,6 @@ class PtyActionsMixin:
         # Make the running program repaint for this freshly-attached client.
         # ``repaint`` asserts the client's size (or jiggles the winsize when it
         # is unchanged/omitted) — the size policy lives on the handle, not here.
-        # 0/missing dims → None (no size override); a real 0 is not a valid size.
-        try:
-            cols = int(body.get("cols") or 0) or None
-            rows = int(body.get("rows") or 0) or None
-        except (TypeError, ValueError):
-            cols = rows = None
         repaint_t0 = time.monotonic()
         try:
             await pty_handle.repaint(cols, rows)
