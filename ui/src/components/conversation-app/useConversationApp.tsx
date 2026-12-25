@@ -6,6 +6,7 @@ import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
 import { ProposedReply } from '@src/components/nano-app/ProposedReply';
 import { errorMessage } from '@src/lib/error-message';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { runAction } from './actions';
 import { activeAppOf } from './active-app';
 import { ConversationAppFrame, type ConversationAppHandle } from './ConversationAppFrame';
@@ -58,7 +59,8 @@ const NOTHING = { html: null, shown: null, stopped: null, failure: null, propose
 /** The app this conversation is shown through, running (`active-app.ts` says which one). */
 export function useConversationApp(input: ConversationAppInput): ConversationAppView {
   const { conversation, messages, viewer, drawer, page, onPage, showMessage } = input;
-  const found = activeAppOf(conversation);
+  const navigation = useNavigationActions();
+  const found = activeAppOf(conversation, messages);
   const key = found?.key ?? null;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `found` is made anew each render; its key is which app it is
   const app = useMemo(() => found, [key]);
@@ -92,14 +94,15 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     onPanel?.(key && panelTitle ? { app: key, title: panelTitle, badge } : null);
   }, [onPanel, key, panelTitle, badge]);
 
-  const now = useRef({ conversation, messages, showMessage });
-  now.current = { conversation, messages, showMessage };
+  const now = useRef({ conversation, messages, showMessage, navigation });
+  now.current = { conversation, messages, showMessage, navigation };
   const run = useCallback(
     (name: string, args: Record<string, unknown>, pressed: boolean) => {
-      const { conversation, messages, showMessage } = now.current;
+      const { conversation, messages, showMessage, navigation } = now.current;
       const context = {
         conversation: conversation!,
         showMessage,
+        navigation,
         message: (id: unknown) => {
           const message = messages.find((m) => m.id === id);
           if (!message) throw new Error('No such message in this conversation');
@@ -115,7 +118,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     async (action: AppAction, text: string, messageId?: string) => {
       say({ failure: null });
       if (action.act) await run(action.act.name, { ...action.act.args, text }, true);
-      else frame.current?.press({ id: action.id, messageId, text });
+      frame.current?.press({ id: action.id, messageId, text });
     },
     [run, say],
   );
@@ -160,7 +163,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     </div>
   );
   return {
-    shown,
+    shown: app?.trial ? null : shown,
     press,
     failure: state.failure,
     frame: !drawer ? <div hidden>{body}</div> : drawer.element && createPortal(body, drawer.element),

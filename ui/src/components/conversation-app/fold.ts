@@ -1,4 +1,4 @@
-import { APP_FILE, AttachmentType, FlowMessageKind, type FlowMessage } from '@sdk/entities/flow-message';
+import { APP_FILE, AttachmentType, FlowMessageKind, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 
 /** The kinds that only tell a person something. Every other kind is a card or a line of its own. */
@@ -18,7 +18,7 @@ export function mayFold(
   selfIds: ReadonlyArray<string | null | undefined>,
   asks: (messageId: string) => boolean,
 ): boolean {
-  const kind = fm.kind ?? FlowMessageKind.USER;
+  const kind = messageKind(fm) || FlowMessageKind.USER;
   if (!TELLS.has(kind) || fm.is_draft || fm.is_private || fm.invite || fm.app || asks(fm.id ?? '')) return false;
   if (kind !== FlowMessageKind.DIAGNOSIS && authoredBy(senderOf(fm), selfIds)) return false;
   return !(fm.attachment ?? []).some(({ attachment_type: type, data }) => {

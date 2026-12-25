@@ -1,6 +1,10 @@
 import { CHANNEL_ACT } from '@sdk/apps/conversation-app';
+import { FSRef } from '@sdk';
 import type { Conversation } from '@sdk/entities/conversation';
-import type { FlowMessage } from '@sdk/entities/flow-message';
+import { CARD_FILE, type FlowMessage } from '@sdk/entities/flow-message';
+import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
+import { SHIPPED_APP } from './shipped-actions';
 
 /** What an action works on: the conversation on screen. An app names messages by id and never brings one. */
 export interface ActionContext {
@@ -8,17 +12,22 @@ export interface ActionContext {
   message: (id: unknown) => FlowMessage;
   /** Bring a message into view. */
   showMessage: (id: string) => void;
+  navigation: NavigationActions;
 }
 
-type Action = (context: ActionContext, args: Record<string, unknown>) => unknown;
+export type Action = (context: ActionContext, args: Record<string, unknown>) => unknown;
+
+/** The value a message is drawn by (its `card.value.json`), or null: it carries none, or it cannot be read here. */
+async function cardOf(message: FlowMessage): Promise<unknown> {
+  const card = message.attachment?.find((a) => a.local_path?.split('/').pop() === CARD_FILE);
+  return card ? JSON.parse(await new FSRef(card.local_path!, LOCAL_COMPUTE_NODE).read()) : null;
+}
 
 /** Read or show what the app was already given. Any app may. */
 const ANY_APP: Record<string, Action> = {
   'message.show': ({ message, showMessage }, args) => showMessage(message(args.message).id ?? ''),
+  'message.value': ({ message }, args) => cardOf(message(args.message)),
 };
-
-/** What a shipped app may do: each runs the SDK function its screen always ran. */
-const SHIPPED_APP: Record<string, Action> = {};
 
 /**
  * Do what an app asked for by name. `pressed`: the ask is a button Flowpad drew and the person pressed, which is the

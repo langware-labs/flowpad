@@ -137,9 +137,9 @@ export interface UseAttachments {
   download: () => Promise<void>;
 }
 
-/** Parse the non-structural TYPE_ID (entity) attachments into TypeIds. Shared
- *  by the transcript bubble and the context panel so both read one list. */
-function buildEntities(fm: FlowMessage | null | undefined): TypeId[] {
+/** Parse the non-structural TYPE_ID (entity) attachments into TypeIds. Shared by the transcript bubble,
+ *  the context panel and the conversation's app so all read one list. */
+export function attachedEntities(fm: FlowMessage | null | undefined): TypeId[] {
   if (!fm) return [];
   return (fm.attachment ?? [])
     .filter((a) => a.attachment_type === AttachmentType.TYPE_ID)
@@ -205,7 +205,7 @@ function buildItems(fm: FlowMessage | null | undefined, messageId: string): Atta
 /** What a message with no text carries, named for a one-line preview: the types it shares
  *  ("Claude Session"), then its file names. Empty when it carries nothing a person would name. */
 export function attachmentSummary(fm: FlowMessage | null | undefined): string {
-  const types = [...new Set(buildEntities(fm).map((t) => t.type))].map(labelForType);
+  const types = [...new Set(attachedEntities(fm).map((t) => t.type))].map(labelForType);
   const files = (fm?.attachment ?? [])
     .filter((a) => a.attachment_type === AttachmentType.FILE)
     .map((a) => attachmentDataString(a).split('/').pop() ?? '')
@@ -250,7 +250,7 @@ export function useAttachments(fm: FlowMessage | null | undefined, messageId: st
   // Cheap to derive (a filter+map over a handful of attachments) and always
   // reflects the current fm — no memo/dep-array bookkeeping to keep in sync.
   const items = buildItems(fm, messageId);
-  const entities = buildEntities(fm);
+  const entities = attachedEntities(fm);
   const downloaded = fm?.body_downloaded ?? false;
   // Both prompt generations count: legacy PROMPT and entity-backed TYPE_ID.
   const hasPrompt = (fm?.attachment ?? []).some(isPromptAttachment);

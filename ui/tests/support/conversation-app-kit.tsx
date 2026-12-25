@@ -9,6 +9,7 @@ import type { AppActionEvent, AppShown } from '@sdk/apps/conversation-app';
 import { Conversation, type IConversation } from '@sdk/entities/conversation';
 import { FlowMessage } from '@sdk/entities/flow-message';
 import { ConversationAppFrame, type ConversationAppHandle } from '@src/components/conversation-app/ConversationAppFrame';
+import { attachedEntities } from '@src/components/conversation/useAttachments';
 import { ME, type Row } from './conversation-screen';
 import { runAppIn } from './locked-app';
 
@@ -42,8 +43,9 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
   const { html, shipped = true, texts = {}, onCall = noCall } = app;
   const active = { key: 'under-test', shipped, load: () => Promise.resolve(html), texts: () => texts };
   const conversation = new Conversation({ id: '33333333-3333-4333-8333-333333333333', title: 'A talk', ...app.conversation } as never);
-  const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '' };
+  const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '', entitiesOf: attachedEntities };
   const said: AppShown[] = [];
+  let answered = 0;
   const opened = { replies: [], calls: [], failures: [], stopped: [] } as Pick<OpenedApp, 'replies' | 'calls' | 'failures' | 'stopped'>;
   const handle = createRef<ConversationAppHandle>();
   const view = (rows: Row[]) => (
@@ -60,7 +62,7 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
       onOpenPage={() => {}}
       onCall={(name, args) => {
         opened.calls.push({ name, args });
-        return onCall(name, args);
+        return onCall(name, args).finally(() => (answered += 1));
       }}
       onActionFailed={(why) => opened.failures.push(why)}
       onStopped={(why) => opened.stopped.push(why)}
@@ -69,6 +71,8 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
   const { rerender } = render(view(messages));
   const page = await runAppIn(`conversation-app-${slot}`);
   await waitFor(() => expect(said.length + opened.stopped.length, 'the app said what it shows').toBeGreaterThan(0));
+  // What it reads is answered, and drawn.
+  await waitFor(() => expect(answered).toBe(opened.calls.length));
   return {
     ...opened,
     page,
@@ -90,8 +94,7 @@ export function conformsAsConversationApp(name: string, app: AppUnderTest, messa
       cleanup();
       const oneByOne = await openApp(app, []);
       rows.forEach((_, i) => oneByOne.hears(rows.slice(0, i + 1)));
-      await waitFor(() => expect(oneByOne.shown()).toEqual(shown));
-      expect(oneByOne.page.body.textContent).toBe(drawn);
+      await waitFor(() => expect([oneByOne.shown(), oneByOne.page.body.textContent]).toEqual([shown, drawn]));
       expect([...atOnce.stopped, ...oneByOne.stopped]).toEqual([]);
     });
 
@@ -107,7 +110,7 @@ export function conformsAsConversationApp(name: string, app: AppUnderTest, messa
         if (Array.isArray(value)) return value.map(nasty);
         return value && typeof value === 'object' ? withNasty(value as Row) : value;
       };
-      const KEEP = /^(id|type|kind|status|state|.*_id|.*_ids|.*_date|.*_at|attachment|shared_context.*|sender)$/;
+      const KEEP = /^(id|type|kind|status|state|tone|pointer|.*_id|.*_ids|.*_date|.*_at|attachment|shared_context.*|sender)$/;
       const withNasty = (row: Row): Row =>
         Object.fromEntries(Object.entries(row).map(([k, v]) => [k, KEEP.test(k) ? v : nasty(v)])) as Row;
       const { page, stopped } = await openApp(app, messages().map(withNasty));
@@ -119,7 +122,7 @@ export function conformsAsConversationApp(name: string, app: AppUnderTest, messa
     it('proposes nothing and does nothing until a button is pressed', async () => {
       const { replies, calls } = await openApp(app, messages());
       expect(replies).toEqual([]);
-      expect(calls.filter(({ name }) => !/\.(value|state)$/.test(name)), 'only reads').toEqual([]);
+      expect(calls.filter(({ name }) => !/\.(value|state|held)$/.test(name)), 'only reads').toEqual([]);
     });
   });
 }

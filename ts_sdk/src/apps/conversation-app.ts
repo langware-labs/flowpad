@@ -33,7 +33,10 @@ export interface AppMessage {
   mine: boolean;
   /** When it was sent (ISO). */
   at: string;
+  /** What it is (`FlowMessageKind`): a person's words, a help request, what an automation answered. */
   kind: string;
+  /** The names of the files it carries that are on this computer. */
+  files: string[];
   /** What it did (approved, merged), when its channel says so. */
   mark: IMessageMark | null;
   /** The typeids it carries. */
@@ -49,6 +52,8 @@ export interface AppConversation {
   id: string;
   title: string;
   kind: string;
+  /** What it is of, where its channel says so: `trigger-<id>` for an automation's. */
+  source_id: string;
   /** It ended: a merged pull request, a call hung up. */
   ended: boolean;
   /** What its channel lets a person do to the whole conversation. */
@@ -73,7 +78,7 @@ export interface AppCall {
 }
 
 /** A button Flowpad draws for the app: the channel's own shape, so both are drawn by one toolbar. With `act`
- *  Flowpad does that itself on the press; without it the app hears the press (`onAction`). */
+ *  Flowpad does that itself on the press, and the app hears the press (`onAction`) once it is done. */
 export type AppAction = Pick<IActionSpec, 'id' | 'label'> & Partial<IActionSpec> & { act?: AppCall };
 
 /** What the app wants shown. Everything is optional; what it leaves out is not drawn. */
@@ -120,8 +125,9 @@ export interface AppAnswer {
 
 export interface ConversationApp {
   slot: NanoSlot;
-  /** The app's words in the person's language, by the name it gave them; empty for an app that brings its own. */
-  texts: Record<string, string>;
+  /** The app's own `words` in the person's language, each `{name}` in them filled from `values`. An app that comes
+   *  with no translation says what it wrote. */
+  text(words: string, values?: Record<string, unknown>): string;
   saved: unknown;
   save(data: unknown): Promise<void>;
   /** Hear the messages: everything loaded at once, then every change. A late listener hears what is loaded. */
@@ -146,6 +152,9 @@ export interface MessagesBatch {
   changed: AppMessage[];
   removed: string[];
 }
+
+/** Flowpad did not do what the app asked (`act`). One nobody catches is said to the person; the app goes on. */
+export class NotDone extends Error {}
 
 const reason = (error: unknown) => String((error as Error)?.message ?? error);
 
@@ -176,13 +185,16 @@ export function conversationAppOf(nano: NanoApp): ConversationApp {
     const { call, value, error } = data as AppAnswer;
     const asked = waiting.get(call);
     waiting.delete(call);
-    if (error !== undefined) asked?.reject(new Error(error));
+    if (error !== undefined) asked?.reject(new NotDone(error));
     else asked?.resolve(value);
   });
 
+  const translated = (nano.input?.value.texts ?? {}) as Record<string, string>;
+
   return {
     slot: nano.slot,
-    texts: (nano.input?.value.texts ?? {}) as Record<string, string>,
+    text: (words, values = {}) =>
+      (translated[words] ?? words).replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole)),
     saved: nano.saved,
     save: nano.save,
     onMessages(handler) {

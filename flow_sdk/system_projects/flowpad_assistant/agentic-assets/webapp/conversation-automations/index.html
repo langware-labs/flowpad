@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>What an automation answered</title></head>
+  <body>
+    <main class="app"></main>
+    <script type="module">
+      import { conversationApp, h } from '/sdk/flowpad-sdk.js';
+      const app = await conversationApp.start();
+      const t = app.text;
+      const STATUS = {
+        done: ['good', t('Done')],
+        expired: ['warn', t('Expired')],
+        needs_review: ['warn', t('Needs review')],
+        missed: ['warn', t('Missed')],
+        failed: ['bad', t('Failed')],
+        cancelled: ['', t('Cancelled')],
+      };
+      /** What each answer's card says, and which of them has a session already: read once each. */
+      const cards = new Map();
+      const asked = new Set();
+      let now = null;
+
+      const time = (at) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      const chip = (card) => {
+        const [tone, label] = STATUS[card?.status] ?? [];
+        return label && h('span', { class: 'chip', 'data-tone': tone }, label);
+      };
+      const latest = (m) => {
+        const card = cards.get(m.id);
+        return h('section', { class: 'card' },
+          h('div', { class: 'row' }, chip(card), h('span', { class: 'grow muted small' }, time(m.at))),
+          h('p', {}, card?.summary || m.text),
+          ...(card?.details ?? []).map((d) => h('div', { class: 'fact' }, h('span', {}, d.label), h('span', {}, d.value))));
+      };
+      const earlier = (m) =>
+        h('button', { class: 'line', onclick: () => app.act('message.show', { message: m.id }) },
+          h('span', { class: 'grow' }, cards.get(m.id)?.summary || m.text), chip(cards.get(m.id)),
+          h('span', { class: 'muted small' }, time(m.at)));
+
+      function draw() {
+        const results = now.all.filter((m) => m.kind === 'automation_result').reverse();
+        const [newest, ...rest] = results;
+        document.querySelector('.app').replaceChildren(
+          ...(newest ? [latest(newest)] : []),
+          ...(rest.length ? [h('h2', {}, t('Earlier')), h('div', { class: 'card list' }, ...rest.map(earlier))] : []));
+        const rule = now.conversation.source_id.startsWith('trigger-');
+        app.show({
+          toolbar: rule ? [{ id: 'rule', label: t('Open the automation'), icon_name: 'Zap', act: { name: 'automation.open' } }] : [],
+          actions: Object.fromEntries(results.filter((m) => m.entities.length).map((m) => [m.id, [{
+            id: 'ask', icon_name: 'MessageSquareText', act: { name: 'automation.ask', args: { report: m.entities[0] } },
+            label: asked.has(m.id) ? t('Back to the session') : t('Ask about this'),
+          }]])),
+          panel: newest ? { title: t('Latest result') } : null,
+        });
+        return results;
+      }
+      async function read(m) {
+        if (cards.has(m.id)) return;
+        cards.set(m.id, null);
+        const [card, session] = await Promise.all([
+          app.act('message.value', { message: m.id }).catch(() => null),
+          m.entities.length ? app.act('automation.state', { report: m.entities[0] }).catch(() => null) : null,
+        ]);
+        if (session?.asked) asked.add(m.id);
+        if (card?.spec_kind === 'automation.result') cards.set(m.id, card);
+        if (session?.asked || cards.get(m.id)) draw();
+      }
+      app.onMessages((update) => {
+        now = update;
+        draw().forEach(read);
+      });
+      app.onAction(({ id, messageId }) => {
+        if (id === 'ask') draw(asked.add(messageId));
+      });
+    </script>
+  </body>
+</html>

@@ -275,6 +275,13 @@ export interface Attachment {
 
 export type AttachmentReference = Pick<Attachment, 'attachment_type' | 'data'>;
 
+/** What a message is. The hub drops `kind` from some rows; the file a help request or a diagnosis carries says it too. */
+export function messageKind(fm: Pick<IFlowMessage, 'kind' | 'attachment'>): string {
+  const carries = (name: string) => (fm.attachment ?? []).some((a) => attachmentDataString(a).split('/').pop() === name);
+  if (fm.kind === FlowMessageKind.HELP_REQUEST || carries(HELP_REQUEST_FILE)) return FlowMessageKind.HELP_REQUEST;
+  return carries(DIAGNOSIS_FILE) ? FlowMessageKind.DIAGNOSIS : (fm.kind ?? '');
+}
+
 /** Read the backend's missing-asset result; pending downloads are not warnings. */
 export function isAttachmentMissing(
   fm: Pick<IFlowMessage, 'body_downloaded' | 'body_missing_attachments'>,

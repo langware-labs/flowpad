@@ -17,6 +17,7 @@ import { NanoFrame, type NanoFrameHandle } from '@src/components/nano-app/NanoFr
 import { proposedText } from '@src/components/nano-app/ProposedReply';
 import { errorMessage } from '@src/lib/error-message';
 import type { ActiveApp } from './active-app';
+import look from './app-look.css?raw';
 import { AppFeed, type Viewer } from './feed';
 import { readShown } from './shown';
 
@@ -100,6 +101,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
       [feed],
     );
 
+    const page = useMemo(() => html.replace(/<head[^>]*>/i, (head) => `${head}<style>${look}</style>`), [html]);
     const key = savedKey(app, conversation);
     const opened = useMemo(
       () => ({ input: { kind: 'conversation.app', value: { texts: app.texts?.() ?? {} } }, saved: readSaved(key) }),
@@ -108,7 +110,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
     return (
       <NanoFrame
         ref={frame}
-        source={{ mode: 'locked', html }}
+        source={{ mode: 'locked', html: page }}
         slot={slot}
         title={app.key}
         opened={opened}

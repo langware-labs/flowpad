@@ -22,7 +22,7 @@ const POLICY = [
 
 /** The same import an app of this computer writes answers the guest: one file, both ways of showing it. */
 const SDK_MODULE = `data:text/javascript,${encodeURIComponent(
-  'const sdk = globalThis.flowpadSdk; export const nano = sdk.nano, conversationApp = sdk.conversationApp;',
+  'export const { nano, conversationApp, h } = globalThis.flowpadSdk;',
 )}`;
 const RUNTIME =
   `<style>${pageCss}</style><script type="importmap">${JSON.stringify({ imports: { '/sdk/flowpad-sdk.js': SDK_MODULE } })}</script>` +

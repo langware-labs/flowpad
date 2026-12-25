@@ -84,11 +84,11 @@ import { syncConversationMessages } from '@src/components/stream-inbox-view/stre
 import {
   FlowMessageKind,
   markFlowMessagesReceived,
-  DIAGNOSIS_FILE,
-  HELP_REQUEST_FILE,
+  messageKind,
 } from '@sdk/entities/flow-message';
 import { FlowMessageBubble } from './FlowMessageBubble';
-import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
+import { messageSummary } from './ChannelMessageExtras';
+import { attachedEntities } from './useAttachments';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
@@ -236,13 +236,8 @@ export interface ConversationEmbed {
   staff?: ConversationParticipant[];
 }
 
-/** The file a message carries, by name (a row a channel delivered may have lost its kind; the file still says it). */
-const carriesFile = (fm: FlowMessage, name: string) =>
-  (fm.attachment ?? []).some((f) => attachmentFileName(f) === name);
-const isHelpRequestMessage = (fm?: FlowMessage | null): boolean =>
-  !!fm && (fm.kind === FlowMessageKind.HELP_REQUEST || carriesFile(fm, HELP_REQUEST_FILE));
-const isDiagnosisMessage = (fm?: FlowMessage | null): boolean =>
-  !!fm && !isHelpRequestMessage(fm) && (fm.kind === FlowMessageKind.DIAGNOSIS || carriesFile(fm, DIAGNOSIS_FILE));
+const isHelpRequestMessage = (fm?: FlowMessage | null): boolean => !!fm && messageKind(fm) === FlowMessageKind.HELP_REQUEST;
+const isDiagnosisMessage = (fm?: FlowMessage | null): boolean => !!fm && messageKind(fm) === FlowMessageKind.DIAGNOSIS;
 
 /** No drafts: one array, so a query with nothing to show hands the feed the same list every render. */
 const NO_DRAFTS: FlowMessage[] = [];
@@ -1339,6 +1334,7 @@ export function ConversationView({
     () => ({
       selfIds,
       nameOf: (fm: FlowMessage) => participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
+      entitiesOf: attachedEntities,
     }),
     [selfIds, participants],
   );

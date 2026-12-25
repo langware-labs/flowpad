@@ -174,6 +174,8 @@ export default defineConfig(({ mode }) => {
           path.resolve(__dirname, '../ts_sdk'),
           // Vendor marks the landing pages bundle (they render on the hub, which serves no icon packs).
           path.resolve(__dirname, '../flow_sdk/server/icons/brands/assets'),
+          // The conversation apps Flowpad ships (`components/conversation-app/shipped.ts`).
+          path.resolve(__dirname, '../flow_sdk/system_projects/flowpad_assistant/agentic-assets/webapp'),
           path.resolve(env.HOME || '~', 'pty_sync/src/pty-sync'),
         ],
       },

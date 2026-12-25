@@ -1,9 +1,10 @@
 /**
- * What a LOCKED nano-app gets under `/sdk/flowpad-sdk.js`: `nano` and `conversationApp`, and nothing that can
- * reach a network. It is bundled alone (`ui/nano-guest-plugin.ts`) and put into the frame by the host, so it
+ * What a LOCKED nano-app gets under `/sdk/flowpad-sdk.js`: `nano`, `conversationApp` and the DOM builder `h`, and
+ * nothing that can reach a network. It is bundled alone (`ui/nano-guest-plugin.ts`) and put into the frame by the host, so it
  * must import only files that import no SDK: `ui/tests/unit/nano-layers.test.ts` holds that.
  */
-import { conversationAppOf, type ConversationApp } from './conversation-app';
+import { h } from '../viewers/dom';
+import { APP_ACTION_FAILED, conversationAppOf, NotDone, type ConversationApp } from './conversation-app';
 import { mountSlot, nanoApp, type NanoApp } from './nano-core';
 import {
   NANO_ERROR_MESSAGE,
@@ -50,7 +51,11 @@ function wear({ theme, dir, tokens }: NanoSkin): void {
 const failed = (error: unknown) =>
   postToHost({ type: NANO_ERROR_MESSAGE, message: String((error as Error)?.message ?? error) });
 window.addEventListener('error', (event) => failed(event.error ?? event.message));
-window.addEventListener('unhandledrejection', (event) => failed(event.reason));
+window.addEventListener('unhandledrejection', ({ reason }) => {
+  if (!(reason instanceof NotDone)) failed(reason);
+  else running?.emit(APP_ACTION_FAILED, { error: reason.message });
+});
+let running: NanoApp | undefined;
 
 async function start(): Promise<NanoApp> {
   const opened = await new Promise<NanoOpened>((resolve) => {
@@ -62,13 +67,14 @@ async function start(): Promise<NanoApp> {
   });
   wear(opened.skin);
   onHostMessage<NanoSkin & { type: string }>(THEME_MESSAGE, wear);
-  return nanoApp({
+  return (running = nanoApp({
     slot: mountSlot(opened.slot),
     input: opened.input,
     saved: opened.saved,
     save: (saved) => Promise.resolve(postToHost({ type: NANO_SAVE_MESSAGE, saved })),
-  });
+  }));
 }
 
+export { h };
 export const nano = { start };
 export const conversationApp = { start: async (): Promise<ConversationApp> => conversationAppOf(await start()) };

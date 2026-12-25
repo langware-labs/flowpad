@@ -14,7 +14,7 @@ import { ME, message, OTHER, uuid } from '../support/conversation-screen';
 const row = (n: number, text = `text ${n}`, over = {}) => new FlowMessage(message(uuid(n), text, over) as never);
 const talk = (over: Partial<IConversation> = {}) =>
   new Conversation({ id: '33333333-3333-4333-8333-333333333333', title: 'A talk', ...over } as never);
-const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '' };
+const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '', entitiesOf: () => [] };
 
 describe('what an app is sent', () => {
   it('500 messages at once, then only what moved', () => {
@@ -39,7 +39,7 @@ describe('what an app is sent', () => {
     const [mine, theirs] = new AppFeed().next(talk(), [row(1, 'hi', { sender_id: ME }), row(2)], viewer)!.changed;
     expect([mine.mine, theirs.mine, theirs.sender_name]).toEqual([true, false, 'Dana']);
     expect(Object.keys(mine).sort()).toEqual([
-      'at', 'entities', 'id', 'issue', 'it_reply', 'it_request', 'kind', 'mark', 'mine', 'sender_id', 'sender_name', 'text',
+      'at', 'entities', 'files', 'id', 'issue', 'it_reply', 'it_request', 'kind', 'mark', 'mine', 'sender_id', 'sender_name', 'text',
     ]);
   });
 });

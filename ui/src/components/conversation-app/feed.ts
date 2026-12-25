@@ -1,16 +1,25 @@
 import type { AppConversation, AppMessage, MessagesBatch } from '@sdk/apps/conversation-app';
 import type { Conversation } from '@sdk/entities/conversation';
-import type { FlowMessage } from '@sdk/entities/flow-message';
+import { AttachmentType, attachmentDataString, isAttachmentMissing, messageKind, type FlowMessage } from '@sdk/entities/flow-message';
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
+import type { TypeId } from '@sdk/models/TypeId';
 
-/** Who is looking, and what the people of the conversation are called. */
+/** Who is looking, and how the screen that shows the conversation reads a message. */
 export interface Viewer {
   selfIds: ReadonlyArray<string | null | undefined>;
   nameOf: (message: FlowMessage) => string;
+  /** The entities it carries, without what every message carries. */
+  entitiesOf: (message: FlowMessage) => TypeId[];
 }
 
+/** The files of a message that are on this computer, by name. */
+const filesHere = (m: FlowMessage) =>
+  (m.attachment ?? [])
+    .filter((a) => a.attachment_type === AttachmentType.FILE && (a.local_path || m.body_downloaded) && !isAttachmentMissing(m, a))
+    .map((a) => attachmentDataString(a).split('/').pop() ?? '');
+
 /** A message as an app reads it: named fields only, never the row (`ts_sdk/src/apps/conversation-app.ts`). */
-export function appMessage(m: FlowMessage, { selfIds, nameOf }: Viewer): AppMessage {
+export function appMessage(m: FlowMessage, { selfIds, nameOf, entitiesOf }: Viewer): AppMessage {
   const at = new Date(m.sent_at ?? m.created_date ?? 0);
   return {
     id: m.id ?? '',
@@ -19,9 +28,10 @@ export function appMessage(m: FlowMessage, { selfIds, nameOf }: Viewer): AppMess
     sender_name: nameOf(m),
     mine: authoredBy(senderOf(m), selfIds),
     at: Number.isNaN(at.getTime()) ? '' : at.toISOString(),
-    kind: m.kind ?? '',
+    kind: messageKind(m),
+    files: filesHere(m),
     mark: m.mark ?? null,
-    entities: m.sharedContextEntities?.map(String) ?? [],
+    entities: entitiesOf(m).map(String),
     issue: m.issue_reply ?? null,
     it_request: m.it_request ?? null,
     it_reply: m.it_reply ?? null,
@@ -32,6 +42,7 @@ const appConversation = (c: Conversation): AppConversation => ({
   id: c.id ?? '',
   title: c.title ?? '',
   kind: c.kind ?? '',
+  source_id: c.channel_source_id ?? '',
   ended: !!c.ended_at,
   actions: c.channel_spec?.actions ?? [],
 });
