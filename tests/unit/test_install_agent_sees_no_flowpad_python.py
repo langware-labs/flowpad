@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,6 +75,31 @@ def test_every_other_worker_keeps_the_flow_pin():
     apply_worker_env(env, _Process())
 
     assert env["PATH"].split(SEP)[0] == VENV_BIN
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Claude runs the file in a POSIX shell only")
+@pytest.mark.skipif(not (Path(VENV_BIN) / FLOW_EXE).exists(), reason="no `flow` beside this interpreter to pin")
+def test_claude_keeps_the_flow_pin_in_a_login_shell(tmp_path, monkeypatch):
+    """Claude falls back to a login shell when saving the person's shell takes too long, and the profile runs again."""
+    installed = tmp_path / "installed"
+    installed.mkdir()
+    (installed / "flow").write_text("#!/bin/sh\n")
+    (installed / "flow").chmod(0o755)
+    (tmp_path / ".bash_profile").write_text(f'export PATH="{installed}:$PATH"\n')
+    outer = tmp_path / "outer.sh"  # this backend was itself launched from a Claude session of another Flowpad
+    outer.write_text(f'export PATH="{installed}:$PATH" OUTER=ran\n')
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(outer))
+    process = _Process()
+    process.driver = SimpleNamespace(name="claude")
+    env = apply_worker_env({"PATH": os.environ["PATH"]}, process)
+
+    def login_shell(command: str) -> str:
+        return subprocess.run(
+            ["bash", "-lc", command], env={**env, "HOME": str(tmp_path)}, capture_output=True, text=True
+        ).stdout.strip()
+
+    assert login_shell("command -v flow") == str(installed / "flow"), "the profile no longer wins: this test is blind"
+    assert login_shell('. "$CLAUDE_ENV_FILE"; command -v flow; echo "$OUTER"').split() == [f"{VENV_BIN}/flow", "ran"]
 
 
 def test_the_base_interpreter_goes_too_and_nothing_else():

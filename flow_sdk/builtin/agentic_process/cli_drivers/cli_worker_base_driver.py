@@ -34,6 +34,7 @@ import importlib
 import logging
 import os
 import re
+import shlex
 import shutil
 import signal
 import sys
@@ -577,7 +578,34 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
         pinned = flow_cli_env_path(env.get("PATH"))
         if pinned:
             env["PATH"] = pinned
+            if process.driver.name == "claude" and sys.platform != "win32":
+                env.setdefault(CLAUDE_ENV_FILE, _claude_shell_env_file())
     return env
+
+
+#: Names a file Claude Code runs before each shell command.
+CLAUDE_ENV_FILE = "CLAUDE_ENV_FILE"
+
+
+def _claude_shell_env_file() -> str:
+    """The file that keeps the ``flow`` pin in Claude's own shell; codex has its ``_shell_path_flags``.
+
+    Claude saves the person's shell once, with the PATH it was started with, and runs each command in that copy. When
+    saving takes over 10 s (a busy machine), it runs them in a login shell instead: the profile puts its folders in
+    front of the pin, and ``flow`` is the installed release (2026-12-25: an agent could not hang up a call).
+
+    A file this backend was itself started with runs first: the person's own, or that of the Flowpad whose session
+    launched this one.
+    """
+    from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    path = Path(get_instance_settings().instance_dir) / "claude_shell_env.sh"
+    pin = f'export PATH={shlex.quote(str(Path(sys.executable).parent))}:"$PATH"\n'
+    outer = os.environ.get(CLAUDE_ENV_FILE)
+    first = f"[ -f {shlex.quote(outer)} ] && . {shlex.quote(outer)}\n" if outer and outer != str(path) else ""
+    atomic_write(path, (first + pin).encode())
+    return str(path)
 
 
 #: Set by :func:`apply_worker_env` on a worker that must not see Flowpad's own interpreter; read
