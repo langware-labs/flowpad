@@ -54,20 +54,23 @@
         });
         return results;
       }
-      async function read(m) {
-        if (cards.has(m.id)) return;
-        cards.set(m.id, null);
-        const [card, session] = await Promise.all([
-          app.act('message.value', { message: m.id }).catch(() => null),
-          m.entities.length ? app.act('automation.state', { report: m.entities[0] }).catch(() => null) : null,
+      /** The cards of the results not read yet, and which of those have a session: drawn once, when all are here. */
+      async function read(results) {
+        const fresh = results.filter((m) => !cards.has(m.id));
+        if (!fresh.length) return;
+        fresh.forEach((m) => cards.set(m.id, null));
+        const about = fresh.filter((m) => m.entities.length);
+        const [state, ...found] = await Promise.all([
+          about.length && app.act('automation.state', { reports: about.map((m) => m.entities[0]) }).catch(() => null),
+          ...fresh.map((m) => app.act('message.value', { message: m.id }).catch(() => null)),
         ]);
-        if (session?.asked) asked.add(m.id);
-        if (card?.spec_kind === 'automation.result') cards.set(m.id, card);
-        if (session?.asked || cards.get(m.id)) draw();
+        about.filter((m) => state?.asked.includes(m.entities[0])).forEach((m) => asked.add(m.id));
+        fresh.forEach((m, i) => found[i]?.kind === 'automation.result' && cards.set(m.id, found[i].value));
+        draw();
       }
       app.onMessages((update) => {
         now = update;
-        draw().forEach(read);
+        read(draw());
       });
       app.onAction(({ id, messageId }) => {
         if (id === 'ask') draw(asked.add(messageId));

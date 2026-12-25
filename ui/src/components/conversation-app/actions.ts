@@ -1,8 +1,7 @@
 import { CHANNEL_ACT } from '@sdk/apps/conversation-app';
-import { FSRef } from '@sdk';
 import type { Conversation } from '@sdk/entities/conversation';
 import { CARD_FILE, type FlowMessage } from '@sdk/entities/flow-message';
-import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import { valueAt } from '@src/components/value-viewer/value-file';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { SHIPPED_APP } from './shipped-actions';
 
@@ -18,9 +17,9 @@ export interface ActionContext {
 export type Action = (context: ActionContext, args: Record<string, unknown>) => unknown;
 
 /** The value a message is drawn by (its `card.value.json`), or null: it carries none, or it cannot be read here. */
-async function cardOf(message: FlowMessage): Promise<unknown> {
+function cardOf(message: FlowMessage) {
   const card = message.attachment?.find((a) => a.local_path?.split('/').pop() === CARD_FILE);
-  return card ? JSON.parse(await new FSRef(card.local_path!, LOCAL_COMPUTE_NODE).read()) : null;
+  return card ? valueAt(card.local_path!) : null;
 }
 
 const words = (value: unknown) => (typeof value === 'string' ? value : '');

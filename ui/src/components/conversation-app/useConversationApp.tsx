@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import type { AppAction, AppShown } from '@sdk/apps/conversation-app';
 import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
+import { deepEqual } from '@sdk/utils/deep-equal';
 import { ProposedReply } from '@src/components/nano-app/ProposedReply';
 import { errorMessage } from '@src/lib/error-message';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
@@ -123,6 +124,9 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     [run, say],
   );
 
+  // An app says all it shows each time, also when nothing moved: only what is new draws the chat again.
+  const onShown = (shown: AppShown) =>
+    setState((held) => (held.stopped === null && deepEqual(held.shown, shown) ? held : { ...held, shown, stopped: null }));
   const frameIn = (slot: 'panel' | 'page') =>
     app && conversation && state.html !== null ? (
       <ConversationAppFrame
@@ -135,7 +139,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
         messages={messages}
         viewer={viewer}
         // The app beside the chat is the one that speaks for it; its page is only looked at.
-        onShown={slot === 'panel' ? (next) => say({ shown: next, stopped: null }) : undefined}
+        onShown={slot === 'panel' ? onShown : undefined}
         onReply={(proposed) => say({ proposed })}
         onOpenPage={() => onPage(true)}
         onCall={(name, args) => run(name, args, false)}

@@ -37,10 +37,29 @@ export function hostBrand(): { primary: string; primaryInk: string } {
   };
 }
 
+const heard = new Set<() => void>();
+let watch: MutationObserver | null = null;
+
 /** Hear every change of that look. Theme, palette, view mode and language are all written on `<html>`, each by its
- *  own provider and AFTER the components below it, so the page is watched and not the providers. */
+ *  own provider and AFTER the components below it, so the page is watched and not the providers. One watcher for
+ *  every frame, and it speaks only when what a frame wears moved: `<html>` is written for much else. */
 export function onHostSkin(changed: () => void): () => void {
-  const seen = new MutationObserver(changed);
-  seen.observe(document.documentElement, { attributeFilter: ['class', 'style', 'dir', 'data-view'] });
-  return () => seen.disconnect();
+  const look = () => JSON.stringify([hostSkin(), hostBrand()]);
+  if (!watch) {
+    let worn = look();
+    watch = new MutationObserver(() => {
+      const now = look();
+      if (now === worn) return;
+      worn = now;
+      heard.forEach((tell) => tell());
+    });
+    watch.observe(document.documentElement, { attributeFilter: ['class', 'style', 'dir', 'data-view'] });
+  }
+  heard.add(changed);
+  return () => {
+    heard.delete(changed);
+    if (heard.size) return;
+    watch?.disconnect();
+    watch = null;
+  };
 }

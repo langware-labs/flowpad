@@ -65,7 +65,7 @@
           more?.length && h('section', { class: 'card' }, h('h2', {}, t('Details')), ...more),
           mine && held.items.length > 0 && h('section', { class: 'card list' }, h('h2', {}, t('Not shared')), ...held.items.map(heldFile)),
           mine && state.desk && canAsk() && h('p', { class: 'muted small' }, t('Opens a support conversation with {desk}', { desk: state.desk })),
-          state.worker_process_id && h('button', { class: 'quiet', onclick: () => app.act('help.open_session') }, t('Open the diagnosis worker')),
+          state.worker_process_id && h('button', { class: 'quiet', onclick: () => app.act('help.open_session', { process: state.worker_process_id }) }, t('Open the diagnosis worker')),
         ].filter(Boolean);
       }
       const canAsk = () => !state.reported && ['open', 'fixed', 'ok'].includes(state.state);
@@ -95,8 +95,10 @@
       async function read(whole) {
         clearTimeout(again);
         const [was, said] = [state?.state, JSON.stringify([state, held])];
+        const readHeld = () => app.act('help.held').catch(() => ({ items: [] }));
+        const started = whole && about()?.mine ? readHeld() : null;
         state = await app.act('help.state').catch(() => null);
-        if (about()?.mine && (whole || state?.state !== was)) held = await app.act('help.held').catch(() => ({ items: [] }));
+        if (started || (about()?.mine && state?.state !== was)) held = await (started ?? readHeld());
         // Redrawn only when it says something new: a file opened below stays open.
         if (JSON.stringify([state, held]) !== said) draw();
         else tell();

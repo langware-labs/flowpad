@@ -4,6 +4,7 @@ import {
   AgenticProcess,
   archiveConversation,
   dataManager,
+  ExpressionNode,
   FLOWPAD_ASSISTANT_PROJECT_UNAME,
   helpRequestDiagnosis,
   helpRequestFix,
@@ -36,15 +37,22 @@ function issueOf(message: FlowMessage) {
   return { issue, id: issue.issue_typeid.startsWith(`${Issue.type}-`) ? issue.issue_typeid.slice(Issue.type.length + 1) : '' };
 }
 
-/** The session a report was already asked about in, when there is one. */
-async function sessionAbout(report: string) {
-  const query = new QueryFilter({ match: { target_typeid_str: report, process_type: ProcessKind.Analysis } });
-  const sessions = await AgenticProcess.query<AgenticProcess>(new QueryRequest({ type: AgenticProcess.type, scope: [], query }), true);
-  return mostRecentProcess(sessions);
+/** The sessions these reports were already asked about in. */
+function sessionsAbout(reports: string[]) {
+  const query = new QueryFilter({
+    match: new ExpressionNode({
+      op: '$AND',
+      operands: [
+        new ExpressionNode({ op: '$EQ', operands: ['process_type', ProcessKind.Analysis] }),
+        new ExpressionNode({ op: '$IN', operands: ['target_typeid_str', reports] }),
+      ],
+    }),
+  });
+  return AgenticProcess.query<AgenticProcess>(new QueryRequest({ type: AgenticProcess.type, scope: [], query }), true);
 }
 
 async function askAbout({ conversation, navigation }: ActionContext, report: string) {
-  const session = await sessionAbout(report);
+  const session = mostRecentProcess(await sessionsAbout([report]));
   if (session?.id) return void (await navigation.openShellProcess(session.id));
   const project = await dataManager.getByTypeId<Project>(new TypeId(Project.type, `@${FLOWPAD_ASSISTANT_PROJECT_UNAME}`));
   if (!project?.fs_storage_mount_path) throw new Error(t`Could not open the session`);
@@ -81,7 +89,9 @@ async function openMachine(message: FlowMessage) {
 export const SHIPPED_APP: Record<string, Action> = {
   'automation.open': ({ conversation, navigation }) =>
     navigation.openDock(DockPointer.forAutomations({ trigger: (conversation.channel_source_id ?? '').slice(Trigger.type.length + 1) })),
-  'automation.state': async (_, args) => ({ asked: !!(await sessionAbout(String(args.report))) }),
+  'automation.state': async (_, args) => ({
+    asked: (await sessionsAbout((args.reports as unknown[]).map(String))).map((session) => session.target_typeid_str),
+  }),
   'automation.ask': (context, args) => askAbout(context, String(args.report)),
 
   'issue.set_status': ({ message }, args) => {
@@ -109,10 +119,7 @@ export const SHIPPED_APP: Record<string, Action> = {
     await archiveConversation({ conversation_id: conversation.id });
     useDiagnosisLinks.getState().markDone(conversation.id);
   },
-  'help.open_session': async ({ conversation, navigation }) => {
-    const { worker_process_id: worker } = await helpRequestDiagnosis(conversation.id);
-    if (worker) await navigation.openShellProcess(worker);
-  },
+  'help.open_session': ({ navigation }, args) => navigation.openShellProcess(String(args.process)),
 
   'it.enable_and_run': async ({ conversation, message }, args) => {
     const { reply, agent } = itReplyOf(message(args.message));

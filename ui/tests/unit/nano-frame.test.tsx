@@ -4,6 +4,7 @@ import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { NanoFrame, type NanoFrameHandle } from '@src/components/nano-app/NanoFrame';
 import { lockedDocument } from '@src/components/nano-app/locked-document';
+import { onHostSkin } from '@src/components/nano-app/skin';
 import { runAppIn } from '../support/locked-app';
 
 const APP = `<html><head></head><body><template data-slot="panel"><p>panel</p></template><main data-slot="page">page</main>
@@ -46,6 +47,17 @@ describe('a locked nano-app', () => {
     expect(page.documentElement.style.getPropertyValue('--background')).toBe('0 0% 7%');
     act(() => void document.documentElement.style.setProperty('--background', '0 0% 99%'));
     await waitFor(() => expect(page.documentElement.style.getPropertyValue('--background')).toBe('0 0% 99%'));
+  });
+
+  it('is told of a new look, and of no other change of the page around it', async () => {
+    const told = vi.fn();
+    const stop = onHostSkin(told);
+    document.documentElement.style.setProperty('--keyboard-inset', '12px');
+    await Promise.resolve();
+    expect(told).not.toHaveBeenCalled();
+    document.documentElement.style.setProperty('--background', '0 0% 42%');
+    await waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+    stop();
   });
 
   it('hears events and answers, saves, asks for another slot, and says when its script failed', async () => {

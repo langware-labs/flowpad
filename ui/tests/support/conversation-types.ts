@@ -2,6 +2,7 @@
  * One conversation of each special type, with the parts its screen draws: what the sanity tests open
  * (`conversation-types-sanity`) and what the shipped apps are run over (`shipped-conversation-apps`).
  */
+import { readValue } from '@sdk/viewers/kinds';
 import { ME, message, uuid, type Row } from './conversation-screen';
 
 export interface ConversationType {
@@ -40,7 +41,7 @@ export const AUTOMATIONS: ConversationType = {
       attachment: [file('card.value.json'), { attachment_type: 'type_id', data: `spec-${uuid(92)}` }],
     }),
   ],
-  answers: { 'message.value': AUTOMATION_CARD, 'automation.state': { asked: false } },
+  answers: { 'message.value': readValue(AUTOMATION_CARD), 'automation.state': { asked: [] } },
 };
 
 export const PR_ACTIONS = [

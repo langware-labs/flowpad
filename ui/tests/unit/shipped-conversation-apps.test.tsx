@@ -37,10 +37,11 @@ describe('Automations', () => {
     const app = await openApp(underTest(AUTOMATIONS), [earlier, ...AUTOMATIONS.messages()]);
     await waitFor(() => expect(app.page.body.textContent).toContain('14 today'));
     expect([...app.page.querySelectorAll('.line')]).toHaveLength(1);
+    expect(app.calls.filter((c) => c.name === 'automation.state'), 'one question for all of them').toHaveLength(1);
     expect(app.shown().actions).toEqual({ [uuid(101)]: [expect.objectContaining({ label: 'Ask about this' })] });
   });
   it('goes back to the session a result was already asked about in', async () => {
-    const app = await openApp(underTest(AUTOMATIONS, { 'automation.state': { asked: true } }), AUTOMATIONS.messages());
+    const app = await openApp(underTest(AUTOMATIONS, { 'automation.state': { asked: [`spec-${uuid(92)}`] } }), AUTOMATIONS.messages());
     await waitFor(() => expect(labels(app.shown().actions?.[uuid(101)])).toEqual(['Back to the session']));
   });
 });
