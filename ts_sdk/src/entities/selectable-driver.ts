@@ -102,8 +102,8 @@ export class CloudDriver extends APIEntity<CloudDriver> {
 
   /** Whether the command line is signed in here, and as whom. It asks nothing of the person. `known`: the backend's
    *  last answer, for a window told that it changed; the command line is not run again. */
-  access(known = false): Promise<CloudAccessState> {
-    return this.call('access', 'GET', known ? { known } : undefined);
+  access(known = false, signal?: AbortSignal): Promise<CloudAccessState> {
+    return this.call('access', 'GET', known ? { known } : undefined, signal);
   }
 
   /** Sign it in: the provider's own page opens in a browser, and this answers when it is finished. */
@@ -126,8 +126,14 @@ export class CloudDriver extends APIEntity<CloudDriver> {
     return this.call('browser', 'POST', { browser });
   }
 
-  private call(action: string, method: 'GET' | 'POST', given?: Record<string, string | boolean>): Promise<CloudAccessState> {
+  private call(
+    action: string,
+    method: 'GET' | 'POST',
+    given?: Record<string, string | boolean>,
+    signal?: AbortSignal,
+  ): Promise<CloudAccessState> {
     const info = new ActionInfo(action, CloudDriver.type, String(this.id), method);
+    if (signal) info.abortSignal = signal;
     if (given) info[method === 'GET' ? 'queryParameters' : 'bodyParameters'] = given;
     return dataManager.callAction<undefined, CloudAccessState>(info);
   }

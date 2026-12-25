@@ -31,7 +31,8 @@ export function useSecretManager(projectId: string | null, options?: { enabled?:
   const enabled = !!projectId && options?.enabled !== false;
   const query = useQuery({
     queryKey: [...SECRET_MANAGER_KEY, projectId ?? ''],
-    queryFn: () => credentialsService.vaultList(projectId as string),
+    // With its signal a read is this one's own: a change during it is read again, not answered by it.
+    queryFn: ({ signal }) => credentialsService.vaultList(projectId as string, { signal }),
     enabled,
   });
   const refresh = useRefreshSecretManager();
@@ -201,10 +202,17 @@ export function useLinkCloud(projectId: string) {
 
 const cloudAccessKey = (id: unknown) => ['cloud-access', String(id)];
 
-/** `driver` changed: read what the backend now knows of it. Its command line is not run once more by every window. */
+const reading = new Map<string, AbortController>();
+
+/** `driver` changed: read what the backend now knows of it. Its command line is not run once more by every window.
+ *  A read of an earlier change is dropped: its answer is from before this one. */
 async function readChanged(qc: QueryClient, driver: CloudDriver) {
+  const id = String(driver.id);
+  reading.get(id)?.abort();
+  const { signal } = reading.set(id, new AbortController()).get(id)!;
   try {
-    qc.setQueryData<CloudAccessState>(cloudAccessKey(driver.id), await driver.access(true));
+    const now = await driver.access(true, signal);
+    if (!signal.aborted) qc.setQueryData<CloudAccessState>(cloudAccessKey(id), now);
   } catch {
     // Still what it said before; the next time it is asked says it.
   }
