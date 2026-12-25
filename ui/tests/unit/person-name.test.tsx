@@ -25,7 +25,7 @@ const openDock = vi.hoisted(() => vi.fn());
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock }, currentDock: null }) }));
 vi.mock('@sdk/react/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useAuth: () => ({ cloudUser: { id: 'me', email: 'me@local.test' } }),
+  useAuth: () => ({ cloudUser: { id: 'me', email: 'me@local.test', name: 'Me' } }),
 }));
 
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
@@ -146,13 +146,14 @@ it("a contact's card: where the two talk, on every channel, and a row opens the 
 });
 
 it("the user's own card: their accounts, each can be removed; nothing to trust and no conversations", () => {
-  const me = new User({ id: '33333333-3333-4333-8333-333333333333', uname: 'local', user_id: 'me', name: 'Me' });
+  const me = new User({ id: '33333333-3333-4333-8333-333333333333', uname: 'local', user_id: 'me', name: 'Typed by me' });
   me.profiles = [{ channel: 'whatsapp', address: '972500000142' }];
   state.contacts = [me];
   const remove = vi.spyOn(User.prototype, 'removeProfile').mockResolvedValue();
   render(<ContactName contact={{ name: 'Me', user_id: 'me' }} />);
   fireEvent.click(screen.getByTestId('person-name'));
 
+  expect(within(screen.getByTestId('contact-dialog')).getByRole('heading', { level: 2 }).textContent, 'the name they typed, not their account\'s').toBe('Typed by me');
   expect(screen.queryByTestId('contact-trusted')).toBeNull();
   expect(screen.queryByTestId('contact-conversations')).toBeNull();
   fireEvent.click(screen.getByTestId('contact-profile-remove'));

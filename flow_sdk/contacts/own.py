@@ -83,8 +83,8 @@ async def _join(accounts: list[ContactProfile], *, again: bool = False) -> None:
 
 
 async def _signed_in_as(person: dict) -> "User":
-    """``person`` (the hub's record) is who sits here, by the name their account has. Somebody else than before:
-    nothing of the last one stays."""
+    """``person`` (the hub's record) is who sits here, by the name their account has unless they typed one of their own
+    (``name_overridden``). Somebody else than before: nothing of the last one stays."""
     from flow_sdk.builtin.agent_calls import retitle_calls  # noqa: PLC0415
     from flow_sdk.builtin.user import User, normalize_email  # noqa: PLC0415
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
@@ -92,12 +92,14 @@ async def _signed_in_as(person: dict) -> "User":
     user_id, email, name = str(person["id"]), normalize_email(person.get("email")), (person.get("name") or "").strip()
     async with get_db_driver().write_transaction():  # read and write in one step (``User.upsert_contact``)
         me = await User.get_local()
-        renamed = bool(name) and name != me.name
-        if me.user_id == user_id and not renamed:
-            return me
         if me.user_id and me.user_id != user_id:
             me.email, me.user_id, me.profiles, me.linked_at, me.trusted = None, None, [], {}, False
-        me.name = name or me.name
+            me.name_overridden = False
+        renamed = bool(name) and name != me.name and not me.name_overridden
+        if me.user_id == user_id and not renamed:
+            return me
+        if renamed:
+            me.name = name
         me.take(User(user_id=user_id, email=email))
         # The hub gives an email to one account: whoever is filed here under it is the person who just signed in.
         me = await me.absorb([

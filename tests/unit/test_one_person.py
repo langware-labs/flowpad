@@ -104,7 +104,11 @@ async def test_somebody_else_signing_in_starts_a_new_profile(me):
     me = await own._signed_in_as({"id": first, "email": mail, "name": "Work Me"})
     assert me.user_id == first and me.lists("email", mail), "the hub's email is one more account of theirs"
     assert me.name == "Work Me", "called what their account is called, here and in the app"
-    me = await own._signed_in_as({"id": second, "email": f"b-{mail}"})
+    me.name, me.name_overridden = "Typed by me", True
+    await me.save()
+    assert (await own._signed_in_as({"id": first, "email": mail, "name": "Work Me"})).name == "Typed by me"
+    me = await own._signed_in_as({"id": second, "email": f"b-{mail}", "name": "Second"})
+    assert me.name == "Second", "the name the last one typed is not theirs"
     assert (me.user_id, me.email, me.profiles) == (second, f"b-{mail}", [])
     stale = await User(user_id=str(mint_uuid()), email=mail).save()
     me = await own._signed_in_as({"id": first, "email": mail})

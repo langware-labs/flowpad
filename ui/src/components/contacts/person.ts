@@ -82,7 +82,8 @@ export function usePeople(enabled = contactsAvailable()): PersonLookup {
       const isMe = personKeys(person).some((key) => me.keys.has(key));
       const contact = isMe ? me.own : findContact(contacts, person);
       const given = person?.channel ? person.name || person.address : person && personName(person);
-      const knownAs = ((isMe && (cloudUser?.name || localUser?.name)) || contact?.name)?.trim() || undefined;
+      // The user's own row says what they are called: the name they typed, else their account's. A hub page has none.
+      const knownAs = ((isMe && localUser?.name) || contact?.name || (isMe && cloudUser?.name) || '').trim() || undefined;
       return { name: knownAs || given?.trim() || '', knownAs, contact, isMe, trusted: !!person && !!contact?.trusted && contact.holds(person) };
     },
     [contacts, me, cloudUser?.name, localUser?.name],
