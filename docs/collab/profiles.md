@@ -12,7 +12,7 @@ tags:
 - profiles.team_trust
 description: Who the user knows — profiles, connections, groups and trust — on this
   machine and in the cloud, and what an untrusted sender's message may start.
-version: 2
+version: 3
 ---
 # Profiles
 
@@ -69,7 +69,7 @@ requirements:
 ```statements
 tag: profiles.local
 statements:
-  - text: All of the user's profiles are saved locally by default, privacy matter
+  - text: All of the user's profiles are saved locally by default - privacy first
     basis: stated
     about:
       - flow_sdk/contacts/own.py
