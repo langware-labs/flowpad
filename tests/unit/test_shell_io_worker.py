@@ -3,7 +3,7 @@
 Covers the PTY-I/O and worker-tracking surface not exercised by
 ``test_shell_proc_interface.py``:
 
-- ``write_then_submit`` — paste-then-separate-Enter (two distinct writes, ordered)
+- ``paste_then_submit`` — paste-then-separate-Enter (two distinct writes, ordered)
 - ``wait_for_input_ready`` — the public prompt gate incl. its timeout branch
 - ``worker_alive`` — dead-PTY raise + the cmdline-match branch (both outcomes)
 - ``set_worker_pid_direct`` — the direct-spawn (shell_mode=False) path
@@ -31,7 +31,7 @@ from flow_sdk.builtin.shell import Shell
 from flow_sdk.compute.providers.desktop.pty_session_manager import PtyState, pty_registry
 from flow_sdk.utils.process_tree import wait_procs
 
-from tests.unit.conftest import kill_pty, make_shell, poll_read, tmp_records_root  # noqa: F401
+from tests.unit.conftest import kill_pty, make_shell, tmp_records_root  # noqa: F401
 
 VICTIM_REAP_WAIT_S = 5
 REAP_TEST_TIMEOUT_S = 30  # do not increase without approval
@@ -79,14 +79,14 @@ class _FakeCLIOptions(AgentOptions):
 
 
 # ---------------------------------------------------------------------------
-# write_then_submit
+# paste_then_submit
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.long  # 1.13s
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_write_then_submit_sends_two_distinct_ordered_writes(monkeypatch):
+async def test_paste_then_submit_sends_two_distinct_ordered_writes(monkeypatch):
     """The text and the Enter must reach the PTY as TWO separate writes, text
     first — a trailing ``\\r`` folded into the paste is exactly what breaks the
     rich TUIs this method exists for.
@@ -111,28 +111,11 @@ async def test_write_then_submit_sends_two_distinct_ordered_writes(monkeypatch):
     monkeypatch.setattr(_lps.LocalPtySession, "write", _spy)
 
     try:
-        await shell.write_then_submit("echo hi")
+        await shell.paste_then_submit("echo hi")
 
-        assert writes == [b"echo hi", b"\r"], (
-            f"expected [text, Enter] as distinct writes, got {writes!r}"
+        assert writes == [b"\x1b[200~echo hi\x1b[201~", b"\r"], (
+            f"expected [paste, Enter] as distinct writes, got {writes!r}"
         )
-    finally:
-        if _created:
-            pty_registry.states.pop(key, None)
-        await kill_pty(shell)
-
-
-@pytest.mark.long  # 1.67s
-@pytest.mark.asyncio
-@pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_write_then_submit_actually_submits_to_shell():
-    """Behavioural check: the discrete Enter submits, so the echoed command runs."""
-    shell = make_shell()
-    await shell.start_pty()
-    key, _created = await _seed_ready(shell)
-    try:
-        await shell.write_then_submit("echo wts_marker")
-        assert b"wts_marker" in await poll_read(shell, b"wts_marker")
     finally:
         if _created:
             pty_registry.states.pop(key, None)

@@ -143,7 +143,7 @@ class CopilotDriver:
     process_hooks_use_assets = True
     preassign_interactive_session_id = True
     # Copilot's TUI treats a pasted prompt ending in \r as literal text — needs
-    # a discrete Enter after the paste settles (Shell.write_then_submit).
+    # a discrete Enter after the paste settles (Shell.paste_then_submit).
     pty_submits_on_paste = False
     # Real Copilot CLI 1.0.70 PTY captures show the ``Session: <n> AIC used``
     # status only on the main composer screen, never on folder trust. It is a

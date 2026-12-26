@@ -1894,7 +1894,7 @@ class WorkerDriver(Protocol):
     # True iff this vendor's interactive TUI submits a pasted prompt that ends
     # in ``\r`` (claude). False for TUIs that treat the trailing ``\r`` as
     # literal text and need a discrete Enter after the paste settles (copilot,
-    # codex) — see ``Shell.write_then_submit`` and the ``prompt-pty`` action.
+    # codex) — see ``Shell.paste_then_submit`` and the ``prompt-pty`` action.
     pty_submits_on_paste: bool
     # Composer-ready marker for the vendor's interactive TUI, or None. When a
     # first prompt must be TYPED into the PTY (``pty_submits_on_paste`` False

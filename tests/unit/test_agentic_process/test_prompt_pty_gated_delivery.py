@@ -25,6 +25,7 @@ class _GatedShell:
     def __init__(self):
         self._composer = asyncio.Event()
         self.submitted: list[str] = []
+        self.glued: list[str] = []
 
     def release_composer(self):
         self._composer.set()
@@ -36,6 +37,9 @@ class _GatedShell:
 
     async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
+
+    async def write(self, text: str) -> None:
+        self.glued.append(text)
 
 
 class _LaunchArgDriver:
@@ -50,7 +54,6 @@ class _LaunchArgDriver:
 
 def _fake_process(shell, *, driver, running: bool):
     starts: list[str | None] = []
-    sent: list = []
 
     async def _shell():
         return shell
@@ -61,9 +64,6 @@ def _fake_process(shell, *, driver, running: bool):
     async def _start_pty(instruction=None, **_kw):
         starts.append(instruction)
         return SimpleNamespace(status="SUCCESS")
-
-    async def _send(data):
-        sent.append(data)
 
     async def _reconcile_name(**_kw):
         return None
@@ -77,15 +77,15 @@ def _fake_process(shell, *, driver, running: bool):
         shell=_shell,
         is_running=_is_running,
         start_pty=_start_pty,
-        send=_send,
         reconcile_name=_reconcile_name,
     )
+    fake.send = AgenticProcess.send.__get__(fake)
     fake._typed_pty_delivery = AgenticProcess._typed_pty_delivery.__get__(fake)
     fake._schedule_gated_pty_delivery = AgenticProcess._schedule_gated_pty_delivery.__get__(fake)
     fake._note_transcript_size_at_prompt = lambda: (
         None
     )  # the turn baseline has its own tests (stream_transcript_idle_turn_end)
-    return fake, starts, sent
+    return fake, starts
 
 
 async def _settle():
@@ -95,7 +95,7 @@ async def _settle():
 
 async def test_cold_launch_dropping_vendor_launches_blank_and_types_after_the_composer():
     shell = _GatedShell()
-    proc, starts, sent = _fake_process(shell, driver=CopilotDriver(), running=False)
+    proc, starts = _fake_process(shell, driver=CopilotDriver(), running=False)
 
     await AgenticProcess.prompt.__get__(proc)(MESSAGE)
     await _settle()
@@ -107,32 +107,32 @@ async def test_cold_launch_dropping_vendor_launches_blank_and_types_after_the_co
     await _settle()
 
     assert shell.submitted == [MESSAGE], "the prompt is typed exactly once, verbatim"
-    assert sent == []
+    assert shell.glued == []
 
 
 async def test_hot_launch_dropping_vendor_types_through_the_gate_not_a_raw_paste():
     shell = _GatedShell()
     shell.release_composer()
-    proc, starts, sent = _fake_process(shell, driver=CopilotDriver(), running=True)
+    proc, starts = _fake_process(shell, driver=CopilotDriver(), running=True)
 
     await AgenticProcess.prompt.__get__(proc)(MESSAGE)
     await _settle()
 
     assert starts == []
-    assert sent == [], "a raw paste with a trailing CR is literal text to copilot"
+    assert shell.glued == [], "a raw paste with a trailing CR is literal text to copilot"
     assert shell.submitted == [MESSAGE]
 
 
 @pytest.mark.parametrize("pattern", [None, re.compile(r"READY")], ids=["no-marker", "composer-marker"])
 async def test_a_working_launch_argument_is_kept(pattern):
     shell = _GatedShell()
-    proc, starts, sent = _fake_process(shell, driver=_LaunchArgDriver(pattern), running=False)
+    proc, starts = _fake_process(shell, driver=_LaunchArgDriver(pattern), running=False)
 
     await AgenticProcess.prompt.__get__(proc)(MESSAGE)
     await _settle()
 
     assert starts == [MESSAGE]
-    assert shell.submitted == [] and sent == []
+    assert shell.submitted == [] and shell.glued == []
 
 
 @pytest.mark.parametrize("queued", [True, False], ids=["queue-head", "start-argument"])

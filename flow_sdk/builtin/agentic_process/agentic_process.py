@@ -206,8 +206,8 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
-# Gap between typing and Enter for TUIs that don't submit on paste (claude/codex/copilot);
-# mirrors Shell.write_then_submit's submit_delay. A vendor that submits on paste gets no gap.
+# Gap ``submit`` leaves between staged input and Enter for TUIs that don't submit on paste
+# (claude/codex/copilot). A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
 
 # Classification threshold (nothing waits on this): a worker that exits less
@@ -4621,7 +4621,7 @@ class AgenticProcess(Entity):
                 return staged
         if await self._is_live_pty():
             # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
-            # the typed text as input, so the box settles first, as in ``write_then_submit``.
+            # the typed text as input, so the box settles first.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
             turn_cut.note_press(str(self.shell_id))
@@ -4696,7 +4696,7 @@ class AgenticProcess(Entity):
         """Write text or raw bytes to the live PTY stdin.
 
         - str: submitted as a prompt — ``shell.write()`` (text + \\r in one write), or
-          ``shell.write_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
+          ``shell.paste_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
         - bytes: sent directly to the PTY without modification (use for control
           sequences like b"\\x1b" where appending \\r would break the intent)
 
@@ -4710,7 +4710,7 @@ class AgenticProcess(Entity):
         elif self.driver.pty_submits_on_paste:
             await shell.write(data)
         else:
-            await shell.write_then_submit(data)
+            await shell.paste_then_submit(data)
 
     async def stream_transcript(self, timeout: float = 300, poll_interval: float = 0.2):
         """Async-iterate JSONL transcript entries as the worker writes them.
@@ -5442,10 +5442,7 @@ class AgenticProcess(Entity):
         if landed.is_set():
             return True
         try:
-            if self.driver.pty_submits_on_paste:
-                await shell.write(message)
-            else:
-                await shell.paste_then_submit(message)
+            await self.send(message)
         except Exception:
             logger.debug("prompt-pty: typed delivery failed", exc_info=True)
         return True
@@ -5714,13 +5711,8 @@ class AgenticProcess(Entity):
                             # below starts streaming while we wait. A warm
                             # composer passes the gate instantly.
                             needs_initial_type = True
-                        elif submits_on_paste:
-                            await self.send(message)
                         else:
-                            shell = await self.shell()
-                            if shell is None:
-                                raise RuntimeError("No shell linked for PTY submit")
-                            await shell.paste_then_submit(message)
+                            await self.send(message)
                     else:
                         launch_instruction, needs_initial_type = self._cold_pty_delivery_plan(
                             self.driver,
@@ -5757,14 +5749,8 @@ class AgenticProcess(Entity):
                         blind_delivered.set()
                         if user_turn_landed.is_set():
                             return
-                        shell = await self.shell()
-                        if shell is None:
-                            return
                         try:
-                            if submits_on_paste:
-                                await shell.write(message)
-                            else:
-                                await shell.paste_then_submit(message)
+                            await self.send(message)
                         except Exception:
                             logger.debug("prompt-pty: blind delivery write failed", exc_info=True)
 

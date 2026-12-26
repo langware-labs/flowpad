@@ -74,10 +74,10 @@ membership is the `Tab` entity, see [docs/tab-management.md](../tab-management.m
 | --- | --- |
 | `write(text)` | Gate on `_wait_for_shell_ready()`, then write `text + "\r"` in one write (as if typed) |
 | `write_raw(data: bytes)` | Send raw bytes verbatim (control sequences: ESC, Ctrl-C, Ctrl-D). No gate, no `\r` |
-| `write_then_submit(text, submit_delay=0.4)` | Type text, settle, then send Enter as a **separate** write — required by rich TUI agents (Copilot CLI, Codex) that treat a trailing `\r` in a paste as literal text |
+| `paste_then_submit(text)` | Paste text (bracketed), then send Enter as a **separate** write once the terminal is quiet: rich TUI agents (Claude, Codex, Copilot CLI) read an Enter glued to the text, or typed right after it, as part of the paste |
 | `read() -> bytes` | Non-destructive replay of accumulated PTY output from the disk stream file; `b""` if none |
 | `output()` | Async generator streaming live PTY output; delegates to `self.pty.output()` |
-| `wait_for_input_ready(timeout=5.0)` | Public prompt gate. `write`/`write_then_submit` call it internally; a raw `write_raw` (e.g. `AgenticProcess.input`) must call it FIRST or a fresh TUI drops keystrokes |
+| `wait_for_input_ready(timeout=5.0)` | Public prompt gate. `write`/`paste_then_submit` call it internally; a raw `write_raw` (e.g. `AgenticProcess.input`) must call it FIRST or a fresh TUI drops keystrokes |
 | `launch(cmd, instruction=None) -> WorkerExecutionInfo` | shell-mode path: inject `cmd.to_shell_string(...)` via `write()`, poll ≤1s for the worker child PID, persist `worker_pid`/`worker_name`/`last_launch_cmd` |
 | `set_env(**vars)` | Persist env vars on the entity and inject live (`export`/`set`) if `status=running` |
 

@@ -308,6 +308,7 @@ def _fake_process(shell, *, driver=None):
         shell=_shell,
     )
     fake._typed_pty_delivery = AgenticProcess._typed_pty_delivery.__get__(fake)
+    fake.send = AgenticProcess.send.__get__(fake)
     return fake
 
 
@@ -590,13 +591,12 @@ class _HangShell:
         await asyncio.Event().wait()  # marker never appears — gate hangs
         return False  # pragma: no cover - unreachable
 
-    async def write(self, text: str) -> None:
-        self.submitted.append(text)
-        self._land_user_row(text)
-
     async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self._land_user_row(text)
+
+    async def write_raw(self, data: bytes) -> None:
+        assert data == b"\r"  # the nudge presses Enter; it never types the prompt again
 
     def _land_user_row(self, text: str) -> None:
         line = json.dumps(
@@ -664,11 +664,6 @@ async def _stream_a_prompt(tmp_path, shell_type, *, worker_status, inactivity_ti
     fake._pty_turn_complete = AgenticProcess._pty_turn_complete
     fake._pty_inactivity_result = _spy_inactivity
 
-    sent: list[bytes] = []
-
-    async def _send(data: bytes):
-        sent.append(data)
-
     async def _is_running():
         return True  # hot composer-gated path → needs_initial_type, no start_pty
 
@@ -678,7 +673,7 @@ async def _stream_a_prompt(tmp_path, shell_type, *, worker_status, inactivity_ti
     async def _notify():
         return None
 
-    fake.send = _send
+    fake.send = AgenticProcess.send.__get__(fake)
     fake.is_running = _is_running
     fake._persist_transcript_session_id = _persist
     fake.notify_updated = _notify
