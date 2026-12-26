@@ -12,6 +12,7 @@ from flow_sdk._compat import UTC, StrEnum  # 3.10-safe StrEnum (project pins py3
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
+from flow_sdk.builtin.required_app import RequiredApp
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
@@ -130,6 +131,7 @@ _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
     {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact",
+     "required_app",
      # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
      "archived_at"}
 )
@@ -259,6 +261,9 @@ class Conversation(ProjectedFields, Entity):
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
     marks: List[MessageMarkSpec] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The app it needs, by the people in it, and which one that is here. Projected by ``required_app.refresh``.
+    #: PRIVATE: what is installed here is this machine's.
+    required_app: Optional[RequiredApp] = APIField(None, sharing=Sharing.PRIVATE)
     remote_project_id: Optional[str] = APIField(None)
     remote_project_name: Optional[str] = APIField(None)
     # A conversation written here FOR the hub, not there yet — an ask for help captured before
@@ -323,7 +328,7 @@ class Conversation(ProjectedFields, Entity):
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at) or required_app.refresh (required_app)"
     )
 
     @classmethod

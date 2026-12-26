@@ -138,8 +138,8 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         people=caps.people.value if caps is not None else "none",
         address_kind=address_kind_of(key),  # the channel's, whichever driver reads it: a WhatsApp number is a phone
         actions=list(actions_of(cls)),
-        # A channel with verdicts is one people decide things in: what each decided is shown beside it.
-        app="conversation-actions" if any(a.done_mark for a in actions_of(cls)) else "",
+        # The channel's own app; else, for one with verdicts (people decide things in it), what each decided.
+        app=getattr(driver, "conversation_app", "") or ("conversation-actions" if any(a.done_mark for a in actions_of(cls)) else ""),
     )
 
 

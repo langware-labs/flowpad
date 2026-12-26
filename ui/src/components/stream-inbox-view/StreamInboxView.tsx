@@ -130,6 +130,7 @@ import {
   isDeskTicket,
 } from '@src/components/conversation/conversation-category';
 import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
+import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
@@ -606,6 +607,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   // One sender from another channel: the row names their contact, where trust and the matcher live.
   const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
   const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
+  const AppIcon = useAppIcon(conv);
   // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
   const agentSpoke = !!latestMessage && senderOf(latestMessage)?.kind === SenderKind.Agent;
   const AgentIcon = iconForType('agent');
@@ -717,7 +719,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     onDelete: () => conv.id && onRequestDelete({ kind: deleteKind, conversationId: conv.id }),
   }).filter((spec) => desktopStreamInbox || !PER_MACHINE_ROW_ACTIONS.has(spec.key));
   if (mobile) {
-    const ChannelIcon = attribution?.icon ?? iconForType(Conversation.type);
+    const ChannelIcon = attribution?.icon ?? AppIcon ?? iconForType(Conversation.type);
     return (
       <div
         ref={rowRef}
@@ -971,6 +973,7 @@ export const ConversationListRow = memo(function ConversationListRow({
             className="me-1"
           />
         )}
+        {AppIcon && <AppIcon className="me-1.5 inline-block size-4 align-[-3px] text-muted-foreground" data-testid="stream-inbox-row-app" />}
         {/* dir="auto" isolates each part: an RTL subject + RTL snippet would otherwise
             merge into one RTL run that pushes the subject past the truncated edge. */}
         {toggleLabel ? (

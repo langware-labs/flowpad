@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -19,6 +20,7 @@ import flow_sdk.models.entities  # noqa: F401 — full registry
 from flow_sdk._compat import UTC
 from flow_sdk.app.actions.flow_message_action import _download_and_unpack_bundle
 from flow_sdk.asset_exchange import hub, status
+from flow_sdk.asset_exchange.possession import describe
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import BODY_FILENAME, BodyStatus, FlowMessage, value_attachment
 from flow_sdk.builtin.flow_message_bundle import _reindex_root, pack_bundle
@@ -26,7 +28,7 @@ from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
-from flow_sdk.schema.data_spec.asset_exchange_spec import AssetExchangeLine
+from flow_sdk.schema.data_spec.asset_exchange_spec import AssetExchangeLine, ExchangedAsset
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,14 @@ class Room:
             await row.destroy()
         return sent
 
+    async def danas(self, type_name: str, make: "Callable[[Path], Path]") -> "tuple[ExchangedAsset, FlowMessage]":
+        """An asset of Dana's, and her share of it as it left her machine; her machine is gone."""
+        dana = await self.folder("dana")
+        row = await self.index(dana, type_name, make(Path(dana.fs_storage_mount_path)))
+        asset, share = await describe(row), await self.packed(DANA, row)
+        erase(dana)
+        return asset, share
+
     async def arrives(self, sent: FlowMessage, who: Someone) -> FlowMessage:
         """The message, then its files, the way live delivery and the catch-up after being offline both bring them."""
         sent.body_status, sent.attachment_filename = BodyStatus.READY, BODY_FILENAME
@@ -134,6 +144,20 @@ def write_skill(root: Path, name: str, body: str = "Do it.") -> Path:
     folder = root / ".claude/skills" / name
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: d\n---\n\n{body}\n", encoding="utf-8")
+    return folder
+
+
+def write_web_app(root: Path, page: str = "<!doctype html><title>Review board</title>", **said) -> Path:
+    folder = root / "agentic-assets/webapp/review-board"
+    write_json(folder / "webapp.json", {"name": "review-board", "title": "Review board", **said})
+    (folder / "index.html").write_text(page)
+    return folder
+
+
+def write_channel(root: Path, source: str) -> Path:
+    folder = root / "agentic-assets/data_driver/pager"
+    write_json(folder / "data_driver.json", {"schema": 1, "name": "pager", "ns": "axtest", "title": "Pager"})
+    (folder / "source.py").write_text(source)
     return folder
 
 

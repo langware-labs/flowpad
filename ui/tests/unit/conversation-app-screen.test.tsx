@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FSRef } from '@sdk';
 import { APP_OF_KIND, SHIPPED_APPS } from '@src/components/conversation-app/shipped';
 import { conformsAsConversationApp } from '../support/conversation-app-kit';
 import { isOffered, ME, message, offers, openConversation, press, shows, timesShown, uuid } from '../support/conversation-screen';
@@ -53,6 +54,7 @@ describe('a conversation with an app', () => {
     await waitFor(() => expect(folded()?.textContent).toContain('2 messages'));
     expect([...page.querySelectorAll('[data-slot-mounted] li')].map((li) => li.textContent)).toEqual(['finding: a leak', 'finding: a race']);
     expect(drawer()?.textContent, 'its tab opened by itself, with its count').toContain('Findings 2');
+    expect(page.querySelector('.on')?.textContent, 'nothing is clicked: the person is on the newest').toBe('my own note');
     expect([timesShown('finding: a leak'), timesShown('Please look at it'), timesShown('my own note')]).toEqual([0, 1, 1]);
     expect(isOffered('Answer them')).toBe(true);
 
@@ -89,20 +91,34 @@ describe('a conversation with an app', () => {
 
   it('opens its full page by address, and goes back to the chat', async () => {
     await opened();
+    await waitFor(() => expect(drawer()).not.toBeNull());
     await press('Open all');
     const page = await runAppIn('conversation-app-page');
+    expect(drawer(), 'its tab does not say the same beside it').toBeNull();
     await waitFor(() => expect(page.querySelectorAll('main li').length).toBe(2));
     expect(page.querySelector<HTMLElement>('main')!.hidden).toBe(false);
     await press('← Back to the conversation');
     await waitFor(() => expect(document.querySelector('[data-testid="conversation-app-full"]')).toBeNull());
+    expect(drawer(), 'and is back with the chat').not.toBeNull();
+    const panel = await runAppIn('conversation-app-panel');
+    await waitFor(() => expect(panel.querySelector('.seen')?.textContent, 'with what the page kept').toBe('Seen 2'));
   });
 
-  it('a message the address names is drawn, whatever the app folds', async () => {
+  it('a message the address names is drawn, whatever the app folds, and is the current one', async () => {
     const rows = talk();
     openConversation(conversation(), rows, { selected: rows[1].id });
-    await runAppIn('conversation-app-panel');
+    const page = await runAppIn('conversation-app-panel');
     await waitFor(() => expect(folded()?.textContent).toContain('1 message'));
     expect([timesShown('finding: a leak'), timesShown('finding: a race')]).toEqual([1, 0]);
+    expect(page.querySelector('.on')?.textContent, 'and the app knows the person is on it').toBe('finding: a leak');
+  });
+
+  it('says that a button is done, and takes no press on it', async () => {
+    await opened([message(uuid(++ids), 'Please look at it'), message(uuid(++ids), 'finding: a typo (fixed)')]);
+    await waitFor(() => expect(folded()).not.toBeNull());
+    fireEvent.click(folded()!);
+    await shows('Fixed ·');
+    expect(isOffered('Check again')).toBe(false);
   });
 
   it('a closed panel stays closed the next time, and keeps running', async () => {
@@ -166,3 +182,45 @@ conformsAsConversationApp("the guide's example", { html: /```html\n([\s\S]*?)```
   ...talk(),
   message(uuid(++ids), 'Is it done?'),
 ]);
+
+describe('a conversation that needs an app', () => {
+  const theirs = `micro_app-${uuid(9001)}`;
+  const mine = uuid(9002);
+  /** Dana says what the conversation needs; `local`: what it is on this computer, once installed. */
+  function needs(local: string) {
+    const asset = { typeid: theirs, name: 'board', title: 'Board' };
+    const talk = { id: uuid(++ids), title: 'Review', required_app: { typeid: theirs, name: 'Board', local } };
+    const need = message(uuid(++ids), 'This conversation needs “Board”.', {
+      attachment: [{ attachment_type: 'type_id', data: theirs.replace('micro_app', 'asset_need'), prompt_preview: JSON.stringify({ asset }) }],
+    });
+    const line = {
+      asset, needed: true, message_id: need.id, state: local.endsWith(mine) ? 'available' : 'not_found', local, source: '', source_name: '',
+      removable: false, requesters: [], sent_to: [], shared_with: [], reason: '',
+    };
+    vi.spyOn(FSRef.prototype, 'read').mockResolvedValue(html);
+    return openConversation(talk, [message(uuid(++ids), 'finding: a leak'), need, message(uuid(++ids), 'finding: a race')], {
+      respond: ({ path }) =>
+        path.endsWith(`/conversation/${talk.id}/assets`)
+          ? [line]
+          : path.endsWith(`/micro_app/${mine}`)
+            ? { id: mine, type: 'micro_app', name: 'board', title: 'Board', asset_ref: '/apps/board', build: '.' }
+            : undefined,
+    });
+  }
+
+  it.each([['not installed', ''], ['removed since', `micro_app-${uuid(9003)}`]])('is a plain one while the app is %s: the line says so, and nothing is broken', async (_, local) => {
+    needs(local);
+    await shows('finding: a leak', 'Not found');
+    await offers('Request');
+    expect([drawer(), document.querySelector('iframe'), document.querySelector('[role="alert"]')]).toEqual([null, null, null]);
+  });
+
+  it('is shown through it once it is here, and Open is the page it offers', async () => {
+    needs(`micro_app-${mine}`);
+    const page = await runAppIn('conversation-app-panel');
+    await waitFor(() => expect(page.querySelectorAll('[data-slot-mounted] li').length, 'the need is no message of its').toBe(2));
+    await press('Open');
+    await runAppIn('conversation-app-page');
+    expect(document.querySelector('[data-testid="conversation-app-full"]')).not.toBeNull();
+  });
+});

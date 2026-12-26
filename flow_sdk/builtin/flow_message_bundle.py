@@ -1697,6 +1697,7 @@ async def _stage_attachment(
     name: "str | None",
     description: "str | None",
     origin: "dict | None",
+    title: "str | None" = None,
     git_transfer: "dict | None" = None,
     transfer_mode: str = "copy",
     user_scope_allowed: "bool | None" = None,
@@ -1729,6 +1730,7 @@ async def _stage_attachment(
     ma.asset_type = entry_type
     ma.asset_id = entry_id
     ma.name = name
+    ma.title = title
     ma.description = description
     ma.unpacked_path = unpacked_path
     if name:
@@ -2945,7 +2947,7 @@ async def unpack_bundle(
                 if info is not None and getattr(info, "main_subdir", None) is not None:
                     if name in git_transfers_map:
                         continue  # staged above as a git-transfer attachment
-                    snap_name, snap_desc = _attachment_snapshot(entry_dir, entry_type)
+                    said = _attachment_snapshot(entry_dir, entry_type)
                     file_ma = await _stage_attachment(
                         top_fm_id=top_fm_id,
                         conversation_id=staging_conv_id,
@@ -2953,8 +2955,9 @@ async def unpack_bundle(
                         entry_type=entry_type,
                         entry_id=entry_id,
                         unpacked_path=fm_data_ops.staged_entry_rel_path(name),
-                        name=snap_name,
-                        description=snap_desc,
+                        name=said.name,
+                        title=said.title,
+                        description=said.description,
                         origin=(git_origins_map.get(name) or None),
                         create_bookmark=create_bookmark,
                         owner_typeid=owner_typeid,

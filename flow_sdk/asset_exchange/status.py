@@ -21,11 +21,12 @@ def failure(conversation_id: str, typeid: str) -> str:
     return _FAILED.get((conversation_id, typeid), "")
 
 
-def changed(conversation_id: str) -> None:
+def changed(conversation_id: str, *, here: bool = False) -> None:
+    """``here``: what is on this machine changed, and not only what a line says about it."""
     from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
     from flow_sdk.tags.relay import tell_app  # noqa: PLC0415
 
-    tell_app(CHANGED_TAG, target_of("conversation", conversation_id))
+    tell_app(CHANGED_TAG, target_of("conversation", conversation_id), {"here": here})
 
 
 @contextmanager

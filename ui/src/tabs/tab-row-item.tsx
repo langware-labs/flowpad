@@ -24,6 +24,7 @@ import {
   WebApp,
   type TabLifecycleEntry,
 } from '@sdk';
+import { ConversationIcon } from '@src/components/conversation-app/ConversationIcon';
 import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { favoriteTargetForDock } from '@src/components/favorites/favorite-target';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
@@ -234,7 +235,9 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       key,
       title: label || viewerTitle(viewType) || viewType,
       titleClassName,
-      icon: (
+      icon: tab.target_type === 'conversation' ? (
+        <ConversationIcon id={tab.target_id} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : (
         <ShownEntityIcon
           type={tab.target_type}
           id={tab.target_id}

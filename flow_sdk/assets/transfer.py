@@ -6,6 +6,7 @@ import logging
 import shutil
 from collections.abc import Collection
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 from flow_sdk.assets.layout import LayoutKind
 from flow_sdk.assets.materialize import materialize_asset_sync, prune_empty_dirs
@@ -253,8 +254,16 @@ def _mint_rendered_asset_identity(info, body_path: Path, entry_type: str, entry_
     return info.stamp_id(ref, entry_id)
 
 
-def _attachment_snapshot(entry_dir: Path, entry_type: str) -> "tuple[str | None, str | None]":
-    """Best-effort (name, description) for a staged attachment's chip/modal.
+class AttachmentSnapshot(NamedTuple):
+    """What a staged asset says of itself: the name it goes by, and what people read."""
+
+    name: str | None
+    title: str | None
+    description: str | None
+
+
+def _attachment_snapshot(entry_dir: Path, entry_type: str) -> AttachmentSnapshot:
+    """Best-effort snapshot for a staged attachment's chip/modal.
 
     Taken from the bundle at unpack time so the staged MessageAttachment can
     render without the asset entity existing locally: leaf folder/file name,
@@ -285,6 +294,7 @@ def _attachment_snapshot(entry_dir: Path, entry_type: str) -> "tuple[str | None,
         first = next((p for p in entry_dir.rglob("*") if p.is_file()), None)
         if first is not None:
             name = first.stem
+    title: str | None = None
     description: str | None = None
     if main_path is not None:
         try:
@@ -296,9 +306,10 @@ def _attachment_snapshot(entry_dir: Path, entry_type: str) -> "tuple[str | None,
                 meta = _yaml_load(fm_text) if fm_text else None
             if isinstance(meta, dict):
                 name = str(meta.get("name") or meta.get("title") or name or "") or name
+                title = str(meta.get("title") or "") or None
                 raw_desc = meta.get("description")
                 if raw_desc:
                     description = str(raw_desc)
         except Exception:  # noqa: BLE001 — snapshot is cosmetic, never abort unpack
             pass
-    return name, description
+    return AttachmentSnapshot(name, title, description)

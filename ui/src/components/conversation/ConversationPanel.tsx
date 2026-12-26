@@ -8,6 +8,7 @@ import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
 import { ChevronRight, History, PanelRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
+import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { TabbedSideDrawer } from '@src/components/ui/side-drawer';
 import { CollapsedSideRail, SideRailButton } from '@src/components/ui/collapsed-side-rail';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
@@ -208,7 +209,7 @@ export function ConversationPanel({
   agentId,
   onAnsweringChange,
 }: ConversationPanelProps) {
-  const { navigation: dockNavigation } = useDockNavigation();
+  const { navigation: dockNavigation, currentDock } = useDockNavigation();
   const onThreadNavigate = useCallback(
     (id: string | null) =>
       hostThreadNavigate
@@ -307,17 +308,19 @@ export function ConversationPanel({
   const conversationTasks = useConversationTasks(conversationId);
 
   // The conversation's app, drawn by the view inside the drawer's own tab. It opens by itself where there is room for
-  // it beside the chat, until the person closes it there once.
+  // it beside the chat, until the person closes it there once; beside its own full page it is folded.
   const mobile = useIsMobile();
   const [appPanel, setAppPanel] = useState<AppPanel | null>(null);
   const [appPlace, setAppPlace] = useState<HTMLElement | null>(null);
   const appDrawer = useMemo<AppDrawer>(() => ({ element: appPlace, onPanel: setAppPanel }), [appPlace]);
   const appName = appPanel?.app ?? null;
+  const onAppPage = !!currentDock?.conversationAppPage;
+  const AppIcon = useAppIcon(convEntity);
   useEffect(() => {
     if (!appName || mobile || isAppKeptClosed(appName)) return;
     setActiveSideTab('app');
-    setSideOpen(true);
-  }, [appName, mobile, conversationId]);
+    setSideOpen(!onAppPage);
+  }, [appName, mobile, conversationId, onAppPage]);
   // The app has nothing to show any more: its tab is gone, and so is a drawer that was open on it.
   const appGone = activeSideTab === 'app' && !appPanel;
   const activeTab: ConversationSideTab = appGone ? 'context' : activeSideTab;
@@ -455,7 +458,7 @@ export function ConversationPanel({
           closeLabel={t`Fold drawer`}
           activeTab={activeTab}
           onActiveTabChange={(tab) => showSide(true, tab)}
-          tabs={tabs.map((tab) => (tab.badge ? { ...tab, label: `${tab.label} ${tab.badge}` } : tab))}
+          tabs={AppIcon ? tabs.map((tab) => (tab.id === 'app' ? { ...tab, icon: AppIcon } : tab)) : tabs}
           keepMounted={['app']}
           width={activeTab === 'app' ? 'w-96' : 'w-72'}
           // A phone is one pane: the open drawer takes it, over the chat.

@@ -17,13 +17,14 @@ read) carries the manifest's fields; a LOADED driver also holds its class, manif
 
 from __future__ import annotations
 
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import ClassVar, Literal, Optional
 
 from pydantic import PrivateAttr, computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
+from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.named_lookup import NameNotFound
@@ -387,6 +388,19 @@ class DataDriver(DriverRuntime, Entity):
         raw = dict(getattr(source, "config", None) or {})
         return self.config_cls.best_match(raw) if self.config_cls is not None else raw
 
+    @property
+    def conversation_app(self) -> str:
+        """The conversation app inside this driver's folder, which its conversations are shown through: its typeid here,
+        or "". The app comes and goes with the channel, so nothing declares it."""
+        driver = self._loaded()
+        if driver is None or driver._folder is None:
+            return ""
+        apps = driver._folder / AGENTIC_ASSETS_DIR / "webapp"
+        try:
+            return _conversation_app_in(apps, apps.stat().st_mtime_ns)
+        except (OSError, LookupError):  # no app in it
+            return ""
+
     def _loaded(self) -> Optional["DataDriver"]:
         """This driver when it is the loaded one; for a row read from the index, the registered driver."""
         return self if self._cls is not None else DataDriver.loaded(self.name or "")
@@ -394,6 +408,23 @@ class DataDriver(DriverRuntime, Entity):
 
 #: The run-time verbs a single driver instance may have replaced (a test's stub); computed once.
 _VERBS = frozenset(name for name, value in vars(DriverRuntime).items() if callable(value) and not name.startswith("__"))
+
+
+@lru_cache(maxsize=256)
+def _conversation_app_in(apps: Path, _changed: int) -> str:
+    """Read once per folder and change of it: a list request serializes every conversation. LookupError while an app in
+    it has no manifest yet, which is not remembered: it may be written a moment after its folder."""
+    from flow_sdk.assets import Asset  # noqa: PLC0415
+    from flow_sdk.builtin.faas.webapp_spec import is_conversation_app  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.layout import load_json_dict  # noqa: PLC0415
+
+    manifests = {folder: load_json_dict(folder / "webapp.json") for folder in sorted(apps.iterdir()) if folder.is_dir()}
+    found = next((folder for folder, said in manifests.items() if is_conversation_app(said.get("kind"))), None)
+    if found is not None:
+        return str(Asset.from_path(found).typeid)
+    if not all(manifests.values()):
+        raise LookupError(apps)
+    return ""
 
 
 @cache

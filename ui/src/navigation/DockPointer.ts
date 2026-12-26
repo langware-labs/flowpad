@@ -823,6 +823,11 @@ export class DockPointer implements IDockPointer {
       .withOption(STREAM_INBOX_DATE_PARAM, f.date === 'any' ? null : f.date);
   }
 
+  /** The conversation is shown as its app's full page, in place of the chat. */
+  get conversationAppPage(): boolean {
+    return this.viewType === ViewType.CONVERSATION && this.options?.[APP_PAGE_PARAM] === 'page';
+  }
+
   /**
    * The user journey this dock is showing, or null. URL-carried (reload- and
    * back-safe) and excluded from `tabHash`, so a journey overlays the current

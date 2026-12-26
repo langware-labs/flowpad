@@ -119,10 +119,11 @@ value, hears its host with `app.on(name, fn)` and answers with `app.emit(name, d
 <script type="module">
   import { conversationApp, h } from '/sdk/flowpad-sdk.js';   // always locked: no initSdk, no dataManager
   const app = await conversationApp.start();
-  app.onMessages(({ all, changed, removed }) => app.show({
+  app.onMessages(({ all, changed, removed, current }) => app.show({   // current: the message clicked, else the newest
     toolbar: [{ id: 'close', label: 'Close' }],
     actions: { [all.at(-1)?.id]: [{ id: 'rerun', label: 'Run again' }] },
     panel: { title: 'Findings', badge: 3 },                   // or null; draw it in the page yourself, with `h`
+    page: true,                                               // it has a full page here: the person is offered Open
     fold: [],                                                 // ids drawn as one line
   }));
   app.onAction(({ id, messageId }) => app.proposeReply('…')); // only the person's own Send sends it
@@ -130,7 +131,8 @@ value, hears its host with `app.on(name, fn)` and answers with `app.emit(name, d
 ```
 
 Save it as a web app and choose it for a conversation with `await conversation.setApp(webApp)` (Python:
-`await conversation.set_app(web_app)`); it is chosen for this computer only. Everything it can do:
+`await conversation.set_app(web_app)`); it is chosen for this computer only. `await conversation.assets.need(webApp)` says
+to everyone in it that the conversation needs the app, and whoever installs it sees the conversation through it. Everything it can do:
 `docs/snippets/conversation-apps.md`.
 
 ## Assets in a conversation — ask for one, give one

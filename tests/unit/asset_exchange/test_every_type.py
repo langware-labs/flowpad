@@ -13,13 +13,12 @@ import pytest
 from flow_sdk.asset_exchange.possession import describe
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
-from tests.unit.asset_exchange.conftest import DANA, erase, write_json, write_skill
+from tests.unit.asset_exchange.conftest import DANA, erase, write_channel, write_json, write_skill, write_web_app
 
 pytestmark = [pytest.mark.timeout(30), pytest.mark.long]  # ~1-2s each: three real indexings of real files
 
 MAILBOX = "dana.private@example.com"
-PAGE = "<!doctype html><title>Review board</title>"
-NANO = '<script type="application/json" id="nano-app">{"name": "Review board"}</script><template data-slot="page">p</template>'
+NANO = '<!doctype html><title>Review board</title><script type="application/json" id="nano-app">{"name": "Review board"}</script><template data-slot="page">p</template>'
 
 
 def _skill(root: Path) -> Path:
@@ -42,16 +41,6 @@ def _subagent(root: Path) -> Path:
     return path
 
 
-def _web_app(page: str) -> Callable[[Path], Path]:
-    def make(root: Path) -> Path:
-        folder = root / "agentic-assets/webapp/review-board"
-        write_json(folder / "webapp.json", {"name": "review-board", "title": "Review board"})
-        (folder / "index.html").write_text(page)
-        return folder
-
-    return make
-
-
 def _mcp(root: Path) -> Path:
     folder = root / "agentic-assets/mcp/tracker"
     write_json(folder / "mcp.json", {"name": "tracker", "transport": "stdio", "command": "python3", "entrypoint": "server.py"})
@@ -60,10 +49,7 @@ def _mcp(root: Path) -> Path:
 
 
 def _channel(root: Path) -> Path:
-    folder = root / "agentic-assets/data_driver/pager"
-    write_json(folder / "data_driver.json", {"schema": 1, "name": "pager", "ns": "axtest", "title": "Pager"})
-    (folder / "source.py").write_text("raise SystemExit('nobody may start this')\n")
-    return folder
+    return write_channel(root, "raise SystemExit('nobody may start this')\n")
 
 
 def _data_source(root: Path) -> Path:
@@ -92,8 +78,8 @@ KINDS = {
     "skill": Kind("skill", _skill),
     "agent": Kind("agent", _agent),
     "sub-agent": Kind("subagent", _subagent),
-    "web app": Kind("micro_app", _web_app(PAGE)),
-    "conversation app": Kind("micro_app", _web_app(PAGE + NANO)),
+    "web app": Kind("micro_app", write_web_app),
+    "conversation app": Kind("micro_app", lambda root: write_web_app(root, NANO)),
     "MCP server": Kind("mcp", _mcp),
     "channel": Kind("data_driver", _channel, by_itself=False),
     "data source": Kind("data_source", _data_source, by_itself=False),

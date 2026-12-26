@@ -56,6 +56,8 @@ class MessageAttachment(Entity):
 
     # Display snapshot taken from the bundle at unpack time.
     name: Optional[str] = APIField(default=None)
+    #: What people read, when the asset has a title beside its name.
+    title: Optional[str] = APIField(default=None)
     description: Optional[str] = APIField(default=None)
     # The kind a ``*.value.json`` file carries (its ``spec_kind``), read once at stage time,
     # so a chip names the value's kind without reading the file.

@@ -1,5 +1,6 @@
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
+import { NavBadge } from '@src/components/ui/nav-badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { X, type LucideIcon } from 'lucide-react';
 import type { ComponentType, ReactNode, SVGProps } from 'react';
@@ -92,6 +93,8 @@ export interface TabDescriptor<TabId extends string = string> {
   id: TabId;
   label: string;
   icon: LucideIcon;
+  /** How many things in it wait for the person, drawn after the label. */
+  badge?: number;
   /** Optional hover tooltip under the tab (simple string). */
   description?: string;
   /**
@@ -213,7 +216,11 @@ export function TabbedSideDrawer<TabId extends string>({
                         className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5"
                       >
                         <Icon className="h-3 w-3" />
-                        <span className="text-[11px]">{display}</span>
+                        <span className="text-[11px]">{display}</span>{' '}
+                        <NavBadge
+                          count={tab.badge ?? 0}
+                          className="static bg-primary px-1 text-[10px] text-primary-foreground"
+                        />
                       </button>
                     </TooltipTrigger>
                     {tip}

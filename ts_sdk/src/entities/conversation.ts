@@ -251,6 +251,9 @@ export interface IConversation extends IEntity {
   ended_at?: string | Date | null;
   /** Chips its source puts on the whole conversation (a PR's repository, the bot that opened it). */
   marks?: IMessageMark[];
+  /** The app this conversation needs, once somebody said so (`assets.need`): what it is called, and the web app it is
+   *  on this computer ('' until installed). Mirrors Python `Conversation.required_app`. */
+  required_app?: { typeid: string; name: string; local: string } | null;
   /** User-set display title. Set at creation in NewConversationDialog and
    *  shipped through the bundle on cross-user send. */
   title?: string | null;
@@ -335,6 +338,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
+  required_app: IConversation['required_app'];
   // ``members`` (the hub role roster) is inherited from the Entity base.
   title?: string | null;
   git_sharing_enabled?: boolean;
@@ -380,6 +384,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];
+    this.required_app = entity.required_app ?? null;
     this.title = entity.title;
     this.git_sharing_enabled = entity.git_sharing_enabled ?? false;
     this.dismissed_at = entity.dismissed_at ?? null;

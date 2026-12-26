@@ -1559,7 +1559,7 @@ export function MessageEntityChip({
       <>
         <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <EntityChip
-            entity={{ typeId, type: typeId.type, id: typeId.id, name: attachment!.name ?? typeId.type }}
+            entity={{ typeId, type: typeId.type, id: typeId.id, name: attachment!.label ?? typeId.type }}
             staged
             title={gitShare ? t`Shared by Git — click to open the version that was shared` : undefined}
             onClick={() => void onStagedClick()}

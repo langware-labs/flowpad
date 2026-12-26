@@ -30,6 +30,7 @@ import { AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navig
 import { wikiAuthorityForPage } from '@src/components/wiki/resolve-wiki';
 import { useWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { subjectEditorPointer } from '@src/navigation/subject-editor';
@@ -468,6 +469,10 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
 
   const targetTypeId = resolved.typeId ?? urlTargetTypeId;
 
+  // The conversation in the address is drawn as the app it is shown through.
+  const { data: openConv } = useEntity<Conversation>(targetTypeId?.type === CONVERSATION_TYPE ? targetTypeId : null, { watch: true });
+  const conversationIcon = useAppIcon(openConv ?? sourceConv) ?? iconForType(CONVERSATION_TYPE);
+
   const targetTitle = useMemo(() => {
     // The wiki word, ahead of the resolved page's own name: it is right on the
     // first frame — before the route has resolved, and still when it resolves
@@ -729,7 +734,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
           key: sourceConvTypeId.toString(),
           typeId: sourceConvTypeId,
           label: sourceConv ? entityLabel(sourceConv, sourceConvTypeId) : labelForType(Conversation.type),
-          Icon: iconForType(Conversation.type),
+          Icon: conversationIcon,
           pointer: null,
           kind: 'current',
         });
@@ -800,7 +805,10 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // The project's own page already has the project crumb beside it.
             typeId: isProjectHome ? undefined : targetTypeId,
             label: isProjectHome ? i18n._(projectPageLabel) : appTitle || targetTitle,
-            Icon: iconForType(shownType(targetTypeId.type, { id: targetTypeId.id, path })),
+            Icon:
+              targetTypeId.type === CONVERSATION_TYPE
+                ? conversationIcon
+                : iconForType(shownType(targetTypeId.type, { id: targetTypeId.id, path })),
             pointer: null,
             kind: 'current',
             path,
@@ -890,6 +898,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     resolvedEntity,
     projectPath,
     shownType,
+    conversationIcon,
   ]);
 
   return { crumbs, targetTypeId, targetTitle };

@@ -76,7 +76,8 @@ await conversation.assets.install("skill-<id>")     # → its typeid here; `remo
   reads the same as not published.
 - **It lands** in the conversation's project, or for this person only when the conversation has none.
 - **Whoever asked gets it installed** when it is shared, also when it was shared while they were offline. Nobody
-  else does, and not twice: removed is removed.
+  else does, and not twice: removed is removed. A download that stops says so, and Retry (or the files arriving later)
+  installs it.
 - **A sender this person has not approved** (their messages run no automation) can ask, give and be answered; what
   they give waits for Install, or for the approval.
 - **Nothing is started.** What Flowpad itself would run once it is there (`TypeInfo.runs_when_installed`: a channel,
@@ -102,5 +103,6 @@ flow conversation asset request <conversation> skill-<id>
 ```
 
 In the app the line stands right after the message that brought the asset, and a copy is pinned on top while there is
-something for the person to do (`ui/src/components/asset-exchange/`). `text` is the person's own words, shown as their
+something for the person to do (`ui/src/components/asset-exchange/`). Open goes to the asset's own screen; the app the
+conversation is shown through opens its page there (`conversation-apps.md`). `text` is the person's own words, shown as their
 message too; without it the line says it all.

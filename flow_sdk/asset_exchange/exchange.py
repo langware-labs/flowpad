@@ -38,12 +38,19 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Why an install failed when the files did not come through. They may yet: it is tried again when they do.
+_STOPPED = "the download stopped"
+
 #: An asset as the verbs take it: the row, its typeid, or — for one that is not here — the typeid a message named.
 AnyAsset = Union["Entity", "TypeId", str]
 
 
 class ExchangeRefused(ValueError):
     """What was asked cannot be done; the message is for the person."""
+
+
+class WaitsForAClick(Exception):
+    """Flowpad itself would run something in it, so nothing installs it but the person's own Install."""
 
 
 class AssetExchange:
@@ -73,6 +80,10 @@ class AssetExchange:
         if unasked:
             create_detached_task(self._ask_hub(unasked), name=f"asset-exchange-hub:{self._id}")
         return lines
+
+    async def needed(self, type_name: str) -> list[ExchangedAsset]:
+        """The assets of one type this conversation says it needs, in the order they were named."""
+        return [x.asset for x in await self._exchanges() if x.needed and x.asset.type == type_name]
 
     async def _exchanges(self, me: Optional[set[str]] = None) -> list[Exchange]:
         return read(await self._conversation.messages(), me if me is not None else await _me())
@@ -210,35 +221,45 @@ class AssetExchange:
         with status.install_shown(self._id, x.asset.typeid) as mine:
             if not mine:
                 raise ExchangeRefused(f"“{x.asset.label}” is already installing")
-            copy = await hub.ask(x.asset.typeid)
-            if copy is not None:
-                try:
-                    await self._install_published(x, x.asset, copy)
-                except Exception as exc:
-                    if x.share is None:
-                        raise
-                    logger.info("[asset-exchange] %s from the hub failed, using the shared copy: %s", x.asset.typeid, exc)
-                    await self._install_shared(x)
-            elif x.share is not None:
-                await self._install_shared(x)
-            else:
-                raise ExchangeRefused(f"“{x.asset.label}” was not found")
-            here = await find_here(x.asset)
-            if here is None:
-                raise ExchangeRefused("its files arrived, but it could not be read")
-            return str(here.typeid)
+            return await self._bring(x)
 
-    async def _install_published(self, x: Exchange, asset: ExchangedAsset, copy: hub.HubCopy) -> None:
+    async def _bring(self, x: Exchange, *, unattended: bool = False) -> str:
+        """``unattended``: nobody clicked, so nothing comes in that Flowpad itself would run (``WaitsForAClick``)."""
+        copy = await hub.ask(x.asset.typeid)
+        if copy is not None:
+            try:
+                await self._install_published(x, x.asset, copy, unattended)
+            except WaitsForAClick:
+                raise
+            except Exception as exc:
+                if x.share is None:
+                    raise
+                logger.info("[asset-exchange] %s from the hub failed, using the shared copy: %s", x.asset.typeid, exc)
+                await self._install_shared(x, unattended)
+        elif x.share is not None:
+            await self._install_shared(x, unattended)
+        else:
+            raise ExchangeRefused(f"“{x.asset.label}” was not found")
+        here = await find_here(x.asset)
+        if here is None:
+            raise ExchangeRefused("its files arrived, but it could not be read")
+        return str(here.typeid)
+
+    async def _install_published(self, x: Exchange, asset: ExchangedAsset, copy: hub.HubCopy, unattended: bool) -> None:
         row = await hub.stage(asset, copy, message_id=x.message_id, conversation_id=self._id)
+        if unattended:
+            await _check_nothing_runs([row])
         await self._install(row, asset)
         for typeid in (await needs_of(await find_here(asset)))[1]:
             also = await hub.ask(typeid)
             if also is not None:
-                await self._install_published(x, ExchangedAsset(typeid=typeid, name=also.entry.name or typeid), also)
+                await self._install_published(x, ExchangedAsset(typeid=typeid, name=also.entry.name or typeid), also, unattended)
 
-    async def _install_shared(self, x: Exchange) -> None:
+    async def _install_shared(self, x: Exchange, unattended: bool) -> None:
         share = x.share
         rows = await self._received(share)
+        if unattended:
+            await _check_nothing_runs(rows.values())
         for asset, sent in [*((n, n.typeid) for n in share.needs), (x.asset, share.sent)]:
             row = rows.get(sent)
             if row is None:
@@ -248,15 +269,15 @@ class AssetExchange:
 
     async def _received(self, share: Shared) -> "dict[str, MessageAttachment]":
         """The files of one share, downloaded when they are not here yet: ``{sender's typeid: attachment}``."""
-        from flow_sdk.app.actions.flow_message_action import _download_and_unpack_bundle  # noqa: PLC0415
+        from flow_sdk.app.actions.flow_message_action import _bring_bundle  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import BODY_FILENAME, FlowMessage  # noqa: PLC0415
         from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
 
         message = await FlowMessage.get_one({"id": share.message_id})
-        if message is None or not await _download_and_unpack_bundle(
+        if message is None or not await _bring_bundle(
             share.message_id, message.attachment_filename or BODY_FILENAME, body_status=message.body_status
         ):
-            raise ExchangeRefused("the download stopped")
+            raise ExchangeRefused(_STOPPED)
         rows = await MessageAttachment.get_all({"flow_message_id": share.message_id}) or []
         return {str(row.target_typeid): row for row in rows}
 
@@ -334,41 +355,55 @@ async def _me() -> set[str]:
     return await User.self_ids()
 
 
-async def share_arrived(message_id: str) -> None:
-    """A message's files are here, or its sender was approved: when it gives something this person asked for in that
-    conversation, install it. Not when they once removed it, not from somebody they have not approved, and not when
-    Flowpad itself would run something in it — those wait for their click. Never raises: a failed install is on the line, with Retry."""
+async def _check_nothing_runs(rows: "Iterable[MessageAttachment]") -> None:
+    for row in rows:
+        if "flowpad" in await row.runs_when_installed():
+            raise WaitsForAClick(f"Flowpad would run “{row.name}”")
+
+
+async def share_arrived(message_id: str) -> bool:
+    """A message is here, or its sender was approved: when it gives something this person asked for in that conversation,
+    bring its files and install it. Not when they once removed it, not from somebody they have not approved, and not when
+    Flowpad itself would run something in it — those wait for their click. Never raises: a failed install is on the line,
+    with Retry. False when the message or its files are not here yet: say it again once they are."""
     try:
-        await _install_if_asked_for(message_id)
-    except Exception as exc:  # noqa: BLE001 — the download that brought it succeeded
+        return await _install_if_asked_for(message_id)
+    except Exception as exc:  # noqa: BLE001 — the message itself arrived
         logger.info("[asset-exchange] what message %s gives was not installed: %s", message_id, exc)
+        return False
 
 
-async def _install_if_asked_for(message_id: str) -> None:
+async def _install_if_asked_for(message_id: str) -> bool:
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-    from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
 
     message = await FlowMessage.get_one({"id": message_id})
-    if message is None or not message.conversation_id or not message.asset_typeids():
-        return
+    if message is None:
+        return False
+    if not message.conversation_id or not message.asset_typeids():
+        return True
     conversation = await Conversation.get_one({"id": str(message.conversation_id)})
     if conversation is None:
-        return
+        return False
     exchange, conversation_id = conversation.assets, str(conversation.id)
-    given = next((x for x in await exchange._exchanges() if any(s.message_id == message_id for s in x.shares)), None)
-    if given is None:
-        return
+    found = next(((x, s) for x in await exchange._exchanges() for s in x.shares if s.message_id == message_id), None)
+    if found is None:
+        return True
+    given, share = found
     typeid = given.asset.typeid
     status.changed(conversation_id)  # it can be installed now
-    rows = await MessageAttachment.get_all({"flow_message_id": message_id}) or []
     if (
         "me" not in given.requests
-        or next(s for s in given.shares if s.message_id == message_id).held
-        or status.installing(conversation_id, typeid)
-        or status.failure(conversation_id, typeid)
+        or share.held
+        or status.failure(conversation_id, typeid) not in ("", _STOPPED)
         or any(row.installed_at for row in await copies_of(given.asset) if row.conversation_id == conversation_id)
-        or any(["flowpad" in await row.runs_when_installed() for row in rows])
+        or await find_here(given.asset) is not None
     ):
-        return
-    await exchange.install(typeid)
+        return True
+    with status.install_shown(conversation_id, typeid) as mine:
+        if mine:
+            try:
+                await exchange._bring(given, unattended=True)
+            except WaitsForAClick as waits:
+                logger.info("[asset-exchange] %s waits for its Install: %s", typeid, waits)
+    return True

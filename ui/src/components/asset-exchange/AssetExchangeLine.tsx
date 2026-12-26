@@ -111,7 +111,15 @@ function AssetIcon({ type, entity }: { type: string; entity: AnyEntity | null | 
   return entity instanceof WebApp ? <WebAppIcon app={entity} /> : createElement(iconForType(type), { className: 'size-4 shrink-0', 'aria-hidden': true });
 }
 
-export function AssetExchangeLine({ conversationId, line, pinned = false }: { conversationId: string; line: Line; pinned?: boolean }) {
+interface AssetExchangeLineProps {
+  conversationId: string;
+  line: Line;
+  pinned?: boolean;
+  /** How Open opens it here, when not on its own screen; null: it has nothing to open here. */
+  open?: (() => void) | null;
+}
+
+export function AssetExchangeLine({ conversationId, line, pinned = false, open }: AssetExchangeLineProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const readAgain = useReadLinesAgain(conversationId);
@@ -215,7 +223,8 @@ export function AssetExchangeLine({ conversationId, line, pinned = false }: { co
             </>
           );
         const receivers = listOf(line.shared_with);
-        const page = local && buildDockPointer(local, { type: Conversation.type, id: conversationId });
+        const screen = local && buildDockPointer(local, { type: Conversation.type, id: conversationId });
+        const onOpen = open === undefined && screen ? () => navigation.openDock(screen) : open;
         return (
           <>
             {receivers ? <Say>{t`Shared with ${receivers}`}</Say> : line.removable && from && <Say>{from}</Say>}
@@ -223,8 +232,8 @@ export function AssetExchangeLine({ conversationId, line, pinned = false }: { co
               <Check className="size-3.5" />
               <Trans>Available</Trans>
             </span>
-            {page && (
-              <Button variant="outline" className={SMALL} onClick={() => navigation.openDock(page)}>
+            {onOpen && (
+              <Button variant="outline" className={SMALL} onClick={onOpen}>
                 <Trans>Open</Trans>
               </Button>
             )}

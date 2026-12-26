@@ -1,6 +1,8 @@
+import { buildDetached } from '../APIEntity';
 import type { IEntity } from '../IEntity';
 import type { IDockPointer } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
+import { EntityFactory } from '../schema/factory';
 import { EntityTypes } from '../schema/types';
 import { ViewType } from '../utils/ui/view-types';
 import { Tab, type ConfirmedStops, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
@@ -444,11 +446,14 @@ export class TabManager {
       const type = (data as { type?: string | null } | null)?.type;
       if (type === EntityTypes.Shell || type === EntityTypes.AgenticProcess) return;
       const id = data?.id;
-      const name = (data as { name?: string | null } | null)?.name;
       const remote = (data as { remote?: unknown } | null)?.remote;
       if (!type || !id) return;
       const tab = this.snapshot.find((candidate) => tabOwnsTarget(candidate, id, type));
       if (!tab) return;
+      // As a tab is named when it opens (`getTabName`): a conversation, an app or an agent by its title.
+      const entity = EntityFactory.getEntityConstructor(type) ? buildDetached(() => EntityFactory.createEntity(data)) : null;
+      const said = entity && !entity.hasSyntheticDisplayName ? entity.displayName : null;
+      const name = said ?? (data as { name?: string | null }).name;
       const nameChanged = typeof name === 'string' && name.length > 0 && tab.name !== name;
       const remoteChanged = typeof remote === 'boolean' && tab.target_remote !== remote;
       if (!nameChanged && !remoteChanged) return;

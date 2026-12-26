@@ -19,6 +19,7 @@ from flow_sdk.builtin.conversation import SendRefused
 from flow_sdk.builtin.flow_message import FlowMessage, carried_value
 from flow_sdk.builtin.message_attachment import MessageAttachment
 from flow_sdk.builtin.skill import Skill
+from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.request_context.detached import _DETACHED
 from flow_sdk.schema.data_spec.asset_exchange_spec import ASSET_NEED_TYPE, ExchangedAsset
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
@@ -30,13 +31,7 @@ pytestmark = pytest.mark.timeout(30)
 
 
 async def _dana_shares_a_skill(room):
-    """``(asset, her share as it left her machine)``; her machine is gone."""
-    dana = await room.folder("dana")
-    skill = await room.index(dana, "skill", write_skill(Path(dana.fs_storage_mount_path), "release-notes"))
-    asset = await describe(skill)
-    share = await room.packed(DANA, skill)
-    erase(dana)
-    return asset, share
+    return await room.danas("skill", lambda root: write_skill(root, "release-notes"))
 
 
 async def _mine(room):
@@ -147,6 +142,19 @@ async def test_a_download_that_stops_is_said_and_can_be_tried_again(room):
     assert (await room.line(asset)).state == "available"
 
 
+async def test_files_asked_for_that_stop_on_their_way_say_so_and_install_when_they_come(room):
+    asset, share = await _dana_shares_a_skill(room)
+    bundle = room.bundles.pop(str(share.id))
+    await room.says(DANA, "asset_need", asset)
+    await room.conversation.assets.request(asset.typeid)
+    await room.arrives(share, DANA)
+    line = await room.line(asset)
+    assert (line.state, line.reason) == ("failed", "the download stopped")
+    room.bundles[str(share.id)] = bundle
+    await room.arrives(share, DANA)
+    assert (await room.line(asset)).state == "available"
+
+
 async def test_another_app_under_the_name_of_the_one_asked_for_is_refused(room):
     """An app's id is its place, so a share may carry any id: its name must still be the one asked for."""
     dana = await room.folder("dana")
@@ -232,6 +240,26 @@ async def test_an_agent_comes_with_its_skill_and_what_the_sender_lacks_is_needed
     assert (mine / ".claude/skills/release-notes/SKILL.md").exists(), "the agent came without its skill"
     await room.conversation.assets.remove(asset.typeid)
     assert not (mine / ".claude/skills/release-notes").exists() and not (mine / "agentic-assets/agent/reviewer").exists()
+
+
+@pytest.mark.parametrize("members, said", [
+    ([{"name": "Noa Bar", "roles": ["reader"]}, {"name": "Dana Levi", "roles": ["owner"]}], "Dana Levi"),
+    (None, "checkout"),
+])
+async def test_what_the_hub_has_is_named_by_the_person_who_published_it(monkeypatch, members, said):
+    row = {
+        "typeid": f"skill-{uuid.uuid4()}", "rel_path": "s", "name": "s", "published_at": "2026-12-26T00:00:00Z",
+        "origin": {"kind": "git", "owner": "acme", "name": "checkout", "rel_path": "s"},
+        "source_project_id": str(uuid.uuid4()), "source_project_name": "checkout",
+    }
+
+    async def answer(value):
+        return value
+
+    monkeypatch.setattr("flow_sdk.cli.auth.hub_login.is_logged_in", lambda: True)
+    monkeypatch.setattr("flow_sdk.builtin.project_manifest.resolve_published_row", lambda _typeid: answer(row))
+    monkeypatch.setattr(HubProxy, "try_call", staticmethod(lambda *_a: answer(members)))
+    assert (await hub._ask(row["typeid"])).published_by == said
 
 
 async def test_the_hub_comes_first_and_the_conversation_is_the_way_when_it_fails(room, monkeypatch):

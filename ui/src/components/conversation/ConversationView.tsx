@@ -51,8 +51,7 @@ import {
 import { useRemoteControlOwnNode } from '@src/components/remote-control/RemoteControlPanel';
 import { useRemoteAccess } from '@src/components/remote-control/useRemoteAccess';
 import { useRemoteControlMachine } from '@src/components/remote-control/useRemoteControlMachine';
-import { APP_PAGE_PARAM, NODE_PARAM } from '@src/navigation/DockPointer';
-import { ViewType } from '@sdk/utils/ui/view-types';
+import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
@@ -1327,7 +1326,7 @@ export function ConversationView({
   useMarkIssuesSeen(conversation?.kind, messagesById, selfIds);
 
   // The app this conversation is shown through, when it has one. It reads the messages this view draws.
-  const appMessages = useMemo(() => [...messagesById.values()], [messagesById]);
+  const appMessages = useMemo(() => [...messagesById.values()].filter((fm) => !drawnByLine(fm)), [messagesById, drawnByLine]);
   const appViewer = useMemo(
     () => ({
       selfIds,
@@ -1340,9 +1339,10 @@ export function ConversationView({
   const app = useConversationApp({
     conversation,
     messages: appMessages,
+    selected: selectedMessageIds?.[0],
     viewer: appViewer,
     drawer: appDrawer,
-    page: !embed && currentDock?.viewType === ViewType.CONVERSATION && currentDock.options?.[APP_PAGE_PARAM] === 'page',
+    page: !embed && !!currentDock?.conversationAppPage,
     onPage: (open) => dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
     showMessage: (id) => onSelectMessage?.(id),
   });
@@ -1701,7 +1701,13 @@ export function ConversationView({
       <div className="flex flex-col gap-3">
         {drawItem(item)}
         {lines.map((line) => (
-          <AssetExchangeLine key={line.asset.typeid} conversationId={conversationId} line={line} />
+          <AssetExchangeLine
+            key={line.asset.typeid}
+            conversationId={conversationId}
+            line={line}
+            // The app this conversation is shown through opens here, on the page it offers for it.
+            open={line.local && line.local === app.webApp ? app.openPage : undefined}
+          />
         ))}
       </div>
     );

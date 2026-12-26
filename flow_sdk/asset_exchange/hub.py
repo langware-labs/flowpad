@@ -58,10 +58,9 @@ async def ask(typeid: str) -> Optional[HubCopy]:
 
 
 async def _ask(typeid: str) -> Optional[HubCopy]:
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.builtin.project import Project, _hub_roster  # noqa: PLC0415
     from flow_sdk.builtin.project_manifest import PublishRefused, resolve_published_row  # noqa: PLC0415
     from flow_sdk.cli.auth.hub_login import is_logged_in  # noqa: PLC0415
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
     if not is_logged_in():
         return None
@@ -75,16 +74,20 @@ async def _ask(typeid: str) -> Optional[HubCopy]:
         return None
     if entry.origin.kind == "local" and await Project.get_one({"id": project_id}) is None:
         return None  # its files never left the publisher's machine
-    project = await HubProxy.try_call("GET", "project", project_id) if project_id else None
-    owner = (project or {}).get("owner") if isinstance(project, dict) else None
-    name = owner.get("name") if isinstance(owner, dict) else ""
-    return HubCopy(entry, project_id, str(name or row.get("source_project_name") or ""))
+    members = await _hub_roster(project_id) if project_id else []
+    owner = next((m for m in members if "owner" in (m.get("roles") or [])), {})
+    return HubCopy(entry, project_id, str(owner.get("name") or row.get("source_project_name") or ""))
 
 
 async def stage(asset: ExchangedAsset, copy: HubCopy, *, message_id: str, conversation_id: str):
     """The published files beside the message the asset belongs to, with the ``MessageAttachment`` the installer
     takes. The same asset staged again replaces its files."""
-    from flow_sdk.assets.transfer import _attachment_snapshot, pack_tree, portable_rel_path  # noqa: PLC0415
+    from flow_sdk.assets.transfer import (  # noqa: PLC0415
+        AttachmentSnapshot,
+        _attachment_snapshot,
+        pack_tree,
+        portable_rel_path,
+    )
     from flow_sdk.builtin.flow_message_bundle import _stage_attachment  # noqa: PLC0415
     from flow_sdk.builtin.project_manifest import published_files  # noqa: PLC0415
     from flow_sdk.fs_store.operations.flow_message import default_data_dir  # noqa: PLC0415
@@ -97,12 +100,12 @@ async def stage(asset: ExchangedAsset, copy: HubCopy, *, message_id: str, conver
     rel_path = f"{_FROM_HUB}{record_stem(asset.type, asset.id)}"
     folder = default_data_dir(message_id) / rel_path
 
-    def _copy() -> tuple[Optional[str], Optional[str]]:
+    def _copy() -> AttachmentSnapshot:
         shutil.rmtree(folder, ignore_errors=True)
         pack_tree(root, folder / Path(portable_rel_path(root, info)), type_name=asset.type)
         return _attachment_snapshot(folder, asset.type)
 
-    name, description = await asyncio.to_thread(_copy)
+    said = await asyncio.to_thread(_copy)
     row = await _stage_attachment(
         top_fm_id=message_id,
         conversation_id=conversation_id,
@@ -110,8 +113,9 @@ async def stage(asset: ExchangedAsset, copy: HubCopy, *, message_id: str, conver
         entry_type=asset.type,
         entry_id=asset.id,
         unpacked_path=rel_path,
-        name=name,
-        description=description,
+        name=said.name,
+        title=said.title,
+        description=said.description,
         origin=None,
     )
     row.published_by = copy.published_by

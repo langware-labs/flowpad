@@ -62,6 +62,7 @@ export interface IChannelSpec {
   hosts_sessions: boolean;
   /** Verbs on the whole conversation this channel offers. */
   actions?: IActionSpec[];
-  /** The shipped conversation app that draws this channel's conversations; empty for a plain one. */
+  /** The conversation app that draws this channel's conversations: a shipped one by name, or the web app in the
+   *  channel's own folder by its typeid here; empty for a plain one. */
   app?: string;
 }

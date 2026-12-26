@@ -1885,6 +1885,8 @@ async def _download_and_unpack_bundle(
     """
     from flow_sdk.asset_exchange import share_arrived  # noqa: PLC0415
 
+    # What this person asked for: its install brings the files, and says how it goes.
+    done = _has_bundle(body_status) and await share_arrived(fm_id)
     here = await _bring_bundle(
         fm_id,
         attachment_filename,
@@ -1894,22 +1896,28 @@ async def _download_and_unpack_bundle(
         on_progress=on_progress,
         hub_updated=hub_updated,
     )
-    if here:
-        await share_arrived(fm_id)
+    if here and not done:
+        await share_arrived(fm_id)  # of a message that was stored only now, or whose files stopped on the way
     return here
+
+
+def _has_bundle(body_status: "str | BodyStatus | None") -> bool:
+    """Whether the hub has files of the message. A caller that supplied no status is taken at its word."""
+    return body_status is None or _body_status_value(body_status) == BodyStatus.READY.value
 
 
 async def _bring_bundle(
     fm_id: str,
     attachment_filename: str,
     *,
-    body_status: "str | BodyStatus | None",
-    overwrite: bool,
-    raise_on_conflict: bool,
-    on_progress,
-    hub_updated: str | None,
+    body_status: "str | BodyStatus | None" = None,
+    overwrite: bool = False,
+    raise_on_conflict: bool = False,
+    on_progress=None,
+    hub_updated: str | None = None,
 ) -> bool:
-    if body_status is not None and _body_status_value(body_status) != BodyStatus.READY.value:
+    """The download itself, which installs nothing."""
+    if not _has_bundle(body_status):
         logger.debug(
             "[bundle] skip download fm=%s — body_status=%s (no bundle to pull)",
             fm_id,
@@ -2293,6 +2301,9 @@ async def _process_single_hub_message(raw: dict) -> str | None:
                 fm_id[:8],
                 e,
             )
+        from flow_sdk.builtin import required_app  # noqa: PLC0415
+
+        await required_app.message_stored(fm)
     return fm_id
 
 
@@ -5208,7 +5219,7 @@ async def conversation_set_app(self: Conversation) -> ApiResponse:
     try:
         await self.set_app(body.get("app") or None)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data={"app": str(self.app) if self.app else None})
 
 

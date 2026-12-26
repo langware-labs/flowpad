@@ -327,7 +327,7 @@ def _tell_asset_lines(ma: MessageAttachment) -> None:
     from flow_sdk.asset_exchange import status  # noqa: PLC0415
 
     if ma.conversation_id:
-        status.changed(ma.conversation_id)
+        status.changed(ma.conversation_id, here=True)
 
 
 async def _install_row_entity(

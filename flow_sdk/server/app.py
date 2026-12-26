@@ -622,6 +622,13 @@ async def _start_agent_server() -> None:
     except Exception:
         logging.getLogger(__name__).exception("Tasks channel: ensure failed")
     try:
+        # The app a conversation needs, on its row, and which one that is here.
+        from flow_sdk.builtin import required_app
+
+        required_app.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Required app: start failed")
+    try:
         # The local person's own calendar, and the invitations that reach it as conversation messages.
         from flow_sdk.stream_inbox import event_invites
 
