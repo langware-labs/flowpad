@@ -3,7 +3,7 @@
  * every form opens the same quick menu through the URL (`message_tags=<id>:picker`).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { openDock, dock } = vi.hoisted(() => {
@@ -16,7 +16,7 @@ vi.mock('@src/hooks/entity-hooks', () => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ data: undefined }),
-  useMutation: () => ({ mutateAsync: vi.fn() }),
+  useMutation: ({ mutationFn }: { mutationFn: () => Promise<unknown> }) => ({ mutate: () => void mutationFn(), mutateAsync: vi.fn() }),
 }));
 const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } } }> }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
@@ -83,10 +83,10 @@ describe('MessageTags compact cell', () => {
 
 describe('the quick menu', () => {
   const rule = (id: string) => ({ id, enabled: true, when: { event: { message_tags: ['stream_inbox.support'] } } });
-  const open = (tags: string[], section = '') => {
+  const open = (tags: string[], section = '', actions = {}) => {
     cleanup();
     dock.options = { message_tags: `${M1}:picker${section}` };
-    render(<MessageTags message={{ id: M1, conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags } as unknown as FlowMessage} compact />);
+    render(<MessageTags message={{ id: M1, conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags, ...actions } as unknown as FlowMessage} compact />);
     return within(screen.getByTestId('message-tags-picker'));
   };
   afterEach(() => {
@@ -108,6 +108,19 @@ describe('the quick menu', () => {
     const untagged = open([]);
     expect(untagged.getByText('No tags yet')).toBeTruthy();
     expect(untagged.queryByTestId('message-tags-automations')).toBeNull();
+  });
+
+  it('runs the classifier on a message with no tags, and gives it the tag it lands on', async () => {
+    expect(open(['stream_inbox.support']).queryByTestId('message-tags-run')).toBeNull();
+    const run = async (tag: string) => {
+      const classify = vi.fn().mockResolvedValue({ exit_code: 0, detail: '', value: { tag, confidence: 1 } });
+      const applyClassification = vi.fn().mockResolvedValue(undefined);
+      fireEvent.click(open([], '', { classify, applyClassification }).getByTestId('message-tags-run'));
+      await waitFor(() => expect(classify).toHaveResolved());
+      return applyClassification;
+    };
+    expect(await run('stream_inbox.sales')).toHaveBeenCalledWith('stream_inbox.sales');
+    expect(await run('')).not.toHaveBeenCalled(); // no tag fits
   });
 
   it('keeps everything about the tags under Advanced, closed every time it opens', () => {

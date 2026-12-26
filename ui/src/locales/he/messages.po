@@ -9141,6 +9141,7 @@ msgid "Classify now"
 msgstr "סיווג עכשיו"
 
 #: src/components/tags/ClassifyTable.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Classifying…"
 msgstr "מסווג…"
@@ -11256,6 +11257,7 @@ msgstr "לא ניתן היה לבדוק את הכספת."
 msgid "Could not choose the account."
 msgstr ""
 
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not classify"
 msgstr "לא ניתן היה לסווג"
@@ -26501,6 +26503,10 @@ msgstr "ללא תגית"
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "no tag fits"
 #~ msgstr ""
+
+#: src/components/tags/MessageTags.tsx
+msgid "No tag fits"
+msgstr "אין תגית מתאימה"
 
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx

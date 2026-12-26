@@ -1,5 +1,5 @@
 import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Play, Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
   dataManager,
@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
+import { IconButton } from '@src/components/agent-resources/parts';
 import { EntityChip, iconForEntity } from '@src/components/conversation/EntityChip';
 import { badgeVariants } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
@@ -662,6 +663,34 @@ function QuickMenu({ message, children }: { message: FlowMessage; children: Reac
   );
 }
 
+/** Where a message's tags would be: says there are none, and runs the fast classifier on a click. The person
+ *  asked, so it answers for any message, held and sent ones too; the tag starts no automation. */
+function NoTags({ message }: { message: FlowMessage }) {
+  const { t } = useLingui();
+  const run = useMutation({
+    mutationFn: async () => {
+      const { value, detail } = await message.classify();
+      if (!value) throw new Error(detail);
+      if (value.tag) await message.applyClassification(value.tag);
+      return value.tag;
+    },
+  });
+  return (
+    <>
+      <span role="status" className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+        {run.isPending ? <Loader2 className="size-3 animate-spin" /> : <TagOffIcon className="size-3 text-foreground" />}
+        {run.isPending ? <Trans>Classifying…</Trans> : run.data === '' ? <Trans>No tag fits</Trans> : <Trans>No tags yet</Trans>}
+      </span>
+      <IconButton icon={Play} label={t`Classify now`} testId="message-tags-run" disabled={run.isPending} onClick={() => run.mutate()} />
+      {run.error && (
+        <p role="alert" className="basis-full rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground">
+          {errorMessage(run.error, t`Could not classify`)}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** What a click on a message's tag is for: automating messages like it. The tags are one line; the automations
  *  they start are a line that opens in place; everything about the tags themselves waits under Advanced. */
 function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => void }) {
@@ -691,10 +720,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
             <AssignedTag key={name} message={message} name={name} onRemove={() => void mutate(name, true)} />
           ))
         ) : (
-          <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-            <TagOffIcon className="size-3 text-foreground" />
-            <Trans>No tags yet</Trans>
-          </span>
+          <NoTags message={message} />
         )}
       </div>
       {automationCount > 0 && (

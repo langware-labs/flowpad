@@ -9141,6 +9141,7 @@ msgid "Classify now"
 msgstr "Classify now"
 
 #: src/components/tags/ClassifyTable.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Classifying…"
 msgstr "Classifying…"
@@ -11256,6 +11257,7 @@ msgstr "Could not check the vault."
 msgid "Could not choose the account."
 msgstr "Could not choose the account."
 
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not classify"
 msgstr "Could not classify"
@@ -26501,6 +26503,10 @@ msgstr "no tag"
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "no tag fits"
 #~ msgstr "no tag fits"
+
+#: src/components/tags/MessageTags.tsx
+msgid "No tag fits"
+msgstr "No tag fits"
 
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx

@@ -3,7 +3,7 @@
  * Decision API is doubled (it picks the option whose meaning the message mentions most); HTTP, DB, bus
  * and the telegram arrival path are real. Run it with `bash scripts/test_message_tags_browser.sh tag_classifier`.
  *
- * Scenarios: the row cell (no tags / one / many), the quick menu (see, remove, tick), Edit tags… → the
+ * Scenarios: the row cell (no tags / one / many), the quick menu (see, remove, tick, ▶ classify), Edit tags… → the
  * editor with the message carried, add a sub-tag, Run, edit instructions → Rerun, Another message → Run, Apply,
  * and Classify on ticked rows: the notice, then the proposal reviewed and applied inside the automation's message.
  */
@@ -106,6 +106,20 @@ test('quick menu on no tags: says so, ticking tags the message, unticking clears
   await picker(page).getByTestId('message-tag-option-stream_inbox.sales.intro').uncheck();
   await expect.poll(() => tagsOf('none')).toEqual([]);
   await expect(cell(page, 'none')).toHaveAttribute('aria-label', 'No tags — add one');
+});
+
+test('quick menu on no tags: ▶ classifies the message and tags it, a tag taken off by hand too', async ({ page }) => {
+  const intro = 'stream_inbox.sales.intro';
+  await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: [intro] });
+  await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: [] });
+  await page.goto('/dock/stream_inbox');
+  await cell(page, 'one').click();
+  await expect(picker(page)).toContainText('No tags yet');
+  await picker(page).getByTestId('message-tags-run').click();
+  await expect(picker(page).getByTestId('message-picker-tags').locator(`[data-message-tag="${intro}"]`)).toBeVisible();
+  await expect(cell(page, 'one')).toHaveText('intro');
+  expect(await tagsOf('one')).toEqual([intro]);
+  await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: ['stream_inbox.support.billing'] });
 });
 
 test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on the tree', async ({ page }) => {

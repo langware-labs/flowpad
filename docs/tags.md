@@ -225,7 +225,9 @@ takes its place, tags a person added stay — and no automation is queued for it
 tag went is cancelled, as on any removal).
 
 **The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
-automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). Adding a
+automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). A message
+with no tags has a small run button: a dry run whose answer is applied at once (`classify`, then `apply-classification`),
+for held and sent messages too. Adding a
 tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
 the URL: `message_tags=<message id>:picker[:advanced|:automations]`. An automation page opened from a list
 carries that list as `back`, so Save returns to it with the menu open.
