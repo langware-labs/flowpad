@@ -149,7 +149,8 @@ describe('compute_node_command_service', () => {
     const artifact = fakeArtifact({ port: String(port) });
     let child: ChildProcess | null = null;
     try {
-      child = spawn('python3', ['-m', 'http.server', String(port)], { stdio: 'ignore' });
+      // Without an address, http.server asks DNS for this machine's name before it listens: seconds, now and then.
+      child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { stdio: 'ignore' });
       // Give the server a moment to bind the port.
       await new Promise((r) => setTimeout(r, 1200));
 

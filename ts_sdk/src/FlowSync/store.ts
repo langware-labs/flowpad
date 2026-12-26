@@ -285,6 +285,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
   private watches: WatchMap = new WatchMap();
   /** The `/watch` request open for a key, if any (see `postWatch`). */
   private watchPosts = new TypeIdMap<Promise<void>>();
+  private unwatchPosts = new TypeIdMap<Promise<void>>();
   private readScope: string | undefined;
   private queryEpoch = 0;
 
@@ -2300,7 +2301,8 @@ export class DataManager<T extends Manageable> extends EventEmitter {
 
   /**
    * Tell the backend this connection watches the key. One request per key at a time, kept
-   * while it is open so an `/unwatch` for the same key is sent after it, never across it.
+   * while it is open so an `/unwatch` for the same key is sent after it, never across it — and
+   * it is sent after an open `/unwatch`, which would otherwise undo it when it arrives last.
    * Never rejects: a failed registration is repeated on the next reconnect.
    */
   private postWatch(typeId: TypeId): Promise<void> {
@@ -2308,10 +2310,12 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     if (open) return open;
     const connection_manager = ConnectionManager.getInstance();
     if (!connection_manager.connected) return Promise.resolve();
-    const request = apiClient
-      .post<IEntity>(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/watch`, {
+    const send = () =>
+      apiClient.post<IEntity>(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/watch`, {
         connection_id: connection_manager.id,
-      })
+      });
+    const leaving = this.unwatchPosts.get(typeId);
+    const request = (leaving ? leaving.then(send) : send())
       .then(
         () => undefined,
         (e: unknown) => {
@@ -2334,13 +2338,13 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       return;
     }
     const connection_manager = ConnectionManager.getInstance();
-    if (connection_manager.connected) {
-      const connection_id = connection_manager.id;
-      try {
-        await apiClient.post(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/unwatch`, {
-          connection_id: connection_id,
-        });
-      } catch {
+    if (!connection_manager.connected) return;
+    const request = apiClient
+      .post(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/unwatch`, {
+        connection_id: connection_manager.id,
+      })
+      .then(
+        () => undefined,
         // Best-effort teardown. The cache check above only catches a row this
         // client already dropped; a row deleted SERVER-side is still cached
         // here, so the unwatch 404s. The caller is the unsubscribe function
@@ -2348,8 +2352,13 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         // unhandled rejection that fails the whole run even when every test
         // passed — same shape as the fire-and-forget connect. The watch is
         // gone either way: the row is gone, and the socket drops with it.
-      }
-    }
+        () => undefined,
+      )
+      .finally(() => {
+        if (this.unwatchPosts.get(typeId) === request) this.unwatchPosts.delete(typeId);
+      });
+    this.unwatchPosts.set(typeId, request);
+    await request;
   }
 
   public async delete(typeId: TypeId): Promise<void> {
