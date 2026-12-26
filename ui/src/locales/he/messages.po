@@ -649,6 +649,11 @@ msgstr "{0, plural, one {מארח מאגר נתונים אחד} other {מארח 
 msgid "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 msgstr "{0, plural, one {פתחו את ציר הזמן של הניתוח האחרון (הרצה אחת לסשן הזה)} other {פתחו את ציר הזמן של הניתוח האחרון (# הרצות לסשן הזה)}}"
 
+#. placeholder {0}: usage.data.count
+#: src/components/tags/quick/TagEditForm.tsx
+msgid "{0, plural, one {Renames it in # place} other {Renames it in # places}}"
+msgstr ""
+
 #. placeholder {0}: prompt.running.length
 #: src/tabs/close-running-tabs.tsx
 msgid "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
@@ -2263,6 +2268,10 @@ msgstr "{messageCount} הודעות"
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "{minutes} min left"
 msgstr "נותרו {minutes} דק׳"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "{more, plural, one {# more. Keep typing to find it.} other {# more. Keep typing to find them.}}"
+msgstr ""
 
 #: src/components/automations/automation-words.ts
 msgid "{ms} ms"
@@ -4495,7 +4504,7 @@ msgstr "הוספת חבר צוות לפי אימייל"
 msgid "Add a step."
 msgstr "יש להוסיף שלב."
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Add a tag under {name}"
 msgstr ""
 
@@ -4827,6 +4836,8 @@ msgstr "הוספת שלב"
 msgid "Add tab"
 msgstr ""
 
+#: src/components/tags/quick/TagPill.tsx
+#: src/components/tags/quick/TagPill.tsx
 #: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add tag"
 msgstr "הוסיפו תג"
@@ -5245,6 +5256,10 @@ msgstr "סוכנים"
 msgid "Agents are reading — closing keeps it running"
 msgstr "הסוכנים קוראים — סגירת החלון לא עוצרת את הריצה"
 
+#: src/components/tags/quick/TagStatusBadge.tsx
+msgid "agreed"
+msgstr ""
+
 #: src/i18n/pref-labels.ts
 msgid "AI & chat"
 msgstr "AI וצ'אט"
@@ -5613,7 +5628,8 @@ msgstr "כבר חבר — שנו את התפקיד שלהם ברשימה למע�
 msgid "Already a participant"
 msgstr ""
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "Already added"
 msgstr ""
 
@@ -8288,11 +8304,11 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/TagCard.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
@@ -8581,12 +8597,19 @@ msgstr "בקשת שינוי"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/quick/TagStatusBadge.tsx
+#: src/components/tags/quick/TagStatusBadge.tsx
 msgid "Change state"
 msgstr "שינוי מצב"
 
 #: src/components/conversation/task-it.tsx
 msgid "Change status"
 msgstr "שינוי סטטוס"
+
+#: src/components/tags/quick/TagPill.tsx
+#: src/components/tags/quick/TagPill.tsx
+msgid "Change tag {name}"
+msgstr ""
 
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 msgid "Change tag {tag}"
@@ -9099,7 +9122,7 @@ msgstr "בחרו artifact לפתיחה"
 msgid "Choose an endpoint…"
 msgstr "בחרו נקודת קצה…"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Choose an icon"
 msgstr ""
 
@@ -9128,7 +9151,7 @@ msgstr "בחרו תיקייה…"
 msgid "Choose how Flowpad's AI is paid for"
 msgstr "בחירת אופן התשלום על ה-AI של Flowpad"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Choose icon"
 msgstr ""
 
@@ -10077,8 +10100,8 @@ msgid "Collecting…"
 msgstr "אוסף…"
 
 #: src/components/prompt-library/PromptEditDialog.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/color-picker.tsx
 msgid "Color"
@@ -11286,6 +11309,7 @@ msgid "Could not change session mode"
 msgstr "לא ניתן היה לשנות את מצב הסשן"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/TagField.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not change tags"
 msgstr "לא ניתן היה לשנות תגיות"
@@ -12054,6 +12078,10 @@ msgstr "לא ניתן לקרוא את ההרצות: {0}"
 msgid "Could not read the snippet"
 msgstr "לא ניתן לקרוא את קטע הקוד"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Could not read the tags"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Could not read this agent's deployments."
 msgstr "לא ניתן היה לקרוא את הפריסות של הסוכן הזה."
@@ -12340,8 +12368,8 @@ msgstr "לא ניתן היה לשמור את הגדרות תיבת הדואר"
 msgid "Could not save schedule"
 msgstr "שמירת התזמון נכשלה"
 
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/TagCard.tsx
 msgid "Could not save tag"
 msgstr "לא ניתן היה לשמור את התגית"
 
@@ -12460,6 +12488,10 @@ msgstr "לא ניתן היה לשלוח."
 #: src/components/credentials/CredentialEditDialog.tsx
 msgid "Could not set {0}"
 msgstr "לא ניתן להגדיר את {0}"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Could not set the tag"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 msgid "Could not set the token allocation"
@@ -13014,6 +13046,10 @@ msgstr "צרו"
 msgid "Create {0}"
 msgstr "יצירת {0}"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Create {name}"
+msgstr ""
+
 #: src/components/git/GitRepoPicker.tsx
 msgid "Create a brand-new repository"
 msgstr "ליצור מאגר חדש לגמרי"
@@ -13353,7 +13389,7 @@ msgstr "סוכנים מותאמים"
 msgid "Custom API base URL for Anthropic"
 msgstr "כתובת URL בסיסית מותאמת אישית עבור Anthropic"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Custom color"
 msgstr ""
 
@@ -14466,8 +14502,8 @@ msgstr "יש לתאר את היישום, השירות, המשאב או התוכ�
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-manager/TriggerForm.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
-#: src/components/tags/TagCard.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Description"
 msgstr "תיאור"
@@ -15738,9 +15774,10 @@ msgstr "עריכת שם המשדר"
 msgid "Edit SubAgent Hook"
 msgstr "עריכת SubAgent Hook"
 
-#: src/components/tags/StreamInboxTags.tsx
-#~ msgid "Edit tag"
-#~ msgstr ""
+#: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Edit tag"
+msgstr ""
 
 #: src/components/automations/ClassifierPage.tsx
 msgid "Edit tags"
@@ -17702,11 +17739,19 @@ msgstr "חיפוש במסמך…"
 msgid "Find machine"
 msgstr "חיפוש מכונה"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Find or create a tag"
+msgstr ""
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Find or create a tag…"
+msgstr ""
+
 #: src/components/git/RepoPicker.tsx
 msgid "Find or type an organization…"
 msgstr "חפשו או הקלידו ארגון…"
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "Find statements"
 msgstr ""
 
@@ -19884,10 +19929,10 @@ msgid "I want…  (e.g. email, slack, calendar)"
 msgstr "אני רוצה…  (למשל אימייל, slack, יומן)"
 
 #: src/components/prompt-library/PromptEditDialog.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icon"
 msgstr "סמל"
@@ -22211,7 +22256,7 @@ msgstr "קשרו את הפרויקט לענן"
 msgid "Link project to cloud to securely and privately manage your shared assets."
 msgstr "קשרו את הפרויקט לענן כדי לנהל את הנכסים המשותפים שלכם בצורה מאובטחת ופרטית."
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "Link statements…"
 msgstr ""
 
@@ -24408,6 +24453,7 @@ msgstr "שם"
 #: src/components/quick-create/QuickCreateDialog.tsx
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/token-plan/RenameButton.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
@@ -26042,11 +26088,11 @@ msgid "No matching sessions"
 msgstr "אין סשנים תואמים"
 
 #: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "No matching statements"
 msgstr ""
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "No matching tags"
 msgstr ""
@@ -26700,6 +26746,10 @@ msgstr "אין תגיות עדיין"
 msgid "No tags yet. Tag an item to see it here."
 msgstr ""
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "No tags yet. Type a name to make one."
+msgstr ""
+
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
 msgstr "לא נבחרה משימה"
@@ -27038,6 +27088,10 @@ msgstr "לא זמין במצב מקומי"
 #: src/components/assets/editor/agent-profile/deployment/use-deployment-threads.ts
 msgid "Not available yet. The machine is still starting."
 msgstr "עדיין לא זמין. המחשב עדיין עולה."
+
+#: src/components/tags/quick/TagEditForm.tsx
+msgid "Not changed yet. Save again to finish:"
+msgstr ""
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/connections-manager/connection-state-visual.ts
@@ -33291,6 +33345,7 @@ msgid "Remove step {number}"
 msgstr "הסרת שלב {number}"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/TagField.tsx
 msgid "Remove tag {name}"
 msgstr "הסרת התגית {name}"
 
@@ -35208,8 +35263,8 @@ msgstr "ארגז החול שודרג"
 #: src/components/prompt-library/PromptEditDialog.tsx
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/token-plan/SetBudgetSheet.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
@@ -35314,7 +35369,7 @@ msgstr ""
 msgid "Save the current asset changes as a version before running improvement."
 msgstr "יש לשמור את השינויים הנוכחיים של הנכס כגרסה לפני הפעלת השיפור"
 
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 msgid "Save the tag first"
 msgstr "יש לשמור קודם את התגית"
 
@@ -35340,7 +35395,7 @@ msgstr "שמירת גרסה"
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Saved"
 msgstr "נשמר"
 
@@ -39080,8 +39135,8 @@ msgid "Starts"
 msgstr ""
 
 #: src/components/tags/MessageTags.tsx
-msgid "Starts an automation"
-msgstr "מפעילה אוטומציה"
+#~ msgid "Starts an automation"
+#~ msgstr "מפעילה אוטומציה"
 
 #: src/components/automations/PackageRow.tsx
 msgid "Starts when any of these happens"
@@ -42090,6 +42145,10 @@ msgstr "בקשת האבחון הזו כבר לא קיימת."
 msgid "This document"
 msgstr "המסמך הזה"
 
+#: src/components/assets/editor/markdown/MarkdownEditor.tsx
+msgid "This document has edits that could not be saved."
+msgstr ""
+
 #: src/components/vfs-markdown-pane.tsx
 msgid "This document no longer exists."
 msgstr "המסמך הזה כבר לא קיים."
@@ -42560,7 +42619,7 @@ msgstr "לפרויקט זה אין תיקייה בדיסק, ולכן לא נית
 msgid "This project has no hosted repository yet."
 msgstr "לפרויקט הזה אין עדיין מאגר מתארח."
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "This project has no other statements"
 msgstr ""
 
@@ -43067,7 +43126,7 @@ msgstr "מספר הפעמים שהאירוע התרחש מאז הפעלת Flowpa
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "Title"
 msgstr "כותרת"
@@ -44530,6 +44589,10 @@ msgstr "שימוש ב-Google Vertex AI כשרת הגב"
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
 msgstr "יש להשתמש באותיות, ספרות, '.', '_', '~' או '-', כשהתו הראשון אות או ספרה."
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Use letters, numbers, - and _."
+msgstr ""
+
 #: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-plugins/PluginSettings.tsx
@@ -44698,7 +44761,7 @@ msgstr "משתמש במפתח"
 msgid "Uses the {0} credential"
 msgstr ""
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "uses this"
 msgstr ""
 
@@ -45790,7 +45853,7 @@ msgstr "כשסוכן מדווח על {events}"
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr ""
 
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 msgid "When does a message belong here?"
 msgstr "מתי הודעה שייכת לכאן?"
 

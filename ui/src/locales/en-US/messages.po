@@ -649,6 +649,11 @@ msgstr "{0, plural, one {Hosts # dataset} other {Hosts # datasets}}"
 msgid "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 msgstr "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 
+#. placeholder {0}: usage.data.count
+#: src/components/tags/quick/TagEditForm.tsx
+msgid "{0, plural, one {Renames it in # place} other {Renames it in # places}}"
+msgstr "{0, plural, one {Renames it in # place} other {Renames it in # places}}"
+
 #. placeholder {0}: prompt.running.length
 #: src/tabs/close-running-tabs.tsx
 msgid "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
@@ -2263,6 +2268,10 @@ msgstr "{messageCount} msgs"
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "{minutes} min left"
 msgstr "{minutes} min left"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "{more, plural, one {# more. Keep typing to find it.} other {# more. Keep typing to find them.}}"
+msgstr "{more, plural, one {# more. Keep typing to find it.} other {# more. Keep typing to find them.}}"
 
 #: src/components/automations/automation-words.ts
 msgid "{ms} ms"
@@ -4495,7 +4504,7 @@ msgstr "Add a staff member by email"
 msgid "Add a step."
 msgstr "Add a step."
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Add a tag under {name}"
 msgstr "Add a tag under {name}"
 
@@ -4827,6 +4836,8 @@ msgstr "Add step"
 msgid "Add tab"
 msgstr "Add tab"
 
+#: src/components/tags/quick/TagPill.tsx
+#: src/components/tags/quick/TagPill.tsx
 #: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add tag"
 msgstr "Add tag"
@@ -5245,6 +5256,10 @@ msgstr "Agents"
 msgid "Agents are reading — closing keeps it running"
 msgstr "Agents are reading — closing keeps it running"
 
+#: src/components/tags/quick/TagStatusBadge.tsx
+msgid "agreed"
+msgstr "agreed"
+
 #: src/i18n/pref-labels.ts
 msgid "AI & chat"
 msgstr "AI & chat"
@@ -5613,7 +5628,8 @@ msgstr "Already a member — change their role in the list above"
 msgid "Already a participant"
 msgstr "Already a participant"
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "Already added"
 msgstr "Already added"
 
@@ -8288,11 +8304,11 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/TagCard.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
@@ -8581,12 +8597,19 @@ msgstr "Change request"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/tags/quick/TagStatusBadge.tsx
+#: src/components/tags/quick/TagStatusBadge.tsx
 msgid "Change state"
 msgstr "Change state"
 
 #: src/components/conversation/task-it.tsx
 msgid "Change status"
 msgstr "Change status"
+
+#: src/components/tags/quick/TagPill.tsx
+#: src/components/tags/quick/TagPill.tsx
+msgid "Change tag {name}"
+msgstr "Change tag {name}"
 
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 msgid "Change tag {tag}"
@@ -9099,7 +9122,7 @@ msgstr "Choose an artifact to open"
 msgid "Choose an endpoint…"
 msgstr "Choose an endpoint…"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Choose an icon"
 msgstr "Choose an icon"
 
@@ -9128,7 +9151,7 @@ msgstr "Choose folder…"
 msgid "Choose how Flowpad's AI is paid for"
 msgstr "Choose how Flowpad's AI is paid for"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Choose icon"
 msgstr "Choose icon"
 
@@ -10077,8 +10100,8 @@ msgid "Collecting…"
 msgstr "Collecting…"
 
 #: src/components/prompt-library/PromptEditDialog.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/color-picker.tsx
 msgid "Color"
@@ -11286,6 +11309,7 @@ msgid "Could not change session mode"
 msgstr "Could not change session mode"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/TagField.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not change tags"
 msgstr "Could not change tags"
@@ -12054,6 +12078,10 @@ msgstr "Could not read the runs: {0}"
 msgid "Could not read the snippet"
 msgstr "Could not read the snippet"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Could not read the tags"
+msgstr "Could not read the tags"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Could not read this agent's deployments."
 msgstr "Could not read this agent's deployments."
@@ -12340,8 +12368,8 @@ msgstr "Could not save mailbox settings"
 msgid "Could not save schedule"
 msgstr "Could not save schedule"
 
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/TagCard.tsx
 msgid "Could not save tag"
 msgstr "Could not save tag"
 
@@ -12460,6 +12488,10 @@ msgstr "Could not send."
 #: src/components/credentials/CredentialEditDialog.tsx
 msgid "Could not set {0}"
 msgstr "Could not set {0}"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Could not set the tag"
+msgstr "Could not set the tag"
 
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
 msgid "Could not set the token allocation"
@@ -13014,6 +13046,10 @@ msgstr "Create"
 msgid "Create {0}"
 msgstr "Create {0}"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Create {name}"
+msgstr "Create {name}"
+
 #: src/components/git/GitRepoPicker.tsx
 msgid "Create a brand-new repository"
 msgstr "Create a brand-new repository"
@@ -13353,7 +13389,7 @@ msgstr "Custom agents"
 msgid "Custom API base URL for Anthropic"
 msgstr "Custom API base URL for Anthropic"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Custom color"
 msgstr "Custom color"
 
@@ -14466,8 +14502,8 @@ msgstr "Describe the logical application, service, resource, or content and its 
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-manager/TriggerForm.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
-#: src/components/tags/TagCard.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Description"
 msgstr "Description"
@@ -15738,9 +15774,10 @@ msgstr "Edit sender name"
 msgid "Edit SubAgent Hook"
 msgstr "Edit SubAgent Hook"
 
-#: src/components/tags/StreamInboxTags.tsx
-#~ msgid "Edit tag"
-#~ msgstr "Edit tag"
+#: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Edit tag"
+msgstr "Edit tag"
 
 #: src/components/automations/ClassifierPage.tsx
 msgid "Edit tags"
@@ -17702,11 +17739,19 @@ msgstr "Find in document…"
 msgid "Find machine"
 msgstr "Find machine"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Find or create a tag"
+msgstr "Find or create a tag"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Find or create a tag…"
+msgstr "Find or create a tag…"
+
 #: src/components/git/RepoPicker.tsx
 msgid "Find or type an organization…"
 msgstr "Find or type an organization…"
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "Find statements"
 msgstr "Find statements"
 
@@ -19884,10 +19929,10 @@ msgid "I want…  (e.g. email, slack, calendar)"
 msgstr "I want…  (e.g. email, slack, calendar)"
 
 #: src/components/prompt-library/PromptEditDialog.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icon"
 msgstr "Icon"
@@ -22211,7 +22256,7 @@ msgstr "Link project to cloud"
 msgid "Link project to cloud to securely and privately manage your shared assets."
 msgstr "Link project to cloud to securely and privately manage your shared assets."
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "Link statements…"
 msgstr "Link statements…"
 
@@ -24408,6 +24453,7 @@ msgstr "name"
 #: src/components/quick-create/QuickCreateDialog.tsx
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/token-plan/RenameButton.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
@@ -26042,11 +26088,11 @@ msgid "No matching sessions"
 msgstr "No matching sessions"
 
 #: src/components/tags/BlockBrowserView.tsx
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "No matching statements"
 msgstr "No matching statements"
 
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/TagBrowserView.tsx
 msgid "No matching tags"
 msgstr "No matching tags"
@@ -26700,6 +26746,10 @@ msgstr "No tags yet"
 msgid "No tags yet. Tag an item to see it here."
 msgstr "No tags yet. Tag an item to see it here."
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "No tags yet. Type a name to make one."
+msgstr "No tags yet. Type a name to make one."
+
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
 msgstr "No Task Selected"
@@ -27038,6 +27088,10 @@ msgstr "Not available in Local mode"
 #: src/components/assets/editor/agent-profile/deployment/use-deployment-threads.ts
 msgid "Not available yet. The machine is still starting."
 msgstr "Not available yet. The machine is still starting."
+
+#: src/components/tags/quick/TagEditForm.tsx
+msgid "Not changed yet. Save again to finish:"
+msgstr "Not changed yet. Save again to finish:"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/connections-manager/connection-state-visual.ts
@@ -33291,6 +33345,7 @@ msgid "Remove step {number}"
 msgstr "Remove step {number}"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/TagField.tsx
 msgid "Remove tag {name}"
 msgstr "Remove tag {name}"
 
@@ -35208,8 +35263,8 @@ msgstr "Sandbox upgraded"
 #: src/components/prompt-library/PromptEditDialog.tsx
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
-#: src/components/tags/InboxTagEditor.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/token-plan/SetBudgetSheet.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
@@ -35314,7 +35369,7 @@ msgstr "Save or cancel your changes first."
 msgid "Save the current asset changes as a version before running improvement."
 msgstr "Save the current asset changes as a version before running improvement."
 
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 msgid "Save the tag first"
 msgstr "Save the tag first"
 
@@ -35340,7 +35395,7 @@ msgstr "Save version"
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
-#: src/components/tags/InboxTagEditor.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
 msgid "Saved"
 msgstr "Saved"
 
@@ -39080,8 +39135,8 @@ msgid "Starts"
 msgstr "Starts"
 
 #: src/components/tags/MessageTags.tsx
-msgid "Starts an automation"
-msgstr "Starts an automation"
+#~ msgid "Starts an automation"
+#~ msgstr "Starts an automation"
 
 #: src/components/automations/PackageRow.tsx
 msgid "Starts when any of these happens"
@@ -42090,6 +42145,10 @@ msgstr "This diagnosis request no longer exists."
 msgid "This document"
 msgstr "This document"
 
+#: src/components/assets/editor/markdown/MarkdownEditor.tsx
+msgid "This document has edits that could not be saved."
+msgstr "This document has edits that could not be saved."
+
 #: src/components/vfs-markdown-pane.tsx
 msgid "This document no longer exists."
 msgstr "This document no longer exists."
@@ -42560,7 +42619,7 @@ msgstr "This project has no folder on disk and can't be opened."
 msgid "This project has no hosted repository yet."
 msgstr "This project has no hosted repository yet."
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "This project has no other statements"
 msgstr "This project has no other statements"
 
@@ -43067,7 +43126,7 @@ msgstr "Times this event happened since Flowpad started"
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "Title"
 msgstr "Title"
@@ -44530,6 +44589,10 @@ msgstr "Use Google Vertex AI as the backend"
 msgid "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
 msgstr "Use letters, digits, '.', '_', '~' or '-', starting with a letter or digit."
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Use letters, numbers, - and _."
+msgstr "Use letters, numbers, - and _."
+
 #: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-plugins/plugin-words.tsx
 #: src/components/project-plugins/PluginSettings.tsx
@@ -44698,7 +44761,7 @@ msgstr "Uses a key"
 msgid "Uses the {0} credential"
 msgstr "Uses the {0} credential"
 
-#: src/components/tags/TagSelector.tsx
+#: src/components/tags/BlockSelector.tsx
 msgid "uses this"
 msgstr "uses this"
 
@@ -45790,7 +45853,7 @@ msgstr "When an agent reports {events}"
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr "When any of these message tags is assigned"
 
-#: src/components/tags/TagCard.tsx
+#: src/components/tags/quick/TagEditForm.tsx
 msgid "When does a message belong here?"
 msgstr "When does a message belong here?"
 
