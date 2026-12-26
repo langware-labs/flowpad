@@ -26007,6 +26007,7 @@ msgstr "لا توجد نتائج مطابقة"
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/project-selector/ProjectSelector.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "No matches"
 msgstr "لا توجد نتائج مطابقة"
 
@@ -26301,7 +26302,6 @@ msgstr "لم يتم العثور على مطالبات"
 msgid "No prompts queued. Add one below."
 msgstr "لا توجد موجهات في الطابور. يمكن إضافة موجه أدناه."
 
-#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "No prompts yet"
 msgstr "لا توجد موجهات بعد"
@@ -35868,6 +35868,10 @@ msgstr "بحث عن أشخاص…"
 msgid "Search projects…"
 msgstr "البحث عن المشاريع…"
 
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
+msgid "Search prompts"
+msgstr "البحث في الموجهات"
+
 #: src/pages/discover-page/DiscoverToolbar.tsx
 msgid "Search published assets…"
 msgstr "ابحث في الأصول المنشورة…"
@@ -35950,6 +35954,7 @@ msgstr "بحث..."
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/spotlight/profiles.ts
 #: src/components/spotlight/Spotlight.tsx
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/components/top-nav-bar/AddressSearchField.tsx
 msgid "Search…"
 msgstr "بحث…"

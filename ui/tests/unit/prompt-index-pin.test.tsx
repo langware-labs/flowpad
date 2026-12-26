@@ -95,4 +95,20 @@ describe('PromptIndexPanel pin-from-history', () => {
     expect(pinPrompt).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
   });
+
+  it('search narrows the list by the whole prompt text, in any case', async () => {
+    const long = `${'x'.repeat(100)} Twilio`; // the match is past the 80-character preview
+    render(<PromptIndexPanel prompts={[entry('commit the slack fix'), entry(long)]} onScrollToLine={() => {}} />);
+    const search = screen.getByRole('searchbox', { name: 'Search prompts' });
+
+    await userEvent.type(search, 'twilio');
+    expect(screen.getByText('Prompts (1)')).toBeTruthy();
+    expect(screen.queryByText('commit the slack fix')).toBeNull();
+
+    await userEvent.type(search, ' nope');
+    expect(screen.getByText('No matches')).toBeTruthy();
+
+    await userEvent.clear(search);
+    expect(screen.getByText('Prompts (2)')).toBeTruthy();
+  });
 });

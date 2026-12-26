@@ -26007,6 +26007,7 @@ msgstr "no matches"
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/project-selector/ProjectSelector.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "No matches"
 msgstr "No matches"
 
@@ -26301,7 +26302,6 @@ msgstr "No prompts found"
 msgid "No prompts queued. Add one below."
 msgstr "No prompts queued. Add one below."
 
-#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "No prompts yet"
 msgstr "No prompts yet"
@@ -35868,6 +35868,10 @@ msgstr "Search people…"
 msgid "Search projects…"
 msgstr "Search projects…"
 
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
+msgid "Search prompts"
+msgstr "Search prompts"
+
 #: src/pages/discover-page/DiscoverToolbar.tsx
 msgid "Search published assets…"
 msgstr "Search published assets…"
@@ -35950,6 +35954,7 @@ msgstr "Search..."
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/spotlight/profiles.ts
 #: src/components/spotlight/Spotlight.tsx
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/components/top-nav-bar/AddressSearchField.tsx
 msgid "Search…"
 msgstr "Search…"

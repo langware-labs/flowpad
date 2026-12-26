@@ -26007,6 +26007,7 @@ msgstr "אין התאמות"
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/project-selector/ProjectSelector.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "No matches"
 msgstr "אין התאמות"
 
@@ -26301,7 +26302,6 @@ msgstr "לא נמצאו פרומפטים"
 msgid "No prompts queued. Add one below."
 msgstr "אין פרומפטים בתור. הוסיפו אחד למטה."
 
-#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "No prompts yet"
 msgstr "אין פרומפטים עדיין"
@@ -35868,6 +35868,10 @@ msgstr "חיפוש אנשים…"
 msgid "Search projects…"
 msgstr "חיפוש פרויקטים…"
 
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
+msgid "Search prompts"
+msgstr "חיפוש פרומפטים"
+
 #: src/pages/discover-page/DiscoverToolbar.tsx
 msgid "Search published assets…"
 msgstr "חיפוש נכסים שפורסמו…"
@@ -35950,6 +35954,7 @@ msgstr "חיפוש..."
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/spotlight/profiles.ts
 #: src/components/spotlight/Spotlight.tsx
+#: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/components/top-nav-bar/AddressSearchField.tsx
 msgid "Search…"
 msgstr "חיפוש…"
