@@ -6875,9 +6875,9 @@ class AgenticProcess(Entity):
         Every turn end reports the whole current list, and the end of each piece
         of work wakes the worker for a turn of its own, so the list empties by
         itself. It is stamped with the worker that reported it: work never
-        outlives its worker. A ``!`` command the person ran is theirs, not the
-        worker's: one left hanging (a login waiting on a browser) must not keep a
-        finished session out of "Needs you".
+        outlives its worker. What the worker lists but is not its work in progress
+        (a ``!`` command the person left hanging, an idle teammate) must not keep a
+        finished session out of "Needs you", or make closing its tab ask.
         """
         tasks = [
             {
@@ -6888,9 +6888,8 @@ class AgenticProcess(Entity):
             for t in raw.get("background_tasks") or []
             if isinstance(t, dict) and t.get("status") == "running"
         ]
-        if any(t["type"] == "shell" for t in tasks):
-            by_person = await asyncio.to_thread(self._person_task_ids)
-            tasks = [t for t in tasks if t["id"] not in by_person]
+        if tasks:
+            tasks = await asyncio.to_thread(self._work_in_progress, tasks)
         if tasks == self.background_tasks():
             return
         started_at = (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
@@ -8332,11 +8331,11 @@ class AgenticProcess(Entity):
         self.pending_user_input()
         self._worker_status_detail(status)
 
-    def _person_task_ids(self) -> frozenset[str]:
-        """Background tasks the person started (a ``!`` command), not the worker. Only Claude answers."""
-        check = getattr(self.driver, "person_task_ids", None)
+    def _work_in_progress(self, tasks: list[dict]) -> list[dict]:
+        """The reported *tasks* that are the session's own work, still going. Only Claude answers."""
+        check = getattr(self.driver, "work_in_progress", None)
         path = transcript_cache.transcript_path(self) if check else None
-        return check(path) if path else frozenset()
+        return check(path, tasks) if path else tasks
 
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""
