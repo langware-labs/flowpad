@@ -39933,10 +39933,9 @@ msgstr "وسم"
 msgid "Tag {0}"
 msgstr "الوسم {0}"
 
-#. placeholder {0}: tag.name
 #: src/components/tags/TagCard.tsx
-msgid "Tag {0} is unavailable."
-msgstr ""
+#~ msgid "Tag {0} is unavailable."
+#~ msgstr ""
 
 #. placeholder {0}: github.facts.tag
 #. placeholder {1}: github.facts.repo

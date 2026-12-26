@@ -377,7 +377,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
 
 def _author_of(fm: Any) -> str:
-    """The hub user id of who wrote ``fm``. Placing a message in the inbox names them on this channel
+    """The hub user id of who wrote ``fm``. Placing a message in the Stream Inbox names them on this channel
     (``flow_conversation:<id>``), and reads before 2026-12-26 put that prefix in front once more each time."""
     return str(fm.sender_id or "").rpartition(":")[2]
 

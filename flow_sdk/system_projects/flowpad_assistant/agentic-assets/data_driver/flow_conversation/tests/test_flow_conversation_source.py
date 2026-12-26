@@ -118,7 +118,7 @@ async def test_the_agents_own_words_a_steer_and_the_hubs_lines_never_call_it(des
     assert await _keys(_source(desk)) == []
 
 
-async def test_a_message_already_in_the_inbox_reads_back_unchanged_with_its_own_author(desk):
+async def test_a_message_already_in_the_stream_inbox_reads_back_unchanged_with_its_own_author(desk):
     row = make_data_source("flow_conversation", account_key=desk, config={"desk_project_id": desk}, status="active")
     await row.save()
     asked = await _message(await _team(desk), "please check the invoice", mentions=[ME])

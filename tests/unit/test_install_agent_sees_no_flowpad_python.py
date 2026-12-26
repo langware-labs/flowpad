@@ -85,7 +85,8 @@ def test_claude_keeps_the_flow_pin_in_a_login_shell(tmp_path, monkeypatch):
     installed.mkdir()
     (installed / "flow").write_text("#!/bin/sh\n")
     (installed / "flow").chmod(0o755)
-    (tmp_path / ".bash_profile").write_text(f'export PATH="{installed}:$PATH"\n')
+    profile = tmp_path / "profile"  # run by name: with `bash -l` its PATH did not come first on the CI runner
+    profile.write_text(f'export PATH="{installed}:$PATH"\n')
     outer = tmp_path / "outer.sh"  # this backend was itself launched from a Claude session of another Flowpad
     outer.write_text(f'export PATH="{installed}:$PATH" OUTER=ran\n')
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(outer))
@@ -95,7 +96,7 @@ def test_claude_keeps_the_flow_pin_in_a_login_shell(tmp_path, monkeypatch):
 
     def login_shell(command: str) -> str:
         return subprocess.run(
-            ["bash", "-lc", command], env={**env, "HOME": str(tmp_path)}, capture_output=True, text=True
+            ["bash", "-c", f'. "{profile}"; {command}'], env=env, capture_output=True, text=True
         ).stdout.strip()
 
     assert login_shell("command -v flow") == str(installed / "flow"), "the profile no longer wins: this test is blind"
