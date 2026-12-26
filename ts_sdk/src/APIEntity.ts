@@ -79,7 +79,7 @@ export function normalizeMember(m: EntityMember): EntityMember {
 export type AssetOccurrenceOrigin = 'installed_package' | 'dependency' | 'local';
 
 /** Which signal separated the primary from the runner-up. Primary row only. */
-export type AssetRankBasis = 'git' | 'created' | 'first_seen' | 'path';
+export type AssetRankBasis = 'running' | 'git' | 'created' | 'first_seen' | 'path';
 
 /**
  * One backend-ranked on-disk occurrence of an asset identity, with the

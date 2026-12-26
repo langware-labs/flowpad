@@ -30150,6 +30150,10 @@ msgstr "Part of a setup — see its progress"
 msgid "Part of its structure, like a document's project"
 msgstr "Part of its structure, like a document's project"
 
+#: src/components/assets/editor/AssetCollisionUI.tsx
+msgid "part of the Flowpad that is running"
+msgstr "part of the Flowpad that is running"
+
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 msgid "Participant"
 msgstr "Participant"

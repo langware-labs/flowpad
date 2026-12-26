@@ -30150,6 +30150,10 @@ msgstr "جزء من إعداد — اطّلعوا على تقدّمه"
 msgid "Part of its structure, like a document's project"
 msgstr "جزء من بنيته، مثل مشروع المستند"
 
+#: src/components/assets/editor/AssetCollisionUI.tsx
+msgid "part of the Flowpad that is running"
+msgstr "جزء من Flowpad الذي يعمل الآن"
+
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 msgid "Participant"
 msgstr "مشارك"

@@ -30150,6 +30150,10 @@ msgstr "חלק מהגדרה — צפייה בהתקדמות"
 msgid "Part of its structure, like a document's project"
 msgstr "חלק מהמבנה שלו, כמו הפרויקט של מסמך"
 
+#: src/components/assets/editor/AssetCollisionUI.tsx
+msgid "part of the Flowpad that is running"
+msgstr "חלק מה-Flowpad שפועל עכשיו"
+
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 msgid "Participant"
 msgstr "משתתף"
