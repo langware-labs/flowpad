@@ -1,4 +1,4 @@
-import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { EntityTypes, Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { goesHome } from '@src/tabs/guest-tab';
@@ -201,7 +201,7 @@ async function materializeTab(
   // doing so erases every other project's tabs, collapsing the
   // footer projects-chip to a single project. Use the scoped list only to find
   // the materialized tab, then re-read the UNSCOPED global list for adoption.
-  const { tabs: scoped } = await perfTime('materializeTab.ensureDock', () =>
+  const { tabs: scoped, created } = await perfTime('materializeTab.ensureDock', () =>
     tabManager.ensureDock(takesHome ? dock.presentedInProject(existingTab.target_project_id) : dock, {
       parentTabId,
       // Unset, the backend places a new tab right after the one last on screen.
@@ -211,6 +211,10 @@ async function materializeTab(
     }),
   );
   const scopedTab = tabForDockKey(scoped, dock.tabHash);
+  // A new top-level session changes no other row, so its tab need not wait for the full list.
+  if (created && scopedTab && !parentTabId && scopedTab.target_type === EntityTypes.AgenticProcess) {
+    return { tab: scopedTab, tabs: await tabManager.adoptCreated(scopedTab, scoped) };
+  }
 
   await perfTime('materializeTab.refresh(adopt)', () => tabManager.refresh());
   const all = tabManager.getSnapshot();

@@ -90,6 +90,17 @@ def _shown_as_sql(view: "TypeInfo", alias: str = "") -> str:
     return f"{alias}type = '{of.type}' AND json_array_length({alias}data, '$.{of.field}') > 0"
 
 
+def _stored_as_sql(types: Sequence[str], shown: bool, bindings: dict) -> str:
+    """SQL condition: the row can count under one of ``types``. It is answered by the type index, so the JSON
+    of every other row (messages, sessions: most of the table) is never read. ``shown`` as in
+    ``count_entities_grouped_by_type``: a view's rows are stored under the type it is a view of."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    stored = dict.fromkeys([*types, *(view.view_of.type for view in SchemaRegistry.views() if shown)])
+    names = {f"__stored_{i}": name for i, name in enumerate(stored)}
+    bindings.update(names)
+    return f"type IN ({', '.join(f':{key}' for key in names)})"
+
 
 def _asset_ref_under_sql(roots, prefix: str, bindings: dict) -> str:
     """SQL: the row's ``asset_ref`` is one of ``roots`` or lies beneath one (OR-joined;
@@ -763,14 +774,19 @@ class SQLiteDBDriver(DBDriver):
     # ==================== FTS5 Full-Text Search ====================
 
     async def _fts_delete_batch(self, session, entity_ids: list, batch_size: int) -> None:
-        """DELETE FTS rows for ``entity_ids``, chunked to stay under SQLite param limit."""
+        """DELETE FTS rows for ``entity_ids``, chunked to stay under SQLite param limit.
+
+        ``MATCH`` finds them in the FTS index. By ``entity_id`` alone SQLite reads the whole table,
+        and every entity save did that while it held the write lock.
+        """
         for i in range(0, len(entity_ids), batch_size):
-            chunk = entity_ids[i : i + batch_size]
+            chunk = [str(eid) for eid in entity_ids[i : i + batch_size]]
             placeholders = ", ".join(f":id_{j}" for j in range(len(chunk)))
             params = {f"id_{j}": eid for j, eid in enumerate(chunk)}
+            phrases = " OR ".join('"' + eid.replace('"', '""') + '"' for eid in chunk)
             await session.execute(
-                text(f"DELETE FROM entities_fts WHERE entity_id IN ({placeholders})"),
-                params,
+                text(f"DELETE FROM entities_fts WHERE entities_fts MATCH :ids AND entity_id IN ({placeholders})"),
+                {"ids": f"entity_id : ({phrases})", **params},
             )
 
     async def _fts_insert_batch(self, session, entries: list, batch_size: int) -> None:
@@ -1139,9 +1155,7 @@ class SQLiteDBDriver(DBDriver):
         if not self.session_factory:
             return
         async with self._session_ctx() as session:
-            await session.execute(
-                text("DELETE FROM entities_fts WHERE entity_id = :entity_id"), {"entity_id": entity_id}
-            )
+            await self._fts_delete_batch(session, [entity_id], 1)
 
     async def fts_clear(self) -> int:
         """Delete all rows from ``entities_fts``. Returns the number of rows deleted."""
@@ -1256,15 +1270,17 @@ class SQLiteDBDriver(DBDriver):
             return result.scalar() or 0
 
     async def count_entities_grouped_by_type(
-        self, scope: "ScopeFilter | None" = None, *, shown: bool = False
+        self, scope: "ScopeFilter | None" = None, *, shown: bool = False, types: Sequence[str] | None = None
     ) -> dict[str, int]:
         """Count entities grouped by type in one query, optionally filtered by ScopeFilter.
-        ``shown`` groups by the type a row is shown as (``TypeInfo.view_of``)."""
+        ``shown`` groups by the type a row is shown as (``TypeInfo.view_of``). ``types`` names the only
+        types the caller needs, so rows of any other are not read."""
         if not self.session_factory:
             return {}
         bindings: dict[str, str] = {}
         scope_clause = self._scope_sql_clause(scope, bindings, None)
-        where = (" WHERE " + scope_clause.lstrip(" AND ")) if scope_clause else ""
+        asked = _stored_as_sql(types, shown, bindings) if types is not None else "1"
+        where = f" WHERE {asked}{scope_clause}"
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
         async with self._session_ctx(write=False) as session:
@@ -1284,9 +1300,10 @@ class SQLiteDBDriver(DBDriver):
         scope: "object | None" = None,
         *,
         shown: bool = False,
+        types: Sequence[str] | None = None,
     ) -> dict[str, int]:
         """Per-type count of rows nested inside an entity of one of *parent_types*.
-        ``shown`` as in ``count_entities_grouped_by_type``.
+        ``shown`` and ``types`` as in ``count_entities_grouped_by_type``.
 
         One grouped query for EVERY type, not one per type, so the caller keeps
         its single-round-trip shape. ``parent_type_id`` is ``"<type>-<uuid>"``;
@@ -1306,6 +1323,8 @@ class SQLiteDBDriver(DBDriver):
         ptid = "json_extract(data, '$.parent_type_id')"
         nested_clause = f"substr({ptid}, 1, instr({ptid}, '-') - 1) IN ({', '.join(placeholders)})"
         scope_clause = self._scope_sql_clause(scope, bindings, None)
+        if types is not None:
+            nested_clause = f"{_stored_as_sql(types, shown, bindings)} AND {nested_clause}"
         group = shown_type_sql() if shown else "type"
         sql = f"SELECT {group}, COUNT(*) FROM entities WHERE {nested_clause}{scope_clause} GROUP BY 1"
         async with self._session_ctx(write=False) as session:
@@ -1635,14 +1654,16 @@ class SQLiteDBDriver(DBDriver):
         hidden_entity_type: str | None = None,
         skip_if_unchanged: bool = False,
     ) -> tuple[DBBaseRecord | None, bool]:
-        """Hydrate the authoritative row and atomically stamp one data field."""
-        async with self._session_ctx() as session:
-            current_result = await session.execute(select(EntitySchema).where(EntitySchema.id == entity_id))
-            schema = current_result.scalar_one_or_none()
-            if schema is None:
-                return None, False
+        """Atomically stamp one data field of the authoritative row; answers the row as it then is.
 
-            current = self._schema_to_entity(schema)
+        The write lock lives inside the one UPDATE, whose WHERE holds the race rules: a row hidden
+        meanwhile stays as it is. A transaction around the read and the write would keep the lock
+        for as long as the event loop takes to come back between them.
+        """
+        async with self._session_ctx(one_statement=True) as session:
+            current = await self._row_now(session, EntitySchema.id == entity_id)
+            if current is None:
+                return None, False
             is_hidden = getattr(current, "visible", True) is False
             if is_hidden and (hidden_entity_type is None or current.get_type() == hidden_entity_type):
                 return current, False
@@ -1650,23 +1671,40 @@ class SQLiteDBDriver(DBDriver):
                 return current, False
 
             self.apply_update_fields(current)
-            await session.execute(
+            data = func.coalesce(EntitySchema.data, "{}")
+            row = [EntitySchema.id == entity_id]
+            if hidden_entity_type is None or current.get_type() == hidden_entity_type:
+                row.append(func.json_extract(data, "$.visible").is_distinct_from(0))
+            written = await self._write_once(
+                session,
                 update(EntitySchema)
-                .where(EntitySchema.id == entity_id)
+                .where(*row)
                 .values(
                     updated_by=current.updated_by,
-                    updated_date=current.updated_date,
+                    updated_date=func.coalesce(EntitySchema.updated_date, current.updated_date),
                     updated_through=current.updated_through,
-                    data=func.json_set(
-                        func.coalesce(EntitySchema.data, "{}"),
-                        f"$.{field_name}",
-                        value,
-                    ),
-                )
+                    data=func.json_set(data, f"$.{field_name}", value),
+                ),
             )
-            setattr(current, field_name, value)
-            current._dirty = False
-            return current, True
+            return await self._row_now(session, EntitySchema.id == entity_id), bool(written.rowcount)
+
+    async def _row_now(self, session: AsyncSession, *where) -> DBBaseRecord | None:
+        """The row as the database holds it now, whatever this session read of it before."""
+        result = await session.execute(
+            select(EntitySchema).where(*where).execution_options(populate_existing=True)
+        )
+        schema = result.scalar_one_or_none()
+        if schema is None:
+            return None
+        row = self._schema_to_entity(schema)
+        row._dirty = False
+        return row
+
+    @staticmethod
+    async def _write_once(session: AsyncSession, statement):
+        """The one write of a ``one_statement`` session, counted among the writers that wait for the lock."""
+        with waits_for_writer_lock() if "takes_writer_lock" in session.info else nullcontext():
+            return await session.execute(statement.execution_options(synchronize_session=False))
 
     async def stamp_tab_orders(self, orders: dict[str, int]) -> set[str]:
         """Batched :meth:`stamp_tab_order`: ONE writer transaction, one keyed read of
@@ -1717,14 +1755,7 @@ class SQLiteDBDriver(DBDriver):
             return set(todo)
 
     async def stamp_last_active_at(self, entity_id: str, timestamp_ms: int) -> tuple[DBBaseRecord | None, bool]:
-        """Atomically stamp recency without rewriting a stale entity snapshot.
-
-        The writer transaction first hydrates the authoritative row so a stale
-        pre-close Tab activation still observes ``visible=False`` and no-ops.
-        Otherwise ``json_set`` changes only ``last_active_at`` in one UPDATE
-        statement, preserving every other persisted field. Audit fields match
-        the former ``Entity.save()`` path but come from the authoritative row.
-        """
+        """Stamp recency alone; a tab closed meanwhile stays closed (``_stamp_data_field``)."""
         return await self._stamp_data_field(
             entity_id,
             "last_active_at",
@@ -1733,13 +1764,7 @@ class SQLiteDBDriver(DBDriver):
         )
 
     async def stamp_tab_order(self, entity_id: str, tab_order: int) -> tuple[DBBaseRecord | None, bool]:
-        """Atomically set only ``tab_order`` — the order writer's half of the
-        soft-close race. ``_persist_global_order`` used to re-read the row and
-        ``save()`` it whole; a ``close_many`` committing ``visible=False``
-        between that read and the save was overwritten and the closed tab
-        resurrected. Same shape as :meth:`stamp_last_active_at`: hydrate the
-        authoritative row inside the writer transaction, no-op on a hidden or
-        missing tab, and ``json_set`` exactly one field."""
+        """Set ``tab_order`` alone; a tab closed meanwhile stays closed (``_stamp_data_field``)."""
         return await self._stamp_data_field(
             entity_id,
             "tab_order",
@@ -1850,29 +1875,19 @@ class SQLiteDBDriver(DBDriver):
         )
         self.apply_update_fields(stamp)
         async with self._session_ctx(one_statement=True) as session:
-            with waits_for_writer_lock() if "takes_writer_lock" in session.info else nullcontext():
-                written = await session.execute(
-                    update(EntitySchema)
-                    .where(*row)
-                    .values(
-                        # A reflected write names no updater: the row keeps the hub's.
-                        updated_by=func.coalesce(stamp.updated_by, EntitySchema.updated_by),
-                        updated_through=stamp.updated_through,
-                        data=data,
-                    )
-                    .execution_options(synchronize_session=False)
-                )
-            if not written.rowcount:
-                return None, False
-            result = await session.execute(
-                select(EntitySchema).where(*row[:2]).execution_options(populate_existing=True)
+            written = await self._write_once(
+                session,
+                update(EntitySchema)
+                .where(*row)
+                .values(
+                    # A reflected write names no updater: the row keeps the hub's.
+                    updated_by=func.coalesce(stamp.updated_by, EntitySchema.updated_by),
+                    updated_through=stamp.updated_through,
+                    data=data,
+                ),
             )
-            schema = result.scalar_one_or_none()
-            if schema is None:  # deleted since
-                return None, False
-            current = self._schema_to_entity(schema)
-            current._dirty = False
-            return current, True
+            current = await self._row_now(session, *row[:2]) if written.rowcount else None
+            return current, current is not None  # None too when it was deleted since
 
     async def _preserve_managed_data_fields(self, entity, session: AsyncSession) -> None:
         """A type's service-owned fields survive stale ordinary and bulk saves.

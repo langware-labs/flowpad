@@ -239,6 +239,11 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
       launchPrompt?: string;
       /** Tab title for the new process, pinned like a user rename. */
       title?: string;
+      /**
+       * `false`: answer once the session exists, without starting its worker. For a caller that opens the
+       * session's terminal next: the mounted view starts it, takes the `launchPrompt`, and shows a failed start.
+       */
+      startWorker?: boolean;
     },
   ): Promise<import('../../process/agentic-process').AgenticProcess> {
     const { serializeAgenticContext } = await import('../../process/agentic-context');
@@ -259,6 +264,7 @@ export class ComputeNode extends APIEntity<ComputeNode> implements IComputeNode 
       ...(options?.pty_mode !== undefined ? { pty_mode: options.pty_mode } : {}),
       ...(options?.launchPrompt ? { launch_prompt: options.launchPrompt } : {}),
       ...(options?.title?.trim() ? { title: options.title.trim() } : {}),
+      ...(options?.startWorker === false ? { start_worker: false } : {}),
       // This action spawns the PTY server-side for a visible process, so the
       // theme has to ride the CREATE — the later `open` only reattaches.
       ...(hostTerminalTheme() ? { theme: hostTerminalTheme() } : {}),

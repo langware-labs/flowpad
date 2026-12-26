@@ -13,10 +13,11 @@ via the PropertyRecord accessor.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO, Optional
 
 from flow_sdk.assets.types.claude_titles import title_from_record
 from flow_sdk.instance_settings import get_instance_settings
@@ -67,13 +68,21 @@ def _estimate_cost(
 # JSONL batch parser
 # ---------------------------------------------------------------------------
 
-def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
+def _user_text(raw: dict) -> Optional[str]:
+    """What the user typed in a ``user`` record, or None (a tool result, a ``<command>`` wrapper)."""
+    msg = raw.get("message") or {}
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if isinstance(content, list):
+        content = next((b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"), None)
+    text = content.strip() if isinstance(content, str) else ""
+    return text if text and not text.startswith("<") else None
+
+
+def _parse_jsonl_stats(path: Path) -> dict:
     """Parse *path* as a Claude transcript JSONL and return aggregated stats dict.
 
     Reads the entire file once and returns a dict with all session metrics:
     counts, token usage, cost, tools, model, and envelope fields (cwd, slug, …).
-    ``with_title`` adds ``title`` (custom beats AI, last of each wins) and
-    ``last_timestamp`` from the same pass, so a caller needing both reads once.
     """
     session_id = path.stem
     cwd = ""
@@ -82,8 +91,6 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
     slug = ""
     model: str | None = None
     first_timestamp: str | None = None
-    last_timestamp: str | None = None
-    titles: dict[bool, str] = {}  # explicit -> title
 
     message_count = 0
     user_count = 0
@@ -104,7 +111,6 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
     try:
         with open(path, "rb", TRANSCRIPT_BUFFER) as fh:
             for line in fh:
-                complete = line.endswith(b"\n")
                 line = line.strip()
                 if not line:
                     continue
@@ -112,13 +118,6 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
                     raw = loads_line(line)
                 except json.JSONDecodeError:
                     continue
-                if with_title and isinstance(raw, dict):
-                    if raw.get("timestamp"):
-                        last_timestamp = raw["timestamp"]
-                    found = title_from_record(raw) if complete else None
-                    if found is not None:
-                        titles[found[1]] = found[0]
-
                 if not first_timestamp and raw.get("timestamp"):
                     first_timestamp = raw["timestamp"]
                 if raw.get("sessionId") and (not session_id or session_id == path.stem):
@@ -139,21 +138,10 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
                     user_count += 1
                     if raw.get("planContent"):
                         has_plan = True
-                    msg = raw.get("message") or {}
-                    content = msg.get("content") if isinstance(msg, dict) else None
-                    if isinstance(content, str):
-                        text = content.strip()
-                        if text and not text.startswith("<"):
-                            last_user_message = text[:200]
-                            fts_lines.append(f"user: {text}")
-                    elif isinstance(content, list):
-                        for block in content:
-                            if isinstance(block, dict) and block.get("type") == "text":
-                                text = block.get("text", "").strip()
-                                if text and not text.startswith("<"):
-                                    last_user_message = text[:200]
-                                    fts_lines.append(f"user: {text}")
-                                break
+                    text = _user_text(raw)
+                    if text:
+                        last_user_message = text[:200]
+                        fts_lines.append(f"user: {text}")
 
                 elif entry_type == "assistant":
                     message_count += 1
@@ -213,7 +201,7 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
     if tasks_dir.exists() and any(tasks_dir.glob("*.json")):
         task_path = str(tasks_dir)
 
-    out = {
+    return {
         "session_id": session_id,
         "cwd": cwd,
         "version": version,
@@ -240,10 +228,72 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
         "created_at": first_timestamp,
         "search_content": search_content,
     }
-    if with_title:
-        out["title"] = titles.get(True) or titles.get(False)
-        out["last_timestamp"] = last_timestamp
-    return out
+
+
+# ---------------------------------------------------------------------------
+# What the chat list shows of a transcript
+# ---------------------------------------------------------------------------
+
+_MARK_BYTES = 4096
+
+
+def _mark(fh: BinaryIO, offset: int) -> str:
+    """Digest of the bytes just before *offset*: unchanged means the file only grew since."""
+    start = max(0, offset - _MARK_BYTES)
+    fh.seek(start)
+    return hashlib.sha256(fh.read(offset - start)).hexdigest()
+
+
+def _fold_chat_line(stats: dict, line: bytes, stem: str) -> None:
+    """Add one transcript line to *stats*. Every field is the first, the last or a count of the lines."""
+    line, complete = line.strip(), line.endswith(b"\n")
+    if not line:
+        return
+    try:
+        raw = loads_line(line)
+    except json.JSONDecodeError:
+        return
+    if raw.get("timestamp"):
+        stats["last_timestamp"] = raw["timestamp"]
+    found = title_from_record(raw) if complete else None
+    # A title the user set beats an automatic one; the last of each wins.
+    if found is not None and (found[1] or not stats["title_explicit"]):
+        stats["title"], stats["title_explicit"] = found
+    if raw.get("sessionId") and stats["session_id"] == stem:
+        stats["session_id"] = raw["sessionId"]
+    for field, key in (("cwd", "cwd"), ("git_branch", "gitBranch"), ("slug", "slug")):
+        if not stats[field] and raw.get(key):
+            stats[field] = raw[key]
+    if raw.get("type") in ("user", "assistant"):
+        stats["message_count"] += 1
+        text = _user_text(raw) if raw["type"] == "user" else None
+        if text:
+            stats["last_user_message"] = text[:200]
+
+
+def read_chat_stats(path: Path, resume: Optional[dict] = None) -> dict:
+    """The few fields the chat list shows, plus ``resume``: pass it back to read only what was appended.
+
+    A running session's transcript (up to ~200 MB) grows between any two lists, and reading it whole each
+    time was most of the list's latency. A file that was rewritten or cut short is read from the start.
+    """
+    stats = {"session_id": path.stem, "cwd": "", "slug": "", "git_branch": "", "title": None,
+             "title_explicit": False, "message_count": 0, "last_user_message": None, "last_timestamp": None}
+    offset = 0
+    with open(path, "rb", TRANSCRIPT_BUFFER) as fh:
+        if resume and _mark(fh, resume["offset"]) == resume["mark"]:
+            stats, offset = dict(resume["stats"]), resume["offset"]
+        fh.seek(offset)
+        unfinished = b""
+        for line in fh:
+            if not line.endswith(b"\n"):
+                unfinished = line  # shown now, and read again once it is whole
+                break
+            _fold_chat_line(stats, line, path.stem)
+            offset += len(line)
+        resume = {"offset": offset, "mark": _mark(fh, offset), "stats": dict(stats)}
+    _fold_chat_line(stats, unfinished, path.stem)
+    return {**stats, "resume": resume}
 
 
 # ---------------------------------------------------------------------------

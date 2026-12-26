@@ -157,7 +157,7 @@ def test_claude_warm_run_parses_nothing_and_matches_cold(wh_env, monkeypatch):
     for sid in _SIDS:
         write_claude_transcript(wh_env.proj, sid, n_lines=3)
     # One read per transcript: the stats pass also yields the title.
-    extract_calls = _spy(monkeypatch, claude_reader, "_parse_jsonl_stats")
+    extract_calls = _spy(monkeypatch, claude_reader, "read_chat_stats")
 
     cold = wh._collect_claude_entries_sync(10, {})
     assert len(cold) == len(_SIDS)
@@ -191,7 +191,7 @@ def test_claude_append_reparses_only_the_changed_file(wh_env, monkeypatch):
             + "\n"
         )
 
-    extract_calls = _spy(monkeypatch, claude_reader, "_parse_jsonl_stats")
+    extract_calls = _spy(monkeypatch, claude_reader, "read_chat_stats")
     rows = wh._collect_claude_entries_sync(10, {})
     assert [a[0] for a in extract_calls] == [paths[changed_sid]], (
         "exactly the appended file must re-parse"
@@ -326,9 +326,9 @@ async def test_one_failing_provider_does_not_drop_the_others(monkeypatch):
     assert [e.worker_id for e in result] == ["ok-1"]
 
 
-def test_stats_pass_with_title_reports_title_and_last_timestamp(tmp_path):
-    """``with_title`` adds the read_claude_title rule's title and the last timestamp."""
-    from flow_sdk.fs_store.indexer.functions._claude_session_stats import _parse_jsonl_stats
+def test_chat_stats_report_title_and_last_timestamp(tmp_path):
+    """The read_claude_title rule's title, and the last timestamp."""
+    from flow_sdk.fs_store.indexer.functions._claude_session_stats import read_chat_stats
 
     path = tmp_path / "s.jsonl"
     lines = [
@@ -340,10 +340,37 @@ def test_stats_pass_with_title_reports_title_and_last_timestamp(tmp_path):
     body += json.dumps({"type": "custom-title", "customTitle": "unfinished"})  # no newline
     path.write_text(body, encoding="utf-8")
 
-    stats = _parse_jsonl_stats(path, with_title=True)
+    stats = read_chat_stats(path)
     assert stats["title"] == "mine"
     assert stats["last_timestamp"] == "2026-01-02T00:00:00Z"
-    assert "title" not in _parse_jsonl_stats(path)
+
+
+def test_a_grown_transcript_is_read_on_from_where_it_stopped(tmp_path, monkeypatch):
+    """A running session's file (up to ~200 MB) grows between any two chat lists: only the new lines
+    are parsed, and the answer is the one a whole read gives. A rewritten file is read whole."""
+    from flow_sdk.fs_store.indexer.functions import _claude_session_stats as reader
+
+    def user(text):
+        return (json.dumps({"type": "user", "message": {"content": text}, "timestamp": f"t-{text}"}) + "\n").encode()
+
+    path = tmp_path / "s.jsonl"
+    path.write_bytes(b"".join(user(f"old {n}") for n in range(50)) + user("half")[:-9])
+    first = reader.read_chat_stats(path)
+    parsed = _spy(monkeypatch, reader, "loads_line")
+
+    def read_on(body: bytes) -> int:
+        """Lines parsed to go on from the first read; the answer must match a whole read."""
+        path.write_bytes(body)
+        parsed.clear()
+        stats = reader.read_chat_stats(path, first["resume"])
+        n = len(parsed)
+        assert stats == reader.read_chat_stats(path)
+        return n
+
+    old = b"".join(user(f"old {n}") for n in range(50))
+    assert read_on(old + user("half") + user("new")) == 2
+    assert read_on(old.replace(b"old 49", b"changed") + user("new")) == 51
+    assert read_on(user("short")) == 1
 
 
 def test_every_session_keeps_its_title_cursor(tmp_path):

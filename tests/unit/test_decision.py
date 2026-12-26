@@ -6,6 +6,7 @@ passthrough — for the call). The Jev bodies are recorded from the live API (``
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import httpx
@@ -166,6 +167,7 @@ def _hub(monkeypatch, *, listing, catalog, invoke=None):
 
     async def _hub_get(_method, entity_type, entity_id=None, action=None, **kwargs):
         asked.append((entity_type, action))
+        await asyncio.sleep(0)  # a real request gives the loop to the other callers
         return listing if action is None else catalog
 
     async def _send(method, url, *, json=None, **kwargs):
@@ -214,6 +216,38 @@ async def test_signing_out_drops_the_listing_taken_while_signed_in(env, monkeypa
     await clear_cloud_credentials()
     assert await decision_endpoints() == []
     assert await decision_endpoints(cached_only=True) == []
+
+
+async def test_a_screen_is_answered_from_the_last_listing_while_a_spender_waits_for_the_new_one(env, monkeypatch):
+    """Five windows reading the funding status sent five hub reads and each waited for its own. They share
+    one; past the memo's age a screen gets the last listing at once, and ``decide()`` never does."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import _decision_api
+    from flow_sdk.instance_settings import api_endpoint as listing
+
+    _login()
+    asked = _hub(monkeypatch, listing={"data": [DECIDER]}, catalog=[])
+    specs = await asyncio.gather(*(_decision_api(refresh=True) for _ in range(5)))
+    assert all(s.available for s in specs) and asked == [("api_endpoint", None), ("api_endpoint", "catalog")]
+
+    [(name, (read_at, offers))] = listing._list_cache.items()
+    listing._list_cache[name] = (read_at - listing._LIST_TTL_SECONDS, offers)
+    _hub(monkeypatch, listing={"data": [OTHER]}, catalog=[])  # the hub took the decision API away
+    assert (await _decision_api(refresh=True)).available, "the screen did not wait"
+    assert await listing.decision_endpoints() == [], "the one about to spend did"
+    assert not (await _decision_api(refresh=True)).available
+
+
+async def test_a_listing_read_that_a_sign_out_overtook_is_not_kept(env, monkeypatch) -> None:
+    from flow_sdk.instance_settings import api_endpoint as listing
+
+    _login()
+    asked = _hub(monkeypatch, listing={"data": [DECIDER]}, catalog=[])
+    read = asyncio.ensure_future(listing.fetch_hub_api_endpoints())
+    while not asked:
+        await asyncio.sleep(0)
+    listing.invalidate_api_endpoint_listing()
+    await read
+    assert listing._list_cache == {}, "the last login's endpoints are not offered to the next one"
 
 
 async def test_decide_goes_through_the_endpoint_marked_decision(env, monkeypatch) -> None:

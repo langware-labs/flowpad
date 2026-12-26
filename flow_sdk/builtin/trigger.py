@@ -928,6 +928,30 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
         )
         return await rule._arm_for_session(replaces=old)
 
+    async def save_run_state(self, *fields: str) -> None:
+        """Persist only what a run moved: the row in one write statement, then the record's metadata
+        (these fields are ``Persist.TRUE``: a spent one-shot stays spent after an index rebuild).
+
+        A whole save holds the write lock across the asset file, the metadata and the search index,
+        and the upkeep schedule runs every minute: one busy moment of the event loop there made every
+        other write wait, and fail once it outlasted the busy timeout.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        values = self.model_dump(mode="json", include=set(fields), context={"skip_api_serializer": True})
+        async with record_sync_guard(self.get_type(), self.id):
+            row = await self.save_fields(values)
+            if row is None:
+                return
+            try:
+                record = await row.get_record()
+                if record is not None:
+                    await asyncio.to_thread(record.save_metadata, values)
+            except Exception as exc:  # noqa: BLE001 — the row counted the run: it goes on, as after a whole save
+                from flow_sdk.fs_store.operations.record_error import from_exception  # noqa: PLC0415
+
+                from_exception(row, exc, trigger="run_state").save()
+
     async def fire(self) -> None:
         """This schedule's time came: what the scheduler does on its tick — a rule that ended, is off or
         does not run on this machine is skipped, exactly as there."""

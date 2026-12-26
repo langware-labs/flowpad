@@ -153,7 +153,7 @@ async def accept(input: PreparedAutomation, *, context) -> ReturnedValue:
         if kind is TriggerType.TAG:
             trigger.counter += 1
             trigger.last_run = datetime.now(timezone.utc)
-            await trigger.update()
+            await trigger.save_run_state("counter", "last_run")
         elif kind is TriggerType.SCHEDULE:
             await compat.accept_schedule(trigger)
         elif kind is TriggerType.FSOP:

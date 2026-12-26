@@ -354,17 +354,25 @@ def _build_history_latest_prompt_index() -> dict[str, str]:
     return index
 
 
+#: Transcript path -> the ``cwd`` in its head, which is written once: a scoped list asks for one per folder.
+_TRANSCRIPT_CWD: dict[Path, str] = {}
+
+
 def _claude_dir_cwd(path: Path) -> Optional[str]:
     """The ``cwd`` recorded in a Claude session's envelope head — cheap (no
     content parse). All sessions in a ``~/.claude/projects/<enc>/`` directory
     share one cwd, so one peek maps the whole directory to a project_id."""
-    from flow_sdk.assets.types.claude_sessions import extract_claude_session_from_path
+    from flow_sdk.assets.types.claude_sessions import _iter_head_json
 
-    try:
-        s = extract_claude_session_from_path(path, include_content=False)
-        return object.__getattribute__(s, "__dict__").get("cwd") or None
-    except Exception:  # noqa: BLE001
-        return None
+    cwd = _TRANSCRIPT_CWD.get(path)
+    if cwd is None:
+        try:
+            cwd = next((raw["cwd"] for raw in _iter_head_json(path) if raw.get("cwd")), None)
+        except Exception:  # noqa: BLE001
+            return None
+        if cwd:
+            _TRANSCRIPT_CWD[path] = cwd
+    return cwd
 
 
 def _open_history_cache():
@@ -430,7 +438,8 @@ def _collect_claude_entries_sync(
     # ``limit`` files. Cost stays bounded: we never parse non-matching dirs.
     candidates: list[_Candidate] = []
     for proj_dir in projects_dir.iterdir():
-        if not proj_dir.is_dir() or _is_scratch_encoded_dir(proj_dir.name):
+        # The name first: thousands of scratch folders need no disk call.
+        if _is_scratch_encoded_dir(proj_dir.name) or not proj_dir.is_dir():
             continue
         dir_files: list[_Candidate] = []
         for jsonl in proj_dir.glob("*.jsonl"):
@@ -463,22 +472,18 @@ def _collect_claude_entries_sync(
     result: list[WorkerHistoryEntry] = []
     seen: set[str] = set()
 
-    from flow_sdk.fs_store.indexer.functions._claude_session_stats import _parse_jsonl_stats  # noqa: PLC0415
+    from flow_sdk.fs_store.indexer.functions._claude_session_stats import read_chat_stats  # noqa: PLC0415
 
     cache = _open_history_cache()
-    cached = _cache_lookup(cache, candidates)
+    stored = cache.stored([str(p) for _, p, _, _ in candidates]) if cache is not None else {}
     pending: list[tuple[str, int, int, str, dict]] = []
 
     for mtime, jsonl_path, mtime_ns, size in candidates:
-        payload = cached.get(str(jsonl_path))
-        if payload is None:
+        validators, payload = stored.get(str(jsonl_path), (None, {}))
+        if validators != (mtime_ns, size):
             try:
-                # include_content=False: worker-history reads only envelope + lazy
-                # stats and never touches `session.content`, so skip the full
-                # per-file transcript parse (worker_summary_log) that otherwise
-                # dominates this endpoint's latency across all candidates.
-                # One read per file: stats, title and last timestamp in one pass.
-                stats = _parse_jsonl_stats(jsonl_path, with_title=True)
+                # A running session's file grew since the last call: read on from where that call stopped.
+                stats = read_chat_stats(jsonl_path, payload.get("resume"))
             except Exception as e:
                 logger.debug("[worker_history] from_jsonl failed for %s: %s", jsonl_path, e)
                 continue
@@ -493,6 +498,7 @@ def _collect_claude_entries_sync(
                 "last_content_ts": (
                     _coerce_datetime(stats.get("last_timestamp")) or _last_content_timestamp(jsonl_path, mtime)
                 ).isoformat(),
+                "resume": stats["resume"],
             }
             # Cached even when the filters below reject the row — the next
             # request then rejects it from the payload instead of re-parsing.

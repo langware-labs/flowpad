@@ -22,7 +22,7 @@ async def accept_schedule(trigger: Trigger) -> None:
     trigger.counter += 1
     trigger.last_run = datetime.now(timezone.utc)
     trigger.next_run = _scheduled_next_run(trigger.id)
-    await trigger.update()
+    await trigger.save_run_state("counter", "last_run", "next_run")
 
 
 async def accept_file(trigger: Trigger, changes: list[ChangeEvent]) -> None:
@@ -41,7 +41,7 @@ async def accept_file(trigger: Trigger, changes: list[ChangeEvent]) -> None:
                 trigger.last_seen_size = None
             break
     if trigger.id:
-        await trigger.update()
+        await trigger.save_run_state("counter", "last_triggered", "last_seen_mtime", "last_seen_size")
 
 
 async def accept_hook(trigger: Trigger) -> None:

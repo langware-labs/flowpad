@@ -127,6 +127,13 @@ or a row action; a sync read reads the working copy as last pulled. Only the ser
 driver, so a script's `Dataset.put` of a truth field is refused `owned`; send it with the row action
 (`local_client.graph_post(f"dataset/{ds.id}/put-row", {...})`).
 
+Inside the server row work runs off the event loop. Writes take turns, one at a time in the process;
+reads have their own threads, one read at a time per dataset, so a long write never holds up a read of
+another dataset. A read keeps every rows folder it opens — its own and those its links lead into — as it
+is until it ends, and a write waits for those reads only at the moment it changes the rows
+(`flow_sdk/datasets/gate.py`). Run a new read with `Dataset._in_read_lane`, a new write with
+`_in_rows_lane`, and put the lines that change files inside `Dataset._landing()`.
+
 ## What a record driver must know
 
 - **A record's typed fields are part of change detection.** Fields that move on their own (a view

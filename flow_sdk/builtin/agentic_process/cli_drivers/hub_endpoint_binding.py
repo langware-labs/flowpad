@@ -105,7 +105,9 @@ async def _sources_by_kind(scope: LLMScope = LLMScope()) -> tuple[dict, dict, di
         blocked[kind] = view.blocked
         notes[kind] = view.note
         for candidate in view.offers:
-            endpoints.setdefault(candidate.source.endpoint_typeid, candidate.endpoint.to_wire())
+            # Rendered once, not once per harness: every hub budget is offered to all of them.
+            if candidate.source.endpoint_typeid not in endpoints:
+                endpoints[candidate.source.endpoint_typeid] = candidate.endpoint.to_wire()
     return sources, resolved, blocked, notes, endpoints
 
 
@@ -133,7 +135,7 @@ async def _decision_api(*, refresh: bool) -> DecisionApiSpec:
 
     if not hub_auth_available():
         return DecisionApiSpec(reason="Sign in to FlowPad to use a decision API")
-    offers = await decision_endpoints(cached_only=not refresh)
+    offers = await decision_endpoints(cached_only=not refresh, stale_ok=True)  # shown, never spent from
     if not offers:
         return DecisionApiSpec(reason="No hub API endpoint is marked as a decision API")
     first = offers[0]
@@ -146,8 +148,12 @@ async def funding_status(*, refresh: bool = False, scope: LLMScope = LLMScope())
     Funding facts only: whether FlowPad is signed in, which keys are stored, and who the hub
     user is are STATUS facts (``core.status``) and are read there, not repeated here.
     """
+    from flow_sdk.builtin.agentic_process.cli_drivers.device_endpoints import (  # noqa: PLC0415
+        migrate_capability_model_maps,
+    )
     from flow_sdk.builtin.llm_endpoint import LLMEndpoint  # noqa: PLC0415
     from flow_sdk.core.status.build import stored_keys  # noqa: PLC0415
+    from flow_sdk.db import session  # noqa: PLC0415
 
     keys = stored_keys()  # only providers with a key stored here: the views also offer keyless placeholders
 
@@ -156,22 +162,31 @@ async def funding_status(*, refresh: bool = False, scope: LLMScope = LLMScope())
         await recheck_budgets_used()
     # Listings report readable budgets. A hub-pushed Runner binding remains usable even
     # when absent from those lists; the hub authorizes each invocation independently.
-    available = await fetch_hub_llm_endpoints(cached_only=not refresh)
-    sources, resolved, blocked, notes, endpoints = await _sources_by_kind(scope)
+    # Together: on a cold box each waits for the hub, and neither needs the other.
+    available, decision = await asyncio.gather(
+        fetch_hub_llm_endpoints(cached_only=not refresh), _decision_api(refresh=refresh)
+    )
+    await migrate_capability_model_maps()  # writes, once per process: not on the read connection below
+    # One connection for the local reads. Each of the ~17 opened and closed its own, and every such step
+    # waits for a turn of the event loop -- on a busy loop that was most of the answer's time.
+    async with session(write=False):
+        sources, resolved, blocked, notes, endpoints = await _sources_by_kind(scope)
+        default = await _default_funding(resolved, blocked)
+        key_roots = await LLMEndpoint.stored_key_roots(keys)
     bound_typeid = bound.endpoint_typeid if bound else ""
     record = FundingStatusSpec(
         sources=sources,
         resolved=resolved,
         blocked=blocked,
-        default=await _default_funding(resolved, blocked),
-        decision=await _decision_api(refresh=refresh),
+        default=default,
+        decision=decision,
         notes=notes,
         endpoints=endpoints,
         # One list for the endpoint tables: the hub's budgets AND this machine's key roots -- every
         # stored key, not only those a harness offers (a key no harness speaks to is still a root,
         # and the API keys tab counts it). Readers that want one side filter by ``kind``.
-        available=[endpoint.to_wire() for endpoint in available]
-        + [row.to_wire() for row in await LLMEndpoint.stored_key_roots(keys)],
+        available=[endpoints.get(str(endpoint.typeid)) or endpoint.to_wire() for endpoint in available]
+        + [row.to_wire() for row in key_roots],
         # Harnesses whose resolved source IS the bound endpoint -- the resolver's own reading.
         active_for=[
             kind for kind, pick in resolved.items() if pick and bound_typeid and pick.endpoint_typeid == bound_typeid

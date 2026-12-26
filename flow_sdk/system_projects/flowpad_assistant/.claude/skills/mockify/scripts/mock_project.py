@@ -120,6 +120,8 @@ def read_rows(root: Path) -> dict:
 
 def carry_rows(root: Path, before: dict, old_ns: str, new_ns: str) -> int:
     """Put back, under the new namespace, every row the move hid. References inside a row name the old kinds too."""
+    if not before:   # nothing moved: read no rows (every one comes back whole, and mock-build's hold screenshots)
+        return 0
     after = read_rows(root)
     moved = 0
     for name, rows in before.items():

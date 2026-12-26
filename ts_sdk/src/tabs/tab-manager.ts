@@ -196,6 +196,25 @@ export class TabManager {
     this.notify();
   }
 
+  /**
+   * Show a tab this window just created without waiting for the full list, which is re-read behind it.
+   * `strip` is its project's tabs as the server answered: the new row goes after its neighbour there, and
+   * nothing else of that scoped list is adopted. A read already running may predate the row and would
+   * take it away again, so that one is waited for.
+   */
+  async adoptCreated(tab: Tab, strip: readonly Tab[]): Promise<readonly Tab[]> {
+    if (this.refreshInFlight) {
+      await this.refresh();
+      return this.snapshot;
+    }
+    const before = strip[strip.findIndex((row) => row.id === tab.id) - 1];
+    const others = this.snapshot.filter((row) => row.id !== tab.id);
+    const at = others.findIndex((row) => row.id === before?.id) + 1 || others.length;
+    this.adoptGlobal([...others.slice(0, at), tab, ...others.slice(at)]);
+    this.refreshInBackground();
+    return this.snapshot;
+  }
+
   previewReorder(reorderId: string, afterId: string | null, beforeId: string | null): void {
     const byId = new Map(this.snapshot.map((tab) => [tab.id, tab]));
     const order = computeReorder(

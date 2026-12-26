@@ -89,27 +89,6 @@ def claude_sessions_fn(
             )
     return out
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-def _extract_text(content: object) -> str | None:
-    """Extract plain text from a message content field (str or list of blocks)."""
-    if isinstance(content, str):
-        text = content.strip()
-        return text if text and not text.startswith("<") else None
-    if isinstance(content, list):
-        for block in content:
-            if isinstance(block, dict) and block.get("type") == "text":
-                text = block.get("text", "").strip()
-                return text if text and not text.startswith("<") else None
-    return None
-
-
-
-
-
-
-
-
 
 # ── Extractor (head + tail read, no stat parse) ──────────────────────────────
 

@@ -7,6 +7,8 @@ On the same real project tree as ``test_row_links`` (schemas registered with ``l
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from tests.unit.test_data_spec import test_row_links
@@ -87,6 +89,25 @@ async def test_a_batch_reads_what_its_checks_need_once(crm, monkeypatch):
     monkeypatch.setattr(Dataset, "read_lenient", lambda self: reads.append(self._folder().name) or real_read(self))
     await leads.put_many([{"key": f"l{n}", **_lead(f"M{n}")} for n in range(6)])   # replacing rows: no schema here has a rule
     assert reads == []
+
+
+@pytest.mark.parametrize("key_of", [lambda n: f"new-{n}", lambda n: str(uuid.uuid4())], ids=["named", "uuid"])
+async def test_more_new_rows_do_not_open_the_old_ones_more_often(crm, monkeypatch, key_of):
+    """Each new key was looked up by opening every row, twice: 75 new rows into 1,873 took 16 s, not 3.
+    A mirror's keys are the outside system's UUIDs, any of which could be a row's id: one scan for all."""
+    from flow_sdk.schema.data_spec import layout
+
+    _, companies, _ = crm
+    await companies.sync([{"key": "old", "input": {"name": "Old"}}])
+    opened, real = [], layout._load_row_meta
+    monkeypatch.setattr(layout, "_load_row_meta", lambda folder: opened.append(folder.name) or real(folder))
+    costs = []
+    for batch in (range(1), range(1, 9)):
+        opened.clear()
+        done = await companies.sync([{"key": key_of(n), "input": {"name": f"New {n}"}} for n in batch], prune=False)
+        assert len(done["created"]) == len(batch)
+        costs.append(opened.count("old"))
+    assert costs[0] == costs[1]
 
 
 async def test_sync_makes_the_dataset_hold_exactly_the_rows_given(crm):

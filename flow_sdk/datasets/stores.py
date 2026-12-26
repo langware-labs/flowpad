@@ -328,13 +328,16 @@ async def _first_pulls(datasets: list) -> None:
 
 def rows_root(folder: Path | str, store: Store, dataset_id: str) -> Path:
     """The local folder whose ``rows/`` holds the dataset's rows: the store's own folder, or the working
-    copy of a remote one."""
+    copy of a remote one. Every way to the rows passes here, so a read job holds what it opens
+    (``gate.look``)."""
+    from flow_sdk.datasets.gate import look  # noqa: PLC0415
+
     files = store.files
     if files.kind == FOLDER:
-        return Path(files.folder)
+        return look(Path(files.folder))
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-    return get_instance_settings().instance_dir / "cache" / "rows" / (dataset_id or _digest(str(folder).encode()))
+    return look(get_instance_settings().instance_dir / "cache" / "rows" / (dataset_id or _digest(str(folder).encode())))
 
 
 def rows_folder(dataset: Any, store: Store) -> Path:

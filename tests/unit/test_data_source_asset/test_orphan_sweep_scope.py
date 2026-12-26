@@ -10,15 +10,19 @@ walker and the real DELETE sweep, as the index route runs them.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
 import flow_sdk.fs_store.indexer.registrations  # noqa: F401 — registers every type
 from flow_sdk.core.entity.entity_model import Entity
+from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
-from flow_sdk.fs_store.indexer import FSIndexer, IndexerOptions, OrphanAction
+from flow_sdk.fs_store.indexer import FSIndexer, IndexerOptions, OrphanAction, index_function
 from flow_sdk.fs_store.indexer.functions.repo_assets import repo_assets_fn
+from flow_sdk.fs_store.orphan_removal import remove_orphan_row
+from flow_sdk.fs_store.record_paths import shadow_dir_for
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.server.search_filters import ScopeFilter
 
@@ -91,3 +95,25 @@ async def test_a_project_sweep_leaves_the_system_project_alone(world):
     await _sweep(sweep, PROJECT_PID)
 
     assert await Entity.get_by_asset_ref(str(shipped)) is not None, "outside the swept project"
+
+
+async def test_another_projects_record_home_is_read_once(world, monkeypatch):
+    """The store keeps a home for every record on the machine, most without a row. Selecting a
+    project must not re-read them all each time — and must still notice one that became its own."""
+    shipped, _authored, sweep = world
+    other = await Entity.get_by_asset_ref(str(shipped))
+    home = shadow_dir_for(other.type, other.id)
+    await remove_orphan_row(str(other.id), other.type)
+    await _sweep(sweep, PROJECT_PID)
+    reads: list[str] = []
+    real = index_function._read_disk_metadata
+    monkeypatch.setattr(index_function, "_read_disk_metadata", lambda t, eid: reads.append(eid) or real(t, eid))
+
+    await _sweep(sweep, PROJECT_PID)
+    assert reads == []
+
+    FSRecord.load_or_none(other.type, other.id).save_metadata_field("project_id", PROJECT_PID)
+    shutil.rmtree(shipped)
+    assert home.exists()
+    await _sweep(sweep, PROJECT_PID)
+    assert not home.exists(), "now this project's record, and its source is gone"

@@ -338,6 +338,25 @@ describe('switching to an already-open tab', () => {
   });
 });
 
+describe('opening a new session', () => {
+  it('shows its tab beside its neighbour before the full list answers, keeping other projects', async () => {
+    const row = (id: string): Tab => {
+      const d = new DockPointer(ViewType.SHELL, `agentic_process-5a1d7c3e-3333-4333-8333-${id}`);
+      return new Tab({ id: nextTabId(), pointer: d.toJSON() ?? '', target_type: 'agentic_process', visible: true });
+    };
+    const [neighbour, elsewhere, opened] = [row('333333333331'), row('333333333332'), row('333333333333')];
+    tabManager.adoptGlobal([neighbour, elsewhere]);
+    vi.spyOn(Tab, 'getFromDockPointer').mockResolvedValue({ tabs: [neighbour, opened], created: true });
+    const listAll = vi.spyOn(Tab, 'listAll').mockReturnValue(new Promise(() => {}));
+
+    const result = await setupTab(new DockPointer(opened.dockPointer!));
+
+    expect(result.tab?.id).toBe(opened.id);
+    expect(tabManager.getSnapshot().map((tab) => tab.id)).toEqual([neighbour.id, opened.id, elsewhere.id]);
+    expect(listAll).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('workspace child adoption guard', () => {
   // The vibe workspace registers its PROCESS tab in the global parent slot; the
   // chokepoint may adopt ONLY content-asset docks. A process/project dock

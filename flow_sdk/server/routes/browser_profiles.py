@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -110,13 +110,14 @@ def _setup_page() -> str:
 
 
 @router.get(f"{SETUP_PATH}/whoami")
-async def browser_whoami(request: Request, process: str = Query(""), check: str = Query("")):
+async def browser_whoami(request: Request, response: Response, process: str = Query(""), check: str = Query("")):
     """Which browser this is: the id its setup page left in a cookie, None when it was never set
     up here (or the cookie was cleared). A session opens this in its own tab with ``process`` (its
     id): the answer then says whether that is the session's browser (``match``), and the result is
     recorded here — the proof that makes its row ``connected``, or the failure shown on it. Setup's
     round trip opens it with ``check`` (its token): the result goes on that check
     (``core/browser_check.py``)."""
+    response.headers["Vary"] = "Cookie"  # each browser gets its own answer
     browser = browser_id_of(request.cookies.get(_browser_cookie(request), "")) or None
     data: dict = {"browser_id": browser, "name": name_of(browser) if browser else None}
     if check:

@@ -31,7 +31,9 @@ def test_setup_marks_the_browser_and_whoami_reads_it_back(client):
     assert client.cookies.get("flowpad-browser-6001").strip('"') == WORK  # quoted: the id has a space
     for attr in ("Max-Age=34560000", "Path=/", "HttpOnly", "SameSite=lax"):
         assert attr in page.headers["set-cookie"], attr
-    assert client.get("/api/v1/browser-setup/whoami").json()["data"] == {"browser_id": WORK, "name": "Work"}
+    mine = client.get("/api/v1/browser-setup/whoami")
+    assert mine.json()["data"] == {"browser_id": WORK, "name": "Work"}
+    assert mine.headers["vary"] == "Cookie", "or two browsers asking at once share one answer (SharedReadMiddleware)"
 
     other = TestClient(client.app, base_url="http://127.0.0.1:6002")
     other.cookies.update({"flowpad-browser-6001": WORK})
