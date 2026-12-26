@@ -18,7 +18,7 @@ import { ContentPanel, TabStripOwnedAbove } from './content-panel/content-panel'
 import { useDockLayout } from './use-dock-layout';
 import { UnifiedTabStrip } from './content-panel/unified-tab-strip';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
-import { isHubOnly, PageId } from '@sdk';
+import { dataContext, PageId } from '@sdk';
 import { VIEWER_REGISTRY, ViewType } from '@src/types/ViewType';
 import { TabFullScreenExit, useTabFullScreen } from '@src/tabs/tab-full-screen';
 import { VibeNewChat } from './vibe-new-chat';
@@ -89,7 +89,7 @@ export default function FlowPage() {
         <div className={phoneChrome}>
           <TopNavBar />
         </div>
-        {mobile && isHubOnly() && (
+        {mobile && !dataContext.caps.localFiles && (
           <Suspense fallback={null}>
             <OpenComputers />
           </Suspense>

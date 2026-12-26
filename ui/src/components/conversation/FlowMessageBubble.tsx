@@ -86,7 +86,6 @@ import type { MessageMenuExtra } from './MessageActionsMenu';
 import { byContextOrder, contextFile, useFileLook } from './context-files';
 import { namesOfMentioned } from './mentions';
 import { TESTABLE_TYPES } from './asset-review/test-prompt';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { RunSkillOnHomeMachine, useRunSkillWithProjectPrompt } from './asset-review/useRunReceivedSkill';
 import { useLocalUser } from './useLocalUser';
 import { localBundleUrl } from './flow-message-drafts';
@@ -919,7 +918,7 @@ export function FlowMessageBubble({
             onDownload={triggerDownload}
           />
         ) : null}
-        {isHubOnly() && fm.conversation_id && shownEntities.some((entity) => TESTABLE_TYPES.has(entity.type)) && (
+        {!dataContext.caps.terminals && fm.conversation_id && shownEntities.some((entity) => TESTABLE_TYPES.has(entity.type)) && (
           <RunSkillOnHomeMachine conversationId={fm.conversation_id} />
         )}
       </div>
