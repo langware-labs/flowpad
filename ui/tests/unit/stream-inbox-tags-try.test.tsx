@@ -31,7 +31,14 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock, replaceDock: vi.fn() }, currentDock: dock }),
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({
-  useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support', color: '#22c55e' }], refetch: vi.fn() }),
+  useEntitiesQuery: () => ({
+    data: [
+      { name: 'stream_inbox.support', color: '#22c55e', description: 'Asks for help' },
+      { id: 'n1', name: 'stream_inbox.newsletter.pitchbook', description: '' },
+      { id: 's1', name: 'stream_inbox', description: '' },
+    ],
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock('@src/hooks/entity-hooks/useEntity', () => ({
   useEntity: () => ({ data: { ...message, id: dock.options.message } }),
@@ -123,6 +130,24 @@ describe('StreamInboxTags — Try', () => {
     expect(row.querySelector('input')).toBeNull(); // the editor's rows are picked, not ticked
     fireEvent.click(landed);
     expect(openDock).toHaveBeenLastCalledWith({ key: 'node', value: SUPPORT });
+  });
+
+  it('warns on the name of a tag with no description, in the tree and on its page, until one is written', () => {
+    const pitchbook = 'stream_inbox.newsletter.pitchbook';
+    const { options } = dock;
+    dock.options = { ...options, node: pitchbook };
+    const rerender = mountStreamInbox();
+    const warnings = () => screen.queryAllByLabelText('Tags without a description have more errors');
+    // Not on one that has a description, the level only its sub tag defines, nor the root.
+    const row = screen.getByTestId(`stream-inbox-tag-row-${pitchbook}`);
+    const page = screen.getByTestId('stream-inbox-tag-editor');
+    expect(warnings().map((el) => row.contains(el) || page.contains(el))).toEqual([true, true]);
+    fireEvent.change(screen.getByTestId('stream-inbox-tag-description'), { target: { value: 'Mail from PitchBook' } });
+    expect(warnings()).toEqual([]);
+    dock.options = { ...options, node: 'stream_inbox' };
+    rerender();
+    expect(warnings().map((el) => row.contains(el))).toEqual([true]);
+    dock.options = options;
   });
 
   it('does not offer a suggestion for an answer the classifier could not give', async () => {

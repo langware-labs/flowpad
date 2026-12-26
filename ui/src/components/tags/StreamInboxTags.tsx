@@ -311,6 +311,7 @@ export function StreamInboxTags() {
                     key={selected}
                     name={selected}
                     id={row?.id ?? undefined}
+                    classified={!!row && selected !== root}
                     draft={draft}
                     onChange={(value) => {
                       setEdit(value);

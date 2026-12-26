@@ -364,9 +364,10 @@ async def message_context(message):
 
 async def classify(message, definitions: list[dict[str, str]]):
     """One tag for ``message`` out of ``definitions`` — the generic classifier, on the message's context."""
-    from flow_sdk.tags.classify import choose
+    from flow_sdk.tags.classify import choose, offered
 
-    return await choose(await message_context(message), {d["name"]: d["description"] for d in definitions})
+    choices = offered({d["name"]: d["description"] for d in definitions}, settings().root)
+    return await choose(await message_context(message), choices)
 
 
 async def _classify(message: FlowMessage) -> None:

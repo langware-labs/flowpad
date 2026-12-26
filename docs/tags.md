@@ -337,7 +337,8 @@ through `POST /api/v1/graph/flow_message/<id>/classify` (the tag editor's Try pa
 `POST /api/v1/graph/flow_message/<id>/set-tags` with `{"tags": [...]}`.
 
 The tags are changed through [the tag interface](#the-tag-interface); deleting one in the Stream Inbox is
-`remove` with `detach`. A tag with no description is in the tree but is not offered to the classifier until it has one.
+`remove` with `detach`. A tag with no description is offered to the classifier by its name alone, and the tag
+editor warns about it on the name. The root is offered only when it has a description.
 
 The browser acceptance inventory is versioned in
 `ui/tests/manual_regression/automations/message-tags-manifest.json`; its coverage

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, ChevronDown, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, TriangleAlert, X } from 'lucide-react';
 import { ColorPicker } from '@src/components/ui/color-picker';
 import { IconGrid } from '@src/components/ui/icon-picker';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -13,6 +13,24 @@ import './StreamInboxTagEditor.css';
 
 const ROW_HEIGHT = 30;
 const MARGIN = 6;
+
+/** The classifier has only the name of a tag with no description to go by. */
+function NoDescription({ short }: { short?: boolean }) {
+  const { t } = useLingui();
+  const text = t`Tags without a description have more errors`;
+  return (
+    <span
+      role="img"
+      aria-label={text}
+      title={text}
+      className="inline-flex shrink-0 items-center gap-1 text-xs"
+      data-testid="stream-inbox-tag-no-description"
+    >
+      <TriangleAlert className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
+      {!short && text}
+    </span>
+  );
+}
 
 type TreeProps = {
   index: TagIndex;
@@ -122,6 +140,7 @@ export function StreamInboxTagTree({
                 >
                   <TagMark tag={preview || tag} />
                   <span className="truncate">{preview ? preview.title || humanizeType(leaf(name)) : tag.label}</span>
+                  {name !== root && tag.entityId && !(preview || tag).description.trim() && <NoDescription short />}
                   <small>{number(tag.items.size)}</small>
                 </button>
                 <button
@@ -170,6 +189,8 @@ type EditorProps = {
   name: string;
   /** The tag's row; absent before its first save. */
   id?: string;
+  /** The classifier can put messages on it. */
+  classified: boolean;
   draft: TagDraft;
   onChange: (next: TagDraft) => void;
   picking: boolean;
@@ -186,6 +207,7 @@ type EditorProps = {
 export function StreamInboxTagEditor({
   name,
   id,
+  classified,
   draft,
   onChange,
   picking,
@@ -225,6 +247,11 @@ export function StreamInboxTagEditor({
             <span className="ms-1 text-primary" data-testid="stream-inbox-tag-unsaved">
               ●
             </span>
+          )}
+          {classified && !draft.description.trim() && (
+            <div className="mt-1">
+              <NoDescription />
+            </div>
           )}
         </div>
         {menu}
