@@ -86,7 +86,7 @@ statements:
     about:
       - flow_sdk/app/actions/flow_message_action.py
   - text: The accounts the user connects are saved as the user's own profiles. They are trusted, except on a channel where the sender's address can be faked, such as email or a phone call.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/contacts/own.py
       - flow_sdk/builtin/user.py

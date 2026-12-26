@@ -366,7 +366,7 @@ statements:
       - flow_sdk/core/browser_drivers.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/agent/browser_driver.json
   - text: A browser of Flowpad's own is created through the SDK, together with its profile; Flowpad can have several, each with its own profile and window.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/browsers.py
       - flow_sdk/core/own_browsers.py
@@ -426,7 +426,7 @@ statements:
       - flow_sdk/server/routes/browser_profiles.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/extension/instructions.md
   - text: A change to this computer's browsers shows in every open Flowpad window in real time.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/core/browser_drivers.py
       - ui/src/components/footer/BrowserChip.tsx
@@ -474,7 +474,7 @@ statements:
       - flow_sdk/core/agent_browser.py
       - flow_sdk/system_projects/flowpad_assistant/.claude/skills/real-browser/scripts/browser.mjs
   - text: flow browser create and flow browser delete do what the SDK does.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/builtin/project.py

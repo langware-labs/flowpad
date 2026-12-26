@@ -86,25 +86,25 @@ def test_a_block_shown_as_an_example_is_not_a_block(tmp_path):
 
 def test_put_adds_a_block_lists_its_tag_and_leaves_the_body_alone(tmp_path):
     root = _docs(tmp_path)
-    body = {"depends_on": ["machine_access.connected"], "statements": [{"text": "A node may be locked.", "basis": "stated"}]}
+    body = {"depends_on": ["machine_access.connected"], "statements": [{"text": "A node may be locked."}]}
     assert _put(root, "statements", "machine_access.locked", body) == []
     text = (root / "machine_access.md").read_text(encoding="utf-8")
     head, rest = DOC.split("---\n# Machine access")
     assert text == (
         head + "- machine_access.locked\n---\n# Machine access" + rest.rstrip("\n")
         + "\n\n```statements\ntag: machine_access.locked\ndepends_on:\n  - machine_access.connected\n"
-        "statements:\n  - text: A node may be locked.\n    basis: stated\n```\n"
+        "statements:\n  - text: A node may be locked.\n    basis: proposed\n```\n"
     )
 
 
 def test_put_replaces_the_block_with_the_same_tag(tmp_path):
     root = _docs(tmp_path)
-    body = {"statements": [{"text": "A compute node represents a machine.", "basis": "stated"}, {"text": "One node per machine."}]}
+    body = {"statements": [{"text": "A compute node represents a machine."}, {"text": "One node per machine."}]}
     assert _put(root, "statements", "machine_access.connected", body) == []
     before, after = DOC.split("```statements")[0], DOC.split("```\n\n```statements")[1]
     assert (root / "machine_access.md").read_text(encoding="utf-8") == (
         before + "```statements\ntag: machine_access.connected\nstatements:\n"
-        "  - text: A compute node represents a machine.\n    basis: stated\n  - text: One node per machine.\n"
+        "  - text: A compute node represents a machine.\n    basis: stated\n  - text: One node per machine.\n    basis: proposed\n"
         "```\n\n```statements" + after
     )
 
@@ -261,10 +261,15 @@ def test_a_stated_statement_is_only_its_owners_to_change(tmp_path):
         assert _put(root, "statements", "machine_access.connected", {"statements": [changed]}) == [refused]
     assert [p.message for p in lw.remove(doc, "machine_access.connected", root)] == [refused]
     assert doc.read_text(encoding="utf-8") == before
-    # What an agent does write: its issues, and a statement the owner accepted.
+    # Nor is a statement marked stated here: not a new one, not one the block already has.
     kept = {"text": text, "basis": "stated", "issues": ["a.py has two."]}
-    accepted = {"text": "A machine has one id.", "basis": "stated"}
-    assert _put(root, "statements", "machine_access.connected", {"statements": [kept, accepted]}) == []
+    for claimed in ("A machine has one id.", "A new one."):
+        assert _put(root, "statements", "machine_access.connected", {"statements": [kept, {"text": claimed, "basis": "stated"}]}) == [
+            f'only its owner marks a statement stated, in the app; leave "basis" out: "{claimed}"'
+        ]
+    assert doc.read_text(encoding="utf-8") == before
+    # What an agent does write: its issues, beside a stated statement.
+    assert _put(root, "statements", "machine_access.connected", {"statements": [kept]}) == []
 
 
 def test_a_long_sentence_stays_on_one_line(tmp_path):
@@ -360,7 +365,7 @@ def test_put_keeps_the_line_ends_and_the_indent_of_the_doc(tmp_path):
     assert _put(root, "statements", "a", {"statements": [{"text": "new"}]}) == []
     raw = doc.read_bytes()
     assert b"\n" not in raw.replace(b"\r\n", b"")
-    assert b"  ```statements\r\n  tag: a\r\n  statements:\r\n    - text: new\r\n  ```\r\n" in raw
+    assert b"  ```statements\r\n  tag: a\r\n  statements:\r\n    - text: new\r\n      basis: proposed\r\n  ```\r\n" in raw
 
 
 def test_two_writers_of_one_doc_lose_nothing(tmp_path):

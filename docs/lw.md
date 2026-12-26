@@ -111,7 +111,7 @@ depends_on:
   - machine_access.privileged_access
 statements:
   - text: Remote control is flow connect with a node created locked.
-    basis: stated        # stated | proven
+    basis: stated        # proposed | stated | proven
     issues:              # checked against today; no issues = pass
       - Remote control uses only the first half of flow connect.
       - No node carries a "locked" setting.
@@ -178,7 +178,7 @@ statements:
 |---|---|---|
 | `tag` | every block | The block's name: a tag in the one grammar ([tags.md](tags.md)), unique in the project. |
 | `depends_on` | every block | Tags this block builds on: a block's or a doc's. Another project's tag carries its prefix, `--<package>--.<tag>`. Optional. |
-| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`stated` by the owner, `proven` by a test or a root cause, `proposed` for the owner to accept), `issues`, `about`, `exceptions`. |
+| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`proposed` for the owner to accept, `stated` once the owner marks it so in the app, `proven` by a test or a root cause), `issues`, `about`, `exceptions`. |
 | `issues` | a statement | What in today's code violates the statement, one sentence each. None means it passes. |
 | `about` | a statement, an exception | The files it is about: `path` or `path:line`, from the project root. |
 | `exceptions` | a statement | The cases its owner allows. Each has `text`; optional `why` and `about`. |
@@ -217,8 +217,9 @@ empty list, a statement with an id or requirements), a tag used twice, a depende
 nothing, and a dependency cycle.
 `put` replaces one block by its tag, or adds it at the end of the doc, and leaves the rest of the doc
 as it is, line ends and the block's indent included; a refused `put` writes nothing, and two writers
-of one doc take turns. A `put` or a `drop` that would reword, remove or downgrade a `stated` statement is
-refused: its owner does that by hand, in the app. An exception the old block held
+of one doc take turns. A statement written without a `basis` keeps the one it has in the block, and a new one is
+`proposed`. A `put` that would mark a statement `stated`, and a `put` or a `drop` that would reword, remove or
+downgrade a `stated` one, is refused: its owner does that by hand, in the app. An exception the old block held
 and the new one does not is printed in full, so one left out by mistake can be put back. `drop` is
 refused while another block depends on the one being removed.
 `tree` lists a shared dependency under each block that uses it, with its own dependencies only the
@@ -258,7 +259,7 @@ blocks it depends on in other projects. To link to another project's page, see
 
 The editor draws each block as a card ([renderable-fences.md](renderable-fences.md)).
 
-- **Statements block.** The Statements tab lists each sentence and whether it was stated or proven.
+- **Statements block.** The Statements tab lists each sentence and whether it is proposed, stated or proven.
   Bold, italic and `code` in a statement or an exception are formatted; other markdown shows as typed.
   What violates the statements today is the block's **Issues** tab, and the files they are about its
   **References** tab, and what must be built its **Requirements** tab; each has a counter and is

@@ -46,9 +46,9 @@ and needs no running Flowpad.
 - `about` lists the files a statement is about: `"flow_sdk/utils/machine_id.py"` or `"flow_sdk/utils/machine_id.py:29"`, relative to the project root.
 - A tag of **another project** is written with its namespace: `--<package>--.<tag>`, and that project must be in this project's `flow.json` dependencies. Tags of this project are written bare.
 - Requirements are the `requirements` list of the statements block they implement. There is no requirements block.
-- `basis: stated` = the owner said it (green). `basis: proven` = a test or a proven root cause shows it.
-  `basis: proposed` = offered for the owner to accept (blue): it becomes `stated` when the owner accepts it,
-  and is dropped when the owner rejects it. Never treat a proposed statement as decided.
+- `basis: proposed` (blue) = written by you. It is the default: leave `basis` out and `flow tag put` fills it in.
+  `basis: stated` (green) = the owner marked it so on the statement's card in the app; you never do (Rules).
+  `basis: proven` = a test or a proven root cause shows it. Never treat a proposed statement as decided.
 
 ````
 ```statements
@@ -57,7 +57,7 @@ depends_on:
   - machine_access.privileged_access
 statements:
   - text: Remote control is flow connect with a node created locked.
-    basis: stated
+    basis: proposed
     issues:
       - No node carries a "locked" setting.
 requirements:
@@ -133,16 +133,16 @@ Write each block with `flow tag put`, never by editing the YAML by hand. It repl
 ```bash
 flow tag put --doc <path to the doc> \
   --kind statements --tag <block tag> \
-  --json '{"depends_on": ["<tag>"], "statements": [{"text": "…", "basis": "stated", "issues": ["…"]}], "requirements": [{"text": "…"}]}'
+  --json '{"depends_on": ["<tag>"], "statements": [{"text": "…", "issues": ["…"]}], "requirements": [{"text": "…"}]}'
 ```
 
-`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement, a requirement or an exception you leave out is gone. `put` prints each exception it removed (`REMOVED an exception of …`): if the owner did not ask for that, put it back at once. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. When it is refused over a `stated` statement, put that statement back as it was (Rules). Write a block before the blocks that depend on it.
+`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement, a requirement or an exception you leave out is gone. `put` prints each exception it removed (`REMOVED an exception of …`): if the owner did not ask for that, put it back at once. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. When it is refused over a `stated` statement (Rules), put that statement back as it was, or, for one that was not `stated` before, leave `basis` out. Write a block before the blocks that depend on it.
 
 To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is refused while another block depends on it (change or remove that one first), and while it holds a `stated` statement.
 
 **Then answer, in a few lines** (before approval the first line is **To record:**, and nothing is written yet):
 
-- **Recorded:** the statement and its block tag.
+- **Recorded:** the statement and its block tag. It is `proposed`: the owner marks it `stated` on its card.
 - **Builds on:** the tags in the block's `depends_on`, or "nothing"; for a new doc, the doc's too.
 - **Today:** pass, or the issues.
 - **Past:** agrees, or which earlier statement changed and how.
@@ -154,7 +154,7 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 
 `langit capture <topic>` is for a design that is built but was never stated. You write the rules the code and the docs already follow as `proposed` statements, in dependency order, and the owner then decides each one. It is the owner's ask for proposals and the approval to write them as `proposed`, and only that: capture adds proposed statements, and changes or removes nothing that is already in the doc.
 
-A doc that still has proposed statements is a capture in progress: go straight to the review (step 5). Capture more only when the owner asks.
+When the doc already has proposed statements, ask the owner whether to review them (step 5) or to capture more.
 
 1. **Read the sources.** What the owner names (files, a doc, the findings of this session); otherwise the code and the docs of the topic. Start with the rules that are already written down (a `CLAUDE.md`, the topic's docs), and read the code they are about. Find or create the doc as in Starting, and read what is already stated.
 2. **Write each rule as one statement.** One sentence saying what is true by design today, with `about` naming where you saw it.
@@ -166,7 +166,7 @@ A doc that still has proposed statements is a capture in progress: go straight t
    - The code follows no rule at all for a subject: write nothing, and name the subject under "No rule today".
    - Leave out what is already stated. A rule that contradicts a `stated` statement is not written either: name it under "To decide" (the code disagrees with what the owner stated).
 3. **Order them.** Group the statements in blocks by subject, `<doc tag>.<subject>`. A block depends on the blocks whose statements it builds on, in this doc and in the project's other docs ("What it builds on"): what a thing is, before where it lives, before who may change it. Inside a block the most basic statement is first.
-4. **Check and write.** Check every statement against today (step 2 of "For every statement the owner gives"); that is what gives it its issues. Then put the blocks, a block before the blocks that depend on it, every new statement with `basis: proposed`. Write no requirements: a proposed statement is not decided, so nothing follows from it yet. Run `flow tag check`, then answer:
+4. **Check and write.** Check every statement against today (step 2 of "For every statement the owner gives"); that is what gives it its issues. Then put the blocks, a block before the blocks that depend on it, with no `basis`. Write no requirements: the owner has not answered yet, so nothing follows from them. Run `flow tag check`, then answer:
    - **Captured:** the doc, and each block in order with its number of statements.
    - **Builds on:** what the doc depends on, and each block with its `depends_on`, or "nothing".
    - **Today:** how many pass, how many have issues.
@@ -174,7 +174,7 @@ A doc that still has proposed statements is a capture in progress: go straight t
    - **No rule today:** each subject with no rule and what the code does instead, one line.
    - **Not checked:** what you could not read.
 5. **Review, one after the other.** In the order of step 3, show the next proposed statement: its number out of the total, its text, its issues, and the requirements that would follow from them. Show one, and wait. The owner's answer is one of:
-   - **Yes:** it becomes `stated`, and its issues become requirements (step 4 of "For every statement the owner gives").
+   - **Yes:** its issues become requirements (step 4 of "For every statement the owner gives"). The owner marks it `stated` on its card.
    - **Other words:** that is a statement the owner gave. Take it through the four steps; it replaces the proposed one.
    - **No:** put its block without it. When it was the block's last statement, drop the block, after taking its tag out of the blocks that depend on it; name those blocks under "To decide".
    - **Later:** leave it `proposed` and go on.
@@ -184,9 +184,11 @@ A doc that still has proposed statements is a capture in progress: go straight t
 ## Rules
 
 - A typed record in a doc (a device, a brand, a provider) is a `card` block, not a statement: `id`, `kind` (a `data_schema` kind) and its fields, checked with `flow cards check` (`docs/glossary.md`, card / index table).
-- **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
-  A statement of your own goes in only when the owner asks for proposals (`langit capture`, or in words),
-  as `basis: proposed`; never mark your own statement `stated`.
+- **You never mark a statement `stated`.** Leave `basis` out for all of these: your own sentence, the owner's words you
+  recorded, and a text the owner approved in the chat, in a mock or in a plan. Only the owner marks one `stated`, on its
+  card in the app. `flow tag put` refuses it; never do it by editing the file, or by clicking the card for them.
+- Your findings are issues and requirements. A statement of your own goes in only when the owner asks for proposals
+  (`langit capture`, or in words).
 - **A `stated` statement is the owner's.** You never reword, remove or downgrade one, not even when the owner asks for
   a new wording: show the wording, and they put it in on the statement's card in the app (Editor mode), or set its badge back to
   `proposed` there for you to change. Never get around a refused `put` or `drop` by editing the file.
