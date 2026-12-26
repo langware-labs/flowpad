@@ -34,7 +34,7 @@ from typing import Any, AsyncIterator, Iterator, Mapping, Optional
 
 from websockets.exceptions import ConnectionClosed
 
-from flow_sdk.sources.errors import NotFound, SourceUnavailable
+from flow_sdk.sources.errors import NotFound, Rejected, SourceUnavailable
 from flow_sdk.sources.http import error_for_status
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
 
@@ -137,6 +137,8 @@ def asking_openai() -> Iterator[None]:
     except APIStatusError as exc:
         why = exc.body.get("message") if isinstance(exc.body, dict) else ""
         reason = f"OpenAI refused: {why or exc.message}"
+        if exc.type == "insufficient_quota":  # sent as a 429, but waiting does not fix it: somebody must add credit
+            raise Rejected(f"HTTP {exc.status_code} — {reason}") from exc
         raise error_for_status(exc.status_code, reason=reason, headers=exc.response.headers) from exc
     except APIConnectionError as exc:
         raise SourceUnavailable(f"OpenAI did not answer: {exc}") from exc
