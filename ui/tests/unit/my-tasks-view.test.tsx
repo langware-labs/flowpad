@@ -29,7 +29,7 @@ vi.mock('@src/components/value-viewer/KindValue', () => ({
 }));
 vi.mock('@src/hooks/use-mobile', async (orig) => ({
   ...await orig<typeof import('@src/hooks/use-mobile')>(),
-  useMobileLayout: () => h.mobile,
+  useIsMobile: () => h.mobile,
 }));
 vi.mock('@src/components/conversation/task-it', async (orig) => ({
   ...await orig<typeof import('@src/components/conversation/task-it')>(),

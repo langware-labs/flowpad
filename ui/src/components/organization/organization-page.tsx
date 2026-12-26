@@ -7,7 +7,7 @@ import { Button } from '@src/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks/useEntitiesQuery';
 import { useEntity } from '@src/hooks/entity-hooks';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { cn } from '@src/lib/utils';
 import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { createOrganization } from '@src/components/organization/create-organization';
@@ -187,7 +187,7 @@ function Shell({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
 
   return (
     <div

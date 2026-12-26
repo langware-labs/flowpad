@@ -3,7 +3,7 @@
  * left, the open run on the right; filters ride the URL (`?status=failed`,
  * `?trigger=<id>`), so "1 automation failing → see what went wrong" is a link.
  */
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { RunStatus } from '@sdk';
 import { useState } from 'react';
@@ -19,7 +19,7 @@ import { RunsList } from './RunsList';
 const STATUSES: Array<RunStatus | null> = [null, 'failed', 'skipped', 'running', 'succeeded'];
 
 export function RunsView({ route }: { route: AutomationsRoute }) {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [hideTests, setHideTests] = useState(false);

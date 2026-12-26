@@ -20,7 +20,7 @@ import uuid
 from typing import Any, Optional
 
 from flow_sdk import stream_inbox
-from flow_sdk.builtin.flow_message import has_session_carrier
+from flow_sdk.builtin.flow_message import HANDLING_FIELDS, has_session_carrier
 from flow_sdk.cloud_client.ws_client import HubWebSocketManager, hub_ws_manager
 from flow_sdk.notifications.should_notify import is_session_traffic
 from flow_sdk.preferences import message_status_sharing_enabled
@@ -930,7 +930,7 @@ class HubWsBridge:
                 "delivery_status",
                 "delivered_at",
                 "received_at",
-                "handling_at",
+                *HANDLING_FIELDS,
                 "body_status",
                 "attachment_filename",
             )
@@ -955,8 +955,12 @@ class HubWsBridge:
             for field in fields:
                 # The hub leaves a cleared field out of a full message: no ``handling_at`` on a message that is
                 # otherwise whole means "not working any more".
-                if field == "handling_at" and field not in data and ("sender_id" in data or "delivery_status" in data):
-                    data = {**data, "handling_at": None}
+                if (
+                    field in HANDLING_FIELDS
+                    and field not in data
+                    and ("sender_id" in data or "delivery_status" in data)
+                ):
+                    data = {**data, field: None}
                 if field not in data:
                     continue
                 if (

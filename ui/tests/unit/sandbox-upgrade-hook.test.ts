@@ -38,7 +38,7 @@ vi.mock('@src/notifications', () => ({
 }));
 
 import { ComputeNode } from '@sdk';
-import { useSandboxes } from '@src/hooks/use-sandboxes';
+import { readSandboxStatus, useSandboxes } from '@src/hooks/use-sandboxes';
 import { notify } from '@src/notifications';
 
 // Same seam the other sandbox hook tests use: every `ops/<name>` command goes
@@ -131,5 +131,17 @@ describe('upgradeSandbox', () => {
     });
 
     expect(result.current.upgradingIds.size).toBe(0);
+  });
+});
+
+describe('markStarting', () => {
+  it('a machine opened here is still starting on the next screen that shows it', async () => {
+    const node = box();
+    const { result, unmount } = renderHook(() => useSandboxes());
+    act(() => result.current.markStarting(node));
+    unmount();
+
+    expect((await readSandboxStatus(node)).starting_at).toBeTruthy();
+    expect(h.ops).toEqual([]);
   });
 });

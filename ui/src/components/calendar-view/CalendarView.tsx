@@ -46,7 +46,7 @@ import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
 import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileAgenda } from './MobileAgenda';
 import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
@@ -69,7 +69,7 @@ type View = (typeof VIEWS)[number];
 export function CalendarView() {
   const { t, i18n } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const [showSources, setShowSources] = useState(false);
   const locale = i18n.locale || undefined;
   const weekStart = useMemo(() => firstWeekday(locale), [locale]);

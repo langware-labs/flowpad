@@ -6,7 +6,7 @@
  * into one line — Flowpad's own. Statuses are tabs with counts (an ended rule is
  * Done, not a switched-on row); an attention strip names failures before anyone has to look.
  */
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
 import { AlertTriangle, ChevronDown, ChevronRight, CloudOff, Plus } from 'lucide-react';
@@ -40,7 +40,7 @@ const STATUS_ORDER: Status[] = ['active', 'off', 'done', 'expired', 'cancelled']
 export const statusOf = (a: AutomationSummary): Status => a.status ?? (a.enabled ? 'active' : 'off');
 
 export function AutomationsList() {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [scope, setScope, projectId] = useDefaultScopeFilter();

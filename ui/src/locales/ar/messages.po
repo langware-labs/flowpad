@@ -1548,7 +1548,7 @@ msgstr "لم يُرفع {0}، لذلك ما زال لدى الناس {has}"
 #. placeholder {0}: notice.label
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "{0} was removed. It can no longer control this machine."
-msgstr ""
+msgstr "تمت إزالة {0}. لم يعد بإمكانه التحكم في هذا الجهاز."
 
 #. placeholder {0}: node.name || 'The sandbox'
 #: src/hooks/use-sandboxes.ts
@@ -1694,9 +1694,17 @@ msgstr "لا يُسمح لـ {account} بقراءة هذه الخزنة. يمك�
 msgid "{activeCodes} codes · {0} machines"
 msgstr "{activeCodes} رموز · {0} أجهزة"
 
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "{agent} could not start."
+msgstr "تعذر بدء {agent}."
+
 #: src/components/project-plugins/plugin-words.tsx
 msgid "{agent} hooks are code."
 msgstr "خطافات {agent} هي شيفرة برمجية."
+
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "{agent} is working"
+msgstr "{agent} يعمل"
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "{agent} plugins hold no commands."
@@ -2233,9 +2241,21 @@ msgstr "{machine} · لمدة {hours} ساعات · التأكيد بمفتاح 
 msgid "{machine} · for 1 hour · confirm with your passkey"
 msgstr "{machine} · لمدة ساعة واحدة · التأكيد بمفتاح المرور الخاص بك"
 
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "{machine} is locked"
+msgstr "{machine} مقفل"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "{machine} is off, or Flowpad is closed on it"
+msgstr "{machine} متوقف، أو أن Flowpad مغلق عليه"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "{machine} is open"
+msgstr "{machine} مفتوح"
+
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "{machine} shows this code."
-msgstr ""
+msgstr "يعرض {machine} هذا الرمز."
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "{machines} machines have the old value. Paused ones get it when they next start."
@@ -2428,7 +2448,7 @@ msgstr ""
 
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "{name} shows this code."
-msgstr ""
+msgstr "يعرض {name} هذا الرمز."
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but another desk answers first"
@@ -2530,7 +2550,7 @@ msgstr "{option} س"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "{ownerName}'s phone"
-msgstr ""
+msgstr "هاتف {ownerName}"
 
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "{page} not found"
@@ -2941,7 +2961,7 @@ msgstr "{unpushedCount} غير مدفوعة — يعمل Improve فقط على �
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "{unread} unread"
-msgstr ""
+msgstr "{unread} غير مقروءة"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "{until} (closed)"
@@ -4435,11 +4455,11 @@ msgstr "إضافة وصف…"
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Add a device"
-msgstr ""
+msgstr "إضافة جهاز محمول"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Add a device to turn this on."
-msgstr ""
+msgstr "أضيفوا جهازًا محمولًا لتفعيل هذا."
 
 #: src/hooks/use-add-dependency.tsx
 msgid "Add a git repository this project depends on."
@@ -4856,7 +4876,7 @@ msgstr "أضيفوا هذا المفتاح ضمن الاتصالات"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "Add this phone to {machine}"
-msgstr ""
+msgstr "إضافة هذا الهاتف إلى {machine}"
 
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Add to agent"
@@ -4946,15 +4966,15 @@ msgstr "تمت إضافة {0} ملفات"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "added {days} d ago"
-msgstr ""
+msgstr "أُضيف قبل {days} يوم"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "added {hours} h ago"
-msgstr ""
+msgstr "أُضيف قبل {hours} س"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "added {minutes} min ago"
-msgstr ""
+msgstr "أُضيف قبل {minutes} د"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Added {name}"
@@ -4979,7 +4999,7 @@ msgstr "أُضيف مباشرةً"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "added just now"
-msgstr ""
+msgstr "أُضيف الآن"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "Added to the project."
@@ -6437,20 +6457,20 @@ msgstr "الموافقة على هذه الجلسة المباشرة فقط"
 
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Approve this phone at the machine."
-msgstr ""
+msgstr "وافقوا على هذا الهاتف من الجهاز."
 
 #. placeholder {0}: access.code
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Approve this phone at the machine. Code {0}."
-msgstr ""
+msgstr "وافقوا على هذا الهاتف من الجهاز. الرمز {0}."
 
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Approve this phone on {name}"
-msgstr ""
+msgstr "وافقوا على هذا الهاتف من {name}"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Approve this phone?"
-msgstr ""
+msgstr "هل توافقون على هذا الهاتف؟"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Approved as a new tag."
@@ -6952,6 +6972,10 @@ msgstr "بحد أقصى {0} — ما تبقّى في هذا المصدر."
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "At most machines at once"
 msgstr "الحد الأقصى للأجهزة في الوقت نفسه"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "at the machine"
+msgstr "من الجهاز نفسه"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Atlas controls"
@@ -8062,7 +8086,7 @@ msgstr "كتابة الذاكرة المؤقتة: {0}"
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/types/ViewType.ts
 msgid "Calendar"
-msgstr ""
+msgstr "التقويم"
 
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/CalendarView.tsx
@@ -8765,7 +8789,7 @@ msgstr "القنوات"
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Channels, contacts and more"
-msgstr ""
+msgstr "القنوات وجهات الاتصال والمزيد"
 
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 msgid "Channels: added by Flowpad, read-only"
@@ -8826,7 +8850,7 @@ msgstr "تعذّر تحميل سجل الدردشة"
 
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Chat options for {title}"
-msgstr ""
+msgstr "خيارات الدردشة {title}"
 
 #: src/components/ui/settings-pane.tsx
 msgid "Chat Settings"
@@ -10031,7 +10055,7 @@ msgstr "الرمز من البريد الإلكتروني"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Code to scan"
-msgstr ""
+msgstr "رمز للمسح"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "codes"
@@ -10796,7 +10820,7 @@ msgstr "محادثة"
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Conversation archived"
-msgstr ""
+msgstr "تمت أرشفة المحادثة"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Conversation created, but the task could not be linked to it."
@@ -11765,7 +11789,7 @@ msgstr "تعذر تحميل غرفة التعاون {0}. يُرجى المحاو
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Could not load conversations"
-msgstr ""
+msgstr "تعذر تحميل المحادثات"
 
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
@@ -12453,7 +12477,7 @@ msgstr "تعذّر الحفظ في المشروع"
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Could not search conversations"
-msgstr ""
+msgstr "تعذر البحث في المحادثات"
 
 #: src/components/conversation/asset-review/use-open-git-share.ts
 #: src/notifications/commands.ts
@@ -12547,7 +12571,7 @@ msgstr "تعذّر تسجيل الخروج من Flowpad"
 
 #: src/components/phone-shell/MobileMore.tsx
 msgid "Could not sign out. Try again."
-msgstr ""
+msgstr "تعذر تسجيل الخروج. حاولوا مرة أخرى."
 
 #: src/hooks/use-sandboxes.ts
 msgid "Could not sign the sandbox out"
@@ -12568,6 +12592,7 @@ msgstr "تعذّر تخطي {name}"
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
+#: src/pages/hub-home/HubHome.tsx
 msgid "Could not start"
 msgstr "تعذر البدء"
 
@@ -12727,7 +12752,7 @@ msgstr "تعذر تحديث الأسرار المرفقة"
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Could not update conversation"
-msgstr ""
+msgstr "تعذر تحديث المحادثة"
 
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Could not update schedule"
@@ -12755,7 +12780,7 @@ msgstr ""
 
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Could not update this chat. Try again."
-msgstr ""
+msgstr "تعذر تحديث هذه الدردشة. حاولوا مرة أخرى."
 
 #: src/hooks/use-sandboxes.ts
 msgid "Could not upgrade the sandbox"
@@ -14632,12 +14657,12 @@ msgstr "تسجيلات دخول الجهاز"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Devices"
-msgstr ""
+msgstr "الأجهزة المحمولة"
 
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Devices and access keys"
-msgstr ""
+msgstr "الأجهزة المحمولة ومفاتيح الوصول"
 
 #: src/components/help/AskForHelpDialog.tsx
 #: src/notifications/ErrorDetailsDialog.tsx
@@ -14942,8 +14967,8 @@ msgid "Disconnected"
 msgstr "غير متصل"
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Disconnected · the machine is off, or Flowpad is closed on it."
-msgstr ""
+#~ msgid "Disconnected · the machine is off, or Flowpad is closed on it."
+#~ msgstr ""
 
 #: src/pages/discover-page/discover-page.tsx
 msgid "Discover"
@@ -17688,7 +17713,7 @@ msgstr "تصفية عمليات التشغيل…"
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Filter stream inbox"
-msgstr ""
+msgstr "تصفية صندوق التدفق الوارد"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "Filter types…"
@@ -18344,7 +18369,7 @@ msgstr "البصمة"
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "For how long?"
-msgstr ""
+msgstr "لأي مدة؟"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
@@ -19589,6 +19614,10 @@ msgstr "تمت إزالة خلفية الرئيسية"
 msgid "Home background updated"
 msgstr "تم تحديث خلفية الرئيسية"
 
+#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
+msgid "Home machine"
+msgstr "جهازي السحابي"
+
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Home page"
@@ -20823,7 +20852,7 @@ msgstr ""
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Invitations"
-msgstr ""
+msgstr "الدعوات"
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Invitations — decline"
@@ -22909,6 +22938,7 @@ msgstr "جاري التحميل..."
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/search-index/EntitySearchModal.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tasks-viewer/TasksRedirect.tsx
 #: src/components/terminal/HistoryModal.tsx
@@ -22983,7 +23013,7 @@ msgstr "الموقع"
 #: src/components/remote-control/RemoteControlBanner.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Lock"
-msgstr ""
+msgstr "قفل"
 
 #: src/components/credentials/VaultRow.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
@@ -22994,34 +23024,33 @@ msgstr "قفل الآن"
 #: src/components/conversation/ConversationView.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/credentials/access-look.ts
-#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Locked"
 msgstr "مقفل"
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked · the time ended."
-msgstr ""
+#~ msgid "Locked · the time ended."
+#~ msgstr ""
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked · the time ended. The assistant is still working on your machine."
-msgstr ""
+#~ msgid "Locked · the time ended. The assistant is still working on your machine."
+#~ msgstr ""
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked · you locked it"
-msgstr ""
+#~ msgid "Locked · you locked it"
+#~ msgstr ""
 
 #: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 msgid "locked after first message"
 msgstr "مقفل بعد الرسالة الأولى"
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked at the machine"
-msgstr ""
+#~ msgid "Locked at the machine"
+#~ msgstr ""
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Locked. Unlock it from an allowed device."
-msgstr ""
+msgstr "مقفل. افتحوه من جهاز معتمد."
 
 #: src/notifications/error-detail.ts
 msgid "Log"
@@ -23198,7 +23227,9 @@ msgstr "الجهاز: {0}"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/phone-shell/MobileMore.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/phone-shell/PhoneMenu.tsx
+#: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/types/ViewType.ts
@@ -23273,7 +23304,7 @@ msgstr ""
 
 #: src/components/phone-shell/MobileNavigation.tsx
 msgid "Main navigation"
-msgstr ""
+msgstr "التنقل الرئيسي"
 
 #: src/pages/flow-page/vibe-starter-prompts.ts
 msgid "Make a todo app"
@@ -23792,6 +23823,10 @@ msgstr "مصدر Mermaid"
 msgid "Message"
 msgstr "رسالة"
 
+#: src/components/conversation/ConversationView.tsx
+msgid "Message {agentName}"
+msgstr "رسالة إلى {agentName}"
+
 #: src/components/assets/editor/task/TaskRelated.tsx
 msgid "Message about this task"
 msgstr "اكتب رسالة عن هذه المهمة"
@@ -24210,8 +24245,6 @@ msgstr "المزيد"
 #: src/components/automations/AutomationPage.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager/credential-rows-view.tsx
-#: src/components/conversation/ConversationRoute.tsx
-#: src/components/conversation/ConversationRoute.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/MembersTab.tsx
@@ -24234,7 +24267,7 @@ msgstr "المزيد"
 
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "More about this machine"
-msgstr ""
+msgstr "المزيد عن هذا الجهاز"
 
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/MessageComposer.tsx
@@ -24380,7 +24413,7 @@ msgstr "أيقوناتي"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "My phone"
-msgstr ""
+msgstr "هاتفي"
 
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "My role"
@@ -25495,7 +25528,7 @@ msgstr "لا توجد محادثات بعد"
 
 #: src/components/phone-shell/MobileChats.tsx
 msgid "No chats yet. Start a new chat above."
-msgstr ""
+msgstr "لا توجد دردشات بعد. ابدؤوا دردشة جديدة أعلاه."
 
 #: src/pages/flow-page/content-panel/content-panel.tsx
 msgid "No checkpoint selected"
@@ -25662,7 +25695,7 @@ msgstr "لا يوجد وصف بعد."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "No devices"
-msgstr ""
+msgstr "لا توجد أجهزة محمولة"
 
 #: src/components/account/system-diagnoses.tsx
 msgid "No diagnoses recorded."
@@ -26188,7 +26221,7 @@ msgstr "لم يُضَف أحد بعد"
 
 #: src/components/phone-shell/MobileMore.tsx
 msgid "No open tabs"
-msgstr ""
+msgstr "لا توجد علامات تبويب مفتوحة"
 
 #: src/components/my-tasks/MobileTasks.tsx
 msgid "No open tasks"
@@ -26648,7 +26681,7 @@ msgstr "لم يتم تحديد المواصفات."
 
 #: src/components/phone-shell/MobileChats.tsx
 msgid "No starred chats."
-msgstr ""
+msgstr "لا توجد دردشات مميزة بنجمة."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "No starred conversations"
@@ -28094,7 +28127,7 @@ msgstr "مفعَّل — يمكن الطلب"
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "on · locked"
-msgstr ""
+msgstr "يعمل · مقفل"
 
 #. placeholder {0}: listOf(part.agents.filter((a) => a !== 'others').map(targetName))
 #: src/components/project-plugins/plugin-words.tsx
@@ -28483,7 +28516,6 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
 #: src/components/project-home/ProjectUploadMessageButton.tsx
-#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/runs/RunPreviewRoot.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -28499,7 +28531,7 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 #: src/pages/hub-home/HubHome.tsx
-#: src/pages/hub-home/HubHome.tsx
+#: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Open"
@@ -28711,7 +28743,7 @@ msgstr "فتح مجلد النسخ الاحتياطي"
 
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Open chat"
-msgstr ""
+msgstr "فتح الدردشة"
 
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Open Chrome Web Store"
@@ -29682,6 +29714,10 @@ msgstr "يفتح في"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Opens the student page in a new tab with this code filled in"
 msgstr "يفتح صفحة الطالب في تبويب جديد مع إدخال هذا الرمز مسبقًا"
+
+#: src/pages/hub-home/PhoneMachineCard.tsx
+msgid "Opens when ready"
+msgstr "سيُفتح عندما يصبح جاهزًا"
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -33032,23 +33068,24 @@ msgstr ""
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Remote control"
 msgstr "التحكم عن بُعد"
 
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Remote control · Disconnected"
-msgstr ""
+msgstr "التحكم عن بُعد · غير متصل"
 
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Remote control · Locked"
-msgstr ""
+msgstr "التحكم عن بُعد · مقفل"
 
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Remote control · Open"
-msgstr ""
+msgstr "التحكم عن بُعد · مفتوح"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Remote control is not available in private mode."
@@ -33277,7 +33314,7 @@ msgstr "إزالة الرابط"
 
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Remove machine"
-msgstr ""
+msgstr "إزالة الجهاز"
 
 #: src/components/organization/member-list.tsx
 msgid "Remove member"
@@ -35564,7 +35601,7 @@ msgstr "فحص الاستخدام"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Scan with your phone"
-msgstr ""
+msgstr "امسحوا الرمز بهاتفكم"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "scan: {scanLabel}"
@@ -35980,7 +36017,7 @@ msgstr ""
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Search stream inbox"
-msgstr ""
+msgstr "البحث في صندوق التدفق الوارد"
 
 #: src/components/tags/tag-browser-parts.tsx
 #: src/components/tags/tag-browser-parts.tsx
@@ -37423,7 +37460,7 @@ msgstr "السياق المشترك"
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Shared files"
-msgstr ""
+msgstr "الملفات المشتركة"
 
 #: src/components/collaboration/SharedSessionsList.tsx
 msgid "Shared sessions"
@@ -38858,7 +38895,7 @@ msgstr "إضافة نجمة للمحادثة"
 
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Star conversation"
-msgstr ""
+msgstr "تمييز المحادثة بنجمة"
 
 #: src/components/phone-shell/MobileChats.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -38869,7 +38906,7 @@ msgstr "المميّزة بنجمة"
 
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Starred chats"
-msgstr ""
+msgstr "الدردشات المميزة بنجمة"
 
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
@@ -39072,8 +39109,13 @@ msgid "Started. Follow it under Runs."
 msgstr "بدأ التشغيل. تابعوه ضمن التشغيلات."
 
 #: src/components/items/item-state.ts
+#: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Starting"
 msgstr "جارٍ البدء"
+
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "Starting {agent}"
+msgstr "جارٍ بدء {agent}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Starting a machine — this takes a couple of minutes."
@@ -39359,15 +39401,15 @@ msgstr "ما زال المشروع قيد التحميل — يُرجى المح
 
 #: src/components/remote-control/UnlockFailureText.tsx
 msgid "Still locked. A passkey cannot be used on this page."
-msgstr ""
+msgstr "لا يزال مقفلًا. لا يمكن استخدام مفتاح مرور في هذه الصفحة."
 
 #: src/components/remote-control/UnlockFailureText.tsx
 msgid "Still locked. The fingerprint was cancelled."
-msgstr ""
+msgstr "لا يزال مقفلًا. أُلغيت بصمة الإصبع."
 
 #: src/components/remote-control/UnlockFailureText.tsx
 msgid "Still locked. The machine did not accept it."
-msgstr ""
+msgstr "لا يزال مقفلًا. لم يقبله الجهاز."
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Still signed in"
@@ -40574,6 +40616,14 @@ msgstr "الـ {typeNoun}"
 msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
 msgstr "الأصل النشط هو {label} ({reference}). ناقش هذا الأصل في سياق طلب المستخدم. إذا طلب المستخدم تغييرًا، فعدّل الأصل الأصلي أو أعد هيكلته."
 
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "the agent"
+msgstr "الوكيل"
+
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "The agent"
+msgstr "الوكيل"
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr ""
@@ -40756,7 +40806,7 @@ msgstr "لم تكتمل التغييرات"
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "The channel could not be read"
-msgstr ""
+msgstr "تعذرت قراءة القناة"
 
 #: src/components/icons/IconBuilderPage.tsx
 msgid "The chat did not get your message"
@@ -40793,7 +40843,7 @@ msgstr "حدث خطأ في الخدمة السحابية. يرجى المحاو�
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "The code is no longer valid. Press Add a device at the machine and scan again."
-msgstr ""
+msgstr "لم يعد الرمز صالحًا. اضغطوا على \"إضافة جهاز محمول\" من الجهاز وامسحوا مرة أخرى."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The code stops working and its machine is deleted."
@@ -41160,7 +41210,7 @@ msgstr "المفتاح محفوظ هنا"
 
 #: src/pages/hub-home/HubHome.tsx
 msgid "The keys that open your machines."
-msgstr ""
+msgstr "المفاتيح التي تفتح أجهزتكم."
 
 #: src/components/project-home/ProjectLanguageCard.tsx
 msgid "The language this project is worked in, for everyone in it. To change only your own language, use the language picker in the footer."
@@ -41209,7 +41259,7 @@ msgstr "لم يستجب الجهاز."
 #: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "The machine is off, or Flowpad is closed on it."
-msgstr ""
+msgstr "الجهاز متوقف، أو أن Flowpad مغلق عليه."
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 #~ msgid "The machine will show this code."
@@ -41298,15 +41348,15 @@ msgstr "لم يتم إنشاء مفتاح المرور. يُرجى الضغط ع
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone must be signed in to Flowpad"
-msgstr ""
+msgstr "يجب تسجيل الدخول إلى Flowpad على الهاتف"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone shows the same code."
-msgstr ""
+msgstr "يعرض الهاتف الرمز نفسه."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone was not added."
-msgstr ""
+msgstr "لم تتم إضافة الهاتف."
 
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
@@ -41587,6 +41637,14 @@ msgstr "لم يُشغَّل الاختبار."
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "The text you selected is no longer in the document. Select the text again."
 msgstr "النص الذي حددته لم يعد موجودًا في المستند. حدد النص مرة أخرى."
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "the time ended"
+msgstr "انتهى الوقت"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "the time ended. The assistant is still working on your machine."
+msgstr "انتهى الوقت. لا يزال المساعد يعمل على جهازكم."
 
 #. placeholder {0}: made.claim?.key
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -41960,7 +42018,7 @@ msgstr "لا يوجد مسار ملف لهذا الأصل."
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "This browser cannot keep a device key. Open the link in Safari or Chrome."
-msgstr ""
+msgstr "لا يمكن لهذا المتصفح حفظ مفتاح الجهاز. افتحوا الرابط في Safari أو Chrome."
 
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "this budget"
@@ -42521,7 +42579,7 @@ msgstr "هذا الهاتف غير معتمد"
 #: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "This phone is not approved. Add it at the machine."
-msgstr ""
+msgstr "هذا الهاتف غير معتمد. أضيفوه من الجهاز."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "This placement has no chat endpoint yet."
@@ -43609,6 +43667,7 @@ msgstr "تجربة"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/credentials/access-look.ts
@@ -43629,6 +43688,7 @@ msgstr "تجربة"
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx
 msgid "Try again"
@@ -44008,7 +44068,7 @@ msgstr "فتح القفل"
 
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "Unlock {machine}"
-msgstr ""
+msgstr "فتح قفل {machine}"
 
 #: src/components/credentials/use-vault-values.ts
 msgid "Unlock and fetch"
@@ -44353,7 +44413,7 @@ msgstr "ترقية ({n})"
 
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Upgrade Flowpad"
-msgstr ""
+msgstr "ترقية Flowpad"
 
 #: src/pages/hub-home/machines-bulk.ts
 msgid "Upgrade FlowPad on {n} machines?"
@@ -45258,7 +45318,7 @@ msgstr "بانتظار الرد"
 
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Waiting for approval"
-msgstr ""
+msgstr "في انتظار الموافقة"
 
 #: src/components/connections-manager.tsx
 msgid "Waiting for approval…"
@@ -45935,6 +45995,10 @@ msgstr "مكان إنشاء المفتاح، وكيفية تخزينه: flow cre
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Where the value comes from"
 msgstr "مصدر القيمة"
+
+#: src/components/phone-shell/PlaceBadge.tsx
+msgid "Where you are working. Opens your machines."
+msgstr "مكان عملكم الحالي. يفتح أجهزتكم."
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Where your server answers Meta's API. https only."
@@ -46679,6 +46743,10 @@ msgstr "لا توجد لديكم مشاريع في السحابة. الصقوا 
 msgid "You have this repo in more than one project. Open it in:"
 msgstr "هذا المستودع موجود لديك في أكثر من مشروع. افتحوه في:"
 
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "you locked it"
+msgstr "أنتم قفلتموه"
+
 #: src/components/open-project-component/use-open-project.ts
 msgid "You must be logged in"
 msgstr "تسجيل الدخول مطلوب"
@@ -46818,6 +46886,10 @@ msgstr "Claude Code لديكم"
 msgid "Your code"
 msgstr "رمزك"
 
+#: src/components/remote-control/OpenComputers.tsx
+msgid "Your computer"
+msgstr "حاسوبكم"
+
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Your diagnosis request came back"
 msgstr "عاد طلب التشخيص الخاص بكم"
@@ -46850,6 +46922,10 @@ msgstr "تقرير حالة المجموعة جاهز"
 #: src/components/help/AskForHelpButton.tsx
 msgid "Your help requests"
 msgstr "طلبات المساعدة الخاصة بكم"
+
+#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
+msgid "Your home machine could not start. Run the skill again to retry."
+msgstr "تعذر بدء جهازكم السحابي. شغّلوا المهارة مرة أخرى للمحاولة."
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Your image budget is used."

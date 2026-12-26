@@ -1694,9 +1694,17 @@ msgstr "{account} may not read this vault. Its owner can add you."
 msgid "{activeCodes} codes · {0} machines"
 msgstr "{activeCodes} codes · {0} machines"
 
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "{agent} could not start."
+msgstr "{agent} could not start."
+
 #: src/components/project-plugins/plugin-words.tsx
 msgid "{agent} hooks are code."
 msgstr "{agent} hooks are code."
+
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "{agent} is working"
+msgstr "{agent} is working"
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "{agent} plugins hold no commands."
@@ -2232,6 +2240,18 @@ msgstr "{machine} · for {hours} hours · confirm with your passkey"
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "{machine} · for 1 hour · confirm with your passkey"
 msgstr "{machine} · for 1 hour · confirm with your passkey"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "{machine} is locked"
+msgstr "{machine} is locked"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "{machine} is off, or Flowpad is closed on it"
+msgstr "{machine} is off, or Flowpad is closed on it"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "{machine} is open"
+msgstr "{machine} is open"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "{machine} shows this code."
@@ -6952,6 +6972,10 @@ msgstr "At most {0} — what this source has left."
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "At most machines at once"
 msgstr "At most machines at once"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "at the machine"
+msgstr "at the machine"
 
 #: src/components/graph-view/GraphView.tsx
 msgid "Atlas controls"
@@ -12568,6 +12592,7 @@ msgstr "Could not skip {name}"
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
+#: src/pages/hub-home/HubHome.tsx
 msgid "Could not start"
 msgstr "Could not start"
 
@@ -14942,8 +14967,8 @@ msgid "Disconnected"
 msgstr "Disconnected"
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Disconnected · the machine is off, or Flowpad is closed on it."
-msgstr "Disconnected · the machine is off, or Flowpad is closed on it."
+#~ msgid "Disconnected · the machine is off, or Flowpad is closed on it."
+#~ msgstr "Disconnected · the machine is off, or Flowpad is closed on it."
 
 #: src/pages/discover-page/discover-page.tsx
 msgid "Discover"
@@ -19589,6 +19614,10 @@ msgstr "Home background removed"
 msgid "Home background updated"
 msgstr "Home background updated"
 
+#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
+msgid "Home machine"
+msgstr "Home machine"
+
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Home page"
@@ -22909,6 +22938,7 @@ msgstr "Loading..."
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/search-index/EntitySearchModal.tsx
+#: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tasks-viewer/TasksRedirect.tsx
 #: src/components/terminal/HistoryModal.tsx
@@ -22994,30 +23024,29 @@ msgstr "Lock now"
 #: src/components/conversation/ConversationView.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/credentials/access-look.ts
-#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Locked"
 msgstr "Locked"
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked · the time ended."
-msgstr "Locked · the time ended."
+#~ msgid "Locked · the time ended."
+#~ msgstr "Locked · the time ended."
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked · the time ended. The assistant is still working on your machine."
-msgstr "Locked · the time ended. The assistant is still working on your machine."
+#~ msgid "Locked · the time ended. The assistant is still working on your machine."
+#~ msgstr "Locked · the time ended. The assistant is still working on your machine."
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked · you locked it"
-msgstr "Locked · you locked it"
+#~ msgid "Locked · you locked it"
+#~ msgstr "Locked · you locked it"
 
 #: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 msgid "locked after first message"
 msgstr "locked after first message"
 
 #: src/components/remote-control/RemoteControlBanner.tsx
-msgid "Locked at the machine"
-msgstr "Locked at the machine"
+#~ msgid "Locked at the machine"
+#~ msgstr "Locked at the machine"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Locked. Unlock it from an allowed device."
@@ -23198,7 +23227,9 @@ msgstr "Machine: {0}"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/phone-shell/MobileMore.tsx
+#: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/phone-shell/PhoneMenu.tsx
+#: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/types/ViewType.ts
@@ -23792,6 +23823,10 @@ msgstr "Mermaid source"
 msgid "Message"
 msgstr "Message"
 
+#: src/components/conversation/ConversationView.tsx
+msgid "Message {agentName}"
+msgstr "Message {agentName}"
+
 #: src/components/assets/editor/task/TaskRelated.tsx
 msgid "Message about this task"
 msgstr "Message about this task"
@@ -24210,8 +24245,6 @@ msgstr "more"
 #: src/components/automations/AutomationPage.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager/credential-rows-view.tsx
-#: src/components/conversation/ConversationRoute.tsx
-#: src/components/conversation/ConversationRoute.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/MembersTab.tsx
@@ -28483,7 +28516,6 @@ msgstr "Oops! Page not found"
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
 #: src/components/project-home/ProjectUploadMessageButton.tsx
-#: src/components/remote-control/RemoteControlBanner.tsx
 #: src/components/runs/RunPreviewRoot.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -28499,7 +28531,7 @@ msgstr "Oops! Page not found"
 #: src/pages/entry/OpenPcLanding.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 #: src/pages/hub-home/HubHome.tsx
-#: src/pages/hub-home/HubHome.tsx
+#: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 msgid "Open"
@@ -29682,6 +29714,10 @@ msgstr "Opens in"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Opens the student page in a new tab with this code filled in"
 msgstr "Opens the student page in a new tab with this code filled in"
+
+#: src/pages/hub-home/PhoneMachineCard.tsx
+msgid "Opens when ready"
+msgstr "Opens when ready"
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -33032,6 +33068,7 @@ msgstr "Reminder at {when}: edit or remove"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
 msgid "Remote control"
 msgstr "Remote control"
@@ -39072,8 +39109,13 @@ msgid "Started. Follow it under Runs."
 msgstr "Started. Follow it under Runs."
 
 #: src/components/items/item-state.ts
+#: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "Starting"
 msgstr "Starting"
+
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "Starting {agent}"
+msgstr "Starting {agent}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Starting a machine — this takes a couple of minutes."
@@ -40574,6 +40616,14 @@ msgstr "the {typeNoun}"
 msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
 msgstr "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
 
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "the agent"
+msgstr "the agent"
+
+#: src/components/conversation/AgentWorkLines.tsx
+msgid "The agent"
+msgstr "The agent"
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr "The agent · a person approves its answers"
@@ -41587,6 +41637,14 @@ msgstr "The test did not run."
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "The text you selected is no longer in the document. Select the text again."
 msgstr "The text you selected is no longer in the document. Select the text again."
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "the time ended"
+msgstr "the time ended"
+
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "the time ended. The assistant is still working on your machine."
+msgstr "the time ended. The assistant is still working on your machine."
 
 #. placeholder {0}: made.claim?.key
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -43609,6 +43667,7 @@ msgstr "Try"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+#: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/credentials/access-look.ts
@@ -43629,6 +43688,7 @@ msgstr "Try"
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
+#: src/pages/hub-home/PhoneMachineCard.tsx
 #: src/pages/hub-home/RemoteAccessLine.tsx
 #: src/pages/keychain-approval.tsx
 msgid "Try again"
@@ -45936,6 +45996,10 @@ msgstr "Where the key is created, and how to store it: flow credentials set <nam
 msgid "Where the value comes from"
 msgstr "Where the value comes from"
 
+#: src/components/phone-shell/PlaceBadge.tsx
+msgid "Where you are working. Opens your machines."
+msgstr "Where you are working. Opens your machines."
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Where your server answers Meta's API. https only."
 msgstr "Where your server answers Meta's API. https only."
@@ -46679,6 +46743,10 @@ msgstr "You have no projects in the cloud. Paste a repository URL — or launch 
 msgid "You have this repo in more than one project. Open it in:"
 msgstr "You have this repo in more than one project. Open it in:"
 
+#: src/components/remote-control/RemoteControlBanner.tsx
+msgid "you locked it"
+msgstr "you locked it"
+
 #: src/components/open-project-component/use-open-project.ts
 msgid "You must be logged in"
 msgstr "You must be logged in"
@@ -46818,6 +46886,10 @@ msgstr "your Claude Code"
 msgid "Your code"
 msgstr "Your code"
 
+#: src/components/remote-control/OpenComputers.tsx
+msgid "Your computer"
+msgstr "Your computer"
+
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Your diagnosis request came back"
 msgstr "Your diagnosis request came back"
@@ -46850,6 +46922,10 @@ msgstr "Your group status report is ready"
 #: src/components/help/AskForHelpButton.tsx
 msgid "Your help requests"
 msgstr "Your help requests"
+
+#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
+msgid "Your home machine could not start. Run the skill again to retry."
+msgstr "Your home machine could not start. Run the skill again to retry."
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Your image budget is used."

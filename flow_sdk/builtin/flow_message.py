@@ -439,6 +439,10 @@ def _get(a, key):
     return a.get(key) if isinstance(a, dict) else getattr(a, key, None)
 
 
+#: How the agent that hears a message is doing with it: the hub writes them, this machine mirrors them.
+HANDLING_FIELDS = ("handling_at", "handling_state", "handling_by", "handling_doing", "handling_detail")
+
+
 def has_session_carrier(attachments: Any) -> bool:
     """True iff ``attachments`` includes a ``remote_worker_session-<id>``
     TYPE_ID carrier. Session messages must eager-pull their bundle: the
@@ -1079,6 +1083,12 @@ class FlowMessage(Entity):
     received_at: Optional[datetime] = APIField(default=None, sharing=Sharing.HUB_WRITE)
     #: Set by the hub while the recipient agent is working on an answer: the sender's "working..." status.
     handling_at: Optional[datetime] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    #: How that agent is doing: ``starting`` (its machine wakes up), ``working``, or ``failed`` (it could not start;
+    #: ``handling_at`` is None then). By whom, and for a working one the operation it is at and the file's name.
+    handling_state: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_by: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_doing: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_detail: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
     #: EVENT time — when the human sent this, on its original channel. Stamped
     #: (and convergently re-stamped) ONLY by the stream inbox projection, from
     #: ``SourceItem.occurred_at``; every other lane leaves it None and falls

@@ -176,6 +176,14 @@ export function remoteControlTitle(title: string | null | undefined): string {
   return (title ?? '').replace(/^(.* · )@/, '$1');
 }
 
+/** The computer a Remote control conversation drives, read from the title the hub gave it; '' for any other one. */
+export function drivenMachineOf(
+  conversation: { kind?: string | null; title?: string | null } | null | undefined,
+): string {
+  if (!isRemoteControlKind(conversation?.kind)) return '';
+  return remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ');
+}
+
 /** True when `kind` denotes a helpdesk ticket. */
 export function isHelpdeskKind(kind?: ConversationKind | string | null): boolean {
   return kind === ConversationKind.HELPDESK;
@@ -797,6 +805,15 @@ export async function createProjectConversation(
   action.bodyParameters = params;
   const res = await dataManager.callAction<CreateProjectConversationParams, CreateProjectConversationResult>(action);
   return res!;
+}
+
+/** Start the agents this message is for again, after one could not start. The message says how it goes
+ *  (`FlowMessage.handling_state`). */
+export async function wakeAgents(conversationId: string, messageId: string): Promise<void> {
+  const action = new ActionInfo('wake_agents', Conversation.type, conversationId, 'POST');
+  action.hubReflect = true; // the hub starts an agent's machine; a desktop has no such action
+  action.bodyParameters = { flow_message_id: messageId };
+  await dataManager.callAction(action);
 }
 
 /** Staff-side: pick up (join) a helpdesk ticket so the caller receives its messages and can reply

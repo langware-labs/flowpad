@@ -54,7 +54,7 @@ afterEach(() => {
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 describe('Files hidden-files toggle', () => {
   it('opens files on a phone tap and preserves desktop selection on a single click', () => {
-    const mobile = vi.spyOn(layout, 'useMobileLayout').mockReturnValue(false);
+    const mobile = vi.spyOn(layout, 'useIsMobile').mockReturnValue(false);
     const open = vi.fn();
     const view = render(<ExplorerView onFileSelect={open} />);
     fireEvent.click(screen.getByText('README.md'));

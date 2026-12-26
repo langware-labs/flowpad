@@ -14,8 +14,12 @@ import {
   isHubHeld,
   ticketMessagesFromHub,
   Agent,
+  agentWrote,
   AgenticProcess,
   Conversation,
+  drivenMachineOf,
+  isAgentMember,
+  isDeploymentParticipant,
   fetchConversations,
   FlowMessage,
   MessageThread,
@@ -38,8 +42,8 @@ import {
   computeNodeId,
   isRemoteControlAssistant,
   isRemoteControlKind,
-  remoteControlTitle,
   REMOTE_CONTROL_CHANNEL,
+  RuntimeKind,
 } from '@sdk';
 import { ticketSenderId } from '@sdk/models/MessageSender';
 import { sendReply } from '@sdk/entities/notifications';
@@ -91,6 +95,7 @@ import { attachedEntities } from './useAttachments';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
+import { AgentWorkLines } from './AgentWorkLines';
 import { FileDropZone } from './file-drop';
 import { LatestScroll } from './LatestScroll';
 import { answeredMessageId, MessageComposer } from './MessageComposer';
@@ -166,6 +171,8 @@ import { detachMessageFromSession, useConversationSession } from './useConversat
 import { applyProjectToConversation } from './apply-project-choice';
 import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
+import { PlaceBadge, placeBar, useOwnPlace, type Place } from '@src/components/phone-shell/PlaceBadge';
+import { cn } from '@src/lib/utils';
 
 interface ConversationViewProps {
   conversationId: string;
@@ -495,6 +502,16 @@ export function ConversationView({
     }
     return new Map(entries);
   }, [allowedMessageIds, conversationMessages]);
+  // The agent this conversation is with: the one that writes or works here, when no other person is in it.
+  const agentName = useMemo(() => {
+    // The hub's roster has the agent itself (`identity`); a desktop's conversation the deployment it runs as.
+    const agents = memberRoster.filter(isAgentMember);
+    if (!agents.length) agents.push(...(conversation?.members ?? []).filter(isDeploymentParticipant));
+    if (memberRoster.filter((member) => !isAgentMember(member)).length > 1 || agents.length > 1) return null;
+    if (agents[0]?.name) return agents[0].name;
+    const last = [...conversationMessages].reverse().find((message) => message.handling_by || agentWrote(message));
+    return last?.handling_by || last?.sender_name?.trim() || null;
+  }, [conversation?.members, conversationMessages, memberRoster]);
 
   // Pull this conversation's hub messages once per open (and whenever the
   // pointer set changes — a new reply landed). The backend syncs only the
@@ -548,6 +565,8 @@ export function ConversationView({
     remoteNode && `compute_node-${computeNodeId(remoteNode)}` !== ownNode ? computeNodeId(remoteNode) : null;
   const remoteAccess = useRemoteAccess(drivenNode);
   const remoteLocked = !!drivenNode && remoteAccess.view.state !== 'open' && remoteAccess.view.state !== 'loading';
+  const drivenMachine = drivenMachineOf(conversation) || t`your machine`;
+  const ownPlace = useOwnPlace();
   const remoteNotApproved = ['not_approved', 'pending', 'off'].includes(remoteAccess.view.state);
   // An option button answers the question the way typing it would: the option, as the owner's next message.
   const answerRemoteControlQuestion = useCallback(
@@ -796,7 +815,8 @@ export function ConversationView({
       if (itOperation.machines === 1) return t`Send to 1 machine`;
       return itOperation.machines > 1 ? t`Send to ${itOperation.machines} machines` : t`Send to the machines`;
     }
-    return channelSpec && !channelSpec.home ? t`Reply in ${channelSpec.title}` : undefined;
+    if (channelSpec && !channelSpec.home) return t`Reply in ${channelSpec.title}`;
+    return mobile && agentName ? t`Message ${agentName}` : undefined;
   })();
   // Calls running on this machine, asked once per conversation — and only while a call is still
   // unanswered — so a card mounting mid-run says "working…".
@@ -1661,12 +1681,6 @@ export function ConversationView({
   );
   const controls = (
     <>
-      {drivenNode && (
-        <RemoteControlBanner
-          access={remoteAccess}
-          machine={remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ') || t`your machine`}
-        />
-      )}
       {approveSessionPicker}
       {/* Its own row: a refusal spans the width under the buttons instead of squeezing beside them. */}
       {conversation && (
@@ -1997,13 +2011,30 @@ export function ConversationView({
       </>
     );
   }
+  // A phone has no bottom bar here: the message box says where what is typed goes.
+  const place: Place = drivenNode
+    ? { kind: RuntimeKind.DESKTOP, name: drivenMachine, closed: remoteLocked }
+    : agentName
+      ? { kind: RuntimeKind.AGENT, name: agentName }
+      : ownPlace;
+  const bar = placeBar(place);
+  const input = mobile ? (
+    <div {...bar} className={cn('mobile-place-message shrink-0', bar.className)}>
+      <PlaceBadge place={place} />
+      <div className="min-w-0 flex-1">{composer}</div>
+    </div>
+  ) : (
+    <div className="shrink-0 px-4 py-2">{composer}</div>
+  );
   const chat = (
     <FileDropZone className="flex min-h-0 flex-1 flex-col">
-      <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
+      {drivenNode && <RemoteControlBanner access={remoteAccess} machine={drivenMachine} />}
+      <LatestScroll className="relative px-4 pt-3" after={input}>
         <div className="space-y-3">
           {controls}
           {feed}
           {notices}
+          <AgentWorkLines conversationId={conversationId} messages={conversationMessages} />
         </div>
       </LatestScroll>
     </FileDropZone>

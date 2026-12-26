@@ -25,6 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import {
   useSandboxes,
   isLaunched,
+  isHomeMachine,
   isUserMachine,
   nextSandboxName,
   splitOwnMachine,
@@ -40,7 +41,8 @@ import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
 import { AccessKeysSection, useAccessKeys } from './AccessKeysSection';
 import { DeviceSetupPage } from './DeviceSetupPage';
 import { RemoteAccessLine } from './RemoteAccessLine';
-import { PhoneMachineCard, PhoneMachineMenu } from './PhoneMachineCard';
+import { OpenMachineButton, PhoneMachineCard, PhoneMachineMenu, StartingFor } from './PhoneMachineCard';
+import { useOpenMachine } from './use-open-machine';
 import { displayMachineName } from './hand-off-to-app';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@src/components/ui/sheet';
@@ -74,6 +76,7 @@ import {
 import { Button } from '@src/components/ui/button';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { consumeInboundParams } from '@src/navigation/inbound-link';
+import { cn } from '@src/lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isSignedInAsMe } from './signed-in-as-me';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
@@ -454,6 +457,7 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
     upgradingIds,
     runBulkAction,
     details,
+    markStarting,
     refetch,
   } = useSandboxes({ pollMachines: showMachines });
   // The machine an "Add access key" link came from, when the page was opened by one.
@@ -602,10 +606,27 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
   );
   const [menuFor, setMenuFor] = useState<ComputeNode | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
-  const phoneStatus = (d: ComputeNode): { status: string; dot: string } => {
-    const idle = 'bg-muted-foreground/40';
-    if (!isLaunched(d)) return { status: launchingId === d.id ? t`Starting…` : t`Not started`, dot: idle };
+  const { openings, openMachine } = useOpenMachine();
+  /** How the phone says a cloud machine's start: since when it runs, or that it failed. The press on this page
+   *  first, else what the hub says (a start from the sign-in, or from another screen). */
+  const startOf = (d: ComputeNode): { since: number | null; failed: boolean } => {
+    const own = openings[d.id];
     const info = details[d.id];
+    if (own?.failed) return { since: null, failed: true };
+    const started = Date.parse(info?.starting_at ?? '');
+    if (started) return { since: started, failed: false };
+    if (own) return { since: info?.status === ExecutionEnvironmentStatus.READY ? null : own.since, failed: false };
+    return { since: null, failed: !!info?.start_error };
+  };
+  const phoneStatus = (d: ComputeNode): { status: React.ReactNode; dot: string } => {
+    const idle = 'bg-muted-foreground/40';
+    const { since, failed } = startOf(d);
+    if (since !== null) return { status: <StartingFor since={since} />, dot: 'bg-amber-500 animate-pulse' };
+    if (failed) return { status: t`Could not start`, dot: 'bg-red-500' };
+    const info = details[d.id];
+    // The home machine is asked about before it exists; any other unlaunched one never is.
+    if (!isLaunched(d) && (info ? info.status === ExecutionEnvironmentStatus.NEW : !isHomeMachine(d)))
+      return { status: launchingId === d.id ? t`Starting…` : t`Not started`, dot: idle };
     if (!info) return { status: t`Checking…`, dot: idle };
     return { status: statusLabels[info.status] ?? info.status, dot: STATUS_STYLE[info.status]?.dot ?? idle };
   };
@@ -614,8 +635,20 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
   const upgradeTargetName = upgrading?.name || t`this sandbox`;
 
   return (
-    <div className="flex h-full flex-col overflow-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-10 sm:py-14">
+    <div className={cn('flex h-full flex-col overflow-auto', phone && 'bg-[var(--mobile-paper)]')}>
+      {phone && showMachines && (
+        <header className="mobile-header">
+          <h1 className="mobile-title">
+            <Trans>Machines</Trans>
+          </h1>
+        </header>
+      )}
+      <div
+        className={cn(
+          'mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-10 sm:py-14',
+          phone && showMachines && 'pb-6 pt-2 sm:py-2',
+        )}
+      >
         {!showMachines && (
           <>
             {/* Greeting — small, left-aligned; the counters live in the tabs below. */}
@@ -791,7 +824,7 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
                       {...phoneStatus(d)}
                       nodeTypeId={isUserMachine(d) && !isOwnCard(d) ? `compute_node-${d.id}` : null}
                       action={
-                        !isLaunched(d) ? (
+                        !isLaunched(d) && !isHomeMachine(d) ? (
                           <Button
                             className="h-11 w-full text-sm"
                             onClick={() => setLaunching(d)}
@@ -801,14 +834,15 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
                             <Trans>Launch</Trans>
                           </Button>
                         ) : isOperable(details[d.id]) ? (
-                          <Button
-                            className="h-11 w-full text-sm"
-                            onClick={() => openSandbox(d)}
+                          <OpenMachineButton
+                            opening={!!openings[d.id] && !openings[d.id].failed}
+                            failed={startOf(d).failed}
                             disabled={!cardEnabled(d)}
-                            data-testid="sandbox-open"
-                          >
-                            <Trans>Open</Trans>
-                          </Button>
+                            onOpen={() => {
+                              markStarting(d);
+                              void openMachine(d);
+                            }}
+                          />
                         ) : undefined
                       }
                       onMore={() => setMenuFor(d)}

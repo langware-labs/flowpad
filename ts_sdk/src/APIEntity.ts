@@ -61,6 +61,11 @@ export interface EntityMember {
   [key: string]: unknown;
 }
 
+/** Whether a member is an agent, not a person or a group of them. */
+export function isAgentMember(member: { type?: unknown; kind?: unknown }): boolean {
+  return member.type === 'identity' || member.type === 'agent' || member.kind === 'deployment';
+}
+
 /**
  * The hub's roster keys (``user_email`` / ``user_name`` / ``user_picture``) in the client form.
  * The local server does this in ``normalize_hub_response``, but a hub-only frontend reads the hub
@@ -290,6 +295,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   /** Number of non-primary live paths. The frontend displays, but never derives, it. */
   duplicate_count?: number;
   created_by?: string;
+  /** Who created it, as a typeid: a hub row only (`created_by` is a bare id, and ids are unique per type). */
+  created_by_principal?: string | null;
   created_date?: Date;
   updated_by?: string;
   updated_date?: Date;

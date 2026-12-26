@@ -164,11 +164,17 @@ export function conversationFacets(inp: CategoryInputs): ConversationFacets {
   // self-sent and agent replies excluded), so the row renders that answer rather
   // than a second copy of the rule that can drift. A hub runtime has no per-viewer
   // read projection yet (docs/hub-rest-consolidation.md §1): its rows arrive without
-  // the field and fall back to the latest message. Invitation rows carry a CTA, so
-  // they are unread either way.
-  const hubUnread = latestMessage
-    ? !latestMessage.is_read && !authoredBy(senderOf(latestMessage), [viewer.cloudUserId, viewer.localUserId])
-    : false;
+  // the field and fall back to the latest message and its read receipt, which names no
+  // reader: it is the viewer's own only when nobody else could have read the message.
+  // Invitation rows carry a CTA, so they are unread either way.
+  const writer = latestMessage ? senderOf(latestMessage) : null;
+  const members = inp.members ?? conv.members ?? [];
+  const readHere =
+    latestMessage?.is_read ||
+    (latestMessage?.delivery_status === 'received' &&
+      members.length > 0 &&
+      members.every((m) => isViewer(m.user_id, viewer) || m.user_id === writer?.id));
+  const hubUnread = !!latestMessage && !readHere && !authoredBy(writer, [viewer.cloudUserId, viewer.localUserId]);
   const isUnread = isInvitation || (conv.is_unread ?? hubUnread);
 
   let ticket: TicketFacet | undefined;

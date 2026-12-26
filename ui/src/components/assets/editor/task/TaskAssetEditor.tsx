@@ -6,7 +6,7 @@ import { PRIORITY_CONFIG, STATUS_LABELS, statusLabel } from '@src/components/tas
 import { isDelegatedTask, openArtifact, STATUS_FAMILIES, statusFamily } from '@src/components/task-bar/task-utils';
 import { Input } from '@src/components/ui/input';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileTaskDetails } from './MobileTaskDetails';
 import { useParentTask } from '@src/hooks/use-parent-task';
 import { useTaskConversation } from '@src/hooks/use-task-conversation';
@@ -84,7 +84,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   const task = providedTask ?? discoveredTask;
   const { navigation } = useDockNavigation();
   const taskPeople = useTaskPeople();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
 
   // Keyed on the STABLE typeId so a metadata save() (which hands back a new
   // task ref) doesn't churn child state.

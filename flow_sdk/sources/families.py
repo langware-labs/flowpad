@@ -39,6 +39,7 @@ from flow_sdk.sources.protocols import (
     RequestAnswering,
     Verifiable,
 )
+from flow_sdk.sources.values.origin import CloudOrigin
 
 
 class ObjectSource(Source):
@@ -177,6 +178,13 @@ class MessageChannel(RecordSource):
     #: The channel's host tells an agent from a person by who is asking, so on a machine signed in as a person the
     #: application binds the owning agent (``SourceBinding.acting_as``) and the source asks as it.
     speaks_as_agent: ClassVar[bool] = False
+
+    #: The channel shows the person what the agent does with their message while it works on it (``show_work``).
+    shows_work: ClassVar[bool] = False
+
+    async def show_work(self, origin: CloudOrigin, doing: Optional[str], detail: str = "") -> None:
+        """Show that the agent is at message ``origin``: the operation it is at (``file_read``) and the file's name, or
+        ``""`` for "it works on it". ``doing=None``: it stopped, and nothing it wrote says so."""
 
     async def queued_steers(self) -> list[dict]:
         """Admin messages (``{message_id, conversation_id, text}``) the channel's host holds for this channel's agent

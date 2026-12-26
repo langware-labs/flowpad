@@ -31,6 +31,7 @@ import { MessageTags } from '@src/components/tags/MessageTags';
 import { VibeButtonFace, useVibeTask } from '@src/components/vibe-button/VibeButton';
 import type { VibeTask } from '@src/components/vibe-button/open-vibe-task';
 import { AutomateSessionChip } from './AutomateMessage';
+import { isBeingHandled } from './AgentWorkLines';
 
 interface MessageBubbleProps {
   message: ConversationMessage;
@@ -175,12 +176,9 @@ function NotDelivered({ message }: { message: FlowMessage }) {
   );
 }
 
-/** The recipient agent is working on an answer. A stale mark (it never cleared) stops showing after a while. */
-const WORKING_MAX_MS = 15 * 60 * 1000;
-function isWorking(message?: FlowMessage): boolean {
-  const at = message?.handling_at ? new Date(message.handling_at).getTime() : NaN;
-  return !Number.isNaN(at) && Date.now() - at < WORKING_MAX_MS;
-}
+/** Somebody's automation works on an answer. An agent that says how it is doing has its own line under the feed
+ *  (`AgentWorkLines`). */
+const isWorking = (message?: FlowMessage) => !message?.handling_state && isBeingHandled(message);
 
 function DeliveryReceipt({ status, message }: { status: DeliveryStatus | undefined; message?: FlowMessage }) {
   const { t } = useLingui();

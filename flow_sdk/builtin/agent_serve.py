@@ -422,7 +422,9 @@ class TurnEngine:
         await process.save()
         return process
 
-    async def run(self, turn: Turn, *, process=None) -> "PromptResult":
+    async def run(
+        self, turn: Turn, *, process=None, on_work: Optional[Callable[[str, str], None]] = None
+    ) -> "PromptResult":
         """The turn's answer once it is over — a ``PromptResult``, never a raise.
 
         ``OK`` with ``text`` the reply; ``NOT_YET`` when it was not taken (``busy``
@@ -433,11 +435,13 @@ class TurnEngine:
 
         *process* runs the turn on a process the caller already routed (the block
         runner keeps its own per-session map); otherwise the session's process here.
+
+        *on_work* hears what the agent does while the turn runs (:func:`_tell_operations`).
         """
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         answer = None
-        async for event in self._turn(turn, process, stream=False):
+        async for event in self._turn(turn, process, stream=False, on_work=on_work):
             if event.answer is not None:
                 answer = event.answer
         return answer or PromptResult.not_yet("The turn produced nothing.", ran=False)
@@ -448,7 +452,7 @@ class TurnEngine:
         async for event in self._turn(turn, process, stream=True):
             yield event
 
-    async def _turn(self, turn: Turn, process, *, stream: bool) -> AsyncIterator[TurnEvent]:
+    async def _turn(self, turn: Turn, process, *, stream: bool, on_work=None) -> AsyncIterator[TurnEvent]:
         from flow_sdk.app.actions.execute_prompt import (  # noqa: PLC0415
             _capture_assistant_reply,
             _last_turn_assistant_text,
@@ -509,6 +513,7 @@ class TurnEngine:
                     return
             body = turn.body if isinstance(turn.body, str) else await turn.body()
             start = len(transcript_entries(ap)) if stream else 0
+            follow = {} if on_work is None else {"on_line": _tell_operations(ap, on_work)}
             _grant(ap, turn)  # saved with the stamp
             await stamp_turn(ap, turn.key, started_record())
             _announce(self.deployment, "turn_started", process_id=str(getattr(ap, "id", "") or ""))
@@ -533,7 +538,7 @@ class TurnEngine:
                     )
                 else:
                     # The wait is the capture's; the reply is the turn's FINAL message, not its progress lines.
-                    text = await _capture_assistant_reply(ap)
+                    text = await _capture_assistant_reply(ap, **follow)
                     entries = transcript_entries(ap)
                     text = _last_turn_assistant_text(entries, last_only=True) if entries else text
             except TimeoutError:
@@ -672,6 +677,62 @@ def transcript_entries(ap) -> list:
     except Exception:  # noqa: BLE001 — a half-written file reads as "nothing new yet"
         logger.debug("agent turn: transcript parse failed for %s", path, exc_info=True)
         return []
+
+
+#: What an agent does that has words of its own on a person's screen; anything else is just "working".
+_SHOWN_OPERATIONS = frozenset(
+    {
+        "file_read",
+        "file_write",
+        "file_edit",
+        "shell_command",
+        "search",
+        "web_fetch",
+        "skill_call",
+        "agent_spawn",
+        "todo_update",
+    }
+)
+
+
+def _tell_operations(ap, on_work: Callable[[str, str], None]):
+    """An ``on_line`` (``_capture_assistant_reply``) that tells *on_work* the newest operation of the turn about to
+    start: its kind, and for a file its name -- never its path, a command or a query, which the people of a
+    conversation have not been shown. Each line reads only what was added."""
+    from flow_sdk.transcript_analyzer import AgentTranscriptFile  # noqa: PLC0415
+
+    def opened():
+        path, desc = _transcript_file(ap)
+        if path is None:
+            return None
+        form = desc.format if desc is not None else None
+        return AgentTranscriptFile(ap.driver.name, path, session_id=ap.session_id or "", transcript_format=form)
+
+    transcript = None
+    try:
+        transcript = opened()
+        if transcript is not None:
+            transcript.parse_delta()  # the turns before this one
+    except Exception:  # noqa: BLE001 -- what the person is shown, never the turn
+        logger.debug("agent turn: the transcript of %s is not followed", ap.id, exc_info=True)
+
+    async def on_line(_line) -> None:
+        nonlocal transcript
+        try:
+            transcript = transcript or opened()
+            added = transcript.parse_delta() if transcript is not None else []
+        except Exception:  # noqa: BLE001 -- as above
+            logger.debug("agent turn: the transcript of %s could not be read", ap.id, exc_info=True)
+            return
+        for entry in reversed(added):
+            kind = getattr(getattr(entry, "kind", None), "value", getattr(entry, "kind", ""))
+            if kind == "assistant_message" or kind in _OPERATIONS:
+                shown = kind if kind in _SHOWN_OPERATIONS else ""
+                path = str(getattr(entry, "path", "") or "") if shown.startswith("file_") else ""
+                on_work(shown, path.replace("\\", "/").rsplit("/", 1)[-1])
+                return
+
+    return on_line
 
 
 async def _follow(ap, start: int) -> AsyncIterator[TurnEvent]:
@@ -1174,10 +1235,18 @@ async def _pull_steers(agent, deployment, sources) -> None:
 
 async def _keep_attention(sources, cadence: Optional[int] = None) -> None:
     """Renew each source's attention lease for as long as the loop serves it, at the agent's own pace (*cadence*,
-    its ``poll_interval_seconds``) when it sets one."""
+    its ``poll_interval_seconds``) when it sets one. The row is read again each time: a source parked when the loop
+    started (its sign-in refused for a moment) gets its lane back once it is well."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
     while True:
         for source in sources:
-            source.note_attention(cadence)
+            try:
+                now = await DataSource.get_by_id(source.id) or source
+            except Exception:  # noqa: BLE001 -- the next renewal reads it again
+                logger.warning("agent: the source %s could not be read again", source.id, exc_info=True)
+                now = source
+            now.note_attention(cadence)
         await asyncio.sleep(ATTENTION_RENEW_SECONDS)
 
 
@@ -1420,6 +1489,60 @@ async def answer_one(
     """
     if source is None:
         source = await message._source()
+    # The loop guard first: pure string work, and every reply the agent sends comes back.
+    row = getattr(message, "_row", None)
+    author = str(getattr(message, "author_external_id", "") or "")
+    if row.is_echo(source) if row is not None else is_own_outgoing(source, author):
+        return await skip_message(message)
+    work = _WorkNotice.on(source, message)
+    try:
+        return await _answer(engine, message, source, session=session, process=process, work=work)
+    finally:
+        if work is not None:
+            work.say(None)
+
+
+class _WorkNotice:
+    """Shows the person what the agent does with their message, on a channel that shows it (``shows_work``). Said beside
+    the turn, one after the other and only the newest, so a slow channel never holds the agent back; a notice that
+    fails is only logged."""
+
+    def __init__(self, driver, source, origin) -> None:
+        self._driver, self._source, self._origin = driver, source, origin
+        self._said: Any = ()
+        self._next: Any = None
+        self._saying: Optional[asyncio.Task] = None
+
+    @classmethod
+    def on(cls, source, message) -> Optional["_WorkNotice"]:
+        origin = getattr(message, "origin", None)
+        if origin is None or not getattr(driver_class(source), "shows_work", False):
+            return None
+        return cls(loaded_driver(source), source, origin)
+
+    def say(self, doing: Optional[str], detail: str = "") -> None:
+        if (doing, detail) == self._said:
+            return
+        self._said = self._next = (doing, detail)
+        if self._saying is None or self._saying.done():
+            self._saying = asyncio.get_running_loop().create_task(self._say_all())
+            _NOTICES.add(self._saying)  # a task nobody holds can be collected mid-run
+            self._saying.add_done_callback(_NOTICES.discard)
+
+    async def _say_all(self) -> None:
+        while self._next is not None:
+            said, self._next = self._next, None
+            try:
+                await self._driver.show_work(self._source, self._origin, *said)
+            except Exception:  # noqa: BLE001 -- a notice, never the turn
+                logger.info("agent: what it does was not shown on %s", self._source.id, exc_info=True)
+
+
+_NOTICES: set[asyncio.Task] = set()
+
+
+async def _answer(engine: TurnEngine, message, source, *, session, process, work: Optional[_WorkNotice]) -> bool:
+    """:func:`answer_one`, for a message that is not the agent's own."""
     from flow_sdk.contacts.identity import shown_name  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
@@ -1429,10 +1552,6 @@ async def answer_one(
     agent = engine.agent
     author = str(getattr(message, "author_external_id", "") or "")
     body = str(getattr(message, "body", "") or "").strip()
-    # The loop guard first: pure string work, and every reply the agent sends comes back.
-    row = getattr(message, "_row", None)
-    if row.is_echo(source) if row is not None else is_own_outgoing(source, author):
-        return await skip_message(message)
     channel = source.channel or source.provider
     from flow_sdk.builtin.agent_mailbox import refresh_policy_for  # noqa: PLC0415
 
@@ -1490,6 +1609,8 @@ async def answer_one(
         return False
     # The person sees an agent has their message while it works on it (a channel without reactions: nothing).
     await message.react_seen()
+    if work is not None:
+        work.say("")
     # A channel that answers once: after the conversation's first turn, a turn relays and its text goes nowhere --
     # unless the agent itself says ``always`` (a desk's welcome agent, which carries the conversation on).
     relay_only = (
@@ -1529,6 +1650,7 @@ async def answer_one(
             reads=tuple(str(f.path) for f in files if getattr(f, "path", None)),
         ),
         process=process,
+        **({"on_work": work.say} if work is not None else {}),
     )
     await after_turn(engine, session, outcome, attended, process)
     if from_team and outcome.ok:

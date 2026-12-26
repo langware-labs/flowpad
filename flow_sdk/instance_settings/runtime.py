@@ -36,6 +36,7 @@ keychain prompt.
 
 from __future__ import annotations
 
+import os
 import re
 from functools import lru_cache
 from urllib.request import Request, urlopen
@@ -223,6 +224,22 @@ def set_assigned_node_size(size: str) -> str:
     return value
 
 
+_NODE_NAME_KEY = "node_name"
+
+
+def get_assigned_node_name() -> str | None:
+    """What the owner calls this machine on the hub ("Home machine"), or ``None`` on a local install. For display
+    only. It comes with the size, in ``FLOWPAD_NODE_NAME``: stored at sign-in, and in the env of an app the hub
+    restarted, which is how a machine that was signed in before learns it."""
+    raw = os.environ.get("FLOWPAD_NODE_NAME") or app_config.get_config(_NODE_NAME_KEY)
+    return raw if isinstance(raw, str) and raw else None
+
+
+def set_assigned_node_name(name: str) -> str:
+    app_config.set_config(_NODE_NAME_KEY, name.strip())
+    return name.strip()
+
+
 _INSTANCE_UID_KEY = "instance_uid"
 
 
@@ -257,7 +274,8 @@ def resolve_runtime(*, electron: bool = False) -> RuntimeInfo:
     """
     assigned = get_assigned_runtime()
     kind = assigned or (RuntimeKind.DESKTOP if electron else RuntimeKind.BROWSER)
-    return RuntimeInfo(kind=kind, assigned=assigned, electron=electron, host="local")
+    name = get_assigned_node_name() if assigned else None
+    return RuntimeInfo(kind=kind, assigned=assigned, electron=electron, host="local", name=name)
 
 
 #: The key of this machine's own hub principal (hub ``machine_principal``: runner on this node only).

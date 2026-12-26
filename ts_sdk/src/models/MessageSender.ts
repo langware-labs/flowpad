@@ -44,6 +44,17 @@ export function senderOf(message: {
   return message.sender ?? fromWire(message.sender_id);
 }
 
+/** Whether an agent wrote the message. A hub row's `sender_id` is a bare id for a person and an agent alike; the row's
+ *  author (`created_by_principal`, a typeid) tells them apart. */
+export function agentWrote(message: {
+  sender?: IMessageSender | null;
+  sender_id?: string | null;
+  created_by_principal?: string | null;
+}): boolean {
+  if (senderOf(message)?.kind === SenderKind.Agent) return true;
+  return !!message.sender_id && message.created_by_principal === `identity-${message.sender_id}`;
+}
+
 /**
  * Who wrote a message, as a person a contact can be found by: their account on an outside channel, else their hub id
  * (with the roster's email for it). `kind` is what the channel's addresses are (`channel_spec.address_kind`). Null for

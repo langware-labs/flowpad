@@ -5,7 +5,7 @@ import { CollapsedSidebar } from '@src/components/collapsed-sidebar';
 import { RailEntriesProvider } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { TopNavBar } from '@src/components/top-nav-bar/TopNavBar';
 import { Footer } from '@src/components/footer';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { hasMobileHeader, mobilePanel, MobileNavigation } from '@src/components/phone-shell/MobileNavigation';
 import '@src/components/phone-shell/mobile.css';
 import { PhoneMenu } from '@src/components/phone-shell/PhoneMenu';
@@ -18,7 +18,7 @@ import { ContentPanel, TabStripOwnedAbove } from './content-panel/content-panel'
 import { useDockLayout } from './use-dock-layout';
 import { UnifiedTabStrip } from './content-panel/unified-tab-strip';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
-import { PageId } from '@sdk';
+import { isHubOnly, PageId } from '@sdk';
 import { VIEWER_REGISTRY, ViewType } from '@src/types/ViewType';
 import { TabFullScreenExit, useTabFullScreen } from '@src/tabs/tab-full-screen';
 import { VibeNewChat } from './vibe-new-chat';
@@ -28,6 +28,9 @@ const MobileChats = lazy(() =>
 );
 const MobileMore = lazy(() =>
   import('@src/components/phone-shell/MobileMore').then((m) => ({ default: m.MobileMore })),
+);
+const OpenComputers = lazy(() =>
+  import('@src/components/remote-control/OpenComputers').then((m) => ({ default: m.OpenComputers })),
 );
 const VibeWorkspace = lazy(() => import('./vibe-workspace').then((m) => ({ default: m.VibeWorkspace })));
 const VibeNoProcessWorkspace = lazy(() =>
@@ -56,7 +59,7 @@ export default function FlowPage() {
 
   // Only while a workspace shows it: out of Vibe the session is a plain tab under the strip.
   const vibeOnly = !!useVibeOnlyAgent(layout === DockLayout.CONTENT ? null : vibeSession?.processId);
-  const mobile = useMobileLayout() && !windowMode && !fullScreen && !vibeOnly;
+  const mobile = useIsMobile() && !windowMode && !fullScreen && !vibeOnly;
   const panel = mobile ? mobilePanel(currentDock) : null;
   const primary = mobile && hasMobileHeader(currentDock?.viewType);
   const showNavigation = mobile && (panel || primary || currentDock?.viewType === ViewType.HOME);
@@ -86,6 +89,11 @@ export default function FlowPage() {
         <div className={phoneChrome}>
           <TopNavBar />
         </div>
+        {mobile && isHubOnly() && (
+          <Suspense fallback={null}>
+            <OpenComputers />
+          </Suspense>
+        )}
         {!panel && !primary && !ownsPhoneHeader && <PhoneTopBar />}
         <PhoneMenu />
         <div

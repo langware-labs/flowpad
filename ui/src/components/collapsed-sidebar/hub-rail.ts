@@ -1,4 +1,5 @@
-import { t } from '@lingui/core/macro';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/macro';
 import { ViewType } from '@sdk';
 import { Building2, Gauge, KeyRound, Mail } from 'lucide-react';
 import type React from 'react';
@@ -27,13 +28,14 @@ export type HubItem = {
  * note the two id unions stay separate on purpose, so a hub id can't be written
  * into `RAIL_ITEMS`.
  *
- * `t` is passed in so the caller's `useLingui` owns re-translation on locale change.
+ * `t` is passed in so the caller's `useLingui` owns re-translation on locale change. It gets `msg` descriptors:
+ * the macro does not touch a template on a passed-in `t`, and its title comes out empty in a build.
  *
  * Glyphs are lucide icons: every entry is a PLACE rather than a type. Stream Inbox
  * opens the Stream Inbox but keeps the desk slot's `Mail` (see `navMeta` in
  * `collapsed-sidebar.tsx`) rather than the type's glyph.
  */
-export function buildHubRailItems(t: (s: TemplateStringsArray) => string): readonly HubItem[] {
+export function buildHubRailItems(t: (message: MessageDescriptor) => string): readonly HubItem[] {
   return [
     // `home` and `project` are deliberately ABSENT here, as on the desk rail:
     // both moved to the top navigation bar, which renders on the hub too (its
@@ -45,7 +47,7 @@ export function buildHubRailItems(t: (s: TemplateStringsArray) => string): reado
     // controls. Pointer-less, so the icon stays lit while `?conversation=` selects a row.
     {
       id: 'stream_inbox',
-      title: t`Stream Inbox`,
+      title: t(msg`Stream Inbox`),
       icon: Mail,
       viewType: ViewType.STREAM_INBOX,
     },
@@ -55,7 +57,7 @@ export function buildHubRailItems(t: (s: TemplateStringsArray) => string): reado
       // as a graph and is reachable from inside it — the graph is the advanced
       // view, not the front door.
       id: 'organization',
-      title: t`Organization`,
+      title: t(msg`Organization`),
       icon: Building2,
       viewType: ViewType.ORGANIZATION,
     },
@@ -67,9 +69,9 @@ export function buildHubRailItems(t: (s: TemplateStringsArray) => string): reado
     // the user switched tab or project.
     // Pointer-less for the same reason: the pointer is the selected scope
     // (me / team / org), and the icon must stay lit while the user switches.
-    { id: 'token-plan', title: t`Token plan`, icon: Gauge, viewType: ViewType.TOKEN_PLAN },
+    { id: 'token-plan', title: t(msg`Token plan`), icon: Gauge, viewType: ViewType.TOKEN_PLAN },
     // Pointer-less for the same reason: the pointer is the selected endpoint +
     // tab, and the icon must stay lit while the user drills into one.
-    { id: 'credentials', title: t`Credentials`, icon: KeyRound, viewType: ViewType.CREDENTIALS },
+    { id: 'credentials', title: t(msg`Credentials`), icon: KeyRound, viewType: ViewType.CREDENTIALS },
   ];
 }

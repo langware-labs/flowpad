@@ -21,7 +21,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { ViewType } from '@src/types/ViewType';
 import { needsRecap, type RecapReason, type RecapState, recapState } from './recap-state';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileTasks, NewTaskDialog } from './MobileTasks';
 import { useRecapCalls } from './use-recap-calls';
 
@@ -53,7 +53,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const people = useTaskPeople();
   const { contacts } = useContacts();
   const { rows, incoming, local, loading, failed: loadFailed } = useMyVibeTasks();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const [creating, setCreating] = useState(false);
   const tab: 'needs-me' | 'open' = pointer === 'open' ? 'open' : 'needs-me';
   /** A recap runs an agent on this machine: only where it can run one (not on the hub). */

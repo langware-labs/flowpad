@@ -1026,6 +1026,11 @@ class DriverRuntime:
             else:
                 await source.react(target, emoji)  # type: ignore[attr-defined]
 
+    async def show_work(self, row: Any, origin: CloudOrigin, doing: Optional[str], detail: str = "") -> None:
+        source = await self.open(row)
+        async with source:
+            await source.show_work(origin, doing, detail)  # type: ignore[attr-defined]
+
     async def queued_steers(self, row: Any) -> list[dict]:
         """The steers waiting for the row's agent on a channel whose host cannot push them here (live read)."""
         source = await self.open(row)
