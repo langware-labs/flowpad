@@ -50,11 +50,11 @@
 .tb-map-footer span:first-child {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .tb-map-footer span:last-child {flex:none}
 
-.inbox-tags .tb-inbox-map-bar {
+.stream-inbox-tags .tb-stream-inbox-map-bar {
   padding:14px 22px; gap:16px; flex-wrap:wrap;
   & .tb-search {margin:0; width:230px; max-width:100%; flex:0 1 230px}
   & .tb-zoom {margin-inline-start:auto}
   & span {white-space:nowrap}
 }
-.inbox-tags .tb-canvas {min-height:0}
-.inbox-tags .tb-map-footer {padding-inline:22px}
+.stream-inbox-tags .tb-canvas {min-height:0}
+.stream-inbox-tags .tb-map-footer {padding-inline:22px}

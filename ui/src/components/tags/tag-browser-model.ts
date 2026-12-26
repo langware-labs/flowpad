@@ -59,8 +59,8 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
   };
 }
 
-/** Inbox definitions and their implied parents own the tree. The graph supplies only message bindings. */
-export function indexInboxTags(
+/** Stream Inbox definitions and their implied parents own the tree. The graph supplies only message bindings. */
+export function indexStreamInboxTags(
   root: string,
   rows: { name: string; depth: number }[],
   byName: ReadonlyMap<string, ITag>,
@@ -97,21 +97,21 @@ export function indexTags(payload: GraphPayload) {
   return indexBranches(new Map([['', branch('')]]), payload);
 }
 
-function indexBranches(tags: Map<string, TagBranch>, payload: GraphPayload, inboxRoot?: string) {
+function indexBranches(tags: Map<string, TagBranch>, payload: GraphPayload, streamInboxRoot?: string) {
   const root = tags.get('')!;
   const peers = new Map<string, TagBranch[]>();
   const items = new Map<string, GraphNodePayload>();
   for (const node of payload.nodes ?? []) {
     if (node.type === 'tag') {
-      if (!inboxRoot) tags.set(node.id, branch(node.id, node.properties));
-    } else if (!inboxRoot || node.type === 'flow_message') {
+      if (!streamInboxRoot) tags.set(node.id, branch(node.id, node.properties));
+    } else if (!streamInboxRoot || node.type === 'flow_message') {
       items.set(itemKey(node), node);
     }
   }
   for (const { from, to, kind } of payload.edges ?? []) {
-    const target = to.id === inboxRoot ? root : tags.get(to.id);
+    const target = to.id === streamInboxRoot ? root : tags.get(to.id);
     if (!target) continue;
-    if (kind === 'child' && !inboxRoot) target.parent = from.id;
+    if (kind === 'child' && !streamInboxRoot) target.parent = from.id;
     if (kind === 'bound') {
       const item = items.get(itemKey(from));
       if (item) target.items.add(item);

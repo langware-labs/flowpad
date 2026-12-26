@@ -181,6 +181,23 @@ Everything that changes tags goes through one interface, the same three times: `
   `stream_inbox/tag_carriers.py` (each place a name is kept: find it, rewrite it; `usage` and `rename` walk the same
   list) → `builtin/tag.py` → `app/actions/tag_action.py`. A new place that keeps tag names needs a carrier.
 
+### The quick edit
+
+One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick/`. A pencil inside the tag opens it
+(on hover, on keyboard focus, always on a touch screen), and a **+** opens it to add one.
+
+- **Pick** another tag: the ones around this one are listed (above it, beside each of those, right under it), and any
+  other is found by typing. **Make** a new one: the typed name is offered at each place it can go, from under this tag up
+  to the top. Enter takes the first row. **Edit** the tag itself: the pencil on its row opens the form of the tag
+  browser with the name in it. A changed name says "Renames it in N places" and Save renames it everywhere.
+- **The parts:** `TagPill` (a tag with its pencil), `TagField` (a thing's tags with × and **+**), `QuickTagAt` (at an
+  element that is not React's, like a card in a document). They take `project` (where the names are written), `root`
+  (the branch to pick from; a message's is the classifier's) and `onPick`. They know nothing about what the tag is on.
+- **Where it is:** a block's tag, a message's tags, a Stream Inbox row, an item's details, an automation's tags. The tag
+  browser and the map edit a tag with the same form, but not its name: they show all projects at once.
+- **The layers**, each using only the ones below it (`ui/tests/unit/tag-layers.test.ts`): `Tag` in the TS SDK →
+  `useTags(project)` → `tags/quick/` → the places above.
+
 ### A tag in the text of a doc
 
 `[[crm.lead]]` or `[[crm.lead|the new customer]]` in a title, a heading or plain text is an ordinary wiki link in
@@ -206,7 +223,8 @@ indexed, never shared). `SchemaRegistry.shown_type` answers for a row, `GET /api
 documents, `useShownType` reads that in the UI. A search for `markdown` still finds every document; `shown=true`
 leaves these out. The hub still shows them as Documents.
 
-A block's tag opens the browser there, filtered to Statements; the pencil beside it (Editor only) changes the tag.
+A block's tag opens the browser there, filtered to Statements; the pencil in it (Editor only) opens [the quick
+edit](#the-quick-edit).
 A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
 once there, so Back returns to the reading place.
 
@@ -265,8 +283,8 @@ tag went is cancelled, as on any removal).
 **The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
 automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). A message
 with no tags has a small run button: a dry run whose answer is applied at once (`classify`, then `apply-classification`),
-for held and sent messages too. Adding a
-tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
+for held and sent messages too. The tags are changed right there, or in the row without opening the menu, with [the
+quick edit](#the-quick-edit). Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
 the URL: `message_tags=<message id>:picker[:advanced|:automations]`. An automation page opened from a list
 carries that list as `back`, so Save returns to it with the menu open.
 

@@ -1,6 +1,6 @@
-import type { TypeId } from '@sdk';
+import { dataContext, type TypeId } from '@sdk';
 import { useEntity } from '@src/hooks/entity-hooks';
-import { TagInput } from './TagInput';
+import { TagField } from './quick/TagField';
 
 /**
  * One entity's tags, editable in place. Each change is the entity's `tags`
@@ -9,13 +9,17 @@ import { TagInput } from './TagInput';
  */
 export function EntityTags({ typeId, className }: { typeId: TypeId; className?: string }) {
   const entity = useEntity(typeId).data;
-  if (!entity) return null;
+  // Tags are a desktop feature: the hub has no Tag type.
+  if (!entity || !dataContext.caps.localFiles) return null;
   return (
     <div className={className} data-testid="entity-tags">
-      <TagInput
+      <TagField
         tags={entity.tags ?? []}
-        onAdd={(tag) => void entity.addTag(tag)}
-        onRemove={(tag) => void entity.removeTag(tag)}
+        project={(entity as { project_id?: string | null }).project_id}
+        onAdd={(tag) => entity.addTag(tag)}
+        onReplace={(old, next) => entity.replaceTag(old, next)}
+        onRemove={(tag) => entity.removeTag(tag)}
+        openWhenEmpty
       />
     </div>
   );

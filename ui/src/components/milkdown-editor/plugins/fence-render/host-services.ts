@@ -49,7 +49,7 @@ export interface FenceHostServices {
   /** Open the tag browser on `tag`, where every tagged thing is. Absent where the app has no tags (the hub). */
   openTag?: (tag: string) => void;
   /**
-   * Open the tag tree at `anchor` with `tag` selected; `onPick` gets the tag the person picked.
+   * Open the quick tag edit of `tag` at `anchor`; `onPick` gets the tag the person picked.
    * Absent where the app has no tags (the hub).
    */
   pickTag?: (anchor: HTMLElement, tag: string, onPick: (tag: string) => void) => void;

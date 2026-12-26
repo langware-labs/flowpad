@@ -1,9 +1,9 @@
-.inbox-tags {
+.stream-inbox-tags {
   & .tb-search {height:34px; font-size:13px}
   & .tb-card label {font-size:12px}
   & .tb-card label textarea {display:block; margin-top:8px}
 
-  & .inbox-tag-tree {
+  & .stream-inbox-tag-tree {
     display:flex; flex-direction:column; min-height:0; min-width:0;
     padding:15px 12px 20px; border-inline-end:1px solid var(--tb-line);
     & .tb-search {width:100%; max-width:none; margin:0; flex:none}
@@ -12,7 +12,7 @@
     & form {margin-inline-end:6px}
   }
 
-  & .inbox-tag-row {
+  & .stream-inbox-tag-row {
     display:flex; align-items:center; gap:8px; padding-inline-end:3px;
     border:1px solid transparent; border-radius:7px; font-size:13px; font-weight:500;
     &[data-depth="-1"] {font-weight:650; font-size:14px; letter-spacing:-.02em}
@@ -33,7 +33,7 @@
     & [aria-current] small {color:inherit}
   }
 
-  & .inbox-tag-editor {
+  & .stream-inbox-tag-editor {
     max-width:760px; margin-inline:auto;
     & .tb-mark {color:var(--tb-active); width:40px; height:40px}
     & input:not([type=color]) {
@@ -62,7 +62,7 @@
     & button[type=submit]:enabled:hover {filter:brightness(1.1)}
   }
 
-  & .inbox-tag-appearance {
+  & .stream-inbox-tag-appearance {
     display:flex; flex-wrap:wrap; align-items:center; gap:12px 34px;
     margin:26px 0; font-size:13px; color:var(--tb-muted);
     & [role=listbox] {gap:9px}

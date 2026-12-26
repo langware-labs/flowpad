@@ -33,7 +33,9 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 vi.mock('@src/hooks/entity-hooks', () => ({
   useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support', color: '#22c55e' }], refetch: vi.fn() }),
 }));
-vi.mock('@src/hooks/entity-hooks/useEntity', () => ({ useEntity: () => ({ data: { ...message, id: dock.options.message } }) }));
+vi.mock('@src/hooks/entity-hooks/useEntity', () => ({
+  useEntity: () => ({ data: { ...message, id: dock.options.message } }),
+}));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: [] }) }));
 vi.mock('@src/components/conversation/ConversationPanel', () => ({ ConversationPanel: () => null }));
 vi.mock('@src/components/value-viewer/KindValue', () => ({ KindValue: () => null }));
@@ -41,7 +43,7 @@ vi.mock('@src/components/value-viewer/KindValue', () => ({ KindValue: () => null
 import { FlowMessage, Tag } from '@sdk';
 import { StreamInboxTags } from '@src/components/tags/StreamInboxTags';
 
-function mountInbox() {
+function mountStreamInbox() {
   vi.spyOn(FlowMessage, 'classificationSettings').mockResolvedValue(undefined as never);
   vi.spyOn(Tag, 'definitions').mockResolvedValue([]);
   const client = new QueryClient();
@@ -58,7 +60,7 @@ function mountInbox() {
 
 async function tryIt(answer: Record<string, unknown>) {
   message.classify.mockResolvedValue(answer);
-  mountInbox();
+  mountStreamInbox();
   fireEvent.click(screen.getByTestId('stream-inbox-tag-try-run'));
   return await screen.findByTestId('stream-inbox-tag-try-result');
 }
@@ -81,7 +83,7 @@ describe('StreamInboxTags — Try', () => {
       value: { tag: SUPPORT, confidence: 1 },
       detail: 'Second message',
     });
-    const nextMessage = mountInbox();
+    const nextMessage = mountStreamInbox();
     const run = () => fireEvent.click(screen.getByTestId('stream-inbox-tag-try-run'));
     run();
     await waitFor(() => expect(message.classify).toHaveBeenCalledOnce());

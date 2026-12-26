@@ -114,7 +114,7 @@ test('edit a derived tag, then update the same tag from its hover card', async (
   await button('Icon').click();
   await page.getByRole('option', { name: 'Star', exact: true }).click();
   await page.keyboard.press('Escape');
-  const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/graph/tag'));
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/graph/tag/edit'));
   await button('Save').click();
   const { data } = await (await created).json();
   try {
@@ -195,14 +195,15 @@ test('the pencil changes the tag', async ({ page, request }) => {
   await open(page, doc, 'editor');
 
   const pencil = byId(page, 'fence-render-retag');
-  const menu = byId(page, 'tag-selector');
+  const menu = byId(page, 'quick-tag-menu');
+  await byId(page, 'fence-render-tag').hover();
   await pencil.click();
   await expect(menu).toBeVisible();
   await pencil.click();
   await expect(menu).toHaveCount(0);
 
   await pencil.click();
-  await byId(page, `tag-selector-option-${root}.after`).click();
+  await byId(page, `quick-tag-tag-${root}.after`).click();
   await expect(page.locator(`[data-block-tag="${root}.after"]`)).toBeVisible();
   // At once, before the change is saved: the browser already knows it.
   await byId(page, 'fence-render-tag').click();

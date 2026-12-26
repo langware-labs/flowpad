@@ -6,6 +6,7 @@ import { useTags } from '@sdk/react/hooks';
 import { errorMessage } from '@src/lib/error-message';
 import { QuickTag, type QuickTagProps } from './QuickTag';
 import { TagAdd, TagPill } from './TagPill';
+import { useTagKeys } from './use-tag-keys';
 
 /** The tags of one thing: each with its pencil and ×, and a + for one more. */
 export function TagField({
@@ -28,13 +29,13 @@ export function TagField({
   const { t } = useLingui();
   const known = useTags(place.project).tags;
   const colors = useMemo(() => new Map(known?.map((tag) => [tag.name, tag.color])), [known]);
+  const keys = useTagKeys(tags);
   const remove = useMutation({ mutationFn: (tag: string) => Promise.resolve(onRemove(tag)) });
   if (!tags.length && openWhenEmpty && !readOnly) return <QuickTag {...place} onPick={onAdd} />;
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-testid="tag-field">
-      {/* By place, not by name: a tag being renamed stays the same pill, with its menu open. */}
       {tags.map((name, at) => (
-        <span key={at} className="tag-room inline-flex max-w-full items-center gap-0.5">
+        <span key={keys[at]} className="tag-room inline-flex max-w-full items-center gap-0.5">
           <TagPill
             name={name}
             color={colors.get(name)}

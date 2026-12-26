@@ -77,7 +77,8 @@ import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
 import { fenceRenderPlugins, fenceHostServicesCtx, type BlockLinks, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
-import { BlockSelector, TagSelector } from '@src/components/tags/TagSelector';
+import { BlockSelector } from '@src/components/tags/BlockSelector';
+import { QuickTagAt } from '@src/components/tags/quick/QuickTag';
 import type { BlockIndex } from '@src/components/tags/block-index';
 import { useBlocks } from '@src/components/tags/use-blocks';
 import { docScroller, onNextAction } from './plugins/fence-render/on-screen';
@@ -235,6 +236,8 @@ interface MilkdownEditorProps {
   docTags?: DocTags;
   /** A block's tag was changed on its chip: the host keeps the file header's `tags` in step. Absent: a tag is only a label. */
   onBlockTagChange?: (from: string, to: string) => void;
+  /** Saves what is not saved yet: a tag is about to be renamed in every file, this one too. */
+  onBeforeTagRename?: () => Promise<unknown>;
   /**
    * Optional outer ref that mirrors the internal editor instance. Lets host
    * components (e.g. the wiki toolbar) issue ProseMirror transactions like
@@ -1685,6 +1688,7 @@ export function MilkdownEditor({
   projectId = null,
   docTags,
   onBlockTagChange,
+  onBeforeTagRename,
   scrollKey,
   landAtTag,
   onLanded,
@@ -2039,14 +2043,16 @@ export function MilkdownEditor({
       )}
       {changeBox && !isReadOnly && <ChangeBox state={changeBox} onAdd={handleAddChange} onClose={closeChangeBox} />}
       {tagPick && !isReadOnly && (
-        <TagSelector
+        <QuickTagAt
           anchor={tagPick.anchor}
-          tag={tagPick.tag}
+          project={projectId}
+          value={tagPick.tag}
           onPick={(tag) => {
             tagPick.onPick(tag);
             onBlockTagChange?.(tagPick.tag, tag);
             markEditIntent();
           }}
+          beforeRename={onBeforeTagRename}
           onClose={() => setTagPick(null)}
         />
       )}

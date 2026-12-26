@@ -404,6 +404,7 @@ function MarkdownEditorContent({
     currentDocument,
     inspectCurrent,
     recreate,
+    flush,
     reload,
     lastSync,
   } = useMarkdownContent(fsRef, { autoSave: !readOnly, autoSaveMs: 2000, reloadKey });
@@ -418,6 +419,9 @@ function MarkdownEditorContent({
     },
     [markEntityEdited, setField, readOnly],
   );
+  const saveForRename = useCallback(async () => {
+    if (!(await flush())) throw new Error(t`This document has edits that could not be saved.`);
+  }, [flush, t]);
 
   const [propsExpanded, setPropsExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -790,6 +794,7 @@ function MarkdownEditorContent({
       projectId={editEntity?.project_id}
       docTags={docTags}
       onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}
+      onBeforeTagRename={saveForRename}
       toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
       toolbarRight={
         mode === 'editor' ? (

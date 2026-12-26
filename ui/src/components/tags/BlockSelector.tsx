@@ -1,80 +1,12 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
-import apiClient from '@sdk/client';
 import { matchesQuickSearch, quickSearchTerms } from '@src/components/asset-counters/quick-search';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import { TagTreeList, treeRows } from './MessageTags';
-import { TagInput } from './TagInput';
 import { blockArea, reachedFrom } from './block-index';
+import { PopoverAt } from './quick/PopoverAt';
 import { useBlocks } from './use-blocks';
-
-/** A menu at `anchor`, open for as long as it is rendered. */
-function MenuAt({
-  anchor,
-  onClose,
-  onOpenAutoFocus,
-  testId,
-  children,
-}: {
-  anchor: HTMLElement;
-  onClose: () => void;
-  onOpenAutoFocus?: (e: Event) => void;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <Popover open onOpenChange={(open) => !open && onClose()}>
-      <PopoverAnchor virtualRef={{ current: anchor }} />
-      <PopoverContent
-        onOpenAutoFocus={onOpenAutoFocus}
-        // A press on the anchor itself is the anchor's to handle: it closes the menu.
-        onInteractOutside={(e) => anchor.contains(e.target as Node) && e.preventDefault()}
-        align="start"
-        className="w-72 p-3"
-        data-testid={testId}
-      >
-        {children}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * The tag tree as a menu at `anchor`, for a thing that has ONE tag: the Stream Inbox's tree and add field, over
- * every tag in use, where a click picks. Rendered while open.
- */
-export function TagSelector({
-  anchor,
-  tag,
-  onPick,
-  onClose,
-}: {
-  anchor: HTMLElement;
-  tag: string;
-  onPick: (tag: string) => void;
-  onClose: () => void;
-}) {
-  return (
-    <MenuAt
-      anchor={anchor}
-      onClose={onClose}
-      // The tree is the menu: opening must not focus the add field, whose suggestions would cover it.
-      onOpenAutoFocus={(e) => e.preventDefault()}
-      testId="tag-selector"
-    >
-      <TagMenu
-        tag={tag}
-        onPick={(name) => {
-          onClose();
-          if (name !== tag) onPick(name);
-        }}
-      />
-    </MenuAt>
-  );
-}
 
 /** The project's blocks as a menu at `anchor`, to pick one that the block `tag` depends on. The field only finds. */
 export function BlockSelector({
@@ -100,7 +32,10 @@ export function BlockSelector({
   const names = useMemo(() => [...(index?.blocks.keys() ?? [])].filter((name) => name !== tag), [index, tag]);
   const rows = useMemo(() => {
     const terms = quickSearchTerms(find);
-    return treeRows(names.filter((name) => matchesQuickSearch(name, terms)), '');
+    return treeRows(
+      names.filter((name) => matchesQuickSearch(name, terms)),
+      '',
+    );
   }, [names, find]);
   const open = (name: string) => !!index?.blocks.has(name) && name !== tag && !uses.has(name) && !chosen.includes(name);
   const pick = (name: string) => {
@@ -118,7 +53,7 @@ export function BlockSelector({
     [ready, tag],
   );
   return (
-    <MenuAt anchor={anchor} onClose={onClose} testId="block-selector">
+    <PopoverAt anchor={anchor} onClose={onClose} data-testid="block-selector">
       <input
         value={find}
         onChange={(e) => setFind(e.target.value)}
@@ -134,7 +69,9 @@ export function BlockSelector({
       />
       <div ref={openNear}>
         {index && !rows.length && (
-          <p className="mt-2 px-1 text-xs text-muted-foreground">{names.length ? t`No matching statements` : t`This project has no other statements`}</p>
+          <p className="mt-2 px-1 text-xs text-muted-foreground">
+            {names.length ? t`No matching statements` : t`This project has no other statements`}
+          </p>
         )}
         <TagTreeList
           className="mt-2 max-h-64 overflow-auto"
@@ -154,32 +91,6 @@ export function BlockSelector({
           rowTestId={(name) => `block-selector-option-${name}`}
         />
       </div>
-    </MenuAt>
-  );
-}
-
-function TagMenu({ tag, onPick }: { tag: string; onPick: (tag: string) => void }) {
-  const { data } = useQuery({
-    queryKey: ['tags', 'names'],
-    queryFn: async () => (await apiClient.get<{ names?: string[] }>('/api/v1/tags/names'))?.names ?? [],
-    retry: false,
-  });
-  // The current tag shows even before its doc is indexed.
-  const known = useMemo(() => new Set([...(data ?? []), tag]), [data, tag]);
-  const names = useMemo(() => [...known], [known]);
-  const rows = useMemo(() => treeRows(names, ''), [names]);
-  return (
-    <>
-      <TagInput tags={[tag]} hideTags suggestions={names} onAdd={onPick} onRemove={() => undefined} />
-      <TagTreeList
-        className="mt-2 max-h-64 overflow-auto"
-        rows={rows}
-        muted={(name) => !known.has(name)}
-        selected={tag}
-        revealSelected
-        onSelect={onPick}
-        rowTestId={(name) => `tag-selector-option-${name}`}
-      />
-    </>
+    </PopoverAt>
   );
 }

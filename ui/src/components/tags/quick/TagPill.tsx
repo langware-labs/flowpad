@@ -1,11 +1,10 @@
-import { forwardRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Pencil, Plus } from 'lucide-react';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { Popover, PopoverTrigger } from '@src/components/ui/popover';
 import { cn } from '@src/lib/utils';
 import { tagChipStyle } from '../tag-chip';
-import { QuickTagContent, type QuickTagProps } from './QuickTag';
+import { QuickTagMenu, type QuickTagProps } from './QuickTag';
 import './quick-tag.css';
 
 type PillProps = {
@@ -23,7 +22,6 @@ export const TagPill = forwardRef<HTMLButtonElement, PillProps>(function TagPill
   ref,
 ) {
   const { t } = useLingui();
-  const [open, setOpen] = useState(false);
   const Icon = iconForType('tag');
   const label = (
     <>
@@ -43,8 +41,10 @@ export const TagPill = forwardRef<HTMLButtonElement, PillProps>(function TagPill
         </span>
       )}
       {quick && (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
+        <QuickTagMenu
+          {...quick}
+          value={name}
+          trigger={
             <button
               type="button"
               className="tag-pen"
@@ -54,9 +54,8 @@ export const TagPill = forwardRef<HTMLButtonElement, PillProps>(function TagPill
             >
               <Pencil className="size-3 shrink-0" />
             </button>
-          </PopoverTrigger>
-          <QuickTagContent {...quick} value={name} onClose={() => setOpen(false)} />
-        </Popover>
+          }
+        />
       )}
       {more && (
         // The rest of the pill is the tag too: its click is the button's, which the keyboard already has.
@@ -71,10 +70,10 @@ export const TagPill = forwardRef<HTMLButtonElement, PillProps>(function TagPill
 /** The + that adds a tag. */
 export function TagAdd({ quick }: { quick: Omit<QuickTagProps, 'value'> }) {
   const { t } = useLingui();
-  const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <QuickTagMenu
+      {...quick}
+      trigger={
         <button
           type="button"
           aria-label={t`Add tag`}
@@ -84,8 +83,7 @@ export function TagAdd({ quick }: { quick: Omit<QuickTagProps, 'value'> }) {
         >
           <Plus className="size-3.5" />
         </button>
-      </PopoverTrigger>
-      <QuickTagContent {...quick} onClose={() => setOpen(false)} />
-    </Popover>
+      }
+    />
   );
 }

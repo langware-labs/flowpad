@@ -8,8 +8,8 @@ import { lucideByName } from '@src/lib/lucide-by-name';
 import { humanizeType } from '@src/utils/humanize';
 import { MakeTagIcon, TagDescription, TagMark, TagTitle, type TagDraft } from './quick/TagEditForm';
 import { leaf, searchKey, type TagIndex } from './tag-browser-model';
-import { InboxSearch, number } from './tag-browser-parts';
-import './InboxTagEditor.css';
+import { StreamInboxSearch, number } from './tag-browser-parts';
+import './StreamInboxTagEditor.css';
 
 const ROW_HEIGHT = 30;
 const MARGIN = 6;
@@ -28,7 +28,7 @@ type TreeProps = {
   children: ReactNode;
 };
 
-export function InboxTagTree({
+export function StreamInboxTagTree({
   index,
   root,
   rows,
@@ -75,7 +75,7 @@ export function InboxTagTree({
   useEffect(() => {
     function search(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
-      const host = list.current?.closest('.inbox-tags');
+      const host = list.current?.closest('.stream-inbox-tags');
       if (e.key !== '/' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !host) return;
       if ((el !== document.body && !host.contains(el)) || el.closest('input, textarea, select')) return;
       e.preventDefault();
@@ -86,8 +86,8 @@ export function InboxTagTree({
   }, []);
 
   return (
-    <div className="inbox-tag-tree" data-testid="stream-inbox-tags-tree">
-      <InboxSearch query={query} onChange={onQuery} />
+    <div className="stream-inbox-tag-tree" data-testid="stream-inbox-tags-tree">
+      <StreamInboxSearch query={query} onChange={onQuery} />
       {!entries.length && (
         <p>
           <Trans>No matching tags</Trans>
@@ -101,7 +101,12 @@ export function InboxTagTree({
           const preview = active && draft;
           return (
             <li key={name} style={{ marginInlineStart: depth < 0 ? 0 : Math.min(12 + depth * 16, 72) }}>
-              <div className="inbox-tag-row" data-depth={depth} data-selected={active} style={{ height: ROW_HEIGHT }}>
+              <div
+                className="stream-inbox-tag-row"
+                data-depth={depth}
+                data-selected={active}
+                style={{ height: ROW_HEIGHT }}
+              >
                 <button
                   aria-current={active || undefined}
                   title={name}
@@ -154,7 +159,9 @@ function Badge({ name }: { name: string }) {
   return (
     <>
       <Icon className="size-4" />
-      {leaf(name).replaceAll('-', ' ').replace(/([a-z])([A-Z])/g, (_, a, b) => a + ' ' + b.toLowerCase())}
+      {leaf(name)
+        .replaceAll('-', ' ')
+        .replace(/([a-z])([A-Z])/g, (_, a, b) => a + ' ' + b.toLowerCase())}
     </>
   );
 }
@@ -176,7 +183,7 @@ type EditorProps = {
   menu: ReactNode;
 };
 
-export function InboxTagEditor({
+export function StreamInboxTagEditor({
   name,
   id,
   draft,
@@ -194,7 +201,7 @@ export function InboxTagEditor({
   const { t } = useLingui();
   return (
     <form
-      className="inbox-tag-editor"
+      className="stream-inbox-tag-editor"
       data-testid="stream-inbox-tag-editor"
       onSubmit={(e) => {
         e.preventDefault();
@@ -222,7 +229,7 @@ export function InboxTagEditor({
         </div>
         {menu}
       </div>
-      <fieldset className="inbox-tag-appearance" disabled={!editable || saving}>
+      <fieldset className="stream-inbox-tag-appearance" disabled={!editable || saving}>
         <div className="flex flex-wrap items-center gap-3">
           <span>
             <Trans>Color</Trans>
@@ -286,7 +293,13 @@ export function InboxTagEditor({
           </Popover>
         </div>
       </fieldset>
-      <TagDescription readOnly={!editable || saving} inbox draft={draft} onChange={onChange} testId="stream-inbox-tag-description" />
+      <TagDescription
+        readOnly={!editable || saving}
+        streamInbox
+        draft={draft}
+        onChange={onChange}
+        testId="stream-inbox-tag-description"
+      />
       <div className="mt-3.5 flex items-center gap-2">
         <button type="submit" disabled={!dirty || saving} data-testid="stream-inbox-tag-save">
           <Trans>Save</Trans>

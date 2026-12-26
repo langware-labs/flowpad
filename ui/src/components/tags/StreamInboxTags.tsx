@@ -40,11 +40,11 @@ import {
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
 import { RESERVED_TAG_ROOTS } from '@sdk/entities/tag';
 import { useFollowRows } from '@sdk/react/hooks';
-import { indexInboxTags, outdates } from './tag-browser-model';
+import { indexStreamInboxTags, outdates } from './tag-browser-model';
 import { TagMap } from './TagMap';
 import { TagMark, draftChanged, saveTagDetails, type TagDraft } from './quick/TagEditForm';
 import { ModeSwitch, TagBrowserLogo } from './tag-browser-parts';
-import { InboxTagTree, InboxTagEditor } from './InboxTagEditor';
+import { StreamInboxTagTree, StreamInboxTagEditor } from './StreamInboxTagEditor';
 import './tag-browser.css';
 import './StreamInboxTags.css';
 
@@ -85,13 +85,16 @@ export function StreamInboxTags() {
   const [query, setQuery] = useState('');
   // The definition query owns the tree. Only message counts need the binding graph.
   const bindings = useQuery({
-    queryKey: ['tags', 'inbox-bindings', root],
+    queryKey: ['tags', 'stream-inbox-bindings', root],
     queryFn: () => fetchSubgraph('tag', { root }),
     enabled: !!settings,
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const index = useMemo(() => indexInboxTags(root, rows, byName, bindings.data), [root, rows, byName, bindings.data]);
+  const index = useMemo(
+    () => indexStreamInboxTags(root, rows, byName, bindings.data),
+    [root, rows, byName, bindings.data],
+  );
   useFollowRows((at, value) => at.type === FlowMessage.type && outdates(index, at, value), bindings.refetch);
 
   const [edit, setEdit] = useState<TagDraft | null>(null);
@@ -135,7 +138,7 @@ export function StreamInboxTags() {
       if (rename !== null) {
         await Tag.rename(selected, rename.trim());
       } else {
-        await saveTagDetails({ name: selected }, draft, { inbox: true });
+        await saveTagDetails({ name: selected }, draft, { streamInbox: true });
       }
       await refresh(rename !== null);
     },
@@ -182,7 +185,7 @@ export function StreamInboxTags() {
   };
 
   return (
-    <section className="inbox-tags tag-browser" data-testid="stream-inbox-tags-page">
+    <section className="stream-inbox-tags tag-browser" data-testid="stream-inbox-tags-page">
       <header>
         <div className="tb-brand">
           <TagBrowserLogo />
@@ -234,9 +237,9 @@ export function StreamInboxTags() {
           <Trans>Couldn’t load tags. Try again</Trans>
         </button>
       )}
-      <div className="inbox-layout">
+      <div className="stream-inbox-layout">
         {map ? (
-          <div className="inbox-map">
+          <div className="stream-inbox-map">
             <TagMap
               index={index}
               name={selected && index.tags.has(selected) ? selected : ''}
@@ -244,7 +247,7 @@ export function StreamInboxTags() {
               sort="name"
               open={(node) => open({ node: node || null })}
               openTag={(node) => open({ node })}
-              inbox={{
+              streamInbox={{
                 query,
                 onQuery: setQuery,
                 onEditing: setMapEditing,
@@ -257,7 +260,7 @@ export function StreamInboxTags() {
           </div>
         ) : (
           <>
-            <InboxTagTree
+            <StreamInboxTagTree
               root={root}
               rows={rows}
               index={index}
@@ -300,13 +303,13 @@ export function StreamInboxTags() {
                   {childName && <span className="w-full text-xs text-muted-foreground">{childName}</span>}
                 </form>
               )}
-            </InboxTagTree>
-            <div className="inbox-details">
+            </StreamInboxTagTree>
+            <div className="stream-inbox-details">
               {isLoading && !row ? (
                 <Loader2 className="animate-spin" />
               ) : selected ? (
                 <>
-                  <InboxTagEditor
+                  <StreamInboxTagEditor
                     key={selected}
                     name={selected}
                     id={row?.id ?? undefined}
@@ -371,7 +374,7 @@ export function StreamInboxTags() {
                     }
                   />
                   {row && (
-                    <div className="inbox-automations" data-testid="stream-inbox-tag-then">
+                    <div className="stream-inbox-automations" data-testid="stream-inbox-tag-then">
                       <h2 className="flex items-center gap-2">
                         <Zap />
                         <Trans>Automations</Trans>
@@ -577,7 +580,7 @@ function TryPanel({
 
   const target = landed ? byName.get(landed) : undefined;
   return (
-    <aside className="inbox-try" data-testid="stream-inbox-tag-try">
+    <aside className="stream-inbox-try" data-testid="stream-inbox-tag-try">
       <h2 className="flex items-center justify-between">
         {picking ? <Trans>Pick a message</Trans> : <Trans>Try</Trans>}
         {!picking && (
@@ -660,7 +663,7 @@ function TryPanel({
         </>
       ) : (
         <>
-          <div className="inbox-sample" data-testid="stream-inbox-tag-try-message">
+          <div className="stream-inbox-sample" data-testid="stream-inbox-tag-try-message">
             {/* The message in full, as the Stream Inbox opens it — in a wide popup, so the editor stays put. */}
             <button
               type="button"
@@ -698,7 +701,7 @@ function TryPanel({
             </p>
           )}
           {result && (
-            <div className={cn('inbox-result', stale && 'opacity-50')} data-testid="stream-inbox-tag-try-result">
+            <div className={cn('stream-inbox-result', stale && 'opacity-50')} data-testid="stream-inbox-tag-try-result">
               {landed ? (
                 <>
                   <div className="text-xs text-muted-foreground">
@@ -712,7 +715,7 @@ function TryPanel({
                       data-testid="stream-inbox-tag-try-landed"
                       onClick={() => open({ node: landed })}
                     >
-                      <span className="inbox-match" title={landed}>
+                      <span className="stream-inbox-match" title={landed}>
                         <TagMark tag={{ color: target?.color ?? null, iconKey: target?.icon_key ?? null }} />
                         {target?.title || landed.split('.').at(-1)}
                       </span>

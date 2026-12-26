@@ -30,7 +30,7 @@ export const draftChanged = (draft: TagDraft, stored: TagDraft) =>
 export async function saveTagDetails(
   tag: { name: string; entityId?: string | null },
   { title, description, color, iconKey, status }: TagDraft,
-  { project, inbox }: { project?: string | null; inbox?: boolean } = {},
+  { project, streamInbox }: { project?: string | null; streamInbox?: boolean } = {},
 ) {
   // With no project, a bare name may show a project's own definition: its row knows the full name.
   const row = !project && tag.entityId ? await Tag.getById(tag.entityId) : null;
@@ -40,7 +40,7 @@ export async function saveTagDetails(
     color,
     icon_key: iconKey,
     ...(status && { status }),
-    ...(inbox && { stream_inbox: true }),
+    ...(streamInbox && { stream_inbox: true }),
   };
   await Tag.edit(row?.name ?? tag.name, fields, project);
 }
@@ -88,11 +88,17 @@ export function TagTitle({
   );
 }
 
-export function TagDescription({ draft, onChange, testId, inbox, readOnly }: FieldProps & { inbox?: boolean }) {
+export function TagDescription({
+  draft,
+  onChange,
+  testId,
+  streamInbox,
+  readOnly,
+}: FieldProps & { streamInbox?: boolean }) {
   const { t } = useLingui();
   const field = (
     <textarea
-      rows={inbox ? 4 : 3}
+      rows={streamInbox ? 4 : 3}
       dir="auto"
       aria-label={t`Description`}
       data-testid={testId}
@@ -102,7 +108,7 @@ export function TagDescription({ draft, onChange, testId, inbox, readOnly }: Fie
       onChange={(e) => onChange({ ...draft, description: e.target.value })}
     />
   );
-  return inbox ? (
+  return streamInbox ? (
     <label>
       <Trans>When does a message belong here?</Trans>
       {field}
@@ -116,7 +122,7 @@ export function TagDescription({ draft, onChange, testId, inbox, readOnly }: Fie
 export function TagEditForm({
   tag,
   project,
-  inbox,
+  streamInbox,
   rename,
   onSaved,
   onCancel,
@@ -124,7 +130,7 @@ export function TagEditForm({
   tag: TagDraft & { name: string; entityId?: string | null };
   /** The project the name is written in. */
   project?: string | null;
-  inbox?: boolean;
+  streamInbox?: boolean;
   /** The name can change. `before` runs first: what this place holds and has not saved yet. */
   rename?: { before?: () => Promise<unknown> };
   onSaved: (name: string) => void;
@@ -156,7 +162,7 @@ export function TagEditForm({
           throw new Error(t`Not changed yet. Save again to finish:` + `\n${files}`);
         }
       }
-      await saveTagDetails({ name: next, entityId: renamed ? null : entityId }, draft, { project, inbox });
+      await saveTagDetails({ name: next, entityId: renamed ? null : entityId }, draft, { project, streamInbox });
       return next;
     },
     onSuccess: onSaved,
@@ -199,7 +205,7 @@ export function TagEditForm({
           <Plural value={usage.data.count} one="Renames it in # place" other="Renames it in # places" />
         </p>
       )}
-      <TagDescription draft={draft} onChange={setDraft} inbox={inbox} />
+      <TagDescription draft={draft} onChange={setDraft} streamInbox={streamInbox} />
       {save.error && <p role="alert">{errorMessage(save.error, t`Could not save tag`)}</p>}
       <div className="tb-actions">
         <Popover>

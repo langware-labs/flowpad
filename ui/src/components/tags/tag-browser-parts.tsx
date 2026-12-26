@@ -70,7 +70,7 @@ function SearchReset({ text, clear }: { text: string; clear: () => void }) {
   );
 }
 
-export function InboxSearch({ query, onChange }: { query: string; onChange: (query: string) => void }) {
+export function StreamInboxSearch({ query, onChange }: { query: string; onChange: (query: string) => void }) {
   const { t } = useLingui();
   return (
     <div className="tb-search">

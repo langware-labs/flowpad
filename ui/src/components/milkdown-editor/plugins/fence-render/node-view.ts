@@ -17,10 +17,11 @@ import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutatio
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
-import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Tag, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
 import { pinOnScreen } from './on-screen';
-import { keepFocus, el, iconButton, iconMarkup, tagChipMarkup } from './renderers/dom';
+import { keepFocus, el, iconButton, iconMarkup } from './renderers/dom';
+import '@src/components/tags/quick/quick-tag.css';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -94,6 +95,7 @@ const ICONS = {
   down: iconMarkup(ArrowDown),
   remove: iconMarkup(Trash2),
   edit: iconMarkup(Pencil),
+  tag: iconMarkup(Tag, 15),
 };
 
 const actionButton = (testId: string, label: string, markup: string, onClick: () => void) =>
@@ -159,7 +161,7 @@ class FenceRenderNodeView implements NodeView {
   /** The renderer's extra tabs, rebuilt from its `chrome` after each good render. */
   private viewTabs: HTMLButtonElement[] = [];
   /** The block's tag, and its pencil while the document is edited. */
-  private tagParts: HTMLElement[] = [];
+  private tagPart: HTMLElement | null = null;
   /** Move up / move down / delete, at the end of the row: a block is moved and deleted as one piece. */
   private readonly actions: HTMLElement;
   /** What the row was last drawn from, so an unchanged block does not rebuild it. */
@@ -324,32 +326,39 @@ class FenceRenderNodeView implements NodeView {
       return tab;
     });
 
-    this.tagParts.forEach((part) => part.remove());
-    this.tagParts = [];
+    this.tagPart?.remove();
+    this.tagPart = null;
     // What a link to a tag in this document lands on (`useLandAtTag`).
     delete this.dom.dataset.blockTag;
     if (chrome.tag) {
       const { tag } = chrome;
       this.dom.dataset.blockTag = tag;
-      // The app's own tag chip, as markup: a NodeView has no React tree to mount it in.
-      const markup = tagChipMarkup(tag, 'lg');
-      const chip = openTag
-        ? iconButton('fence-render-tag', 'fence-render-tag', t`Open tag ${tag}`, markup, () => openTag(tag))
-        : el('span', 'fence-render-tag');
+      // The app's tag pill (`TagPill`), as elements: a NodeView has no React tree to mount it in.
+      const pill = el('span', 'tag-pill');
+      pill.dataset.size = 'lg';
+      const name = openTag
+        ? iconButton('tag-pill-open', 'fence-render-tag', t`Open tag ${tag}`, ICONS.tag, () => openTag(tag))
+        : el('span', 'tag-pill-open');
       if (!openTag) {
-        chip.dataset.testid = 'fence-render-tag';
-        chip.innerHTML = markup;
+        name.dataset.testid = 'fence-render-tag';
+        name.innerHTML = ICONS.tag;
       }
-      this.tagParts.push(chip);
+      name.title = tag;
+      name.append(el('span', 'truncate', tag.split('.').at(-1)));
+      pill.append(name);
       if (pickTag) {
-        const pencil = actionButton('fence-render-retag', t`Change tag ${tag}`, ICONS.edit, () =>
+        const pencil = iconButton('tag-pen', 'fence-render-retag', t`Change tag ${tag}`, ICONS.edit, () =>
           pickTag(pencil, tag, this.retag),
         );
         pencil.setAttribute('aria-haspopup', 'dialog');
-        this.tagParts.push(pencil);
+        pill.classList.add('tag-room');
+        pill.append(pencil);
       }
+      const lead = el('span', 'fence-render-tag');
+      lead.append(pill);
+      this.tagPart = lead;
       // The tag names the block: it leads the row, like a title.
-      this.tabs.prepend(...this.tagParts);
+      this.tabs.prepend(lead);
     }
     this.markTabs();
   }

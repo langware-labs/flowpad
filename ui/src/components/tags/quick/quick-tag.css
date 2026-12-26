@@ -55,7 +55,7 @@
 .tag-room {
   margin-inline-end: 16px;
 
-  &:is(:has(.tag-pill:hover), :has(.tag-pen:focus-visible), :has(.tag-pen[data-state='open'])) {margin-inline-end: 0}
+  &:is(.tag-pill:hover, :has(.tag-pill:hover, .tag-pen:is(:focus-visible, [data-state='open']))) {margin-inline-end: 0}
 }
 @media (pointer: coarse) {
   .tag-pen {width: 24px; height: 24px; opacity: 1; margin-inline: 2px -8px}
@@ -63,7 +63,8 @@
 }
 
 /* As a statement's basis in the document editor. */
-.tag-status {
+.tag-status,
+.tag-browser .tag-status {
   flex: none;
   padding: 0 0.375rem;
   border: 1px solid hsl(var(--border));
@@ -77,7 +78,8 @@
   &[data-basis='stated'] {color: hsl(142 60% 40%); border-color: hsl(142 60% 40% / 0.5)}
   &[data-basis='proposed'] {color: hsl(212 80% 52%); border-color: hsl(212 80% 52% / 0.5)}
 }
-select.tag-status {
+select.tag-status,
+.tag-browser select.tag-status {
   appearance: none;
   field-sizing: content;
   background: transparent;
@@ -89,7 +91,7 @@ select.tag-status {
 
 /* The tag browser's edit form, inside the menu. */
 .tag-browser.tag-in-menu {height: auto; background: transparent; overflow: visible; container-type: normal}
-.tb-card .tag-name {
+.tag-browser .tb-card .tag-name {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -99,3 +101,4 @@ select.tag-status {
   & > span > code {flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
   & input {flex: 1 1 6em; min-width: 6em; padding: 3px 6px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace}
 }
+.tag-browser .tag-name + p {font-size: 11px}

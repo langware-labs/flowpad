@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  indexInboxTags,
+  indexStreamInboxTags,
   indexTags,
   itemCount,
   outdates,
@@ -46,7 +46,7 @@ describe('tag browser', () => {
     expect(tagList(root, 'file', 'items').map((t) => t.name)).toEqual(['incoming']);
   });
 
-  it('roots the Inbox at the configured path and counts distinct messages under active definitions', () => {
+  it('roots the Stream Inbox at the configured path and counts distinct messages under active definitions', () => {
     const scope = 'work.queue';
     const rows = [
       { name: 'work.queue.billing', depth: 0 },
@@ -58,7 +58,7 @@ describe('tag browser', () => {
       ['work.queue.empty', { title: 'Waiting' }],
     ]);
     const direct = { type: 'flow_message', id: 'direct' };
-    const { tags } = indexInboxTags(scope, rows, definitions, {
+    const { tags } = indexStreamInboxTags(scope, rows, definitions, {
       nodes: [
         tag('work.queues'),
         tag('work.queue.retired'),

@@ -5,7 +5,7 @@ import { useLocation } from 'react-router';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { TagCard } from './TagCard';
 import { itemCount, leaf, searchKey, type TagIndex } from './tag-browser-model';
-import { InboxSearch, number, PathBar, type OpenTag } from './tag-browser-parts';
+import { StreamInboxSearch, number, PathBar, type OpenTag } from './tag-browser-parts';
 import { hitTag, layoutTags, type MapNode, type TagMapLayout } from './tag-map-layout';
 import { mapPalette, paintTags, screenX, worldX, type Camera, type Label } from './tag-map-paint';
 import './TagMap.css';
@@ -19,7 +19,7 @@ type MapProps = {
   sort: string;
   open: OpenTag;
   openTag: (name: string) => void;
-  inbox?: {
+  streamInbox?: {
     query: string;
     onQuery: (query: string) => void;
     onSaved: (name: string) => void;
@@ -27,7 +27,7 @@ type MapProps = {
   };
 };
 
-export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapProps) {
+export function TagMap({ index, name, type, sort, open, openTag, streamInbox }: MapProps) {
   const { t, i18n } = useLingui();
   const history = useHistoryNav();
   const { key: entry } = useLocation();
@@ -38,14 +38,14 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
   const map = useRef<ReturnType<typeof mountMap> | null>(null);
   const [card, setCard] = useState<HoverCard | null>(null);
   const hovered = card && index.tags.get(card.name);
-  const all = inbox ? layout.root.tag.label : t`All tags`;
+  const all = streamInbox ? layout.root.tag.label : t`All tags`;
   const count = (node: MapNode) => {
     const n = itemCount(node.tag, type);
-    if (inbox) return n === 1 ? t`1 message` : t`${number(n)} messages`;
+    if (streamInbox) return n === 1 ? t`1 message` : t`${number(n)} messages`;
     return type === 'tag' ? t`${number(n)} subtags` : n === 1 ? t`1 item` : t`${number(n)} items`;
   };
   const total = number(index.tags.size - 1);
-  const counts = t`${total} tags` + (inbox || type === 'tag' ? '' : ' · ' + count(layout.root));
+  const counts = t`${total} tags` + (streamInbox || type === 'tag' ? '' : ' · ' + count(layout.root));
   const selected = name && layout.byName.get(name);
   const peers = selected ? (index.peers.get(leaf(name)) ?? []) : [];
 
@@ -55,7 +55,7 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
     return () => mounted.destroy();
   }, [i18n.locale]);
   useLayoutEffect(() => {
-    map.current!.update({ entry, layout, name, type, open, openTag, all, counts, count, inbox });
+    map.current!.update({ entry, layout, name, type, open, openTag, all, counts, count, streamInbox });
   });
 
   const controls = (
@@ -79,9 +79,9 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
   );
   return (
     <>
-      {inbox ? (
-        <div className="tb-bar tb-inbox-map-bar">
-          <InboxSearch query={inbox.query} onChange={inbox.onQuery} />
+      {streamInbox ? (
+        <div className="tb-bar tb-stream-inbox-map-bar">
+          <StreamInboxSearch query={streamInbox.query} onChange={streamInbox.onQuery} />
           <span>{counts}</span>
           {controls}
         </div>
@@ -105,7 +105,7 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
               key={hovered.name}
               tag={hovered}
               type={type}
-              inbox={inbox && { onClose: () => map.current?.dismiss(), onSaved: inbox.onSaved }}
+              streamInbox={streamInbox && { onClose: () => map.current?.dismiss(), onSaved: streamInbox.onSaved }}
               onEditing={(value) => map.current?.setEditing(value)}
             />
           </div>
@@ -113,7 +113,7 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
       </div>
       <footer className="tb-map-footer">
         <span role="status" title={name}>
-          {inbox ? (
+          {streamInbox ? (
             t`Hover over a tag to edit it`
           ) : selected ? (
             <>
@@ -127,7 +127,7 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
           )}
         </span>
         <span>
-          {inbox ? (
+          {streamInbox ? (
             t`Drag to pan · Scroll to zoom`
           ) : (
             <>
@@ -140,7 +140,7 @@ export function TagMap({ index, name, type, sort, open, openTag, inbox }: MapPro
   );
 }
 
-type MapState = Pick<MapProps, 'name' | 'type' | 'open' | 'openTag' | 'inbox'> & {
+type MapState = Pick<MapProps, 'name' | 'type' | 'open' | 'openTag' | 'streamInbox'> & {
   entry: string;
   layout: TagMapLayout;
   all: string;
@@ -194,7 +194,7 @@ function mountMap(
       frame = requestAnimationFrame(() => {
         frame = 0;
         if (!view.width) return;
-        const { type, name, all, counts, inbox } = state;
+        const { type, name, all, counts, streamInbox } = state;
         const percent = Math.round(zoom * 100) + '%';
         if (output.value !== percent) output.value = percent;
         labels = paintTags(
@@ -206,7 +206,7 @@ function mountMap(
           all,
           counts,
           hover || (name ? layout.byName.get(name) : undefined),
-          inbox && searchKey(inbox.query),
+          streamInbox && searchKey(streamInbox.query),
         );
       });
   }
@@ -224,7 +224,7 @@ function mountMap(
     hover = node;
     pinned = pin;
     tip.hidden = true;
-    const width = Math.min(state.inbox ? 316 : 300, view.width - 8);
+    const width = Math.min(state.streamInbox ? 316 : 300, view.width - 8);
     const below = pointerY < view.height / 2;
     const gap = (below ? pointerY : view.height - pointerY) + 1;
     const offset = editing ? clamp(gap, 4, view.height - 300) : gap;
@@ -286,7 +286,7 @@ function mountMap(
   }
   function fit() {
     if (editing) return;
-    if (state.name && !state.inbox) state.open('');
+    if (state.name && !state.streamInbox) state.open('');
     else reset();
   }
   function reveal() {
@@ -324,9 +324,9 @@ function mountMap(
       view.height = height;
       measure();
       if (saved) restore(saved);
-      else if (state.inbox && fitY > 0.55 && fitX * fitTail > 0.55) reset();
+      else if (state.streamInbox && fitY > 0.55 && fitX * fitTail > 0.55) reset();
       else reveal();
-      if (state.inbox && editing && hover) openCard(hover, true);
+      if (state.streamInbox && editing && hover) openCard(hover, true);
     },
   );
   observer.observe(canvas);
@@ -422,7 +422,7 @@ function mountMap(
       if (!e.isPrimary || !drag || drag.moved) return;
       const node = pick(e.offsetX, e.offsetY);
       if (!node) return fit();
-      if (state.inbox) {
+      if (state.streamInbox) {
         pointerX = e.offsetX;
         pointerY = e.offsetY;
         if (node.tag.name === state.name) return openCard(node, true);
@@ -463,7 +463,7 @@ function mountMap(
           break;
         case 'Escape':
         case '0':
-          if (e.key === 'Escape' && state.inbox && hover) map.dismiss();
+          if (e.key === 'Escape' && state.streamInbox && hover) map.dismiss();
           else fit();
           break;
         case '+':
@@ -495,9 +495,9 @@ function mountMap(
   const map = {
     setEditing(value: boolean) {
       editing = value;
-      if (state.inbox) {
+      if (state.streamInbox) {
         if (value && hover) openCard(hover, true);
-        state.inbox.onEditing(value);
+        state.streamInbox.onEditing(value);
       }
     },
     dismiss() {
@@ -539,7 +539,7 @@ function mountMap(
       if (saved) restore(saved);
       else if (target) openCard(target, true);
       else if (selected && !pinned) reveal();
-      else if (previous.type !== next.type || previous.inbox?.query !== next.inbox?.query) queue();
+      else if (previous.type !== next.type || previous.streamInbox?.query !== next.streamInbox?.query) queue();
     },
     destroy() {
       clearTimeout(hoverTimer);

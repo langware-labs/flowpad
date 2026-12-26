@@ -1,13 +1,14 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
 import { Check, CornerDownLeft, Loader2, Pencil, Plus } from 'lucide-react';
 import { RESERVED_TAG_ROOTS } from '@sdk';
 import { useTags } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
+import { PopoverAt } from './PopoverAt';
 import { quickTagRows } from './quick-tag-rows';
 import { TagEditForm } from './TagEditForm';
 import { TagStatusBadge } from './TagStatusBadge';
@@ -237,31 +238,33 @@ export function QuickTag({
   );
 }
 
-/** The quick edit as the content of an open popover. */
-export function QuickTagContent(props: QuickTagProps & { onClose: () => void; anchor?: HTMLElement }) {
-  const { anchor, ...quick } = props;
+const MENU = {
+  align: 'start',
+  collisionPadding: 8,
+  className: 'w-72 p-3',
+  'data-testid': 'quick-tag-menu',
+  // Escape in the edit form goes back to the tags.
+  onEscapeKeyDown: (e: Event) => document.activeElement?.closest('.tag-in-menu') && e.preventDefault(),
+} as const;
+
+/** The quick edit behind a button. */
+export function QuickTagMenu({ trigger, ...quick }: QuickTagProps & { trigger: ReactElement }) {
+  const [open, setOpen] = useState(false);
   return (
-    <PopoverContent
-      align="start"
-      collisionPadding={8}
-      className="w-72 p-3"
-      data-testid="quick-tag-menu"
-      // Escape in the edit form goes back to the tags.
-      onEscapeKeyDown={(e) => document.activeElement?.closest('.tag-in-menu') && e.preventDefault()}
-      // A press on what opened it is that thing's to handle: it closes the menu.
-      onInteractOutside={(e) => anchor?.contains(e.target as Node) && e.preventDefault()}
-    >
-      <QuickTag {...quick} focus />
-    </PopoverContent>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent {...MENU}>
+        <QuickTag {...quick} focus onClose={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
-/** The quick edit at an element that is not React's (a card in a document), open for as long as it is rendered. */
-export function QuickTagAt({ anchor, ...props }: QuickTagProps & { onClose: () => void; anchor: HTMLElement }) {
+/** The quick edit at an element that is not React's, open for as long as it is rendered. */
+export function QuickTagAt({ anchor, ...quick }: QuickTagProps & { onClose: () => void; anchor: HTMLElement }) {
   return (
-    <Popover open onOpenChange={(open) => !open && props.onClose()}>
-      <PopoverAnchor virtualRef={{ current: anchor }} />
-      <QuickTagContent {...props} anchor={anchor} />
-    </Popover>
+    <PopoverAt anchor={anchor} onClose={quick.onClose} {...MENU}>
+      <QuickTag {...quick} focus />
+    </PopoverAt>
   );
 }

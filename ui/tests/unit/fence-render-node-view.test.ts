@@ -461,7 +461,7 @@ describe('a renderer with extra views and a tag', () => {
     expect(row.at(-1)).toBe('fence-render-actions');
     const tabs = [...block(v)!.querySelectorAll('.fence-render-tabs > button')].map((node) => node.textContent);
     expect(tabs).toEqual(['Stub', 'issues1', 'references2', 'Code']);
-    expect(block(v)!.querySelector('[data-testid="fence-render-tag"] [title]')!.getAttribute('title')).toBe('docs.stub.block');
+    expect(block(v)!.querySelector('[data-testid="fence-render-tag"]')!.getAttribute('title')).toBe('docs.stub.block');
   });
 
   it('opens the tag browser from the chip, and changes the tag from its pencil while editing', async () => {
@@ -504,14 +504,15 @@ describe('a renderer with extra views and a tag', () => {
     part('tag')!.click();
     expect(openTag).toHaveBeenCalledTimes(2);
     expect(pickTag).not.toHaveBeenCalled();
-    expect(part('tag')!.nextElementSibling).toBe(part('retag'));
+    // The pencil is inside the tag, after its name.
+    expect(part('tag')!.closest('.tag-pill')!.lastElementChild).toBe(part('retag'));
     part('retag')!.click();
     expect(pickTag).toHaveBeenCalledWith(part('retag'), 'docs.old', expect.any(Function));
 
     pickTag.mock.calls[0][2]('docs.new');
     await settle();
     expect(v.state.doc.lastChild!.textContent).toBe('docs.new');
-    expect(part('tag')!.querySelector('[title]')!.getAttribute('title')).toBe('docs.new');
+    expect(part('tag')!.getAttribute('title')).toBe('docs.new');
     // What a link to a tag lands on follows the tag.
     expect(block(v)!.dataset.blockTag).toBe('docs.new');
     // The card keeps its own copy of the source: a stale one would write the old tag back.

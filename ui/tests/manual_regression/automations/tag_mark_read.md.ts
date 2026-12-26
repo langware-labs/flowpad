@@ -72,7 +72,7 @@ test('1 · the tag menu starts a rule on its tag', async ({ page }) => {
 
 test('2–4 · IF tag THEN Mark as read: nothing else on the page until asked; Save', async ({ page }) => {
   await page.goto(`/dock/automations?creating=message&tag=${encodeURIComponent(tag)}`);
-  await expect(page.getByTestId('message-rule-tags')).toContainText(tag);
+  await expect(page.getByTestId('message-rule-tags').locator(`[data-tag="${tag}"]`)).toBeVisible();
   await expect(page.getByTestId('rule-step-0')).toHaveCount(0);
   for (const id of ['message-rule-catch-text', 'message-rule-fast-test', 'message-rule-try', 'message-rule-report-to'])
     await expect(page.getByTestId(id)).toHaveCount(0);

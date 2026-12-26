@@ -62,6 +62,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('keeps a tag’s own buttons when another is taken off, so a quick second click never lands on a third', () => {
+  const field = (tags: string[]) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <TagField tags={tags} onAdd={vi.fn()} onReplace={vi.fn()} onRemove={vi.fn()} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(field(['a', 'b', 'c']));
+  const off = (tag: string) => screen.getByRole('button', { name: `Remove tag ${tag}` });
+  const [b, c] = [off('b'), off('c')];
+  rerender(field(['b', 'c']));
+  expect([off('b'), off('c')]).toEqual([b, c]);
+  expect(b.isConnected && c.isConnected).toBe(true);
+});
+
 describe('another tag', () => {
   it.each([
     ['its child', `${REFUNDS}.partial`],

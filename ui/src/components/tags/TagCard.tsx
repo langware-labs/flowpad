@@ -11,10 +11,10 @@ type CardProps = {
   tag: TagBranch;
   type: string;
   onEditing?: (editing: boolean) => void;
-  inbox?: { onClose: () => void; onSaved: (name: string) => void };
+  streamInbox?: { onClose: () => void; onSaved: (name: string) => void };
 };
 
-export function TagCard({ tag, type, onEditing, inbox }: CardProps) {
+export function TagCard({ tag, type, onEditing, streamInbox }: CardProps) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
   function edit(value: boolean) {
@@ -25,14 +25,14 @@ export function TagCard({ tag, type, onEditing, inbox }: CardProps) {
     return (
       <TagEditForm
         tag={tag}
-        inbox={!!inbox}
+        streamInbox={!!streamInbox}
         onSaved={(name) => {
           edit(false);
-          inbox?.onSaved(name);
+          streamInbox?.onSaved(name);
         }}
         onCancel={() => {
           edit(false);
-          inbox?.onClose();
+          streamInbox?.onClose();
         }}
       />
     );
@@ -46,8 +46,8 @@ export function TagCard({ tag, type, onEditing, inbox }: CardProps) {
       <h2>
         {tag.name && <TagMark tag={tag} />}
         {tag.name ? tag.label : t`All tags`}
-        {inbox && (
-          <button className="ms-auto" aria-label={t`Close`} onClick={inbox.onClose}>
+        {streamInbox && (
+          <button className="ms-auto" aria-label={t`Close`} onClick={streamInbox.onClose}>
             <X />
           </button>
         )}
@@ -59,12 +59,12 @@ export function TagCard({ tag, type, onEditing, inbox }: CardProps) {
         </div>
       )}
       <div className="tb-counts">
-        {!inbox && (!!descendants || !tag.items.size || type === 'tag') && (
+        {!streamInbox && (!!descendants || !tag.items.size || type === 'tag') && (
           <span>
             {number(descendants)} {!tag.name ? t`tags` : descendants === 1 ? t`subtag` : t`subtags`}
           </span>
         )}
-        {inbox ? (
+        {streamInbox ? (
           <span>{count === 1 ? t`1 message` : t`${number(count)} messages`}</span>
         ) : (
           type !== 'tag' && (
