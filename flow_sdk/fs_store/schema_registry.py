@@ -1212,6 +1212,14 @@ class SchemaRegistry:
             cls._kind_of_shape.pop(id(shape), None)
 
     @classmethod
+    def unregister_kinds_of(cls, package: str) -> None:
+        """Unbind every kind a driver's package defined, whichever version of its code defined it."""
+        gone = driver_module_identity(package)
+        for kind, shape in list(cls._kinds.items()):
+            if driver_module_identity(str(getattr(shape, "__module__", ""))).partition(".")[0] == gone:
+                cls.unregister_kind(kind)
+
+    @classmethod
     def kind_for(cls, shape: Any) -> "str | None":
         """The kind a class is registered under, or None. Inverse of ``kind_type``."""
         cls._ensure_loaded()

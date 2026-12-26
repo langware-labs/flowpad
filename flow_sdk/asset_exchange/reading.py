@@ -97,7 +97,7 @@ def _gives_what_it_says(value: AssetShare, attached: Iterable[str]) -> bool:
     return value.sent == value.asset.typeid or not keeps_its_id(value.asset.type)
 
 
-def _arrived(message: Any, mine: bool) -> bool:
+def arrived(message: Any, mine: bool) -> bool:
     """Its files can be had: they are on the hub, or they came from here."""
     status = getattr(message.body_status, "value", message.body_status)
     return mine or status == "ready"
@@ -113,7 +113,7 @@ def read(messages: Iterable[Any], me: set[str]) -> list[Exchange]:
     for message in messages:
         mine = str(message.sender_id or "") in me
         person = ExchangePerson(id=str(message.sender_id or ""), name=str(message.sender_name or ""), me=mine)
-        attached, waits = message.asset_typeids() if _arrived(message, mine) else [], held(message)
+        attached, waits = message.asset_typeids() if arrived(message, mine) else [], held(message)
         for typeid in attached:
             given[typeid].append(Shared(str(message.id), person, typeid, held=waits))
         for kind in _VALUES:

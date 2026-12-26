@@ -11,8 +11,10 @@ from typing import NamedTuple
 import pytest
 
 from flow_sdk.asset_exchange.possession import describe
+from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.ingest.driver_runtime import DRIVERS
 from tests.unit.asset_exchange.conftest import DANA, erase, write_channel, write_json, write_skill, write_web_app
 
 pytestmark = [pytest.mark.timeout(30), pytest.mark.long]  # ~1-2s each: three real indexings of real files
@@ -48,10 +50,6 @@ def _mcp(root: Path) -> Path:
     return folder
 
 
-def _channel(root: Path) -> Path:
-    return write_channel(root, "raise SystemExit('nobody may start this')\n")
-
-
 def _data_source(root: Path) -> Path:
     folder = root / "agentic-assets/data_source/releases"
     write_json(folder / "data_source.json", {
@@ -81,7 +79,7 @@ KINDS = {
     "web app": Kind("micro_app", write_web_app),
     "conversation app": Kind("micro_app", lambda root: write_web_app(root, NANO)),
     "MCP server": Kind("mcp", _mcp),
-    "channel": Kind("data_driver", _channel, by_itself=False),
+    "channel": Kind("data_driver", write_channel, by_itself=False),
     "data source": Kind("data_source", _data_source, by_itself=False),
     "document": Kind("markdown", _document),
 }
@@ -99,6 +97,8 @@ def _nothing_starts(monkeypatch):
         raise AssertionError(f"a session was started for {self.typeid}")
 
     monkeypatch.setattr(Entity, "_spawn_setup_session", started)
+    yield
+    DRIVERS.unregister("pager")
 
 
 @pytest.mark.parametrize("name", KINDS)
@@ -139,6 +139,7 @@ async def test_an_asset_passes_from_one_person_to_another(room, name, in_project
     if not kind.by_itself:
         line = await room.line(asset)
         assert (line.state, line.source, line.source_name) == ("install", "conversation", "Dana Levi")
+        assert DataDriver.loaded("pager") is None, "its code ran before anybody said so"
         await assets.install(asset.typeid)
 
     for _ in range(2):
@@ -149,9 +150,11 @@ async def test_an_asset_passes_from_one_person_to_another(room, name, in_project
         landed = Path(here.asset_ref) if Path(here.asset_ref).name == path.name else Path(here.asset_ref).parent
         assert _files(landed) == before
         assert here.project_id == (room.conversation.project_id if in_project else None)
+        assert kind.type_name != "data_driver" or here.family == "record", "not known for what it is, nobody is offered to add it"
 
         await assets.remove(asset.typeid)
         assert not landed.exists()
+        assert DataDriver.loaded("pager") is None, "its code runs on after it was removed"
         line = await room.line(asset)
         assert (line.state, line.local) == ("install", "")
         await assets.install(asset.typeid)

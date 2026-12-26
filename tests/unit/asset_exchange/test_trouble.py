@@ -16,7 +16,7 @@ from flow_sdk.app.actions.message_attachment_action import handle_attachment_ins
 from flow_sdk.asset_exchange import ExchangeRefused, hub
 from flow_sdk.asset_exchange.possession import describe
 from flow_sdk.builtin.conversation import SendRefused
-from flow_sdk.builtin.flow_message import FlowMessage, carried_value
+from flow_sdk.builtin.flow_message import BodyStatus, FlowMessage, carried_value
 from flow_sdk.builtin.message_attachment import MessageAttachment
 from flow_sdk.builtin.skill import Skill
 from flow_sdk.cloud_client.hub_proxy import HubProxy
@@ -128,6 +128,19 @@ async def test_another_asset_in_its_place_is_left_alone(room):
     assert "My own." in (folder / "SKILL.md").read_text()
 
 
+async def test_an_asset_published_in_a_shared_project_is_not_here_before_its_files_are(room, fresh_user_scope):
+    """The hub tells every member about it. Written from that row alone it was an empty skill in the person's own
+    skills, and it passed for the real one."""
+    asset = ExchangedAsset(typeid=f"skill-{uuid.uuid4()}", name="release-notes")
+    row = {"id": asset.id, "name": asset.name, "git_origin": {"kind": "hub_repo", "rel_path": ".claude/skills/release-notes"}}
+    for _ in range(2):  # the hub says it twice: made, then changed
+        await Skill.upsert_from_hub_child(dict(row), None)
+    await (await Skill.get_one({"id": asset.id})).save()  # any later save of the row: a tag, a link
+    await room.says(DANA, "asset_need", asset)
+    assert (await room.line(asset)).state == "not_found"
+    assert not list(fresh_user_scope.rglob("SKILL.md"))
+
+
 async def test_a_download_that_stops_is_said_and_can_be_tried_again(room):
     asset, share = await _dana_shares_a_skill(room)
     bundle = room.bundles.pop(str(share.id))
@@ -152,6 +165,14 @@ async def test_files_asked_for_that_stop_on_their_way_say_so_and_install_when_th
     assert (line.state, line.reason) == ("failed", "the download stopped")
     room.bundles[str(share.id)] = bundle
     await room.arrives(share, DANA)
+    assert (await room.line(asset)).state == "available"
+
+
+async def test_files_that_are_ready_before_this_machine_heard_so_are_installed(room):
+    asset, share = await _dana_shares_a_skill(room)
+    await room.says(DANA, "asset_need", asset)
+    await room.conversation.assets.request(asset.typeid)
+    await room.arrives(share, DANA, stored=BodyStatus.UPLOADING)
     assert (await room.line(asset)).state == "available"
 
 

@@ -74,6 +74,8 @@ await conversation.assets.install("skill-<id>")     # → its typeid here; `remo
 
 - **The hub first.** A published asset is taken from the hub, else from the newest message that shared it. No access
   reads the same as not published.
+- **Share brings what the asset needs.** The hub and an ordinary attachment bring the asset alone: an agent's skill comes
+  with it only when it is published, or attached, too.
 - **It lands** in the conversation's project, or for this person only when the conversation has none.
 - **Whoever asked gets it installed** when it is shared, also when it was shared while they were offline. Nobody
   else does, and not twice: removed is removed. A download that stops says so, and Retry (or the files arriving later)
@@ -81,7 +83,7 @@ await conversation.assets.install("skill-<id>")     # → its typeid here; `remo
 - **A sender this person has not approved** (their messages run no automation) can ask, give and be answered; what
   they give waits for Install, or for the approval.
 - **Nothing is started.** What Flowpad itself would run once it is there (`TypeInfo.runs_when_installed`: a channel,
-  a data source) waits for the person's own Install.
+  a data source) waits for the person's own Install. An installed channel is then offered under "Add a channel".
 - **Remove takes back only what Install added.** Files that were there before stay.
 - **Only what the asset's file may hold is sent.** A channel is shared as its type, never as an account; files git
   keeps out are named first, and sent only with `include_gitignored=True`.

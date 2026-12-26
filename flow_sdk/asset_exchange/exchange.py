@@ -16,7 +16,7 @@ from flow_sdk.asset_exchange.possession import (
     needs_of,
     what_to_give,
 )
-from flow_sdk.asset_exchange.reading import Exchange, Facts, Shared, line_of, read
+from flow_sdk.asset_exchange.reading import Exchange, Facts, Shared, arrived, line_of, read
 from flow_sdk.schema.data_spec.asset_exchange_spec import (
     ASSET_NEED_TYPE,
     ASSET_REQUEST_TYPE,
@@ -382,11 +382,14 @@ async def _install_if_asked_for(message_id: str) -> bool:
         return False
     if not message.conversation_id or not message.asset_typeids():
         return True
+    me = await _me()
+    if not arrived(message, str(message.sender_id or "") in me):
+        return False
     conversation = await Conversation.get_one({"id": str(message.conversation_id)})
     if conversation is None:
         return False
     exchange, conversation_id = conversation.assets, str(conversation.id)
-    found = next(((x, s) for x in await exchange._exchanges() for s in x.shares if s.message_id == message_id), None)
+    found = next(((x, s) for x in await exchange._exchanges(me) for s in x.shares if s.message_id == message_id), None)
     if found is None:
         return True
     given, share = found

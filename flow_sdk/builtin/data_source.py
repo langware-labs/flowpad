@@ -1971,12 +1971,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
+        from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
 
         # The loaded driver first: `setup-run` asks this every second, and an authored one is re-read from disk.
         driver = DataDriver.loaded(self.provider or "") or await driver_of(self.provider or "")
         if driver is not None and not driver.supports_projects:
             return None  # never a project's, so no project's tree holds it
-        return await owning_project(self) or await self._own_project()
+        return await owning_project(self) or await owner_project(self)
 
     @core_action.post(action_name="verify")
     async def verify_action(self) -> ApiResponse:
@@ -2329,11 +2330,12 @@ async def _hub_claims() -> list[dict]:
 async def reverify_waiting(name: str, project: Any) -> None:
     """The project's sources still in setup that read credential ``name`` check again now: setting the credential
     is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
+    from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
+
     for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
-        auth = source._auth()
-        if getattr(auth, "credential", "") != name or (
-            project is not None and str(source.project_id) != str(project.id)
-        ):
+        if getattr(source._auth(), "credential", "") != name:
+            continue
+        if project is not None and str(getattr(await credentials_project(source), "id", "")) != str(project.id):
             continue
         try:
             await source.verify()

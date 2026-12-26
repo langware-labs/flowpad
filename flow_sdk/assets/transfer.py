@@ -167,6 +167,10 @@ def remove_transferred_tree(entry_dir: Path, root: Path, *, keep: Collection[str
         if relative.as_posix() not in keep and (destination.is_file() or destination.is_symlink()):
             destination.unlink()
             parents.add(destination.parent)
+            if destination.suffix == ".py":  # what Python wrote beside it when it was run (a skill's own script)
+                for compiled in (destination.parent / "__pycache__").glob(f"{destination.stem}.*.pyc"):
+                    compiled.unlink()
+                    parents.add(compiled.parent)
     for parent in sorted(parents, key=lambda p: len(p.parts), reverse=True):
         prune_empty_dirs(parent, root)
 

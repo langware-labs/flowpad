@@ -37,7 +37,8 @@ Me: whose LinkedIn or WhatsApp it is is not the project's business. Any other da
 Project. The same rule holds off the form (`DataSource._resolve_scope_project`): an agent's source
 goes with its agent; a request that NAMES a project (the form's Project, `flow source create
 --project`) lands there; a script run from a project folder places a data source in that project but
-never a person's message channel. A source saved for Me is no part of any project's setup.
+never a person's message channel. A source saved for Me is no part of any project's setup;
+its keys are still read from the project its driver is installed in (`ingest/credentials.py:credentials_project`).
 
 The file (`DataSourceSpec`) is what a person authors and nothing the engine writes: status,
 health, the cursor, the next poll, discovered identities and inbound access (`allowed_senders`, `open_to_all`,

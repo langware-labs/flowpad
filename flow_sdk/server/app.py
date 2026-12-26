@@ -305,6 +305,17 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Transcript cache warm-up: failed to start ({_e})")
 
+    # The channels a person installed: offered under "Add a channel" as before the restart.
+    try:
+        import asyncio as _asyncio_channels
+
+        from flow_sdk.builtin.data_driver import DataDriver
+
+        _WARM_TASKS.add(_asyncio_channels.create_task(DataDriver.load_installed(), name="installed-channels"))
+        print("  Installed channels: loading (background)")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Installed channels: failed to start loading ({_e})")
+
     await _start_pty_parked_reaper()
 
     # Search uses FTS5 (built into SQLite) — no external index needed.

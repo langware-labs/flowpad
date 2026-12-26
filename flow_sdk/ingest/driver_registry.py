@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Iterator, Optional
 from flow_sdk._driver_package import driver_package
 from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.assets.project_manifest import asset_namespace
-from flow_sdk.assets.python_module import load_package_module
+from flow_sdk.assets.python_module import forget_package, load_package_module
 from flow_sdk.schema.data_spec._namespace import loading as loading_ns
 from flow_sdk.schema.data_spec.data_driver_spec import SOURCE_FILE, DataDriverSpec, ReflectMode
 from flow_sdk.sources.base import Family, Source
@@ -77,7 +77,8 @@ def load_module(folder: Path, module: str = "source", *, digest: str = "") -> Mo
     folder = folder.resolve()
     package = driver_package(folder.name, digest or content_hash(folder))
     try:
-        return load_package_module(folder, module, package)
+        # Only a shipped one keeps compiled files: beside an authored one they would lie in the person's own folder.
+        return load_package_module(folder, module, package, fresh_source=not folder.is_relative_to(SHIPPED_ROOT))
     except DriverLoadError:
         raise
     except Exception as exc:  # noqa: BLE001 — an author's import error is a load error, not a crash
@@ -266,18 +267,35 @@ def register_shipped(registry: "KindRegistry[DataDriver]") -> None:
     _register_folders(registry, SHIPPED_ROOT, "shipped")
 
 
+def forget_removed() -> None:
+    """An authored driver whose folder was deleted is no driver any more: nothing runs its code, and its kinds are
+    free for the next one that names them."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    for name, driver in DRIVERS.items():
+        if driver.folder is None or driver.shipped or (driver.folder / MANIFEST_FILE).is_file():
+            continue
+        DRIVERS.unregister(name)
+        package = driver_package(driver.folder.name, driver.content_hash)
+        SchemaRegistry.unregister_kinds_of(package)
+        forget_package(package)
+
+
 async def resolve(name: str) -> "Optional[DataDriver]":
     """``DataDriver.get``: registered, or an authored folder loaded now from its indexed row. An
-    authored folder whose code changed since it loaded is loaded again."""
+    authored folder whose code changed since it loaded is loaded again; one that was deleted is gone."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
     known = DRIVERS.get_or_none(name or "")
     if known is not None and (known.folder is None or known.shipped):
         return known
     folder = await _authored_folder(name)
-    if folder is None:
+    if folder is not None and known is not None and known.folder == folder and known.content_hash == content_hash(folder):
         return known
-    if known is not None and known.folder == folder and known.content_hash == content_hash(folder):
+    forget_removed()
+    known = DRIVERS.get_or_none(name or "")
+    if folder is None:
         return known
     try:
         loaded = load_driver(folder)

@@ -1814,8 +1814,12 @@ class Entity(DBEntity):
         is computed and no folder is materialized for it. The indexer's orphan
         sweep reads the same fact off the stored row (a row with no
         ``asset_ref`` is not file-backed, so it is never an orphan candidate).
+
+        One published in its project's hub repo is in a file only once that repo
+        brought it here: written from the row alone it is an empty copy that
+        passes for the asset (a skill that says nothing, in the person's own skills).
         """
-        return True
+        return bool(getattr(self, "asset_ref", None)) or not _in_hub_repo(self.origin)
 
     async def _resolve_repo_parent_container(self, info) -> "Path | None":
         """Container for a REPO child = its parent REPO asset's folder, so the
@@ -2058,6 +2062,10 @@ class Entity(DBEntity):
         re-declared on concrete entity classes.
         """
         return SchemaRegistry.get(self.get_type())
+
+    async def on_installed(self) -> None:
+        """A person installed this received asset here: what its type does at once so it can be used. Nothing starts
+        (that is ``setup_on_receive``, and only when it was asked for)."""
 
     async def setup_on_receive(self, *, project_id: str | None = None, workdir: str | None = None) -> dict:
         """Reception hook: the DisplayTarget to navigate to after this entity is
@@ -2903,7 +2911,11 @@ class Entity(DBEntity):
             if pid and "parent_type_id" in cls.model_fields:
                 sanitized["parent_type_id"] = pid
         existing = await cls.get_one({"id": sanitized["id"]}) if sanitized.get("id") else None
-        if existing is not None and await _definition_travels_by_repo(existing):
+        origin = (data or {}).get("git_origin")
+        if in_repo := _in_hub_repo(origin):
+            sanitized["origin"] = origin  # the row knows where its files are (``is_file_backed``)
+        here = existing is not None and bool(getattr(existing, "asset_ref", None))
+        if here and (in_repo or await _definition_travels_by_repo(existing)):
             # An asset published into its project's hub repo gets its definition back through that repo
             # (pull → index), never through this row: the hub's copy carries the hub's defaults, and saving it
             # printed them into the author's file — a just-published agent read "1 change not published".
@@ -4570,6 +4582,14 @@ _action_registry.register(
     methods="post",
     types="all",
 )
+
+
+def _in_hub_repo(origin: Any) -> bool:
+    """Are the files of an asset with this ``origin`` in its project's hub repo?"""
+    from flow_sdk.fs_store.origin.fs_origin import resolve_origin_kind  # noqa: PLC0415
+    from flow_sdk.fs_store.origin.hub_repo_origin import HUB_REPO_ORIGIN_KIND  # noqa: PLC0415
+
+    return resolve_origin_kind(origin) == HUB_REPO_ORIGIN_KIND
 
 
 async def _definition_travels_by_repo(entity) -> bool:

@@ -106,9 +106,10 @@ class Room:
         erase(dana)
         return asset, share
 
-    async def arrives(self, sent: FlowMessage, who: Someone) -> FlowMessage:
-        """The message, then its files, the way live delivery and the catch-up after being offline both bring them."""
-        sent.body_status, sent.attachment_filename = BodyStatus.READY, BODY_FILENAME
+    async def arrives(self, sent: FlowMessage, who: Someone, stored: BodyStatus = BodyStatus.READY) -> FlowMessage:
+        """The message, then its files, the way live delivery and the catch-up after being offline both bring them.
+        ``stored``: what this machine last heard of its files."""
+        sent.body_status, sent.attachment_filename = stored, BODY_FILENAME
         message = await self._place(FlowMessage.model_validate(sent.model_dump(mode="json", exclude={"expand"})), who)
         await _download_and_unpack_bundle(str(message.id), BODY_FILENAME, body_status=BodyStatus.READY)
         return message
@@ -154,10 +155,12 @@ def write_web_app(root: Path, page: str = "<!doctype html><title>Review board</t
     return folder
 
 
-def write_channel(root: Path, source: str) -> Path:
+def write_channel(root: Path) -> Path:
     folder = root / "agentic-assets/data_driver/pager"
     write_json(folder / "data_driver.json", {"schema": 1, "name": "pager", "ns": "axtest", "title": "Pager"})
-    (folder / "source.py").write_text(source)
+    (folder / "source.py").write_text(
+        "from flow_sdk.sources.families import RecordSource\n\n\nclass Pager(RecordSource):\n    provider = \"pager\"\n"
+    )
     return folder
 
 

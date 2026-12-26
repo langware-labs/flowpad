@@ -69,7 +69,7 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
     from flow_sdk.builtin.credential_resolver import credentials_in_scope, placement_for_source  # noqa: PLC0415
     from flow_sdk.builtin.credential_service import load, template_named  # noqa: PLC0415
 
-    project = await owner_project(row)
+    project = await credentials_project(row)
     # Only the named credential's specs: another spec declaring the same variable must not win it.
     pairs = [(spec, scope) for spec, scope in await credentials_in_scope(project) if spec.name == credential]
     # A store the row is bound to answers first (``DataSource.set_secret_store``): what is bound is what it uses.
@@ -86,7 +86,7 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
     for key, var in keys.items():
         if value := bound.get(var) or loaded.get(var, ""):
             values[key] = SecretStr(value)
-    # Nobody declared it yet (a source saved for Me): the shipped Credential still says how to sign in.
+    # Nobody declared it yet: the shipped Credential still says how to sign in.
     spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else await template_named(
         credential
     )
@@ -143,8 +143,23 @@ async def owner_project(row: Any) -> Any:
     return None if project is not None and getattr(project, "system", False) else project
 
 
+async def credentials_project(row: Any) -> Any:
+    """The project ``row`` reads its values from: whose it is (``owner_project``), else the one its driver is installed
+    in. A channel saved for Me is nobody's project's, but the Credential its driver brought is that project's."""
+    from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+    if (project := await owner_project(row)) is not None:
+        return project
+    name = str(getattr(row, "provider", "") or "")
+    if (driver := DataDriver.loaded(name)) is not None and driver.shipped:
+        return None
+    installed = await DataDriver.get_one({"name": name}) if name else None
+    return await owning_project(installed) if installed is not None else None
+
+
 async def _stored_values(row: Any, names: list[str]) -> dict[str, str]:
-    """``names`` from the row's bound store; unbound, each from the row's own project (``owner_project``), else
+    """``names`` from the row's bound store; unbound, each from the project it reads from (``credentials_project``), else
     from the default store. A store that cannot answer (no current project, an unreadable file) holds
     nothing; only its type is logged."""
     from flow_sdk.builtin.credential_store import project_scope  # noqa: PLC0415
@@ -155,7 +170,7 @@ async def _stored_values(row: Any, names: list[str]) -> dict[str, str]:
     if ref := getattr(row, "secret_store", None):
         stores = [SecretStore.from_ref(ref)]
     else:
-        own = await owner_project(row)
+        own = await credentials_project(row)
         stores = [SecretStore.from_ref(project_scope(own).env_file_ref())] if own is not None else []
         try:
             stores.append(await SecretStore.get())

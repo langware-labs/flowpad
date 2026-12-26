@@ -12,7 +12,6 @@ from flow_sdk.builtin import required_app
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import channel_spec
 from flow_sdk.builtin.flow_message import FlowMessage
-from flow_sdk.ingest.driver_registry import load_driver
 from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.tags import relay
 from flow_sdk.tags.bus import drain, event_bus
@@ -22,8 +21,6 @@ from tests.unit.asset_exchange.conftest import DANA, row_at, write_channel, writ
 pytestmark = [pytest.mark.timeout(30), pytest.mark.long]  # ~1-2s each: real indexings of real files
 
 room = conftest.room
-
-SOURCE = "from flow_sdk.sources.families import RecordSource\n\n\nclass Pager(RecordSource):\n    provider = \"pager\"\n"
 
 
 def write_app(root: Path) -> Path:
@@ -82,7 +79,7 @@ async def test_a_web_app_that_is_no_conversation_app_never_draws_it(room, listen
 
 async def test_a_channel_brings_its_own_app(room):
     def make(root: Path) -> Path:
-        channel = write_channel(root, SOURCE)
+        channel = write_channel(root)
         write_app(channel)
         return channel
 
@@ -91,7 +88,6 @@ async def test_a_channel_brings_its_own_app(room):
     await room.arrives(share, DANA)
     folder = Path((await entity_of(await room.conversation.assets.install(asset.typeid))).asset_ref)
     app = await row_at("micro_app", folder / "agentic-assets/webapp/review-board")
-    DRIVERS.register(load_driver(folder))
     try:
         assert channel_spec("pager").app == str(app.typeid)
     finally:

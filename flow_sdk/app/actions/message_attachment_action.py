@@ -318,6 +318,8 @@ async def _finalize_install(
     # Now that this asset is a real local entity, link it with the message's
     # other installed attachments (each one's private context gains the rest).
     await _cross_link_installed_siblings(ma)
+    if (ent := await installed_entity(ma)) is not None:
+        await ent.on_installed()
     _tell_asset_lines(ma)
     return ApiSuccessResponse(data={"entity": ma})
 

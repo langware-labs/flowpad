@@ -229,6 +229,30 @@ class DataDriver(DriverRuntime, Entity):
 
         return await resolve(name)
 
+    async def on_installed(self) -> None:
+        """Load it now. One that only lies in a project waits for its first use, since its code runs in Flowpad;
+        pressing Install is that yes. Until it is loaded nothing knows it is a channel, so nobody is offered to add it."""
+        if self.loaded(self.name) is None and await self.find(self.name) is not None:
+            await self.notify_updated()
+
+    @classmethod
+    async def load_installed(cls) -> None:
+        """Every driver a person installed here, loaded again after a restart."""
+        from flow_sdk.app.actions.message_attachment_action import installed_entity  # noqa: PLC0415
+        from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
+
+        for row in await MessageAttachment.get_all({"asset_type": cls.get_type()}):
+            if row.installed and (driver := await installed_entity(row)) is not None:
+                await driver.on_installed()
+
+    async def delete(self):
+        """Removed with its folder, its code stops here too."""
+        from flow_sdk.ingest.driver_registry import forget_removed  # noqa: PLC0415
+
+        gone = await super().delete()
+        forget_removed()
+        return gone
+
     @classmethod
     def register(cls, driver: "DataDriver") -> "DataDriver":
         return DRIVERS.register(driver)

@@ -291,8 +291,17 @@ export function AssetExchangeLine({ conversationId, line, pinned = false, open }
   );
 }
 
-/** The lines that need this person, on top of the conversation. */
+/** The lines that need this person, on top of the conversation: a few of them, the rest by scrolling, or they leave no
+ * room for the conversation itself. */
 export function AssetExchangePinned({ conversationId }: { conversationId: string }) {
   const { lines } = useAssetExchange(conversationId);
-  return lines.filter(isPinned).map((line) => <AssetExchangeLine key={line.asset.typeid} conversationId={conversationId} line={line} pinned />);
+  const pinned = lines.filter(isPinned);
+  if (!pinned.length) return null;
+  return (
+    <div className="max-h-52 shrink-0 overflow-y-auto">
+      {pinned.map((line) => (
+        <AssetExchangeLine key={line.asset.typeid} conversationId={conversationId} line={line} pinned />
+      ))}
+    </div>
+  );
 }
