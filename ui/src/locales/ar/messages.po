@@ -5276,7 +5276,7 @@ msgstr "الوكلاء"
 msgid "Agents are reading — closing keeps it running"
 msgstr "الوكلاء يقرؤون — إغلاق النافذة لا يوقف التشغيل"
 
-#: src/components/tags/quick/TagStatusBadge.tsx
+#: src/components/ui/basis-badge.ts
 msgid "agreed"
 msgstr ""
 
@@ -13293,6 +13293,7 @@ msgstr "اسم بيانات الاعتماد"
 
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/credentials-view/CredentialsView.tsx
 #: src/components/quick-create/registry.ts
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
@@ -15692,6 +15693,7 @@ msgstr "الحواف حسب النوع"
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tags/TagCard.tsx
 msgid "Edit"
 msgstr "تعديل"
@@ -22940,6 +22942,7 @@ msgstr "جاري التحميل..."
 #: src/components/search-index/EntitySearchModal.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tasks-viewer/TasksRedirect.tsx
 #: src/components/terminal/HistoryModal.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
@@ -24545,6 +24548,10 @@ msgstr "حدِّدوا اسمًا، أو اتركوه فارغًا ليُنشأ 
 msgid "Name of invite ••••{0}"
 msgstr "اسم الدعوة ••••{0}"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Name of the new tag"
+msgstr ""
+
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Name or email"
 msgstr ""
@@ -24556,6 +24563,10 @@ msgstr "حدّد مشروع Google Cloud"
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "Name the header the key is sent in."
 msgstr "حدّد الترويسة التي يُرسَل فيها المفتاح."
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Name the new tag…"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 msgid "Name the operation with at least one letter or digit."
@@ -25073,6 +25084,14 @@ msgstr "تبويب جديد"
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "New tag"
 #~ msgstr ""
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "New tag beside {leaf}"
+msgstr ""
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "New tag under {leaf}"
+msgstr ""
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "New tags"
@@ -29848,6 +29867,7 @@ msgstr "الدور في المؤسسة"
 
 #: src/components/account/account-info.tsx
 #: src/components/account/organization-panel.tsx
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/phone-shell/MobileMore.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/i18n/type-labels.ts
@@ -31829,7 +31849,7 @@ msgstr "الرسائل المنتظرة لهذا الوكيل؛ يقوم الخ�
 msgid "Properties"
 msgstr "الخصائص"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
+#: src/components/ui/basis-badge.ts
 msgid "proposed"
 msgstr "مُقترَحة"
 
@@ -31849,7 +31869,7 @@ msgstr "البروتوكول"
 msgid "Prove and connect"
 msgstr "أثبتوا الرقم واربطوه"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
+#: src/components/ui/basis-badge.ts
 msgid "proven"
 msgstr "مُثبَتة"
 
@@ -34906,6 +34926,7 @@ msgstr "فشل إعداد التشغيل."
 msgid "Run Shell"
 msgstr "تشغيل Shell"
 
+#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Run skill"
 msgstr "تشغيل المهارة"
@@ -39198,7 +39219,7 @@ msgstr "الحالة"
 #~ msgid "State: running"
 #~ msgstr "الحالة: قيد التشغيل"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
+#: src/components/ui/basis-badge.ts
 msgid "stated"
 msgstr "مُصرَّح بها"
 
@@ -39571,6 +39592,7 @@ msgstr "سطر محفوظ"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -43301,6 +43323,7 @@ msgstr "تبديل العرض"
 msgid "Token allocation"
 msgstr "تخصيص الرموز"
 
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/token-plan/TokenPlanCard.tsx
 #: src/components/token-plan/TokenPlanView.tsx
 #: src/types/ViewType.ts
@@ -45913,7 +45936,8 @@ msgstr "عندما يُبلغ وكيل عن {events}"
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr ""
 
-#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/TagCard.tsx
 msgid "When does a message belong here?"
 msgstr "متى تنتمي الرسالة إلى هنا؟"
 

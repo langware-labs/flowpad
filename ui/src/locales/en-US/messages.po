@@ -5276,7 +5276,7 @@ msgstr "Agents"
 msgid "Agents are reading — closing keeps it running"
 msgstr "Agents are reading — closing keeps it running"
 
-#: src/components/tags/quick/TagStatusBadge.tsx
+#: src/components/ui/basis-badge.ts
 msgid "agreed"
 msgstr "agreed"
 
@@ -13293,6 +13293,7 @@ msgstr "Credential name"
 
 #: src/components/agent-resources/AgentCredentialsSection.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/credentials-view/CredentialsView.tsx
 #: src/components/quick-create/registry.ts
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
@@ -15692,6 +15693,7 @@ msgstr "Edges by kind"
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tags/TagCard.tsx
 msgid "Edit"
 msgstr "Edit"
@@ -22940,6 +22942,7 @@ msgstr "Loading..."
 #: src/components/search-index/EntitySearchModal.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tasks-viewer/TasksRedirect.tsx
 #: src/components/terminal/HistoryModal.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
@@ -24545,6 +24548,10 @@ msgstr "Name it, or leave it and one is made up"
 msgid "Name of invite ••••{0}"
 msgstr "Name of invite ••••{0}"
 
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Name of the new tag"
+msgstr "Name of the new tag"
+
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Name or email"
 msgstr "Name or email"
@@ -24556,6 +24563,10 @@ msgstr "Name the Google Cloud project"
 #: src/components/llm-endpoints/api-endpoint-draft.ts
 msgid "Name the header the key is sent in."
 msgstr "Name the header the key is sent in."
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "Name the new tag…"
+msgstr "Name the new tag…"
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 msgid "Name the operation with at least one letter or digit."
@@ -25073,6 +25084,14 @@ msgstr "New tab"
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "New tag"
 #~ msgstr "New tag"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "New tag beside {leaf}"
+msgstr "New tag beside {leaf}"
+
+#: src/components/tags/quick/QuickTag.tsx
+msgid "New tag under {leaf}"
+msgstr "New tag under {leaf}"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "New tags"
@@ -29848,6 +29867,7 @@ msgstr "Org role"
 
 #: src/components/account/account-info.tsx
 #: src/components/account/organization-panel.tsx
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/phone-shell/MobileMore.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 #: src/i18n/type-labels.ts
@@ -31829,7 +31849,7 @@ msgstr "Prompts queued for this agent; the backend injects each when the worker 
 msgid "Properties"
 msgstr "Properties"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
+#: src/components/ui/basis-badge.ts
 msgid "proposed"
 msgstr "proposed"
 
@@ -31849,7 +31869,7 @@ msgstr "Protocol"
 msgid "Prove and connect"
 msgstr "Prove and connect"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
+#: src/components/ui/basis-badge.ts
 msgid "proven"
 msgstr "proven"
 
@@ -34906,6 +34926,7 @@ msgstr "Run setup failed."
 msgid "Run Shell"
 msgstr "Run Shell"
 
+#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Run skill"
 msgstr "Run skill"
@@ -39198,7 +39219,7 @@ msgstr "State"
 #~ msgid "State: running"
 #~ msgstr "State: running"
 
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema.ts
+#: src/components/ui/basis-badge.ts
 msgid "stated"
 msgstr "stated"
 
@@ -39571,6 +39592,7 @@ msgstr "stored line"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/phone-shell/MobileNavigation.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -43301,6 +43323,7 @@ msgstr "Toggle view"
 msgid "Token allocation"
 msgstr "Token allocation"
 
+#: src/components/collapsed-sidebar/hub-rail.ts
 #: src/components/token-plan/TokenPlanCard.tsx
 #: src/components/token-plan/TokenPlanView.tsx
 #: src/types/ViewType.ts
@@ -45913,7 +45936,8 @@ msgstr "When an agent reports {events}"
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr "When any of these message tags is assigned"
 
-#: src/components/tags/quick/TagEditForm.tsx
+#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/TagCard.tsx
 msgid "When does a message belong here?"
 msgstr "When does a message belong here?"
 
