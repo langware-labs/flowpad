@@ -6,11 +6,12 @@ from typing import Any, ClassVar, List, Optional
 from pydantic import field_validator
 
 from flow_sdk.schema.data_spec import FrontMatter
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.io.native import Text
 from flow_sdk.tags.grammar import to_tags
 
 
-class SkillSpec(FrontMatter):
+class SkillSpec(OwnIconSpec, FrontMatter):
     """``SKILL.md`` — the shape of the document: ``name``/``description`` in the
     frontmatter, the markdown ``Body``. The folder's other header sources
     (``skill.yaml``/``skill.yml``) and the ``-@`` folder-name rule are

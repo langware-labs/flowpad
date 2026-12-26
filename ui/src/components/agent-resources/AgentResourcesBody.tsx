@@ -22,15 +22,15 @@ import {
   sourcesQuery,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
-import { sourceIcon } from '@src/components/data-sources/source-icon';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { SourceGlyph } from '@src/components/data-sources/SourceGlyph';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useContext } from '@src/hooks/useContext';
 import type { ChildSection } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useStagedAssets } from './useStagedAssets';
-import { Empty, IconButton, ResourceRow } from './parts';
+import { Empty, IconButton, ResourceRow, ROW_ICON } from './parts';
 import { AgentCredentialsSection } from './AgentCredentialsSection';
 import { AgentSchedulesSection } from './AgentSchedulesSection';
 import { AgentWebhooksSection } from './AgentWebhooksSection';
@@ -203,7 +203,7 @@ export function AgentResourcesBody() {
     rows.map((row) => (
       <ResourceRow
         key={row.key}
-        icon={sourceIcon(specFor(row.source.provider), row.source.channel)}
+        icon={<SourceGlyph source={row.source} spec={specFor(row.source.provider)} className={ROW_ICON} />}
         label={row.label}
         selected={isOpen(row.key)}
         onOpen={openChild(section, row.key)}
@@ -344,7 +344,7 @@ export function AgentResourcesBody() {
         {mcpAssetRows.map((row) => (
           <ResourceRow
             key={row.key}
-            icon={iconForType(parseTypeid(row.d.typeid).type)}
+            icon={<ShownEntityIcon {...parseTypeid(row.d.typeid)} density="compact" showLocationTooltip={false} className={ROW_ICON} />}
             label={row.label}
             selected={isOpen(row.d.typeid)}
             onOpen={openChild('mcp', row.d.typeid)}
@@ -385,7 +385,7 @@ export function AgentResourcesBody() {
         {skillRows.map((row) => (
           <ResourceRow
             key={row.key}
-            icon={iconForType(parseTypeid(row.d.typeid).type)}
+            icon={<ShownEntityIcon {...parseTypeid(row.d.typeid)} density="compact" showLocationTooltip={false} className={ROW_ICON} />}
             label={row.label}
             selected={isOpen(row.d.typeid)}
             onOpen={openChild('skill', row.d.typeid)}
@@ -418,7 +418,7 @@ export function AgentResourcesBody() {
         {docRows.map((row) => (
           <ResourceRow
             key={row.key}
-            icon={iconForType(parseTypeid(row.d.typeid).type)}
+            icon={<ShownEntityIcon {...parseTypeid(row.d.typeid)} density="compact" showLocationTooltip={false} className={ROW_ICON} />}
             label={row.label}
             selected={isOpen(row.d.typeid)}
             onOpen={openChild('doc', row.d.typeid)}

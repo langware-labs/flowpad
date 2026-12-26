@@ -8458,11 +8458,12 @@ msgstr "تغيير المخطط"
 msgid "Change destination"
 msgstr "تغيير الوجهة"
 
+#: src/components/icons/EntityIconPicker.tsx
+#: src/components/icons/EntityIconPicker.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/tabs/TabStrip.tsx
 #: src/components/tabs/TabStrip.tsx
-#: src/components/webapp-display/WebAppIconPicker.tsx
 msgid "Change icon"
 msgstr "تغيير الأيقونة"
 
@@ -9136,6 +9137,7 @@ msgstr "تصنيفها"
 msgid "classify it under {root}"
 msgstr "تصنيفها ضمن {root}"
 
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Classify now"
 msgstr "تصنيف الآن"
@@ -19763,6 +19765,10 @@ msgstr "أريد… (مثل: بريد إلكتروني، slack، تقويم)"
 msgid "Icon"
 msgstr "الأيقونة"
 
+#: src/components/asset-exchange/AssetExchangeLine.tsx
+msgid "icons"
+msgstr "أيقونات"
+
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icons"
@@ -24163,6 +24169,10 @@ msgstr "أصولي فقط"
 #: src/components/automations/AutomationsNavigator.tsx
 msgid "My automations"
 msgstr "الأتمتة الخاصة بي"
+
+#: src/components/ui/icon-picker.tsx
+msgid "My icons"
+msgstr "أيقوناتي"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "My phone"
@@ -40771,6 +40781,10 @@ msgstr "رفض الـ hub تسجيل دخول Flowpad المحفوظ"
 #: src/components/account/user-info.tsx
 msgid "The hub refused this client."
 msgstr "رفض Hub هذا العميل."
+
+#: src/components/icons/EntityIconPicker.tsx
+msgid "The icon could not be saved"
+msgstr "تعذّر حفظ الأيقونة"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The id your server's API uses for the number (not the phone number itself)."

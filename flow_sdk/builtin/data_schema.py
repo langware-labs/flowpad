@@ -11,12 +11,13 @@ from typing import ClassVar, Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.data_schema_spec import DataSchemaField, DataSchemaRule, Subkind
 from flow_sdk.schema.types import EntityType
 
 
-class DataSchema(Entity):
+class DataSchema(OwnIcon, Entity):
     type: str = APIField(default=EntityType.DATA_SCHEMA.value)
     #: The kind it defines -- the folder name, the full dot path.
     name: str = APIField(default="")

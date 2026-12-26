@@ -384,7 +384,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * The pair is what the two-level fallback needed all along.
    */
   get icon(): string | null | undefined {
-    return this._icon ?? (this.constructor as typeof APIEntity).icon;
+    return this._icon || (this.constructor as typeof APIEntity).icon;
   }
 
   set icon(value: string | null | undefined) {
@@ -896,8 +896,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     // bytes per entity — on the hottest constructor in the app — and it needed
     // a prototype-chain guard so it would not shadow a subclass override.
     if (baseObject.icon === undefined && (!this.schema || this.isDbField('icon'))) {
-      const icon = this.icon;
-      if (icon !== undefined) baseObject.icon = icon;
+      // Only the row's OWN icon: the type's glyph written back would make it this row's choice.
+      if (this._icon !== undefined) baseObject.icon = this._icon;
     }
 
     // delete baseObject.expand?.roles;

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="px-3 py-2 text-xs italic text-muted-foreground">{children}</div>;
@@ -38,8 +38,11 @@ export function IconButton({
  * One item in the agent's resources menu: its icon and its full name, highlighted while it is the
  * one open. The whole row opens it; an optional trailing action (delete) shows on hover or focus.
  */
+/** How a row's icon is sized and coloured. */
+export const ROW_ICON = 'h-3.5 w-3.5 flex-shrink-0 text-muted-foreground';
+
 export function ResourceRow({
-  icon: Icon,
+  icon,
   label,
   detail,
   selected,
@@ -48,7 +51,8 @@ export function ResourceRow({
   action,
   testId,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
+  /** A glyph, or the finished icon of one thing (`ROW_ICON`). */
+  icon: React.ComponentType<{ className?: string }> | ReactElement;
   label: string;
   /** A second, quieter line (a schedule's timing). */
   detail?: string;
@@ -73,7 +77,7 @@ export function ResourceRow({
         className="flex min-w-0 flex-1 items-center gap-2 py-1 ps-6 text-start"
         data-testid={testId}
       >
-        <Icon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+        {isValidElement(icon) ? icon : createElement(icon as React.ComponentType<{ className?: string }>, { className: ROW_ICON })}
         <span className="flex min-w-0 flex-col">
           <span className={'truncate text-xs' + (muted ? ' text-muted-foreground line-through' : '')}>{label}</span>
           {detail && <span className="truncate text-[11px] text-muted-foreground">{detail}</span>}

@@ -14,12 +14,13 @@ import pytest
 
 from flow_sdk.app.actions.message_attachment_action import handle_attachment_install, handle_attachment_uninstall
 from flow_sdk.asset_exchange import ExchangeRefused, hub
-from flow_sdk.asset_exchange.possession import describe
+from flow_sdk.asset_exchange.possession import describe, needs_of
 from flow_sdk.builtin.conversation import SendRefused
 from flow_sdk.builtin.flow_message import BodyStatus, FlowMessage, carried_value
 from flow_sdk.builtin.message_attachment import MessageAttachment
 from flow_sdk.builtin.skill import Skill
 from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.icons import icons
 from flow_sdk.request_context.detached import _DETACHED
 from flow_sdk.schema.data_spec.asset_exchange_spec import ASSET_NEED_TYPE, ExchangedAsset
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
@@ -240,6 +241,39 @@ async def test_a_skill_another_installed_agent_uses_stays(room):
     await room.conversation.assets.remove(assets[0].typeid)
     assert not (mine / "agentic-assets/agent/reviewer").exists()
     assert (mine / ".claude/skills/release-notes/SKILL.md").exists(), "the auditor lost its skill"
+
+
+async def test_an_icon_that_did_not_come_along_is_needed_and_draws_once_it_is_here(room):
+    dana = await room.folder("dana")
+    root = Path(dana.fs_storage_mount_path)
+    drawn = root / "agentic-assets/icon_pack/my-icons-d4c1aa"
+    write_json(drawn / "icon_pack.json", {
+        "kind": "my-icons-d4c1aa", "title": "Dana's icons", "icons": [{"kind": "scout", "asset": "assets/scout.svg"}],
+    })
+    (drawn / "assets").mkdir()
+    (drawn / "assets/scout.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h9"/></svg>')
+    pack = await room.index(dana, "icon_pack", drawn)
+    said = {"type": "agent", "name": "scout", "avatar": "my-icons-d4c1aa.scout", "icon_pack": str(pack.typeid)}
+    write_json(root / "agentic-assets/agent/scout/agent.json", said)
+    agent = await room.index(dana, "agent", root / "agentic-assets/agent/scout")
+    assert [str(e.typeid) for e in (await needs_of(agent))[0]] == [str(pack.typeid)], "Share brings the icon along"
+
+    asset, icons_asset = await describe(agent), await describe(pack)
+    the_icons = await room.packed(DANA, pack)
+    only_the_agent = await room.packed(DANA, agent)  # Dana no longer has them when she shares it
+    erase(dana)
+    await room.arrives(only_the_agent, DANA)
+    assets = room.conversation.assets
+    assert [line.asset.typeid for line in await assets.list()] == [asset.typeid], "nothing is installed, so nothing is missing"
+    await assets.install(asset.typeid)
+    line = await room.line(icons_asset)
+    assert (line.state, line.needed, line.asset.title) == ("not_found", True, "Dana Levi's icons")
+    assert line.message_id == str(only_the_agent.id)
+
+    await assets.request(icons_asset.typeid)
+    await room.arrives(the_icons, DANA)
+    assert (await room.line(icons_asset)).state == "available"
+    assert icons.resolve("my-icons-d4c1aa.scout").tag == "my-icons-d4c1aa.scout"
 
 
 async def test_an_agent_comes_with_its_skill_and_what_the_sender_lacks_is_needed_next(room):

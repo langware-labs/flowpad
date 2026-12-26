@@ -28,6 +28,7 @@ from flow_sdk.schema.view_mode import ViewMode
 TRIGGER = TypeInfo(
     type_name=EntityType.TRIGGER,
     icon="Zap",
+    icon_field="icon",
     display_name="Triggers",
     browseable_by=ViewMode.ADVANCED,
     creatable=True,

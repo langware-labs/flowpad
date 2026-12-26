@@ -1326,6 +1326,27 @@ class SQLiteDBDriver(DBDriver):
                     found.append({"id": row_id, "type": row_type, "path": path or "", "shown_as": view.type_name})
         return found
 
+    async def list_own_icons(self) -> list[dict[str, str]]:
+        """Every row with an icon of its own (``TypeInfo.icon_field``): ``[{id, type, path, icon, icon_pack}]``."""
+        if not self.session_factory:
+            return []
+        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+        found = []
+        async with self._session_ctx(write=False) as session:
+            for info in SchemaRegistry.with_own_icon():
+                icon = f"json_extract(data, '$.{info.icon_field}')"
+                sql = (
+                    f"SELECT id, COALESCE(json_extract(data, '$.asset_ref'), json_extract(data, '$.abs_path')), {icon}, "
+                    f"json_extract(data, '$.icon_pack') "
+                    f"FROM entities WHERE type = :type AND {icon} <> ''"
+                )
+                for row_id, path, own, pack in (await session.execute(text(sql), {"type": info.type_name})).fetchall():
+                    found.append({
+                        "id": row_id, "type": info.type_name, "path": path or "", "icon": own, "icon_pack": pack or "",
+                    })
+        return found
+
     async def list_entity_sources_by_type(
         self,
         type_name: str,

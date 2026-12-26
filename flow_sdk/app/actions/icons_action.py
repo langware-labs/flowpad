@@ -16,9 +16,16 @@ from flow_sdk.actions.action_registry import action
 from flow_sdk.app.actions.context_relations_action import display_name
 from flow_sdk.core import Entity
 from flow_sdk.icons import icons
+from flow_sdk.icons.own import set_icon
 from flow_sdk.icons.save import icon_places, save_icon
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+
+
+def _refused(exc: ValueError | OSError) -> ApiResponse:
+    """Why an icon was not saved, in words a person can act on."""
+    said = f"Flowpad cannot write in {exc.filename}" if isinstance(exc, OSError) and exc.filename else str(exc)
+    return ApiFailResponse(message=said, status_code=400)
 
 
 @action.get(action_name="icons", types=None)
@@ -39,6 +46,17 @@ async def get_icon_places(self: Entity) -> ApiResponse:
     })
 
 
+@action.post(action_name="icon-set", types="all")
+async def post_icon_set(self: Entity) -> ApiResponse:
+    """Make an icon that exists this entity's own. Body: ``{icon}``; empty = its type's icon again."""
+    body = await get_current_request_info().get_post_data() or {}
+    try:
+        await set_icon(self, str(body.get("icon") or "") or None)
+    except (ValueError, OSError) as exc:
+        return _refused(exc)
+    return ApiSuccessResponse(data=None)
+
+
 @action.post(action_name="icon-save", types="all")
 async def post_icon_save(self: Entity) -> ApiResponse:
     """Save an SVG as an icon and put it on this entity. Body: ``{svg, name, to?, tab?}``."""
@@ -47,6 +65,6 @@ async def post_icon_save(self: Entity) -> ApiResponse:
         saved = await save_icon(
             self, str(body.get("svg") or ""), str(body.get("name") or ""), to=body.get("to"), tab=bool(body.get("tab")),
         )
-    except ValueError as exc:
-        return ApiFailResponse(message=str(exc), status_code=400)
+    except (ValueError, OSError) as exc:
+        return _refused(exc)
     return ApiSuccessResponse(data=saved)

@@ -18,6 +18,7 @@ from flow_sdk.builtin.hook_models import (
 )
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.db.drivers.query import QueryFilter
@@ -394,7 +395,7 @@ async def run_schedule_fire(
     )
 
 
-class Trigger(ProjectedFields, Entity):
+class Trigger(ProjectedFields, OwnIcon, Entity):
     """Entity representing a trigger that matches hook data and executes actions."""
 
     #: ``enabled`` is THIS machine's switch and ``deliver_to`` a person's address here: guarded like a

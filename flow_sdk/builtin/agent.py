@@ -183,6 +183,7 @@ class Agent(Entity):
     # slug: get_agent_local_deployment("asset-cleanup") resolves on it.
     description: str = APIField(default="", description="One-line purpose, shown on the agent card.")
     avatar: Optional[str] = APIField(default=None, description="Emoji or image ref — presentation only.")
+    icon_pack: Optional[str] = APIField(default=None, description="The icon pack `avatar` comes from.")
     color: Optional[str] = APIField(
         default=None, description="Avatar background hex — presentation only. Unset = derived from the name."
     )

@@ -22,7 +22,7 @@ import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { attentionHeadline, attentionReason, markOf, needsPerson } from '@src/components/data-sources/source-attention';
-import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { pullNow } from '@src/components/data-sources/source-parts';
 import {
   calendarChoices,
@@ -564,7 +564,7 @@ function CalendarMark({
   hint: string;
 }) {
   const { t } = useLingui();
-  const { Base, Badge } = sourceGlyphs(spec, '');
+  const { Base, Badge } = useSourceGlyphs()(spec, '', source.id);
   const reason = attentionReason(source);
   const state = markOf(reason);
   const name = source.name || source.provider;

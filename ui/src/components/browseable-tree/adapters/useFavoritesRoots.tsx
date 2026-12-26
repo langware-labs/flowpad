@@ -26,6 +26,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { refreshNode } from '../refresh-store';
 import type { Browseable, BrowseableDragData, BrowseableRoot } from '../types';
 
@@ -194,7 +195,17 @@ export function useFavoritesRoots(opts?: {
         kind: 'favorite',
         id: b.id ?? '',
         label: title,
-        icon: <Icon className={iconClassName} />,
+        icon:
+          navigable && !b.data?.icon && b.data?.entity_type ? (
+            <ShownEntityIcon
+              type={b.data.entity_type as string}
+              id={b.data.entity_id as string | undefined}
+              showLocationTooltip={false}
+              className={iconClassName}
+            />
+          ) : (
+            <Icon className={iconClassName} />
+          ),
         rowClassName: navigable ? undefined : 'opacity-60 cursor-not-allowed',
         hasChildren: false,
         pointer,

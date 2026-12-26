@@ -77,6 +77,23 @@ FAMILY = "icon_pack"
 #: The URL prefix an asset pack's files are served under: ``/icon-packs/<kind>/<asset>``.
 ASSET_PACK_ROUTE = "icon-packs"
 
+#: What every person's own pack starts with.
+PERSONAL_PACK = "my-icons"
+
+
+def my_pack_kind() -> str:
+    """The kind of the pack this Flowpad saves its person's icons in. Theirs alone: two packs of one kind are served to
+    nobody, and an icon somebody shares brings their pack here beside this one."""
+    from flow_sdk.utils.machine_id import desktop_instance_id  # noqa: PLC0415
+
+    return f"{PERSONAL_PACK}-{desktop_instance_id()[:6]}"
+
+
+def personal_pack_title(name: str) -> str:
+    """What everybody else calls ``name``'s own pack."""
+    return f"{name}'s icons" if name else ""
+
+
 _KEBAB = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])")
 
 
@@ -212,7 +229,7 @@ def read_asset_pack(folder: Path) -> AssetPack:
     if not doc.icons:
         problems.append("the pack declares no icons")
     spec = IconPackSpec(
-        version=doc.version, kind=kind, base=f"{ASSET_PACK_ROUTE}/{kind}", license=doc.license, icons=kept,
+        version=doc.version, kind=kind, base=f"{ASSET_PACK_ROUTE}/{kind}", title=doc.title, license=doc.license, icons=kept,
     )
     from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415 -- the type registry imports this module
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
@@ -400,6 +417,12 @@ class IconRegistry:
         pack = self._accepted[0].get(kind)
         return pack.folder if pack is not None else None
 
+    def pack_id(self, ref: str) -> str:
+        """The id of the asset pack ``ref`` is drawn from; ``""`` for a built-in icon, a path or an emoji."""
+        found = self.resolve(ref)
+        pack = self._accepted[0].get(found.pack) if found is not None else None
+        return pack.id if pack is not None else ""
+
     def served_file(self, kind: str, asset: str) -> Optional[Path]:
         """The file behind ``/icon-packs/<kind>/<asset>`` -- only an asset a
         VALIDATED icon of a served pack names; ``None`` for anything else."""
@@ -527,7 +550,8 @@ class IconRegistry:
         if not ref or "/" in ref:
             return None
         try:
-            asked = icon_tag(ref)
+            # As written first: ``acme2-icons.leaf`` is a pack's own spelling, which ``kebab`` would break up.
+            asked = ref if ref in self._by_tag else icon_tag(ref)
         except (TypeError, ValueError):
             return None
 
@@ -577,10 +601,12 @@ class IconRegistry:
         Built through ``IconPackPayload`` rather than by patching a key into
         ``model_dump()`` output: a shape that travels IS a ``DataSpec``, so the
         payload a client receives is one the backend can parse back."""
+        mine = my_pack_kind()
         return [
             IconPackPayload(
                 **pack.model_dump(),
                 served=sorted(self._served.get(pack.kind, frozenset())) if pack.is_bundle else [],
+                mine=pack.kind == mine,
             ).model_dump(mode="json")
             for pack in self.packs
         ]

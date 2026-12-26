@@ -35,6 +35,7 @@ from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import _SUPPRESS_STORE
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.named_lookup import NameAmbiguous, NameNotFound
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
@@ -150,7 +151,7 @@ def channel_from_driver(source) -> str:
         return ""
 
 
-class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, Entity):
+class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, OwnIcon, Entity):
     type: str = APIField(default=EntityType.DATA_SOURCE.value)
 
     # A file asset, so it OWNS its path: ``<scope>/agentic-assets/data_source/<name>/``. Declaring it is

@@ -56,6 +56,7 @@ export * from './remote-worker-session';
 export * from './prompt-completion';
 export * from './siteconfig';
 export * from './asset-exchange';
+export * from './own-icon';
 export * from './conversation';
 export * from './contact-ref';
 export * from './conversation-send';

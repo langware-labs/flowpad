@@ -25,7 +25,7 @@ import {
   type TabLifecycleEntry,
 } from '@sdk';
 import { ConversationIcon } from '@src/components/conversation-app/ConversationIcon';
-import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
+import { FileOwnIcon, ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { favoriteTargetForDock } from '@src/components/favorites/favorite-target';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import { isGuestTab } from '@src/tabs/guest-tab';
@@ -278,7 +278,7 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
     key,
     title: label || viewerTitle(viewType) || viewType,
     titleClassName,
-    icon: <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />,
+    icon: fileTabIcon(docDock, <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />),
     renameable: false,
     isDisabled,
     hasError: lifecycleOverlay.hasError,
@@ -289,6 +289,18 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
     tooltip: <ContentTabTooltip tab={tab} typeLabel={typeLabel} statusReason={statusReason || undefined} />,
     testId: `tab-content-${key}`,
   };
+}
+
+/** The icon of a tab that shows a file: the file's own (a nano-app's), else `icon`. */
+function fileTabIcon(dock: DockPointer | null, icon: React.ReactNode): React.ReactNode {
+  const path = dock?.resourceVfsPath?.machinePath;
+  return path ? (
+    <FileOwnIcon path={path} className="h-3.5 w-3.5 shrink-0">
+      {icon}
+    </FileOwnIcon>
+  ) : (
+    icon
+  );
 }
 
 /** A guest tab's projects: where its content lives and the strip it sits in. */
@@ -384,6 +396,7 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
               <ContentTabTooltip tab={tab} typeLabel={typeLabel} statusReason={statusReason} location={remote} />
             );
           }
+          if (!focusType) item.icon = fileTabIcon(currentDock, item.icon);
           // A path-addressed document has no `focusType`, and still gets its card.
           item.card =
             docCard({ tab, dock: currentDock, typeLabel, statusReason, location: remote, name: item.title }) ??

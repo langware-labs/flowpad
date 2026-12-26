@@ -791,6 +791,8 @@ class TypeInfo:
             "api_visible": self.api_visible,
             "cloud_file_transport": self.cloud_file_transport,
             "icon": self.icon,
+            # The field holding a row's OWN icon; None = this type's things all show ``icon``.
+            "icon_field": self.icon_field,
             "display_name": self.display_name,
             "parent_type": self.parent_type,
             "view_of": self.view_of._asdict() if self.view_of else None,
@@ -1619,6 +1621,12 @@ class SchemaRegistry:
         """The types that only show rows of another type (``TypeInfo.view_of``)."""
         cls._ensure_loaded()
         return [info for info in cls._types.values() if info.view_of]
+
+    @classmethod
+    def with_own_icon(cls) -> list[TypeInfo]:
+        """The types whose things can have an icon of their own (``TypeInfo.icon_field``)."""
+        cls._ensure_loaded()
+        return [info for info in cls._types.values() if info.icon_field]
 
     @classmethod
     def shown_type(cls, type_name: str, row: Any) -> str:

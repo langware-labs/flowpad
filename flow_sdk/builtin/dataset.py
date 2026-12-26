@@ -47,6 +47,7 @@ from pydantic import ValidationError, computed_field, model_validator
 
 from flow_sdk.api.api_types.api_field import APIField, NoDBAPIField, Persist, Sharing
 from flow_sdk.core import Entity, action
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.datasets.projection import ROW_KEY, delete_through, is_link, key_field, write_through
 from flow_sdk.datasets.stores import NotSetUp
@@ -231,7 +232,7 @@ def _refused(exc: "LinkError | ConflictError", status_code: int) -> ApiFailRespo
     return ApiFailResponse(message=str(exc), status_code=status_code, data={"errors": exc.errors, "details": exc.details})
 
 
-class Dataset(ProjectedFields, Entity):
+class Dataset(ProjectedFields, OwnIcon, Entity):
     """A dataset folder — the ROW. Its shape on disk is ``DatasetManifestSpec``
     (``TypeInfo.asset_spec``); where ``dataset.json`` lands and how the rows
     are laid out is the disk serializer's, driven by ``TypeInfo``

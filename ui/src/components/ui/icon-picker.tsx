@@ -67,6 +67,7 @@ export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, action, gri
   );
   const selected = value ? iconValueTag(value, packs) : null;
   const titles: Record<string, string> = { [COMMON_GROUP]: t`Common`, brands: t`Brands` };
+  for (const pack of packs) if (pack.mine || pack.title) titles[pack.kind] = pack.mine ? t`My icons` : pack.title!;
 
   return (
     <div className="space-y-2">

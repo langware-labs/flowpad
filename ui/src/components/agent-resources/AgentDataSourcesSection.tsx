@@ -6,7 +6,7 @@ import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator
 import { useProjectDependencies } from '@src/hooks/use-project-dependencies';
 import { NavigatorSection } from '@src/components/navigator-panel/NavigatorSection';
 import { isKnowledgeSource, isMessageDriverSpec, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
-import { sourceIcon } from '@src/components/data-sources/source-icon';
+import { SourceGlyph } from '@src/components/data-sources/SourceGlyph';
 import { statusStyle } from '@src/components/data-sources/status-style';
 import { healthStyle } from '@src/components/data-sources/health-style';
 import { SourceSetupButton } from '@src/components/data-sources/SourceSetupButton';
@@ -17,7 +17,7 @@ import { SteppedDialogContent } from '@src/components/ui/stepped-dialog';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { notify } from '@src/notifications';
-import { Empty, IconButton, ResourceRow } from './parts';
+import { Empty, IconButton, ResourceRow, ROW_ICON } from './parts';
 
 const DataSourceDialog = lazy(() =>
   import('@src/components/data-sources/DataSourceDialog').then((m) => ({ default: m.DataSourceDialog })),
@@ -68,7 +68,7 @@ export function SourceDependencyRows({ states, sources, onOpen, isOpen, onRemove
     const resolution = state.state !== 'ready' ? state.reason || state.state : '';
     return <ResourceRow
       key={`${state.source}:${state.name}:${index}`}
-      icon={source ? sourceIcon(specFor(source.provider), source.channel) : iconForType(DataSource.type)}
+      icon={source ? <SourceGlyph source={source} spec={specFor(source.provider)} className={ROW_ICON} /> : iconForType(DataSource.type)}
       label={name}
       detail={[provenance, resolution || status].filter(Boolean).join(' · ')}
       selected={!!ref && isOpen(ref.toString())}
@@ -202,7 +202,7 @@ export function AgentDataSourcesSection({ project, agent, ownedSources, sourcesL
       emptyState={<Empty><Trans>Add a project data source to include its packages</Trans></Empty>}
     >
       <SourceDependencyRows states={sourceStates} sources={attached} onOpen={onOpen} isOpen={isOpen} onRemove={(name) => void remove(name)} removing={removing} />
-      {legacy.map((source) => <ResourceRow key={source.id} icon={sourceIcon(specFor(source.provider), source.channel)} label={source.name} selected={isOpen(source.typeId.toString())} onOpen={() => onOpen(source.typeId.toString())} testId={`agent-resource-row-${source.typeId.toString()}`}
+      {legacy.map((source) => <ResourceRow key={source.id} icon={<SourceGlyph source={source} spec={specFor(source.provider)} className={ROW_ICON} />} label={source.name} selected={isOpen(source.typeId.toString())} onOpen={() => onOpen(source.typeId.toString())} testId={`agent-resource-row-${source.typeId.toString()}`}
         action={<>{source.needsSetup ? <SourceSetupButton source={source} /> : <SetupStagesButton source={source} spec={specFor(source.provider)} />}<IconButton icon={Trash2} label={t`Delete ${source.name}`} onClick={() => onDelete(source)} testId={`agent-resource-delete-data-source-${source.id}`} /></>}
       />)}
     </NavigatorSection>

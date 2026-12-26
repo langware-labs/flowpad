@@ -28,7 +28,7 @@ def keeps_its_id(type_name: str) -> bool:
     return info is not None and info.keeps_its_id
 
 
-def _on_disk(entity: Any) -> bool:
+def on_disk(entity: Any) -> bool:
     ref = str(getattr(entity, "asset_ref", "") or "")
     return bool(ref) and Path(ref).exists()
 
@@ -98,16 +98,16 @@ async def find_here(asset: ExchangedAsset) -> Any:
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     row = await entity_of(asset.typeid)
-    if _on_disk(row):
+    if on_disk(row):
         return row
     for copy in await copies_of(asset):
         row = await installed_entity(copy) if copy.installed else None
-        if _on_disk(row):
+        if on_disk(row):
             return row
     if not (asset.shipped or asset.origin_key):
         return None
     for row in await SchemaRegistry.get_entity_cls(asset.type).get_all({"name": asset.name}) or []:
-        if not _on_disk(row):
+        if not on_disk(row):
             continue
         if row.scope == "system" if asset.shipped else await _origin_key(row) == asset.origin_key:
             return row
@@ -122,7 +122,7 @@ async def _named(type_name: str, name: str, near: Any) -> Any:
     """An asset another one names by its name: in the same project first, then the person's own."""
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
-    rows = [r for r in await SchemaRegistry.get_entity_cls(type_name).get_all({"name": name}) or [] if _on_disk(r)]
+    rows = [r for r in await SchemaRegistry.get_entity_cls(type_name).get_all({"name": name}) or [] if on_disk(r)]
     return next((r for r in rows if near.project_id and r.project_id == near.project_id), None) or next(
         (r for r in rows if r.scope in ("user", "system")), None
     )
@@ -143,6 +143,8 @@ async def _named_by(entity: Any) -> tuple[list[str], list[tuple[str, str]]]:
                 typeids.append(str(one))
             elif isinstance(one, str):
                 names.append((type_name, one))
+    if getattr(entity, "icon_pack", None):  # its own icon was drawn by somebody, and is in their pack
+        typeids.append(entity.icon_pack)
     if entity.get_type() == "data_source" and entity.provider:
         names.append(("data_driver", entity.provider))
     declared = getattr(entity, "dependencies", None)
@@ -170,7 +172,7 @@ async def needs_of(entity: Any) -> tuple[list[Any], list[str]]:
             if key in seen:
                 continue
             seen.add(key)
-            if not _on_disk(row):
+            if not on_disk(row):
                 missing.append(key)
                 continue
             if row.scope == "system":

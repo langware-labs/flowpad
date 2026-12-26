@@ -14,9 +14,11 @@ from flow_sdk.asset_exchange.possession import (
     find_here,
     keeps_its_id,
     needs_of,
+    on_disk,
     what_to_give,
 )
 from flow_sdk.asset_exchange.reading import Exchange, Facts, Shared, arrived, line_of, read
+from flow_sdk.icons.registry import FAMILY as ICON_PACK
 from flow_sdk.schema.data_spec.asset_exchange_spec import (
     ASSET_NEED_TYPE,
     ASSET_REQUEST_TYPE,
@@ -86,7 +88,32 @@ class AssetExchange:
         return [x.asset for x in await self._exchanges() if x.needed and x.asset.type == type_name]
 
     async def _exchanges(self, me: Optional[set[str]] = None) -> list[Exchange]:
-        return read(await self._conversation.messages(), me if me is not None else await _me())
+        messages = await self._conversation.messages()
+        found = read(messages, me if me is not None else await _me())
+        return [*found, *await self._missing_icons(messages, {x.asset.typeid for x in found})]
+
+    async def _missing_icons(self, messages: "list[FlowMessage]", named: set[str]) -> list[Exchange]:
+        """The icon packs that what was installed from here is drawn with, and that did not come along: it shows its
+        type's icon meanwhile, so the conversation needs them without anybody having to say so."""
+        from flow_sdk.app.actions.message_attachment_action import installed_entity  # noqa: PLC0415
+        from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
+        from flow_sdk.icons.registry import PERSONAL_PACK, personal_pack_title  # noqa: PLC0415
+
+        senders = {str(message.id): str(message.sender_name or "") for message in messages}
+        missing: dict[str, Exchange] = {}
+        for row in await MessageAttachment.get_all({"conversation_id": self._id}) or []:
+            entity = await installed_entity(row) if row.installed and row.flow_message_id in senders else None
+            pack = getattr(entity, "icon_pack", None)
+            if not pack or pack in named or pack in missing or on_disk(await entity_of(pack)):
+                continue
+            kind = str(getattr(entity, entity.type_info.icon_field) or "").rpartition(".")[0]
+            owner = senders[row.flow_message_id] if kind.startswith(PERSONAL_PACK) else ""
+            missing[pack] = Exchange(
+                asset=ExchangedAsset(typeid=pack, name=kind, title=personal_pack_title(owner)),
+                message_id=row.flow_message_id,
+                needed=True,
+            )
+        return list(missing.values())
 
     async def _facts(self, x: Exchange, *, wait: bool) -> Facts:
         typeid = x.asset.typeid
@@ -187,6 +214,8 @@ class AssetExchange:
             include_gitignored=include_gitignored,
         )
         for typeid in missing:
+            if split_typeid(typeid)[0] == ICON_PACK:
+                continue  # whoever installs it is told by ``_missing_icons``
             copy = await hub.ask(typeid)
             name = copy.entry.name if copy else ""
             await self._send_need(ExchangedAsset(typeid=typeid, name=name or split_typeid(typeid)[0]))

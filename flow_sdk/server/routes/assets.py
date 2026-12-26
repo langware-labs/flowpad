@@ -2,7 +2,8 @@
 
 Endpoints:
 - ``GET /api/v1/assets/types``    — registered user-asset entity types.
-- ``GET /api/v1/assets/shown-types`` — the rows shown as another type than their own.
+- ``GET /api/v1/assets/shown-types`` — the rows shown as another type than their own, or with an icon of their own.
+- ``GET /api/v1/assets/nano-app`` — the nano-app an .html file is, or null.
 - ``GET /api/v1/assets/by-path``  — entities whose ``asset_ref`` lives under
   one or more folders. Thin wrapper over ``Entity.assets_by_path``.
 - ``GET /api/v1/assets/resolve``  — THE path → asset resolver: type, id,
@@ -126,11 +127,29 @@ async def get_asset_types():
 @router.get("/api/v1/assets/shown-types")
 async def get_shown_types():
     """Every row shown as another type than its own (``TypeInfo.view_of``: a doc with statements), as
-    ``{id, type, path, shown_as}``. One short list for the whole app: tabs, crumbs and file rows look a doc
-    up in it, by id or by path, instead of each asking."""
+    ``{id, type, path, shown_as}``, and every row with an icon of its own, as ``{id, type, path, icon, icon_pack}``.
+    Two short lists for the whole app: tabs, crumbs and file rows look a thing up in them, by id or by path, instead
+    of each asking."""
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
 
-    return JSONResponse(content={"status": "SUCCESS", "data": {"shown": await get_db_driver().list_shown_types()}})
+    db = get_db_driver()
+    return JSONResponse(content={
+        "status": "SUCCESS", "data": {"shown": await db.list_shown_types(), "icons": await db.list_own_icons()},
+    })
+
+
+@router.get("/api/v1/assets/nano-app")
+async def get_nano_app(path: str = Query(..., description="Absolute path of an .html file.")):
+    """The nano-app the file is, as ``{typeid, title, icon, icon_pack}``; ``null`` for any other file."""
+    from flow_sdk.builtin.file import nano_app_file  # noqa: PLC0415
+
+    found = await nano_app_file(path)
+    if found is None:
+        return JSONResponse(content={"status": "SUCCESS", "data": None})
+    file, app = found
+    return JSONResponse(content={"status": "SUCCESS", "data": {
+        "typeid": str(file.typeid), "title": app.title or app.name, "icon": app.icon, "icon_pack": app.icon_pack,
+    }})
 
 
 @router.get("/api/v1/assets/markdown-files")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -212,6 +213,27 @@ def _save_document(path: str | Path, patch: DocumentPatch, *, expected_revision:
         return read_document_bytes(after)
 
 
+def _patch_json_header(path: Path, patch: DocumentPatch, expected_revision: str | None) -> AssetDocument:
+    """Patch the header keys of a JSON manifest that is no entity document (``deck.json``, ``dataset.json``): under its
+    ``metadata`` section when it has one, else at the top. Every other key, and their order, stays."""
+    from flow_sdk.assets.identity_carrier import dump_json_document  # noqa: PLC0415 — cycle
+
+    with capsule_lock(path):
+        before = path.read_bytes()
+        if expected_revision is not None and expected_revision != content_revision(before):
+            raise DocumentConflict(path, content_revision(before))
+        document = json.loads(before)
+        if not isinstance(document, dict):
+            raise ValueError(f"{path.name} is not a JSON object")
+        header = document["metadata"] if isinstance(document.get("metadata"), dict) else document
+        for key in patch.drop_fields:
+            header.pop(key, None)
+        header.update(patch.set_fields)
+        after = dump_json_document(document).encode("utf-8")
+        atomic_write(path, after)
+        return read_document_bytes(after)
+
+
 def update_document(path: str | Path, patch: DocumentPatch, *, expected_revision: str | None = None,
                     version_base: str | None = None, info: Any = None) -> AssetDocument:
     """Patch an existing document under its shared writer lock. An entity document (``<type>.json``
@@ -222,6 +244,8 @@ def update_document(path: str | Path, patch: DocumentPatch, *, expected_revision
 
     if (info := info if info is not None else entity_info_for(path)) is not None:
         return patch_entity_document(path, patch, expected_revision=expected_revision, version_base=version_base, info=info)
+    if patch.body is None and Path(path).suffix.lower() == ".json":
+        return _patch_json_header(Path(path).resolve(), patch, expected_revision)
     return _save_document(path, patch, expected_revision=expected_revision, version_base=version_base)
 
 

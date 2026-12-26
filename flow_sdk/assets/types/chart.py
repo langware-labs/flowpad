@@ -9,6 +9,7 @@ from flow_sdk.assets.types.chart_spec import ChartFormat
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.icons.own import own_icon
 
 CHART_MD = "CHART.md"
 
@@ -178,6 +179,7 @@ def extract_chart(ref: FSRef, resolved_id: str) -> list[FSRecord]:
         # Row fields, not just metadata: the editor picks its view from the row's format
         # and sends feedback to the row's session.
         "format": declared_chart_format(fm),
+        **own_icon(fm),
     }
     if isinstance(fm.get("session"), str) and fm["session"]:
         rec_kwargs["session"] = fm["session"]

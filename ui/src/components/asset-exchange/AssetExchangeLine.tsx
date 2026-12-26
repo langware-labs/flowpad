@@ -23,7 +23,7 @@ import {
 import { usePeople } from '@src/components/contacts/person';
 import { avatarColorForParticipant } from '@src/components/conversation/avatar-color';
 import { participantInitials } from '@src/components/conversation/participant-display';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { GitignoredNotice } from '@src/components/share-to-conversation/GitignoredNotice';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
 import { Button } from '@src/components/ui/button';
@@ -48,6 +48,7 @@ const WORDS: Record<string, MessageDescriptor> = {
   data_driver: msg`channel`,
   data_source: msg`data source`,
   markdown: msg`document`,
+  icon_pack: msg`icons`,
 };
 const wordFor = (type: string) => (WORDS[type] ? i18n._(WORDS[type]) : humanizeType(type).toLowerCase());
 
@@ -108,7 +109,8 @@ function Asked({ people, word }: { people: ExchangePerson[]; word: string }) {
 
 /** Its own icon once it is here, its type's until then. */
 function AssetIcon({ type, entity }: { type: string; entity: AnyEntity | null | undefined }) {
-  return entity instanceof WebApp ? <WebAppIcon app={entity} /> : createElement(iconForType(type), { className: 'size-4 shrink-0', 'aria-hidden': true });
+  const thingIcon = useThingIcon();
+  return entity instanceof WebApp ? <WebAppIcon app={entity} /> : createElement(thingIcon(type, { id: entity?.id }), { className: 'size-4 shrink-0', 'aria-hidden': true });
 }
 
 interface AssetExchangeLineProps {

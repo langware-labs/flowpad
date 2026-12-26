@@ -4,11 +4,12 @@ from typing import Any, ClassVar, List, Optional
 from pydantic import field_validator
 
 from flow_sdk.schema.data_spec import FrontMatter
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.io.native import Text
 from flow_sdk.tags.grammar import to_tags
 
 
-class MarkdownSpec(FrontMatter):
+class MarkdownSpec(OwnIconSpec, FrontMatter):
     """A ``.md`` document under ``docs/``: the frontmatter keys a doc may
     carry and its markdown ``Body``. ``asset_type``/``title``/``links`` fall
     back to the path and the body (``derive_markdown``)."""

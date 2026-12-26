@@ -11,7 +11,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -25,7 +25,7 @@ class NudgeLogEntry(DataSpec):
     result: str
 
 
-class MonitorSpec(AssetDocumentSpec):
+class MonitorSpec(OwnIconSpec):
     main_file: ClassVar[str | None] = "monitor.json"
     #: A monitor's key -- its folder's name, and its trigger's -- is ``<agentic process id><KEY_SEP><name>``.
     KEY_SEP: ClassVar[str] = "_monitor_"

@@ -7,7 +7,6 @@ Nothing is written before ``save_icon``: ``icon_places`` only answers, so whoeve
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from collections.abc import Iterator
@@ -18,7 +17,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
-from flow_sdk.icons.registry import FAMILY, MANIFEST, icons, svg_text_problems
+from flow_sdk.icons.own import icon_field, set_icon
+from flow_sdk.icons.registry import FAMILY, MANIFEST, icons, my_pack_kind, personal_pack_title, svg_text_problems
 from flow_sdk.schema.data_spec.icon_spec import IconPackDocSpec
 
 if TYPE_CHECKING:
@@ -42,6 +42,8 @@ class IconPlace:
     root: Path
     #: The pack's folder name; also its tag namespace, unless somebody else's pack has it.
     pack: str
+    #: What others call the pack, when its name does not say it.
+    title: str = ""
 
 
 def _segment(name: str, fallback: str) -> str:
@@ -54,13 +56,16 @@ async def icon_places(entity: "Entity", *, tab: bool = False) -> list[IconPlace]
     from flow_sdk.builtin.annotation import Annotation  # noqa: PLC0415
     from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.core import Entity  # noqa: PLC0415
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
     note = isinstance(entity, Annotation)
     about = await Entity.load_by_type(entity.target_type, entity.target_id) if note else entity
     project = about if isinstance(about, Project) else await owning_project(about) if about else None
-    mine = IconPlace("mine", "My icons", get_instance_settings().user_asset_root, "my-icons")
+    me = await User.get_local()
+    title = personal_pack_title(me.name if me else "")
+    mine = IconPlace("mine", "My icons", get_instance_settings().user_asset_root, my_pack_kind(), title)
     if project is None or not project.fs_storage_mount_path or project.hidden:
         return [mine]
     root = Path(project.fs_storage_mount_path)
@@ -81,7 +86,9 @@ def _pack_folder(place: IconPlace) -> tuple[Path, dict[str, Any]]:
     taken = {pack.kind for pack in icons.packs}
     kind = next(k for k in _numbered(place.pack) if (family / k / MANIFEST).is_file() or k not in taken)
     file = family / kind / MANIFEST
-    manifest = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {"version": 1, "kind": kind}
+    manifest = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {
+        "version": 1, "kind": kind, **({"title": place.title} if place.title else {}),
+    }
     IconPackDocSpec.model_validate(manifest)
     manifest.setdefault("icons", [])
     return family / kind, manifest
@@ -132,25 +139,16 @@ async def _tab_mark(entity: "Entity") -> "Annotation":
     )
 
 
-def _icon_field(entity: "Entity") -> str:
-    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-
-    info = SchemaRegistry.get(entity.get_type())
-    if info is None or not info.icon_field:
-        raise ValueError(f"a {entity.get_type()} has no icon of its own; its tab does")
-    return info.icon_field
-
-
 async def save_icon(entity: "Entity", svg: str, name: str, *, to: Owner | None = None, tab: bool = False) -> dict[str, str]:
     """Save the drawing in one of ``icon_places`` (the default without ``to``) and show it on ``entity`` or its ``tab``.
 
     Raises ``ValueError`` with the reason, before anything is written, when it cannot."""
     from flow_sdk.builtin.annotation import Annotation  # noqa: PLC0415
-    from flow_sdk.fs_store.reindex import reparse_entity  # noqa: PLC0415
     from flow_sdk.fs_store.resolve import index_one, resolve_asset  # noqa: PLC0415
 
     holder = await _tab_mark(entity) if tab else entity
-    field = None if isinstance(holder, Annotation) else _icon_field(holder)
+    if not isinstance(holder, Annotation):
+        icon_field(holder)  # raises when it can have none
     place = next((p for p in await icon_places(entity, tab=tab) if to in (None, p.to)), None)
     if place is None:
         raise ValueError("it is in no project: save it in My icons")
@@ -158,13 +156,9 @@ async def save_icon(entity: "Entity", svg: str, name: str, *, to: Owner | None =
     folder, icon = _write_icon(place, svg, name)
     # `notify`: every open window reloads its icons, so the new one draws at once.
     await index_one(await resolve_asset(folder, write=True, type_name=FAMILY), notify=True)
-    if field is None:
+    if isinstance(holder, Annotation):
         holder.data = {**(holder.data or {}), "icon": icon}
         await holder.save()
-    elif getattr(holder, "asset_ref", None):  # its file says it
-        await asyncio.to_thread(holder.frontmatter.set, field, icon)
-        await reparse_entity(holder, write=False)
     else:
-        setattr(holder, field, icon)
-        await holder.save()
+        await set_icon(holder, icon)
     return {"icon": icon, "to": place.to, "place": place.name, "folder": str(folder)}

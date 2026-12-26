@@ -5,7 +5,7 @@ import { glyphActionClassName } from '@src/components/entity-actions/action-butt
 import { WikiTip } from '@src/components/wiki-tip';
 import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
-import { Cloud, GitBranch, HardDrive, type LucideProps } from 'lucide-react';
+import { Cloud, GitBranch, HardDrive, type LucideIcon, type LucideProps } from 'lucide-react';
 import type { ComponentType, MouseEvent, ReactElement, ReactNode } from 'react';
 import { iconForType } from '../icons/iconRegistry';
 import { IconWithBadge } from '../icons/IconWithBadge';
@@ -40,6 +40,8 @@ export type EntityLocationLinkProps = {
 export type EntityIconProps = Omit<LucideProps, 'ref' | 'type' | 'size'> &
   EntityLocationLinkProps & {
     type: string;
+    /** The glyph of this one thing, when it is not its type's (`ShownEntityIcon`). */
+    Icon?: LucideIcon;
     remote?: boolean;
     size?: number;
     density?: EntityIconDensity;
@@ -241,6 +243,7 @@ function EntityIconFrame({
 
 export function EntityIcon({
   type,
+  Icon: ThingIcon,
   remote,
   size,
   density = 'default',
@@ -256,7 +259,7 @@ export function EntityIcon({
   'aria-hidden': ariaHiddenValue,
   ...iconProps
 }: EntityIconProps): ReactElement {
-  const Icon = iconForType(type);
+  const Icon = ThingIcon ?? iconForType(type);
   const typeSize = size ?? (density === 'compact' ? 14 : 16);
   const ariaHidden = isAriaHidden(ariaHiddenValue);
 

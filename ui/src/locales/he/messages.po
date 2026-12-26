@@ -8458,11 +8458,12 @@ msgstr "שינוי התרשים"
 msgid "Change destination"
 msgstr "שינוי יעד"
 
+#: src/components/icons/EntityIconPicker.tsx
+#: src/components/icons/EntityIconPicker.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/tabs/TabStrip.tsx
 #: src/components/tabs/TabStrip.tsx
-#: src/components/webapp-display/WebAppIconPicker.tsx
 msgid "Change icon"
 msgstr "שינוי סמל"
 
@@ -9136,6 +9137,7 @@ msgstr "סיווג ההודעה"
 msgid "classify it under {root}"
 msgstr "סיווג ההודעה תחת {root}"
 
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Classify now"
 msgstr "סיווג עכשיו"
@@ -19763,6 +19765,10 @@ msgstr "אני רוצה…  (למשל אימייל, slack, יומן)"
 msgid "Icon"
 msgstr "סמל"
 
+#: src/components/asset-exchange/AssetExchangeLine.tsx
+msgid "icons"
+msgstr "אייקונים"
+
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icons"
@@ -24163,6 +24169,10 @@ msgstr "הנכסים שלי בלבד"
 #: src/components/automations/AutomationsNavigator.tsx
 msgid "My automations"
 msgstr "האוטומציות שלי"
+
+#: src/components/ui/icon-picker.tsx
+msgid "My icons"
+msgstr "האייקונים שלי"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "My phone"
@@ -40771,6 +40781,10 @@ msgstr "ה-hub דחה את כניסת ה-Flowpad השמורה"
 #: src/components/account/user-info.tsx
 msgid "The hub refused this client."
 msgstr "ה-Hub דחה את הלקוח הזה."
+
+#: src/components/icons/EntityIconPicker.tsx
+msgid "The icon could not be saved"
+msgstr "לא ניתן היה לשמור את האייקון"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The id your server's API uses for the number (not the phone number itself)."

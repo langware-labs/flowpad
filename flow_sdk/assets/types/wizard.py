@@ -11,6 +11,7 @@ from flow_sdk.assets.identity import main_file_mtime
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.icons.own import own_icon
 from flow_sdk.schema.data_spec.wizard_spec import WizardIssueSpec, WizardSpec
 
 _log = logging.getLogger(__name__)
@@ -129,6 +130,7 @@ def extract_wizard(ref: FSRef, resolved_id: str) -> list[FSRecord]:
     if spec and spec.description:
         rec_kwargs["description"] = spec.description
     if spec:
+        rec_kwargs.update(own_icon(spec.model_dump(exclude_unset=True)))
         rec_kwargs["metadata"] = {
             "enabled": spec.enabled,
             "version": spec.version,

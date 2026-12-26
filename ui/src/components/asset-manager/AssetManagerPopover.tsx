@@ -36,7 +36,8 @@ import { workerIcon, workerLabel } from '@src/components/lens-viewer/shared/tran
 import { FusionSpinner } from '@src/components/icons/FusionSpinner';
 import { WikiTip } from '@src/components/wiki-tip';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { EntityIcon, useEntityLocationLabel } from '@src/components/graph-view/ui/EntityIcon';
+import { useEntityLocationLabel } from '@src/components/graph-view/ui/EntityIcon';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import {
   basename as _basename,
   descriptorKey,
@@ -1053,8 +1054,9 @@ export function AssetRow({
         aria-label={openActionAria}
         data-testid={`asset-manager-open-${descriptor.typeid}-${descriptor.source}`}
       >
-        <EntityIcon
+        <ShownEntityIcon
           type={type}
+          id={new TypeId(descriptor.typeid).id}
           remote={descriptor.remote}
           showLocationTooltip={false}
           density="compact"

@@ -65,12 +65,16 @@ function linesOfMessages(messages: readonly FlowMessage[]): AssetExchangeLine[] 
 export function useAssetExchange(conversationId: string | null | undefined): AssetLines {
   const messages = useConversationMessages(conversationId);
   const here = dataContext.caps.localFiles;
-  // Nothing is asked for a conversation where nobody spoke of an asset. An asset attached to an ordinary message
-  // counts once somebody names it, so every message that carries one says "read again".
-  const stamp = useMemo(() => {
-    if (!messages.some((fm) => assetValueOf(fm))) return '';
-    return messages.flatMap((fm) => ((fm.attachment ?? []).some((a) => a?.attachment_type === AttachmentType.TYPE_ID) ? [fm.id] : [])).join();
-  }, [messages]);
+  // Nothing is asked for a conversation that no asset came through. One attached to an ordinary message counts: once
+  // somebody names it, and when it is drawn with icons that did not come along.
+  const stamp = useMemo(
+    () =>
+      messages
+        .filter((fm) => assetValueOf(fm) || (fm.attachment ?? []).some((a) => a?.attachment_type === AttachmentType.TYPE_ID))
+        .map((fm) => fm.id)
+        .join(),
+    [messages],
+  );
   const client = useQueryClient();
   const { data, isPending } = useQuery({
     queryKey: [...keyOf(conversationId ?? ''), stamp],

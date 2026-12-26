@@ -8458,11 +8458,12 @@ msgstr "Change chart"
 msgid "Change destination"
 msgstr "Change destination"
 
+#: src/components/icons/EntityIconPicker.tsx
+#: src/components/icons/EntityIconPicker.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/tabs/TabStrip.tsx
 #: src/components/tabs/TabStrip.tsx
-#: src/components/webapp-display/WebAppIconPicker.tsx
 msgid "Change icon"
 msgstr "Change icon"
 
@@ -9136,6 +9137,7 @@ msgstr "classify it"
 msgid "classify it under {root}"
 msgstr "classify it under {root}"
 
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Classify now"
 msgstr "Classify now"
@@ -19763,6 +19765,10 @@ msgstr "I want…  (e.g. email, slack, calendar)"
 msgid "Icon"
 msgstr "Icon"
 
+#: src/components/asset-exchange/AssetExchangeLine.tsx
+msgid "icons"
+msgstr "icons"
+
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icons"
@@ -24163,6 +24169,10 @@ msgstr "My assets only"
 #: src/components/automations/AutomationsNavigator.tsx
 msgid "My automations"
 msgstr "My automations"
+
+#: src/components/ui/icon-picker.tsx
+msgid "My icons"
+msgstr "My icons"
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "My phone"
@@ -40771,6 +40781,10 @@ msgstr "The hub refused the stored Flowpad login"
 #: src/components/account/user-info.tsx
 msgid "The hub refused this client."
 msgstr "The hub refused this client."
+
+#: src/components/icons/EntityIconPicker.tsx
+msgid "The icon could not be saved"
+msgstr "The icon could not be saved"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The id your server's API uses for the number (not the phone number itself)."

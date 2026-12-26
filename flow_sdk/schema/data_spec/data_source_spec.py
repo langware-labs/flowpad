@@ -21,12 +21,12 @@ from pydantic import ConfigDict, Field, model_validator
 
 from flow_sdk.schema.data_spec.credential_contract import assert_value_free
 from flow_sdk.schema.data_spec.dependency_spec import Dependencies
-from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
 
 
-class DataSourceSpec(AssetDocumentSpec):
+class DataSourceSpec(OwnIconSpec):
     """``data_source.json``: which driver, with which config, owned by whom, polled how often."""
 
     main_file: ClassVar[str | None] = "data_source.json"

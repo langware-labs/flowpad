@@ -1,4 +1,4 @@
-import { Agent, AGENT_AVATAR_FILE, AGENT_AVATAR_REF, FSRef, TypeId, type AgentVersionState } from '@sdk';
+import { Agent, AGENT_AVATAR_FILE, AGENT_AVATAR_REF, FSRef, setOwnIcon, TypeId, type AgentVersionState } from '@sdk';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
@@ -322,9 +322,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
             <AgentAvatarPicker
               action={<MakeIconButton typeId={agent.typeId} />}
               value={profile.avatar}
-              onValueChange={async (value) => {
-                await save({ avatar: value });
-              }}
+              onValueChange={(value) => setOwnIcon(agent.typeId, value ?? null)}
               onImageSelected={handleAvatarImage}
               color={profile.color}
               onColorChange={(color) => void save({ color: color ?? undefined })}

@@ -3,6 +3,7 @@ from typing import Any, ClassVar, FrozenSet, List, Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.core import Entity, action
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.type_id import TypeId
@@ -11,7 +12,7 @@ from flow_sdk.schema.data_spec.task_recap_spec import TaskSavedRecapSpec
 from flow_sdk.schema.data_spec.task_spec import TaskKind, TaskStatus, TaskType
 
 
-class Task(ProjectedFields, Entity):
+class Task(ProjectedFields, OwnIcon, Entity):
     type: str = APIField(default="task")
     title: str = APIField("")
     # Task is a folder-backed markdown asset (see task_type_info): asset_ref is

@@ -6,6 +6,7 @@ import type { ContextRelation, ContextVia } from '@sdk/types/context-relation';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { compactEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { useIsDev } from '@src/components/view-mode';
 import { cn } from '@src/lib/utils';
 import { SEGMENTED_ACTIVE, SEGMENTED_GROUP, SEGMENTED_IDLE } from '@src/components/ui/segmented';
@@ -88,6 +89,7 @@ function ContextMenuPopover({
       return next;
     });
   const ContextIcon = iconForType(GraphContext.type);
+  const thingIcon = useThingIcon();
 
   // Read on every open, whoever opened it (the button here, or the controlling parent).
   const target = typeId.toString();
@@ -236,7 +238,7 @@ function ContextMenuPopover({
           >
             {visible.map((row) => {
               const Direction = DIRECTION_ICON[row.direction];
-              const TypeIcon = iconForType(row.type);
+              const TypeIcon = thingIcon(row.type, { id: new TypeId(row.typeid).id });
               const type = labelForType(row.type);
               // An entity nothing names (an untitled session) goes by the start of its id.
               const name = row.name || new TypeId(row.typeid).id.slice(0, 8);

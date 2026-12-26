@@ -35,7 +35,8 @@ line.state          # 'available': it is here
 line.local          # its typeid on this machine
 ```
 
-One line per asset, however often it is named. An asset nobody named has no line.
+One line per asset, however often it is named. An asset nobody named has no line. One exception: an installed asset drawn
+with an icon from a pack that is not here gets a line for that pack, with no message posted ([icons](../icons.md)).
 
 ## 2. Somebody asks, somebody gives
 
@@ -74,7 +75,7 @@ await conversation.assets.install("skill-<id>")     # → its typeid here; `remo
 
 - **The hub first.** A published asset is taken from the hub, else from the newest message that shared it. No access
   reads the same as not published.
-- **Share brings what the asset needs.** The hub and an ordinary attachment bring the asset alone: an agent's skill comes
+- **Share brings what the asset needs**, the pack of its own icon included. The hub and an ordinary attachment bring the asset alone: an agent's skill comes
   with it only when it is published, or attached, too.
 - **It lands** in the conversation's project, or for this person only when the conversation has none.
 - **Whoever asked gets it installed** when it is shared, also when it was shared while they were offline. Nobody

@@ -5,6 +5,7 @@ from typing import ClassVar, Optional
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.schema.data_spec import FrontMatter
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.io.native import Text
 
 
@@ -14,7 +15,7 @@ class SpecType(StrEnum):
     SUPPORT_TICKET = "support_ticket"
 
 
-class SpecDocSpec(FrontMatter):
+class SpecDocSpec(OwnIconSpec, FrontMatter):
     """``specs/<name>/spec.md`` — the shape of the document: two frontmatter
     keys and the markdown ``Body``. ``name`` is not here: it is the title, or
     the folder (``derive_spec``)."""

@@ -76,7 +76,7 @@ folder is gone leaves the list.
 ## The picker
 
 One grid, `IconGrid` (`ui/src/components/ui/icon-picker.tsx`), is behind every
-icon picker: tab, quick prompt, tag, agent, web app. It lists every pack
+icon picker: tab, quick prompt, tag, agent, web app, and the icon of any asset or channel. It lists every pack
 (`ui/src/lib/pickable-icons.ts`): the user's and the project's own packs first,
 then the common lucide icons, then the shipped packs; a search also covers every
 other lucide icon. An icon is listed once per resolved tag, so `Slack`, which
@@ -193,6 +193,33 @@ Then run `pytest tests/unit/test_icon_spec.py`. The fence
 system was built for — the same Drive source once shipped `GoogleDrive` on one
 branch and `HardDrive` on three others.
 
+## A thing with an icon of its own
+
+An asset, a channel, an app or an agent can have its own icon instead of its type's. **Its own file says it**, so it travels
+with the asset, and an older file is unchanged.
+
+| Key | What |
+|---|---|
+| `icon` (an agent: `avatar`) | a lucide name, a full tag or an emoji; absent = the type's icon |
+| `icon_pack` | the pack asset the icon comes from (`icon_pack-<id>`), only when Flowpad does not ship that pack |
+
+- **Which types**: those whose `TypeInfo.icon_field` names the field. A new one declares it, puts `OwnIcon` on its entity and
+  `OwnIconSpec` on its document; a parser without a document class reads both keys with `own_icon(header)`.
+  `tests/unit/test_own_icon.py` fails until the type is listed there. A nano-app says it in its own manifest. MCP servers, and
+  files with no place for a key (a spreadsheet, a session log), have none: their tab can.
+- **One writer**: `set_icon` (`flow_sdk/icons/own.py`), behind the `icon-set` action and `setOwnIcon` in the SDK. It refuses what
+  comes with Flowpad or a plugin, and says so when the file has a mistake that keeps it from being read.
+- **One list draws it**: `/api/v1/assets/shown-types` gives every row with an own icon, and `use-shown-types.tsx` keeps it
+  live. Draw a thing with `ShownEntityIcon` or `useThingIcon()` and pass its id (or path); `iconForType(type)` is for the type.
+- **A channel keeps its brand** as a small badge on the icon (`useSourceGlyphs`), so "Work WhatsApp" still reads as WhatsApp.
+- **Where a person changes it**: the icon beside the name in the address bar, and the big icon on a channel's or an app's page
+  (`EntityIconPicker`). An icon set on a tab still wins on that tab.
+- **An icon that did not come along**: sharing an asset in a conversation brings the whole pack its icon is in
+  ([asset exchange](snippets/asset-exchange.md)). When the pack is missing, the thing shows its type's icon, and the
+  conversation it came from (and its picker) offers to ask for the icons or install them.
+- A Flowpad older than this refuses an automation, a wizard or an app whose file has `icon_pack` (their files take no unknown
+  key), and an automation or a wizard with `icon`.
+
 ## An icon somebody makes
 
 The wand beside a picker's search (`ui/src/components/icons/MakeIconButton.tsx`, a [Vibe button](modes/vibe_mode.md)) opens a
@@ -203,18 +230,21 @@ that chat's job; `flow icons places` and `flow icons save` are its two commands,
 
 | The icon of | Saved in | Or, if they say so |
 |---|---|---|
-| a tab | **My icons**: `<user assets>/agentic-assets/icon_pack/my-icons/` | the pack of the project the thing is in |
+| a tab | **My icons**: `<user assets>/agentic-assets/icon_pack/my-icons-<machine>/` | the pack of the project the thing is in |
 | a quick prompt | My icons | the pack of the project it is kept in, if any |
-| an agent, a web app, or anything else in a project | that project's pack: `<project>/agentic-assets/icon_pack/<project>-icons/` | My icons |
-| a tag, or anything in no project | My icons | |
+| an agent, a web app, a channel, or any other asset in a project | that project's pack: `<project>/agentic-assets/icon_pack/<project>-icons/` | My icons |
+| a tag, a personal channel, or anything in no project | My icons | |
+
+A personal pack has six letters of the machine's id in its name, so two people's icons never answer for one tag. Its `title`
+("Dana's icons") is what others see.
 
 - `save_icon` checks the drawing (`svg_text_problems`), adds it to the pack (creating the pack; a name in use gets a number,
   never an overwrite), indexes it, and sets it: the type's `TypeInfo.icon_field`, the quick prompt's annotation, or the
-  tab's mark. **A new type with an icon of its own declares `icon_field`** and passes its id to the picker's button.
+  tab's mark.
 - **It draws at once in every open window**: a pack's index event makes the app fetch the packs again (`ts_sdk/src/main.ts`). A
   pack that arrives with a whole project's index, which sends no event per pack, shows after a reload.
-- A project's icon is a new file in the project, left uncommitted. Whoever does not have the pack (a teammate, the hub) sees
-  the thing's normal fallback.
+- A project's icon is a new file in the project, left uncommitted. Whoever does not have the pack (a teammate before it is
+  committed, the hub) sees the thing's normal fallback.
 - No button on the hub (no session can run there), and none that works while a tag has unsaved edits: the chat leaves the page.
 
 ## What is deliberately NOT in the icon system

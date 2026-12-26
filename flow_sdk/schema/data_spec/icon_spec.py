@@ -123,6 +123,8 @@ class IconPackSpec(DataSpec):
     #: URL root the pack's ``asset`` paths hang off. Empty ⇒ the icons are in
     #: the renderer's bundle and there is nothing to fetch.
     base: str = ""
+    #: What a person calls the pack (``Dana's icons``); empty = its kind says it.
+    title: str = ""
     license: str = ""
     #: Empty ⇒ a declared family the bundle already has (``lucide``).
     icons: list[IconSpec] = []
@@ -153,6 +155,8 @@ class IconPackPayload(IconPackSpec):
     #: Leaf names the pack has artwork for. Only a bundle pack needs it — an
     #: enumerated pack's ``icons`` already say.
     served: list[str] = []
+    #: The pack this Flowpad saves its own person's icons in.
+    mine: bool = False
 
 
 class IconPackDocSpec(AssetDocumentSpec):
@@ -171,6 +175,7 @@ class IconPackDocSpec(AssetDocumentSpec):
     version: int = 1
     #: The pack's tag namespace -- every icon is ``<kind>.<icon kind>``.
     kind: str
+    title: str = ""
     license: str = ""
     icons: list[IconSpec] = []
 
