@@ -104,18 +104,6 @@ describe('typed', () => {
     expect(quickTagRows({ tags, ...list }).first).toBe('support.billing.refunds.policy');
   });
 
-  it('goes only to the place that was chosen, and is the tag already there when it has that name', () => {
-    const list = { value: 'support.billing.refunds', into: 'support.billing' };
-    expect(draw({ ...list, text: 'Policy' })).toEqual([
-      'path support',
-      '  path support.billing',
-      '    new support.billing.policy',
-    ]);
-    expect(draw({ ...list, text: 'invoices' }).at(-1)).toBe('    tag support.billing.invoices');
-    expect(quickTagRows({ tags, ...list, text: 'invoices' }).first).toBe('support.billing.invoices');
-    expect(draw({ ...list, into: '', text: 'policy' })).toEqual(['new policy']);
-  });
-
   it('puts the tags that match first, best and most used first, and Enter takes the best', () => {
     const list = { value: 'support.shipping', text: 'pri' };
     expect(draw(list).slice(0, 4)).toEqual(['path sales', '  tag sales.pricing', '  tag sales.prices', '--']);

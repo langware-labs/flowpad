@@ -226,8 +226,9 @@ test('4 · a failed automation: from the tag to why it failed, and a fix to save
   const open = await menu(page, dana);
   await expect(open.getByTestId('message-tags-automations')).toHaveText('You have 3 automations');
   await open.getByTestId('message-tags-automations').click();
-  const failed = open.locator('li').filter({ hasText: failing.name });
+  const failed = open.locator('li[data-status="failed"]');
   await expect(failed).toContainText('Failed');
+  await expect(failed, 'what it does, not its name').toContainText('run the script');
   await menuFits(open, 'message-tags-advanced');
   await page.setViewportSize(full);
   await failed.getByRole('button').first().click();

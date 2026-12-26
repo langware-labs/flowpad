@@ -78,8 +78,7 @@ function withPlaces(rows: QuickTagRow[], path: string[]): QuickTagRow[] {
  *
  * Nothing typed: the tags around `value` (what is above it, what is beside each of those, and what is right under
  * it), its own branch first, with the places for a new one; or, with no value, the top level with the most used
- * first. Typed: the tags that match, then the typed name at each place it can go, from under `value` up to the top;
- * with a place chosen (`into`, the tag it goes under), only there.
+ * first. Typed: the tags that match, then the typed name at each place it can go, from under `value` up to the top.
  *
  * `root` is the branch this place picks from; a value from outside it is shown in the whole tree.
  */
@@ -89,7 +88,6 @@ export function quickTagRows({
   value,
   others = [],
   text = '',
-  into = null,
 }: {
   tags: Pick<TagNode, 'name' | 'count' | 'system'>[];
   root?: string;
@@ -97,7 +95,6 @@ export function quickTagRows({
   /** Tags the thing has besides `value`: shown, not to be picked again. */
   others?: string[];
   text?: string;
-  into?: string | null;
 }): QuickTagList {
   const top = value && root && !tagIsWithin(value, root) ? '' : root;
   // Flowpad's own event names are tags too: they show where they are used, or where their branch is the one picked from.
@@ -130,12 +127,6 @@ export function quickTagRows({
   if (!written) return { rows: [], first: null, more: 0 };
   const underTop = !!top && written.startsWith(`${top}.`);
   const typed = underTop ? written.slice(top.length + 1) : written;
-  if (into !== null) {
-    const name = into ? `${into}.${typed}` : typed;
-    const rows = outline([name], top, new Set([name]));
-    if (!names.has(name)) rows.splice(-1, 1, { kind: 'new', name, depth: rows.length - 1 });
-    return { rows, first: others.includes(name) ? null : name, more: 0 };
-  }
   const below = (name: string) => (top ? name.slice(top.length + 1) : name);
   const near = (name: string) => distance(below(name), typed);
   const all = [...names]

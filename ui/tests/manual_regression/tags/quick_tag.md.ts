@@ -90,7 +90,7 @@ function changes(page: Page, at: () => Locator, stored: () => Promise<string>, t
         await byId(page, `quick-tag-new-${name}`).click();
         await now(name);
       }
-      // The place first, then the name. The tag is on the top level of its place now, with nothing above it.
+      // Written in the row of its place. The tag is on the top level of its place now, with nothing above it.
       for (const [parent, name] of [
         [top.slice(0, -1), `${top}qa_new_beside${stamp}`],
         [`${top}qa_new_beside${stamp}`, `${top}qa_new_beside${stamp}.under${stamp}`],

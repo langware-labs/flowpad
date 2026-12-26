@@ -120,25 +120,29 @@ describe('another tag', () => {
     expect(onReplace.mock.calls).toEqual([[REFUNDS, name]]);
   });
 
-  it('makes a new one at the place that was clicked, or taken with the arrows', async () => {
-    const { user, onReplace } = mount();
+  it('makes a new one where it is written: one click or arrow to the place, its name, Enter', async () => {
+    const { user, onReplace } = mount([REFUNDS, 'support.shipping']);
     await openPencil(user);
-    await user.click(screen.getByText('New tag beside billing'));
-    await user.keyboard('{Enter}'); // no name yet
+    await user.click(screen.getByLabelText('New tag beside billing'));
+    await user.keyboard('{Enter}!!{Enter}'); // no name yet, then none that can be one
+    expect(screen.getByText('Use letters, numbers, - and _.')).toBeTruthy();
+    await user.keyboard('{Backspace}{Backspace}shipping{Enter}'); // the thing has it
     expect(api.define).not.toHaveBeenCalled();
-    await user.click(screen.getByText('New tag beside refunds')); // another place after all
+    await user.click(screen.getByLabelText('New tag beside refunds')); // another place after all
     await user.keyboard('Policy{Enter}');
     await closed();
     await openPencil(user);
-    await user.keyboard('{ArrowDown}{Enter}');
-    expect(screen.getByRole('option', { name: 'New tag under refunds' }).getAttribute('aria-selected')).toBe('true');
-    await user.keyboard('partial{Enter}'); // there is one
+    await user.keyboard('{ArrowDown}partial{Enter}'); // right under the tag, and there is one
     await closed();
     expect(api.define.mock.calls).toEqual([['support.billing.policy', undefined, 'p1']]);
     expect(onReplace.mock.calls).toEqual([
       [REFUNDS, 'support.billing.policy'],
       [REFUNDS, `${REFUNDS}.partial`],
     ]);
+    await openPencil(user);
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // the arrows go on, past the place
+    await closed();
+    expect(onReplace).toHaveBeenLastCalledWith(REFUNDS, `${REFUNDS}.partial`);
   });
 
   it('is all there from the keyboard: Enter takes the match, the arrows go on, Escape changes nothing', async () => {

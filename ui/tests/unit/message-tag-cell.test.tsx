@@ -24,7 +24,7 @@ vi.mock('@tanstack/react-query', () => ({
   }),
   useMutation: ({ mutationFn }: { mutationFn: (value?: unknown) => Promise<unknown> }) => ({ mutate: (value?: unknown) => void mutationFn(value), mutateAsync: vi.fn() }),
 }));
-const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } } }> }));
+const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } }; then?: { kind: string; target?: string; prompt?: string }[] }> }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
 
 import { AutomationRunList, MessageTags } from '@src/components/tags/MessageTags';
@@ -244,7 +244,10 @@ describe('MessageTags on a message bubble', () => {
 });
 
 describe('AutomationRunList', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    rules.length = 0;
+  });
 
   it('groups automations under each tag with its own +; a ran one opens its run', () => {
     const entries = [
@@ -264,11 +267,16 @@ describe('AutomationRunList', () => {
     expect(openDock).toHaveBeenCalledTimes(2);
   });
 
-  it('an automation that never ran says so and runs on one click', () => {
+  it('an automation that never ran says so, and what it ends up doing, and runs on one click', () => {
     const run = vi.fn(() => Promise.resolve());
+    const event = { message_tags: ['stream_inbox.newsletter'] };
+    rules.push({ id: 't1', enabled: true, when: { event }, then: [{ kind: 'mark_read' }, { kind: 'archive' }] });
+    rules.push({ id: 't2', enabled: true, when: { event }, then: [{ kind: 'run_agent', target: 'prompt-runner', prompt: 'Sum it up' }] });
     const row = { id: 'm1:t1', trigger_id: 't1', automation_name: 'Archive later', tag: 'stream_inbox.newsletter', status: 'not_run' } as const;
-    render(<AutomationRunList entries={[row]} context={{}} onRun={run} />);
+    render(<AutomationRunList entries={[row, { ...row, id: 'e2', trigger_id: 't2', status: 'queued' }]} context={{}} onRun={run} />);
+    expect(screen.getByText('Sum it up')).toBeTruthy();
     expect(screen.getByTestId('conversation-automation-m1:t1').textContent).toContain('Not run');
+    expect(screen.getByText('archive the conversation').title).toBe('Archive later');
     fireEvent.click(screen.getByTestId('automation-run'));
     expect(run).toHaveBeenCalledTimes(1);
   });

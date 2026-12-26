@@ -4,6 +4,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
   dataManager,
   FlowMessage,
+  PROMPT_WORKER,
   QueryRequest,
   Tag,
   tagIsWithin,
@@ -15,6 +16,7 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
+import { useAutomationWords } from '@src/components/automations/automation-words';
 import { IconButton } from '@src/components/agent-resources/parts';
 import { EntityChip, iconForEntity } from '@src/components/conversation/EntityChip';
 import { badgeVariants } from '@src/components/ui/badge';
@@ -517,8 +519,9 @@ function TagCard({
   );
 }
 
-/** Automation queue entries as rows: name, the tag that started it, how long ago, its status. Takes the
- *  entries, so a conversation's list and (later) one message's list are the same component. */
+/** Automation queue entries as rows: the last thing the automation does (its name on hover, and instead once it is
+ *  deleted), the tag that started it, how long ago, its status. Takes the entries, so a conversation's list and
+ *  (later) one message's list are the same component. */
 export function AutomationRunList({
   entries,
   context,
@@ -535,6 +538,8 @@ export function AutomationRunList({
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const colors = useTagColors();
+  const words = useAutomationWords();
+  const { data: rules = [] } = useAutomations({ poll: false });
   const [starting, setStarting] = useState<string | null>(null);
   const label: Partial<Record<AutomationRow['status'], string>> = {
     not_run: t`Not run`,
@@ -569,6 +574,10 @@ export function AutomationRunList({
           </li>
       {entries.filter((entry) => entry.tag === group).map((entry) => {
         const ago = entry.queued_at ? formatTimeAgo(entry.queued_at) : '';
+        const name = entry.automation_name || t`Automation`;
+        const last = rules.find((rule) => rule.id === entry.trigger_id)?.then?.at(-1);
+        // A bare prompt says what it does better than the worker it runs on.
+        const does = last?.target === PROMPT_WORKER && last.prompt ? last.prompt : last && words.then(last);
         return (
           <li
             key={entry.id}
@@ -582,8 +591,11 @@ export function AutomationRunList({
               className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm"
             >
               <Zap className="size-3 shrink-0 text-primary" />
-              <span className="min-w-0 flex-1 truncate" title={ago ? t`Started by the ${entry.tag} tag · ${ago}` : undefined}>
-                {entry.automation_name || t`Automation`}
+              <span
+                className="line-clamp-2 min-w-0 flex-1 first-letter:uppercase"
+                title={ago ? `${name}\n${t`Started by the ${entry.tag} tag · ${ago}`}` : name}
+              >
+                {does || name}
               </span>
             </button>
             {entry.status === 'not_run' && onRun && (

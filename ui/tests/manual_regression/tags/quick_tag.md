@@ -39,7 +39,7 @@ After each step the file (card) or the database (message) is read, not only the 
 1. Type a new name. **Expect** it offered under `refunds`, beside it and beside `billing`; Enter puts it under `refunds`.
 2. Type another and take the one beside `billing`. **Expect** a new sibling of the parent.
 3. Type another and take the last one. **Expect** a completely new tag.
-4. Nothing typed: click **+ New tag beside** the tag, type a name, Enter. **Expect** it beside the tag. The same with
+4. Click **+ New tag beside** the tag, type the name in that row, Enter. **Expect** it beside the tag. The same with
    **+ New tag under**. **Expect** it under the tag.
 
 ### 3. A rename reaches everything, with unsaved text in the document
