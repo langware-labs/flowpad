@@ -2359,6 +2359,7 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     place would write through to the cache, which is the same bug wearing a
     different hat.
     """
+    from flow_sdk.icons import icons as icon_registry  # noqa: PLC0415
     from flow_sdk.instance_settings.runtime import resolve_runtime  # noqa: PLC0415
     from flow_sdk.instance_settings.sentry_info import get_sentry_info  # noqa: PLC0415
 
@@ -2370,6 +2371,8 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     update: dict = {
         "runtime": runtime,
         "sentry_info": get_sentry_info() if runtime.kind == RuntimeKind.SANDBOX else None,
+        # An icon saved a moment ago is drawn after a reload too.
+        "icon_packs": icon_registry.payload(),
     }
     # Two sources, in priority order, and the order is the whole point: a box the
     # hub has just set up opens on the project it was BUILT for, and every load
@@ -2493,7 +2496,6 @@ async def initialize_bootstrap() -> BootstrapInfo:
         _bootstrap_cache = BootstrapInfo(
             info_available=True,
             types=build_all_type_payloads(),
-            icon_packs=icon_registry.payload(),
             user=entity_to_dict(user),
             domain=None,
             visitor=None,

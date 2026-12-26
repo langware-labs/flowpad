@@ -63,7 +63,7 @@ def register_builtin_kinds() -> None:
     native.register()  # ``Text`` renders as ``string``; ``binary`` is its own form
     import flow_sdk.schema.data_spec.activity_spec  # noqa: F401  — registers ``activity.progress`` / ``activity.error``
     import flow_sdk.schema.data_spec.agent_plugin_spec  # noqa: F401  — registers ``plugin.*``
-    import flow_sdk.schema.data_spec.agent_spec  # noqa: F401  — agent.json's schema
+    import flow_sdk.schema.data_spec.agent_spec  # noqa: F401  — agent.json's schema; registers ``agent.session_start``
     import flow_sdk.schema.data_spec.api_endpoint_spec  # noqa: F401  — registers ``api_endpoint.offer``
     import flow_sdk.schema.data_spec.asset_exchange_spec  # noqa: F401  — registers ``message.asset`` / ``message.asset_need`` / ``message.asset_request`` / ``message.asset_share`` / ``asset_exchange.person`` / ``asset_exchange.line``
     import flow_sdk.schema.data_spec.asset_setup_spec  # noqa: F401  — registers ``asset.setup`` / ``setup.skip`` / ``setup.node`` / ``setup.tree``
@@ -102,6 +102,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.help_request_spec  # noqa: F401  — registers ``help.recipient`` / ``help.request``
     import flow_sdk.schema.data_spec.helpdesk_agent_spec  # noqa: F401  — registers ``helpdesk.agent``
     import flow_sdk.schema.data_spec.hub_failure_spec  # noqa: F401  — registers ``hub.failure``
+    import flow_sdk.schema.data_spec.icon_draft_spec  # noqa: F401  — registers ``icon.draft`` / ``icon.saved`` / ``icon.drafts``
     import flow_sdk.schema.data_spec.icon_spec  # noqa: F401  — registers ``icon`` / ``icon.pack``
     import flow_sdk.schema.data_spec.launch_failure_spec  # noqa: F401  — registers ``agent.launch_failure``
     import flow_sdk.schema.data_spec.llm_source_spec  # noqa: F401  — registers ``llm.source``

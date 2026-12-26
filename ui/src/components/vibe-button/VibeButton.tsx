@@ -19,7 +19,8 @@ const VibeIcon = MODE_ICONS.vibe;
 interface VibeTaskOpener {
   /** False where no session can run (the hub): offer nothing. */
   available: boolean;
-  open: () => void;
+  /** `request`: what the user wants to achieve, when they already said it. */
+  open: (request?: string) => void;
   opening: boolean;
   /** Offers to install a coding agent when none is here. Render it. */
   dialog: ReactNode;
@@ -32,10 +33,10 @@ export function useVibeTask(task: VibeTask | null | undefined): VibeTaskOpener {
   const { confirmMissingThen, dialog } = useHarnessInstallPrompt();
   const [opening, setOpening] = useState(false);
 
-  const open = () => {
+  const open = (request?: string) => {
     if (!task || opening) return;
     setOpening(true);
-    const start = () => openVibeTask(task, currentDock, navigation);
+    const start = () => openVibeTask(request ? { ...task, request } : task, currentDock, navigation);
     start()
       .catch((error: unknown) => {
         console.error('[VibeButton] could not open', error);
@@ -74,7 +75,7 @@ export function VibeButtonFace({
       title={blocked ?? title}
       disabled={!!blocked}
       aria-busy={vibe.opening}
-      onClick={vibe.open}
+      onClick={() => vibe.open()}
       className={cn(
         'inline-flex shrink-0 items-center justify-center gap-1.5 rounded hover:bg-violet-500/15 disabled:opacity-40',
         className,

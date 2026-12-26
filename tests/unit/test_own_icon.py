@@ -96,15 +96,15 @@ async def test_its_file_says_its_icon(tmp_path, type_name):
 
     saved = await save_icon(entity, SVG, "leaf")
     entity = await _again(type_name, entity.id)
-    [pack] = await IconPack.get_all({"name": saved["icon"].split(".")[0]})
-    assert (getattr(entity, field), entity.icon_pack) == (saved["icon"], str(pack.typeid))
+    [pack] = await IconPack.get_all({"name": saved.icon.split(".")[0]})
+    assert (getattr(entity, field), entity.icon_pack) == (saved.icon, str(pack.typeid))
     assert ("kept" in before) == ("kept" in main.read_text()), "a key it did not know was lost"
 
     await entity.save()  # some types write their file again on every save
-    assert saved["icon"] in main.read_text()
+    assert saved.icon in main.read_text()
 
     [row] = [row for row in await get_db_driver().list_own_icons() if row["id"] == entity.id]
-    assert (row["type"], row["path"], row["icon"]) == (type_name, entity.asset_ref, saved["icon"])
+    assert (row["type"], row["path"], row["icon"]) == (type_name, entity.asset_ref, saved.icon)
 
     await set_icon(await _again(type_name, entity.id), "Rocket")
     entity = await _again(type_name, entity.id)
@@ -127,9 +127,9 @@ async def test_a_nano_app_says_its_icon_in_its_own_page(tmp_path):
     assert file.project_id == project.id
     saved = await save_icon(file, SVG, "leaf")
     file, app = await nano_app_file(page)
-    assert app.icon == file.icon == saved["icon"] and app.icon_pack == file.icon_pack != ""
+    assert app.icon == file.icon == saved.icon and app.icon_pack == file.icon_pack != ""
     assert [row for row in await get_db_driver().list_own_icons() if row["id"] == file.id] == [
-        {"id": file.id, "type": "file", "path": file.abs_path, "icon": saved["icon"], "icon_pack": app.icon_pack}
+        {"id": file.id, "type": "file", "path": file.abs_path, "icon": saved.icon, "icon_pack": app.icon_pack}
     ]
     await set_icon(file, None)
     assert page.read_text() == '<title>R</title>\n<script type="application/json" id="nano-app">{"name": "r", "mine": "<\\/b>"}</script>\n<p>x</p>'

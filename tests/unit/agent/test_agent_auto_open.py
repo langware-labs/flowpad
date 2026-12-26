@@ -95,7 +95,7 @@ async def test_resume_opens_only_what_is_missing_and_keeps_the_display(tmp_path)
     await process.on_show({"kind": "vfs", "path": "/elsewhere.md"})  # the agent showed something else
     process = await AgenticProcess.get_by_id(process.id)
 
-    await open_auto_tabs(process, await agent.auto_open_tabs(), resume=True)
+    await open_auto_tabs(process, await agent.auto_open_tabs())
 
     tabs = [t for t in await Tab.get_all({"project_id": project.id}) if t.visible]
     names = sorted(t.name for t in tabs if t.parent_tab_id)

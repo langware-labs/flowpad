@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   project: null as import('@sdk').Project | null,
   agents: [] as import('@sdk').Agent[],
+  listed: [] as import('@sdk').Agent[],
   launch: vi.fn(),
   openDock: vi.fn(),
 }));
@@ -17,6 +18,7 @@ vi.mock('@sdk/react/hooks', () => ({
 
 vi.mock('@src/hooks/use-project-agents', () => ({
   useProjectAgents: () => ({ agents: h.agents }),
+  useListedAgents: () => h.listed,
   // The strip slices by it; a mock without it renders nothing but the error.
   MAX_HOME_AGENTS: 8,
 }));
@@ -60,6 +62,7 @@ afterEach(() => {
   cleanup();
   h.project = null;
   h.agents = [];
+  h.listed = [];
   h.launch.mockReset();
   h.openDock.mockReset();
 });
@@ -77,6 +80,19 @@ describe('ProjectAgentsStrip agent actions', () => {
     await user.click(screen.getByTestId('project-agent-edit'));
     expect(h.openDock).toHaveBeenCalledWith(agent.dockPointer);
     expect(h.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an agent that comes with Flowpad after the project\'s own: its tile starts a chat, and it has no Edit', async () => {
+    h.listed = [{ id: 'icon-builder', displayName: 'Icon Builder', shipped: true, enabled: true } as Agent];
+    renderStrip('browse');
+
+    const tiles = screen.getAllByTestId('project-agent-tile');
+    expect(tiles).toHaveLength(2);
+    expect(tiles[1]).toHaveTextContent('Icon Builder');
+    await userEvent.setup().click(tiles[1]);
+    expect(h.launch).toHaveBeenCalledWith(h.listed[0], PROJECT_ID, { fresh: false });
+    expect(h.openDock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('project-agent-edit')).toBeNull();
   });
 
   it('labels the hover-card action Use agent and launches from it', async () => {

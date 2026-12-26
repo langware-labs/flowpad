@@ -29,6 +29,9 @@ export const ICON_PICKER_EMOJI: readonly string[] = [
   '💬', '📣', '📨', '🔔', '⏰', '📅', '🌐', '🔗',
 ] as const;
 
+/** The grid of a picker that is only icons: ten columns, in a popover `w-[344px]` wide. */
+export const WIDE_ICON_GRID = 'h-64 max-h-none grid-cols-10 gap-0 overflow-x-hidden [&>button]:h-8 [&>button]:w-8';
+
 interface GridProps {
   /** Currently selected value (icon name, icon tag or emoji), or null/undefined. */
   value?: string | null;

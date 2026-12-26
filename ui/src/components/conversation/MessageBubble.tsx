@@ -577,7 +577,7 @@ export function MessageBubble({
                 onLaunchWorker={onLaunchWorker}
                 extraItems={extraItems}
                 onTaskIt={taskIt && !taskIt.task ? taskIt.onClick : undefined}
-                onAutomate={!extraItems && vibe.available ? vibe.open : undefined}
+                onAutomate={!extraItems && vibe.available ? () => vibe.open() : undefined}
                 onEditName={!isBot && onEditName ? startEdit : undefined}
                 onDelete={onDeleteMessage ? () => setConfirmingDelete(true) : undefined}
                 deleteLocalCopyOnly={deleteLocalCopyOnly}

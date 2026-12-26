@@ -278,7 +278,7 @@ export interface QueueEntry {
  * `fresh` is false when nothing is stored for the target currently on display.
  */
 /** `context_data` keys the backend rewrites whole; merged by replacement, never deep-merged. */
-const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context', 'automation_form'] as const;
+const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context', 'automation_form', 'icon_drafts'] as const;
 
 export interface DisplayContextState {
   fresh: boolean;

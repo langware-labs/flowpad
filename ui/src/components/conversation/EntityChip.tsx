@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties } from 'react';
 import { FileText } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { DataSource, TypeId, dataManager, workerFromSessionType, type AnyEntity } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
@@ -176,7 +177,8 @@ export function EntityChip({
 }: EntityChipProps) {
   const { navigation } = useDockNavigation();
   const resolved = resolveTypeAndId(entity);
-  const Icon = entity.icon ?? (resolved ? ICON_BY_TYPE[resolved.type] : undefined) ?? FileText;
+  const thingIcon = useThingIcon();
+  const Icon = entity.icon ?? (resolved ? thingIcon(resolved.type, { id: resolved.id }) : FileText);
   const label = entity.name ?? (resolved?.id || '(unnamed)');
   const typeWord = resolved ? resolved.type.charAt(0).toUpperCase() + resolved.type.slice(1).replace(/_/g, ' ') : '';
   const typeStyle = muted

@@ -46,6 +46,7 @@ import { parseDataSourcesPointer } from '@src/components/data-sources/data-sourc
 import { bareKind, DATA_SCHEMA_TYPE } from '@src/components/schema-tree/schema-tree-model';
 import { parseSchemaTreePointer, SOURCE_SEGMENT } from '@src/components/schema-tree/schema-tree-pointer';
 import { useSourceSpecs } from '@src/components/data-sources/use-source-specs';
+import { useTabName } from '@src/tabs/use-tab-manager';
 
 /**
  * The address bar's contents: `Project / …ancestors… / current`.
@@ -477,6 +478,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
   const { data: openConv } = useEntity<Conversation>(targetTypeId?.type === CONVERSATION_TYPE ? targetTypeId : null, { watch: true });
   const conversationIcon = useAppIcon(openConv ?? sourceConv) ?? iconForType(CONVERSATION_TYPE);
 
+  // A page can name its tab once it knows what it shows.
+  const tabName = useTabName(dock?.tabHash);
   const targetTitle = useMemo(() => {
     // The wiki word, ahead of the resolved page's own name: it is right on the
     // first frame — before the route has resolved, and still when it resolves
@@ -497,7 +500,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     if (dock?.resourceVfsPath?.filename) return dock.resourceVfsPath.filename;
     return viewLabel(dock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey]);
+  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName]);
 
   const thingIcon = useThingIcon();
   const nanoApp = useNanoApp(targetTypeId ? null : dock?.resourceVfsPath?.machinePath);

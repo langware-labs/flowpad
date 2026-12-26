@@ -1,10 +1,10 @@
-import { useLingui } from '@lingui/react/macro';
 import type { TypeId } from '@sdk';
 import { VibeButton } from '@src/components/vibe-button/VibeButton';
+import { makeIconTask } from './make-icon-task';
 
 /**
- * The wand beside an icon picker's search: opens a Vibe chat that draws an icon, says where it will save it, asks, and
- * puts it on what the picker was opened for (docs/icons.md, "An icon somebody makes").
+ * The wand beside an icon picker's search: opens the Icon Builder and its page, which saves an icon and puts it on what
+ * the picker was opened for (docs/icons.md, "An icon somebody makes").
  */
 export function MakeIconButton({
   typeId,
@@ -21,15 +21,9 @@ export function MakeIconButton({
   /** The chat is about to open: close the picker. */
   onOpen?: () => void;
 }) {
-  const { t } = useLingui();
-  const target = `${typeId?.toString()}${tab ? ' --tab' : ''}`;
   return (
     <VibeButton
-      title={t`Make an icon`}
-      about={typeId ? [typeId] : []}
-      task={`Use the icon-maker skill to make an icon for \`${target}\`.`}
-      ask={t`What should the icon show?`}
-      chatKey={`icon:${target}`}
+      {...makeIconTask(typeId, tab)}
       onReady={onOpen}
       blocked={blocked}
       className="size-7"

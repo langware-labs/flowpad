@@ -1060,6 +1060,12 @@ export class DockPointer implements IDockPointer {
     return new DockPointer(ViewType.AUTOMATIONS, automationsPointer(full.place), automationsOptions(full), layout);
   }
 
+  /** The Icon Builder's page: icons for one thing, or for its tab. What it is for rides OPTIONS: one page per chat. */
+  static forIconBuilder(target?: TypeId | null, tab = false): DockPointer {
+    const options = { ...(target ? { for: target.toString() } : {}), ...(tab ? { tab: '1' } : {}) };
+    return new DockPointer(ViewType.ICON_BUILDER, undefined, options);
+  }
+
   /**
    * Run history — `AgenticProcess` executions, the thing that actually runs.
    *

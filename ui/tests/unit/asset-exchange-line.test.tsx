@@ -94,6 +94,12 @@ it.each(STATES)('%s', async (_name, more, words, offers, pinned) => {
   }
 });
 
+it('asks for icons in the plural', () => {
+  const icons = line({ asset: { ...asset, typeid: APP.replace('micro_app', 'icon_pack') }, requesters: [noa] });
+  const { container } = render(<AssetExchangeLine conversationId={CID} line={icons} />, { wrapper });
+  expect(container.textContent).toBe('Required icons: Review boardNBNoa Bar requested these iconsRequest');
+});
+
 it('a refusal is said on the line, and files git keeps out are shown before they are sent', async () => {
   const gives = line({ ...here, requesters: [noa] });
   vi.spyOn(AssetExchange.prototype, 'list').mockResolvedValue([gives]);

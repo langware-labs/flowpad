@@ -322,7 +322,10 @@ async def resolve_published_row(typeid: str) -> dict:
         split_typeid(typeid)
     except ValueError as exc:
         raise PublishRefused("bad_request", str(exc)) from exc
-    data = await HubProxy.try_call("GET", "project", None, action="published_asset", params={"typeid": typeid})
+    # Quiet: "nobody published it" is an answer, and each caller says it in its own words.
+    data = await HubProxy.try_call(
+        "GET", "project", None, action="published_asset", params={"typeid": typeid}, quiet=True
+    )
     if not isinstance(data, dict) or not data.get("typeid"):
         raise PublishRefused(
             "not_published",

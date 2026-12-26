@@ -1,4 +1,5 @@
-import { AgenticProcess, QueryFilter, QueryRequest, dataContext, type TypeId } from '@sdk';
+import { Agent, AgenticProcess, QueryFilter, QueryRequest, dataContext, type TypeId } from '@sdk';
+import { prepareAgentSession } from '@src/components/agents/use-agent-launcher';
 import { dockAddressLine } from '@src/components/floating-chat/assistant-context';
 import type { DockPointer } from '@src/navigation/DockPointer';
 import { showTargetForDock } from '@src/navigation/display-target-pointer';
@@ -24,8 +25,12 @@ export interface VibeTask {
   task: string;
   /** The screen to work in, opened beside the chat. */
   beside?: DockPointer;
-  /** The question the empty chat asks. */
+  /** The shipped agent whose chat it is, by name; its intro is the first message. Default: the plain Vibe agent. */
+  agent?: string;
+  /** The question the empty chat asks; an agent asks its own. */
   ask?: string;
+  /** What the page beside it finds on the chat (`context_data`). */
+  contextData?: Record<string, unknown>;
   /** What the user wants to achieve, when it is already known: sent at once. Else their first message says it. */
   request?: string;
   /** The same key opens the same chat again. */
@@ -61,8 +66,38 @@ async function chatOf(key: string): Promise<AgenticProcess | null> {
   return mostRecentProcess(await AgenticProcess.query<AgenticProcess>(request));
 }
 
+/** An agent that comes with Flowpad, when it is here and on. */
+async function shippedAgent(name: string): Promise<Agent | null> {
+  const request = new QueryRequest({
+    type: Agent.type,
+    scope: [],
+    name: `shippedAgent:${name}`,
+    query: new QueryFilter({ match: { name } }),
+  });
+  return (await Agent.query<Agent>(request)).find((agent) => agent.shipped && agent.enabled) ?? null;
+}
+
 async function newChat(task: VibeTask, from: DockPointer | null): Promise<AgenticProcess> {
   const { name, projectId = dataContext.project?.id ?? null } = (await task.start?.()) ?? {};
+  const contextData = {
+    ...task.contextData,
+    // What is beside it, as a `flow show` would leave it: a reload finds the page again, and the page can speak.
+    ...(task.beside ? { last_shown: showTargetForDock(task.beside) } : {}),
+  };
+  const agent = task.agent ? await shippedAgent(task.agent) : null;
+  if (agent) {
+    const { process_id } = await agent.use(projectId, false, {
+      name: name ?? task.title,
+      instructions: vibeTaskInstructions(task, from),
+      context_key: task.chatKey,
+      shared_context_entities: task.about.map(String),
+      shared_context_entity_data: task.aboutData,
+      context_data: contextData,
+    });
+    const process = await prepareAgentSession(process_id);
+    if (!process) throw new Error('the new chat could not be read');
+    return process;
+  }
   return createVibeProcessForProject({
     projectId,
     open: false,
@@ -72,11 +107,7 @@ async function newChat(task: VibeTask, from: DockPointer | null): Promise<Agenti
     contextKey: task.chatKey,
     sharedContextEntities: task.about.map(String),
     sharedContextEntityData: task.aboutData,
-    contextData: {
-      ...(task.ask ? { ask: task.ask } : {}),
-      // What is beside it, as a `flow show` would leave it: a reload finds the page again, and the page can speak.
-      ...(task.beside ? { last_shown: showTargetForDock(task.beside) } : {}),
-    },
+    contextData: { ...contextData, ...(task.ask ? { ask: task.ask } : {}) },
   });
 }
 

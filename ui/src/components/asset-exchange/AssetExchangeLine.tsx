@@ -51,6 +51,8 @@ const WORDS: Record<string, MessageDescriptor> = {
   icon_pack: msg`icons`,
 };
 const wordFor = (type: string) => (WORDS[type] ? i18n._(WORDS[type]) : humanizeType(type).toLowerCase());
+/** The words above that name several things: "these icons". */
+const SEVERAL = new Set(['icon_pack']);
 
 /** Faces drawn before the sentence that names everyone. */
 const MAX_FACES = 3;
@@ -81,14 +83,15 @@ function Waiting({ children, spins = false }: { children: ReactNode; spins?: boo
 }
 
 /** Who asked, in full weight, right beside the button that answers them. */
-function Asked({ people, word }: { people: ExchangePerson[]; word: string }) {
+function Asked({ people, type }: { people: ExchangePerson[]; type: string }) {
   const { t } = useLingui();
+  const word = wordFor(type);
   const known = usePeople();
   const named = [...people]
     .sort((a, b) => Number(a.me) - Number(b.me))
     .map((p) => ({ ...p, user_id: p.id, name: known({ user_id: p.id, name: p.name }).name || p.name }));
   const who = listOf(named.map((p) => (p.me ? t`you` : p.name)));
-  const sentence = t`${who} requested this ${word}`;
+  const sentence = SEVERAL.has(type) ? t`${who} requested these ${word}` : t`${who} requested this ${word}`;
   return (
     <span className="flex min-w-0 items-center gap-2 pe-1.5 text-sm text-foreground" data-testid="asset-exchange-asked">
       <span className="flex shrink-0 -space-x-1.5">
@@ -201,7 +204,7 @@ export function AssetExchangeLine({ conversationId, line, pinned = false, open }
       case 'not_found':
         return (
           <>
-            {others.length ? <Asked people={others} word={word} /> : <Say>{t`Not found`}</Say>}
+            {others.length ? <Asked people={others} type={type} /> : <Say>{t`Not found`}</Say>}
             {button(<Trans>Request</Trans>, (assets) => assets.request(id))}
           </>
         );
@@ -209,7 +212,7 @@ export function AssetExchangeLine({ conversationId, line, pinned = false, open }
         const everyone = listOf(line.sent_to);
         return (
           <>
-            {others.length ? <Asked people={line.requesters} word={word} /> : everyone && <Say>{t`Sent to ${everyone}`}</Say>}
+            {others.length ? <Asked people={line.requesters} type={type} /> : everyone && <Say>{t`Sent to ${everyone}`}</Say>}
             <Waiting>
               <Trans>Requested</Trans>
             </Waiting>
@@ -220,7 +223,7 @@ export function AssetExchangeLine({ conversationId, line, pinned = false, open }
         if (others.length)
           return (
             <>
-              <Asked people={others} word={word} />
+              <Asked people={others} type={type} />
               {button(<Trans>Share</Trans>, (assets) => assets.share(id))}
             </>
           );

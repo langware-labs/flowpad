@@ -217,6 +217,9 @@ const GraphWorkflowsView = lazy(() =>
 const AutomationsView = lazy(() =>
   import('@src/components/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })),
 );
+const IconBuilderPage = lazy(() =>
+  import('@src/components/icons/IconBuilderPage').then((m) => ({ default: m.IconBuilderPage })),
+);
 const CalendarView = lazy(() =>
   import('@src/components/calendar-view/CalendarView').then((m) => ({ default: m.CalendarView })),
 );
@@ -614,6 +617,12 @@ function ContentPanelBody({
         return (
           <Suspense fallback={<ScreenLoading />}>
             <AutomationsView />
+          </Suspense>
+        );
+      case ViewType.ICON_BUILDER:
+        return (
+          <Suspense fallback={<ScreenLoading />}>
+            <IconBuilderPage />
           </Suspense>
         );
       case ViewType.CAPABILITIES:

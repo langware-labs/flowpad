@@ -2450,6 +2450,22 @@ msgstr "{name}: האינדוקס הופסק"
 msgid "{name}: the browser this session works in. Click to change."
 msgstr ""
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "{name}' icon"
+msgstr "האייקון של {name}"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "{name}' tab"
+msgstr "הכרטיסייה של {name}"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "{name}'s icon"
+msgstr "האייקון של {name}"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "{name}'s tab"
+msgstr "הכרטיסייה של {name}"
+
 #: src/components/project-plugins/ReleaseDialog.tsx
 msgid "{names} are gone. People who use them lose them when they update."
 msgstr "{names} הוסרו. מי שמשתמש בהם יאבד אותם בעדכון."
@@ -2995,6 +3011,10 @@ msgstr "{who} יכול להשתמש ב-Flowpad עד להפעלה מחדש של F
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "{who} has this conversation in project {0}, which is not a checkout of <0>{where}</0>"
 msgstr "השיחה הזו נמצאת אצל {who} בפרויקט {0}, שאינו עותק עבודה של <0>{where}</0>"
+
+#: src/components/asset-exchange/AssetExchangeLine.tsx
+msgid "{who} requested these {word}"
+msgstr "בקשה מאת {who}: {word}"
 
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 msgid "{who} requested this {word}"
@@ -3631,6 +3651,11 @@ msgstr "24+ שעות בטלה"
 msgid "3 days"
 msgstr "3 ימים"
 
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+msgid "3 more"
+msgstr "עוד 3"
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "3. Your browser will show a code — paste it here"
 msgstr "3. הדפדפן יציג קוד — הדביקו אותו כאן"
@@ -3672,6 +3697,10 @@ msgstr "התחברות OAuth של {label} במחשב הזה"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; replies go out as your bot."
 msgstr "בוט שיצרת עם ‎@BotFather. Telegram קורא לכתובת ה-webhook של ה-hub; התשובות יוצאות בשם הבוט שלך."
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A briefcase"
+msgstr "תיק עסקים"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "A budget others can share"
@@ -3794,6 +3823,10 @@ msgstr "לוח חופשי לציור"
 msgid "A fresh shell needs to be allocated. (Backend action coming — for now Restart will retry.)"
 msgstr "יש להקצות מעטפת חדשה. (פעולת שרת בדרך — בינתיים \"הפעל מחדש\" ינסה שוב.)"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A friendly robot"
+msgstr "רובוט ידידותי"
+
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "A full path under your home folder."
 msgstr "נתיב מלא בתוך תיקיית הבית שלכם."
@@ -3820,6 +3853,14 @@ msgstr "מפתח כתוב ב־{0}"
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a key the hub holds (the chain could not be read from here)"
 msgstr "מפתח שה-Hub מחזיק (לא ניתן לקרוא את השרשרת מכאן)"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A life buoy"
+msgstr "גלגל הצלה"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A light bulb"
+msgstr "נורה"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
 msgid "A link opened outside Flowpad wants to download a project or task onto this computer. Allow it only if you expected this."
@@ -3875,6 +3916,10 @@ msgstr "פעולה חדשה. כל מה שתשלחו בשם הזה, וכל תשו
 #: src/components/quick-create/QuickCreatePanel.tsx
 msgid "A new project folder — everything you create is scoped to it"
 msgstr "תיקיית פרויקט חדשה — כל מה שייווצר בה ישויך אליה"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A paper plane"
+msgstr "מטוס נייר"
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "A passkey cannot be created on this page. Open the Flowpad hub in your browser."
@@ -3998,6 +4043,14 @@ msgstr "מקור הוא זרם מרוחק אחד — פיד, ערוץ, כונן 
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "a source this project does not list"
 msgstr "מקור שאינו מופיע ברשימת הפרויקט"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A speech bubble"
+msgstr "בועת דיבור"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A stack of cards"
+msgstr "ערמת כרטיסים"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "A subject such as task:* or data_source:<id>. Empty = any."
@@ -4958,6 +5011,10 @@ msgstr "כתובות URL נוספות לשוק התוספים"
 msgid "Address"
 msgstr "כתובת"
 
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Address bar"
+msgstr "שורת הכתובת"
+
 #: src/components/contact-picker/AddressBookButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
@@ -5124,6 +5181,10 @@ msgstr "תיבת הדואר של הסוכן"
 #: src/routes/loaders/load-agent-stream-inbox.ts
 msgid "Agent not found"
 msgstr "הסוכן לא נמצא"
+
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Agent page"
+msgstr "דף הסוכן"
 
 #: src/components/agent-resources/AgentResourcesNavigator.tsx
 msgid "Agent resources"
@@ -5575,6 +5636,11 @@ msgstr "כבר בוצע — ניתן לפתוח את ההרצה"
 msgid "Already focused"
 msgstr "כבר במיקוד"
 
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Already in Flowpad"
+msgstr "כבר קיים ב-Flowpad"
+
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Already in other credentials here"
 msgstr "כבר קיים באישורים אחרים כאן"
@@ -5754,6 +5820,14 @@ msgstr "התקנה נכשלה או בוטלה, ולכן ייתכן שחסרים 
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
 msgid "an op name"
 msgstr "שם של פעולה"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "An open book"
+msgstr "ספר פתוח"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "An open envelope"
+msgstr "מעטפה פתוחה"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "An orphan is a DB row (or shadow record dir) whose source file is gone from disk. The sweep dialog lets you remove just the DB row (IGNORE, keeps a forensic shadow dir) or both row + shadow (DELETE)."
@@ -6743,6 +6817,10 @@ msgstr "נכסים"
 #: src/components/asset-manager/AssetScopeToggles.tsx
 msgid "Assets in the project's packages and folders added to this run"
 msgstr "נכסים בחבילות ובתיקיות של הפרויקט שנוספו לריצה הזו"
+
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Assets list"
+msgstr "רשימת הנכסים"
 
 #: src/components/asset-manager/AssetScopeToggles.tsx
 msgid "Assets the worker brings with it (plugins, bundled extras)"
@@ -8429,6 +8507,10 @@ msgstr "שרשרת"
 msgid "Change"
 msgstr "שנו"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Change {number}: {text}"
+msgstr "שינוי ב-{number}: {text}"
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #~ msgid "Change allocation"
 #~ msgstr "שינוי הקצאה"
@@ -8466,6 +8548,18 @@ msgstr "שינוי יעד"
 #: src/components/tabs/TabStrip.tsx
 msgid "Change icon"
 msgstr "שינוי סמל"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Change it"
+msgstr "שינוי"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Change it: rounder, no antennae…"
+msgstr "מה לשנות: עגול יותר, בלי אנטנות…"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Change it…"
+msgstr "מה לשנות…"
 
 #: src/components/footer/LanguageSelector.tsx
 #: src/components/footer/LanguageSelector.tsx
@@ -8615,6 +8709,10 @@ msgstr "מזהה ערוץ (C0123456789)"
 msgid "Channel id (data source id there)"
 msgstr "מזהה ערוץ (מזהה מקור נתונים שם)"
 
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Channel list"
+msgstr "רשימת הערוצים"
+
 #: src/components/new-conversation-dialog/ChannelButton.tsx
 #: src/components/new-conversation-dialog/ChannelButton.tsx
 msgid "Channel: {name}"
@@ -8669,6 +8767,7 @@ msgstr "התרשים נוצר"
 msgid "Charts"
 msgstr "תרשימים"
 
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/lens-viewer/shared/ViewModeToggle.tsx
 #: src/components/phone-shell/use-workspace-panes.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
@@ -15086,6 +15185,8 @@ msgstr "מופרד בנקודות; * תואם חלק אחד, * בסוף תואם
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -15301,9 +15402,10 @@ msgstr "ציירו עם העט או החץ, הוסיפו תיבות טקסט ו�
 msgid "Drawing {0} options…"
 msgstr ""
 
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Drawing…"
-msgstr ""
+msgstr "בציור…"
 
 #: src/components/llm-endpoints/SourcePicker.tsx
 msgid "Draws from"
@@ -16420,6 +16522,10 @@ msgstr "לכל מי שבצוות {teamName} יש כעת גישה."
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Everyone in {teamName} will get the project you pick."
 msgstr "כל מי שבצוות {teamName} יקבל את הפרויקט שתבחרו."
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Everyone in the project"
+msgstr "כל מי שבפרויקט"
 
 #: src/components/project-plugins/PluginSettings.tsx
 msgid "Everyone who installed it has it under the old name. They stop getting updates until they install it again."
@@ -19397,6 +19503,7 @@ msgid "Holds"
 msgstr "מכיל"
 
 #: src/components/explorer-view/useExplorerModel.tsx
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
@@ -19765,10 +19872,19 @@ msgstr "אני רוצה…  (למשל אימייל, slack, יומן)"
 msgid "Icon"
 msgstr "סמל"
 
+#: src/types/ViewType.ts
+msgid "Icon Builder"
+msgstr "Icon Builder"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Icon for {on}"
+msgstr "אייקון עבור {on}"
+
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 msgid "icons"
 msgstr "אייקונים"
 
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/ui/agent-avatar-picker.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "Icons"
@@ -20825,6 +20941,10 @@ msgstr "אין אפשרות לענות להודעות חדשות: {reason}"
 msgid "It cannot be removed from the project"
 msgstr "אי אפשר להסיר אותו מהפרויקט"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "It could not be undone"
+msgstr "לא ניתן היה לבטל"
+
 #: src/components/credentials/CloudAccountRow.tsx
 #: src/components/credentials/VaultRow.tsx
 msgid "It did not install."
@@ -20945,6 +21065,10 @@ msgstr "IT מושבת במכונה זו"
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 msgid "It is no longer one of the endpoints the hub lists for you — or this machine is signed out of the hub."
 msgstr "היא כבר אינה בין נקודות הקצה ש-Hub מציג עבורכם — או שהמחשב הזה מנותק מ-Hub."
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "It is on {on}."
+msgstr "הוא מופיע על {on}."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It is on GitHub"
@@ -21183,6 +21307,11 @@ msgstr "השם שלו עובד בכל מקום"
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "its own servers"
 #~ msgstr "שרתים משלו"
+
+#: src/components/icons/IconAtRealSize.tsx
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Its page"
+msgstr "הדף שלו"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
@@ -22134,6 +22263,7 @@ msgid "Linux RPM — Fedora, RHEL, Rocky Linux"
 msgstr "Linux RPM — Fedora, RHEL, Rocky Linux"
 
 #: src/components/home-tiles/HomeTiles.tsx
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/lens-viewer/HeartbeatEventsViewer.tsx
 msgid "List"
 msgstr "רשימה"
@@ -23091,7 +23221,7 @@ msgstr "יצירת סוכן"
 msgid "Make an agent in 60 seconds — where will you talk to it?"
 msgstr "צרו סוכן תוך 60 שניות — איפה תדברו איתו?"
 
-#: src/components/icons/MakeIconButton.tsx
+#: src/components/icons/make-icon-task.ts
 msgid "Make an icon"
 msgstr "יצירת אייקון"
 
@@ -23586,6 +23716,7 @@ msgstr "קוד Mermaid"
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/conversation/AttachmentDownloadWarning.tsx
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
@@ -24170,6 +24301,7 @@ msgstr "הנכסים שלי בלבד"
 msgid "My automations"
 msgstr "האוטומציות שלי"
 
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/ui/icon-picker.tsx
 msgid "My icons"
 msgstr "האייקונים שלי"
@@ -24715,6 +24847,11 @@ msgstr "קבוצה חדשה"
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 msgid "New help desk"
 msgstr "מרכז תמיכה חדש"
+
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+msgid "New icon"
+msgstr "אייקון חדש"
 
 #. placeholder {0}: plugin.version
 #: src/components/project-plugins/PublishedPluginView.tsx
@@ -27207,6 +27344,10 @@ msgstr "לא נשמר"
 msgid "Not saved."
 msgstr "לא נשמר."
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Not saved. {why}"
+msgstr "לא נשמר. {why}"
+
 #: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/project-plugins/plugin-words.tsx
@@ -27616,6 +27757,10 @@ msgstr "אין מה לבדוק — אין קבצים בקובץ המצורף."
 msgid "Nothing to save"
 msgstr "אין מה לשמור"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Nothing to save."
+msgstr "אין מה לשמור."
+
 #: src/components/setup-wizard/SetupWizardDialog.tsx
 msgid "Nothing to set up."
 msgstr "אין מה להגדיר."
@@ -27724,6 +27869,10 @@ msgstr "עכשיו שלחו את ההודעות שלכם ל-hub. הדביקו א
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Now using {0}"
 msgstr "עכשיו בשימוש: {0}"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Now, at real size"
+msgstr "עכשיו, בגודל אמיתי"
 
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Nowhere yet"
@@ -32203,6 +32352,10 @@ msgstr "מוכנה. היא הייתה רצה ועושה את מה שמפורט."
 msgid "Real cause"
 msgstr "הסיבה האמיתית"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Real size"
+msgstr "גודל אמיתי"
+
 #: src/components/automations/TestPanel.tsx
 msgid "Really runs it, even while it is off. Shows in Runs as a test."
 msgstr "הרצה אמיתית, גם כשהאוטומציה כבויה. מופיעה בהרצות כבדיקה."
@@ -34996,6 +35149,7 @@ msgstr "ארגז החול שודרג"
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/hooks-manager/TriggerForm.tsx
 #: src/components/hooks-view/HookEditor.tsx
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/image-annotator/AnnotatorToolbar.tsx
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/llm-endpoints/CredentialField.tsx
@@ -35019,6 +35173,14 @@ msgstr "ארגז החול שודרג"
 msgid "Save"
 msgstr "שמרו"
 
+#: src/components/icons/IconBuilderPage.tsx
+#~ msgid "Save {number} in {0}"
+#~ msgstr ""
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Save {number} in {where}"
+msgstr "שמרו את {number} ב: {where}"
+
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "Save & create version"
 msgstr "שמרו וצרו גרסה"
@@ -35030,6 +35192,10 @@ msgstr "שמרו והוסיפו"
 #: src/components/automations/TestPanel.tsx
 msgid "Save and run once now"
 msgstr "שמרו והריצו פעם אחת עכשיו"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Save and use on {on}"
+msgstr "שמרו והשתמשו עבור {on}"
 
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "Save as a quick prompt"
@@ -35078,6 +35244,15 @@ msgstr "השמירה נכשלה"
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
 msgstr "השמירה נכשלה: {saveError}"
+
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Save in"
+msgstr "איפה לשמור"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Save in My icons"
+msgstr "שמרו באייקונים שלי"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Save on this machine"
@@ -35157,6 +35332,14 @@ msgstr "הקשרים שנשמרו"
 #: src/components/data-sources/DataSourcePage.tsx
 msgid "Saved for"
 msgstr "נשמר עבור"
+
+#: src/components/icons/IconBuilderPage.tsx
+#~ msgid "Saved in {0}"
+#~ msgstr ""
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Saved in {savedIn}"
+msgstr "נשמר ב: {savedIn}"
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Saved in this project's folder: it goes into git and to everyone who sets the project up."
@@ -36114,6 +36297,7 @@ msgstr "סיכום עצמי"
 #: src/components/conversation/task-it.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
 #: src/components/help/AskForHelpDialog.tsx
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/nano-app/ProposedReply.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
@@ -37398,6 +37582,10 @@ msgstr "הצגה ב-Display"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "Show in doc"
 msgstr "הצגה במסמך"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Show in folder"
+msgstr "הציגו בתיקייה"
 
 #: src/components/spec-editor/SpecEditor.tsx
 msgid "Show in folder (selects file for drag-and-drop)"
@@ -39651,6 +39839,9 @@ msgstr "פרומפט מערכת"
 msgid "systems, containers and components, zoomable level by level"
 msgstr "מערכות, מכלים ורכיבים, עם זום רמה אחר רמה"
 
+#: src/components/icons/IconAtRealSize.tsx
+#: src/components/icons/IconAtRealSize.tsx
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/tabs/SessionTabLine.tsx
 #: src/i18n/type-labels.ts
 msgid "Tab"
@@ -39659,6 +39850,10 @@ msgstr "כרטיסייה"
 #: src/pages/flow-page/content-panel/content-panel.tsx
 msgid "Tab failed to open"
 msgstr "לא הצליח לפתוח את הכרטיסייה"
+
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Tab's card"
+msgstr "כרטיס הכרטיסייה"
 
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/home-tiles/HomeTiles.tsx
@@ -40456,6 +40651,10 @@ msgstr "השינויים לא הסתיימו"
 msgid "The channel could not be read"
 msgstr ""
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "The chat did not get your message"
+msgstr "ההודעה לא הגיעה לצ'אט"
+
 #: src/components/data-sources/use-source-verify.ts
 msgid "The check did not run."
 msgstr "הבדיקה לא בוצעה."
@@ -40781,6 +40980,10 @@ msgstr "ה-hub דחה את כניסת ה-Flowpad השמורה"
 #: src/components/account/user-info.tsx
 msgid "The hub refused this client."
 msgstr "ה-Hub דחה את הלקוח הזה."
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "The icon could not be downloaded"
+msgstr "לא ניתן היה להוריד את האייקון"
 
 #: src/components/icons/EntityIconPicker.tsx
 msgid "The icon could not be saved"
@@ -43296,6 +43499,11 @@ msgstr "ניסיון"
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/credentials/access-look.ts
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/tabs/OrgView.tsx
 #: src/components/project-plugins/PluginReleases.tsx
@@ -43540,6 +43748,7 @@ msgid "Under OAuth & Permissions add the bot scopes channels:history, groups:his
 msgstr "תחת OAuth & Permissions הוסיפו את ה-bot scopes channels:history, groups:history, channels:read, chat:write ו-channels:join, ואז התקינו את האפליקציה בסביבת העבודה שלכם."
 
 #: src/components/conversation/task-it.tsx
+#: src/components/icons/IconBuilderPage.tsx
 #: src/components/image-annotator/AnnotatorToolbar.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/notifications-view/NotificationsView.tsx
@@ -44186,6 +44395,10 @@ msgstr "השתמשו ב\"שלח למומחה\" ליצירת משימה"
 #~ msgid "Use {0}"
 #~ msgstr "שימוש ב-{0}"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Use {number} on {on}"
+msgstr "השתמשו ב-{number} עבור {on}"
+
 #: src/components/credentials/SecretVaultPicker.tsx
 #~ msgid "Use {picked}"
 #~ msgstr ""
@@ -44281,6 +44494,10 @@ msgstr "שימוש בחשבון ה-AI שלי"
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 msgid "Use my own key instead"
 msgstr "שימוש במפתח שלי במקום"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Use on {on}"
+msgstr "השתמשו עבור {on}"
 
 #: src/components/project-selector/NewProjectFromGitDialog.tsx
 msgid "Use suggestion"
@@ -45367,7 +45584,7 @@ msgstr "מה יפעיל את האוטומציה?"
 msgid "What should the agent do each time it runs?"
 msgstr "מה על הסוכן לעשות בכל הרצה?"
 
-#: src/components/icons/MakeIconButton.tsx
+#: src/components/icons/make-icon-task.ts
 msgid "What should the icon show?"
 msgstr "מה האייקון צריך להראות?"
 
@@ -46315,6 +46532,10 @@ msgstr "אין לכם הרשאה לפעולה זו. יש לפנות למנהל �
 msgid "You don't have this repo yet."
 msgstr "עדיין אין לכם את המאגר הזה."
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "You find it in every icon picker."
+msgstr "הוא נמצא בכל בורר אייקונים."
+
 #: src/pages/entry/MessageLanding.tsx
 msgid "You have a message"
 msgstr "יש לכם הודעה"
@@ -46676,6 +46897,10 @@ msgstr "רק שלכם, במחשב הזה. היא מחליפה את {currentOwn}.
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Yours alone: kept outside every project, never shared with one."
 msgstr "שלכם בלבד: נשמר מחוץ לכל פרויקט ואינו משותף עם אף אחד מהם."
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Yours, in every project"
+msgstr "שלך, בכל פרויקט"
 
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 msgid "zendesk, gmail"

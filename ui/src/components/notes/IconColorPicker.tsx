@@ -2,7 +2,7 @@ import React, { useRef, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
 import { useIcon } from '@sdk/react/hooks/useIcon';
-import { IconGrid } from '@src/components/ui/icon-picker';
+import { IconGrid, WIDE_ICON_GRID } from '@src/components/ui/icon-picker';
 import { PopoverClose } from '@src/components/ui/popover';
 import { noteSwatchHex, type NoteColorToken } from './note-palette';
 import { NoteColorPicker } from './NoteViews';
@@ -73,7 +73,7 @@ export function IconColorPicker({
         value={icon}
         onChange={(next) => onChange(next, color)}
         action={action}
-        gridClassName="h-64 max-h-none grid-cols-10 gap-0 overflow-x-hidden [&>button]:h-8 [&>button]:w-8"
+        gridClassName={WIDE_ICON_GRID}
         color={color ? noteSwatchHex(color) : undefined}
       />
       <div className="mt-2 border-t border-border pt-1.5">

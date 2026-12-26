@@ -148,6 +148,7 @@ class ViewType(StrEnum):
     SCHEMA_TREE = "schema-tree"  # A project's data schemas, top to bottom — [<kind>…], scoped to a project
     ASSET_LIST = "asset-list"  # One home counter's assets as a table — ?group=<g>&counter=<c>
     PROCESS_RUNS = "process-runs"  # AgenticProcess execution history
+    ICON_BUILDER = "icon-builder"  # The page beside an Icon Builder chat — ?for=<typeid>[&tab=1]
     PLAN = "plan"  # Plan viewer with Milkdown editor
     CRON = "cron"  # Retired → automations
     ASSETS = "assets"  # Unified docs/skills/workflows tree
@@ -697,6 +698,8 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
     # Labelled apart from `assets` (the tree): this is one counter's table.
     ViewType.ASSET_LIST: _m(_NONE, label="Asset list", aliases=("counter assets",)),
     ViewType.PROCESS_RUNS: _m(_OPT, label="Runs", aliases=("history",)),
+    # What the icon is for is a query pair (?for=&tab=), not a pointer: one page per chat.
+    ViewType.ICON_BUILDER: _m(_NONE, label="Icon Builder", aliases=("make an icon", "icon maker")),
     ViewType.PLAN: _m(_REQ, label="Plan", open_forms=(("agentic_process", "vfs/<plan_path>", "plan"),)),
     ViewType.CRON: _m(_NONE, addressable=False),
     # OPTIONAL, not REQUIRED: `/dock/assets` already renders — `AssetsPage` takes no

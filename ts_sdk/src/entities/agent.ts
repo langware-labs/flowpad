@@ -422,6 +422,8 @@ export class Agent extends APIEntity<Agent> {
    *  (`{wizard}`). The first place is the session's active display. Opened and
    *  repaired by the backend (`Agent.use`); the frontend only renders them. */
   auto_open?: ({ viewType: string; pointer: string } | { op: string } | { wizard: string })[] | null;
+  /** Comes with Flowpad and stands among a project's own agents (the home, the Apps menu). */
+  listed: boolean;
   /** The agent's own phone number (agent.json `phone`) — declaration only. */
   phone?: PhoneNumberWire | null;
 
@@ -470,6 +472,7 @@ export class Agent extends APIEntity<Agent> {
     this.vibe_only = entity.vibe_only ?? false;
     this.starter_prompts = entity.starter_prompts ?? [];
     this.auto_open = entity.auto_open ?? null;
+    this.listed = entity.listed ?? false;
     this.phone = entity.phone ?? null;
   }
 
@@ -624,10 +627,13 @@ export class Agent extends APIEntity<Agent> {
    * queued, not sent: start it with `drainQueue()` (the UI's
    * `prepareAgentSession` does, after the vibe embed) BEFORE sending your own
    * prompt, or the auto prompt runs second.
+   *
+   * `start` is what the session starts with beyond the agent: the task a button gave it.
    */
-  async use(projectId?: string | null, autoPrompt = false): Promise<AgentUseResult> {
+  async use(projectId?: string | null, autoPrompt = false, start?: SessionStart): Promise<AgentUseResult> {
     return (await this.post('use', {
       project_id: projectId ?? null,
+      ...(start ? { start } : {}),
       ...autoPromptBody(autoPrompt),
       ...launchSurfaceField(),
     })) as AgentUseResult;
@@ -635,7 +641,9 @@ export class Agent extends APIEntity<Agent> {
 
   /** This agent's opened chats in `projectId`, newest first (at most `limit`). */
   async recentChats(projectId: string, limit = 20): Promise<AgenticProcess[]> {
-    const rows = await dataManager.query<AgenticProcess>(lastChatQuery(projectId, this.typeId.toString()));
+    const rows = await dataManager.query<AgenticProcess>(
+      lastChatQuery(projectId, this.typeId.toString(), { keyed: false }),
+    );
     return [...rows].sort((a, b) => recencyOf(b) - recencyOf(a)).slice(0, limit);
   }
 
@@ -1064,6 +1072,16 @@ export interface AgentDeployResult {
   activity?: Pick<ActivityProgressSpec, 'path' | 'subject_entity'>;
   /** The placement a taken-on deploy lands on, before its machine exists. */
   deployment_id?: string;
+}
+
+/** What a session opened as an agent starts with beyond the agent itself (the backend's `SessionStartSpec`). */
+export interface SessionStart {
+  name?: string;
+  instructions?: string;
+  context_key?: string;
+  shared_context_entities?: string[];
+  shared_context_entity_data?: Record<string, Record<string, unknown>>;
+  context_data?: Record<string, unknown>;
 }
 
 /** What `POST /agent/<id>/use` hands back — the session opened as the agent.

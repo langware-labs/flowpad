@@ -223,12 +223,26 @@ with the asset, and an older file is unchanged.
 ## An icon somebody makes
 
 The wand beside a picker's search (`ui/src/components/icons/MakeIconButton.tsx`, a [Vibe button](modes/vibe_mode.md)) opens a
-chat that draws three SVGs, shows them at real size, says where the icon will be saved, and asks. The `icon-maker` skill is
-that chat's job; `flow icons places` and `flow icons save` are its two commands, over `flow_sdk/icons/save.py`.
+chat with **Icon Builder**, an agent that comes with Flowpad (`flow_sdk/system_projects/flowpad_assistant/agentic-assets/agent/icon-builder/`),
+and its page beside it: `/dock/icon-builder?for=<TypeId>[&tab=1]`, without `for` when the icon is for nothing in particular. Icon
+Builder is also among a project's agents (`listed` in its `agent.json`). Asking any other chat for an icon opens the same page.
 
-**Where it is saved follows what it is for** (`icon_places`, the default first). Nothing is written before the answer.
+- **The agent draws, the page does the rest.** The agent hands its icons over with `flow icons draft <file.svg>…` (`--icon <tag>`
+  for one Flowpad has, `--for <TypeId> [--tab]` when the page does not know yet); its job is the `icon-maker` skill. The page
+  (`ui/src/components/icons/IconBuilderPage.tsx`) shows them, the chosen one at the size of every place that will draw it, and
+  where it will be saved. It saves, takes back and downloads by itself, and then says in the chat what it did.
+- **Kept on the chat**: `context_data["icon_drafts"]` (`IconDraftsSpec`), written by `flow_sdk/icons/drafts.py`. Icons are only
+  added, so number 3 stays number 3; icons for another thing start a new page.
+- **An icon Flowpad has is set, not copied** (`brands.slack`): there is nothing to save. A brand it does not have is drawn in its
+  own colours.
+- **A drawing is only ever an image** (a mask, or an `<img>`), never part of the page, and is checked before it is kept.
+- **Download**, made in the browser (`icon-files.ts`): SVG; PNG and JPG at 512 × 512, a one-colour icon in black; IconSpec, a
+  `.zip` with a pack of this one icon that works unzipped in any project's `agentic-assets/icon_pack/`.
+- **Undo** puts back what was there before and deletes the new file, for the last save.
 
-| The icon of | Saved in | Or, if they say so |
+**Where it is saved follows what it is for** (`icon_places`, the default first). Nothing is written before the Save button.
+
+| The icon of | Saved in | Or, if they choose it |
 |---|---|---|
 | a tab | **My icons**: `<user assets>/agentic-assets/icon_pack/my-icons-<machine>/` | the pack of the project the thing is in |
 | a quick prompt | My icons | the pack of the project it is kept in, if any |
@@ -241,6 +255,7 @@ A personal pack has six letters of the machine's id in its name, so two people's
 - `save_icon` checks the drawing (`svg_text_problems`), adds it to the pack (creating the pack; a name in use gets a number,
   never an overwrite), indexes it, and sets it: the type's `TypeInfo.icon_field`, the quick prompt's annotation, or the
   tab's mark.
+- A folder that cannot be written refuses the save in words ("The acme folder is read-only."), and leaves nothing behind.
 - **It draws at once in every open window**: a pack's index event makes the app fetch the packs again (`ts_sdk/src/main.ts`). A
   pack that arrives with a whole project's index, which sends no event per pack, shows after a reload.
 - A project's icon is a new file in the project, left uncommitted. Whoever does not have the pack (a teammate before it is

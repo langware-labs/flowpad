@@ -121,3 +121,18 @@ export function useProjectAgents(project?: Project | null, options?: { enabled?:
   const { data: agents = [], isLoading } = useEntitiesQuery<Agent>(request, { enabled });
   return { agents, isLoading: enabled && isLoading };
 }
+
+const LISTED = new QueryRequest({
+  type: Agent.type,
+  scope: [],
+  name: 'listedAgents',
+  query: new QueryFilter({ match: { listed: true }, order_by: { name: 'asc' } }),
+});
+const NONE: Agent[] = [];
+
+/** The agents that come with Flowpad and stand among a project's own, after them (`agent.json` `listed`). */
+export function useListedAgents(options?: { enabled?: boolean }): Agent[] {
+  const { data = NONE } = useEntitiesQuery<Agent>(LISTED, options);
+  // A copy of one is the project's own agent, and is listed as that.
+  return useMemo(() => data.filter((agent) => agent.shipped), [data]);
+}

@@ -63,6 +63,7 @@ from flow_sdk.builtin.agentic_process.display_context import (
     AUTOMATION_FORM_KEY,
     DISPLAY_CONTEXT_KEY,
     DISPLAY_KEYS,
+    ICON_DRAFTS_KEY,
     SHOW_KEYS,
     DisplayContextTooLarge,
     NothingShown,
@@ -125,6 +126,7 @@ if TYPE_CHECKING:
     from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
     from flow_sdk.fs_store.fs_record import FSRecord
     from flow_sdk.responses.response import ApiResponse
+    from flow_sdk.schema.data_spec.icon_draft_spec import IconDraftsSpec
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
     from flow_sdk.transcript_analyzer import AgentTranscriptFile
     from flow_sdk.transcript_analyzer.counters import FocusedAsset
@@ -7533,6 +7535,11 @@ class AgenticProcess(Entity):
         self.context_data = with_proposed_form(self.context_data, fields, automation)
         await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         return self.context_data[AUTOMATION_FORM_KEY]
+
+    async def set_icon_drafts(self, drafts: "IconDraftsSpec") -> None:
+        """What this chat drew, for the Icon Builder page beside it (``icons.drafts`` is the one writer)."""
+        self.context_data = {**(self.context_data or {}), ICON_DRAFTS_KEY: drafts.model_dump(mode="json")}
+        await self._save_display_authoritative((ICON_DRAFTS_KEY,))
 
     async def settle_on(self, entity: TypeId, context_key: str, beside: dict | None = None) -> None:
         """What this chat worked on is now ``entity``: the chat links it and is found by ``context_key`` from here on,

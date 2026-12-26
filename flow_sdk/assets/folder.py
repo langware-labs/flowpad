@@ -76,7 +76,7 @@ def _broken_link(path: Path) -> Path | None:
         path = path.parent
 
 
-def _remove_husk(folder: Path) -> bool:
+def remove_husk(folder: Path) -> bool:
     """Delete an asset folder whose main document is gone and whose only
     content is our own ``.flow`` metadata. Nothing a person wrote is in it, so
     reporting it on every scan only repeats an error nobody can act on; the
@@ -221,7 +221,7 @@ class AssetFolder(DataSpec):
                                     issue(candidate, str(error))
                                     break
                                 if has_identity:
-                                    if _remove_husk(candidate):
+                                    if remove_husk(candidate):
                                         break
                                     issue(candidate, f"Missing asset main document: {info.shape.main}")
                                     break
