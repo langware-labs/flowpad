@@ -5445,7 +5445,7 @@ class AgenticProcess(Entity):
             if self.driver.pty_submits_on_paste:
                 await shell.write(message)
             else:
-                await shell.write_then_submit(message)
+                await shell.paste_then_submit(message)
         except Exception:
             logger.debug("prompt-pty: typed delivery failed", exc_info=True)
         return True
@@ -5720,7 +5720,7 @@ class AgenticProcess(Entity):
                             shell = await self.shell()
                             if shell is None:
                                 raise RuntimeError("No shell linked for PTY submit")
-                            await shell.write_then_submit(message)
+                            await shell.paste_then_submit(message)
                     else:
                         launch_instruction, needs_initial_type = self._cold_pty_delivery_plan(
                             self.driver,
@@ -5764,7 +5764,7 @@ class AgenticProcess(Entity):
                             if submits_on_paste:
                                 await shell.write(message)
                             else:
-                                await shell.write_then_submit(message)
+                                await shell.paste_then_submit(message)
                         except Exception:
                             logger.debug("prompt-pty: blind delivery write failed", exc_info=True)
 

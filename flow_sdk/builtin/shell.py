@@ -1331,7 +1331,8 @@ class Shell(Entity):
     async def paste_then_submit(self, text: str) -> None:
         """Paste *text* (bracketed) into a TUI's composer, then press Enter as its own key once the
         terminal is quiet. Glued to the text, the Enter of a long or multi-line prompt is read as
-        part of the paste: the prompt is typed and never sent."""
+        part of the paste: the prompt is typed and never sent. Typed as bare keys it is a race even with
+        a pause before Enter: a Codex that wakes up late reads both at once and takes them for a paste."""
         await self.wait_for_input_ready()
         await self.write_raw(f"\x1b[200~{text}\x1b[201~".encode())
         await self.wait_for_input_ready()

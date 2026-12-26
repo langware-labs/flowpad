@@ -34,7 +34,7 @@ class _GatedShell:
         await self._composer.wait()
         return True
 
-    async def write_then_submit(self, text: str) -> None:
+    async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
 
 

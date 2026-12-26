@@ -287,7 +287,7 @@ class _FakeShell:
         await self._composer.wait()
         return self.gate_result
 
-    async def write_then_submit(self, text: str) -> None:
+    async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self.write_modes.append("discrete-enter")
 
@@ -594,7 +594,7 @@ class _HangShell:
         self.submitted.append(text)
         self._land_user_row(text)
 
-    async def write_then_submit(self, text: str) -> None:
+    async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self._land_user_row(text)
 
