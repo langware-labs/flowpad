@@ -1150,12 +1150,17 @@ class FlowMessage(Entity):
 
     @classmethod
     async def private_unread(cls) -> dict[str, int]:
-        """How many private messages of each conversation are not read yet (``{conversation id: n}``)."""
-        rows = await cls.get_all(
+        """How many private messages of each conversation are not read yet (``{conversation id: n}``). Every recount
+        of the stream inbox asks, so no message is built."""
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+        unread = QueryFilter.parse(
             {"match": {"delivery_status": DeliveryStatus.DRAFT.value, "draft_options.private": True, "is_read": False}},
-            hydrate=False,
+            cls.get_type(),
         )
-        return dict(Counter(str(row.conversation_id) for row in rows if row.conversation_id))
+        ids = await cls._db.field_values([cls.get_type()], "id", unread.match)
+        rows = await cls.get_all_rows(["conversation_id"], ids) if ids else []
+        return dict(Counter(str(row["conversation_id"]) for row in rows if row["conversation_id"]))
 
     @classmethod
     async def sent_in(cls, conversation_id: str, **match) -> list["FlowMessage"]:
