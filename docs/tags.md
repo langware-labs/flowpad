@@ -52,9 +52,10 @@ unchanged: the bus never consults an entity to route.
 - **Identity is the name.** `id = mint_uuid("tag:<canonical name>")` (uuid5), so
   blessing the same name on any instance — or long after it was first emitted
   anonymously — converges on the same entity, and hub sync dedupes for free.
-- **Resolution is wiki-link-shaped**: `resolve_tag(name) → Tag | None`. `None` is a
-  supported state, and resolution **never mints** — an event storm must not become an
-  entity storm. Blessing is deliberate (a seeder, an author, the gardening UI).
+- **Resolution is wiki-link-shaped**: `definitions().of(full name)` answers a definition or
+  `None` (`flow_sdk/tags/definitions.py`). `None` is a supported state, and looking a name up
+  **never mints**: an event storm must not become an entity storm. A definition is made by a
+  seeder, by a person, or by attaching the tag to something ([below](#the-tag-interface)).
 - **The hierarchy is derived, never stored.** `grammar.tag_tree` reconstructs
   parent/child from the dot-path, including implied intermediate names. There is no
   tag-edge table.
@@ -104,8 +105,10 @@ no second field: `labels` is gone, and the two things it held have their own
   Every other type keeps them in the row and its record shadow (`Persist.TRUE`):
   private to this machine, never written into the asset's file, and back after a
   full index rebuild. Tags are not sent to the hub.
-- **Attaching never blesses.** A tag under a system root (`agent.review`) can be
-  attached to anything; only creating the `Tag` entity for it is reserved.
+- **Attaching defines.** A name that has no definition gets one the first time a thing is
+  tagged with it. A tag under a system root (`agent.review`) can be attached to anything and
+  stays undefined: Flowpad's own names are not defined here. Attaching a name that was renamed
+  attaches the new one.
 - **Reading:** `Entity.has_tag("crm")` and the search `tags` filter match a tag or
   anything under it (`crm` finds `crm.lead`). `GET /api/v1/tags/names` lists the
   blessed names and the ones in use, for the input that suggests them.
@@ -120,8 +123,8 @@ code sites, and wiki mentions. The three modes are LLMIndex's summary tiers (`fl
 resolved without an LLM call. The `tag-context` skill teaches agents the trigger (a
 capsule or `tags:` in a file you are about to change) and the line → block → full
 escalation. Asking for a tag includes its descendants (`tag_is_within`).
-`flow tag create <name>` blesses a name from the CLI (generic `POST /graph/tag`;
-idempotent by uuid5-of-name), and the `tagit` skill is the writer that produces
+`flow tag create <name>` defines a name from the CLI (an existing definition is
+left as it is), and the `tagit` skill is the writer that produces
 both carriers at once — a rules doc plus a `breadcrumb.test.*` capsule on the
 failing test it explains. Statement blocks ([lw.md](lw.md)) name
 each other by tag too: a block's `tag` and `depends_on` follow this grammar.
@@ -142,6 +145,41 @@ tag browser’s data, search, filters and sort order. Zoom in to read crowded
 branches, or search for a full path. Click a tag to open it in **Tags**.
 Back and Forward restore the previous position and zoom. Clicking **Map**
 from **Tags** centres the selected tag.
+
+### The tag interface
+
+Everything that changes tags goes through one interface, the same three times: `Tag` in Python
+(`flow_sdk/builtin/tag.py`), `/api/v1/graph/tag/<call>` over HTTP, and `Tag` in the TS SDK. All three are held to
+`tests/fixtures/tag_ops_contract.json`.
+
+| Call | Does |
+|---|---|
+| `Tag.tree(project=)` | every tag of the ontology, defined or in use, with how many things carry it |
+| `Tag.usage(name, project=)` | where the tag and those under it are kept: what a rename would change |
+| `Tag.define(name, project=, …)` | makes the definition when there is none; never overwrites one |
+| `tag.edit(…)` | title, description, color, icon, status |
+| `Tag.rename(name, new, project=)` | the tag and those under it, everywhere in its ontology |
+| `Tag.remove(name, project=, detach=)` | the definition; `detach` also takes it off messages and turns its automations off |
+| `item.replace_tag(old, new)` | one tag in another's place, in one write |
+
+- **A tag belongs to an ontology, and an ontology is a namespace.** Written bare on a thing in a project it is that
+  project's (`--flow_drops--.orders`); on a thing in no project, a message above all, it is the person's own. So two
+  projects can use one name for two tags, and a rename in one never touches the other. `--acme--.x` is acme's from
+  anywhere, and follows acme's rename. `project` says where the name is written.
+- **Definitions are kept at the full name.** One made before projects had their own has no namespace: it stays as it
+  is, and is what a project reads until it has its own.
+- **A rename checks everything first, then writes the rows in one transaction, then the files one by one.** Only the
+  names in a file change (`tags/doc_text.py`), and nothing is committed to git. A file that could not be changed is in
+  `failed`; the same call again finishes it. The old name stays as a pointer to the new one (`alias_of`), and renaming
+  back works. It never merges two tags and never moves one under itself. Message provenance, the queue and removed
+  tags follow without an automation running again.
+- **Status** says who stands behind a tag, like a statement's basis: a person makes it `stated`, an agent `proposed`,
+  and an agent cannot mark one `stated`. `agreed` is across people: it is read-only here and refuses a rename. A tag
+  from before has none.
+- **The layers**, each importing only the ones below it (`tests/unit/test_layer_imports.py`): `tags/grammar.py` →
+  `ontology.py`, `doc_text.py` (pure) → `definitions.py` (what the database says) → `carriers.py` and
+  `stream_inbox/tag_carriers.py` (each place a name is kept: find it, rewrite it; `usage` and `rename` walk the same
+  list) → `builtin/tag.py` → `app/actions/tag_action.py`. A new place that keeps tag names needs a carrier.
 
 ### A tag in the text of a doc
 
@@ -276,17 +314,8 @@ Read or update instance settings through
 through `POST /api/v1/graph/flow_message/<id>/classify` (the tag editor's Try panel). Replace a message's tags atomically through
 `POST /api/v1/graph/flow_message/<id>/set-tags` with `{"tags": [...]}`.
 
-Stream Inbox tag management uses the existing successor/alias convention when renaming:
-the old definition resolves to the successor, and message assignments, provenance,
-suppression and automation references follow it without firing again. Its explicit
-delete action removes message attachments, retains messages and disables affected
-automations. Generic Tag deletion retains its existing anonymous-tag semantics.
-A rename never moves a tag under itself (`calendar` to `calendar.x` is refused): that is adding a
-sub tag, which changes nothing else — the parent keeps its meaning, messages and automations.
-A tag with no description is in the tree but is not offered to the classifier until it has one.
-The management actions are `GET tag/<id>/message-tag-impact`,
-`POST tag/<id>/rename-message-tag` and `POST tag/<id>/delete-message-tag` under
-`/api/v1/graph/`.
+The tags are changed through [the tag interface](#the-tag-interface); deleting one in the Stream Inbox is
+`remove` with `detach`. A tag with no description is in the tree but is not offered to the classifier until it has one.
 
 The browser acceptance inventory is versioned in
 `ui/tests/manual_regression/automations/message-tags-manifest.json`; its coverage

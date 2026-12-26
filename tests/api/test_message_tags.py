@@ -165,31 +165,26 @@ async def test_stream_inbox_tag_management_actions_preserve_associations_and_del
     assert rule_response.status_code == 200, rule_response.text
     rule_id = rule_response.json()["data"]["id"]
     url = f"/api/v1/graph/tag/{tag_id}"
-    impact = await client.get(f"{url}/message-tag-impact")
-    assert impact.status_code == 200, impact.text
-    assert impact.json()["data"] == {"messages": 1, "automations": 1}
+    usage = await client.get("/api/v1/graph/tag/usage", params={"name": name})
+    assert usage.json()["data"]["places"] == {"message": 1, "automation": 1}, usage.text
 
     # Under itself is adding a sub tag, never a rename: refused, and nothing moved.
-    under = await client.post(f"{url}/rename-message-tag", json={"name": f"{name}.child"})
+    under = await client.post("/api/v1/graph/tag/rename", json={"name": name, "new": f"{name}.child"})
     assert under.status_code == 400, under.text
     assert not (await client.get(url)).json()["data"]["deprecated"]
     assert (await FlowMessage.get_by_id(message.id)).tags == [name]
 
-    renamed = await client.post(f"{url}/rename-message-tag", json={
-        "name": f"{name}-renamed", "title": "Renamed", "color": "#2563eb",
-    })
+    renamed = await client.post("/api/v1/graph/tag/rename", json={"name": name, "new": f"{name}-renamed"})
     assert renamed.status_code == 200, renamed.text
-    successor = renamed.json()["data"]["tag"]
-    assert successor["color"] == "#2563eb"
+    successor = renamed.json()["data"]
     old = (await client.get(url)).json()["data"]
     assert old["deprecated"] and old["alias_of"] == successor["name"]
     assert (await FlowMessage.get_by_id(message.id)).tags == [successor["name"]]
     rule = (await client.get(f"/api/v1/graph/trigger/{rule_id}")).json()["data"]
     assert rule["message_tags"] == [successor["name"]]
 
-    deleted = await client.post(f"/api/v1/graph/tag/{successor['id']}/delete-message-tag")
+    deleted = await client.post("/api/v1/graph/tag/remove", json={"name": successor["name"], "detach": True})
     assert deleted.status_code == 200, deleted.text
-    assert deleted.json()["data"] == {"messages": 1, "automations": 1}
     stored = await FlowMessage.get_by_id(message.id)
     assert stored.text == "Keep this message" and stored.tags == []
     rule = (await client.get(f"/api/v1/graph/trigger/{rule_id}")).json()["data"]

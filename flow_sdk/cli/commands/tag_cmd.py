@@ -169,8 +169,7 @@ def tag_create(
         typer.Option("--description", "-d", help="What things under this tag mean"),
     ] = None,
 ) -> None:
-    """Idempotent by construction: ``id = uuid5("tag:<name>")``, so re-running
-    the same name upserts the same row instead of creating a second one.
+    """An existing tag is answered as it is: creating it again changes nothing.
 
     Creation under a system-owned first segment (``flow``, ``entity``,
     ``agent``, …) is refused by entity save-validation — the server answers 4xx
@@ -179,7 +178,7 @@ def tag_create(
     if not name or not name.strip():
         _fail(EXIT_INVALID_ARG, "INVALID_TAG", "Empty tag name")
     port = _discover_port()
-    url = f"http://127.0.0.1:{port}/api/v1/graph/tag"
+    url = f"http://127.0.0.1:{port}/api/v1/graph/tag/define"
     payload: dict = {"name": name.strip()}
     if title:
         payload["title"] = title

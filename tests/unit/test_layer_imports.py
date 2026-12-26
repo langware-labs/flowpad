@@ -25,9 +25,23 @@ LAYERS = {
 }
 
 
-def layer_of(path: str) -> int:
-    hits = [p for p in LAYERS if path == p or (p.endswith("/") and path.startswith(p))]
-    return LAYERS[max(hits, key=len)] if hits else 0
+#: The tag layers (docs/tags.md, "The tag interface"), from the grammar up to the routes. No exceptions.
+TAG_LAYERS = {
+    "flow_sdk/tags/grammar.py": 1,
+    "flow_sdk/tags/ontology.py": 2, "flow_sdk/tags/doc_text.py": 2,
+    "flow_sdk/tags/definitions.py": 3,
+    "flow_sdk/tags/": 4, "flow_sdk/core/entity/": 4, "flow_sdk/builtin/flow_message.py": 4,
+    "flow_sdk/stream_inbox/message_tags.py": 4, "flow_sdk/stream_inbox/ground_truth.py": 4,
+    "flow_sdk/tags/carriers.py": 5,
+    "flow_sdk/stream_inbox/tag_carriers.py": 6,
+    "flow_sdk/builtin/tag.py": 7,
+    "flow_sdk/stream_inbox/classification.py": 8, "flow_sdk/app/actions/": 8, "flow_sdk/server/": 8, "flow_sdk/cli/": 8,
+}
+
+
+def layer_of(path: str, layers: dict[str, int]) -> int:
+    hits = [p for p in layers if path == p or (p.endswith("/") and path.startswith(p))]
+    return layers[max(hits, key=len)] if hits else 0
 
 
 def module_path(module: str) -> str:
@@ -35,17 +49,17 @@ def module_path(module: str) -> str:
     return f"{base}.py" if (ROOT / f"{base}.py").is_file() else f"{base}/"
 
 
-def upward_imports() -> set[str]:
+def upward_imports(layers: dict[str, int] = LAYERS) -> set[str]:
     found = set()
     for file in sorted((ROOT / "flow_sdk").rglob("*.py")):
         rel = file.relative_to(ROOT).as_posix()
-        if not (own := layer_of(rel)):
+        if not (own := layer_of(rel, layers)):
             continue
         for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
                 [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else [])
             for name in names:
-                if name.startswith("flow_sdk.") and layer_of(module_path(name)) > own:
+                if name.startswith("flow_sdk.") and layer_of(module_path(name), layers) > own:
                     found.add(f"{rel} -> {name}")
     return found
 
@@ -54,6 +68,11 @@ def test_no_new_import_reaches_a_higher_layer():
     allowed = set(json.loads(ALLOWED.read_text()))
     new = sorted(upward_imports() - allowed)
     assert not new, f"these import a higher layer; move the code down or the question up: {new}"
+
+
+def test_each_tag_layer_stands_only_on_the_ones_below():
+    tags = [name for name in upward_imports(TAG_LAYERS) if "tag" in name.split(" -> ")[1]]
+    assert not tags, f"a tag layer imports one above it: {sorted(tags)}"
 
 
 def test_the_list_of_upward_imports_only_shrinks():

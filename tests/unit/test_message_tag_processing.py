@@ -406,17 +406,15 @@ async def managed_tag_and_rule():
 
 @async_context
 async def test_rename_preserves_provenance_queue_identity_and_references(explicit_drain):
-    from flow_sdk.builtin.tag import Tag, resolve_tag
-    from flow_sdk.stream_inbox.tag_management import rename, impact
+    from flow_sdk.builtin.tag import Tag
 
     tag, trigger = await managed_tag_and_rule()
     message = await FlowMessage(text="rename me").save()
     await processing.change_tags(message.id, add=[tag.name])
     before = await FlowMessage.get_by_id(message.id)
     claim = before.message_processing.queue[0].model_dump()
-    assert await impact(tag) == {"messages": 1, "automations": 1}
-    renamed = await rename(tag, {"name": tag.name + "-renamed", "color": "#abcdef"})
-    name = renamed["tag"]["name"]
+    assert (await Tag.usage(tag.name)).places == {"message": 1, "automation": 1}
+    name = (await Tag.rename(tag.name, tag.name + "-renamed")).name
     stored = await FlowMessage.get_by_id(message.id)
     assert stored.tags == [name]
     assert stored.message_processing.assignments[name].source == "manual"
@@ -424,7 +422,6 @@ async def test_rename_preserves_provenance_queue_identity_and_references(explici
     assert stored.message_processing.queue[0].run_id == claim["run_id"]
     assert stored.message_processing.queue[0].tag == name
     assert (await Trigger.get_by_id(trigger.id)).message_tags == [name]
-    assert (await resolve_tag(tag.name)).name == name
     assert (await Tag.get_by_id(tag.id)).deprecated
     await processing.change_tags(message.id, add=[tag.name])
     await processing.process_message(message.id)
@@ -437,12 +434,11 @@ async def test_rename_preserves_provenance_queue_identity_and_references(explici
 @async_context
 async def test_delete_detaches_without_deleting_messages_and_disables_rule(explicit_drain):
     from flow_sdk.builtin.tag import Tag
-    from flow_sdk.stream_inbox.tag_management import delete
 
     tag, trigger = await managed_tag_and_rule()
     message = await FlowMessage(text="keep this message").save()
     await processing.change_tags(message.id, add=[tag.name])
-    assert await delete(tag) == {"messages": 1, "automations": 1}
+    await Tag.remove(tag.name, detach=True)
     assert await Tag.get_by_id(tag.id) is None
     stored = await FlowMessage.get_by_id(message.id)
     assert stored.text == "keep this message" and stored.tags == []
@@ -453,7 +449,7 @@ async def test_delete_detaches_without_deleting_messages_and_disables_rule(expli
 @pytest.mark.parametrize("operation", ["rename", "delete", "rename-removed"])
 @async_context
 async def test_classification_finishes_after_tag_rename_or_delete(explicit_drain, monkeypatch, operation):
-    from flow_sdk.stream_inbox import tag_management
+    from flow_sdk.builtin.tag import Tag
 
     tag, _trigger = await managed_tag_and_rule()
     entered, release = asyncio.Event(), asyncio.Event()
@@ -474,9 +470,9 @@ async def test_classification_finishes_after_tag_rename_or_delete(explicit_drain
     if operation == "rename-removed":
         await processing.change_tags(message.id, remove=[tag.name])
     if operation.startswith("rename"):
-        await tag_management.rename(tag, {"name": tag.name + "-next"})
+        await Tag.rename(tag.name, tag.name + "-next")
     else:
-        await tag_management.delete(tag)
+        await Tag.remove(tag.name, detach=True)
     release.set()
     await task
     stored = await FlowMessage.get_by_id(message.id)

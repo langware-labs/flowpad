@@ -86,6 +86,7 @@ async def build_tag_graph(
                     "color": row["color"],
                     "icon_key": row["icon_key"],
                     "system": row["system"],
+                    "status": row["status"],
                 }
             )
         nodes.append(

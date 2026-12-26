@@ -5423,7 +5423,7 @@ async def apply_stream_inbox_classification() -> ApiResponse:
 async def stream_inbox_classification_truth() -> ApiResponse:
     """The ground truth so far: each labelled message's confirmed tag ('' = no tag), and the dataset that
     holds them (None before the first applied row)."""
-    from flow_sdk.stream_inbox.classification import truth
+    from flow_sdk.stream_inbox.ground_truth import truth
 
     return ApiSuccessResponse(data=await truth())
 

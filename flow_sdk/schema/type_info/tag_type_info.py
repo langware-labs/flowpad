@@ -17,6 +17,7 @@ class TagMeta(BaseMeta):
     color: Optional[str] = None
     icon_key: Optional[str] = None
     stream_inbox: Optional[bool] = None
+    status: Optional[str] = None
     alias_of: Optional[str] = None
     deprecated: Optional[bool] = None
     system: Optional[bool] = None

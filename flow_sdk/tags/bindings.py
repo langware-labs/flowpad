@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 from typing import Any, Optional
 
+from flow_sdk.tags.definitions import definitions, ontologies, uses
 from flow_sdk.tags.grammar import normalize_tag, tag_is_within, to_tags
 
 _CAPSULE_MARKER = "flowpad:capsule tag"
@@ -30,13 +31,8 @@ def _matched(tags: object, name: Optional[str]) -> list[str]:
     return [t for t in valid if tag_is_within(t, name)]
 
 
-async def _tagged_rows(*, blessed: bool = False, only_type: Optional[str] = None) -> list[tuple[str, str, dict[str, Any]]]:
-    """Every row that carries a tag, in ONE scan — ``[(type, id, data), ...]``.
-
-    ``blessed`` adds the ``Tag`` rows themselves (the taxonomy's own entities).
-    A single query on purpose: inside a request all ``session()`` blocks share one
-    AsyncSession, so separate reads cannot run concurrently anyway.
-    """
+async def _tagged_rows(*, only_type: Optional[str] = None) -> list[tuple[str, str, dict[str, Any]]]:
+    """Every row that carries a tag, in ONE scan — ``[(type, id, data), ...]``."""
     from sqlalchemy import text  # noqa: PLC0415
 
     from flow_sdk.db import session as _session  # noqa: PLC0415
@@ -49,8 +45,6 @@ async def _tagged_rows(*, blessed: bool = False, only_type: Optional[str] = None
     if only_type:
         where = f"type = :only_type AND {where}"
         params["only_type"] = only_type
-    if blessed:
-        where = f"type = 'tag' OR ({where})"
     out: list[tuple[str, str, dict[str, Any]]] = []
     async with _session(write=False) as s:
         result = await s.execute(text(f"SELECT type, id, data FROM entities WHERE {where}"), params)
@@ -101,30 +95,19 @@ async def all_doc_bindings(name: Optional[str] = None) -> list[dict[str, Any]]:
 async def all_entity_bindings(
     name: Optional[str] = None, *, include_assets: bool = True
 ) -> dict[str, list[dict[str, Any]]]:
-    """The blessed ``Tag`` rows and every tagged entity — ``{tags, entities}``.
+    """The defined tags and every tagged entity — ``{tags, entities}``.
 
-    Tree-only projections pass ``include_assets=False`` to read Tag rows only.
+    Tree-only projections pass ``include_assets=False`` to read the definitions only.
     """
-    tags: list[dict[str, Any]] = []
-    entities: list[dict[str, Any]] = []
-    for row_type, row_id, data in await _tagged_rows(blessed=True, only_type=None if include_assets else "tag"):
-        if row_type == "tag":
-            tag_name = data.get("name")
-            if isinstance(tag_name, str):
-                tags.append(
-                    {
-                        "name": tag_name,
-                        "id": row_id,
-                        "title": data.get("title"),
-                        "description": data.get("description"),
-                        "color": data.get("color"),
-                        "icon_key": data.get("icon_key"),
-                        "system": bool(data.get("system")),
-                    }
-                )
-        elif (binding := _binding(row_type, row_id, data, name)) is not None:
-            entities.append(binding)
-    return {"tags": tags, "entities": _by_title(entities)}
+    defined = (await definitions()).everywhere(await ontologies())
+    tags = [
+        {"name": tag_name, "system": bool(row.get("system")),
+         **{key: row.get(key) for key in ("id", "title", "description", "color", "icon_key", "status")}}
+        for tag_name, row in defined.items()
+    ]
+    rows = await _tagged_rows() if include_assets else []
+    found = [binding for row in rows if row[0] != "tag" and (binding := _binding(*row, name)) is not None]
+    return {"tags": tags, "entities": _by_title(found)}
 
 
 def _read_blocks(docs: list[dict[str, Any]]) -> list[tuple[dict[str, Any], Any]]:
@@ -178,26 +161,10 @@ async def tag_names(*, mentioned_in: Optional[str] = None) -> list[str]:
 
     ``mentioned_in``: the names ``[[name]]`` means as a tag in a doc of that project. A page of the project with
     the same name wins, so its name is left out."""
-    from sqlalchemy import text  # noqa: PLC0415
-
-    from flow_sdk.db import session as _session  # noqa: PLC0415
-
-    in_use = (
-        "SELECT j.value FROM entities, json_each(entities.data, '$.tags') AS j"
-        " WHERE json_array_length(entities.data, '$.tags') > 0"
-    )
-    in_blocks = (
-        "SELECT json_extract(j.value, '$.tag') FROM entities, json_each(entities.data, '$.statement_doc.blocks') AS j"
-        " WHERE entities.type = 'markdown'"
-    )
-    blessed = (
-        "SELECT json_extract(data, '$.name') FROM entities WHERE type = 'tag'"
-        " AND NOT COALESCE(json_extract(data, '$.deprecated'), 0)"
-        " AND NOT COALESCE(json_extract(data, '$.system'), 0)"
-    )
-    async with _session(write=False) as s:
-        rows = (await s.execute(text(f"{in_use} UNION {in_blocks} UNION {blessed}"))).all()
-    names = to_tags([name for (name,) in rows])
+    world = await ontologies()
+    defined = (await definitions()).everywhere(world)
+    used = {name for counts in (await uses(world)).values() for name in counts}
+    names = sorted(used | {name for name, row in defined.items() if not row.get("system")})
     if not mentioned_in:
         return names
     from flow_sdk.wiki.service import page_words  # noqa: PLC0415

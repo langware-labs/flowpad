@@ -841,11 +841,14 @@ class FlowMessage(Entity):
 
     async def _change_tags(self, **delta):
         """Every tag change goes through the message's processing state, and this row takes the result."""
+        from flow_sdk.core.entity.entity_model import tags_attached
         from flow_sdk.stream_inbox.message_tags import change_tags
 
+        before = self.tags
         fresh = await change_tags(str(self.id), **delta)
         if fresh is not None:
             self.tags, self.message_processing = fresh.tags, fresh.message_processing
+            await tags_attached(self, before)
         return self
 
     async def set_tags(self, tags: list[str]):
@@ -860,6 +863,11 @@ class FlowMessage(Entity):
         from flow_sdk.core.entity.entity_model import _require_tag
 
         return await self._change_tags(remove=[_require_tag(name)])
+
+    async def replace_tag(self, old: str, new: str):
+        from flow_sdk.core.entity.entity_model import _require_tag
+
+        return await self._change_tags(swap=(_require_tag(old), _require_tag(new)))
 
     text: str = APIField(...)
     instruction: Optional[str] = APIField(None)

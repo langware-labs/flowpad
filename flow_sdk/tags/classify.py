@@ -32,13 +32,13 @@ NONE_MEANING = "Unrelated: no listed tag applies."
 async def options(root: str, *, include_flow_tags: bool = False) -> dict[str, str]:
     """The root's subtree as decision options: full tag name -> what it means ('' = nobody said yet).
     A person's tags only; ``include_flow_tags`` adds Flowpad's own message vocabulary."""
-    from flow_sdk.builtin.tag import Tag  # noqa: PLC0415 — the entity layer, behind the grammar
+    from flow_sdk.tags.definitions import definitions  # noqa: PLC0415 — reads the database
 
     root = normalize_tag(root)
-    rows = await Tag.get_all({"deprecated": False})
-    picked = {row.name: (row.description or "") for row in rows
-              if (not row.system and tag_is_within(row.name, root))
-              or (include_flow_tags and row.system and row.stream_inbox)}
+    picked = {name: (row.get("description") or "") for name, row in (await definitions()).rows.items()
+              if not row.get("deprecated")
+              and ((not row.get("system") and tag_is_within(name, root))
+                   or (include_flow_tags and row.get("system") and row.get("stream_inbox")))}
     return dict(sorted(picked.items()))
 
 

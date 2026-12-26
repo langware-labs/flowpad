@@ -19,6 +19,7 @@ from typing import (
     Callable,
     ClassVar,
     Dict,
+    Iterable,
     List,
     Literal,
     Optional,
@@ -408,6 +409,22 @@ def _require_tag(name: str) -> str:
     if tag is None:
         raise ValueError(f"{name!r} has nothing a tag can hold (letters, numbers, '_', '-', '.')")
     return tag
+
+
+#: Told after an item got tags it did not have: ``(item, names)``. The layer that defines tags is above this one.
+_tags_attached: list[Callable[["Entity", list[str]], Awaitable[None]]] = []
+
+
+def on_tags_attached(listener):
+    """Register ``listener(item, names)`` for the tags an item just got."""
+    _tags_attached.append(listener)
+    return listener
+
+
+async def tags_attached(item: "Entity", before: Iterable[str]) -> None:
+    if added := [tag for tag in item.tags if tag not in before]:
+        for listener in _tags_attached:
+            await listener(item, added)
 
 
 class Entity(DBEntity):
@@ -3702,18 +3719,31 @@ class Entity(DBEntity):
         next index of the file would put the old list back. Any other type keeps them in
         the row and its record shadow, which ``save`` already writes.
         """
+        before = self.tags
         self.tags = to_tags(tags)
         await self.save()
         await _write_header_tags(self)
+        await tags_attached(self, before)
         return self
 
+    async def _tag_now(self, name: str) -> str:
+        """``name`` as a tag; an old name is the one it was renamed to."""
+        from flow_sdk.tags.definitions import current_name  # noqa: PLC0415
+
+        return await current_name(_require_tag(name), getattr(self, "project_id", None))
+
     async def add_tag(self: EntityType, name: str) -> EntityType:
-        tag = _require_tag(name)
+        tag = await self._tag_now(name)
         return self if tag in self.tags else await self.set_tags([*self.tags, tag])
 
     async def remove_tag(self: EntityType, name: str) -> EntityType:
         tag = _require_tag(name)
         return await self.set_tags([t for t in self.tags if t != tag]) if tag in self.tags else self
+
+    async def replace_tag(self: EntityType, old: str, new: str) -> EntityType:
+        """``new`` in the place of ``old``, in one write; just added when ``old`` is not there (any more)."""
+        gone, tag = _require_tag(old), await self._tag_now(new)
+        return await self.set_tags([tag if t == gone else t for t in self.tags] if gone in self.tags else [*self.tags, tag])
 
     # ── context_entities surface ─────────────────────────────────────────
     #
@@ -4444,6 +4474,7 @@ async def _write_header_tags(entity: Entity) -> None:
 
 async def _http_tag(self: Entity):
     """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove one tag; answers the full list.
+    ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
 
     Named ``tags``, not ``tag``: ``tag`` is an entity TYPE, and ``/graph/tag`` must stay its list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -4453,7 +4484,9 @@ async def _http_tag(self: Entity):
     name = (getattr(info, "sub_path", None) or "").strip("/")
     method = str(getattr(getattr(info, "request", None), "method", "") or "").upper()
     try:
-        await (self.remove_tag(name) if method == "DELETE" else self.add_tag(name))
+        body = await info.get_post_data() if method == "POST" else None
+        old = body.get("replaces") if isinstance(body, dict) else None
+        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(name))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data={"tags": list(self.tags)})

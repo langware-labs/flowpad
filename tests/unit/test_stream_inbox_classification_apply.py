@@ -11,6 +11,7 @@ from flow_sdk.core import log_dataset
 from flow_sdk.schema.data_spec.stream_inbox_classification_spec import StreamInboxClassification, action_of
 from flow_sdk.schema.data_spec.tag_classification_spec import TagClassification
 from flow_sdk.stream_inbox import classification, message_tags
+from flow_sdk.stream_inbox.ground_truth import GROUND_TRUTH, truth
 from flow_sdk.tags.classify import DecisionVerdict
 from tests.pytest_plugin import async_context
 
@@ -20,8 +21,8 @@ def kept(monkeypatch, tmp_path):
     # Shaped like the real root (<instance>/agentic-assets/dataset): the rows must stay beside the manifest.
     kept_root = tmp_path / "instance" / "agentic-assets" / "dataset"
     monkeypatch.setattr(log_dataset, "kept_datasets", lambda: kept_root)
-    monkeypatch.setattr(classification.GROUND_TRUTH, "root", lambda: kept_root)
-    monkeypatch.setattr(classification.GROUND_TRUTH, "_row", None)
+    monkeypatch.setattr(GROUND_TRUTH, "root", lambda: kept_root)
+    monkeypatch.setattr(GROUND_TRUTH, "_row", None)
     monkeypatch.setattr(message_tags, "wake", lambda _id: None)
 
 
@@ -68,12 +69,12 @@ async def test_apply_makes_rows_and_tree_real_and_keeps_them_as_ground_truth():
     assert t["demo"] not in names and t["intro"] not in names
     stored = await FlowMessage.get_by_id(hello.id)
     assert stored.tags == [moved] and stored.message_processing.queue == []    # merged, re-tagged, nothing queued
-    assert (await classification.truth())["tags"] == {str(charged.id): refund, str(invoice.id): t["billing"], str(hello.id): moved}
+    assert (await truth())["tags"] == {str(charged.id): refund, str(invoice.id): t["billing"], str(hello.id): moved}
 
     # A person's later change to a labelled message is moderation: its ground truth follows.
     await message_tags.change_tags(charged.id, replace=[t["billing"]])
     await log_dataset.drain()
-    assert (await classification.truth())["tags"][str(charged.id)] == t["billing"]
+    assert (await truth())["tags"][str(charged.id)] == t["billing"]
 
 
 @async_context
@@ -99,7 +100,7 @@ async def test_the_shipped_eval_judges_the_classifier_on_the_ground_truth(monkey
         return DecisionVerdict.satisfied("", value=TagClassification(tag="" if text == "thanks" else t["billing"], confidence=0.9))
 
     monkeypatch.setattr("flow_sdk.tags.classify.choose", choose)
-    run, _ = await evals.run(Dataset.at(classification.GROUND_TRUTH.folder()))
+    run, _ = await evals.run(Dataset.at(GROUND_TRUTH.folder()))
     assert run.eval_name == "stream-inbox-tags" and run.metrics["accuracy"] == pytest.approx(1 / 2, abs=1e-3)
     assert (run.counts.get("correct"), run.counts.get("wrong")) == (1, 1)
 
