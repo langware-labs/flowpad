@@ -77,8 +77,9 @@ class ClassifierTags(TagCarrier):
         from flow_sdk.stream_inbox.ground_truth import GROUND_TRUTH, truth  # noqa: PLC0415
         from flow_sdk.stream_inbox.message_tags import settings  # noqa: PLC0415
 
-        places = [TagPlace("ground_truth", key, OWN, str(GROUND_TRUTH.folder() / key), counted=False)
-                  for key, tag in (await truth())["tags"].items() if tag and move.reaches(tag, OWN)]
+        places = []
+        if any(move.reaches(tag, OWN) for tag in (await truth())["tags"].values() if tag):
+            places.append(TagPlace("ground_truth", GROUND_TRUTH.name, OWN, str(GROUND_TRUTH.folder()), counted=False))
         if move.reaches(settings().root, OWN):
             places.append(TagPlace("setting", "root", OWN, counted=False))
         return places
@@ -91,7 +92,7 @@ class ClassifierTags(TagCarrier):
             current = settings()
             save_settings({**current.model_dump(mode="json"), "root": move.written(current.root, OWN)})
         else:
-            await relabel(place.id, lambda tag: move.written(tag, OWN))
+            await relabel(lambda tag: move.written(tag, OWN))
 
 
 async def tagged_messages(name: str) -> list[str]:

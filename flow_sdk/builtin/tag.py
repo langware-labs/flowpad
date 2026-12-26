@@ -11,9 +11,9 @@ anonymously — always converges on the same entity (hub sync dedupes for free).
 The taxonomy graph is DERIVED from dot-paths (``grammar.tag_tree``); no
 edges are ever stored.
 
-Resolution is wiki-link-style (``resolve_tag`` → entity or None) and NEVER
-mints: blessing is a deliberate act (author, UI, seeder) — an event storm on
-the bus must not become an entity storm.
+Looking a name up (``tags/definitions.py``) never defines it, and neither does the
+bus: an event storm must not become an entity storm. A person or an agent that puts
+a new name on a thing does define it (``_define_attached``).
 
 This is also THE interface to tags: ``tree``, ``usage``, ``define``, ``edit``, ``rename`` and ``remove``, each in one
 ontology (``tags/ontology.py``: a project's, or the person's own). ``app/actions/tag_action.py`` serves the same
@@ -395,7 +395,7 @@ async def _move_definitions(move: TagMove, owner: TagOntology, known: "stored.De
 async def _define_attached(item: Entity, names: list[str]) -> None:
     """A tag is defined where it is first used. Flowpad's own names are left as they are."""
     known, world = await stored.definitions(), await stored.ontologies()
-    here = world.get(None if item.get_type() == EntityType.FLOW_MESSAGE.value else getattr(item, "project_id", None), OWN)
+    here = world.get(stored.home_of(item), OWN)
     for full in map(here.full, names):
         if known.of(full) is None and bare(full).split(".", 1)[0] not in RESERVED_ROOTS:
             await _define(full, known, {})

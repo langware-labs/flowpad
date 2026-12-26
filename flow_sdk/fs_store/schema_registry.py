@@ -558,6 +558,11 @@ class TypeInfo:
         return "flow_sdk.migrations.migration_2026_09_entity_json_mains" if self.manifest_layout == ENTITY_LAYOUT else ""
 
     @property
+    def tags_in_header(self) -> bool:
+        """The type's tags live in the header of its markdown file, which no save re-renders: a doc, a skill."""
+        return self.asset_spec is not None and not self.owns_main_ref and "tags" in self.asset_spec.model_fields
+
+    @property
     def keeps_its_id(self) -> bool:
         """A copy of an asset has the same id wherever it lies: its files carry it, or it is made from
         its own name. Otherwise it is made from the place of its folder, and every copy has another."""

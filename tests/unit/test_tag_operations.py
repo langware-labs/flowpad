@@ -15,6 +15,7 @@ from flow_sdk.builtin.tag import Tag
 from flow_sdk.builtin.task import Task
 from flow_sdk.fs_store.reindex import reindex_paths
 from flow_sdk.request_context.calling_process import called_by
+from flow_sdk.tags.graph import build_tag_graph
 from tests.utils.tag_ops_contract import SCENARIOS, run_scenario
 
 pytestmark = pytest.mark.asyncio
@@ -91,18 +92,20 @@ async def test_a_rename_stays_in_its_project(tmp_path, root):
     await task.set_tags([name])
     message = await FlowMessage(text="mine").save()
     await message.set_tags([name])
+    await one.set_tags([name])
 
-    assert (await Tag.usage(name, project=one)).places == {"markdown": 2, "task": 1}
+    assert (await Tag.usage(name, project=one)).places == {"markdown": 2, "project": 1, "task": 1}
     theirs = (tmp_path / "two/docs/plan.md").read_text()
     done = await Tag.rename(name, new, project=one)
 
-    assert (done.name, done.changed, done.failed) == (new, 3, [])
+    assert (done.name, done.changed, done.failed) == (new, 4, [])
     assert (tmp_path / "two/docs/plan.md").read_text() == theirs, "the same bare name there is another tag"
     changed = (tmp_path / "one/docs/plan.md").read_text()
     assert f"- {new}\n- other" in changed and f"[[{new}]]" in changed and f"tag: {new}.deep" in changed
     assert f"`{name}`" in changed, "code is not a mention"
     assert f"--{_ns(one)}--.{new}" in (tmp_path / "two/docs/refers.md").read_text(), "a reference follows"
-    assert (await Task.get_by_id(task.id)).tags == [new]
+    assert (await Task.get_by_id(task.id)).tags == (await Project.get_by_id(one.id)).tags == [new]
+    assert (await (await Project.get_by_id(one.id)).add_tag(name)).tags == [new], "the old name is the new one now"
     assert (await FlowMessage.get_by_id(message.id)).tags == [name], "a message is the person's own"
     assert [row.tags for row in await Markdown.get_all() if str(row.project_id) == str(one.id)] == [[new, "other"]]
     assert name in {tag.name for tag in (await Tag.tree(project=two)).tags}
@@ -119,11 +122,15 @@ async def test_the_same_project_tag_from_a_shared_definition_becomes_its_own(tmp
     tree = {tag.name: tag for tag in (await Tag.tree(project=one)).tags}
     assert (tree[new].title, tree[new].color) == ("Shared", "#123456")
     assert {tag.name: tag.title for tag in (await Tag.tree(project=two)).tags}[name] == "Shared"
+    [shown] = [node for node in (await build_tag_graph(root=new, tree_only=True))["nodes"] if node["id"] == new]
+    assert shown["properties"]["full"] == f"--{_ns(one)}--.{new}", "what an edit in the tag browser changes"
 
 
 async def test_notes_in_code_follow_and_a_failed_file_is_finished_by_a_second_run(tmp_path, root):
     name, new = f"{root}.old", f"{root}.new"
-    project = await _project(tmp_path / "one", {"plan.md": _doc(name), "a.py": NOTE.format(name=name)})
+    project = await _project(tmp_path / "one", {
+        "plan.md": _doc(name), "a.py": NOTE.format(name=name.upper()), "not-ours.py": NOTE.format(name=name),
+        ".flowignore": "not-ours.py\n"})
     subprocess.run(["git", "init", "-q"], cwd=tmp_path / "one", check=True)
     locked = tmp_path / "one" / "sub"
     locked.mkdir()
@@ -135,6 +142,7 @@ async def test_notes_in_code_follow_and_a_failed_file_is_finished_by_a_second_ru
         os.chmod(locked, 0o700)
     assert [Path(failure.path).name for failure in first.failed] == ["b.py"]
     assert name in (locked / "b.py").read_text() and new in (tmp_path / "one/a.py").read_text()
+    assert new not in (tmp_path / "one/not-ours.py").read_text(), "an ignored file is left alone"
 
     second = await Tag.rename(name, new, project=project)
 
@@ -161,7 +169,7 @@ async def test_a_mention_that_leads_to_a_page_is_not_the_tag(tmp_path, root):
     assert f"{root}-new" in header and body == f"See [[{root}]].\n"
 
 
-# ── who says so, and what a message keeps ───────────────────────────────────
+# ── who says so ─────────────────────────────────────────────────────────────
 
 
 async def test_an_agent_proposes_and_a_person_states(root):
@@ -175,15 +183,3 @@ async def test_an_agent_proposes_and_a_person_states(root):
     assert (await tag.edit(status="stated")).status == "stated"
     with called_by("agentic_process-x"):
         assert (await tag.edit(title="X")).status == "stated", "an agent may still say what the tag means"
-
-
-async def test_a_rename_keeps_who_tagged_a_message_and_starts_nothing(root):
-    message = await FlowMessage(text="refund please").save()
-    await message.add_tag(f"{root}.old")
-    before = (await FlowMessage.get_by_id(message.id)).message_processing
-
-    await Tag.rename(f"{root}.old", f"{root}.new")
-
-    after = (await FlowMessage.get_by_id(message.id)).message_processing
-    assert after.assignments == {f"{root}.new": before.assignments[f"{root}.old"]}
-    assert after.queue == before.queue

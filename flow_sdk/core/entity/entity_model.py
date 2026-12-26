@@ -77,7 +77,7 @@ from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import is_named_id
 from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
-from flow_sdk.tags.grammar import tag_is_within, to_tag, to_tags
+from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tag, to_tags
 
 from .blob_index_entity_model import BLOB_INDEX_VFS_PATH, BlobIndexEntity
 from .entity_env.env_types import EntityEnvVars, EnvVar, EnvVarType
@@ -3730,7 +3730,7 @@ class Entity(DBEntity):
         """``name`` as a tag; an old name is the one it was renamed to."""
         from flow_sdk.tags.definitions import current_name  # noqa: PLC0415
 
-        return await current_name(_require_tag(name), getattr(self, "project_id", None))
+        return await current_name(_require_tag(name), self)
 
     async def add_tag(self: EntityType, name: str) -> EntityType:
         tag = await self._tag_now(name)
@@ -3742,8 +3742,7 @@ class Entity(DBEntity):
 
     async def replace_tag(self: EntityType, old: str, new: str) -> EntityType:
         """``new`` in the place of ``old``, in one write; just added when ``old`` is not there (any more)."""
-        gone, tag = _require_tag(old), await self._tag_now(new)
-        return await self.set_tags([tag if t == gone else t for t in self.tags] if gone in self.tags else [*self.tags, tag])
+        return await self.set_tags(swap_tag(self.tags, _require_tag(old), await self._tag_now(new)))
 
     # ── context_entities surface ─────────────────────────────────────────
     #
@@ -4457,9 +4456,8 @@ async def _write_header_tags(entity: Entity) -> None:
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
 
     info = SchemaRegistry.get(entity.get_type())
-    spec = getattr(info, "asset_spec", None)
     # A shipped asset's file belongs to the SDK install, never to the person tagging it.
-    if spec is None or info.owns_main_ref or "tags" not in spec.model_fields or entity.system:
+    if info is None or not info.tags_in_header or entity.system:
         return
     record = FSRecord.load_or_none(entity.get_type(), str(entity.id))
     origin = entity._storage_origin(record) if record is not None else None

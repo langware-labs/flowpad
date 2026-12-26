@@ -27,7 +27,7 @@ vi.mock('@tanstack/react-query', () => ({
 const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } } }> }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
 
-import { AutomationRunList, MessageTags, treeRows } from '@src/components/tags/MessageTags';
+import { AutomationRunList, MessageTags } from '@src/components/tags/MessageTags';
 import { AgenticProcess, FlowMessage, TypeId } from '@sdk';
 
 const M1 = '0b2f0c0e-6a3b-4a57-9d8e-5b6c7d8e9f01';
@@ -271,15 +271,5 @@ describe('AutomationRunList', () => {
     expect(screen.getByTestId('conversation-automation-m1:t1').textContent).toContain('Not run');
     fireEvent.click(screen.getByTestId('automation-run'));
     expect(run).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('treeRows', () => {
-  it('walks the root subtree depth-first, intermediates included', () => {
-    expect(treeRows(['stream_inbox.support.billing', 'stream_inbox.sales', 'other.x'], 'stream_inbox')).toEqual([
-      { name: 'stream_inbox.sales', depth: 0 },
-      { name: 'stream_inbox.support', depth: 0 },
-      { name: 'stream_inbox.support.billing', depth: 1 },
-    ]);
   });
 });

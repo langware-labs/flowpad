@@ -6,6 +6,8 @@ import { humanizeType } from '@src/utils/humanize';
 
 export type TagBranch = {
   name: string;
+  /** The name it is defined by: a project's own tag has its project's in front, which `name` leaves out. */
+  full?: string;
   label: string;
   search: string;
   entityId?: string;
@@ -42,6 +44,7 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
     name,
     label: title || humanizeType(leaf(name)),
     search: searchKey(title ? name + ' ' + title : name),
+    full: typeof props?.full === 'string' ? props.full : undefined,
     entityId: typeof props?.entity_id === 'string' ? props.entity_id : undefined,
     system: !!props?.system,
     title,

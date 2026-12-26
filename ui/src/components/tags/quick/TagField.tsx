@@ -3,8 +3,8 @@ import { useLingui } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useTags } from '@sdk/react/hooks';
-import { errorMessage } from '@src/lib/error-message';
 import { QuickTag, type QuickTagProps } from './QuickTag';
+import { TagError } from './TagError';
 import { TagAdd, TagPill } from './TagPill';
 import { useTagKeys } from './use-tag-keys';
 
@@ -25,7 +25,7 @@ export function TagField({
   readOnly?: boolean;
   /** With no tags, the menu is right here instead of behind the +. */
   openWhenEmpty?: boolean;
-} & Pick<QuickTagProps, 'project' | 'root' | 'beforeRename' | 'onRenamed'>) {
+} & Pick<QuickTagProps, 'project' | 'beforeRename' | 'onRenamed'>) {
   const { t } = useLingui();
   const known = useTags(place.project).tags;
   const colors = useMemo(() => new Map(known?.map((tag) => [tag.name, tag.color])), [known]);
@@ -33,7 +33,7 @@ export function TagField({
   const remove = useMutation({ mutationFn: (tag: string) => Promise.resolve(onRemove(tag)) });
   if (!tags.length && openWhenEmpty && !readOnly) return <QuickTag {...place} onPick={onAdd} />;
   return (
-    <span className="inline-flex flex-wrap items-center gap-1" data-testid="tag-field">
+    <div className="inline-flex max-w-full flex-wrap items-center gap-1" data-testid="tag-field">
       {tags.map((name, at) => (
         <span key={keys[at]} className="tag-room inline-flex max-w-full items-center gap-0.5">
           <TagPill
@@ -58,11 +58,7 @@ export function TagField({
         </span>
       ))}
       {!readOnly && <TagAdd quick={{ ...place, others: tags, onPick: onAdd }} />}
-      {remove.error && (
-        <span role="alert" className="basis-full rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs">
-          {errorMessage(remove.error, t`Could not change tags`)}
-        </span>
-      )}
-    </span>
+      <TagError className="basis-full" error={remove.error} fallback={t`Could not change tags`} />
+    </div>
   );
 }

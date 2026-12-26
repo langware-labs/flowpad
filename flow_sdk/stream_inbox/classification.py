@@ -27,7 +27,7 @@ _VALIDATE_AT_ONCE = 4
 
 
 async def _tag(name: str):
-    """The live tag of exactly this name. Not ``resolve_tag``: that follows a rename to its successor."""
+    """The live tag of exactly this name. Never what it was renamed to."""
     from flow_sdk.builtin.tag import Tag  # noqa: PLC0415
 
     found = await Tag.get_by_id(Tag.allocate_id({"name": name}))

@@ -76,6 +76,11 @@ async def test_apply_makes_rows_and_tree_real_and_keeps_them_as_ground_truth():
     await log_dataset.drain()
     assert (await truth())["tags"][str(charged.id)] == t["billing"]
 
+    # A rename moves every confirmed tag, and leaves what a person confirmed.
+    await Tag.rename(t["billing"], f"{base}.invoices")
+    assert (await truth())["tags"] == {
+        str(charged.id): f"{base}.invoices", str(invoice.id): f"{base}.invoices", str(hello.id): moved}
+
 
 @async_context
 async def test_a_row_whose_tag_is_not_in_the_tree_fails_alone():

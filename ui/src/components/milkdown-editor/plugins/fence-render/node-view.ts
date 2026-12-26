@@ -17,10 +17,11 @@ import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutatio
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
 import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
-import { ArrowDown, ArrowUp, GripVertical, Pencil, Tag, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
 import { pinOnScreen } from './on-screen';
 import { keepFocus, el, iconButton, iconMarkup } from './renderers/dom';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import '@src/components/tags/quick/quick-tag.css';
 
 /** Debounce for re-rendering while the user types in the source pane. */
@@ -95,7 +96,6 @@ const ICONS = {
   down: iconMarkup(ArrowDown),
   remove: iconMarkup(Trash2),
   edit: iconMarkup(Pencil),
-  tag: iconMarkup(Tag, 15),
 };
 
 const actionButton = (testId: string, label: string, markup: string, onClick: () => void) =>
@@ -336,12 +336,13 @@ class FenceRenderNodeView implements NodeView {
       // The app's tag pill (`TagPill`), as elements: a NodeView has no React tree to mount it in.
       const pill = el('span', 'tag-pill');
       pill.dataset.size = 'lg';
+      const icon = iconMarkup(iconForType('tag'), 15);
       const name = openTag
-        ? iconButton('tag-pill-open', 'fence-render-tag', t`Open tag ${tag}`, ICONS.tag, () => openTag(tag))
+        ? iconButton('tag-pill-open', 'fence-render-tag', t`Open tag ${tag}`, icon, () => openTag(tag))
         : el('span', 'tag-pill-open');
       if (!openTag) {
         name.dataset.testid = 'fence-render-tag';
-        name.innerHTML = ICONS.tag;
+        name.innerHTML = icon;
       }
       name.title = tag;
       name.append(el('span', 'truncate', tag.split('.').at(-1)));

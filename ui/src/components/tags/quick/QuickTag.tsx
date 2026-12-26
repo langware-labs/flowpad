@@ -2,17 +2,17 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from '
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
 import { Check, CornerDownLeft, Loader2, Pencil, Plus } from 'lucide-react';
-import { RESERVED_TAG_ROOTS } from '@sdk';
+import { isTagEditable, Tag } from '@sdk/entities/tag';
 import { useTags } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { PopoverAt } from './PopoverAt';
-import { quickTagRows } from './quick-tag-rows';
+import { POPOVER_ROOM } from './popover-room';
+import { quickTagRows, type QuickTagList } from './quick-tag-rows';
 import { TagEditForm } from './TagEditForm';
+import { TagError } from './TagError';
 import { TagStatusBadge } from './TagStatusBadge';
-import '../tag-browser.css';
 import './quick-tag.css';
 
 export interface QuickTagProps {
@@ -32,6 +32,8 @@ export interface QuickTagProps {
   onRenamed?: (was: string, name: string) => void;
 }
 
+const NOT_READ: QuickTagList = { rows: [], first: null, more: 0 };
+
 /**
  * Change one tag: pick another, make a new one, or edit the tag itself. It knows nothing about the thing the tag is
  * on; `onPick` puts it there.
@@ -48,7 +50,7 @@ export function QuickTag({
   focus,
 }: QuickTagProps & { onClose?: () => void; focus?: boolean }) {
   const { t } = useLingui();
-  const { tags, error, define } = useTags(project);
+  const { tags, error } = useTags(project);
   const [text, setText] = useState('');
   /** The row the arrows are on. Without it Enter takes the first match, and nothing when nothing is typed. */
   const [active, setActive] = useState<string | null>(null);
@@ -57,7 +59,8 @@ export function QuickTag({
   const id = useId();
 
   const byName = useMemo(() => new Map(tags?.map((tag) => [tag.name, tag])), [tags]);
-  const { rows, first, more } = quickTagRows({ tags: tags ?? [], root, value, others, text });
+  // Nothing to pick or edit before they are read: a tag would look undefined, and its form would save as empty.
+  const { rows, first, more } = tags ? quickTagRows({ tags, root, value, others, text }) : NOT_READ;
   const canPick = rows.flatMap((row) =>
     (row.kind === 'tag' || row.kind === 'new') && !others.includes(row.name) ? [row.name] : [],
   );
@@ -67,7 +70,7 @@ export function QuickTag({
   const pick = useMutation({
     mutationFn: async (name: string) => {
       if (name === value) return;
-      if (rows.some((row) => row.kind === 'new' && row.name === name)) await define(name);
+      if (rows.some((row) => row.kind === 'new' && row.name === name)) await Tag.define(name, undefined, project);
       await onPick(name);
     },
     onSuccess: () => {
@@ -76,17 +79,23 @@ export function QuickTag({
     },
   });
   const choose = (name: string) => !pick.isPending && pick.mutate(name);
+  // Enter pressed before the tags were read is taken once they are.
+  const early = useRef(false);
+  useEffect(() => {
+    if (!early.current || !tags) return;
+    early.current = false;
+    if (target) choose(target);
+  });
 
   useEffect(() => {
     if (lit) list.current?.querySelector('[data-lit]')?.scrollIntoView?.({ block: 'nearest' });
   }, [lit, tags]);
 
   const tag = value ? byName.get(value) : undefined;
-  const editable =
-    !!value && !tag?.system && tag?.status !== 'agreed' && (!!tag?.id || !RESERVED_TAG_ROOTS.has(value.split('.')[0]));
+  const editable = !!value && isTagEditable(tag ?? { name: value, system: false, status: null });
   if (form === 'open' && value) {
     return (
-      <div className="tag-browser tag-in-menu">
+      <div className="text-[14px]">
         <TagEditForm
           tag={{
             name: value,
@@ -112,7 +121,7 @@ export function QuickTag({
 
   const Icon = iconForType('tag');
   return (
-    <div data-testid="quick-tag">
+    <div data-testid="quick-tag" className="flex min-h-0 flex-col">
       <input
         role="combobox"
         aria-expanded
@@ -123,7 +132,7 @@ export function QuickTag({
         value={text}
         placeholder={t`Find or create a tag…`}
         data-testid="quick-tag-field"
-        className="h-6 w-full rounded border-none bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
+        className="h-6 w-full shrink-0 rounded border-none bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
         onChange={(e) => {
           setText(e.target.value);
           setActive(null);
@@ -133,7 +142,8 @@ export function QuickTag({
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') {
             e.preventDefault();
-            if (target) choose(target);
+            if (!tags) early.current = true;
+            else if (target) choose(target);
           } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
             const step = e.key === 'ArrowDown' ? 1 : -1;
@@ -142,17 +152,18 @@ export function QuickTag({
           }
         }}
       />
-      {(pick.error ?? error) && (
-        <p
-          role="alert"
-          className="mt-2 whitespace-pre-line rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs"
-        >
-          {pick.error
-            ? errorMessage(pick.error, t`Could not set the tag`)
-            : errorMessage(error, t`Could not read the tags`)}
-        </p>
-      )}
-      <ul id={id} role="listbox" ref={list} className="mt-2 max-h-72 overflow-auto" data-testid="quick-tag-rows">
+      <TagError
+        className="mt-2"
+        error={pick.error ?? error}
+        fallback={pick.error ? t`Could not set the tag` : t`Could not read the tags`}
+      />
+      <ul
+        id={id}
+        role="listbox"
+        ref={list}
+        className="mt-2 max-h-72 min-h-0 overflow-auto"
+        data-testid="quick-tag-rows"
+      >
         {rows.map((row, at) => {
           if (row.kind === 'line') return <li key="line" role="separator" className="my-1 border-t border-border" />;
           const { kind, name, depth } = row;
@@ -220,6 +231,9 @@ export function QuickTag({
           );
         })}
       </ul>
+      {!tags && !error && (
+        <Loader2 aria-label={t`Loading…`} className="mx-1 size-3.5 animate-spin text-muted-foreground" />
+      )}
       {more > 0 && (
         <p className="mt-1 px-2 text-xs text-muted-foreground">
           <Plural value={more} one="# more. Keep typing to find it." other="# more. Keep typing to find them." />
@@ -241,10 +255,10 @@ export function QuickTag({
 const MENU = {
   align: 'start',
   collisionPadding: 8,
-  className: 'w-72 p-3',
+  className: cn(POPOVER_ROOM, 'w-72 p-3'),
   'data-testid': 'quick-tag-menu',
   // Escape in the edit form goes back to the tags.
-  onEscapeKeyDown: (e: Event) => document.activeElement?.closest('.tag-in-menu') && e.preventDefault(),
+  onEscapeKeyDown: (e: Event) => document.activeElement?.closest('.tag-card') && e.preventDefault(),
 } as const;
 
 /** The quick edit behind a button. */

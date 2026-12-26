@@ -417,12 +417,13 @@ async def test_rename_preserves_provenance_queue_identity_and_references(explici
     name = (await Tag.rename(tag.name, tag.name + "-renamed")).name
     stored = await FlowMessage.get_by_id(message.id)
     assert stored.tags == [name]
-    assert stored.message_processing.assignments[name].source == "manual"
+    assert stored.message_processing.assignments == {name: before.message_processing.assignments[tag.name]}
     assert stored.message_processing.queue[0].id == claim["id"]
     assert stored.message_processing.queue[0].run_id == claim["run_id"]
     assert stored.message_processing.queue[0].tag == name
     assert (await Trigger.get_by_id(trigger.id)).message_tags == [name]
-    assert (await Tag.get_by_id(tag.id)).deprecated
+    old = await Tag.get_by_id(tag.id)
+    assert old.deprecated and old.alias_of == name
     await processing.change_tags(message.id, add=[tag.name])
     await processing.process_message(message.id)
     final = await FlowMessage.get_by_id(message.id)

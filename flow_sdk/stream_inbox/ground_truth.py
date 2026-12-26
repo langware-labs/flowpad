@@ -4,9 +4,10 @@ Written when a person applies a classification or corrects a message, read by th
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Callable
 
-from flow_sdk.core.log_dataset import KeptDataset, rows, spawn
+from flow_sdk.core.log_dataset import KeptDataset, spawn
 from flow_sdk.schema.data_spec.layout import ROWS_DIR
 from flow_sdk.schema.data_spec.stream_inbox_classification_spec import tags_under
 
@@ -32,27 +33,32 @@ async def truth_row(message, tag: str, source: str) -> dict:
     }
 
 
-async def truth() -> dict:
-    """``{dataset_id, tags: {message id: confirmed tag}}`` -- '' is "no tag fits"; no dataset before the first row."""
+async def _rows() -> list[dict]:
     from flow_sdk.builtin.dataset import Dataset  # noqa: PLC0415
 
-    folder = GROUND_TRUTH.folder()
-    if not (folder / "dataset.json").is_file():
+    rows = await asyncio.to_thread(lambda: Dataset.at(GROUND_TRUTH.folder()).read_rows())
+    return [row.model_dump(mode="json") for row in rows]
+
+
+def _confirmed(row: dict) -> str:
+    return (row.get("ground_truth") or {}).get("tag") or ""
+
+
+async def truth() -> dict:
+    """``{dataset_id, tags: {message id: confirmed tag}}`` -- '' is "no tag fits"; no dataset before the first row."""
+    if not (GROUND_TRUTH.folder() / "dataset.json").is_file():
         return {"dataset_id": None, "tags": {}}
     indexed = await GROUND_TRUTH.indexed()
-    held = Dataset.at(folder)
-    tags = {row.name: ((held.row(row.name).get("ground_truth") or {}).get("tag") or "") for row in rows(folder)}
+    tags = {row["key"]: _confirmed(row) for row in await _rows()}
     return {"dataset_id": str(indexed.id) if indexed is not None else None, "tags": tags}
 
 
-async def relabel(key: str, change: Callable[[str], str]) -> None:
-    """The confirmed tag of one message through ``change``: its tag was renamed, the label did not change."""
-    from flow_sdk.builtin.dataset import Dataset  # noqa: PLC0415
-
-    held = Dataset.at(GROUND_TRUTH.folder()).row(key)
-    label = held.get("ground_truth") or {}
-    await GROUND_TRUTH.put_many([{**{k: held[k] for k in ("kind", "input", "data") if k in held},
-                                  "key": key, "ground_truth": {**label, "tag": change(label.get("tag") or "")}}])
+async def relabel(change: Callable[[str], str]) -> None:
+    """Every confirmed tag through ``change``, as one step: a tag was renamed, no label changed."""
+    await GROUND_TRUTH.put_many([
+        {**{k: row[k] for k in ("key", "kind", "input", "data") if k in row},
+         "ground_truth": {**row["ground_truth"], "tag": change(tag)}}
+        for row in await _rows() if (tag := _confirmed(row)) and change(tag) != tag])
 
 
 def moderated(message) -> None:

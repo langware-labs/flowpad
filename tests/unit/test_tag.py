@@ -69,7 +69,7 @@ async def test_roundtrip_and_late_blessing_converges():
 
 
 @pytest.mark.asyncio
-async def test_resolve_tag_hit_miss_and_never_mints():
+async def test_looking_a_tag_up_never_defines_it():
     t = Tag(name="--acme--.machines.online", title="Machine online")
     await t.save()
 

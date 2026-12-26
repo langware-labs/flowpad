@@ -18,20 +18,33 @@ from flow_sdk.tags.ontology import OWN, TagOntology
 #: Every project's ontology by its id; ``None`` is the person's own.
 Ontologies = Mapping[Optional[str], TagOntology]
 
-_USES = """
-SELECT type, project, name, count(*) FROM (
-  SELECT e.type AS type, e.id AS id, json_extract(e.data, '$.project_id') AS project, j.value AS name
-    FROM entities e, json_each(e.data, '$.tags') j WHERE json_array_length(e.data, '$.tags') > 0
+#: ``home_of`` for a row ``e`` of ``entities``.
+HOME = ("CASE e.type WHEN 'flow_message' THEN NULL WHEN 'project' THEN e.id"
+        " ELSE json_extract(e.data, '$.project_id') END")
+
+_USES = f"""
+SELECT home, name, count(*) FROM (
+  SELECT e.id AS id, {HOME} AS home, j.value AS name FROM entities e, json_each(e.data, '$.tags') j
+    WHERE json_array_length(e.data, '$.tags') > 0 AND e.type != 'tag'
   UNION
-  SELECT e.type, e.id, json_extract(e.data, '$.project_id'), json_extract(j.value, '$.tag')
-    FROM entities e, json_each(e.data, '$.statement_doc.blocks') j WHERE e.type = 'markdown'
-) GROUP BY type, project, name
+  SELECT e.id, {HOME}, json_extract(j.value, '$.tag') FROM entities e, json_each(e.data, '$.statement_doc.blocks') j
+    WHERE e.type = 'markdown'
+) GROUP BY home, name
 """
 
 
 def tag_id(name: str) -> str:
     """The id of the definition of ``name`` (a full name): the name is the identity."""
     return mint_uuid(f"tag:{normalize_tag(name)}", namespace=uuid.NAMESPACE_DNS)
+
+
+def home_of(item: Any) -> Optional[str]:
+    """The project whose ontology a bare name on ``item`` is in; ``None`` is the person's own. A message is in no
+    project, and the tags of a project itself are its own."""
+    kind = item.get_type()
+    if kind == "flow_message":
+        return None
+    return str(item.id) if kind == "project" else getattr(item, "project_id", None)
 
 
 async def rows_of(query: str, **params: Any) -> list[tuple]:
@@ -111,24 +124,21 @@ async def definitions() -> Definitions:
     return Definitions(rows)
 
 
-async def current_name(name: str, project_id: Optional[str]) -> str:
-    """``name`` as it is called now, for a thing in ``project_id``: what it was renamed to, else itself."""
+async def current_name(name: str, item: Any) -> str:
+    """``name`` as it is called now, on ``item``: what it was renamed to, else itself."""
     known = await definitions()
     if not any(row.get("alias_of") for row in known.rows.values()):
         return name
-    return known.canonical(name, (await ontologies()).get(project_id, OWN))
+    return known.canonical(name, (await ontologies()).get(home_of(item), OWN))
 
 
 async def uses(world: Ontologies) -> dict[Optional[str], Counter]:
-    """How many things carry each tag, by project: the name as written there. A message is in no project."""
+    """How many things carry each tag, by project: the name as written there."""
     found: dict[Optional[str], Counter] = {}
-    for kind, project_id, name, count in await rows_of(_USES):
+    for home, name, count in await rows_of(_USES):
         tag = to_tag(name)
-        if tag is None or kind == "tag":
-            continue
-        at = None if kind == "flow_message" else project_id
-        if at in world:  # a system project's own things are Flowpad's
-            found.setdefault(at, Counter())[tag] += count
+        if tag and home in world:  # a system project's own things are Flowpad's
+            found.setdefault(home, Counter())[tag] += count
     return found
 
 

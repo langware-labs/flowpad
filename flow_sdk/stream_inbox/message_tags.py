@@ -20,7 +20,7 @@ from flow_sdk.schema.data_spec.message_processing_spec import (
 )
 from flow_sdk.stream_inbox._locks import new_registry, single_flight
 from flow_sdk.stream_inbox.trust import BLOCKED, held
-from flow_sdk.tags.grammar import tag_is_within, to_tags
+from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tags
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.flow_message import FlowMessage
@@ -263,12 +263,13 @@ async def _update_message_processing(
         if values != before:
             await db.update_existing_data_fields(message_id, FlowMessage.get_type(), values)
 
-            # Only a change inside the classification tree can move the count of conversations waiting for a tag.
+            # Only the first tag inside the classification tree, or the last, moves the count of conversations
+            # waiting for one.
             from flow_sdk.schema.data_spec.stream_inbox_classification_spec import tags_under
 
             root = settings().root
             await db.after_commit(partial(_publish, message_id, wake_worker=wake_worker,
-                                          tags_changed=tags_under(tags, root) != tags_under(before["tags"], root)))
+                                          tags_changed=bool(tags_under(tags, root)) != bool(tags_under(before["tags"], root))))
         message.tags, message.message_processing = tags, state
         return message
 
@@ -291,8 +292,7 @@ async def change_tags(message_id: str, *, add=(), remove=(), replace=None, swap:
         removals = list(dict.fromkeys([*to_tags(remove), *canonical(remove)]))
         replacement = canonical(replace) if replace is not None else None
         if swap is not None:  # one tag in the other's place; the message is read under the lock, so nothing is lost
-            old, [new] = swap[0], canonical([swap[1]])
-            replacement = [new if tag == old else tag for tag in m.tags] if old in m.tags else [*m.tags, new]
+            replacement = swap_tag(m.tags, swap[0], *canonical([swap[1]]))
         return apply_delta(m.tags, s, add=additions, remove=removals, replace=replacement,
                            source=source, rules=await scoped_rules(m, rules))
 

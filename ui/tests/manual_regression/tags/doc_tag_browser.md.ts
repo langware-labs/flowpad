@@ -104,7 +104,7 @@ test('edit a derived tag, then update the same tag from its hover card', async (
   const name = `qa_card_${Date.now()}`;
   await seed(request, name, block(name, ['stated']));
   await page.goto(`/dock/tag/browse/${name}`);
-  const card = page.locator('.tb-card');
+  const card = page.locator('.tag-card');
   const button = (name: string) => card.getByRole('button', { name, exact: true });
   await button('Edit').click();
   await card.getByLabel('Title').fill('Engineering');
@@ -130,7 +130,7 @@ test('edit a derived tag, then update the same tag from its hover card', async (
     await expect(card).toContainText('Build and test');
     await page.reload();
     await expect(card).toContainText('Build and test');
-    await expect(card.locator('.tb-mark')).toHaveCSS('color', 'rgb(13, 148, 136)');
+    await expect(card.locator('.tag-mark')).toHaveCSS('color', 'rgb(13, 148, 136)');
     await expect(card.locator('.lucide-tag')).toBeVisible();
     await expect(card.locator('.lucide-star')).toBeVisible();
   } finally {

@@ -15,7 +15,7 @@ export function EntityTags({ typeId, className }: { typeId: TypeId; className?: 
     <div className={className} data-testid="entity-tags">
       <TagField
         tags={entity.tags ?? []}
-        project={(entity as { project_id?: string | null }).project_id}
+        project={typeId.type === 'project' ? typeId.id : (entity as { project_id?: string | null }).project_id}
         onAdd={(tag) => entity.addTag(tag)}
         onReplace={(old, next) => entity.replaceTag(old, next)}
         onRemove={(tag) => entity.removeTag(tag)}

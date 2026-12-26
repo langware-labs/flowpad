@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
-from flow_sdk.tags.definitions import definitions, ontologies, uses
+from flow_sdk.tags.definitions import definitions, ontologies, rows_of, uses
 from flow_sdk.tags.grammar import normalize_tag, tag_is_within, to_tags
 
 _CAPSULE_MARKER = "flowpad:capsule tag"
@@ -33,27 +33,16 @@ def _matched(tags: object, name: Optional[str]) -> list[str]:
 
 async def _tagged_rows(*, only_type: Optional[str] = None) -> list[tuple[str, str, dict[str, Any]]]:
     """Every row that carries a tag, in ONE scan — ``[(type, id, data), ...]``."""
-    from sqlalchemy import text  # noqa: PLC0415
-
-    from flow_sdk.db import session as _session  # noqa: PLC0415
-
-    where = (
-        "(json_array_length(json_extract(data, '$.tags')) > 0"
+    rows = await rows_of(
+        "SELECT type, id, data FROM entities WHERE (json_array_length(json_extract(data, '$.tags')) > 0"
         " OR json_array_length(json_extract(data, '$.statement_doc.blocks')) > 0)"
-    )
-    params: dict[str, Any] = {}
-    if only_type:
-        where = f"type = :only_type AND {where}"
-        params["only_type"] = only_type
+        + (" AND type = :only_type" if only_type else ""), **({"only_type": only_type} if only_type else {}))
     out: list[tuple[str, str, dict[str, Any]]] = []
-    async with _session(write=False) as s:
-        result = await s.execute(text(f"SELECT type, id, data FROM entities WHERE {where}"), params)
-        for row_type, row_id, raw in result.all():
-            try:
-                data = raw if isinstance(raw, dict) else json.loads(raw or "{}")
-            except (TypeError, ValueError):
-                continue
-            out.append((row_type, row_id, data))
+    for row_type, row_id, raw in rows:
+        try:
+            out.append((row_type, row_id, raw if isinstance(raw, dict) else json.loads(raw or "{}")))
+        except (TypeError, ValueError):
+            continue
     return out
 
 
@@ -97,11 +86,12 @@ async def all_entity_bindings(
 ) -> dict[str, list[dict[str, Any]]]:
     """The defined tags and every tagged entity — ``{tags, entities}``.
 
+    A tag is under the name a view of all projects shows; ``full`` is the one it is defined by.
     Tree-only projections pass ``include_assets=False`` to read the definitions only.
     """
     defined = (await definitions()).everywhere(await ontologies())
     tags = [
-        {"name": tag_name, "system": bool(row.get("system")),
+        {"name": tag_name, "full": row["name"], "system": bool(row.get("system")),
          **{key: row.get(key) for key in ("id", "title", "description", "color", "icon_key", "status")}}
         for tag_name, row in defined.items()
     ]
@@ -173,58 +163,76 @@ async def tag_names(*, mentioned_in: Optional[str] = None) -> list[str]:
     return [name for name in names if name not in pages]
 
 
+def files_with_notes(root: Path, name: str = "") -> Iterator[Path]:
+    """The source files under ``root`` with a ``tag`` note (and, anywhere in them, ``name``): never an ignored one,
+    nor one over 2 MB."""
+    from flow_sdk.capsules.line_comment import COMMENT_LEADERS  # noqa: PLC0415
+    from flow_sdk.fs_store.gitignore import FlowIgnore, is_ignored_below  # noqa: PLC0415
+    from flow_sdk.fs_store.indexer.walk import gitignore_walk  # noqa: PLC0415
+    from flow_sdk.utils.git import _run_git  # noqa: PLC0415
+
+    if not root.is_dir():
+        return
+    if (root / ".git").exists():  # git reads a big checkout in a fraction of what walking it takes
+        found = _run_git(["git", "grep", "-l", "-z", "-i", "--untracked", "-F", "--all-match", "-e", _CAPSULE_MARKER,
+                          *(["-e", name] if name else []), "--", *(f":(icase)*{end}" for end in COMMENT_LEADERS)], str(root))
+        if found.returncode in (0, 1):
+            ignored = FlowIgnore()
+            for path in (root / rel for rel in found.stdout.split("\0") if rel):
+                if not is_ignored_below(path, False, [], root) and not ignored.excludes(path, False) and _small(path):
+                    yield path
+            return
+    for _dir, _subdirs, files in gitignore_walk(root):
+        for path in files:
+            if path.suffix.casefold() in COMMENT_LEADERS and _small(path):
+                try:
+                    content = path.read_bytes().lower()
+                except OSError:
+                    continue
+                if _CAPSULE_MARKER.encode() in content and name.encode() in content:
+                    yield path
+
+
+def _small(path: Path) -> bool:
+    try:
+        return path.stat().st_size <= _MAX_SCAN_FILE_BYTES
+    except OSError:
+        return False
+
+
 def scan_code_capsules(root: Path, name: Optional[str] = None) -> list[dict[str, Any]]:
     """Source files under ``root`` carrying ``tag`` capsules (optionally
-    filtered to tags within ``name``). Cheap marker check before parsing.
+    filtered to tags within ``name``).
     Returns ``[{path, line, tags: {name: one_liner}}]`` (path root-relative).
 
     ONE ENTRY PER BLOCK, not per file: ``tag`` is a repeatable capsule name, so
     a test module annotates each test it carries a breadcrumb for and every
     block reports its own marker line.
     """
-    from flow_sdk.capsules.line_comment import COMMENT_LEADERS, LineCommentCapsule  # noqa: PLC0415
-    from flow_sdk.fs_store.indexer.walk import gitignore_walk  # noqa: PLC0415
+    from flow_sdk.capsules.line_comment import LineCommentCapsule  # noqa: PLC0415
 
     out: list[dict[str, Any]] = []
-    for _dir, _subdirs, files in gitignore_walk(root):
-        for path in files:
-            if path.suffix.casefold() not in COMMENT_LEADERS:
+    for path in files_with_notes(root):
+        try:
+            blocks = LineCommentCapsule(path).read_all("tag")
+        except Exception:  # noqa: BLE001 — a malformed capsule never breaks reads
+            continue
+        for block in blocks:
+            bindings = block.data.data.get("tags")
+            if not isinstance(bindings, dict):
                 continue
-            try:
-                if path.stat().st_size > _MAX_SCAN_FILE_BYTES:
+            matched: dict[str, Any] = {}
+            for raw_tag, one_liner in sorted(bindings.items()):
+                if not isinstance(raw_tag, str):
                     continue
-                text_content = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-            if _CAPSULE_MARKER not in text_content:
-                continue
-            try:
-                blocks = LineCommentCapsule(path).read_all("tag")
-            except Exception:  # noqa: BLE001 — a malformed capsule never breaks reads
-                continue
-            if not blocks:
-                continue
-            try:
-                rel = str(path.relative_to(root))
-            except ValueError:
-                rel = str(path)
-            for block in blocks:
-                bindings = block.data.data.get("tags")
-                if not isinstance(bindings, dict):
+                try:
+                    tag = normalize_tag(raw_tag)
+                except (TypeError, ValueError):
                     continue
-                matched: dict[str, Any] = {}
-                for raw_tag, one_liner in sorted(bindings.items()):
-                    if not isinstance(raw_tag, str):
-                        continue
-                    try:
-                        tag = normalize_tag(raw_tag)
-                    except (TypeError, ValueError):
-                        continue
-                    if name is None or tag_is_within(tag, name):
-                        matched[tag] = one_liner
-                if not matched:
-                    continue
-                out.append({"path": rel, "line": block.line, "tags": matched})
+                if name is None or tag_is_within(tag, name):
+                    matched[tag] = one_liner
+            if matched:
+                out.append({"path": str(path.relative_to(root)), "line": block.line, "tags": matched})
     out.sort(key=lambda item: (item["path"], item["line"]))
     return out
 

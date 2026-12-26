@@ -295,7 +295,7 @@ export function StreamInboxTagEditor({
       </fieldset>
       <TagDescription
         readOnly={!editable || saving}
-        streamInbox
+        asks={t`When does a message belong here?`}
         draft={draft}
         onChange={onChange}
         testId="stream-inbox-tag-description"

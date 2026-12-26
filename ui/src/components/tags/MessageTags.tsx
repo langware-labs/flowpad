@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
+import { forwardRef, Fragment, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Loader2, Play, Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -7,7 +7,7 @@ import {
   QueryRequest,
   Tag,
   tagIsWithin,
-  tagTree,
+  tagTreeRows,
   type AgenticProcess,
   type MessageAutomationEntry,
   type MessageTagAssignment,
@@ -26,8 +26,9 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
-import { tagChipStyle } from './tag-chip';
 import { TagBrowserButton } from './TagBrowserButton';
+import { POPOVER_ROOM } from './quick/popover-room';
+import { TagError } from './quick/TagError';
 import { TagAdd, TagPill } from './quick/TagPill';
 import { useTagKeys } from './quick/use-tag-keys';
 import { TagOffIcon } from './TagOffIcon';
@@ -100,10 +101,10 @@ export function useAutomationCount(tags: string[]): number {
 }
 
 /** ⚡, with the count when more than one. */
-function ZapCount({ count, className }: { count: number; className?: string }) {
+function ZapCount({ count }: { count: number }) {
   return (
     <>
-      <Zap className={`size-3 shrink-0 ${className ?? ''}`} />
+      <Zap className="size-3 shrink-0" />
       {count > 1 && <span>{count}</span>}
     </>
   );
@@ -158,22 +159,6 @@ function useConversationAutomations(conversationId: string | null | undefined, e
   }, [data, rulesOf]);
 }
 
-export { tagChipStyle };
-
-/** The tags under `root` (`''`: all of them) as a tree: each node with its depth, intermediates included. */
-export function treeRows(names: string[], root: string): Array<{ name: string; depth: number }> {
-  const tree = tagTree(names.filter((name) => !root || tagIsWithin(name, root)));
-  const rows: Array<{ name: string; depth: number }> = [];
-  const walk = (parent: string, depth: number) => {
-    for (const child of tree[parent] ?? []) {
-      rows.push({ name: child, depth });
-      walk(child, depth + 1);
-    }
-  };
-  walk(root, 0);
-  return rows;
-}
-
 type TagTreeRow = { name: string; depth: number };
 
 /** The live (not deprecated) tags of the classification tree, as rows. */
@@ -182,7 +167,7 @@ export function useTagTreeRows(): TagTreeRow[] {
   const { root } = useClassificationSettings();
   return useMemo(
     () =>
-      treeRows(
+      tagTreeRows(
         definitions.filter((tag) => !tag.deprecated).map((tag) => tag.name ?? ''),
         root,
       ),
@@ -190,11 +175,7 @@ export function useTagTreeRows(): TagTreeRow[] {
   );
 }
 
-/**
- * The tag tree as a list. One component for every place that draws it: with `onToggle` each row is a tick (a
- * message's tags, the Stream Inbox's tag filter); with `onSelect` a row is picked by a click (the tag editor).
- */
-/** A row is a tick (`onToggle`) or is picked by a click (`onSelect`) — one or the other, never a mix. */
+/** A row is a tick (`onToggle`: the Stream Inbox's tag filter) or is picked by a click (`onSelect`: linking a block). */
 type TagTreeMode =
   | {
       isOn: (name: string) => boolean;
@@ -204,51 +185,32 @@ type TagTreeMode =
     }
   | {
       onSelect: (name: string) => void;
-      selected: string | null;
-      /** Scroll the list, never the page, to the selected row. */
-      revealSelected?: boolean;
       rowTestId: (name: string) => string;
     };
 
+/** The tag tree as a list. */
 export function TagTreeList({
   rows,
   trailing,
-  root,
   muted,
   off,
   iconOf,
-  after,
   className = 'max-h-64 overflow-auto',
-  'data-testid': testId,
   ...mode
 }: {
   rows: TagTreeRow[];
   trailing?: (name: string) => ReactNode;
-  /** The tree's root, drawn as its first row: it is the tree, not a tag of it. */
-  root?: string;
-  /** A name no tag stands behind (the root, a level only its children define). */
+  /** A name no tag stands behind (a level only its children define). */
   muted?: (name: string) => boolean;
   /** A row that is there to be read, not picked. */
   off?: (name: string) => false | 'plain' | 'faded';
   iconOf?: (name: string) => ComponentType<{ className?: string; color?: string }>;
-  /** What sits under a row (the editor's add-a-tag form). */
-  after?: (name: string) => ReactNode;
   className?: string;
-  'data-testid'?: string;
 } & TagTreeMode) {
   const colors = useTagColors();
-  const list = useRef<HTMLUListElement>(null);
-  const selectedRow = useRef<HTMLDivElement>(null);
-  const reveal = 'onSelect' in mode && mode.revealSelected ? mode.selected : null;
-  useEffect(() => {
-    if (!reveal || !list.current || !selectedRow.current) return;
-    const below = selectedRow.current.getBoundingClientRect().bottom - list.current.getBoundingClientRect().bottom;
-    if (below > 0) list.current.scrollTop += below + list.current.clientHeight / 2;
-  }, [reveal, rows]);
-  const all = root ? [{ name: root, depth: 0 }, ...rows.map((row) => ({ ...row, depth: row.depth + 1 }))] : rows;
   return (
-    <ul ref={list} className={className} data-testid={testId}>
-      {all.map(({ name, depth }) => {
+    <ul className={className}>
+      {rows.map(({ name, depth }) => {
         const Icon = iconOf?.(name) ?? TagIcon;
         const isOff = off?.(name);
         const body = (
@@ -276,7 +238,6 @@ export function TagTreeList({
               </label>
             ) : (
               <div
-                ref={mode.selected === name ? selectedRow : undefined}
                 role="button"
                 tabIndex={isOff ? -1 : 0}
                 aria-disabled={!!isOff || undefined}
@@ -285,15 +246,13 @@ export function TagTreeList({
                 onKeyDown={(e) => e.key === 'Enter' && !isOff && mode.onSelect(name)}
                 className={cn(
                   row,
-                  mode.selected === name ? 'bg-accent' : !isOff && 'hover:bg-muted',
-                  isOff && 'cursor-default',
+                  isOff ? 'cursor-default' : 'hover:bg-muted',
                   isOff === 'faded' && 'opacity-45',
                 )}
               >
                 {body}
               </div>
             )}
-            {after?.(name)}
           </li>
         );
       })}
@@ -458,14 +417,14 @@ function AssignedTag({ message, name, onRemove }: { message: FlowMessage; name: 
   // The card gives way to the pencil's menu.
   const [card, setCard] = useState(false);
   return (
-    <span className="tag-room inline-flex shrink-0 items-center gap-0.5" data-message-tag={name}>
+    <span className="tag-room inline-flex max-w-full shrink-0 items-center gap-0.5" data-message-tag={name}>
       <HoverCard
         openDelay={300}
         open={card}
         onOpenChange={(open) => setCard(open && !pill.current?.querySelector('[data-state="open"]'))}
       >
         <HoverCardTrigger asChild>
-          <span ref={pill} className="inline-flex" onPointerDown={() => setCard(false)}>
+          <span ref={pill} className="inline-flex min-w-0" onPointerDown={() => setCard(false)}>
             <TagPill
               name={name}
               color={tag?.color}
@@ -656,16 +615,8 @@ export function AutomationRunList({
 /** Remove one tag, with the failure said once. */
 function useTagRemove(message: FlowMessage) {
   const { t } = useLingui();
-  const [error, setError] = useState<string | null>(null);
-  const remove = async (name: string) => {
-    setError(null);
-    try {
-      await message.removeTag(name);
-    } catch (e) {
-      setError(errorMessage(e, t`Could not change tags`));
-    }
-  };
-  return { error, remove };
+  const { error, mutate } = useMutation({ mutationFn: (name: string) => message.removeTag(name) });
+  return { remove: mutate, removeError: <TagError error={error} fallback={t`Could not change tags`} /> };
 }
 
 /** The quick menu around `children` (its trigger). Content mounts only while open. */
@@ -679,9 +630,7 @@ function QuickMenu({ message, children }: { message: FlowMessage; children: Reac
         onOpenAutoFocus={(e) => e.preventDefault()}
         align="end"
         collisionPadding={8}
-        // Capped by the room on the LARGER side (24px: the gaps to the row and to the window's edge, on both sides).
-        // Capped by the side it is on, a menu that grows always fits there, so it never moves to where there is room.
-        className="flex max-h-[max(var(--radix-popover-content-available-height),var(--vvh)_-_var(--radix-popover-content-available-height)_-_var(--radix-popover-trigger-height)_-_24px)] flex-col p-3"
+        className={cn(POPOVER_ROOM, 'p-3')}
         data-testid="message-tags-picker"
       >
         <TagPicker message={message} onDone={() => setOpen('picker', false)} />
@@ -709,11 +658,7 @@ function NoTags({ message }: { message: FlowMessage }) {
         {run.isPending ? <Trans>Classifying…</Trans> : run.data === '' ? <Trans>No tag fits</Trans> : <Trans>No tags yet</Trans>}
       </span>
       <IconButton icon={Play} label={t`Classify now`} testId="message-tags-run" disabled={run.isPending} onClick={() => run.mutate()} />
-      {run.error && (
-        <p role="alert" className="basis-full rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground">
-          {errorMessage(run.error, t`Could not classify`)}
-        </p>
-      )}
+      <TagError className="basis-full" error={run.error} fallback={t`Could not classify`} />
     </>
   );
 }
@@ -723,7 +668,7 @@ function NoTags({ message }: { message: FlowMessage }) {
 function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => void }) {
   const { navigation, currentDock, section, setSection } = useMessagePanel(message.id);
   const rulesOf = useTagAutomations();
-  const { error, remove } = useTagRemove(message);
+  const { removeError, remove } = useTagRemove(message);
   const quick = useQuickTags(message);
   const tags = message.tags ?? [];
   const keys = useTagKeys(tags);
@@ -739,7 +684,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
       <div className="mb-2 flex min-h-6 shrink-0 flex-wrap items-center gap-1" data-testid="message-picker-tags">
         {tags.length ? (
           tags.map((name, at) => (
-            <AssignedTag key={keys[at]} message={message} name={name} onRemove={() => void remove(name)} />
+            <AssignedTag key={keys[at]} message={message} name={name} onRemove={() => remove(name)} />
           ))
         ) : (
           <NoTags message={message} />
@@ -795,11 +740,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
       {advancedOpen && (
         <TagPickerAdvanced message={message} onDone={onDone} />
       )}
-      {error && (
-        <p role="alert" className="mt-2 rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground">
-          {error}
-        </p>
-      )}
+      {removeError}
     </>
   );
 }
@@ -874,8 +815,8 @@ function TagPickerAdvanced({ message, onDone }: { message: FlowMessage; onDone: 
 function MessageTagStrip({ message }: { message: FlowMessage }) {
   const { t } = useLingui();
   const { navigation, isOpen, setOpen } = useMessagePanel(message.id);
-  const { error, remove } = useTagRemove(message);
-  const [rerunError, setRerunError] = useState<string | null>(null);
+  const { removeError, remove } = useTagRemove(message);
+  const [rerunError, setRerunError] = useState<unknown>(null);
   const context = messageTagContext(message);
   const tags = message.tags ?? [];
   const keys = useTagKeys(tags);
@@ -888,7 +829,7 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
     <span data-testid="message-tags" className="flex min-w-0 items-center gap-1 self-center">
       <span className="flex min-w-0 items-center gap-1 overflow-hidden">
         {tags.slice(0, 3).map((name, at) => (
-          <AssignedTag key={keys[at]} message={message} name={name} onRemove={() => void remove(name)} />
+          <AssignedTag key={keys[at]} message={message} name={name} onRemove={() => remove(name)} />
         ))}
       </span>
       <QuickMenu message={message}>
@@ -972,7 +913,7 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
                         void message
                           .rerunAutomation(entry.id)
                           .then(() => setRerunError(null))
-                          .catch((e) => setRerunError(errorMessage(e, t`Could not run it again`)))
+                          .catch(setRerunError)
                       }
                     >
                       <Trans>Run again</Trans>
@@ -996,11 +937,8 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
           </PopoverContent>
         </Popover>
       )}
-      {(error || rerunError) && (
-        <span role="alert" className="text-xs text-destructive">
-          {error || rerunError}
-        </span>
-      )}
+      {removeError}
+      <TagError error={rerunError} fallback={t`Could not run it again`} />
     </span>
   );
 }

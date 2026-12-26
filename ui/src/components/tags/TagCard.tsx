@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLingui, Trans } from '@lingui/react/macro';
 import { Pencil, X } from 'lucide-react';
-import { RESERVED_TAG_ROOTS } from '@sdk/entities/tag';
+import { isTagEditable } from '@sdk/entities/tag';
 import { TagEditForm, TagMark } from './quick/TagEditForm';
 import { TagStatusBadge } from './quick/TagStatusBadge';
 import { itemCount, subtagCount, type TagBranch } from './tag-browser-model';
@@ -25,7 +25,7 @@ export function TagCard({ tag, type, onEditing, streamInbox }: CardProps) {
     return (
       <TagEditForm
         tag={tag}
-        streamInbox={!!streamInbox}
+        {...(streamInbox && { asks: t`When does a message belong here?`, fields: { stream_inbox: true } })}
         onSaved={(name) => {
           edit(false);
           streamInbox?.onSaved(name);
@@ -38,11 +38,11 @@ export function TagCard({ tag, type, onEditing, streamInbox }: CardProps) {
     );
   }
 
-  const editable = tag.name && !tag.system && (tag.entityId || !RESERVED_TAG_ROOTS.has(tag.name.split('.')[0]));
+  const editable = isTagEditable({ ...tag, id: tag.entityId });
   const descendants = subtagCount(tag, type);
   const count = itemCount(tag, type);
   return (
-    <div className="tb-card">
+    <div className="tag-card">
       <h2>
         {tag.name && <TagMark tag={tag} />}
         {tag.name ? tag.label : t`All tags`}

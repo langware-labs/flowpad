@@ -23,8 +23,6 @@ export function PopoverAt({
     <Popover open onOpenChange={(open) => !open && onClose()}>
       <PopoverAnchor virtualRef={{ current: at }} />
       <PopoverContent
-        align="start"
-        className="w-72 p-3"
         // A press on the anchor itself is the anchor's to handle: it closes the menu.
         onInteractOutside={(e) => anchor.contains(e.target as Node) && e.preventDefault()}
         {...content}

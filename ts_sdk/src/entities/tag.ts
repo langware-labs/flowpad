@@ -67,6 +67,15 @@ export interface TagNode {
   count: number;
 }
 
+/** Whether what a tag says can be changed here: Flowpad's own never, nor one agreed between people. */
+export const isTagEditable = ({
+  name,
+  id,
+  system,
+  status,
+}: Pick<TagNode, 'name' | 'system' | 'status'> & { id?: string | null }) =>
+  !!name && !system && status !== 'agreed' && (!!id || !RESERVED_TAG_ROOTS.has(name.split('.')[0]));
+
 /** `tags.usage`: `places` counts each kind (`message`, `automation`, `code`, or an entity type). */
 export interface TagUsage {
   name: string;

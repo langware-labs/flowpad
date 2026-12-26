@@ -1,17 +1,19 @@
 import { useState } from 'react';
-import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { t as say } from '@lingui/core/macro';
+import { Plural, useLingui } from '@lingui/react/macro';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toTag, TypeId } from '@sdk';
-import { Tag, type TagStatus } from '@sdk/entities/tag';
+import { Tag, type TagFields, type TagStatus } from '@sdk/entities/tag';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { ColorPicker } from '@src/components/ui/color-picker';
 import { IconGrid } from '@src/components/ui/icon-picker';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { errorMessage } from '@src/lib/error-message';
 import { lucideByName } from '@src/lib/lucide-by-name';
+import { TagError } from './TagError';
 import { TagStatusBadge } from './TagStatusBadge';
+import './quick-tag.css';
 
 /** What a tag says about itself, while it is edited. */
 export interface TagDraft {
@@ -26,32 +28,40 @@ export interface TagDraft {
 export const draftChanged = (draft: TagDraft, stored: TagDraft) =>
   (Object.keys(draft) as (keyof TagDraft)[]).some((key) => draft[key] !== stored[key]);
 
-/** `project` is the one the name is written in. */
-export async function saveTagDetails(
-  tag: { name: string; entityId?: string | null },
+/** `project` is the one the name is written in; `fields`, what the place it is edited in says too. */
+export const saveTagDetails = (
+  name: string,
   { title, description, color, iconKey, status }: TagDraft,
-  { project, streamInbox }: { project?: string | null; streamInbox?: boolean } = {},
-) {
-  // With no project, a bare name may show a project's own definition: its row knows the full name.
-  const row = !project && tag.entityId ? await Tag.getById(tag.entityId) : null;
-  const fields = {
-    title: title.trim() || null,
-    description: description.trim() || null,
-    color,
-    icon_key: iconKey,
-    ...(status && { status }),
-    ...(streamInbox && { stream_inbox: true }),
-  };
-  await Tag.edit(row?.name ?? tag.name, fields, project);
+  { project, fields }: { project?: string | null; fields?: TagFields } = {},
+) =>
+  Tag.edit(
+    name,
+    {
+      title: title.trim() || null,
+      description: description.trim() || null,
+      color,
+      icon_key: iconKey,
+      ...(status && { status }),
+      ...fields,
+    },
+    project,
+  );
+
+/** Rename a tag everywhere. Throws with the files that could not be changed: the same rename again finishes them. */
+export async function renameTag(name: string, next: string, project?: string | null) {
+  const { failed } = await Tag.rename(name, next, project);
+  if (!failed.length) return;
+  const files = failed.map((file) => `${file.path}: ${file.reason}`).join('\n');
+  throw new Error(say`Not changed yet. Save again to finish:` + `\n${files}`);
 }
 
 export function TagMark({ tag }: { tag: Pick<TagDraft, 'color' | 'iconKey'> }) {
   return (
-    <span className="tb-mark" style={{ color: tag.color ?? undefined }}>
+    <span className="tag-mark" style={{ color: tag.color ?? undefined }}>
       <IconWithBadge
         Base={iconForType('tag')}
         Badge={tag.iconKey ? lucideByName(tag.iconKey) : null}
-        badgeClassName="tb-badge"
+        badgeClassName="tag-mark-badge"
       />
     </span>
   );
@@ -88,17 +98,12 @@ export function TagTitle({
   );
 }
 
-export function TagDescription({
-  draft,
-  onChange,
-  testId,
-  streamInbox,
-  readOnly,
-}: FieldProps & { streamInbox?: boolean }) {
+/** `asks` is the question the description answers, where this place has one. */
+export function TagDescription({ draft, onChange, testId, asks, readOnly }: FieldProps & { asks?: string }) {
   const { t } = useLingui();
   const field = (
     <textarea
-      rows={streamInbox ? 4 : 3}
+      rows={asks ? 4 : 3}
       dir="auto"
       aria-label={t`Description`}
       data-testid={testId}
@@ -108,9 +113,9 @@ export function TagDescription({
       onChange={(e) => onChange({ ...draft, description: e.target.value })}
     />
   );
-  return streamInbox ? (
+  return asks ? (
     <label>
-      <Trans>When does a message belong here?</Trans>
+      {asks}
       {field}
     </label>
   ) : (
@@ -122,22 +127,26 @@ export function TagDescription({
 export function TagEditForm({
   tag,
   project,
-  streamInbox,
+  asks,
+  fields,
   rename,
   onSaved,
   onCancel,
 }: {
-  tag: TagDraft & { name: string; entityId?: string | null };
+  /** `full` is its whole name, where `name` is shown without its project's. */
+  tag: TagDraft & { name: string; full?: string; entityId?: string | null };
   /** The project the name is written in. */
   project?: string | null;
-  streamInbox?: boolean;
+  asks?: string;
+  /** Saved with the form: what a tag made in this place is. */
+  fields?: TagFields;
   /** The name can change. `before` runs first: what this place holds and has not saved yet. */
   rename?: { before?: () => Promise<unknown> };
   onSaved: (name: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useLingui();
-  const { name, entityId, title, description, color, iconKey, status } = tag;
+  const { name, full = name, entityId, title, description, color, iconKey, status } = tag;
   const at = name.lastIndexOf('.') + 1;
   const [path, last] = [name.slice(0, at), name.slice(at)];
   const [draft, setDraft] = useState<TagDraft>({ title, description, color, iconKey, status });
@@ -156,20 +165,16 @@ export function TagEditForm({
       const next = path + part;
       if (renamed) {
         await rename?.before?.();
-        const { failed } = await Tag.rename(name, next, project);
-        if (failed.length) {
-          const files = failed.map((file) => `${file.path}: ${file.reason}`).join('\n');
-          throw new Error(t`Not changed yet. Save again to finish:` + `\n${files}`);
-        }
+        await renameTag(name, next, project);
       }
-      await saveTagDetails({ name: next, entityId: renamed ? null : entityId }, draft, { project, streamInbox });
+      await saveTagDetails(renamed ? next : full, draft, { project, fields });
       return next;
     },
     onSuccess: onSaved,
   });
   return (
     <form
-      className="tb-card"
+      className="tag-card"
       data-testid="tag-edit"
       onSubmit={(e) => {
         e.preventDefault();
@@ -205,9 +210,9 @@ export function TagEditForm({
           <Plural value={usage.data.count} one="Renames it in # place" other="Renames it in # places" />
         </p>
       )}
-      <TagDescription draft={draft} onChange={setDraft} streamInbox={streamInbox} />
-      {save.error && <p role="alert">{errorMessage(save.error, t`Could not save tag`)}</p>}
-      <div className="tb-actions">
+      <TagDescription draft={draft} onChange={setDraft} asks={asks} />
+      <TagError error={save.error} fallback={t`Could not save tag`} />
+      <div className="tag-card-actions">
         <Popover>
           <PopoverTrigger>{t`Color`}</PopoverTrigger>
           <PopoverContent>

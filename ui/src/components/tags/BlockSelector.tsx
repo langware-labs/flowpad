@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Check } from 'lucide-react';
+import { tagTreeRows } from '@sdk';
 import { matchesQuickSearch, quickSearchTerms } from '@src/components/asset-counters/quick-search';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { TagTreeList, treeRows } from './MessageTags';
+import { TagTreeList } from './MessageTags';
 import { blockArea, reachedFrom } from './block-index';
 import { PopoverAt } from './quick/PopoverAt';
 import { useBlocks } from './use-blocks';
@@ -32,10 +33,7 @@ export function BlockSelector({
   const names = useMemo(() => [...(index?.blocks.keys() ?? [])].filter((name) => name !== tag), [index, tag]);
   const rows = useMemo(() => {
     const terms = quickSearchTerms(find);
-    return treeRows(
-      names.filter((name) => matchesQuickSearch(name, terms)),
-      '',
-    );
+    return tagTreeRows(names.filter((name) => matchesQuickSearch(name, terms)));
   }, [names, find]);
   const open = (name: string) => !!index?.blocks.has(name) && name !== tag && !uses.has(name) && !chosen.includes(name);
   const pick = (name: string) => {
@@ -86,7 +84,6 @@ export function BlockSelector({
               <Check className="ms-auto size-3.5" aria-label={t`Already added`} />
             ) : null
           }
-          selected={null}
           onSelect={pick}
           rowTestId={(name) => `block-selector-option-${name}`}
         />

@@ -24,11 +24,17 @@ it('the SDK and its hook know nothing of the app', () => {
 });
 
 it('the quick edit knows nothing of the places that show it', () => {
-  // What is under it in `tags/`: the look of a tag. Everything else there is a place.
-  const under = ['../tag-chip', '../tag-browser.css'];
-  const above = readdirSync(resolve(ROOT, QUICK))
+  // All it may use of the app: the look of a tag, and controls and icons that know nothing of tags.
+  const under = /^(\.\/|\.\.\/tag-chip$|@src\/(lib|components\/(ui|icons|graph-view\/icons))\/)/;
+  const files = readdirSync(resolve(ROOT, QUICK));
+  const above = files
     .filter((file) => /\.tsx?$/.test(file))
     .flatMap((file) => imports(`${QUICK}/${file}`))
-    .filter((from) => (from.startsWith('../') || from.startsWith('@src/components/tags')) && !under.includes(from));
+    .filter((from) => /^(\.|@src)/.test(from) && !under.test(from));
   expect(above).toEqual([]);
+  // Nor does its stylesheet name one of their classes (`tb-`: the tag browser's).
+  const css = files
+    .filter((file) => file.endsWith('.css'))
+    .map((file) => readFileSync(resolve(ROOT, QUICK, file), 'utf8'));
+  expect(css.join('').match(/\.(tb-|tag-browser|stream-inbox|fence-|milkdown)[\w-]*/g)).toBeNull();
 });

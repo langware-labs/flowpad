@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dataManager } from '@sdk';
 import { Tag, type TagNode, type TagRename } from '@sdk/entities/tag';
 import { TagField } from '@src/components/tags/quick/TagField';
+import { TagCard } from '@src/components/tags/TagCard';
+import { indexTags } from '@src/components/tags/tag-browser-model';
 
 const node = (name: string, more: Partial<TagNode> = {}): TagNode => ({
   name,
@@ -74,6 +76,19 @@ it('keeps a tag’s own buttons when another is taken off, so a quick second cli
   rerender(field(['b', 'c']));
   expect([off('b'), off('c')]).toEqual([b, c]);
   expect(b.isConnected && c.isConnected).toBe(true);
+});
+
+it('offers nothing to pick or edit until the tags are read, and then takes the Enter that came first', async () => {
+  let read!: (tags: TagNode[]) => void;
+  api.tree.mockReturnValue(new Promise((resolve) => (read = resolve)));
+  const { user, onReplace } = mount();
+  await user.click(screen.getByTestId(`tag-pen-${REFUNDS}`));
+  await user.type(await screen.findByTestId('quick-tag-field'), 'shipping{Enter}');
+  expect(screen.queryByRole('option')).toBeNull();
+  expect(screen.queryByTestId('quick-tag-edit')).toBeNull();
+  read(TREE);
+  await closed();
+  expect(onReplace.mock.calls).toEqual([[REFUNDS, 'support.shipping']]);
 });
 
 describe('another tag', () => {
@@ -214,6 +229,20 @@ describe('the tag itself', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await closed();
     expect(rename.mock.calls[1]).toEqual(rename.mock.calls[0]);
+  });
+
+  it('is saved under its whole name from the view of all projects, where its project is left out', async () => {
+    const properties = { entity_id: 't1', full: `--acme--.${REFUNDS}`, title: 'Refunds' };
+    const { tags } = indexTags({ nodes: [{ id: REFUNDS, type: 'tag', properties }], edges: [] } as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TagCard tag={tags.get(REFUNDS)!} type="tag" />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.edit.mock.calls[0]?.[0]).toBe(`--acme--.${REFUNDS}`));
   });
 
   it('goes back to the tags on Cancel and on Escape, and has no pencil for a tag that is not to be changed', async () => {

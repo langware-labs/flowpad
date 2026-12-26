@@ -120,6 +120,11 @@ def to_tags(values: object) -> list[str]:
     return list(dict.fromkeys(tag for tag in map(to_tag, values) if tag))
 
 
+def swap_tag(tags: list[str], old: str, new: str) -> list[str]:
+    """``tags`` with ``new`` where ``old`` was; added when ``old`` is not there (any more). TS twin: ``swapTag``."""
+    return list(dict.fromkeys([new if tag == old else tag for tag in tags] if old in tags else [*tags, new]))
+
+
 def tag_segments(tag: str) -> list[str]:
     return tag.split(".")
 

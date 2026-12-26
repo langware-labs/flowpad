@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2, Ellipsis, Play, RotateCw, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, TypeId } from '@sdk';
+import { FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, tagTreeRows, TypeId } from '@sdk';
 import type { MessageClassification, MessageClassificationSettings } from '@sdk/entities/flow-message';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
@@ -21,7 +21,6 @@ import { cn } from '@src/lib/utils';
 import {
   classificationSettingsKey,
   streamInboxTagsQuery,
-  treeRows,
   useClassificationSettings,
   useTagAutomations,
 } from './MessageTags';
@@ -38,11 +37,12 @@ import {
   DropdownMenuItem,
 } from '@src/components/ui/dropdown-menu';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
-import { RESERVED_TAG_ROOTS } from '@sdk/entities/tag';
+import { isTagEditable } from '@sdk/entities/tag';
 import { useFollowRows } from '@sdk/react/hooks';
 import { indexStreamInboxTags, outdates } from './tag-browser-model';
 import { TagMap } from './TagMap';
-import { TagMark, draftChanged, saveTagDetails, type TagDraft } from './quick/TagEditForm';
+import { TagMark, draftChanged, renameTag, saveTagDetails, type TagDraft } from './quick/TagEditForm';
+import { TagError } from './quick/TagError';
 import { ModeSwitch, TagBrowserLogo } from './tag-browser-parts';
 import { StreamInboxTagTree, StreamInboxTagEditor } from './StreamInboxTagEditor';
 import './tag-browser.css';
@@ -75,7 +75,7 @@ export function StreamInboxTags() {
     }
     return definitions;
   }, [tags]);
-  const rows = useMemo(() => treeRows([...byName.keys()], root), [byName, root]);
+  const rows = useMemo(() => tagTreeRows([...byName.keys()], root), [byName, root]);
   const selected = options.node || null;
   const row = (selected && byName.get(selected)) || null;
   const rules = selected ? rulesOf(selected) : [];
@@ -115,7 +115,9 @@ export function StreamInboxTags() {
   const dirty = !!edit && draftChanged(draft, stored);
   const blocked = dirty || iconOpen || mapEditing;
   const editable =
-    !!selected && (!!row || (tagIsWithin(selected, root) && !RESERVED_TAG_ROOTS.has(selected.split('.')[0])));
+    !!selected &&
+    (!!row || tagIsWithin(selected, root)) &&
+    isTagEditable({ name: selected, id: row?.id, system: !!row?.system, status: row?.status ?? null });
   useEffect(() => {
     setEdit(null);
     setIconOpen(false);
@@ -136,9 +138,9 @@ export function StreamInboxTags() {
     mutationFn: async () => {
       if (!editable || !selected) return;
       if (rename !== null) {
-        await Tag.rename(selected, rename.trim());
+        await renameTag(selected, rename.trim());
       } else {
-        await saveTagDetails({ name: selected }, draft, { streamInbox: true });
+        await saveTagDetails(selected, draft, { fields: { stream_inbox: true } });
       }
       await refresh(rename !== null);
     },
@@ -227,11 +229,7 @@ export function StreamInboxTags() {
           </>
         )}
       </header>
-      {error && rename === null && (
-        <p role="alert" className="px-4 py-1 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {rename === null && <TagError className="mx-4 my-1" error={error} />}
       {(isError || bindings.isError) && (
         <button className="text-destructive" onClick={() => void (isError ? refetch() : bindings.refetch())}>
           <Trans>Couldn’t load tags. Try again</Trans>
@@ -471,11 +469,7 @@ export function StreamInboxTags() {
                   onChange={(e) => setRename(e.target.value)}
                 />
               </label>
-              {error && (
-                <p role="alert" className="text-destructive">
-                  {error}
-                </p>
-              )}
+              <TagError error={error} />
               <div className="flex justify-end gap-2">
                 <Button
                   type="button"
@@ -590,11 +584,7 @@ function TryPanel({
           </button>
         )}
       </h2>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
+      <TagError error={error} />
       {picking ? (
         <>
           <input
@@ -695,11 +685,7 @@ function TryPanel({
               </span>
             )}
           </div>
-          {run.isError && (
-            <p role="alert" className="mt-2 text-xs text-destructive">
-              {errorMessage(run.error, t`Could not classify`)}
-            </p>
-          )}
+          <TagError className="mt-2" error={run.error} fallback={t`Could not classify`} />
           {result && (
             <div className={cn('stream-inbox-result', stale && 'opacity-50')} data-testid="stream-inbox-tag-try-result">
               {landed ? (

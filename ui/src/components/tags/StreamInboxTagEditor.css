@@ -1,7 +1,7 @@
 .stream-inbox-tags {
   & .tb-search {height:34px; font-size:13px}
-  & .tb-card label {font-size:12px}
-  & .tb-card label textarea {display:block; margin-top:8px}
+  & .tag-card label {font-size:12px}
+  & .tag-card label textarea {display:block; margin-top:8px}
 
   & .stream-inbox-tag-tree {
     display:flex; flex-direction:column; min-height:0; min-width:0;
@@ -28,14 +28,14 @@
     & button:last-child {padding:4px; color:var(--tb-muted)}
     &:not(:hover,:focus-within) button:last-child {opacity:.55}
     & button:last-child svg {width:13px; height:13px}
-    & .tb-mark {width:15px; height:15px}
+    & .tag-mark {width:15px; height:15px}
     & small {margin-inline-start:auto; font-size:11px}
     & [aria-current] small {color:inherit}
   }
 
   & .stream-inbox-tag-editor {
     max-width:760px; margin-inline:auto;
-    & .tb-mark {color:var(--tb-active); width:40px; height:40px}
+    & .tag-mark {color:var(--tb-active); width:40px; height:40px}
     & input:not([type=color]) {
       display:block; width:100%; padding:0; border:0; background:transparent;
       font-size:27px; line-height:1.3; font-weight:650; letter-spacing:-.04em;

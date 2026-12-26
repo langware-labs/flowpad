@@ -25,7 +25,7 @@ LAYERS = {
 }
 
 
-#: The tag layers (docs/tags.md, "The tag interface"), from the grammar up to the routes. No exceptions.
+#: The tag layers (docs/tags.md, "The tag interface"), from the grammar up to the routes.
 TAG_LAYERS = {
     "flow_sdk/tags/grammar.py": 1,
     "flow_sdk/tags/ontology.py": 2, "flow_sdk/tags/doc_text.py": 2,
@@ -36,6 +36,17 @@ TAG_LAYERS = {
     "flow_sdk/stream_inbox/tag_carriers.py": 6,
     "flow_sdk/builtin/tag.py": 7,
     "flow_sdk/stream_inbox/classification.py": 8, "flow_sdk/app/actions/": 8, "flow_sdk/server/": 8, "flow_sdk/cli/": 8,
+}
+
+
+#: What these files imported from above before tags had layers, none of it about tags. May only shrink.
+TAG_LAYERS_OLD = {
+    "flow_sdk/builtin/flow_message.py -> flow_sdk.app.actions.flow_message_action",
+    "flow_sdk/builtin/flow_message.py -> flow_sdk.server.page_state",
+    "flow_sdk/core/entity/entity_model.py -> flow_sdk.cli.auth.credentials",
+    "flow_sdk/stream_inbox/message_tags.py -> flow_sdk.cli.app_config",
+    "flow_sdk/tags/ws_forward.py -> flow_sdk.app.actions.watch_registry",
+    "flow_sdk/tags/ws_forward.py -> flow_sdk.server.routes.websocket",
 }
 
 
@@ -56,8 +67,11 @@ def upward_imports(layers: dict[str, int] = LAYERS) -> set[str]:
         if not (own := layer_of(rel, layers)):
             continue
         for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
-                [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else [])
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                # ``from flow_sdk.builtin import tag`` imports the module, not a name of the package.
+                inside = [f"{node.module}.{a.name}" for a in node.names]
+                names = [name if module_path(name).endswith(".py") else node.module for name in inside]
             for name in names:
                 if name.startswith("flow_sdk.") and layer_of(module_path(name), layers) > own:
                     found.add(f"{rel} -> {name}")
@@ -71,8 +85,8 @@ def test_no_new_import_reaches_a_higher_layer():
 
 
 def test_each_tag_layer_stands_only_on_the_ones_below():
-    tags = [name for name in upward_imports(TAG_LAYERS) if "tag" in name.split(" -> ")[1]]
-    assert not tags, f"a tag layer imports one above it: {sorted(tags)}"
+    found = upward_imports(TAG_LAYERS)
+    assert found == TAG_LAYERS_OLD, f"a tag layer imports one above it: {sorted(found ^ TAG_LAYERS_OLD)}"
 
 
 def test_the_list_of_upward_imports_only_shrinks():

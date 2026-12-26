@@ -16,9 +16,11 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 from flow_sdk.capsules.atomic import atomic_write, capsule_lock
-from flow_sdk.tags.definitions import Ontologies, bare, rows_of
+from flow_sdk.tags.bindings import files_with_notes
+from flow_sdk.tags.definitions import HOME, Ontologies, bare, rows_of
 from flow_sdk.tags.doc_text import rewrite_doc, rewrite_notes
 from flow_sdk.tags.ontology import TagMove, TagOntology
+from flow_sdk.wiki.parser import rewrite_wikilinks
 
 
 @dataclass(frozen=True)
@@ -60,10 +62,7 @@ def header_types() -> tuple[str, ...]:
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     return tuple(
-        name for name in SchemaRegistry.get_all_types()
-        if (info := SchemaRegistry.get(name)) and (spec := getattr(info, "asset_spec", None))
-        and not info.owns_main_ref and "tags" in spec.model_fields
-    )
+        name for name in SchemaRegistry.get_all_types() if (info := SchemaRegistry.get(name)) and info.tags_in_header)
 
 
 class ItemTags(TagCarrier):
@@ -71,12 +70,12 @@ class ItemTags(TagCarrier):
 
     async def find(self, move: TagMove, world: Ontologies) -> list[TagPlace]:
         rows = await rows_of(
-            "SELECT DISTINCT e.type, e.id, json_extract(e.data, '$.project_id'), json_extract(e.data, '$.asset_ref'), j.value"
+            f"SELECT DISTINCT e.type, e.id, {HOME}, json_extract(e.data, '$.asset_ref'), j.value"
             " FROM entities e, json_each(e.data, '$.tags') j WHERE json_array_length(e.data, '$.tags') > 0"
             " AND e.type NOT IN ('tag', 'flow_message') AND instr(j.value, :name) > 0", name=bare(move.old))
         found = {}
-        for kind, row_id, project_id, ref, name in rows:
-            at = world.get(row_id if kind == "project" else project_id)
+        for kind, row_id, home, ref, name in rows:
+            at = world.get(home)
             if at is not None and not (ref and kind in header_types()) and move.reaches(name, at):
                 found[row_id] = TagPlace(kind, row_id, at)
         return list(found.values())
@@ -120,12 +119,11 @@ class DocText(TagCarrier):
         owner = next((at for at in world.values() if at.owns(move.old)), None)
         types = header_types()
         rows = await rows_of(
-            "SELECT type, id, json_extract(data, '$.project_id'), json_extract(data, '$.asset_ref'),"
-            " json_extract(data, '$.tags') FROM entities"
-            f" WHERE type IN ({', '.join(repr(name) for name in types)})"
-            " AND NOT COALESCE(json_extract(data, '$.system'), 0)")
-        docs = [(kind, row_id, at, ref, json.loads(tags or "[]")) for kind, row_id, project_id, ref, tags in rows
-                if ref and (at := world.get(project_id)) and move.spelled(at)]
+            f"SELECT e.type, e.id, {HOME}, json_extract(e.data, '$.asset_ref'), json_extract(e.data, '$.tags')"
+            f" FROM entities e WHERE e.type IN ({', '.join(repr(name) for name in types)})"
+            " AND NOT COALESCE(json_extract(e.data, '$.system'), 0)")
+        docs = [(kind, row_id, at, ref, json.loads(tags or "[]")) for kind, row_id, home, ref, tags in rows
+                if ref and (at := world.get(home)) and move.spelled(at)]
         read = await asyncio.to_thread(self._holding, docs, move)
         words = {bare(name) for _place, _text, mentions in read for name in mentions}
         pages = await _pages(owner.project_id if owner else None, words)
@@ -133,7 +131,7 @@ class DocText(TagCarrier):
         return [
             TagPlace(place.kind, place.id, place.at, place.path, pages=pages)
             for place, text, _mentions in read
-            if self._names(text, move, place.at, pages)
+            if not pages or self._names(text, move, place.at, pages)
         ]
 
     @staticmethod
@@ -144,7 +142,7 @@ class DocText(TagCarrier):
         return {name for name in seen if move.reaches(name, at)}
 
     def _holding(self, docs: list[tuple], move: TagMove) -> list[tuple[TagPlace, str, set[str]]]:
-        """The docs with the name in their text, each with the text and the names in it that ``move`` reaches."""
+        """The docs with the name in their text, each with the text and the mentions in it that ``move`` reaches."""
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
         found = []
@@ -156,8 +154,10 @@ class DocText(TagCarrier):
                 continue
             # The row knows a tag the header spells loosely: ``Meeting Notes`` is ``meeting-notes``.
             maybe = move.spelled(at) in text.lower() or any(move.reaches(name, at) for name in tags)
-            if maybe and (names := self._names(text, move, at)):
-                found.append((TagPlace(kind, row_id, at, str(path)), text, names))
+            if maybe and self._names(text, move, at):
+                mentions: set[str] = set()
+                rewrite_wikilinks(text, lambda word: mentions.add(word) or word)
+                found.append((TagPlace(kind, row_id, at, str(path)), text, {w for w in mentions if move.reaches(w, at)}))
         return found
 
     async def rewrite(self, place: TagPlace, move: TagMove) -> None:
@@ -180,12 +180,8 @@ class CodeNotes(TagCarrier):
 
     @staticmethod
     def _in(at: TagOntology, move: TagMove) -> list[TagPlace]:
-        from flow_sdk.capsules.line_comment import COMMENT_LEADERS  # noqa: PLC0415
-
         places = []
-        for path in _files_with_notes(Path(at.root), move.spelled(at)):
-            if path.suffix.casefold() not in COMMENT_LEADERS:
-                continue
+        for path in files_with_notes(Path(at.root), move.spelled(at)):
             names: set[str] = set()
             try:
                 rewrite_notes(path.read_text(encoding="utf-8"), lambda name: names.add(name) or name)
@@ -200,30 +196,6 @@ class CodeNotes(TagCarrier):
             return rewrite_notes(text, lambda name: move.written(name, place.at))
 
         await asyncio.to_thread(_change_file, Path(place.path), change)
-
-
-def _files_with_notes(root: Path, name: str) -> list[Path]:
-    """The files under ``root`` that hold a tag note and, anywhere, ``name``."""
-    from flow_sdk.fs_store.indexer.walk import gitignore_walk  # noqa: PLC0415
-    from flow_sdk.utils.git import _run_git  # noqa: PLC0415
-
-    if not root.is_dir():
-        return []
-    if (root / ".git").exists():  # git reads a big checkout in a fraction of what walking it takes
-        found = _run_git(["git", "grep", "-l", "-z", "--untracked", "-F", "--all-match",
-                          "-e", "flowpad:capsule tag", "-e", name], str(root))
-        if found.returncode in (0, 1):
-            return [root / name for name in found.stdout.split("\0") if name]
-    marked = []
-    for _dir, _subdirs, files in gitignore_walk(root):
-        for path in files:
-            try:
-                content = path.read_bytes()
-                if b"flowpad:capsule tag" in content and name.encode() in content:
-                    marked.append(path)
-            except OSError:
-                continue
-    return marked
 
 
 async def reindex(places: Iterable[TagPlace]) -> None:

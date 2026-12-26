@@ -4,6 +4,7 @@ import {
   tagAncestors,
   tagIsWithin,
   tagTree,
+  tagTreeRows,
   toTag,
   type TagNode,
 } from '@sdk';
@@ -36,18 +37,10 @@ function distance(name: string, typed: string): number {
 }
 
 /** `keep` as a tree under `root`; a level that is not in `pick` only shows the way. */
-function outline(keep: string[], root: string, pick: ReadonlySet<string>, order: (name: string) => number) {
-  const tree = tagTree(keep);
-  const rows: QuickTagRow[] = [];
-  const walk = (parent: string, depth: number) => {
-    const names = [...(tree[parent] ?? [])].sort((a, b) => order(a) - order(b)); // equal ones stay A to Z
-    for (const name of names) {
-      rows.push({ kind: pick.has(name) ? 'tag' : 'path', name, depth });
-      walk(name, depth + 1);
-    }
-  };
-  walk(root, 0);
-  return rows;
+function outline(keep: string[], root: string, pick: ReadonlySet<string>, order?: (name: string) => number) {
+  return tagTreeRows(keep, root, order).map(
+    (row): QuickTagRow => ({ ...row, kind: pick.has(row.name) ? 'tag' : 'path' }),
+  );
 }
 
 /**
@@ -86,11 +79,10 @@ export function quickTagRows({
   if (!text.trim()) {
     const tree = tagTree([...names]);
     if (value) {
-      const [first, ...rest] = levels(value, top);
-      const near = first ? [first, ...rest, ...[first, ...rest].flatMap((level) => tree[level] ?? [])] : [];
+      const path = levels(value, top);
       // In a branch of its own (a message's), the branch is the top: what is beside the first level shows too.
-      if (top) near.push(...(tree[top] ?? []));
-      return { rows: outline(near, top, new Set([...names].filter(isTag)), () => 0), first: null, more: 0 };
+      const near = [...path, ...(top ? [top, ...path] : path).flatMap((level) => tree[level] ?? [])];
+      return { rows: outline(near, top, new Set([...names].filter(isTag))), first: null, more: 0 };
     }
     const rows = (tree[top] ?? [])
       .filter(isTag)
