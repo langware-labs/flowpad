@@ -18,32 +18,61 @@ const COUNTS: Record<string, number> = {
 const tags = Object.entries(COUNTS).map(([name, count]) => ({ name, count, system: false }));
 tags.push({ name: 'agent.done', count: 0, system: true }, { name: 'agent.failed', count: 3, system: true });
 
-/** One line a row: `tag support`, `  new support.policy`; `--` is the line between the two parts. */
+/** One line a row: `tag support`, `  new support.policy`, `  add under support`; `--` is the line between two parts. */
 const draw = (place: Omit<Parameters<typeof quickTagRows>[0], 'tags'>) =>
-  quickTagRows({ tags, ...place }).rows.map((row) =>
-    row.kind === 'line' ? '--' : `${'  '.repeat(row.depth)}${row.kind} ${row.name}`,
-  );
+  quickTagRows({ tags, ...place }).rows.map((row) => {
+    if (row.kind === 'line') return '--';
+    const where = row.kind === 'add' ? (row.parent === row.name ? 'under ' : 'beside ') : '';
+    return `${'  '.repeat(row.depth)}${row.kind} ${where}${row.name}`;
+  });
 
 describe('nothing typed', () => {
-  it('shows the tags around the one that is set, and no others', () => {
+  it('shows the tags around the one that is set and no others, its own branch first, with each place for a new one', () => {
     expect(draw({ value: 'support.billing.refunds' })).toEqual([
       'tag support',
-      '  tag support.account',
       '  tag support.billing',
-      '    tag support.billing.invoices',
       '    tag support.billing.refunds',
+      '      add under support.billing.refunds',
       '      tag support.billing.refunds.partial',
+      '    add beside support.billing.refunds',
+      '    tag support.billing.invoices',
+      '  add beside support.billing',
+      '  tag support.account',
       '  tag support.shipping',
+      'add beside support',
+    ]);
+  });
+
+  it('starts with the tag and its places where all tags are on one level', () => {
+    const flat = ['calendar', 'jira', 'newsletter'].map((name) => ({ name: `inbox.${name}`, count: 1, system: false }));
+    expect(draw({ tags: flat, value: 'inbox.newsletter', root: 'inbox' } as never)).toEqual([
+      'tag inbox.newsletter',
+      '  add under inbox.newsletter',
+      'add beside inbox.newsletter',
+      '--',
+      'tag inbox.calendar',
+      'tag inbox.jira',
+    ]);
+  });
+
+  it('has no place under a name only Flowpad may use, nor beside the name of a project', () => {
+    expect(draw({ value: 'agent.failed' })).toEqual(['tag agent', '  tag agent.failed', 'add beside agent']);
+    expect(draw({ value: '--acme--.returns' })).toEqual([
+      'path --acme--',
+      '  tag --acme--.returns',
+      '    add under --acme--.returns',
+      '  add beside --acme--.returns',
     ]);
   });
 
   it('picks from one branch where the place has one, and from all of them for a tag outside it', () => {
-    expect(draw({ value: 'support.shipping', root: 'support' })).toEqual([
+    const picked = (place: Parameters<typeof draw>[0]) => draw(place).filter((row) => row.includes('tag '));
+    expect(picked({ value: 'support.shipping', root: 'support' })).toEqual([
+      'tag support.shipping',
       'tag support.account',
       'tag support.billing',
-      'tag support.shipping',
     ]);
-    expect(draw({ value: 'sales.prices', root: 'support' })).toEqual([
+    expect(picked({ value: 'sales.prices', root: 'support' })).toEqual([
       'tag sales',
       '  tag sales.prices',
       '  tag sales.pricing',
@@ -69,6 +98,18 @@ describe('typed', () => {
       'new policy',
     ]);
     expect(quickTagRows({ tags, ...list }).first).toBe('support.billing.refunds.policy');
+  });
+
+  it('goes only to the place that was chosen, and is the tag already there when it has that name', () => {
+    const list = { value: 'support.billing.refunds', into: 'support.billing' };
+    expect(draw({ ...list, text: 'Policy' })).toEqual([
+      'path support',
+      '  path support.billing',
+      '    new support.billing.policy',
+    ]);
+    expect(draw({ ...list, text: 'invoices' }).at(-1)).toBe('    tag support.billing.invoices');
+    expect(quickTagRows({ tags, ...list, text: 'invoices' }).first).toBe('support.billing.invoices');
+    expect(draw({ ...list, into: '', text: 'policy' })).toEqual(['new policy']);
   });
 
   it('puts the tags that match first, best and most used first, and Enter takes the best', () => {

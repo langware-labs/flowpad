@@ -120,6 +120,27 @@ describe('another tag', () => {
     expect(onReplace.mock.calls).toEqual([[REFUNDS, name]]);
   });
 
+  it('makes a new one at the place that was clicked, or taken with the arrows', async () => {
+    const { user, onReplace } = mount();
+    await openPencil(user);
+    await user.click(screen.getByText('New tag beside billing'));
+    await user.keyboard('{Enter}'); // no name yet
+    expect(api.define).not.toHaveBeenCalled();
+    await user.click(screen.getByText('New tag beside refunds')); // another place after all
+    await user.keyboard('Policy{Enter}');
+    await closed();
+    await openPencil(user);
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(screen.getByRole('option', { name: 'New tag under refunds' }).getAttribute('aria-selected')).toBe('true');
+    await user.keyboard('partial{Enter}'); // there is one
+    await closed();
+    expect(api.define.mock.calls).toEqual([['support.billing.policy', undefined, 'p1']]);
+    expect(onReplace.mock.calls).toEqual([
+      [REFUNDS, 'support.billing.policy'],
+      [REFUNDS, `${REFUNDS}.partial`],
+    ]);
+  });
+
   it('is all there from the keyboard: Enter takes the match, the arrows go on, Escape changes nothing', async () => {
     const { user, onReplace } = mount();
     await openPencil(user);

@@ -9,8 +9,14 @@ import {
   type TagNode,
 } from '@sdk';
 
-/** `tag` can be picked, `path` only shows where the next rows are, `new` is made by picking it. */
-export type QuickTagRow = { kind: 'tag' | 'path' | 'new'; name: string; depth: number } | { kind: 'line' };
+/**
+ * `tag` can be picked, `path` only shows where the next rows are, `new` is made by picking it. `add` is a place for a
+ * new tag, under `parent`: it is under the tag `name` when that is its parent, else beside it.
+ */
+export type QuickTagRow =
+  | { kind: 'tag' | 'path' | 'new'; name: string; depth: number }
+  | { kind: 'add'; name: string; parent: string; depth: number }
+  | { kind: 'line' };
 
 export interface QuickTagList {
   rows: QuickTagRow[];
@@ -25,6 +31,11 @@ const MAX_MATCHES = 8;
 /** `name` and the levels above it, broadest first, down from `root`. */
 const levels = (name: string, root: string) =>
   tagAncestors(name, true).filter((level) => level !== root && (!root || tagIsWithin(level, root)));
+
+const parentOf = (name: string) => name.split('.').slice(0, -1).join('.');
+
+/** No new tag goes under a name only Flowpad may use. */
+const canHold = (parent: string) => !RESERVED_TAG_ROOTS.has(parent.split('.')[0]);
 
 /** `--acme--` on its own says whose the tags under it are; it is not a tag. */
 const isTag = (name: string) => !NAMESPACE_SEGMENT_PATTERN.test(name);
@@ -43,12 +54,32 @@ function outline(keep: string[], root: string, pick: ReadonlySet<string>, order?
   );
 }
 
+/** `rows` with a place for a new tag right under the last of `path`, and one beside each level of it. */
+function withPlaces(rows: QuickTagRow[], path: string[]): QuickTagRow[] {
+  const all = [...rows];
+  const put = (after: (name: string) => boolean, name: string, parent: string, depth: number) => {
+    if (!isTag(name) || !canHold(parent)) return;
+    const at = all.map((row) => row.kind !== 'line' && after(row.name)).lastIndexOf(true) + 1;
+    all.splice(at, 0, { kind: 'add', name, parent, depth });
+    // What is left of the top level is no part of the tag's own branch.
+    if (depth === 0 && at + 1 < all.length) all.splice(at + 1, 0, { kind: 'line' });
+  };
+  const value = path.at(-1)!;
+  put((name) => name === value, value, value, path.length);
+  for (let depth = path.length - 1; depth >= 0; depth--) {
+    const level = path[depth];
+    put((name) => tagIsWithin(name, level), level, parentOf(level), depth);
+  }
+  return all;
+}
+
 /**
  * The rows of the quick tag menu.
  *
  * Nothing typed: the tags around `value` (what is above it, what is beside each of those, and what is right under
- * it), or, with no value, the top level with the most used first. Typed: the tags that match, then the typed name
- * at each place it can go, from under `value` up to the top.
+ * it), its own branch first, with the places for a new one; or, with no value, the top level with the most used
+ * first. Typed: the tags that match, then the typed name at each place it can go, from under `value` up to the top;
+ * with a place chosen (`into`, the tag it goes under), only there.
  *
  * `root` is the branch this place picks from; a value from outside it is shown in the whole tree.
  */
@@ -58,6 +89,7 @@ export function quickTagRows({
   value,
   others = [],
   text = '',
+  into = null,
 }: {
   tags: Pick<TagNode, 'name' | 'count' | 'system'>[];
   root?: string;
@@ -65,6 +97,7 @@ export function quickTagRows({
   /** Tags the thing has besides `value`: shown, not to be picked again. */
   others?: string[];
   text?: string;
+  into?: string | null;
 }): QuickTagList {
   const top = value && root && !tagIsWithin(value, root) ? '' : root;
   // Flowpad's own event names are tags too: they show where they are used, or where their branch is the one picked from.
@@ -82,7 +115,9 @@ export function quickTagRows({
       const path = levels(value, top);
       // In a branch of its own (a message's), the branch is the top: what is beside the first level shows too.
       const near = [...path, ...(top ? [top, ...path] : path).flatMap((level) => tree[level] ?? [])];
-      return { rows: outline(near, top, new Set([...names].filter(isTag))), first: null, more: 0 };
+      const own = (name: string) => (tagIsWithin(value, name) ? 0 : 1);
+      const rows = outline(near, top, new Set([...names].filter(isTag)), own);
+      return { rows: withPlaces(rows, path), first: null, more: 0 };
     }
     const rows = (tree[top] ?? [])
       .filter(isTag)
@@ -95,6 +130,12 @@ export function quickTagRows({
   if (!written) return { rows: [], first: null, more: 0 };
   const underTop = !!top && written.startsWith(`${top}.`);
   const typed = underTop ? written.slice(top.length + 1) : written;
+  if (into !== null) {
+    const name = into ? `${into}.${typed}` : typed;
+    const rows = outline([name], top, new Set([name]));
+    if (!names.has(name)) rows.splice(-1, 1, { kind: 'new', name, depth: rows.length - 1 });
+    return { rows, first: others.includes(name) ? null : name, more: 0 };
+  }
   const below = (name: string) => (top ? name.slice(top.length + 1) : name);
   const near = (name: string) => distance(below(name), typed);
   const all = [...names]
@@ -110,7 +151,7 @@ export function quickTagRows({
   const inFull = underTop || (head !== typed && [...names].some((name) => below(name).split('.')[0] === head));
   const places = (inFull ? [top] : parents)
     .map((parent) => ({ parent, name: parent ? `${parent}.${typed}` : typed }))
-    .filter(({ name }) => !names.has(name) && !RESERVED_TAG_ROOTS.has(name.split('.')[0]));
+    .filter(({ name }) => !names.has(name) && canHold(name));
   if (places.length) {
     if (rows.length) rows.push({ kind: 'line' });
     const depth = (name: string) => levels(name, top).length;

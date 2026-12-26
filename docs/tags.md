@@ -186,10 +186,13 @@ Everything that changes tags goes through one interface, the same three times: `
 One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick/`. A pencil inside the tag opens it
 (on hover, on keyboard focus, always on a touch screen), and a **+** opens it to add one.
 
-- **Pick** another tag: the ones around this one are listed (above it, beside each of those, right under it), and any
-  other is found by typing. **Make** a new one: the typed name is offered at each place it can go, from under this tag up
-  to the top. Enter takes the first row. **Edit** the tag itself: the pencil on its row opens the form of the tag
-  browser with the name in it. A changed name says "Renames it in N places" and Save renames it everywhere.
+- **Pick** another tag: the ones around this one are listed (above it, beside each of those, right under it), this tag's
+  own branch first at every level, and any other is found by typing.
+- **Make** a new one: **+ New tag under** this tag and **+ New tag beside** it and each tag above it are rows of the list;
+  a click on one asks for the name, and Enter makes it there. Or type first: the name is offered at each of these places,
+  and Enter takes the first row.
+- **Edit** the tag itself: **Edit** on its row opens the form of the tag browser with the name in it. A changed name says
+  "Renames it in N places" and Save renames it everywhere.
 - **The parts:** `TagPill` (a tag with its pencil), `TagField` (a thing's tags with × and **+**), `QuickTagAt` (at an
   element that is not React's, like a card in a document). They take `project` (where the names are written), `root`
   (the branch to pick from; a message's is the classifier's) and `onPick`. They know nothing about what the tag is on.

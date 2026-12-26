@@ -39,12 +39,14 @@ After each step the file (card) or the database (message) is read, not only the 
 1. Type a new name. **Expect** it offered under `refunds`, beside it and beside `billing`; Enter puts it under `refunds`.
 2. Type another and take the one beside `billing`. **Expect** a new sibling of the parent.
 3. Type another and take the last one. **Expect** a completely new tag.
+4. Nothing typed: click **+ New tag beside** the tag, type a name, Enter. **Expect** it beside the tag. The same with
+   **+ New tag under**. **Expect** it under the tag.
 
 ### 3. A rename reaches everything, with unsaved text in the document
 
-1. A document and a message have the same tag. In the document's **Editor**, write a line and rename the tag at once.
+1. Two documents of a project have the same tag. In the **Editor** of one, write a line and rename the tag at once.
    **Expect** "Renames it in 2 places" once the name was changed, not before.
-2. **Expect** the line and the new name in the file, the new name on the message, the statements as they were, and
+2. **Expect** the line and the new name in the file, the new name in the other document, the statements as they were, and
    `partial` moved along.
 3. Rename it back. **Expect** the old name everywhere.
 

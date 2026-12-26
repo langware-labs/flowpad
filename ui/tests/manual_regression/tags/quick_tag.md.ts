@@ -90,6 +90,17 @@ function changes(page: Page, at: () => Locator, stored: () => Promise<string>, t
         await byId(page, `quick-tag-new-${name}`).click();
         await now(name);
       }
+      // The place first, then the name. The tag is on the top level of its place now, with nothing above it.
+      for (const [parent, name] of [
+        [top.slice(0, -1), `${top}qa_new_beside${stamp}`],
+        [`${top}qa_new_beside${stamp}`, `${top}qa_new_beside${stamp}.under${stamp}`],
+      ]) {
+        await openMenu(page, at());
+        await byId(page, `quick-tag-add-${parent}`).click();
+        await page.keyboard.type(name.split('.').at(-1)!);
+        await page.keyboard.press('Enter');
+        await now(name);
+      }
     },
   };
 }
@@ -111,14 +122,14 @@ test('a message gets another tag and a new one, down to the database', async ({ 
   const { id, stored } = await message(request, [refunds]);
   await page.goto(`/dock/stream_inbox?message_tags=${id}:picker`);
   const pill = () => byId(page, 'message-picker-tags').locator('.tag-pill');
-  const change = changes(page, pill, async () => (await stored())!.join(), `${root}.`);
+  const change = changes(page, pill, async () => (await stored()).join(), `${root}.`);
   await change.toAnotherTag();
   await change.toANewTag();
 });
 
 test('a rename reaches everything, with unsaved text in the document', async ({ page, request }) => {
   const doc = await seed(request, branch.split('.').at(-1)!, `# Answers\n\nIntro.\n\n${block(refunds, ['stated'])}`);
-  const { stored } = await message(request, [refunds]);
+  const other = await seed(request, `${branch.split('.').at(-1)!}_other`, `# Terms\n\n${block(refunds, ['stated'])}`);
   const written = () => readFileSync(doc.assetRef, 'utf8');
   await open(page, doc, 'editor');
   const pill = page.locator('.fence-render-tag .tag-pill');
@@ -132,7 +143,7 @@ test('a rename reaches everything, with unsaved text in the document', async ({ 
     await expect(menu(page)).toHaveCount(0);
     await expect(pill).toHaveText(to);
     expect(tagIn(doc.assetRef)).toBe(`${branch}.billing.${to}`);
-    expect(await stored()).toEqual([`${branch}.billing.${to}`]);
+    expect(tagIn(other.assetRef)).toBe(`${branch}.billing.${to}`);
   };
 
   await page.getByText('Intro.').click();

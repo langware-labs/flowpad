@@ -34,6 +34,9 @@ export interface QuickTagProps {
 
 const NOT_READ: QuickTagList = { rows: [], first: null, more: 0 };
 
+/** The arrows stop at a place for a new tag too; no tag's name starts with a +. */
+const placeKey = (parent: string) => `+${parent}`;
+
 /**
  * Change one tag: pick another, make a new one, or edit the tag itself. It knows nothing about the thing the tag is
  * on; `onPick` puts it there.
@@ -52,20 +55,24 @@ export function QuickTag({
   const { t } = useLingui();
   const { tags, error } = useTags(project);
   const [text, setText] = useState('');
+  /** The tag the new one goes under, once its place was chosen. */
+  const [into, setInto] = useState<string | null>(null);
   /** The row the arrows are on. Without it Enter takes the first match, and nothing when nothing is typed. */
   const [active, setActive] = useState<string | null>(null);
   const [form, setForm] = useState<'closed' | 'open' | 'left'>('closed');
   const list = useRef<HTMLUListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const byName = useMemo(() => new Map(tags?.map((tag) => [tag.name, tag])), [tags]);
   // Nothing to pick or edit before they are read: a tag would look undefined, and its form would save as empty.
-  const { rows, first, more } = tags ? quickTagRows({ tags, root, value, others, text }) : NOT_READ;
-  const canPick = rows.flatMap((row) =>
-    (row.kind === 'tag' || row.kind === 'new') && !others.includes(row.name) ? [row.name] : [],
-  );
+  const { rows, first, more } = tags ? quickTagRows({ tags, root, value, others, text, into }) : NOT_READ;
+  const canPick = rows.flatMap((row) => {
+    if (row.kind === 'add') return [placeKey(row.parent)];
+    return (row.kind === 'tag' || row.kind === 'new') && !others.includes(row.name) ? [row.name] : [];
+  });
   const target = active && canPick.includes(active) ? active : first;
-  const lit = target ?? (text ? null : value);
+  const lit = target ?? (text ? null : into === null ? value : placeKey(into));
 
   const pick = useMutation({
     mutationFn: async (name: string) => {
@@ -75,10 +82,16 @@ export function QuickTag({
     },
     onSuccess: () => {
       setText('');
+      setInto(null);
       onClose?.();
     },
   });
   const choose = (name: string) => !pick.isPending && pick.mutate(name);
+  const choosePlace = (parent: string) => {
+    setInto(parent);
+    setActive(null);
+    field.current?.focus();
+  };
   // Enter pressed before the tags were read is taken once they are.
   const early = useRef(false);
   useEffect(() => {
@@ -123,14 +136,15 @@ export function QuickTag({
   return (
     <div data-testid="quick-tag" className="flex min-h-0 flex-col">
       <input
+        ref={field}
         role="combobox"
         aria-expanded
         aria-controls={id}
         aria-activedescendant={target ? `${id}-${target}` : undefined}
-        aria-label={t`Find or create a tag`}
+        aria-label={into === null ? t`Find or create a tag` : t`Name of the new tag`}
         autoFocus={focus || form === 'left'}
         value={text}
-        placeholder={t`Find or create a tag…`}
+        placeholder={into === null ? t`Find or create a tag…` : t`Name the new tag…`}
         data-testid="quick-tag-field"
         className="h-6 w-full shrink-0 rounded border-none bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
         onChange={(e) => {
@@ -143,6 +157,7 @@ export function QuickTag({
           if (e.key === 'Enter') {
             e.preventDefault();
             if (!tags) early.current = true;
+            else if (target?.startsWith('+')) choosePlace(target.slice(1));
             else if (target) choose(target);
           } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
@@ -166,6 +181,32 @@ export function QuickTag({
       >
         {rows.map((row, at) => {
           if (row.kind === 'line') return <li key="line" role="separator" className="my-1 border-t border-border" />;
+          if (row.kind === 'add') {
+            const { name, parent, depth } = row;
+            const leaf = name.split('.').at(-1)!;
+            const label = parent === name ? t`New tag under ${leaf}` : t`New tag beside ${leaf}`;
+            const key = placeKey(parent);
+            return (
+              <li
+                key={key}
+                id={`${id}-${key}`}
+                role="option"
+                aria-selected={parent === into}
+                title={label}
+                data-testid={`quick-tag-add-${parent}`}
+                data-lit={key === lit || undefined}
+                style={{ marginInlineStart: 4 + depth * 16 }}
+                onClick={() => choosePlace(parent)}
+                className={cn(
+                  'flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm text-muted-foreground pointer-coarse:py-2',
+                  key === lit ? 'bg-accent text-foreground' : 'hover:bg-muted hover:text-foreground',
+                )}
+              >
+                <Plus className="size-3 shrink-0" />
+                <span className="min-w-0 truncate">{label}</span>
+              </li>
+            );
+          }
           const { kind, name, depth } = row;
           const known = byName.get(name);
           const isOn = others.includes(name);
@@ -218,9 +259,10 @@ export function QuickTag({
                   title={t`Edit tag`}
                   data-testid="quick-tag-edit"
                   onClick={() => setForm('open')}
-                  className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  className="flex shrink-0 items-center gap-1 rounded p-0.5 text-xs text-muted-foreground hover:text-foreground"
                 >
                   <Pencil className="size-3" />
+                  <Trans>Edit</Trans>
                 </button>
               )}
               {isOn && kind === 'tag' && <Check className="size-3.5 shrink-0" aria-label={t`Already added`} />}
