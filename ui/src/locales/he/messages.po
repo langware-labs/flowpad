@@ -16684,11 +16684,8 @@ msgstr "יציאה {0} · {1}"
 msgid "Exit edit mode"
 msgstr ""
 
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/display-toolbar/DisplayToolbar.tsx
 #: src/components/ui/full-screen.tsx
-#: src/tabs/tab-full-screen.tsx
+#: src/components/ui/full-screen.tsx
 msgid "Exit full screen"
 msgstr "יציאה ממסך מלא"
 
@@ -18511,14 +18508,12 @@ msgstr "שם מלא"
 msgid "Full path to the plan .md file written by the agent"
 msgstr "הנתיב המלא לקובץ ה-‎.md של התוכנית שנכתב על ידי הסוכן"
 
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/ui/full-screen.tsx
 msgid "Full screen"
 msgstr "מסך מלא"
 
-#: src/components/display-toolbar/DisplayToolbar.tsx
 #: src/components/tabs/TabStrip.tsx
+#: src/components/ui/full-screen.tsx
 #: src/components/ui/full-screen.tsx
 msgid "Full screen (Esc to exit)"
 msgstr "מסך מלא (Esc ליציאה)"
@@ -40985,6 +40980,7 @@ msgstr "ה-Hub דחה את הלקוח הזה."
 msgid "The icon could not be downloaded"
 msgstr "לא ניתן היה להוריד את האייקון"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/icons/EntityIconPicker.tsx
 msgid "The icon could not be saved"
 msgstr "לא ניתן היה לשמור את האייקון"
@@ -43494,6 +43490,7 @@ msgstr "מהימן"
 msgid "Try"
 msgstr "ניסיון"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx

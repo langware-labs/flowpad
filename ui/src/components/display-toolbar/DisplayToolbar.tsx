@@ -1,10 +1,7 @@
 import { createContext, ReactNode, useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLingui } from '@lingui/react/macro';
-import { Maximize2, Minimize2 } from 'lucide-react';
 import { ViewerChatSlot } from '@src/components/assets/editor/ViewerChatToggle';
-import { Button } from '@src/components/ui/button';
-import { useExitOnEscape } from '@src/components/ui/full-screen';
+import { FULL_SCREEN, FullScreenToggle, useExitOnEscape } from '@src/components/ui/full-screen';
 import { GenericDisplayToolbar } from './GenericDisplayToolbar';
 
 const STRIP = 'flex h-9 shrink-0 items-center gap-1 border-b bg-muted/30 px-2';
@@ -58,26 +55,12 @@ export function DisplayToolbar({
   viewerOwnsBar = false,
   children,
 }: DisplayToolbarProps) {
-  const { t } = useLingui();
   const contentRef = useRef<HTMLDivElement>(null);
   const [fullScreen, setFullScreen] = useState(false);
   // The strip holds the way out, so full screen ends with it.
   if (hideStrip && fullScreen) setFullScreen(false);
   useExitOnEscape(fullScreen, setFullScreen);
-  const fullScreenLabel = fullScreen ? t`Exit full screen` : t`Full screen (Esc to exit)`;
-  const fullScreenButton = (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-7 w-7"
-      title={fullScreenLabel}
-      aria-label={fullScreenLabel}
-      data-testid="display-full-screen"
-      onClick={() => setFullScreen(!fullScreen)}
-    >
-      {fullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-    </Button>
-  );
+  const fullScreenButton = <FullScreenToggle on={fullScreen} setOn={setFullScreen} />;
   const [viewerActions, setViewerActions] = useState<HTMLElement | null>(null);
   const generic = (
     <GenericDisplayToolbar
@@ -90,9 +73,8 @@ export function DisplayToolbar({
   const showStrip = !hideStrip && !viewerOwnsBar;
 
   return (
-    // Full screen restyles this wrapper in place: the viewer never remounts. Below z-50, so the
-    // strip's own menus still open over the content.
-    <div className={`flex flex-col ${fullScreen ? 'fixed inset-0 z-40 bg-background' : 'h-full w-full'}`}>
+    // Full screen restyles this wrapper in place: the viewer never remounts.
+    <div className={`flex flex-col ${fullScreen ? FULL_SCREEN : 'h-full w-full'}`}>
       {/* Conditional STRIP, unconditional wrapper: the viewer below keeps its
           slot (and the dirty editor its buffer) either way. Not the `hidden`
           attribute — Tailwind's `.flex` utility outranks preflight's

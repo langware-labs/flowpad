@@ -16684,11 +16684,8 @@ msgstr "exit {0} · {1}"
 msgid "Exit edit mode"
 msgstr "Exit edit mode"
 
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/display-toolbar/DisplayToolbar.tsx
 #: src/components/ui/full-screen.tsx
-#: src/tabs/tab-full-screen.tsx
+#: src/components/ui/full-screen.tsx
 msgid "Exit full screen"
 msgstr "Exit full screen"
 
@@ -18511,14 +18508,12 @@ msgstr "Full name"
 msgid "Full path to the plan .md file written by the agent"
 msgstr "Full path to the plan .md file written by the agent"
 
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/ui/full-screen.tsx
 msgid "Full screen"
 msgstr "Full screen"
 
-#: src/components/display-toolbar/DisplayToolbar.tsx
 #: src/components/tabs/TabStrip.tsx
+#: src/components/ui/full-screen.tsx
 #: src/components/ui/full-screen.tsx
 msgid "Full screen (Esc to exit)"
 msgstr "Full screen (Esc to exit)"
@@ -40985,6 +40980,7 @@ msgstr "The hub refused this client."
 msgid "The icon could not be downloaded"
 msgstr "The icon could not be downloaded"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/icons/EntityIconPicker.tsx
 msgid "The icon could not be saved"
 msgstr "The icon could not be saved"
@@ -43494,6 +43490,7 @@ msgstr "Trusted"
 msgid "Try"
 msgstr "Try"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx

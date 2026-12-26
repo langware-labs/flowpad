@@ -16684,11 +16684,8 @@ msgstr "خروج {0} · {1}"
 msgid "Exit edit mode"
 msgstr ""
 
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/display-toolbar/DisplayToolbar.tsx
 #: src/components/ui/full-screen.tsx
-#: src/tabs/tab-full-screen.tsx
+#: src/components/ui/full-screen.tsx
 msgid "Exit full screen"
 msgstr "الخروج من ملء الشاشة"
 
@@ -18511,14 +18508,12 @@ msgstr "الاسم الكامل"
 msgid "Full path to the plan .md file written by the agent"
 msgstr "المسار الكامل لملف الخطة .md الذي أنشأه الوكيل"
 
-#: src/components/conversation/asset-review/ReviewShell.tsx
-#: src/components/conversation/asset-review/ReviewShell.tsx
 #: src/components/ui/full-screen.tsx
 msgid "Full screen"
 msgstr "ملء الشاشة"
 
-#: src/components/display-toolbar/DisplayToolbar.tsx
 #: src/components/tabs/TabStrip.tsx
+#: src/components/ui/full-screen.tsx
 #: src/components/ui/full-screen.tsx
 msgid "Full screen (Esc to exit)"
 msgstr "ملء الشاشة (Esc للخروج)"
@@ -40985,6 +40980,7 @@ msgstr "رفض Hub هذا العميل."
 msgid "The icon could not be downloaded"
 msgstr "تعذّر تنزيل الأيقونة"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/icons/EntityIconPicker.tsx
 msgid "The icon could not be saved"
 msgstr "تعذّر حفظ الأيقونة"
@@ -43494,6 +43490,7 @@ msgstr "موثوق"
 msgid "Try"
 msgstr "تجربة"
 
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx

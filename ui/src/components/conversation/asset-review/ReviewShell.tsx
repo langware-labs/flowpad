@@ -1,9 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
-import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Maximize2, Minimize2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
+import { FullScreenToggle } from '@src/components/ui/full-screen';
 import { cn } from '@src/lib/utils';
 
 type Icon = ComponentType<{ className?: string }>;
@@ -78,17 +77,13 @@ export function ReviewShell({
             'h-screen max-h-screen w-screen max-w-none sm:max-w-none sm:rounded-none [&_[data-testid=staged-review]]:h-[calc(100dvh-15rem)]',
         )}
         data-testid={testId}
+        onEscapeKeyDown={(e) => {
+          if (!fullscreen) return;
+          e.preventDefault(); // out of full screen first; the next Esc closes the review
+          setFullscreen(false);
+        }}
       >
-        <button
-          type="button"
-          onClick={() => setFullscreen((f) => !f)}
-          title={fullscreen ? t`Exit full screen` : t`Full screen`}
-          aria-label={fullscreen ? t`Exit full screen` : t`Full screen`}
-          data-testid="asset-review-fullscreen"
-          className="absolute right-11 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-        </button>
+        <FullScreenToggle on={fullscreen} setOn={setFullscreen} className="absolute right-10 top-2.5" />
         {extra}
         <DialogHeader>
           <DialogTitle className="font-bold">{title}</DialogTitle>

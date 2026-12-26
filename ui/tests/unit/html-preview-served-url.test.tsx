@@ -208,7 +208,7 @@ describe('HtmlPreview', () => {
       </DisplayToolbar>,
     );
     const page = frame();
-    const button = screen.getByTestId('display-full-screen');
+    const button = screen.getByTestId('full-screen-toggle');
     const display = button.closest('.flex-col')!;
 
     fireEvent.click(button);

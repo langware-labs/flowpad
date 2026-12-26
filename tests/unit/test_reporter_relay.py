@@ -5,6 +5,7 @@ import threading
 
 import httpx
 
+from flow_sdk.core.webapp.presence import ESCAPE_MESSAGE
 from flow_sdk.server.reporter_relay import REPORTER_PATH, inject, relay_port
 
 
@@ -21,6 +22,7 @@ def test_inject_puts_script_first_in_head():
     assert b"__flowpadPresence" in out and out.endswith(b"</script><title>x</title></head></html>"), (
         "the reporter first, then the script that lists the page as a live connection, then the page's own head"
     )
+    assert ESCAPE_MESSAGE.encode() in out, "Esc pressed in the page reaches the app showing it"
 
 
 def test_inject_without_head_goes_on_top():

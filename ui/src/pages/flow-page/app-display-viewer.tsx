@@ -24,7 +24,6 @@ import { Button } from '@src/components/ui/button';
 import { ExternalLink, Pencil, RotateCw } from 'lucide-react';
 import { AppInfoPopover } from '@src/components/webapp-display/AppInfoPopover';
 import { CopyButton } from '@src/components/ui/copy-button';
-import { useDisplayChromeSlot } from '@src/components/display-toolbar';
 
 /**
  * An app, rendered from its ADDRESS, through the endpoints that serve it.
@@ -66,6 +65,8 @@ export interface AppDisplayViewerProps {
   /** Pooled: told the frame's `src` whenever it changes, so the pool can free the frame when its
    *  tab closes. */
   onFrameSrc?: (src: string) => void;
+  /** Pooled: the header's place for the actions of the display showing the app (`AppSlot`). */
+  actionsBarRef?: (el: HTMLElement | null) => void;
   /** The page key on the app's own dock, if an agent opened it with one (`appDockAddress`). */
   stateKey?: string | null;
 }
@@ -164,13 +165,13 @@ export function AppDisplayViewer({
   reloadKey,
   active = true,
   onFrameSrc,
+  actionsBarRef,
   stateKey: dockKey,
 }: AppDisplayViewerProps) {
   const { currentDock, navigation } = useDockNavigation();
   const { project } = useContext();
   const frameRef = useRef<PersistentIframeHandle>(null);
   const { t } = useLingui();
-  const chromeSlot = useDisplayChromeSlot();
 
   // No memo: `useAppDisplay` reduces this to strings before anything depends on
   // it, so a fresh object per render produces an identical `src` and the frame
@@ -318,7 +319,7 @@ export function AppDisplayViewer({
           <RotateCw className="size-4" />
         </Button>
         <AppInfoPopover display={appDisplay} lifecycle={lifecycle} />
-        {chromeSlot}
+        <div ref={actionsBarRef} className="flex items-center gap-1" />
         {definition ? (
           <Button
             size="sm"

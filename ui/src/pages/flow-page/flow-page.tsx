@@ -10,6 +10,7 @@ import { hasMobileHeader, mobilePanel, MobileNavigation } from '@src/components/
 import '@src/components/phone-shell/mobile.css';
 import { PhoneMenu } from '@src/components/phone-shell/PhoneMenu';
 import { PhoneTopBar } from '@src/components/phone-shell/PhoneTopBar';
+import { FULL_SCREEN } from '@src/components/ui/full-screen';
 import { SidebarProvider } from '@src/components/ui/sidebar';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockLayout } from '@src/navigation/dock-layout';
@@ -112,7 +113,7 @@ export default function FlowPage() {
                 data-testid="tab-content-area"
                 className={
                   fullScreen
-                    ? 'fixed inset-0 z-50 overflow-hidden bg-background'
+                    ? `${FULL_SCREEN} overflow-hidden`
                     : `flex-1 overflow-hidden ${framedByStrip ? 'border-t border-border' : ''}`
                 }
               >
