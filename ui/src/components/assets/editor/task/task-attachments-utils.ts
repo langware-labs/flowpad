@@ -1,4 +1,4 @@
-import { gitOriginRepoFullName, type GitOrigin } from '@sdk';
+import { formatGitOrigin, gitOriginRepoFullName, type GitOrigin } from '@sdk';
 import { gitOriginKey } from '@src/utils/gitUtils';
 
 /**
@@ -28,6 +28,14 @@ export interface Attachment {
  *  local path. */
 export function attachmentKey(a: Attachment): string {
   return (a.git_origin && gitOriginKey(a.git_origin)) || a.vfs || a.path || a.label;
+}
+
+/** Heuristic: an attachment label with no file extension is a folder. */
+export const looksLikeFolder = (label: string) => !/\.[A-Za-z0-9]{1,8}$/.test(label);
+
+/** What hovering an entry says: where it is. */
+export function attachmentTitle(a: Attachment): string {
+  return a.path ?? (a.git_origin ? formatGitOrigin(a.git_origin) : a.label);
 }
 
 /** task.artifacts entries are `string | {path?, label, git_origin?, rel?}` —

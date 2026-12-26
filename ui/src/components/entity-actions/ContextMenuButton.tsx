@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Network, X, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GraphContext, TypeId, dataContext, dataManager, type AnyEntity } from '@sdk';
@@ -8,10 +8,10 @@ import { compactEntityActionClassName } from '@src/components/entity-actions/act
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { useIsDev } from '@src/components/view-mode';
+import { useRelatedItems } from '@src/components/related-items/use-related-items';
 import { cn } from '@src/lib/utils';
 import { SEGMENTED_ACTIVE, SEGMENTED_GROUP, SEGMENTED_IDLE } from '@src/components/ui/segmented';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { dockPointerForTypeId } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { formatMoment, formatTimeAgo } from '@src/utils/format-time-ago';
@@ -44,11 +44,6 @@ export interface ContextMenuButtonProps {
   anchorRef?: RefObject<HTMLElement | null>;
 }
 
-async function readRows(target: string): Promise<ContextRelation[]> {
-  const entity = await dataManager.getByTypeId<AnyEntity>(new TypeId(target));
-  return entity ? entity.getContextRelations() : [];
-}
-
 /** Whether this runtime shows an entity's context at all. */
 export function contextMenuAvailable(): boolean {
   return dataContext.caps.localFiles;
@@ -76,8 +71,8 @@ function ContextMenuPopover({
     if (!controlled) setOwnOpen(next);
     onControlledOpenChange?.(next);
   };
-  const [rows, setRows] = useState<ContextRelation[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Read on every open, whoever opened it (the button here, or the controlling parent).
+  const { rows, failed, reload, open: openRelated } = useRelatedItems(typeId, { enabled: open });
   // Which origins the list shows: a row stays while any way it is held is switched on.
   const [shown, setShown] = useState<ReadonlySet<ContextVia>>(() => new Set(VIAS));
   const visible = rows?.filter((row) => row.via.some((via) => shown.has(via))) ?? null;
@@ -91,48 +86,26 @@ function ContextMenuPopover({
   const ContextIcon = iconForType(GraphContext.type);
   const thingIcon = useThingIcon();
 
-  // Read on every open, whoever opened it (the button here, or the controlling parent).
-  const target = typeId.toString();
-  useEffect(() => {
-    if (!open) return;
-    let stale = false;
-    setRows(null);
-    setFailed(false);
-    readRows(target)
-      .then((found) => {
-        if (!stale) setRows(found);
-      })
-      .catch((err) => {
-        console.error('[ContextMenuButton] context-relations failed', err);
-        if (!stale) setFailed(true);
-      });
-    return () => {
-      stale = true;
-    };
-  }, [open, target]);
-
   // Take the link out of the shared context of whichever side holds it, then read the list again:
   // a peer held some other way too (a session's target) stays, without its X.
   const removeRow = async (row: ContextRelation) => {
-    const here = new TypeId(target);
     const there = new TypeId(row.typeid);
     try {
       const [mine, peer] = await Promise.all([
-        row.direction !== 'in' ? dataManager.getByTypeId<AnyEntity>(here) : null,
+        row.direction !== 'in' ? dataManager.getByTypeId<AnyEntity>(typeId) : null,
         row.direction !== 'out' ? dataManager.getByTypeId<AnyEntity>(there) : null,
       ]);
-      await Promise.all([mine?.unshareContextEntities(there), peer?.unshareContextEntities(here)]);
-      setRows(await readRows(target));
+      await Promise.all([mine?.unshareContextEntities(there), peer?.unshareContextEntities(typeId)]);
+      await reload();
     } catch (err) {
       console.error('[ContextMenuButton] remove context link failed', err);
       notify.error({ title: t`Could not remove the link` });
     }
   };
 
-  const openRow = async (row: ContextRelation) => {
+  const openRow = (row: ContextRelation) => {
     setOpen(false);
-    const pointer = await dockPointerForTypeId(new TypeId(row.typeid));
-    if (pointer) navigation.openDock(pointer);
+    void openRelated(row);
   };
 
   // Freeze this entity and what its context holds into a GraphContext, and open it as the graph.
@@ -240,8 +213,6 @@ function ContextMenuPopover({
               const Direction = DIRECTION_ICON[row.direction];
               const TypeIcon = thingIcon(row.type, { id: new TypeId(row.typeid).id });
               const type = labelForType(row.type);
-              // An entity nothing names (an untitled session) goes by the start of its id.
-              const name = row.name || new TypeId(row.typeid).id.slice(0, 8);
               const removable = row.kind.split(',').includes('shared');
               return (
                 <div
@@ -251,8 +222,8 @@ function ContextMenuPopover({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => void openRow(row)}
-                    title={`${directionLabel[row.direction]} · ${type}: ${name}`}
+                    onClick={() => openRow(row)}
+                    title={`${directionLabel[row.direction]} · ${type}: ${row.name}`}
                     className="col-span-5 grid grid-cols-subgrid items-center gap-x-2 px-2 py-1.5 text-start text-[11px]"
                     data-testid="context-menu-row"
                     data-direction={row.direction}
@@ -261,7 +232,7 @@ function ContextMenuPopover({
                     <Direction className="h-3 w-3 text-foreground" aria-label={directionLabel[row.direction]} />
                     <TypeIcon className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
                     <span className="whitespace-nowrap text-muted-foreground">{type}</span>
-                    <span className="truncate text-foreground">{name}</span>
+                    <span className="truncate text-foreground">{row.name}</span>
                     <span className="flex flex-col items-end whitespace-nowrap leading-tight">
                       <span className="text-foreground">{formatMoment(row.time) ?? '—'}</span>
                       <span className="text-[9px] text-muted-foreground">{formatTimeAgo(row.time) ?? ''}</span>

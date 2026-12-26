@@ -110,7 +110,7 @@ export function MobileTaskDetails({ task, people }: Props) {
             <Trans>Source conversation</Trans>
           </button>
         )}
-        {!!task.artifacts?.length && <TaskAttachments task={task} readOnly save={async () => {}} />}
+        {!!task.artifacts?.length && <TaskAttachments task={task} />}
         {(done || created) && (
           <button className="mobile-row w-full" onClick={() => navigation.openPage(PageId.DESK, ViewType.MY_TASKS, done ? 'done' : 'all')}>
             <CircleCheck className="size-5" />

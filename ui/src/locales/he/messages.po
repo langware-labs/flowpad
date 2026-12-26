@@ -4644,7 +4644,8 @@ msgstr "הוספת חריג"
 msgid "Add existing"
 msgstr "הוספת קיים"
 
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 msgid "Add file or folder"
 msgstr "הוספת קובץ או תיקייה"
 
@@ -9156,6 +9157,11 @@ msgstr "יש לבחור את הפרויקט שייטען, וכן חבילות נ
 msgid "Choose the project this session is forwarded to and which worker handles it."
 msgstr "בחרו לאיזה פרויקט הסשן מועבר ואיזה עובד מטפל בו."
 
+#: src/components/related-items/RelatedItems.tsx
+#: src/components/related-items/RelatedItems.tsx
+msgid "Choose what to show"
+msgstr "בחרו מה להציג"
+
 #: src/components/git/GitSetupWizard.tsx
 msgid "Choose where <0>{path}</0> keeps its git repository."
 msgstr "בחרו היכן <0>{path}</0> ישמור את מאגר ה-git שלו."
@@ -10804,6 +10810,7 @@ msgstr "שיחה עם {senderName}"
 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
+#: src/components/related-items/RelatedItems.tsx
 msgid "Conversations"
 msgstr "שיחות"
 
@@ -11224,7 +11231,7 @@ msgstr "לא ניתן לפנות לעזרה"
 msgid "Could not assign"
 msgstr "לא ניתן להקצות"
 
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/use-task-attachments.ts
 msgid "Could not attach {name}"
 msgstr "לא ניתן היה לצרף את {name}"
 
@@ -11808,6 +11815,10 @@ msgstr "לא ניתן לטעון משימה זו. יש לנסות שוב בעו�
 msgid "Could not load usage."
 msgstr "לא ניתן היה לטעון את נתוני השימוש."
 
+#: src/components/related-items/RelatedItems.tsx
+msgid "Could not load what is linked to this."
+msgstr "לא ניתן לטעון את מה שמקושר לכאן."
+
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "Could not load your agents and deployments from Flowpad Cloud."
 msgstr ""
@@ -11862,7 +11873,7 @@ msgstr "לא ניתן היה לתת שמות להזמנות"
 
 #. placeholder {0}: a.label
 #. placeholder {0}: line.name
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/use-task-attachments.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
 msgid "Could not open {0}"
 msgstr "לא ניתן היה לפתוח את {0}"
@@ -15349,7 +15360,7 @@ msgstr "מוריד… {0}%"
 msgid "Draft"
 msgstr "טיוטה"
 
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 msgid "Drag files or folders here, or use the + button"
 msgstr "גררו לכאן קבצים או תיקיות, או השתמשו בכפתור +"
 
@@ -17423,6 +17434,7 @@ msgstr "שדות"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 #: src/components/automations/automation-words.ts
 #: src/components/automations/RunDetail.tsx
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
@@ -17471,7 +17483,7 @@ msgstr "הצעות קבצים"
 msgid "File suggestion configuration"
 msgstr "תצורת הצעות קבצים"
 
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 msgid "File…"
 msgstr "קובץ…"
 
@@ -17498,6 +17510,14 @@ msgstr "קבצים (לא חובה)"
 #: src/components/settings-view/settings-utils.ts
 msgid "Files & Directories"
 msgstr "קבצים וספריות"
+
+#: src/components/assets/editor/task/TaskAttachments.tsx
+msgid "Files & Folders"
+msgstr "קבצים ותיקיות"
+
+#: src/components/related-items/RelatedItems.tsx
+msgid "Files and documents"
+msgstr "קבצים ומסמכים"
 
 #: src/components/conversation/PromptRunSummaryDialog.tsx
 msgid "Files changed"
@@ -18220,6 +18240,7 @@ msgstr "מתיקייה"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/app-profile/AppEditor.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 #: src/components/data-sources/DataDriversView.tsx
 #: src/components/data-sources/DataDriversView.tsx
 #: src/components/quick-create/ScopeSelection.tsx
@@ -18251,7 +18272,7 @@ msgid "Folder on this computer"
 msgstr "תיקייה במחשב זה"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 msgid "Folder…"
 msgstr "תיקייה…"
 
@@ -22836,6 +22857,7 @@ msgstr "טוען..."
 #: src/components/organization/org-detail-panel.tsx
 #: src/components/organization/tabs/shared.tsx
 #: src/components/project-selector/ProjectSelector.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/search-index/EntitySearchModal.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
@@ -23709,6 +23731,7 @@ msgid "Mermaid source"
 msgstr "קוד Mermaid"
 
 #: src/components/assets/editor/chart/SequenceChartView.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/conversation/AttachmentDownloadWarning.tsx
 #: src/components/icons/IconAtRealSize.tsx
@@ -23720,9 +23743,13 @@ msgstr "קוד Mermaid"
 msgid "Message"
 msgstr "הודעה"
 
+#: src/components/assets/editor/task/TaskRelated.tsx
+msgid "Message about this task"
+msgstr "לכתוב על המשימה הזו"
+
 #: src/components/assets/editor/task/HelpTaskContext.tsx
-msgid "Message about this task →"
-msgstr "לכתוב על המשימה בשיחה ←"
+#~ msgid "Message about this task →"
+#~ msgstr "לכתוב על המשימה בשיחה ←"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 #: src/components/conversation/MessageActionsMenu.tsx
@@ -23812,6 +23839,7 @@ msgstr "הודעה אל {hostName}…"
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/entity-card/entity-card-rows.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -24374,6 +24402,7 @@ msgstr "שם"
 #: src/components/quick-create/McpCreateDialog.tsx
 #: src/components/quick-create/NewOfTypeDialog.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/token-plan/RenameButton.tsx
@@ -25722,8 +25751,8 @@ msgid "No files open"
 msgstr "אין קבצים פתוחים"
 
 #: src/components/assets/editor/task/TaskAttachments.tsx
-msgid "No files or folders yet"
-msgstr "אין עדיין קבצים או תיקיות"
+#~ msgid "No files or folders yet"
+#~ msgstr "אין עדיין קבצים או תיקיות"
 
 #: src/components/asset-manager/AssetManagerButton.tsx
 msgid "No findings found"
@@ -27660,6 +27689,7 @@ msgid "Nothing new to push — message sent"
 msgstr "אין שינויים חדשים לדחיפה — ההודעה נשלחה"
 
 #: src/components/entity-actions/ContextMenuButton.tsx
+#: src/components/related-items/RelatedItems.tsx
 msgid "Nothing of the kinds switched on."
 msgstr "אין כלום מהסוגים שמופעלים."
 
@@ -27678,6 +27708,10 @@ msgstr "עדיין לא פורסם דבר — פרסמו נכס למטה, או �
 #: src/pages/discover-page/discover-page.tsx
 msgid "Nothing published yet by the projects you can see."
 msgstr "עדיין לא פורסם דבר על ידי הפרויקטים הגלויים לכם."
+
+#: src/components/related-items/RelatedItems.tsx
+msgid "Nothing related yet"
+msgstr "אין עדיין שום דבר קשור"
 
 #: src/components/collaboration/GuestPermissionChip.tsx
 msgid "Nothing runs on {hostName}'s machine until they approve this session."
@@ -30772,6 +30806,7 @@ msgstr "היסט Y בפיקסלים מראש אזור התצוגה הגלוי (v
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/hooks/event-summaries.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/ChatComposerBar.tsx
@@ -31340,6 +31375,7 @@ msgstr "פרויקט"
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/quick-create/ScopeSelection.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/scope-filter/ScopeFilterBar.tsx
 #: src/components/scope-filter/ScopeFilterIconBar.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
@@ -31936,7 +31972,7 @@ msgstr "משכו"
 
 #. placeholder {0}: a.label
 #. placeholder {0}: attachment?.name ?? 'git folder'
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/use-task-attachments.ts
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Pull {0}"
 msgstr "משכו את {0}"
@@ -32838,6 +32874,10 @@ msgstr "דחייה"
 msgid "Rejected"
 msgstr "נדחה"
 
+#: src/components/related-items/RelatedItems.tsx
+msgid "Related"
+msgstr "קשורים"
+
 #: src/components/assets/editor/chart/C4ChartView.tsx
 msgid "Relation"
 msgstr "קשר"
@@ -32978,7 +33018,8 @@ msgid "remote: {remote}"
 msgstr "remote: {remote}"
 
 #: src/components/asset-exchange/AssetExchangeLine.tsx
-#: src/components/assets/editor/task/TaskAttachments.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
+#: src/components/assets/editor/task/TaskRelated.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VaultRow.tsx
@@ -36655,6 +36696,7 @@ msgstr "סשן"
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/phone-shell/use-workspace-panes.tsx
 #: src/components/project-resource-list/resource-meta.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/pages/live-status/LiveStatus.tsx
 #: src/tabs/provider-meta.tsx
@@ -36801,6 +36843,7 @@ msgstr "סשנים"
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
 #: src/components/project-activity-strip/ProjectActivityStrip.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/pages/live-status/LiveStatus.tsx
 #: src/pages/live-status/LiveStatus.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -37490,6 +37533,7 @@ msgid "Show a progress bar in the terminal"
 msgstr "להציג שורת התקדמות בטרמינל"
 
 #: src/components/conversation/ContactDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Show all"
@@ -40089,6 +40133,7 @@ msgstr "הפכה למשימה: {0}"
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/phone-shell/MobileNavigation.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/OpenTasksButton.tsx
 #: src/types/ViewType.ts
@@ -42743,8 +42788,8 @@ msgid "This task is already shared"
 msgstr "המשימה הזו כבר משותפת"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
-msgid "This task is discussed in its conversation"
-msgstr "על המשימה הזו מדברים בשיחה שלה"
+#~ msgid "This task is discussed in its conversation"
+#~ msgstr "על המשימה הזו מדברים בשיחה שלה"
 
 #: src/components/conversation/task-it.tsx
 msgid "This task is local on this machine"
@@ -43655,6 +43700,7 @@ msgstr "סוג"
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/navigator-panel/NavigatorSearch.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/search-index/SweepOrphansDialog.tsx
 #: src/pages/discover-page/DiscoverToolbar.tsx
 #: src/pages/entry/entry-shell.tsx
@@ -44179,6 +44225,7 @@ msgstr "עדכון ערכים"
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/lib/publish-state.ts
 #: src/tabs/provider-meta.tsx
 #: src/tabs/provider-meta.tsx

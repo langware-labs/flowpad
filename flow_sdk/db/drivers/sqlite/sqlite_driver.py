@@ -135,7 +135,7 @@ from .connection import (
     install_pragmas_and_immediate,
     waits_for_writer_lock,
 )
-from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, sync_context_rows
+from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, announce_context_changed, sync_context_rows
 
 _standalone_session_var: "ContextVar[Optional[AsyncSession]]" = ContextVar(
     "_sqlite_driver_standalone_session", default=None
@@ -1923,6 +1923,11 @@ class SQLiteDBDriver(DBDriver):
                 )
                 setattr(entity, field_name, TypeAdapter(field.annotation).validate_python(stored))
 
+    async def _sync_context(self, session: AsyncSession, entity: DBBaseRecord, stored: str | None, new_data) -> None:
+        """Keep the entity's context rows in step with this save, and tell the open pages once it commits."""
+        if ends := await sync_context_rows(session, entity, stored, new_data):
+            await self.after_commit(functools.partial(announce_context_changed, ends))
+
     async def _create_entity(self, entity: DBBaseRecord, owner: TypeId | None, session: AsyncSession) -> DBBaseRecord:
         """Create a new entity.
 
@@ -1961,7 +1966,7 @@ class SQLiteDBDriver(DBDriver):
                     ) from e
                 raise
 
-        await sync_context_rows(session, entity, None, schema.data)
+        await self._sync_context(session, entity, None, schema.data)
 
         # Create owner relationship
         if owner:
@@ -2011,7 +2016,7 @@ class SQLiteDBDriver(DBDriver):
                     data=json.dumps(data_dict, cls=SafeJSONEncoder) if data_dict else None,
                 )
             )
-            await sync_context_rows(session, entity, stored, data_dict)
+            await self._sync_context(session, entity, stored, data_dict)
             return entity
         except Exception as e:
             logger.error(f"sqllite Error updating entity {entity.id}: {e}")

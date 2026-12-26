@@ -105,6 +105,7 @@ import { WikiLink } from './types/wiki';
 import type { ContextRelation } from './types/context-relation';
 import type { HttpMethod } from './models/ApiUrl';
 import { deepEqual } from './utils/deep-equal';
+import { isHubOnly } from './utils/hub-runtime';
 
 /**
  * True when ``v`` is a string with at least one non-whitespace character.
@@ -1441,12 +1442,28 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
 
   /**
    * This entity's context in both directions — what it holds and who holds it —
-   * one row per peer, newest first. Hits
-   * `GET /api/v1/graph/{type}/{id}/context-relations`.
+   * one row per peer, newest first, without the types in `exclude`. Hits
+   * `GET /api/v1/graph/{type}/{id}/context-relations`; the hub has no such lookup, so there it is what this
+   * entity itself names in its shared context.
    */
-  public async getContextRelations(): Promise<ContextRelation[]> {
+  public async getContextRelations({ exclude = [] }: { exclude?: readonly string[] } = {}): Promise<ContextRelation[]> {
+    if (isHubOnly()) return this._namedContextRelations(exclude);
     const info = new ActionInfo('context-relations', this.typeId.type, this.typeId.id, 'GET');
+    if (exclude.length) info.queryParameters = { exclude: exclude.join(',') };
     return (await dataManager.callAction<undefined, ContextRelation[]>(info)) ?? [];
+  }
+
+  private async _namedContextRelations(exclude: readonly string[]): Promise<ContextRelation[]> {
+    const named = this.sharedContextEntities.filter((typeId) => !exclude.includes(typeId.type));
+    const peers = await Promise.all(named.map((typeId) => dataManager.getByTypeId<APIEntity<any>>(typeId).catch(() => null)));
+    return named.flatMap((typeId, i): ContextRelation[] => {
+      const peer = peers[i];
+      if (!peer) return [];
+      const updated = peer.updated_date ? new Date(peer.updated_date).toISOString() : '';
+      return [
+        { direction: 'out', typeid: typeId.toString(), type: typeId.type, name: peer.displayName, kind: 'shared', role: '', via: ['user'], time: '', updated, worker_type: '' },
+      ];
+    });
   }
 
   /**
