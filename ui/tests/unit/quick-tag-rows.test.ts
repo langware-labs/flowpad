@@ -44,14 +44,18 @@ describe('nothing typed', () => {
   });
 
   it('starts with the tag and its places where all tags are on one level', () => {
-    const flat = ['calendar', 'jira', 'newsletter'].map((name) => ({ name: `inbox.${name}`, count: 1, system: false }));
-    expect(draw({ tags: flat, value: 'inbox.newsletter', root: 'inbox' } as never)).toEqual([
-      'tag inbox.newsletter',
-      '  add under inbox.newsletter',
-      'add beside inbox.newsletter',
+    const flat = ['calendar', 'jira', 'newsletter'].map((name) => ({
+      name: `stream_inbox.${name}`,
+      count: 1,
+      system: false,
+    }));
+    expect(draw({ tags: flat, value: 'stream_inbox.newsletter', root: 'stream_inbox' } as never)).toEqual([
+      'tag stream_inbox.newsletter',
+      '  add under stream_inbox.newsletter',
+      'add beside stream_inbox.newsletter',
       '--',
-      'tag inbox.calendar',
-      'tag inbox.jira',
+      'tag stream_inbox.calendar',
+      'tag stream_inbox.jira',
     ]);
   });
 
