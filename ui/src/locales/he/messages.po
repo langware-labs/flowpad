@@ -14973,6 +14973,10 @@ msgid "Dismiss notification"
 msgstr "דחיית התראה"
 
 #: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
+msgid "Dismiss: {what}"
+msgstr ""
+
+#: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
 msgid "Dismiss: take this off the list"
 msgstr ""
 

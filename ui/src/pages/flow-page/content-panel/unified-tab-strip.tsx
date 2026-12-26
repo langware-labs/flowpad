@@ -28,7 +28,6 @@ import { landAfterClose } from '@src/tabs/project-entry';
 import { useTabCloser } from '@src/tabs/tab-close-request';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useNeedsYouSessions } from '@src/store/session-queries';
-import { DismissButton } from '@src/components/collapsed-sidebar/NeedsYouDismiss';
 import { useStripTabs } from '@src/tabs/tab-row-item';
 import { EntityBatchHydrator } from '@src/components/entity-batch/EntityBatchHydrator';
 import { useSyncContentTabNames } from '@src/tabs/use-tab-manager';
@@ -77,7 +76,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
 
   // The same list the rail's "Needs you" badge counts, so a chip's dot comes and goes with it.
   const needsYouSessions = useNeedsYouSessions();
-  const needsYouById = useMemo(() => new Map(needsYouSessions.map((p) => [String(p.id), p])), [needsYouSessions]);
+  const needsYouIds = useMemo(() => new Set(needsYouSessions.map((p) => String(p.id))), [needsYouSessions]);
 
   // "Open Project" — the footer's project-name shortcut surfaced on the chip
   // menu as a distinguished (emphasized) header entry. Owner-injected so the
@@ -90,8 +89,8 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     return baseItems.map((base) => {
       // A child URL can highlight its parent. The label and actions belong to the same row.
       const tab = tabByKey.get(base.key);
-      const waiting = tab?.target_type === AgenticProcess.type ? needsYouById.get(tab.target_id ?? '') : undefined;
-      const item = { ...base, needsYou: !!waiting, cardAction: waiting && <DismissButton process={waiting} /> };
+      const needsYou = tab?.target_type === AgenticProcess.type && needsYouIds.has(tab.target_id ?? '');
+      const item = { ...base, needsYou };
       const projectId = tab?.project_id;
       if (!projectId) return item;
       return {
@@ -107,7 +106,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
         ],
       };
     });
-  }, [baseItems, tabByKey, navigation, t, needsYouById]);
+  }, [baseItems, tabByKey, navigation, t, needsYouIds]);
 
   // A tab click navigates URL-first (click → navigate → loader → context). Under
   // load the target route's loader can still be resolving when the user closes

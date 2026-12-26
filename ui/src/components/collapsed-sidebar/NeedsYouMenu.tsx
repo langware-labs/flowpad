@@ -13,7 +13,7 @@ import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/Se
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
-import { DismissButton, traceNeedsYou } from './NeedsYouDismiss';
+import { DismissButton, needsYouLine, traceNeedsYou, type Question } from './NeedsYouDismiss';
 import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
 
 /**
@@ -40,19 +40,6 @@ export function sortNeedsYou(sessions: AgenticProcess[]): AgenticProcess[] {
     .map((p) => ({ p, rank: rank(p.status, p.remind_due), at: Date.parse(String(p.updated_date)) || 0 }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
     .map(({ p }) => p);
-}
-
-type Question = { question?: string; header?: string; options?: { label: string }[] };
-
-function detail(p: AgenticProcess): string {
-  const pending = p.pending_user_input;
-  if (pending?.tool_name === 'AskUserQuestion') {
-    const q = (pending.input?.questions as Question[] | undefined)?.[0];
-    return q?.question ?? '';
-  }
-  if (pending?.tool_name === 'ExitPlanMode' && typeof pending.input?.plan === 'string') return pending.input.plan.split('\n')[0];
-  // The CLI's own sentence names the failure; on any other status it is an old turn's.
-  return statusFamily(p.status) === 'error' ? (p.worker_status_detail ?? '') : '';
 }
 
 function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: () => void }) {
@@ -141,7 +128,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const offered = new Set((status === SessionStatus.WAITING_QUESTION && chat ? (question?.options ?? []) : []).map((o) => o.label.toLowerCase()));
   const recap = process.recap;
   const suggestions = (recap?.suggestions ?? []).filter((s) => !offered.has(s.label.toLowerCase()));
-  const what = detail(process);
+  const what = needsYouLine(process);
 
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>

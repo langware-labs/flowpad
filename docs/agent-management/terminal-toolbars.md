@@ -38,7 +38,7 @@ instead.
 ```text
 InteractiveTerminal.tsx
   |-- ProcessToolbar.tsx                 (Claude pane top bar)
-  |     |-- InteractiveTabHeader.tsx     (the one layout: + New | title, Restart | right)
+  |     |-- InteractiveTabHeader.tsx     (the one layout: + New, Dismiss | title, Restart | right)
   |     |-- NewSessionPill.tsx           (left: + New)
   |     |-- RestartButton.tsx            (beside the title, terminal surface only)
   |     `-- SessionAnchor.tsx            (right: [Fork] | [Vibe] [☰])
@@ -149,12 +149,15 @@ model from `context_data` is no longer accurate for the toolbar.
 Controls are laid out left to right:
 
 ```text
-[+ New] <centered title [Restart?]> <spacer> [chips?] [Close?] [Fork?] | [Vibe?] [Session actions ☰]
+[+ New] [Dismiss?] <centered title [Restart?]> <spacer> [chips?] [Close?] [Fork?] | [Vibe?] [Session actions ☰]
 ```
 
 - **+ New** (`NewSessionPill`, `data-testid="entity-execution-new"`) is always
   first: a new chat with the same harness, in the Chat | Terminal last picked; in Vibe
   (`workspace` set) a new build.
+- **Dismiss** (`DismissButton`, `data-testid="needs-you-dismiss"`) follows it
+  while the session is on "Needs you", and takes it off that list. Its tooltip is
+  the session's line there: the recap, else the question, plan or failure.
 - **Restart** (`RestartButton`, `data-testid="process-toolbar-restart-button"`)
   sits beside the title on the terminal surface only —
   `useSessionSurface() === 'terminal'`, a workspace's terminal pane
