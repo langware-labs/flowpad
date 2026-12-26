@@ -106,20 +106,16 @@ name_index() {
 require_uv()  { command -v uv  >/dev/null 2>&1 || die "uv not found on PATH"; }
 require_npm() { command -v npm >/dev/null 2>&1 || die "npm not found on PATH"; }
 
-# Detached background spawn that works on both Linux (setsid) and macOS (no
-# setsid). Detaching from the controlling terminal so the child survives this
-# shell. With MINIHUB_RELOAD=False the backend is a single process (no uvicorn
-# reloader fork), so PID + port-based kill is enough — we don't need a process
-# group. Echoes the child PID.
+# Detached background spawn, in a session of its own: `setsid`, or Perl's where there is none (macOS). A caller
+# that ends its command's whole process group (Codex does; `nohup` does not help) then leaves the
+# instance alone. With MINIHUB_RELOAD=False the backend is a single process (no uvicorn reloader fork), so
+# PID + port-based kill is enough. Echoes the child PID.
 # What it starts is no worker of the session that launches it, nor is anyone in a terminal there.
 spawn_detached() {
   local logfile="$1"; shift
-  set -- env -u FLOWPAD_WORKER -u FLOWPAD_WORKER_OF "$@"
-  if command -v setsid >/dev/null 2>&1; then
-    setsid "$@" >"$logfile" 2>&1 < /dev/null &
-  else
-    nohup "$@" >"$logfile" 2>&1 < /dev/null &
-  fi
+  local own_session=(setsid)
+  command -v setsid >/dev/null 2>&1 || own_session=(perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV')
+  "${own_session[@]}" env -u FLOWPAD_WORKER -u FLOWPAD_WORKER_OF "$@" >"$logfile" 2>&1 < /dev/null &
   echo $!
 }
 
