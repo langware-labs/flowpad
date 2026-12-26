@@ -132,9 +132,9 @@ export function StreamInboxTags() {
     mutationFn: async () => {
       if (!editable || !selected) return;
       if (rename !== null) {
-        await row!.renameMessageTag({ name: rename.trim() });
+        await Tag.rename(selected, rename.trim());
       } else {
-        await saveTagDetails({ name: selected, entityId: row?.id ?? undefined }, draft, true);
+        await saveTagDetails({ name: selected }, draft, true);
       }
       await refresh(rename !== null);
     },
@@ -160,7 +160,7 @@ export function StreamInboxTags() {
       : '';
   const addChild = useMutation({
     mutationFn: async () => {
-      await new Tag({ name: childName, title: childName.split('.').at(-1), stream_inbox: true }).save();
+      await Tag.define(childName, { title: childName.split('.').at(-1), stream_inbox: true });
       await refresh();
       return childName;
     },
@@ -505,7 +505,7 @@ export function StreamInboxTags() {
           void (async () => {
             if (!deleting) return;
             try {
-              await deleting.deleteMessageTag();
+              await Tag.remove(deleting.name!, { detach: true });
               setDeleting(null);
               await refresh(true);
               open({ node: null });

@@ -1715,9 +1715,15 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     await this.callTagAction(name, 'DELETE');
   }
 
-  private async callTagAction(name: string, method: 'POST' | 'DELETE'): Promise<void> {
+  /** Put `next` in the place of `old`, in one write; a name nobody defined is defined by this. */
+  public async replaceTag(old: string, next: string): Promise<void> {
+    await this.callTagAction(next, 'POST', { replaces: old });
+  }
+
+  private async callTagAction(name: string, method: 'POST' | 'DELETE', body?: { replaces: string }): Promise<void> {
     const actionInfo = new ActionInfo('tags', this.typeId.type, this.typeId.id, method);
     actionInfo.subpath = name;
+    if (body) actionInfo.bodyParameters = body;
     const result = await dataManager.callAction<undefined, { tags: string[] }>(actionInfo);
     if (!Array.isArray(result?.tags)) return;
     // The backend already stored it: assigning notifies subscribers, and must not leave the entity dirty.

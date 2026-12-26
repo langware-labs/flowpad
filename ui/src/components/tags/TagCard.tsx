@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { t as tCore } from '@lingui/core/macro';
 import { useLingui, Trans } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
 import { Pencil, X } from 'lucide-react';
-import { dataManager, TypeId } from '@sdk';
+import { TypeId } from '@sdk';
 import { RESERVED_TAG_ROOTS, Tag } from '@sdk/entities/tag';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
@@ -46,15 +45,15 @@ export async function saveTagDetails(
   { title, description, color, iconKey }: TagDraft,
   inbox = false,
 ) {
-  const fields = { title: title.trim() || null, description: description.trim() || null, color, icon_key: iconKey };
-  // An inferred path gets a definition on first save. Otherwise preserve unrelated metadata.
-  if (!tag.entityId) {
-    await new Tag({ name: tag.name, ...fields, stream_inbox: inbox }).save();
-    return;
-  }
-  const row = await Tag.getById(tag.entityId);
-  if (!row) throw new Error(tCore`Tag ${tag.name} is unavailable.`);
-  await dataManager.save(row.typeId, [], { ...row.toJSON(), ...fields });
+  // Shown under its bare name, the definition may be a project's own: the row knows its full name.
+  const row = tag.entityId ? await Tag.getById(tag.entityId) : null;
+  await Tag.edit(row?.name ?? tag.name, {
+    title: title.trim() || null,
+    description: description.trim() || null,
+    color,
+    icon_key: iconKey,
+    ...(inbox && { stream_inbox: true }),
+  });
 }
 
 type CardProps = {
