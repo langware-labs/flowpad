@@ -21,7 +21,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { timeSince, timeUntil } from '@src/utils/duration';
 import { cn } from '@src/lib/utils';
-import { sourceGlyphs } from './source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openDriver, openSource } from './data-sources-pointer';
@@ -54,7 +54,7 @@ export function DataSourceRow({ source, spec, onEdit, onReplay, onDelete }: Prop
   // one — badged with whose way it is (Flow on WhatsApp: WhatsApp with Flowpad's
   // badge, the rule the Add-source choice card uses). A screen of sources is
   // scanned by what they reach, not by 'these are all data sources'.
-  const { Base: Glyph, Badge } = sourceGlyphs(spec, source.channel);
+  const { Base: Glyph, Badge } = useSourceGlyphs()(spec, source.channel, source.id);
 
   return (
     <div

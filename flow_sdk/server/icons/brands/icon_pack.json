@@ -31,6 +31,7 @@
     },
     {
       "kind": "gitlab",
+      "title": "GitLab",
       "asset": "gitlab.svg",
       "color": "#FC6D26",
       "aliases": [
@@ -41,6 +42,7 @@
     },
     {
       "kind": "github",
+      "title": "GitHub",
       "asset": "github.svg",
       "aliases": [
         "Github",
@@ -93,6 +95,7 @@
     },
     {
       "kind": "linkedin",
+      "title": "LinkedIn",
       "asset": "linkedin.svg",
       "color": "#0A66C2",
       "aliases": [
@@ -102,6 +105,7 @@
     },
     {
       "kind": "googledrive",
+      "title": "Google Drive",
       "asset": "googledrive.svg",
       "tintable": false,
       "aliases": [
@@ -113,6 +117,7 @@
     },
     {
       "kind": "googlecalendar",
+      "title": "Google Calendar",
       "asset": "googlecalendar.svg",
       "tintable": false,
       "aliases": [
@@ -152,6 +157,7 @@
     },
     {
       "kind": "opencode",
+      "title": "OpenCode",
       "asset": "opencode.svg",
       "sub": {
         "restore": "lucide.history"
@@ -162,6 +168,7 @@
     },
     {
       "kind": "openrouter",
+      "title": "OpenRouter",
       "asset": "openrouter.svg",
       "aliases": [
         "openrouter-key"
@@ -180,6 +187,7 @@
     },
     {
       "kind": "openai",
+      "title": "OpenAI",
       "asset": "openai.svg",
       "aliases": [
         "openai-key"
@@ -198,6 +206,7 @@
     },
     {
       "kind": "whatsapp",
+      "title": "WhatsApp",
       "asset": "whatsapp.svg",
       "color": "#25D366",
       "aliases": [
@@ -207,6 +216,7 @@
     },
     {
       "kind": "hackernews",
+      "title": "Hacker News",
       "asset": "hackernews.svg",
       "color": "#F0652F",
       "aliases": [
@@ -216,6 +226,7 @@
     },
     {
       "kind": "rss-feed",
+      "title": "RSS Feed",
       "asset": "rss-feed.svg",
       "color": "#FFA500",
       "source": "simple-icons `rss` (CC0)",
@@ -234,6 +245,7 @@
     },
     {
       "kind": "teams",
+      "title": "Microsoft Teams",
       "asset": "teams.svg",
       "color": "#6264A7",
       "aliases": [
@@ -243,6 +255,7 @@
     },
     {
       "kind": "agentmail",
+      "title": "AgentMail",
       "asset": "agentmail.svg",
       "color": "#3B82F6",
       "aliases": [
@@ -252,6 +265,7 @@
     },
     {
       "kind": "1password",
+      "title": "1Password",
       "asset": "1password.svg",
       "color": "#0572EC",
       "aliases": [
@@ -271,6 +285,7 @@
     },
     {
       "kind": "gcp",
+      "title": "Google Cloud",
       "asset": "gcp.svg",
       "tintable": false,
       "aliases": [
@@ -280,6 +295,7 @@
     },
     {
       "kind": "aws",
+      "title": "AWS",
       "asset": "aws.svg",
       "tintable": false,
       "aliases": [

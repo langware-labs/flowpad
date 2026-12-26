@@ -21,7 +21,7 @@ import { useAgentContext } from '@src/contexts/agent-context';
 import { DockPointer, useDockNavigation } from '@src/navigation';
 import { PANEL_PARAM, RUN_PARAM } from '@src/navigation/DockPointer';
 import { openRunPreview } from '@src/components/runs/run-preview';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileWorkflow, MobileWorkflowList } from './MobileWorkflow';
 import { GraphWorkflowCanvas } from './canvas/GraphWorkflowCanvas';
 import { InjectPanel } from './panels/InjectPanel';
@@ -74,7 +74,7 @@ function useFilePersister(ref: FSRef | null, onWritten?: (ref: FSRef) => void, o
 }
 
 export function GraphWorkflowsView() {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const pointer = currentDock?.pointer;

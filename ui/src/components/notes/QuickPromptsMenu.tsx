@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Briefcase, Check, FolderPlus, Pencil, Plus, Trash2, User } from 'lucide-react';
 import { BrowseableTree } from '@src/components/browseable-tree/BrowseableTree';
 import { groupRoot } from '@src/components/browseable-tree/adapters/groupRoot';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { useMenuDialogs } from '@src/components/ui/browseable-menu';
 import { useGroupTreeRefresh } from '@src/hooks/useGroupTreeRefresh';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
@@ -88,7 +89,7 @@ export function QuickPromptsMenu({
           return {
             label: noteTitle(note),
             pointer: null,
-            content: <QuickPromptRow note={note} onRun={() => runRef.current(note)} />,
+            content: <QuickPromptRow note={note} onRun={() => runRef.current(note)} onLeave={() => setOpen(false)} />,
           };
         },
         requestName,
@@ -212,7 +213,16 @@ const ROW_BUTTON = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted 
 
 /** One saved prompt: click runs it, its icon picks its icon and colour, the pencil edits its text in place,
  *  and delete takes two clicks. */
-function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }) {
+function QuickPromptRow({
+  note,
+  onRun,
+  onLeave,
+}: {
+  note: Annotation;
+  onRun: () => void;
+  /** Another chat is about to take this one's place: close the menu. */
+  onLeave: () => void;
+}) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
   // Delete takes two clicks: the first arms it (the bin turns into a check), the second deletes.
@@ -244,6 +254,7 @@ function QuickPromptRow({ note, onRun }: { note: Annotation; onRun: () => void }
             color={icon ? color : noteColor(color).token}
             typeIcon={<StickyNoteShape size={14} />}
             typeTitle={t`sticky note`}
+            action={<MakeIconButton typeId={note.typeId} onOpen={onLeave} />}
             onChange={setIcon}
             onReset={() => setIcon(null, DEFAULT_NOTE_COLOR)}
           />

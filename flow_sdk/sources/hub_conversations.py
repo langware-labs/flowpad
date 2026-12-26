@@ -37,6 +37,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, ClassVar, Mapping, NamedTuple, Optional, Protocol
 
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import ActingAgent, SourceBinding
 from flow_sdk.sources.errors import (
@@ -263,6 +264,9 @@ class HubConversationSource(MessageSource):
     """A pool of hub conversations as ONE stream. A driver names its pool and, when it has one, the
     step that precedes an answer."""
 
+    #: People are named by their Flowpad user id, and the hub knows who is writing.
+    address_kind = AddressKind.FLOWPAD
+    proves_sender = True
     durable_cursor = True
     pages_per_pass = 1
     #: Chat-grade while watched.

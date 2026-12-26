@@ -915,7 +915,8 @@ def auth_configure_box(
     runs only with both `--login-port` and `--api-key`, through the app's own route
     (it owns the live state a login changes), presenting the gate armed above.
 
-    The size the hub created the machine at arrives in the env (``FLOWPAD_NODE_SIZE``) and is stored too.
+    The size the hub created the machine at and its name arrive in the env (``FLOWPAD_NODE_SIZE``,
+    ``FLOWPAD_NODE_NAME``) and are stored too.
 
     Prints one JSON line: {"cookie_gate", "runtime", "compute_node", "node_size", "login_status"}.
     """
@@ -927,6 +928,7 @@ def auth_configure_box(
     from flow_sdk.instance_settings.cookie_gate import set_cookie
     from flow_sdk.instance_settings.runtime import (
         set_assigned_compute_node,
+        set_assigned_node_name,
         set_assigned_node_size,
         set_assigned_runtime,
     )
@@ -964,6 +966,8 @@ def auth_configure_box(
             report["node_size"] = "ok"
         except ValueError as e:
             report["node_size"] = f"error: {e}"
+    if name := os.environ.get("FLOWPAD_NODE_NAME"):
+        set_assigned_node_name(name)
 
     if login_port and api_key:
         query = urllib.parse.urlencode({"flowpad-api-key": api_key, "next": "/"})

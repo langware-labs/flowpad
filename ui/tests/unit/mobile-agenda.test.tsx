@@ -11,7 +11,7 @@ vi.mock('@sdk/react/hooks', async (orig) => ({
   ...await orig<typeof import('@sdk/react/hooks')>(),
   useAuth: () => ({}),
 }));
-vi.mock('@src/hooks/use-mobile', () => ({ useMobileLayout: () => true }));
+vi.mock('@src/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({}) }));
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({
   ContactPicker: ({ onChange }: { onChange: (guests: { email: string }[]) => void }) => (

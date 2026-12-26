@@ -20,9 +20,6 @@ import { normalizeAttachments } from '@src/components/assets/editor/task/task-at
 import { Trans, useLingui } from '@lingui/react/macro';
 import { personName } from '@src/components/conversation/participant-display';
 
-/** Read-only attachments never persist. */
-const NOOP_SAVE = async () => {};
-
 const STATUS_REQUEST_PROMPT_TEXT = 'Summarize the task and plan status in 5 lines';
 
 interface SharedTaskViewProps {
@@ -145,7 +142,7 @@ export function SharedTaskView({ task, conversationId, onClose }: SharedTaskView
         {/* What the sender attached (screenshots, files) — read-only here. */}
         {hasAttachments && (
           <section className="flex-shrink-0 border-b border-border" data-testid="shared-task-attachments">
-            <TaskAttachments task={task} save={NOOP_SAVE} readOnly />
+            <TaskAttachments task={task} />
           </section>
         )}
 

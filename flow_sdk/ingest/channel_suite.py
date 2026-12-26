@@ -27,19 +27,24 @@ BURST = 120
 
 class AnsweringAgent:
     """The agent a line belongs to, in a call case: it answers every turn at once, each with words of its own,
-    and no worker runs. What it was asked is kept in ``turns``."""
+    and no worker runs. What it was asked is kept in ``turns``. ``last_words``: it ends the call instead, with these."""
 
     def __init__(self, agent: Any):
         self.agent = agent
         self.turns: list = []
+        self.last_words = ""
 
     def answer_to(self, turn: Any) -> str:
         return f"Answer {self.turns.index(turn) + 1} to you."
 
     async def run(self, turn: Any) -> Any:
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         self.turns.append(turn)
+        if self.last_words:
+            conversation = await Conversation.get_by_id(turn.session.removeprefix("conversation-"))
+            await conversation.close(self.last_words)
         return PromptResult.satisfied("answered", text=self.answer_to(turn))
 
 
@@ -326,6 +331,23 @@ async def a_line_that_drops_while_the_agent_works_ends_its_conversation(s: Subje
     s.double.fake.drops = True
     conversation = await s.hold(await s.ring())
     assert (await s.said_in(conversation))[-1] == ("agent", CALL_ENDED) and len(s.agent.turns) == 1
+    assert (await Conversation.get_one({"id": conversation})).ended_at is not None
+
+
+@case(_live, stress=True)
+async def an_agent_ends_the_call_once_everybody_has_finished_talking(s: Subject) -> None:
+    """Its last words are heard whole, and so is a caller who is still talking; what its turn answers is not said."""
+    from flow_sdk.builtin.agent_calls import CALL_ENDED  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import reconcile_source  # noqa: PLC0415
+
+    s.agent.last_words, s.double.fake.talks_on = "Thanks for calling, goodbye!", "And give my regards to everybody there."
+    conversation = await s.hold(await s.ring())
+    await reconcile_source(str(s.source.id))  # a sent message is placed by the app's subscriber
+    said = await s.said_in(conversation)
+    assert said.count(("agent", s.agent.last_words)) == 1 and s.agent.last_words in s.double.fake.spoken, said
+    assert said.count(("external", s.double.fake.talks_on)) == 1 and said[-1] == ("agent", CALL_ENDED), said
+    assert not [text for _, text in said if text.startswith("Answer ")], said
     assert (await Conversation.get_one({"id": conversation})).ended_at is not None
 
 

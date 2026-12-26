@@ -3,7 +3,7 @@
  * every form opens the same quick menu through the URL (`message_tags=<id>:picker`).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { openDock, dock } = vi.hoisted(() => {
@@ -15,13 +15,19 @@ vi.mock('@src/hooks/entity-hooks', () => ({
   useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support.billing', color: '#8b5cf6' }] }),
 }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: undefined }),
-  useMutation: () => ({ mutateAsync: vi.fn() }),
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data:
+      queryKey[1] === 'tree'
+        ? ['stream_inbox', 'stream_inbox.refunds', 'stream_inbox.urgent', 'stream_inbox.sales'].map((name) => ({ name, count: 0 }))
+        : undefined,
+    refetch: vi.fn(),
+  }),
+  useMutation: ({ mutationFn }: { mutationFn: (value?: unknown) => Promise<unknown> }) => ({ mutate: (value?: unknown) => void mutationFn(value), mutateAsync: vi.fn() }),
 }));
 const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: boolean; when: { event: { message_tags: string[] } } }> }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
 
-import { AutomationRunList, MessageTags, treeRows } from '@src/components/tags/MessageTags';
+import { AutomationRunList, MessageTags } from '@src/components/tags/MessageTags';
 import { AgenticProcess, FlowMessage, TypeId } from '@sdk';
 
 const M1 = '0b2f0c0e-6a3b-4a57-9d8e-5b6c7d8e9f01';
@@ -29,6 +35,9 @@ const cell = (tags: string[]) => {
   render(<MessageTags message={{ id: 'm1', tags } as unknown as FlowMessage} compact />);
   return screen.getByTestId('message-tags-menu');
 };
+
+/** The whole tag the row's button is in: its name, the pencil, and what comes after. */
+const pill = (tags: string[]) => cell(tags).closest<HTMLElement>('.tag-pill')!;
 
 describe('MessageTags compact cell', () => {
   afterEach(() => {
@@ -39,15 +48,15 @@ describe('MessageTags compact cell', () => {
 
   it('shows ⚡ when an automation runs on its tags, and the count when more than one', () => {
     const rule = (id: string, enabled = true) => ({ id, enabled, when: { event: { message_tags: ['stream_inbox.support'] } } });
-    expect(cell(['stream_inbox.support.billing']).querySelector('[data-testid=message-tags-automations-count]')).toBeNull();
+    expect(pill(['stream_inbox.support.billing']).querySelector('[data-testid=message-tags-automations-count]')).toBeNull();
     cleanup();
     rules.push(rule('r1'), rule('r2', false));
     expect(screen.queryByTestId('message-tags-automations-count')).toBeNull();
-    expect(cell(['stream_inbox.support.billing']).textContent).toBe('billing');
+    expect(pill(['stream_inbox.support.billing']).textContent).toBe('billing');
     expect(screen.getByTestId('message-tags-automations-count')).toBeTruthy();
     cleanup();
     rules.push(rule('r3'));
-    expect(cell(['stream_inbox.support.billing']).textContent).toBe('billing2');
+    expect(pill(['stream_inbox.support.billing']).textContent).toBe('billing2');
   });
 
   it('shows the crossed tag alone when there are no tags', () => {
@@ -57,17 +66,34 @@ describe('MessageTags compact cell', () => {
   });
 
   it('shows one tag by its last segment, in its colour', () => {
-    const button = cell(['stream_inbox.support.billing']);
-    expect(button.textContent).toBe('billing');
-    expect(button.getAttribute('style')).toContain('#8b5cf6');
+    const tag = pill(['stream_inbox.support.billing']);
+    expect(tag.textContent).toBe('billing');
+    expect(tag.getAttribute('style')).toContain('#8b5cf6');
   });
 
   it('shows the first tag and a count, and opens the quick menu through the URL', () => {
-    const button = cell(['stream_inbox.support.billing', 'stream_inbox.urgent', 'stream_inbox.customer.vip']);
-    expect(button.textContent).toBe('billing+2');
-    fireEvent.click(button);
-    expect(dock.withOption).toHaveBeenCalledWith('message_tags', 'm1:picker');
-    expect(openDock).toHaveBeenCalled();
+    const tag = pill(['stream_inbox.support.billing', 'stream_inbox.urgent', 'stream_inbox.customer.vip']);
+    expect(tag.textContent).toBe('billing+2');
+    // The name opens it, and so does the count after the pencil.
+    for (const part of [screen.getByTestId('message-tags-menu'), within(tag).getByText('+2')]) {
+      vi.clearAllMocks();
+      fireEvent.click(part);
+      expect(dock.withOption).toHaveBeenCalledWith('message_tags', 'm1:picker');
+      expect(openDock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('changes the first tag from its pencil, without opening the menu', async () => {
+    const [refunds, urgent] = ['stream_inbox.refunds', 'stream_inbox.urgent'];
+    const message = { id: 'm1', tags: [refunds, urgent], replaceTag: vi.fn().mockResolvedValue(undefined) };
+    render(<MessageTags message={message as unknown as FlowMessage} compact />);
+    fireEvent.click(screen.getByTestId(`tag-pen-${refunds}`));
+    const menu = within(screen.getByTestId('quick-tag-menu'));
+    // The tags are the message's own tree: its root is not one of them, and what it already has is ticked.
+    expect(menu.queryByText('stream_inbox')).toBeNull();
+    fireEvent.click(menu.getByTestId('quick-tag-tag-stream_inbox.sales'));
+    await waitFor(() => expect(message.replaceTag.mock.calls).toEqual([[refunds, 'stream_inbox.sales']]));
+    expect(openDock).not.toHaveBeenCalled();
   });
 
   it('says a failed automation on the row, only when one failed', () => {
@@ -83,10 +109,10 @@ describe('MessageTags compact cell', () => {
 
 describe('the quick menu', () => {
   const rule = (id: string) => ({ id, enabled: true, when: { event: { message_tags: ['stream_inbox.support'] } } });
-  const open = (tags: string[], section = '') => {
+  const open = (tags: string[], section = '', actions = {}) => {
     cleanup();
     dock.options = { message_tags: `${M1}:picker${section}` };
-    render(<MessageTags message={{ id: M1, conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags } as unknown as FlowMessage} compact />);
+    render(<MessageTags message={{ id: M1, conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags, ...actions } as unknown as FlowMessage} compact />);
     return within(screen.getByTestId('message-tags-picker'));
   };
   afterEach(() => {
@@ -110,17 +136,42 @@ describe('the quick menu', () => {
     expect(untagged.queryByTestId('message-tags-automations')).toBeNull();
   });
 
+  it('runs the classifier on a message with no tags, and gives it the tag it lands on', async () => {
+    expect(open(['stream_inbox.support']).queryByTestId('message-tags-run')).toBeNull();
+    const run = async (tag: string) => {
+      const classify = vi.fn().mockResolvedValue({ exit_code: 0, detail: '', value: { tag, confidence: 1 } });
+      const applyClassification = vi.fn().mockResolvedValue(undefined);
+      fireEvent.click(open([], '', { classify, applyClassification }).getByTestId('message-tags-run'));
+      await waitFor(() => expect(classify).toHaveResolved());
+      return applyClassification;
+    };
+    expect(await run('stream_inbox.sales')).toHaveBeenCalledWith('stream_inbox.sales');
+    expect(await run('')).not.toHaveBeenCalled(); // no tag fits
+  });
+
   it('keeps everything about the tags under Advanced, closed every time it opens', () => {
     const menu = open(['stream_inbox.support']);
-    expect(menu.queryByTestId('message-tags-tree')).toBeNull();
+    expect(menu.queryByTestId('message-tags-manage')).toBeNull();
     fireEvent.click(menu.getByTestId('message-tags-advanced'));
     expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', `${M1}:picker:advanced`);
-    expect(open(['stream_inbox.support'], ':advanced').getByTestId('message-tags-tree')).toBeTruthy();
+    const advanced = open(['stream_inbox.support'], ':advanced');
+    expect(advanced.getByTestId('message-tags-manage')).toBeTruthy();
+    expect(advanced.getByTestId('message-tags-classify')).toBeTruthy();
+    // Changing the tags is the pencil and the +, not a second field here.
+    expect(advanced.queryByRole('checkbox')).toBeNull();
+    expect(advanced.queryByRole('textbox')).toBeNull();
     // The tag opens the menu with no part of it open.
     cleanup();
     dock.options = {};
     fireEvent.click(cell(['stream_inbox.support']));
     expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker');
+  });
+
+  it('adds a tag with the +', async () => {
+    const addTag = vi.fn().mockResolvedValue(undefined);
+    fireEvent.click(open(['stream_inbox.support'], '', { addTag }).getByTestId('tag-add'));
+    fireEvent.click(within(screen.getByTestId('quick-tag-menu')).getByTestId('quick-tag-tag-stream_inbox.sales'));
+    await waitFor(() => expect(addTag.mock.calls).toEqual([['stream_inbox.sales']]));
   });
 
   it('has the Vibe button for automating messages like this one', () => {
@@ -158,6 +209,7 @@ describe('MessageTags on a message bubble', () => {
     render(<MessageTags message={message as unknown as FlowMessage} />);
     const chip = screen.getByRole('button', { name: 'incoming' });
     chip.focus();
+    await user.tab(); // its pencil
     await user.tab();
     await user.keyboard('{Enter}');
     expect(openDock.mock.calls[0][0].toUrl()).toBe(`/dock/tag/browse/${name}`);
@@ -219,15 +271,5 @@ describe('AutomationRunList', () => {
     expect(screen.getByTestId('conversation-automation-m1:t1').textContent).toContain('Not run');
     fireEvent.click(screen.getByTestId('automation-run'));
     expect(run).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('treeRows', () => {
-  it('walks the root subtree depth-first, intermediates included', () => {
-    expect(treeRows(['stream_inbox.support.billing', 'stream_inbox.sales', 'other.x'], 'stream_inbox')).toEqual([
-      { name: 'stream_inbox.sales', depth: 0 },
-      { name: 'stream_inbox.support', depth: 0 },
-      { name: 'stream_inbox.support.billing', depth: 1 },
-    ]);
   });
 });

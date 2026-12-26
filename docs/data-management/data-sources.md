@@ -179,7 +179,8 @@ transport. See [channel webhook routing](../snippets/channel-webhook-routing.md)
 account/group selection, admission and the two endpoints' different failure semantics.
 The shipped folders load on the first
 `DataDriver.loaded(provider)` call; an authored folder loads on first use
-(`DataDriver.get`). `tests/unit/test_data_sources_are_self_contained.py` fails on
+(`DataDriver.get`), or once a person installs it (`DataDriver.on_installed`; `load_installed` at every start), and is
+unloaded with its kinds when it is deleted. `tests/unit/test_data_sources_are_self_contained.py` fails on
 any provider knowledge outside an asset folder.
 
 **The cursor is the source's own.** `DataSource.cursor` is an opaque string the

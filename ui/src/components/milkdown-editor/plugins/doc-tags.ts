@@ -6,7 +6,6 @@
  * sits after the first heading (or at the top of a doc that has none) and
  * changes nothing in the text.
  */
-import { toTags } from '@sdk/tags/grammar';
 import { t } from '@lingui/core/macro';
 import type { Node as PMNode } from '@milkdown/prose/model';
 import { Plugin, PluginKey, type EditorState } from '@milkdown/prose/state';
@@ -32,12 +31,6 @@ export function docTagsOf(fields: Record<string, unknown>): DocTags {
   const names = (value: unknown): string[] =>
     (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
   return { tag: names(fields.tag)[0], dependsOn: names(fields.depends_on) };
-}
-
-/** The header's `tags` list after a block's tag changed: it names each block's tag, which is how the tag index finds the doc. */
-export function swapTag(tags: unknown, from: string, to: string): string[] {
-  const list: string[] = toTags(tags);
-  return [...new Set(list.includes(from) ? list.map((tag) => (tag === from ? to : tag)) : [...list, to])];
 }
 
 function row(tags: DocTags): HTMLElement {

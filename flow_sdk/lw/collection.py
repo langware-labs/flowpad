@@ -290,15 +290,25 @@ def _write(doc: Path, text: str, newline: str) -> None:
     atomic_write(doc, text.replace("\n", newline).encode("utf-8"))
 
 
-def _stated_lost(block: Block, kept: Iterable[Any] = ()) -> list[Problem]:
-    """Each ``stated`` statement of ``block`` that ``kept`` rewords, drops or no longer calls stated. It is
-    its owner's: they settle it by hand, in the app, so nothing here overrides it."""
-    stated = {s.text for s in kept if s.basis == "stated"}
-    return [
-        Problem(block.path, block.line, f'stated, so only its owner changes it, in the app: "{s.text}"')
-        for s in block.items
-        if s.basis == "stated" and s.text not in stated
-    ]
+def _stated_apart(items: Iterable[Any], others: Iterable[Any]) -> list[str]:
+    """The sentences ``items`` calls ``stated`` and ``others`` does not hold as ``stated``."""
+    held = {s.text for s in others if s.basis == "stated"}
+    return [s.text for s in items if s.basis == "stated" and s.text not in held]
+
+
+def _stated_moved(doc: Path, line: int, old: Iterable[Any], new: Iterable[Any]) -> list[Problem]:
+    """What ``new`` does to a ``stated`` statement that only its owner does, by hand, in the app: reword, drop or
+    downgrade one of ``old``, or mark one ``stated``."""
+    lost = [f'stated, so only its owner changes it, in the app: "{text}"' for text in _stated_apart(old, new)]
+    made = [f'only its owner marks a statement stated, in the app; leave "basis" out: "{text}"' for text in _stated_apart(new, old)]
+    return [Problem(doc, line, message) for message in lost or made]
+
+
+def _with_basis(spec: Any, old: Iterable[Any]) -> Any:
+    """``spec`` with every basis filled in: one left out stays as ``old`` has it, else it is the block's ``new_basis``."""
+    had = {s.text: s.basis for s in old}
+    statements = [s if s.basis else s.model_copy(update={"basis": had.get(s.text, spec.new_basis)}) for s in spec.statements]
+    return spec.model_copy(update={"statements": statements})
 
 
 def put(
@@ -307,7 +317,7 @@ def put(
     """Write one block into ``doc``: replace the block carrying ``tag``, or add it at the end, and
     list the tag in the doc's frontmatter ``tags``. The rest of the file is left as it is, line ends
     included. Nothing is written when the result has a problem in this doc; the problems are returned
-    instead. A ``stated`` statement is never changed or lost here (:func:`_stated_lost`). Two writers of
+    instead. A ``stated`` statement is never changed, lost or made here (:func:`_stated_moved`). Two writers of
     one doc take turns. ``removed`` collects each exception the block held and
     the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said."""
     doc = Path(doc).resolve()
@@ -324,9 +334,11 @@ def put(
         current = next((b for b in parse_blocks(text, doc) if b.tag == tag), None)
         if current and current.kind != kind:
             return [Problem(doc, current.line, f"tag '{tag}' is a {current.kind} block here, not {kind}")]
+        old = current.items if current else []
+        spec = _with_basis(spec, old)
+        if refused := _stated_moved(doc, current.line if current else 1, old, spec.statements):
+            return refused
         if current:
-            if lost := _stated_lost(current, spec.statements):
-                return lost
             lines = text.split("\n")
             rendered = [current.indent + line for line in render_block(spec).split("\n")]
             new_text = "\n".join(lines[:current.line - 1] + rendered + lines[current.end_line:])
@@ -346,7 +358,7 @@ def put(
 
 def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
     """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it, or
-    while it holds a ``stated`` statement (:func:`_stated_lost`)."""
+    while it holds a ``stated`` statement (:func:`_stated_moved`)."""
     doc = Path(doc).resolve()
     if not doc.is_file():
         return [Problem(doc, 1, f"no block has the tag '{tag}' in this doc")]
@@ -361,8 +373,8 @@ def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
         users = [b.tag for b in load(root or docs_root(doc)).blocks if tag in b.depends_on]
         if users:
             return [Problem(doc, current.line, f"still depended on by: {', '.join(users)}")]
-        if lost := _stated_lost(current):
-            return lost
+        if refused := _stated_moved(doc, current.line, current.items, []):
+            return refused
         lines = text.split("\n")
         before, after = lines[:current.line - 1], lines[current.end_line:]
         while before and after and not before[-1].strip() and not after[0].strip():

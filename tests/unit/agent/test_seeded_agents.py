@@ -26,6 +26,7 @@ EXPECTED = {
     "email-summarizer",
     "emailer",
     "git-setup",
+    "icon-builder",
     "linkedin-poster",
     "linkedin-reader",
     "stream-inbox-classifier",
@@ -80,6 +81,9 @@ COSTLIER_BY_DESIGN = {
     # requests — and a wrong call there is a duplicate tag every later run
     # inherits. The per-conversation cost stays on haiku.
     "stream-inbox-classifier": "sonnet",
+    # A person chats with it and looks at what it draws. A small model's SVG paths do not
+    # read as the thing at 14 px, and every weak drawing costs another round.
+    "icon-builder": "sonnet",
 }
 
 

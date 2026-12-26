@@ -1,4 +1,7 @@
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
+import { useOwnIcon } from '@src/hooks/use-shown-types';
+import { resultTypeId } from '@src/navigation/record-type-nav';
 import { TYPE_COLORS } from '@src/components/record-search-bar/RecordSearchBar';
 import { cn } from '@src/lib/utils';
 import { FileText, Loader2 } from 'lucide-react';
@@ -28,7 +31,8 @@ const BARE_GLYPH_TINT: Record<string, string> = {
  * truth for the same fact, and it is why a session's icon could be right in
  * search yet missing on the attachment chip.
  */
-export function RowIcon({ recordType, vendorWorkerType }: { recordType: string; vendorWorkerType?: string }) {
+export function RowIcon({ recordType, vendorWorkerType, id }: { recordType: string; vendorWorkerType?: string; id?: string }) {
+  const hasOwnIcon = !!useOwnIcon()({ id });
   // A vendor named explicitly wins: it is the only way to glyph a worker whose
   // sessions have no entity type in the registry (opencode). Colour and mark
   // both come from PROVIDER_META, the same table the tab strip reads.
@@ -36,6 +40,7 @@ export function RowIcon({ recordType, vendorWorkerType }: { recordType: string; 
     const meta = providerMetaFor(vendorWorkerType);
     return <meta.Icon className={cn('h-3.5 w-3.5 shrink-0', meta.iconClassName)} />;
   }
+  if (hasOwnIcon) return <ShownEntityIcon type={recordType} id={id} density="compact" showLocationTooltip={false} className="h-3.5 w-3.5 shrink-0" />;
   const tint = BARE_GLYPH_TINT[recordType];
   if (tint) {
     const VendorIcon = iconForType(recordType);
@@ -63,7 +68,7 @@ export function RowIcon({ recordType, vendorWorkerType }: { recordType: string; 
 export function SpotlightResultRowContent({ row, opening }: { row: SpotlightRow; opening?: boolean }) {
   return (
     <>
-      <RowIcon recordType={row.recordType} vendorWorkerType={row.vendorWorkerType} />
+      <RowIcon recordType={row.recordType} vendorWorkerType={row.vendorWorkerType} id={row.searchResult && resultTypeId(row.searchResult)?.id} />
       <span className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <span className="truncate text-sm">{row.title}</span>
         {row.subtitle && <span className="truncate text-[10px] text-muted-foreground/70">{row.subtitle}</span>}

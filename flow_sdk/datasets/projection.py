@@ -282,6 +282,8 @@ async def delete_through(dataset: Any, keys: list[str], expected: Optional[dict]
     that is no row, a row changed since ``expected``, a row others still link to -- is refused before
     any I/O; a source that cannot delete refuses as ``owned``: the row would only come back with the
     next sync."""
+    from flow_sdk.builtin.dataset import _in_rows_lane  # noqa: PLC0415
+
     if not _owned(dataset):
         return None
     source = record_system(dataset)
@@ -303,4 +305,4 @@ async def delete_through(dataset: Any, keys: list[str], expected: Optional[dict]
         raise
     except Exception as exc:  # noqa: BLE001
         raise _refused("source_refused", f"{source.provider} refused the delete: {exc}") from exc
-    return dataset.delete_rows(keys)
+    return await _in_rows_lane(dataset.delete_rows, keys)   # a write of rows, off the loop like every other

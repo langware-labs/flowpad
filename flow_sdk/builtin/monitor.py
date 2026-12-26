@@ -9,11 +9,12 @@ from typing import Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.schema.data_spec.monitor_spec import NudgeLogEntry
 from flow_sdk.schema.types import EntityType
 
 
-class Monitor(Entity):
+class Monitor(OwnIcon, Entity):
     type: str = APIField(default=EntityType.MONITOR.value)
     name: str = APIField("")
     agentic_process_id: str = APIField("", description="The agentic process whose goal is watched")

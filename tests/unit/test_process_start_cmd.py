@@ -184,3 +184,18 @@ def test_open_creates_a_visible_session_and_shows_it_beside_the_caller(monkeypat
     }
     assert (show, view) == ("agentic_process/me/show", {"view": "shell/agentic_process-new"})
     assert '"process_id": "agentic_process-new"' in result.output
+
+
+def test_open_takes_the_names_start_takes(monkeypatch):
+    """`open --worker claude` sent the name as it was typed, and the backend knows only the type `claude_code`."""
+    sent = []
+    monkeypatch.setattr(process_cmd, "_resolve_process_id", lambda process: "beside")
+    monkeypatch.setattr(process_cmd, "_discover_port", lambda required=True: 9)
+    monkeypatch.setattr(process_cmd, "_post_graph_json", lambda url, body, **_: sent.append(body) or {"id": "new", "delivered": True})
+
+    opened = CliRunner().invoke(process_cmd.process_app, ["open", "hi", "--worker", "claude"])
+    assert opened.exit_code == 0, opened.output
+    assert sent[0]["context"]["worker_type"] == "claude_code"
+
+    assert CliRunner().invoke(process_cmd.process_app, ["open", "hi", "--worker", "nobody"]).exit_code != 0
+    assert len(sent) == 2, "a name nobody has opens nothing"

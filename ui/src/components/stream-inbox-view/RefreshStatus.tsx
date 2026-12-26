@@ -4,7 +4,7 @@ import { RefreshCw, SquareTerminal, X } from 'lucide-react';
 import type { DataDriver, DataSource, ReadProgress } from '@sdk';
 import { cn } from '@src/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { isFinished } from './useChannelReads';
 
@@ -194,7 +194,7 @@ function ReadRow({
   const { t } = useLingui();
   const { source, read, outcome } = row;
   const title = name(source);
-  const { Base, Badge } = sourceGlyphs(specFor(source.provider), source.channel);
+  const { Base, Badge } = useSourceGlyphs()(specFor(source.provider), source.channel, source.id);
   const limit = read?.limit_s ?? null;
   // Until the new run reports, `read` is the previous one: its clock is not this read's.
   const used = outcome === 'running' ? (read && !isFinished(read) ? elapsedOf(read, now) : 0) : (read?.seconds ?? 0);

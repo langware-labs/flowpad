@@ -10,7 +10,7 @@ import {
   type RequestedChange,
 } from '@src/components/milkdown-editor/MilkdownEditor';
 import type { ChangeMark } from '@src/components/milkdown-editor/plugins/change-marks';
-import { docTagsOf, swapTag } from '@src/components/milkdown-editor/plugins/doc-tags';
+import { docTagsOf } from '@src/components/milkdown-editor/plugins/doc-tags';
 import { ReviewSurface } from '@src/components/assets/editor/markdown/ReviewSurface';
 import { Button } from '@src/components/ui/button';
 import { WikiToolbar } from '@src/components/wiki-toolbar';
@@ -24,7 +24,7 @@ import { DockPointer, HIGHLIGHT_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAssetReadOnly } from '../read-only';
 import { useSideWindows } from '@src/navigation/useSideWindows';
-import { FSRef, PageId, TypeId, PrefKey, looksBinaryText } from '@sdk';
+import { FSRef, PageId, TypeId, PrefKey, looksBinaryText, swapTag } from '@sdk';
 import { usePreference } from '@src/hooks/use-preference';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { downloadFile } from '@sdk/utils/utils';
@@ -404,6 +404,7 @@ function MarkdownEditorContent({
     currentDocument,
     inspectCurrent,
     recreate,
+    flush,
     reload,
     lastSync,
   } = useMarkdownContent(fsRef, { autoSave: !readOnly, autoSaveMs: 2000, reloadKey });
@@ -418,6 +419,9 @@ function MarkdownEditorContent({
     },
     [markEntityEdited, setField, readOnly],
   );
+  const saveForRename = useCallback(async () => {
+    if (!(await flush())) throw new Error(t`This document has edits that could not be saved.`);
+  }, [flush, t]);
 
   const [propsExpanded, setPropsExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -789,7 +793,9 @@ function MarkdownEditorContent({
       direction={normalizeDirection(fields.direction)}
       projectId={editEntity?.project_id}
       docTags={docTags}
+      // The header names each block's tag, which is how the tag index finds the doc.
       onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}
+      onBeforeTagRename={saveForRename}
       toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
       toolbarRight={
         mode === 'editor' ? (

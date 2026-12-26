@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import action
 from flow_sdk.core.entity.entity_model import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.flowpad_types.enums import SubAgentKind
 
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from flow_sdk.responses.response import ApiResponse
 
 
-class SubAgent(Entity):
+class SubAgent(OwnIcon, Entity):
     """A ``.claude/agents/<name>.md`` file — the ROW. Its shape on disk is
     ``SubAgentSpec`` (``TypeInfo.asset_spec``); identity is a capsule.
     """

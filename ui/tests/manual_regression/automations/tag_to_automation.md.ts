@@ -56,6 +56,7 @@ async function menu(page: Page, message: Arrived) {
 }
 /** The menu fits under its row in this window, but not once a part of it opens. */
 const SHORT = { width: 1440, height: 600 };
+const ruleTag = (page: Page, name: string) => page.getByTestId('message-rule-tags').locator(`[data-tag="${name}"]`);
 async function menuFits(open: Locator, last: string) {
   await expect.poll(() => open.evaluate((el) => el.scrollHeight - el.clientHeight), 'the menu itself does not scroll').toBe(0);
   await expect(open.getByTestId(last)).toBeInViewport({ ratio: 1 });
@@ -103,19 +104,18 @@ test('1 · by hand: the tag, Create new automation, Archive, Save, and back in t
   await page.setViewportSize(SHORT);
   let open = await menu(page, tom);
   await expect(open.getByTestId('message-tags-automations')).toHaveCount(0);
-  await expect(open.getByTestId('message-tags-tree')).toHaveCount(0);
+  await expect(open.getByTestId('message-tags-manage')).toHaveCount(0);
   await open.getByTestId('message-tags-advanced').click();
-  await expect(open.getByTestId('message-tags-tree')).toBeVisible();
   await expect(open.getByTestId('message-tags-manage')).toBeVisible();
   await menuFits(open, 'message-tags-close');
   await open.getByTestId('message-tags-close').click();
   await expect(open).toHaveCount(0);
   await page.setViewportSize(full);
   open = await menu(page, tom);
-  await expect(open.getByTestId('message-tags-tree'), 'Advanced starts closed every time').toHaveCount(0);
+  await expect(open.getByTestId('message-tags-manage'), 'Advanced starts closed every time').toHaveCount(0);
 
   await open.getByTestId('message-tags-create-automation').click();
-  await expect(page.getByTestId('message-rule-tags')).toContainText(INTRO);
+  await expect(ruleTag(page, INTRO)).toBeVisible();
   await expect(chat(page), 'on its own the page has no chat, only the button that opens one').toHaveCount(0);
   await expect(page.getByTestId('automation-vibe')).toBeVisible();
   await page.getByTestId('rule-step-add').click();
@@ -139,7 +139,7 @@ test('2 · with the Vibe button: the chat fills in the form, and the person save
   const open = await menu(page, tom);
   await open.getByTestId('message-tags-automate').dblclick();
   const host = await inVibe(page);
-  await expect(page.getByTestId('message-rule-tags')).toContainText(INTRO);
+  await expect(ruleTag(page, INTRO)).toBeVisible();
   await expect(chat(page)).toContainText('What should happen with messages like this?');
   await expect(working(page), 'nothing runs until the person writes').toHaveCount(0);
   expect(await chatsOn(tom), 'a double click opens one chat').toHaveLength(1);
@@ -256,7 +256,7 @@ test('5 · a message with no tag, from the message itself: its button and its me
   const bubble = page.getByTestId(`message-bubble-${noa.id}`);
   await bubble.getByTestId('message-automate-button').click();
   const host = await inVibe(page);
-  await expect(page.getByTestId('message-rule-tags')).not.toContainText('stream_inbox');
+  await expect(page.getByTestId('message-rule-tags').locator('[data-tag]')).toHaveCount(0);
   await page.goto(`/dock/conversation/${noa.conversation_id}`);
   await bubble.getByTestId('message-actions-menu').click();
   await page.getByTestId('message-automate').click();
@@ -273,7 +273,7 @@ test('6 · the chat cannot start: it says so, and the button works again', async
   await page.unroute(create);
   await open.getByTestId('message-tags-automate').click();
   await inVibe(page);
-  await expect(page.getByTestId('message-rule-tags')).toContainText(REFUND);
+  await expect(ruleTag(page, REFUND)).toBeVisible();
 });
 
 test('no real agent was started', () => {

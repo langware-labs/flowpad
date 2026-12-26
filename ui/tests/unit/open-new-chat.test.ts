@@ -56,7 +56,7 @@ describe('openNewChat + NavigationActions', () => {
 
     expect(createProcessSpy).toHaveBeenCalledWith(
       { workdir: '/tmp/project', processType: 'chat' },
-      { watchProcess: false, visible: true, pty_mode: true },
+      { watchProcess: false, visible: true, pty_mode: true, startWorker: false },
     );
     expect(startSpy).not.toHaveBeenCalled();
     expect(process?.id).toBe('process-123');
@@ -79,7 +79,7 @@ describe('openNewChat + NavigationActions', () => {
 
     expect(createProcessSpy).toHaveBeenCalledWith(
       { workdir: '/tmp/project', processType: 'chat' },
-      { watchProcess: false, visible: true, pty_mode: true },
+      { watchProcess: false, visible: true, pty_mode: true, startWorker: false },
     );
     expect(openShell).toHaveBeenCalledWith('process-123', { viewMode: 'advanced' });
   });
@@ -161,7 +161,7 @@ describe('openNewChat + NavigationActions', () => {
         // string has to match or the two paths key the same list differently.
         targetVfsPath: 'project-proj-1',
       },
-      { watchProcess: false, visible: true, pty_mode: true },
+      { watchProcess: false, visible: true, pty_mode: true, startWorker: false },
     );
   });
 

@@ -41,9 +41,10 @@ from flow_sdk.tags.envelope import parse_target
 PROJECT_MANIFEST_SCHEMA = 1
 #: The dependencies ledger beside it — what this project INSTALLED from others.
 DEPS_MAIN = "deps.json"
-#: The types a row may name in phase 1: every file-backed type whose carrier can
-#: hold an id. ``spec`` is row-only (no carrier, no rel_path) and stays out.
-PUBLISHABLE_TYPES: tuple[str, ...] = ("skill", "subagent", "markdown", "mcp")
+#: The types a row may name: file-backed ones. A web app's id is its folder's path
+#: here, so the row names the publisher's and a copy has its own. ``spec`` is row-only
+#: (no rel_path) and stays out.
+PUBLISHABLE_TYPES: tuple[str, ...] = ("skill", "subagent", "markdown", "mcp", "agent", "micro_app")
 
 
 class ProjectSubkind(StrEnum):

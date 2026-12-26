@@ -31,11 +31,14 @@ expired" when there is no token or GitHub refuses it.
 
 ## How it reads
 
-Polling. A pass searches `is:pr is:open assignee:@me` (or `review-requested:@me`, plus a
-`repo:` per configured repository) sorted by `updated`, 30 PRs a search page, and reads each
-PR's comments, review comments, reviews and timeline (one page of 100 each). The
-resume cursor is the newest `updated` seen; the next pass narrows to `updated:>=<mark>`, so a
-PR is re-read whenever anything on it changes and its messages keep their keys.
+Polling. A pass searches the open PRs, one search per qualifier of the filter plus Dependabot's
+(each with a `repo:` per configured repository), sorted by `updated`, and reads each PR's
+comments, review comments, reviews and timeline. The resume cursor is the newest `updated` seen;
+the next pass reads the PRs updated since, so a PR is re-read whenever anything on it changes and
+its messages keep their keys.
+
+GitHub allows a person 30 searches a minute, shared by every app they are signed in to. A pass
+costs one round of searches (four by default), a first pass over many open PRs one more.
 
 A rate-limited 403 (or a 429/5xx) is transient — the next pass retries; a 401 or any other 403
 stops the source as an access error.

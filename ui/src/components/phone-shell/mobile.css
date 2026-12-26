@@ -109,10 +109,93 @@
   display: flex;
   flex: none;
   padding: 7px 6px calc(var(--sab) + 2px);
-  border-top: 1px solid var(--mobile-line);
+}
+/* The bar says where you are working: `--place` and `--place-tint` come from RUNTIME_APPEARANCE. */
+.mobile-place-bar {
+  border-top: 3px solid var(--place);
+  background: color-mix(in srgb, var(--place) var(--place-tint), var(--mobile-paper));
+}
+.mobile-place-bar[data-closed] {
+  border-top-color: var(--mobile-line);
   background: var(--mobile-paper);
 }
-.mobile-navigation button {
+.mobile-place {
+  position: relative;
+  display: flex;
+  flex: 0 0 80px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 55px;
+  color: var(--mobile-ink);
+}
+.mobile-place-disc {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.mobile-place-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+}
+[data-closed] .mobile-place-disc {
+  color: var(--mobile-quiet);
+  box-shadow: inset 0 0 0 2px var(--mobile-quiet);
+}
+[data-closed] .mobile-place-name {
+  color: var(--mobile-quiet);
+}
+.mobile-navigation .mobile-place {
+  margin-inline-end: 2px;
+}
+.mobile-navigation .mobile-place::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: -1px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--mobile-line);
+}
+/* On top of every screen, so it takes the notch; the headers below no longer do. */
+.phone-strips > :first-child {
+  padding-top: calc(var(--sat) + 6px);
+}
+.phone-strips:not(:empty) ~ * {
+  --sat: 0px;
+}
+/* A conversation has no bottom bar: its message box carries the badge. */
+.mobile-place-message {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 12px 8px 4px;
+}
+.mobile-place-message .mobile-place {
+  margin-bottom: var(--sab);
+}
+[data-place='desktop'] > .mobile-place,
+[data-place='browser'] > .mobile-place {
+  flex-basis: 86px;
+}
+.mobile-navigation[data-dense] button:not(.mobile-place) {
+  padding-inline: 0;
+  letter-spacing: -0.3px;
+}
+.mobile-navigation[data-dense] .mobile-place + button {
+  flex-grow: 1.2;
+}
+.mobile-navigation button:not(.mobile-place) {
   position: relative;
   display: flex;
   flex: 1;
@@ -126,11 +209,11 @@
   font-size: 11px;
   font-weight: 540;
 }
-.mobile-navigation [aria-current] {
+.mobile-navigation button[aria-current] {
   color: var(--mobile-brand);
   font-weight: 700;
 }
-.mobile-navigation [aria-current]::before {
+.mobile-navigation button[aria-current]::before {
   content: '';
   position: absolute;
   top: -8px;

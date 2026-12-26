@@ -13,6 +13,7 @@ from flow_sdk.schema.view_mode import ViewMode
 MONITOR = TypeInfo(
     type_name=EntityType.MONITOR,
     icon="Radar",
+    icon_field="icon",
     display_name="Monitors",
     api_visible=True,
     indexed_by_default=True,

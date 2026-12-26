@@ -31,6 +31,9 @@ from flow_sdk.schema.data_spec.spec import DataSpec
 NanoSlot = Literal["header", "block", "panel", "page"]
 #: The manifest's element: ``<script type="application/json" id="nano-app">``.
 MANIFEST_ID = "nano-app"
+_MANIFEST = re.compile(
+    rf"""(<script\b[^>]*\bid\s*=\s*["']?{MANIFEST_ID}["']?[^>]*>)(.*?)(</script\s*>)""", re.IGNORECASE | re.DOTALL
+)
 _FIELD = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 
 
@@ -43,6 +46,8 @@ class NanoAppSpec(DataSpec):
     title: str = ""
     #: A lucide icon name or an emoji, as the icon picker stores it.
     icon: str = ""
+    #: The icon pack ``icon`` comes from, as ``OwnIconSpec.icon_pack``.
+    icon_pack: str = ""
     description: str = ""
     #: The kind of the value the app opens on; None when it opens on nothing.
     input: Optional[str] = None
@@ -113,8 +118,22 @@ def read_nano_app(html: str) -> Optional[NanoAppSpec]:
     # Field by field: a key the manifest carries that this schema does not model is dropped, not refused.
     return NanoAppSpec(
         name=said["name"], slots=slots, input=said.get("input") or None,
-        **{key: str(said.get(key) or "") for key in ("title", "icon", "description")},
+        **{key: str(said.get(key) or "") for key in ("title", "icon", "icon_pack", "description")},
     )
+
+
+def with_manifest_keys(html: str, keys: dict[str, str]) -> str:
+    """``html`` with these keys of its manifest set, or removed where empty. Nothing else in the file changes."""
+    found = _MANIFEST.search(html)
+    if found is None or read_nano_app(html) is None:
+        raise ValueError("the page has no nano-app manifest")
+    said = {**json.loads(found[2]), **keys}
+    text = json.dumps(
+        {key: value for key, value in said.items() if value or key not in keys},
+        ensure_ascii=False, indent=2 if "\n" in found[2].strip() else None,
+    ).replace("</", "<\\/")  # inside a script element, "</" could end it
+    before, after = re.match(r"\s*", found[2])[0], re.search(r"\s*$", found[2])[0]
+    return html[: found.start(2)] + before + text + after + html[found.end(2):]
 
 
 def render_header(html: str, data: dict[str, Any]) -> str:

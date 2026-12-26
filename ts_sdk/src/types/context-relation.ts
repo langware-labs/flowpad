@@ -1,3 +1,7 @@
+import type { TypeId } from '../models/TypeId';
+import { targetOf } from '../tags/EventBus';
+import { onNews } from '../tags/on-news';
+
 /**
  * One row of an entity's context, as `GET .../context-relations` returns it
  * (the backend's `ContextRelationSpec`): a peer entity and which way the
@@ -20,4 +24,14 @@ export interface ContextRelation {
   via: ContextVia[];
   /** ISO time the entry was made, `''` when unknown. */
   time: string;
+  /** ISO time the peer itself last changed, `''` when unknown. */
+  updated: string;
+  /** The worker a session runs on, `''` for anything else. */
+  worker_type: string;
+}
+
+/** Call `handler` whenever the context relations of `typeId` must be read again: a link was added or removed, in
+ *  either direction. Said only while the entity is watched. */
+export function onContextChanged(typeId: TypeId, handler: () => void): () => void {
+  return onNews('context.changed', handler, targetOf(typeId.type, typeId.id));
 }

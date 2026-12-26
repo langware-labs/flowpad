@@ -6,7 +6,9 @@
  * The hooks layer is mocked — the screen's only door to the backend — so these
  * pin what the person sees and what each click asks for.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react';
 import { Trigger, type AutomationRun, type AutomationSummary } from '@sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,6 +60,10 @@ vi.mock('@src/components/vibe-button/VibeButton', () => ({
 vi.mock('@src/components/tags/MessageTags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/components/tags/MessageTags')>()),
   useTagDefinitions: () => [],
+}));
+vi.mock('@sdk/react/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sdk/react/hooks')>()),
+  useTags: () => ({ tags: [] }),
 }));
 
 const state = vi.hoisted(() => ({
@@ -184,6 +190,10 @@ function run(patch: Partial<AutomationRun>): AutomationRun {
     ...patch,
   } as AutomationRun;
 }
+
+const queries = new QueryClient();
+const render = (ui: ReactElement) =>
+  mount(ui, { wrapper: ({ children }) => <QueryClientProvider client={queries}>{children}</QueryClientProvider> });
 
 beforeEach(() => {
   dock.current = null;

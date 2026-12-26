@@ -295,16 +295,20 @@ async def test_paging_crosses_search_pages_and_slices_within_one(github, monkeyp
     assert [i.origin for i in sliced] == [i.origin for i in items] and sliced_pages == 5
 
 
-async def test_the_resume_cursor_narrows_to_updated_since_the_mark(github):
+@pytest.mark.parametrize("cap", [500, 2], ids=["one round of searches", "more open PRs than a search lists"])
+async def test_a_later_pass_reads_what_changed_since_the_mark(github, monkeypatch, cap):
+    """GitHub allows a person 30 searches a minute, so a later pass asks each search once."""
+    monkeypatch.setattr(asset_module("github_pr"), "SEEN_CAP", cap)
+    monkeypatch.setattr(asset_module("github_pr"), "MEMBERSHIP_PAGE", cap)
     gh = github.gh
+    gh.comment("octo/app#3", "quiet", user="dana")
     gh.comment(PR, "old", user="dana")
     _, resume, _ = await _all(_source(github.base))
-    mark = gh.prs[PR]["updated_at"]
     gh.calls.clear()
     gh.comment("octo/app#8", "new", user="dana")
     items, again, _ = await _all(_source(github.base), cursor=resume)
-    narrowed = [p for m, p in gh.calls if p.startswith("/search/issues") and f"updated:>={mark}" in p]
-    assert any("author:@me" in p for p in narrowed) and any("review-requested:@me" in p for p in narrowed)
+    searches = [p for _, p in gh.calls if p.startswith("/search/issues")]
+    assert len(searches) == (4 if cap > 2 else 8), "the full list falls short: the changed ones are searched too"
     assert {i.data.conversation.key for i in items} == {PR, "octo/app#8"}, "the mark is inclusive: PR seen again, new PR read"
     assert again != resume
 

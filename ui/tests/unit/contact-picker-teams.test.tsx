@@ -55,7 +55,7 @@ describe('ContactPicker — teams', () => {
     fireEvent.change(screen.getByTestId('contact-input'), { target: { value: 'ini' } });
     fireEvent.click(await screen.findByTestId(`contact-team-option-${TEAM_ID}`));
 
-    expect(screen.getByTestId('picked').textContent).toBe(`carol@example.com,team-${TEAM_ID}`);
+    expect(screen.getByTestId('picked').textContent).toBe(`email:carol@example.com,team-${TEAM_ID}`);
     expect(sdk.getMembers).not.toHaveBeenCalled();
   });
 

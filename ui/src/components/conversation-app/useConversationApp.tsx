@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
+import type { WebApp } from '@sdk';
 import type { AppAction, AppShown } from '@sdk/apps/conversation-app';
 import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
 import { deepEqual } from '@sdk/utils/deep-equal';
 import { ProposedReply } from '@src/components/nano-app/ProposedReply';
+import { useEntity } from '@src/hooks/entity-hooks';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { runAction } from './actions';
-import { activeAppOf } from './active-app';
+import { activeAppOf, pageOf } from './active-app';
 import { ConversationAppFrame, type ConversationAppHandle } from './ConversationAppFrame';
 import type { Viewer } from './feed';
 
@@ -31,6 +33,8 @@ export interface AppDrawer {
 interface ConversationAppInput {
   conversation: Conversation | null | undefined;
   messages: readonly FlowMessage[];
+  /** The message the person clicked; without one they are on the newest. */
+  selected?: string | null;
   viewer: Viewer;
   /** Absent where the conversation has no place beside it: the app still runs, for its buttons and its fold. */
   drawer?: AppDrawer;
@@ -52,19 +56,34 @@ export interface ConversationAppView {
   reply: ReactNode;
   /** Its full page, in place of the chat; null when the address does not ask for it. */
   page: ReactNode;
+  /** Open its full page; null when it offers none for this conversation. */
+  openPage: (() => void) | null;
+  /** The web app it is; null for one that comes with Flowpad, and with no app. */
+  webApp: string | null;
 }
 
 const NOTHING = { html: null, shown: null, stopped: false, failure: null, proposed: null };
 
 /** The app this conversation is shown through, running (`active-app.ts` says which one). */
 export function useConversationApp(input: ConversationAppInput): ConversationAppView {
-  const { conversation, messages, viewer, drawer, page, onPage, showMessage } = input;
+  const { conversation, messages, selected, viewer, drawer, page, onPage, showMessage } = input;
   const navigation = useNavigationActions();
   const found = activeAppOf(conversation, messages);
-  const key = found?.key ?? null;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `found` is made anew each render; its key is which app it is
-  const app = useMemo(() => found, [key]);
+  const { data: webApp = null } = useEntity<WebApp>(found?.webApp ?? null, { watch: true });
+  // One that is not on this computer (not installed yet, or removed) draws nothing: the conversation is a plain one.
+  const here = found && (!found.webApp || !!webApp?.folder) ? found : null;
+  const key = here?.key ?? null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `here` is made anew each render; its key is which app it is
+  const app = useMemo(() => here, [key]);
   const [attempt, setAttempt] = useState(0);
+  // What the full page kept is news to the app beside the chat: once the page is closed it opens again with it.
+  const pageSaved = useRef(false);
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    if (page || !pageSaved.current) return;
+    pageSaved.current = false;
+    setReads((n) => n + 1);
+  }, [page]);
   const [state, setState] = useState<{
     html: string | null;
     shown: AppShown | null;
@@ -82,12 +101,12 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     setState(NOTHING);
     if (!app) return;
     let current = true;
-    app.load().then(
+    pageOf(app, webApp).then(
       (html) => current && say({ html }),
       (error) => current && stop(error),
     );
     return () => void (current = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `say` and `stop` only write the state
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `say` and `stop` only write the state; `webApp` is `app`'s row
   }, [app, attempt]);
 
   // A stopped app shows nothing of its own, so the chat is whole again; its tab stays, to say so.
@@ -110,7 +129,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
         return message;
       },
     };
-    return runAction({ shipped: !!app?.shipped, pressed }, context, name, args);
+    return runAction({ shipped: !!app && !app.webApp, pressed }, context, name, args);
   };
   const frame = useRef<ConversationAppHandle>(null);
   const press = async (action: AppAction, text: string, messageId?: string) => {
@@ -126,12 +145,13 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
     app && conversation && state.html !== null ? (
       <ConversationAppFrame
         ref={slot === 'panel' ? frame : undefined}
-        key={`${app.key}:${attempt}`}
+        key={`${app.key}:${attempt}:${slot === 'panel' ? reads : ''}`}
         app={app}
         html={state.html}
         slot={slot}
         conversation={conversation}
         messages={messages}
+        selected={selected}
         viewer={viewer}
         // The app beside the chat is the one that speaks for it; its page is only looked at.
         onShown={slot === 'panel' ? onShown : undefined}
@@ -139,6 +159,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
         onOpenPage={() => onPage(true)}
         onCall={(name, args) => run(name, args, false)}
         onActionFailed={(failure) => say({ failure })}
+        onSaved={slot === 'page' ? () => void (pageSaved.current = true) : undefined}
         onStopped={stop}
       />
     ) : null;
@@ -160,6 +181,8 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
   );
   return {
     shown,
+    openPage: shown?.page ? () => onPage(true) : null,
+    webApp: found?.webApp?.toString() ?? null,
     press,
     failure: state.failure,
     frame: !drawer ? <div hidden>{body}</div> : drawer.element && createPortal(body, drawer.element),

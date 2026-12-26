@@ -66,6 +66,26 @@ the wheel through the `server/icons/**/*` entry in `pyproject.toml`.
 be a second copy that drifts; instead the pack declares a `base` and the asset
 is `<leaf>.svg` under it.
 
+**A project or a person can own a pack too**: an `icon_pack` asset at
+`agentic-assets/icon_pack/<name>/`, with the same manifest and SVG artwork only.
+It is served at `/icon-packs/<kind>/`. Two checkouts of one project hold the same
+pack (the same asset id): it counts once, and the copy whose manifest is newest is
+served. Two different packs with one `kind` are an error on both. A pack whose
+folder is gone leaves the list.
+
+## The picker
+
+One grid, `IconGrid` (`ui/src/components/ui/icon-picker.tsx`), is behind every
+icon picker: tab, quick prompt, tag, agent, web app, and the icon of any asset or channel. It lists every pack
+(`ui/src/lib/pickable-icons.ts`): the user's and the project's own packs first,
+then the common lucide icons, then the shipped packs; a search also covers every
+other lucide icon. An icon is listed once per resolved tag, so `Slack`, which
+lucide's old name and `brands.slack` both answer for, shows once.
+
+What is saved is a lucide name (`Rocket`) or a full tag (`brands.slack`). Both
+resolve through `resolveIcon`, so whatever stores an icon must accept both. A
+`tintable: false` icon keeps its colours, so the colour swatches are off for it.
+
 ## The two shapes
 
 `IconSpec` and `IconPackSpec` (`flow_sdk/schema/data_spec/icon_spec.py`) are
@@ -75,6 +95,7 @@ misspelled manifest key is a load error.
 | Field | Why it exists |
 |---|---|
 | `kind` | the leaf; the full tag is `<pack.kind>.<kind>` |
+| `title` | what the picker shows, when the leaf does not say it (`gcp` → Google Cloud) |
 | `asset` | path under the pack's `base` |
 | `tintable` | **picks the render strategy** — see below |
 | `color` | a brand's own colour, declared once instead of at every call site |
@@ -171,6 +192,75 @@ Then run `pytest tests/unit/test_icon_spec.py`. The fence
 (`test_every_emitted_name_resolves_exactly`) is what catches the drift this
 system was built for — the same Drive source once shipped `GoogleDrive` on one
 branch and `HardDrive` on three others.
+
+## A thing with an icon of its own
+
+An asset, a channel, an app or an agent can have its own icon instead of its type's. **Its own file says it**, so it travels
+with the asset, and an older file is unchanged.
+
+| Key | What |
+|---|---|
+| `icon` (an agent: `avatar`) | a lucide name, a full tag or an emoji; absent = the type's icon |
+| `icon_pack` | the pack asset the icon comes from (`icon_pack-<id>`), only when Flowpad does not ship that pack |
+
+- **Which types**: those whose `TypeInfo.icon_field` names the field. A new one declares it, puts `OwnIcon` on its entity and
+  `OwnIconSpec` on its document; a parser without a document class reads both keys with `own_icon(header)`.
+  `tests/unit/test_own_icon.py` fails until the type is listed there. A nano-app says it in its own manifest. MCP servers, and
+  files with no place for a key (a spreadsheet, a session log), have none: their tab can.
+- **One writer**: `set_icon` (`flow_sdk/icons/own.py`), behind the `icon-set` action and `setOwnIcon` in the SDK. It refuses what
+  comes with Flowpad or a plugin, and says so when the file has a mistake that keeps it from being read.
+- **One list draws it**: `/api/v1/assets/shown-types` gives every row with an own icon, and `use-shown-types.tsx` keeps it
+  live. Draw a thing with `ShownEntityIcon` or `useThingIcon()` and pass its id (or path); `iconForType(type)` is for the type.
+- **A channel keeps its brand** as a small badge on the icon (`useSourceGlyphs`), so "Work WhatsApp" still reads as WhatsApp.
+- **Where a person changes it**: the icon beside the name in the address bar, and the big icon on a channel's or an app's page
+  (`EntityIconPicker`). An icon set on a tab still wins on that tab.
+- **An icon that did not come along**: sharing an asset in a conversation brings the whole pack its icon is in
+  ([asset exchange](snippets/asset-exchange.md)). When the pack is missing, the thing shows its type's icon, and the
+  conversation it came from (and its picker) offers to ask for the icons or install them.
+- A Flowpad older than this refuses an automation, a wizard or an app whose file has `icon_pack` (their files take no unknown
+  key), and an automation or a wizard with `icon`.
+
+## An icon somebody makes
+
+The wand beside a picker's search (`ui/src/components/icons/MakeIconButton.tsx`, a [Vibe button](modes/vibe_mode.md)) opens a
+chat with **Icon Builder**, an agent that comes with Flowpad (`flow_sdk/system_projects/flowpad_assistant/agentic-assets/agent/icon-builder/`),
+and its page beside it: `/dock/icon-builder?for=<TypeId>[&tab=1]`, without `for` when the icon is for nothing in particular. Icon
+Builder is also among a project's agents (`listed` in its `agent.json`). Asking any other chat for an icon opens the same page.
+
+- **The agent draws, the page does the rest.** The agent hands its icons over with `flow icons draft <file.svg>…` (`--icon <tag>`
+  for one Flowpad has, `--for <TypeId> [--tab]` when the page does not know yet); its job is the `icon-maker` skill. The page
+  (`ui/src/components/icons/IconBuilderPage.tsx`) shows them, the chosen one at the size of every place that will draw it, and
+  where it will be saved. It saves, takes back and downloads by itself, and then says in the chat what it did.
+- **Kept on the chat**: `context_data["icon_drafts"]` (`IconDraftsSpec`), written by `flow_sdk/icons/drafts.py`. Icons are only
+  added, so number 3 stays number 3; icons for another thing start a new page.
+- **An icon Flowpad has is set, not copied** (`brands.slack`): there is nothing to save. A brand it does not have is drawn in its
+  own colours.
+- **A drawing is only ever an image** (a mask, or an `<img>`), never part of the page, and is checked before it is kept.
+- **Download**, made in the browser (`icon-files.ts`): SVG; PNG and JPG at 512 × 512, a one-colour icon in black; IconSpec, a
+  `.zip` with a pack of this one icon that works unzipped in any project's `agentic-assets/icon_pack/`.
+- **Undo** puts back what was there before and deletes the new file, for the last save.
+
+**Where it is saved follows what it is for** (`icon_places`, the default first). Nothing is written before the Save button.
+
+| The icon of | Saved in | Or, if they choose it |
+|---|---|---|
+| a tab | **My icons**: `<user assets>/agentic-assets/icon_pack/my-icons-<machine>/` | the pack of the project the thing is in |
+| a quick prompt | My icons | the pack of the project it is kept in, if any |
+| an agent, a web app, a channel, or any other asset in a project | that project's pack: `<project>/agentic-assets/icon_pack/<project>-icons/` | My icons |
+| a tag, a personal channel, or anything in no project | My icons | |
+
+A personal pack has six letters of the machine's id in its name, so two people's icons never answer for one tag. Its `title`
+("Dana's icons") is what others see.
+
+- `save_icon` checks the drawing (`svg_text_problems`), adds it to the pack (creating the pack; a name in use gets a number,
+  never an overwrite), indexes it, and sets it: the type's `TypeInfo.icon_field`, the quick prompt's annotation, or the
+  tab's mark.
+- A folder that cannot be written refuses the save in words ("The acme folder is read-only."), and leaves nothing behind.
+- **It draws at once in every open window**: a pack's index event makes the app fetch the packs again (`ts_sdk/src/main.ts`). A
+  pack that arrives with a whole project's index, which sends no event per pack, shows after a reload.
+- A project's icon is a new file in the project, left uncommitted. Whoever does not have the pack (a teammate before it is
+  committed, the hub) sees the thing's normal fallback.
+- No button on the hub (no session can run there), and none that works while a tag has unsaved edits: the chat leaves the page.
 
 ## What is deliberately NOT in the icon system
 

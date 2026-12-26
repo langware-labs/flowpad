@@ -20,7 +20,7 @@ from flow_sdk.schema.data_spec.message_processing_spec import (
 )
 from flow_sdk.stream_inbox._locks import new_registry, single_flight
 from flow_sdk.stream_inbox.trust import BLOCKED, held
-from flow_sdk.tags.grammar import tag_is_within, to_tags
+from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tags
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.flow_message import FlowMessage
@@ -263,41 +263,42 @@ async def _update_message_processing(
         if values != before:
             await db.update_existing_data_fields(message_id, FlowMessage.get_type(), values)
 
-            # Only a change inside the classification tree can move the count of conversations waiting for a tag.
+            # Only the first tag inside the classification tree, or the last, moves the count of conversations
+            # waiting for one.
             from flow_sdk.schema.data_spec.stream_inbox_classification_spec import tags_under
 
             root = settings().root
             await db.after_commit(partial(_publish, message_id, wake_worker=wake_worker,
-                                          tags_changed=tags_under(tags, root) != tags_under(before["tags"], root)))
+                                          tags_changed=bool(tags_under(tags, root)) != bool(tags_under(before["tags"], root))))
         message.tags, message.message_processing = tags, state
         return message
 
 
-async def change_tags(message_id: str, *, add=(), remove=(), replace=None,
+async def change_tags(message_id: str, *, add=(), remove=(), replace=None, swap: tuple[str, str] | None = None,
                       source: TagAssignment | None = None):
     current = automation_assignment.get() or await _request_automation(message_id)
     source = source or (TagAssignment(source="automation", trigger_id=current[1], run_id=current[2])
                         if current and current[0] == message_id else TagAssignment())
     async def change(m, s):
-        from flow_sdk.builtin.tag import resolve_tag
+        from flow_sdk.tags.definitions import definitions
 
-        async def canonical(names):
-            result = []
-            for name in to_tags(names):
-                definition = await resolve_tag(name)
-                result.append(definition.name if definition is not None else name)
-            return result
+        known = await definitions()
+
+        def canonical(names):
+            return [known.canonical(name) for name in to_tags(names)]
 
         rules = await _rules()
-        additions = await canonical(add)
-        removals = list(dict.fromkeys([*to_tags(remove), *await canonical(remove)]))
-        replacement = await canonical(replace) if replace is not None else None
+        additions = canonical(add)
+        removals = list(dict.fromkeys([*to_tags(remove), *canonical(remove)]))
+        replacement = canonical(replace) if replace is not None else None
+        if swap is not None:  # one tag in the other's place; the message is read under the lock, so nothing is lost
+            replacement = swap_tag(m.tags, swap[0], *canonical([swap[1]]))
         return apply_delta(m.tags, s, add=additions, remove=removals, replace=replacement,
                            source=source, rules=await scoped_rules(m, rules))
 
     changed = await _update_message_processing(message_id, change, wake_worker=True)
     if source.source == "manual":
-        from flow_sdk.stream_inbox.classification import moderated  # noqa: PLC0415
+        from flow_sdk.stream_inbox.ground_truth import moderated  # noqa: PLC0415
 
         moderated(changed)   # a labelled message's ground truth follows a person's change
     return changed
@@ -421,16 +422,14 @@ async def _classify(message: FlowMessage) -> None:
         runs, s.classification_runs = s.classification_runs, True
         if not claimed:  # nothing was classified: no tags to apply, no rules to read
             return m.tags
-        from flow_sdk.builtin.tag import resolve_tag
+        from flow_sdk.tags.definitions import definitions
+        from flow_sdk.tags.ontology import OWN
 
         rules = await _rules()
-        current_tags = []
-        for name in tags if not error else ():
-            if name in s.suppressed_tags:
-                continue
-            definition = await resolve_tag(name)
-            if definition is not None and not definition.deprecated:
-                current_tags.append(definition.name)
+        known = await definitions()
+        # The tag as it is now: renamed since the classification started, or deleted.
+        found = [known.of(OWN.full(name)) for name in tags if not error and name not in s.suppressed_tags]
+        current_tags = [definition["name"] for definition in found if definition is not None]
         return apply_delta(m.tags, s, add=current_tags, source=TagAssignment(source="classification"),
                            rules=await scoped_rules(m, rules), start_automations=runs)
 

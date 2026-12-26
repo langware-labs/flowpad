@@ -1,4 +1,4 @@
-"""Applying a Stream Inbox classification, and keeping what was applied as ground truth.
+"""Applying a Stream Inbox classification, and keeping what was applied as ground truth (``ground_truth.py``).
 
 A ``stream_inbox.classification`` value only proposes. ``apply`` makes rows and tag tree changes real on a
 person's request -- no automation starts -- and every applied row becomes a row of the instance's kept
@@ -12,28 +12,22 @@ import asyncio
 from pathlib import Path
 from typing import Optional, Union
 
-from flow_sdk.core.log_dataset import KeptDataset, rows, spawn
-from flow_sdk.schema.data_spec.layout import ROWS_DIR
 from flow_sdk.schema.data_spec.stream_inbox_classification_spec import (
     StreamInboxClassification,
     TagTreeChange,
     TagValidation,
     tags_under,
 )
+from flow_sdk.stream_inbox.ground_truth import GROUND_TRUTH, truth_row
 from flow_sdk.tags.grammar import tag_is_within
 
-GROUND_TRUTH = KeptDataset(
-    "stream-inbox-tags", "StreamInboxTags", "stream_inbox.tags.dataset",
-    "Stream Inbox messages with the tag a person confirmed: applied classifications and later corrections. "
-    "The ground truth the tag classifier's eval runs on. Kept on this instance, never in a project.",
-)
 _ORDER = {"added": 0, "updated": 1, "moved": 2, "removed": 3}
 #: How many rows ``validate`` asks the decision model about at the same time.
 _VALIDATE_AT_ONCE = 4
 
 
 async def _tag(name: str):
-    """The live tag of exactly this name. Not ``resolve_tag``: that follows a rename to its successor."""
+    """The live tag of exactly this name. Never what it was renamed to."""
     from flow_sdk.builtin.tag import Tag  # noqa: PLC0415
 
     found = await Tag.get_by_id(Tag.allocate_id({"name": name}))
@@ -43,8 +37,8 @@ async def _tag(name: str):
 async def _apply_change(change: TagTreeChange, rules: list) -> str:
     """One tree change; ``applied``, or ``already`` when the tree is there (a second Apply is not an error)."""
     from flow_sdk.builtin.tag import Tag  # noqa: PLC0415
-    from flow_sdk.stream_inbox import tag_management  # noqa: PLC0415
     from flow_sdk.stream_inbox.message_tags import retag_as_classification  # noqa: PLC0415
+    from flow_sdk.stream_inbox.tag_carriers import tagged_messages  # noqa: PLC0415
 
     if change.op == "added":
         existing = await _tag(change.tag)
@@ -53,8 +47,8 @@ async def _apply_change(change: TagTreeChange, rules: list) -> str:
                 existing.color = change.color
                 await existing.save()
             return "already"
-        await Tag(name=change.tag, title=change.tag.rsplit(".", 1)[-1], description=change.meaning,
-                  color=change.color, stream_inbox=True).save()
+        await Tag.define(change.tag, title=change.tag.rsplit(".", 1)[-1], description=change.meaning,
+                         color=change.color, stream_inbox=True)
     elif change.op == "updated":
         tag = await _tag(change.tag)
         if tag is None:
@@ -69,11 +63,7 @@ async def _apply_change(change: TagTreeChange, rules: list) -> str:
             if await _tag(change.tag) is not None:
                 return "already"
             raise ValueError(f"{change.was} is not in the tag tree, so it cannot be moved.")
-        # A tag moves with everything under it: rename matches one exact name, so each child follows.
-        under = [t for t in await Tag.get_all({"deprecated": False}) if t.name != old.name and tag_is_within(t.name, old.name)]
-        await tag_management.rename(old, {"name": change.tag})
-        for child in sorted(under, key=lambda t: t.name):
-            await tag_management.rename(child, {"name": change.tag + child.name[len(old.name):]})
+        await Tag.rename(old.name, change.tag)   # everything under it moves along
     else:
         tag = await _tag(change.tag)
         if tag is None:
@@ -81,10 +71,9 @@ async def _apply_change(change: TagTreeChange, rules: list) -> str:
         if change.merged_into:
             if await _tag(change.merged_into) is None:
                 raise ValueError(f"{change.tag} is merged into {change.merged_into}, which is not in the tag tree.")
-            messages, _ = await tag_management._affected(tag)
-            for message in messages:
-                await retag_as_classification(str(message.id), add=[change.merged_into], remove=[tag.name], rules=rules)
-        await tag_management.delete(tag)
+            for message_id in await tagged_messages(tag.name):
+                await retag_as_classification(message_id, add=[change.merged_into], remove=[tag.name], rules=rules)
+        await Tag.remove(tag.name, detach=True)
     return "applied"
 
 
@@ -226,49 +215,6 @@ def submitted(ref: str) -> StreamInboxClassification:
     return resolve_ref(ref, _values())
 
 
-async def _truth_row(message, tag: str, source: str) -> dict:
-    """``message`` belongs under ``tag`` ('' = no tag fits): its ground-truth row, keyed by the message."""
-    from flow_sdk.stream_inbox.message_subject import message_state  # noqa: PLC0415
-    from flow_sdk.stream_inbox.message_tags import message_context  # noqa: PLC0415
-
-    # ``message_state``: a person applied this by hand, so a message they sent themselves is labelled too.
-    return {
-        "key": str(message.id),
-        "kind": "eval",
-        "input": (await message_context(message_state(message))).model_dump(mode="json"),
-        "ground_truth": {"tag": tag},
-        "data": {"source": source, "conversation_id": str(getattr(message, "conversation_id", "") or "")},
-    }
-
-
-async def truth() -> dict:
-    """``{dataset_id, tags: {message id: confirmed tag}}`` -- '' is "no tag fits"; no dataset before the first row."""
-    from flow_sdk.builtin.dataset import Dataset  # noqa: PLC0415
-
-    folder = GROUND_TRUTH.folder()
-    if not (folder / "dataset.json").is_file():
-        return {"dataset_id": None, "tags": {}}
-    indexed = await GROUND_TRUTH.indexed()
-    held = Dataset.at(folder)
-    tags = {row.name: ((held.row(row.name).get("ground_truth") or {}).get("tag") or "") for row in rows(folder)}
-    return {"dataset_id": str(indexed.id) if indexed is not None else None, "tags": tags}
-
-
-def moderated(message) -> None:
-    """A person changed a message's tags: when it is labelled, its ground truth follows (in the background).
-    One stat for the usual case -- a message nobody labelled."""
-    if message is None or not (GROUND_TRUTH.folder() / ROWS_DIR / str(message.id)).is_dir():
-        return
-    from flow_sdk.stream_inbox.message_tags import settings  # noqa: PLC0415
-
-    mine = tags_under(message.tags, settings().root)
-
-    async def follow():
-        await GROUND_TRUTH.put_many([await _truth_row(message, mine[0] if mine else "", "person")])
-
-    spawn(follow())
-
-
 async def apply(value: StreamInboxClassification, *, conversations: Optional[list[str]] = None,
                 tree: Union[bool, list[str]] = True) -> dict:
     """Make the proposal real for ``conversations`` (ids; None = every row) and the tree changes ``tree``
@@ -297,7 +243,7 @@ async def apply(value: StreamInboxClassification, *, conversations: Optional[lis
             failed[row.conversation_id] = f"{', '.join(missing)} is not in the tag tree." if missing else "The message is gone."
             continue
         applied.append(row.conversation_id)
-        truths.append(await _truth_row(message, row.proposed[0], "auto"))
+        truths.append(await truth_row(message, row.proposed[0], "auto"))
     if truths:
         await GROUND_TRUTH.put_many(truths)
     if applied:

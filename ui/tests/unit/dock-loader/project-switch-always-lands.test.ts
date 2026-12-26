@@ -39,7 +39,14 @@ import { dockForProjectEntry } from '@src/tabs/project-entry';
 import { resetTabContentLifecycleForTests } from '@src/tabs/tab-content-lifecycle';
 import { resetAgentAutoLaunchForTests } from '@src/agents/agent-auto-launch-redirect';
 import { ViewType } from '@src/types/ViewType';
-import { fakeTabStore, recordRequests, runDockLoader, seedBootstrap } from '../../utils/dock-loader-harness';
+import { projectScope } from '@src/lib/scope-filter';
+import {
+  fakeTabStore,
+  recordRequests,
+  runDockLoader,
+  seedBootstrap,
+  settleDockLoader,
+} from '../../utils/dock-loader-harness';
 
 /** The project being left. */
 const LEFT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -159,9 +166,9 @@ it("opening a session that showed another project's app lands on a strip holding
     parentTabId: parent.id,
   });
 
-  let url = `/dock/vibe/${host}?scope-mode=project&scope-activeProjectId=${LEFT}`;
-  let outcome = await runDockLoader(url);
-  while (outcome.outcome === 'redirect') outcome = await runDockLoader((url = outcome.location));
+  const { url, outcome } = await settleDockLoader(
+    `/dock/vibe/${host}?scope-mode=project&scope-activeProjectId=${LEFT}`,
+  );
 
   expect(outcome).toEqual({ outcome: 'ok' });
   expect(url).toContain(`micro_app-${MICRO_APP}`);
@@ -214,5 +221,61 @@ describe("a session's sub tab keeps the session's project", () => {
     expect(await runDockLoader(url)).toEqual({ outcome: 'ok' });
 
     expect(dataContext.project?.id).toBe(LEFT);
+  });
+});
+
+/**
+ * RCA 2026-12-25 (prod 0.2.302+local7): a session of another project, put in this strip by
+ * `flow show`. Its chip redirected to the session's own project, whose strip does not hold the
+ * tab: the window changed project and no tab was selected.
+ */
+describe("another project's content shown in this strip", () => {
+  const SESSION = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const dock = DockPointer.forShell(`agentic_process-${SESSION}`);
+
+  /** Load `url` with `shown` open as a guest tab here. Answers the pointers the load asked to save. */
+  async function open(url: DockPointer, shown = dock.presentedInProject(LEFT)) {
+    const tabs = fakeTabStore();
+    tabs.rows.push({
+      id: '77777777-7777-4777-8777-777777777777',
+      pointer: shown.toJSON() ?? '',
+      target_type: shown.targetTypeId!.type,
+      target_id: shown.targetTypeId!.id,
+      project_id: LEFT,
+      target_project_id: ENTERED,
+      name: 's',
+      visible: true,
+      last_active_at: 1,
+      tab_order: 0,
+    });
+    new AgenticProcess({ id: SESSION, name: 's', project_id: ENTERED } as never).markAsExpanded();
+    const log = recordRequests([
+      tabs,
+      (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
+    ]);
+    expect((await settleDockLoader(url.toUrl('/'))).outcome).toEqual({ outcome: 'ok' });
+    return log.filter((r) => r.path.endsWith('/new_tab')).map((r) => JSON.parse((r.body as { pointer: string }).pointer));
+  }
+
+  it.each([
+    ['its chip', dock.withScopeFilter(projectScope(LEFT))],
+    ['its bare address', dock],
+  ])("a session's %s stays on the strip holding its tab", async (_name, url) => {
+    expect(await open(url)).toEqual([]);
+    expect(dataContext.project?.id).toBe(LEFT);
+  });
+
+  it('"Open in <project>" enters its own project and takes the tab along', async () => {
+    const [moved] = await open(dock.inOwnProject(ENTERED));
+    expect(moved).toMatchObject({ pointer: dock.pointer, presentedIn: ENTERED });
+    expect(dataContext.project?.id).toBe(ENTERED);
+  });
+
+  it("a dependency's app stays its consumer's: naming the provider saves nothing", async () => {
+    const app = new DockPointer(ViewType.APP, `micro_app-${MICRO_APP}`, {
+      providerProject: ENTERED,
+      consumerProject: LEFT,
+    });
+    expect(await open(app.inOwnProject(ENTERED), app)).toEqual([]);
   });
 });

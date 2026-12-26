@@ -43,6 +43,8 @@ and its ``base`` says so, so the frontend resolves it like any other pack.
 
 **Two packs with one kind is an error, never a precedence.** Both are named in
 the problem and neither asset pack is served; a built-in pack keeps its kind.
+Two folders with one asset id are not two packs: they are copies of one (a second
+checkout of its project), and the copy written last is served.
 An asset pack is validated before anything of it is served: the manifest
 parses, its tags are legal, every asset exists inside the folder, and every SVG
 is inert (``svg_problems``). A failing icon is dropped and reported; the rest of
@@ -62,6 +64,7 @@ from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
+from flow_sdk.assets.identity import main_file_mtime
 from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.schema.data_spec.icon_spec import IconPackDocSpec, IconPackPayload, IconPackSpec, IconSpec
 from flow_sdk.schema.data_spec.spec import validation_summary
@@ -73,6 +76,23 @@ MANIFEST = "icon_pack.json"
 FAMILY = "icon_pack"
 #: The URL prefix an asset pack's files are served under: ``/icon-packs/<kind>/<asset>``.
 ASSET_PACK_ROUTE = "icon-packs"
+
+#: What every person's own pack starts with.
+PERSONAL_PACK = "my-icons"
+
+
+def my_pack_kind() -> str:
+    """The kind of the pack this Flowpad saves its person's icons in. Theirs alone: two packs of one kind are served to
+    nobody, and an icon somebody shares brings their pack here beside this one."""
+    from flow_sdk.utils.machine_id import desktop_instance_id  # noqa: PLC0415
+
+    return f"{PERSONAL_PACK}-{desktop_instance_id()[:6]}"
+
+
+def personal_pack_title(name: str) -> str:
+    """What everybody else calls ``name``'s own pack."""
+    return f"{name}'s icons" if name else ""
+
 
 _KEBAB = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])")
 
@@ -98,37 +118,42 @@ _UNSAFE_ELEMENTS = frozenset({"script", "foreignobject", "iframe", "embed", "obj
 
 
 def svg_problems(path: Path) -> list[str]:
+    """``svg_text_problems`` of a file."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{path.name}: unreadable ({exc})"]
+    return svg_text_problems(text, path.name)
+
+
+def svg_text_problems(text: str, name: str) -> list[str]:
     """Why an SVG is not safe to serve as an icon; ``[]`` when it is inert.
 
     An icon is a picture: no script, no event handler, nothing fetched from
     elsewhere. A DOCTYPE is refused outright -- it is how entities get in -- and
     a document that does not parse is a problem, not a crash of whoever indexes it.
     """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return [f"{path.name}: unreadable ({exc})"]
     if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
-        return [f"{path.name}: a DOCTYPE/ENTITY declaration is not allowed"]
+        return [f"{name}: a DOCTYPE/ENTITY declaration is not allowed"]
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as exc:
-        return [f"{path.name}: not well-formed XML ({exc})"]
+        return [f"{name}: not well-formed XML ({exc})"]
     if root.tag.rpartition("}")[2].lower() != "svg":
-        return [f"{path.name}: root element is not <svg>"]
+        return [f"{name}: root element is not <svg>"]
     problems: list[str] = []
     for el in root.iter():
-        name = el.tag.rpartition("}")[2].lower() if isinstance(el.tag, str) else ""
-        if name in _UNSAFE_ELEMENTS:
-            problems.append(f"{path.name}: <{name}> is not allowed")
+        element = el.tag.rpartition("}")[2].lower() if isinstance(el.tag, str) else ""
+        if element in _UNSAFE_ELEMENTS:
+            problems.append(f"{name}: <{element}> is not allowed")
         for attr, value in el.attrib.items():
             local = attr.rpartition("}")[2].lower()
             if local.startswith("on"):
-                problems.append(f"{path.name}: event handler {local!r} is not allowed")
+                problems.append(f"{name}: event handler {local!r} is not allowed")
             elif local == "href" and not value.strip().startswith("#"):
-                problems.append(f"{path.name}: external reference {value!r} is not allowed")
+                problems.append(f"{name}: external reference {value!r} is not allowed")
             elif "url(" in value.replace(" ", "").lower() and "url(#" not in value.replace(" ", "").lower():
-                problems.append(f"{path.name}: external url() in {local!r} is not allowed")
+                problems.append(f"{name}: external url() in {local!r} is not allowed")
     return problems
 
 
@@ -144,6 +169,10 @@ class AssetPack:
     folder: Path
     spec: Optional[IconPackSpec]
     problems: tuple[str, ...] = ()
+    #: The asset's id, which travels with its folder: two checkouts of one project hold the SAME pack.
+    id: str = ""
+    #: When its manifest was last written -- which copy of one pack is served.
+    written: int = 0
 
 
 def read_asset_pack(folder: Path) -> AssetPack:
@@ -200,9 +229,19 @@ def read_asset_pack(folder: Path) -> AssetPack:
     if not doc.icons:
         problems.append("the pack declares no icons")
     spec = IconPackSpec(
-        version=doc.version, kind=kind, base=f"{ASSET_PACK_ROUTE}/{kind}", license=doc.license, icons=kept,
+        version=doc.version, kind=kind, base=f"{ASSET_PACK_ROUTE}/{kind}", title=doc.title, license=doc.license, icons=kept,
     )
-    return AssetPack(folder, spec if kept else None, tuple(problems))
+    from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415 -- the type registry imports this module
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    try:
+        pack_id = SchemaRegistry.get(FAMILY).read_id(folder) or ""
+    except ValueError as exc:  # a damaged identity file: the pack still serves, as a pack of its own
+        pack_id = ""
+        problems.append(str(exc))
+    return AssetPack(
+        folder, spec if kept else None, tuple(problems), id=pack_id, written=main_file_mtime(FSRef(folder), MANIFEST),
+    )
 
 
 def asset_pack_folders(root: Path) -> list[Path]:
@@ -322,6 +361,8 @@ class IconRegistry:
 
         Folders that are gone from disk drop out; nothing indexed is re-read
         unless it is new to this process."""
+        for folder in [f for f in self._assets if not (f / MANIFEST).is_file()]:
+            self.remove_asset_pack(folder)
         try:
             from flow_sdk.builtin.icon_pack import IconPack  # noqa: PLC0415
 
@@ -329,26 +370,26 @@ class IconRegistry:
         except Exception:  # noqa: BLE001 -- no store (a bare CLI): the shipped packs still serve
             return
         for row in rows:
-            ref = getattr(row, "asset_ref", "") or ""
-            if not ref:
-                continue
-            folder = Path(ref)
-            folder = folder.parent if folder.name == MANIFEST else folder
-            if (folder / MANIFEST).is_file() and folder.resolve() not in self._assets:
-                self.add_asset_pack(folder)
+            # Every copy of the pack, not only the one the row names: the newest is served.
+            for ref in {row.asset_ref, *(copy.get("path") for copy in row.asset_occurrences)} - {"", None}:
+                folder = Path(ref)
+                folder = folder.parent if folder.name == MANIFEST else folder
+                if (folder / MANIFEST).is_file() and folder.resolve() not in self._assets:
+                    self.add_asset_pack(folder)
 
     @cached_property
     def _accepted(self) -> tuple[dict[str, AssetPack], dict[Path, list[str]]]:
         """(kind -> the asset pack serving it, folder -> collision problems)."""
         self._ensure_shipped()
         builtin = {p.kind for p in self._builtin}
-        by_kind: dict[str, list[AssetPack]] = {}
-        for pack in self._assets.values():
+        by_kind: dict[str, dict[str, AssetPack]] = {}
+        for pack in sorted(self._assets.values(), key=lambda p: p.written):  # a newer copy takes the older one's place
             if pack.spec is not None:
-                by_kind.setdefault(pack.spec.kind, []).append(pack)
+                by_kind.setdefault(pack.spec.kind, {})[pack.id or str(pack.folder)] = pack
         served: dict[str, AssetPack] = {}
         clashes: dict[Path, list[str]] = {}
-        for kind, claimants in by_kind.items():
+        for kind, copies in by_kind.items():
+            claimants = list(copies.values())
             if kind in builtin or len(claimants) > 1:
                 names = ([f"the built-in {kind!r} pack"] if kind in builtin else []) + [
                     str(p.folder) for p in claimants
@@ -375,6 +416,12 @@ class IconRegistry:
         """The folder serving asset pack ``kind`` -- what ``/icon-packs/<kind>/`` reads."""
         pack = self._accepted[0].get(kind)
         return pack.folder if pack is not None else None
+
+    def pack_id(self, ref: str) -> str:
+        """The id of the asset pack ``ref`` is drawn from; ``""`` for a built-in icon, a path or an emoji."""
+        found = self.resolve(ref)
+        pack = self._accepted[0].get(found.pack) if found is not None else None
+        return pack.id if pack is not None else ""
 
     def served_file(self, kind: str, asset: str) -> Optional[Path]:
         """The file behind ``/icon-packs/<kind>/<asset>`` -- only an asset a
@@ -503,7 +550,8 @@ class IconRegistry:
         if not ref or "/" in ref:
             return None
         try:
-            asked = icon_tag(ref)
+            # As written first: ``acme2-icons.leaf`` is a pack's own spelling, which ``kebab`` would break up.
+            asked = ref if ref in self._by_tag else icon_tag(ref)
         except (TypeError, ValueError):
             return None
 
@@ -553,10 +601,12 @@ class IconRegistry:
         Built through ``IconPackPayload`` rather than by patching a key into
         ``model_dump()`` output: a shape that travels IS a ``DataSpec``, so the
         payload a client receives is one the backend can parse back."""
+        mine = my_pack_kind()
         return [
             IconPackPayload(
                 **pack.model_dump(),
                 served=sorted(self._served.get(pack.kind, frozenset())) if pack.is_bundle else [],
+                mine=pack.kind == mine,
             ).model_dump(mode="json")
             for pack in self.packs
         ]

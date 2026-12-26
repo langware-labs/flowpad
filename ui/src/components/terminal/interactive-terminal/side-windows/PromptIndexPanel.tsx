@@ -5,7 +5,9 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { PrefKey, type AgenticProcess } from '@sdk';
 import { usePreference } from '@src/hooks/use-preference';
 import { cn } from '@src/lib/utils';
+import { useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { Checkbox } from '@src/components/ui/checkbox';
+import { Input } from '@src/components/ui/input';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
@@ -51,6 +53,8 @@ const SYSTEM_PROMPT_RE = /^\s*<([a-zA-Z][\w-]*)\b[^>]*>/;
 export function isSystemPrompt(text: string): boolean {
   return SYSTEM_PROMPT_RE.test(text);
 }
+
+const promptSearchText = (p: PromptEntry) => p.text;
 
 function formatTime(iso: string): string {
   try {
@@ -183,6 +187,7 @@ export const PromptIndexPanel: React.FC<PromptIndexPanelProps> = ({
   // the "Show all" escape hatch. When not advanced, showAll stays false so the
   // standard list always filters them out.
   const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState('');
 
   // Pin-from-history: library prompts keyed by normalized text. Disabled
   // (no query) when the host doesn't supply a process.
@@ -192,7 +197,8 @@ export const PromptIndexPanel: React.FC<PromptIndexPanelProps> = ({
   );
 
   const sortedPrompts = useMemo(() => {
-    const copy = [...prompts];
+    // `order` keys a row by its place in the full list, so searching never rebuilds the rows that stay.
+    const copy = prompts.map((p, order) => ({ ...p, order }));
     copy.sort((a, b) => {
       const ta = Date.parse(a.time);
       const tb = Date.parse(b.time);
@@ -205,22 +211,33 @@ export const PromptIndexPanel: React.FC<PromptIndexPanelProps> = ({
 
   // System (XML) prompts are hidden unless the advanced "Show all" toggle is on.
   const effectiveShowAll = isAdvanced && showAll;
-  const visiblePrompts = useMemo(
+  const listedPrompts = useMemo(
     () => (effectiveShowAll ? sortedPrompts : sortedPrompts.filter((p) => !isSystemPrompt(p.text))),
     [sortedPrompts, effectiveShowAll],
   );
-  const hiddenCount = sortedPrompts.length - visiblePrompts.length;
+  const hiddenCount = sortedPrompts.length - listedPrompts.length;
+
+  const visiblePrompts = useQuickSearchBy(promptSearchText, listedPrompts, query);
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex items-center justify-between gap-1.5 border-b px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
         <span className="flex items-center gap-1.5">
           <MessageSquare className="h-3.5 w-3.5 text-lime-400" />
           <span className="text-sm font-medium">
             <Trans>Prompts ({visiblePrompts.length})</Trans>
           </span>
         </span>
-        <div className="flex items-center gap-2">
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t`Search…`}
+          aria-label={t`Search prompts`}
+          className="h-6 min-w-20 flex-1 px-2 text-xs md:text-xs"
+          data-testid="prompt-index-search"
+        />
+        <div className="ms-auto flex items-center gap-2">
           {isAdvanced && (
             <label
               className="flex cursor-pointer select-none items-center gap-1 text-[10px] text-muted-foreground"
@@ -256,13 +273,11 @@ export const PromptIndexPanel: React.FC<PromptIndexPanelProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto p-1">
-        {prompts.length === 0 ? (
+        {visiblePrompts.length === 0 ? (
           <p className="mt-4 px-2 text-center text-xs text-muted-foreground">
-            <Trans>No prompts yet</Trans>
-          </p>
-        ) : visiblePrompts.length === 0 ? (
-          <p className="mt-4 px-2 text-center text-xs text-muted-foreground">
-            {isAdvanced ? (
+            {listedPrompts.length > 0 ? (
+              <Trans>No matches</Trans>
+            ) : isAdvanced && prompts.length > 0 ? (
               <Trans>Only harness entries here — enable “Show all” to view them.</Trans>
             ) : (
               <Trans>No prompts yet</Trans>
@@ -271,14 +286,14 @@ export const PromptIndexPanel: React.FC<PromptIndexPanelProps> = ({
         ) : (
           <TooltipProvider delayDuration={600}>
             <div className="flex flex-col gap-0.5">
-              {visiblePrompts.map((entry, i) => {
+              {visiblePrompts.map((entry) => {
                 const pinProcess = pinningEnabled ? process : null;
                 const pinnedPrompt = pinProcess
                   ? (byNormalizedText.get(normalizePromptText(entry.text)) ?? null)
                   : null;
                 return (
                   <PromptItem
-                    key={`${entry.time}-${i}`}
+                    key={`${entry.time}-${entry.order}`}
                     entry={entry}
                     onScrollToLine={onScrollToLine}
                     isPinned={!!pinnedPrompt}

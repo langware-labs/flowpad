@@ -10,6 +10,8 @@
 export interface IconSpec {
   /** The leaf segment — `slack`. */
   kind: string;
+  /** What a person reads, when the leaf does not say it (`gcp` -> `Google Cloud`). */
+  title?: string;
   /** Path to the artwork, relative to the pack's `base`. */
   asset?: string;
   /**
@@ -51,6 +53,10 @@ export interface IconPackSpec {
   kind: string;
   /** URL root the pack's asset paths hang off, relative to the backend origin. */
   base?: string;
+  /** What a person calls the pack ("Dana's icons"); empty = its kind says it. */
+  title?: string;
+  /** The pack this Flowpad saves its own person's icons in. */
+  mine?: boolean;
   license?: string;
   /** Empty means the pack declares a family the renderer already bundles. */
   icons?: IconSpec[];

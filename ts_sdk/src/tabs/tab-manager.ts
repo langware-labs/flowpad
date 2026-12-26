@@ -1,6 +1,8 @@
+import { buildDetached } from '../APIEntity';
 import type { IEntity } from '../IEntity';
 import type { IDockPointer } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
+import { EntityFactory } from '../schema/factory';
 import { EntityTypes } from '../schema/types';
 import { ViewType } from '../utils/ui/view-types';
 import { Tab, type ConfirmedStops, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
@@ -192,6 +194,25 @@ export class TabManager {
     // Lifecycle observers must settle before tab observers render this list.
     this.lifecycle.reconcile(this.snapshot);
     this.notify();
+  }
+
+  /**
+   * Show a tab this window just created without waiting for the full list, which is re-read behind it.
+   * `strip` is its project's tabs as the server answered: the new row goes after its neighbour there, and
+   * nothing else of that scoped list is adopted. A read already running may predate the row and would
+   * take it away again, so that one is waited for.
+   */
+  async adoptCreated(tab: Tab, strip: readonly Tab[]): Promise<readonly Tab[]> {
+    if (this.refreshInFlight) {
+      await this.refresh();
+      return this.snapshot;
+    }
+    const before = strip[strip.findIndex((row) => row.id === tab.id) - 1];
+    const others = this.snapshot.filter((row) => row.id !== tab.id);
+    const at = others.findIndex((row) => row.id === before?.id) + 1 || others.length;
+    this.adoptGlobal([...others.slice(0, at), tab, ...others.slice(at)]);
+    this.refreshInBackground();
+    return this.snapshot;
   }
 
   previewReorder(reorderId: string, afterId: string | null, beforeId: string | null): void {
@@ -444,11 +465,14 @@ export class TabManager {
       const type = (data as { type?: string | null } | null)?.type;
       if (type === EntityTypes.Shell || type === EntityTypes.AgenticProcess) return;
       const id = data?.id;
-      const name = (data as { name?: string | null } | null)?.name;
       const remote = (data as { remote?: unknown } | null)?.remote;
       if (!type || !id) return;
       const tab = this.snapshot.find((candidate) => tabOwnsTarget(candidate, id, type));
       if (!tab) return;
+      // As a tab is named when it opens (`getTabName`): a conversation, an app or an agent by its title.
+      const entity = EntityFactory.getEntityConstructor(type) ? buildDetached(() => EntityFactory.createEntity(data)) : null;
+      const said = entity && !entity.hasSyntheticDisplayName ? entity.displayName : null;
+      const name = said ?? (data as { name?: string | null }).name;
       const nameChanged = typeof name === 'string' && name.length > 0 && tab.name !== name;
       const remoteChanged = typeof remote === 'boolean' && tab.target_remote !== remote;
       if (!nameChanged && !remoteChanged) return;

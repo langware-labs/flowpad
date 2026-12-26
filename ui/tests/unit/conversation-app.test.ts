@@ -35,6 +35,16 @@ describe('what an app is sent', () => {
     expect(feed.next(talk(), messages, viewer)).toMatchObject({ reset: true, changed: { length: 500 } });
   });
 
+  it('the message the person clicked, and nothing when it is gone: they are on the newest', () => {
+    const feed = new AppFeed();
+    const messages = [row(1), row(2), row(3)];
+    const on = (selected?: string) => feed.next(talk(), messages, viewer, selected)?.current;
+    expect(on()).toBe('');
+    expect(on(uuid(1)), 'a click alone is news').toBe(uuid(1));
+    expect(on(uuid(1)), 'the same one is not').toBeUndefined();
+    expect(on(uuid(77)), 'one it does not have').toBe('');
+  });
+
   it('named fields only: who, when and what, never the row', () => {
     const [mine, theirs] = new AppFeed().next(talk(), [row(1, 'hi', { sender_id: ME }), row(2)], viewer)!.changed;
     expect([mine.mine, theirs.mine, theirs.sender_name]).toEqual([true, false, 'Dana']);
@@ -64,6 +74,14 @@ describe('what an app may show', () => {
     expect(Object.keys(shown.actions!)).toEqual(['m1']);
     expect([shown.panel?.title.length, shown.panel?.badge, shown.fold]).toEqual([40, undefined, ['m1']]);
     expect(readShown({ toolbar: Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, label: 'x' })) }, rules)!.toolbar!.length).toBe(8);
+  });
+
+  it('offers a full page only when the app says so, and draws a button whose work is done', () => {
+    expect([readShown({}, rules)!.page, readShown({ page: 'yes' }, rules)!.page, readShown({ page: true }, rules)!.page]).toEqual([false, false, true]);
+    const done = (value: unknown) => readShown({ actions: { m1: [{ id: 'r', label: 'Resolve', done: value }] } }, rules)!.actions!.m1[0].done;
+    expect(done({ label: 'Resolved', at: '2026-01-02T00:00:00Z' })).toEqual({ label: 'Resolved', at: '2026-01-02T00:00:00Z' });
+    expect(done({ label: 'Resolved', at: 'yesterday' })).toEqual({ label: 'Resolved', at: undefined });
+    expect([done(true), done({ at: '2026-01-02' }), done(undefined)]).toEqual([undefined, undefined, undefined]);
   });
 
   it('leaves the toolbar to the channel unless it names one, and has no tab without a title', () => {
@@ -114,17 +132,27 @@ describe('what may be folded', () => {
 
 describe('which app a conversation is shown through', () => {
   const chosen = `micro_app-${OTHER}`;
+  const needed = `micro_app-${uuid(70)}`;
+  const channels = `micro_app-${uuid(71)}`;
   /** The app is in one of the conversation's two context lists, marked or not. */
   const has = (list: 'private' | 'shared', data: Record<string, unknown> = {}) =>
     talk({ [`${list}_context_entities`]: [chosen], [`${list}_context_entity_data`]: { [chosen]: data } } as never);
   afterEach(() => void delete SHIPPED_APPS.fake);
 
-  it('the channel says, before what this computer chose', () => {
+  it('the channel says, then what this computer chose, then what the conversation needs once it is here', () => {
     SHIPPED_APPS.fake = () => Promise.resolve('');
-    const conversation = has('private', { role: 'app' });
-    expect(activeAppOf(conversation)).toMatchObject({ key: chosen, shipped: false });
-    vi.spyOn(conversation, 'channel_spec', 'get').mockReturnValue({ app: 'fake' } as never);
-    expect(activeAppOf(conversation)).toMatchObject({ key: 'fake', shipped: true });
+    const conversation = talk();
+    conversation.required_app = { typeid: `micro_app-${uuid(72)}`, name: 'board', local: '' };
+    expect(activeAppOf(conversation), 'not here: a plain conversation').toBeNull();
+    conversation.required_app = { ...conversation.required_app, local: needed };
+    expect(String(activeAppOf(conversation)?.webApp)).toBe(needed);
+    const own = has('private', { role: 'app' });
+    own.required_app = conversation.required_app;
+    expect(String(activeAppOf(own)?.webApp)).toBe(chosen);
+    const channel = vi.spyOn(own, 'channel_spec', 'get').mockReturnValue({ app: channels } as never);
+    expect(String(activeAppOf(own)?.webApp), 'the web app the channel comes with').toBe(channels);
+    channel.mockReturnValue({ app: 'fake' } as never);
+    expect(activeAppOf(own)).toEqual({ key: 'fake', webApp: null });
   });
   it('none for a plain conversation, and never one that was only shared into it', () => {
     expect(activeAppOf(talk())).toBeNull();

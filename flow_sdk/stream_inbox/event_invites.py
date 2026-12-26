@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from flow_sdk.contacts.identity import email_key, user_key
+
 logger = logging.getLogger(__name__)
 
 _UNSUBSCRIBE: list = []
@@ -48,11 +50,13 @@ async def ensure_user_calendar():
     return await source.save()
 
 
-def _is_me(address: str) -> bool:
+async def _my_keys() -> set[str]:
+    """Everything the local person is known by: who is signed in, and the accounts on their own profile."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.tasks.identity import local_email, local_user_id  # noqa: PLC0415
 
-    address = (address or "").strip().lower()
-    return bool(address) and address in {local_email(), local_user_id().lower()}
+    me = await User.get_local()
+    return {email_key(local_email()), user_key(local_user_id()), *(me.person_keys if me is not None else ())} - {""}
 
 
 async def _on_calendar(source: Any, event_id: str) -> Any:
@@ -96,7 +100,8 @@ async def take(message_id: str) -> bool:
         return False
     invite = EventInvite.model_validate(invited[1])
     # Only someone it names is invited.
-    if not any(_is_me(p.address) for p in invite.attendees):
+    mine = await _my_keys()
+    if not any(user_key(p.address) in mine for p in invite.attendees):
         return False
     source = await ensure_user_calendar()
     if source is None:
@@ -121,7 +126,7 @@ async def take(message_id: str) -> bool:
     await source.create_item({
         "uid": invite.event_id, **said, "my_answer": "none",
         "organizer": {"name": invite.organizer.name, "address": invite.organizer.address},
-        "attendees": [{"name": p.name, "address": p.address, "me": _is_me(p.address)} for p in invite.attendees],
+        "attendees": [{"name": p.name, "address": p.address, "me": user_key(p.address) in mine} for p in invite.attendees],
         "conversation_id": str(message.conversation_id or ""), "message_id": str(message.id),
     })
     return True

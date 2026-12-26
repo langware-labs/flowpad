@@ -158,11 +158,16 @@ knows where it was opened and what its job is, and the screen to work in beside 
 - **The chat is told** (`vibeTaskInstructions`, its standing instructions) the view, address and entity it was opened from,
   what it is about, what is beside it, and the task. **Ids only**: a title or a message is someone else's text. What the user
   wants to achieve is their first message; a caller that already has it passes `request`, sent as "To achieve: …".
+- `agent` names an agent that comes with Flowpad (`agent: 'icon-builder'`): the chat is opened as that agent (`Agent.use` with a
+  `SessionStartSpec`), which asks its own first question. When it is off or missing, the plain Vibe chat opens with `ask`.
+- `contextData` is what the page beside the chat finds on it (`context_data`).
 - **Nothing runs on the click.** The chat is created, or found by `chatKey` (the process's `context_key`), and waits.
 - `beside` opens as the chat's child tab (`openDocInChat`) and is its first `last_shown`, so a reload finds it again. Without
   `beside` it is a plain Vibe chat.
-- `useVibeTask(task)` is the same click for a control that is not a button (a menu row). `available` is false where no
-  session can run (the hub): offer nothing there.
+- `blocked` disables the button and is its reason on hover ("Save the tag first"): use it when opening the chat would lose
+  something on the page.
+- `useVibeTask(task)` is the same click for a control that is not a button (a menu row, a page's own ideas:
+  `open(request)`). `available` is false where no session can run (the hub): offer nothing there.
 - **The page and its chat work on the same thing** (`ui/src/hooks/use-chat-beside.ts`): `useChatBeside()` is the chat a page is open
   beside, `useTellChat(chat, state)` tells it what the page shows. The message automation page is the first
   (`docs/automations.md`).

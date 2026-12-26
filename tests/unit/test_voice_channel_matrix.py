@@ -17,6 +17,7 @@ from flow_sdk.builtin import agent_calls
 from flow_sdk.builtin.agent_calls import CALL_ENDED, CALL_FAILED, call_started
 from flow_sdk.builtin.agent_serve import admits
 from flow_sdk.builtin.conversation import Conversation
+from flow_sdk.builtin.conversation_channel import channel_spec
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import SourceStatus
 from flow_sdk.builtin.flow_message import FlowMessage
@@ -178,6 +179,19 @@ async def test_a_ring_on_a_line_that_is_off_is_refused_for_that_reason(line, cap
     assert f"refused: the line is {SourceStatus.DISABLED.value}" in caplog.text
     assert line.double.fake.verbs() == ["reject"] and "failed" not in caplog.text
     assert not await SourceItem.get_all({"data_source_id": str(line.source.id)})
+
+
+@on("line", VOICE_CHANNELS, indirect=True)
+async def test_a_call_with_somebody_on_it_is_hung_up_by_a_person_or_the_agent(line):
+    """The channel says it can (a sound file has nobody to hang up on); then the app has the button, the agent the
+    command, and the voice, which cannot hang up, hands the goodbye over."""
+    live_call, spec = line.capabilities.calls.live, channel_spec("voice", line.source.provider)
+    assert [a.id for a in spec.actions if a.ends] == (["hang_up"] if live_call else []) and spec.app == ""
+    conversation = await line.hold(await line.ring())
+    (turn,) = line.agent.turns
+    assert (f"flow conversation close {conversation}" in turn.body) is live_call
+    assert turn.tools == ((agent_calls.MAY_CLOSE,) if live_call else ())
+    assert "says goodbye or asks to hang up, always delegate" in agent_calls.voice_instructions(line.agent.agent, "Ada")
 
 
 @on("line", ["voice_phone", "voice_browser"], indirect=True)

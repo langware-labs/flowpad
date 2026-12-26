@@ -7,7 +7,8 @@ reused across calls. This module gives those collectors a cross-request cache
 keyed by transcript path and validated by ``(st_mtime_ns, st_size)`` — a row is
 served only while the file is byte-identical to when it was parsed, so cached
 values can never go stale (residual risk: a rewrite that preserves both mtime_ns
-and size, which no real transcript writer does).
+and size, which no real transcript writer does). An outdated row still tells a
+reader where it stopped (``stored``), so a grown file is not read again whole.
 
 Scope is deliberately narrow: the ``worker_history`` collectors read and write
 it, and ``cost_overview``'s loader reuses the class against its own
@@ -67,7 +68,13 @@ class WorkerSessionStatsCache:
         Read-only; a missing/corrupt/mismatched-schema db is an all-miss, never
         an error, and the file is never created here.
         """
-        if not keys:
+        expected = {k[0]: (k[1], k[2]) for k in keys}
+        return {path: payload for path, (validators, payload) in self.stored(list(expected)).items()
+                if validators == expected[path]}
+
+    def stored(self, paths: list[str]) -> dict[str, tuple[tuple[int, int], dict]]:
+        """``{path: ((mtime_ns, size), payload)}`` as last stored, whatever the file is now."""
+        if not paths:
             return {}
         try:
             conn = self._open_ro()
@@ -76,9 +83,7 @@ class WorkerSessionStatsCache:
         try:
             if self._user_version(conn) != SCHEMA_VERSION:
                 return {}
-            out: dict[str, dict] = {}
-            paths = [k[0] for k in keys]
-            expected = {k[0]: (k[1], k[2]) for k in keys}
+            out: dict[str, tuple[tuple[int, int], dict]] = {}
             # SQLite's default host-parameter cap is 999; chunk to stay under it.
             for start in range(0, len(paths), 900):
                 chunk = paths[start : start + 900]
@@ -88,15 +93,13 @@ class WorkerSessionStatsCache:
                     chunk,
                 ).fetchall()
                 for path, mtime_ns, size, payload in rows:
-                    if expected.get(path) != (mtime_ns, size):
-                        continue
                     try:
-                        out[path] = json.loads(payload)
+                        out[path] = ((mtime_ns, size), json.loads(payload))
                     except (TypeError, ValueError):
                         continue
             return out
         except sqlite3.Error as e:
-            logger.debug("[worker_history_cache] get_many failed: %s", e)
+            logger.debug("[worker_history_cache] read failed: %s", e)
             return {}
         finally:
             conn.close()

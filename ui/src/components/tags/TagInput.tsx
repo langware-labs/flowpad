@@ -13,6 +13,8 @@ export const MAX_SUGGESTIONS = 8;
  * valid tag (`Meeting Notes` → `meeting-notes`) and offered first, ahead of the
  * names already in use; Enter takes the highlighted row, `,` takes what was typed.
  *
+ * It finds things by their tags. What gives a thing its tags is `TagField`, which also makes a new one.
+ *
  * The suggestions sit INSIDE this element, not in a portal: a hover card that
  * holds this field closes when the pointer moves to anything portaled out of it.
  */
@@ -20,25 +22,19 @@ export function TagInput({
   tags,
   onAdd,
   onRemove,
-  hideTags = false,
-  suggestions,
 }: {
   tags: string[];
   onAdd: (tag: string) => void;
   onRemove: (tag: string) => void;
-  hideTags?: boolean;
-  /** The names to suggest. Absent: every tag name in use, fetched on first focus. */
-  suggestions?: string[];
 }) {
   const { t } = useLingui();
   const [input, setInput] = useState('');
   const [focused, setFocused] = useState(false);
   /** Names in use, fetched the first time the field is focused. */
-  const [fetched, setNames] = useState<string[] | null>(null);
-  const names = suggestions ?? fetched;
+  const [names, setNames] = useState<string[] | null>(null);
 
   const loadNames = () => {
-    if (suggestions || fetched !== null) return;
+    if (names !== null) return;
     setNames([]);
     void apiClient
       .get<{ names?: string[] }>('/api/v1/tags/names')
@@ -62,7 +58,7 @@ export function TagInput({
   return (
     <Command shouldFilter={false} className="relative h-auto overflow-visible bg-transparent" data-testid="tag-input">
       <div className="flex flex-wrap items-center gap-1">
-        {!hideTags && tags.map((tag) => (
+        {tags.map((tag) => (
           <span key={tag} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
             {tag}
             <button

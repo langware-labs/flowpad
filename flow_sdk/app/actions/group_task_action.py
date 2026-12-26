@@ -54,8 +54,9 @@ from flow_sdk.app.actions.task_assign_action import (
 from flow_sdk.app.actions.task_receive import _member_asset_ref, materialize_remote_task
 from flow_sdk.builtin.contacts_group import ContactsGroup
 from flow_sdk.builtin.task import Task
-from flow_sdk.builtin.user import normalize_email
+from flow_sdk.builtin.user import User, normalize_email
 from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.contacts.identity import key_of, keys_of
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.flowpad_types.enums.auth_enums import HubRole
@@ -80,16 +81,21 @@ _PARENT_DISPLAY_DATETIMES = ("due_at", "start_date")
 _PARENT_DISPLAY_COLLECTIONS = ("artifacts",)
 
 
-def _group_members(group: ContactsGroup, owner_email: str | None) -> tuple[list[str], list[dict]]:
-    """Normalized, deduped member emails minus the owner; email-less entries
-    are reported as failures (invitations are email-keyed)."""
+async def _group_members(group: ContactsGroup, owner_email: str | None) -> tuple[list[str], list[dict]]:
+    """Normalized, deduped member emails minus the owner, a member known by another account reached through their
+    contact; one with no email is reported as a failure (invitations are email-keyed)."""
     members: list[str] = []
     failed: list[dict] = []
     seen: set[str] = set()
-    for member in group.member_refs:
-        email = normalize_email(member.email)
+    known = {key: u for u in await User.holding(keys_of(group.contacts)) for key in u.person_keys}
+    for member in group.contacts:
+        key = key_of(member.channel, member.address)
+        if key.startswith("email:"):
+            email = normalize_email(member.address)
+        else:
+            email = known[key].email if key in known else None
         if not email:
-            label = member.name or member.user_id or "<unnamed contact>"
+            label = member.name or member.address
             failed.append({"email": None, "error": f"contact '{label}' has no email"})
             continue
         if email == owner_email or email in seen:
@@ -102,7 +108,7 @@ def _group_members(group: ContactsGroup, owner_email: str | None) -> tuple[list[
 async def _resolve_group(body: dict) -> ContactsGroup:
     """Resolve the contacts group from the action body: an explicit
     ``members`` list (frontend-computed group — membership is never stored,
-    so the client sends the participant dicts directly; wins over group_id)
+    so the client sends the members' accounts directly; wins over group_id)
     or a stored group by ``group_id``. The computed branch builds a transient
     group only ``_group_members`` will read — never saved."""
     raw_members = body.get("members")
@@ -216,7 +222,7 @@ async def create_group_task() -> ApiResponse:
         raise HTTPException(status_code=400, detail="create-group-task: a member task cannot be fanned out")
     group = await _resolve_group(body)
 
-    members, failed = _group_members(group, owner_email)
+    members, failed = await _group_members(group, owner_email)
     if not members and not failed:
         raise HTTPException(status_code=400, detail="create-group-task: the contacts group has no members")
 

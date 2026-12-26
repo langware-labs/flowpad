@@ -231,3 +231,24 @@ export function tagTree(names: string[]): Record<string, string[]> {
     [...children.entries()].map(([parent, kids]) => [parent, [...kids].sort()]),
   );
 }
+
+/** The tags under `root` (`''`: all of them) as the lines of a tree, intermediates included; `order` ranks siblings. */
+export function tagTreeRows(names: string[], root = '', order: (name: string) => number = () => 0) {
+  const tree = tagTree(names.filter((name) => !root || tagIsWithin(name, root)));
+  const rows: { name: string; depth: number }[] = [];
+  const walk = (parent: string, depth: number) => {
+    const under = [...(tree[parent] ?? [])].sort((a, b) => order(a) - order(b)); // equal ones stay A to Z
+    for (const name of under) {
+      rows.push({ name, depth });
+      walk(name, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return rows;
+}
+
+/** A thing's tags with `to` where `from` was; added when `from` is not there (any more). */
+export function swapTag(tags: unknown, from: string, to: string): string[] {
+  const list: string[] = toTags(tags);
+  return [...new Set(list.includes(from) ? list.map((tag) => (tag === from ? to : tag)) : [...list, to])];
+}

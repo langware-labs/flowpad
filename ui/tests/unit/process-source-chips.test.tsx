@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({
   useEntity: (tid: unknown) => (state.rows[String(tid)] ? { data: state.rows[String(tid)] } : state.entity),
+  useEntitiesQuery: () => ({ data: [] }),
 }));
 vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({ localUser: { id: 'me' } }) }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({

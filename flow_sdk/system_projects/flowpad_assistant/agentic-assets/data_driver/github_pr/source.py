@@ -12,8 +12,11 @@ old its last update: the open PRs are a small, live set, unlike a mailbox's unbo
 
 **The cursor is a high-water mark on ``updated``.** The searches (``is:pr is:open author:@me``, ``review-requested:@me`` and ``mentions:@me`` by default, merged)
 is read sorted by ``updated`` ascending, a search page at a time; the resume cursor carries the
-newest ``updated`` seen and the next pass narrows to ``updated:>=<mark>``. A PR seen again yields
+newest ``updated`` seen and the next pass reads the PRs updated since. A PR seen again yields
 the same keys, so re-reading is free (the application's digest absorbs it).
+
+**A person has 30 searches a minute on GitHub**, shared by every app they are signed in to. So a later
+pass searches once: the open PRs, which it needs to see who left, also name the ones that changed.
 
 **A page is a slice of items, not of PRs.** One PR is many messages, so a continuation carries the
 search page AND how many of its items were handed out already.
@@ -110,6 +113,13 @@ _MARKS = {
 }
 
 
+def _changed(prs: list[dict], since: datetime, page: int) -> tuple[list[dict], bool]:
+    """Page ``page`` of the PRs updated since (the mark's own second included), and whether more follow."""
+    floor, start = since.replace(microsecond=0), (page - 1) * SEARCH_PAGE
+    changed = [pr for pr in prs if (_parse_time(pr.get("updated_at")) or floor) >= floor]
+    return changed[start:start + SEARCH_PAGE], start + SEARCH_PAGE < len(changed)
+
+
 def _merge(lists: list[list[dict]], reverse: bool = False) -> list[dict]:
     """PRs from several searches as one list: each PR once, ordered by ``updated_at``."""
     unique: dict[str, dict] = {}
@@ -194,6 +204,7 @@ class GithubPrSource(MessageSource):
         calls=Calls.NONE,
         account_key="",
     )
+    proves_sender = True
     #: The open PRs are a small, live set: a first read lists every one, however long it has been quiet.
     windowed = False
     #: A normal pass hands out a whole search page of PRs at once.
@@ -201,9 +212,13 @@ class GithubPrSource(MessageSource):
     actions: ClassVar[tuple[ActionSpec, ...]] = (
         ActionSpec(id="approve", label="Approve", icon_name="CheckCircle", done_mark="approved"),
         ActionSpec(id="request_changes", label="Request changes", icon_name="CircleAlert", needs_text=True, done_mark="changes_requested"),
-        ActionSpec(id="merge", label="Merge", icon_name="GitMerge", confirm="Merge this pull request into its base?", destructive=True),
-        ActionSpec(id="close", label="Close", icon_name="Archive", confirm="Close this pull request?", destructive=True),
+        ActionSpec(id="merge", label="Merge", icon_name="GitMerge", confirm="Merge this pull request into its base?", destructive=True, ends=True),
+        ActionSpec(id="close", label="Close", icon_name="Archive", confirm="Close this pull request?", destructive=True, ends=True),
     )
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        return tuple(binding.account_identities[:1])  # ``whoami``: the login
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
@@ -282,11 +297,16 @@ class GithubPrSource(MessageSource):
         state: dict = {"page": 1, "skip": 0, **(_decode(cursor) if cursor is not None else {})}
         since = _stamp(state.get("mark")) if cursor is not None else query.since if query is not None else None
 
-        prs, more = await self._search_page(since, page=state["page"])
+        # The open PRs, once this pass has read them all: a later pass always does, a first one when they fit its first page.
+        whole, complete = await self._open_prs() if since is not None else (None, False)
+        if complete:
+            prs, more = _changed(whole, since, state["page"])
+        else:
+            prs, more = await self._search_page(since, page=state["page"])
+            if since is None and state["page"] == 1 and not more:
+                whole = prs
         items = await self._gather_messages(prs, since)
         top = _latest(since, _stamp(state.get("top")), *(_parse_time(pr.get("updated_at")) for pr in prs))
-        # This pass's own first page held every open PR: the open set needs no second read.
-        whole = prs if since is None and state["page"] == 1 and not more else None
 
         # A pass starting from a resume cursor first ends the PRs that left the search since.
         open_now: Optional[list[str]] = None
@@ -325,10 +345,14 @@ class GithubPrSource(MessageSource):
 
     async def _open_keys(self, prs: Optional[list[dict]] = None) -> list[str]:
         """Every open PR the searches list now, as ``<owner>/<repo>#<n>``, oldest update first.
-        ``prs`` — this pass's own unnarrowed first search page — is reused when it held them all."""
-        if prs is None:
-            prs = _merge(await asyncio.gather(*(self._every_open(q) for q in await self._searches(None))))
-        return [_key(pr) for pr in prs]
+        ``prs`` — the open PRs this pass already read — is reused."""
+        return [_key(pr) for pr in (prs if prs is not None else (await self._open_prs())[0])]
+
+    async def _open_prs(self) -> tuple[list[dict], bool]:
+        """Every open PR the searches list now, oldest update first; and whether that is all of them
+        (a search stops at ``SEEN_CAP``, short of the newest)."""
+        lists = await asyncio.gather(*(self._every_open(q) for q in await self._searches(None)))
+        return _merge(lists), all(len(rows) < SEEN_CAP for rows in lists)
 
     async def _every_open(self, query: str) -> list[dict]:
         """Every PR one search lists, up to ``SEEN_CAP``."""

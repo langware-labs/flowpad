@@ -9,11 +9,13 @@ claims a shipped source's name.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
 from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.ingest.driver_registry import DriverLoadError, content_hash, load_driver
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -124,9 +126,10 @@ def test_every_shipped_driver_has_the_family_its_items_are():
     )
 
 
-def test_an_import_error_is_a_load_error_naming_the_file(tmp_path):
+@pytest.mark.parametrize("source", ["import no_such_module_anywhere\n", "raise SystemExit(1)\n"])
+def test_an_import_error_is_a_load_error_naming_the_file(tmp_path, source):
     with pytest.raises(DriverLoadError, match="source.py failed to import"):
-        load_driver(_folder(tmp_path, source="import no_such_module_anywhere\n"))
+        load_driver(_folder(tmp_path, source=source))
 
 
 def test_a_changed_folder_loads_as_a_new_module(tmp_path):
@@ -159,6 +162,39 @@ async def test_an_authored_folder_loads_on_first_use(tmp_path, monkeypatch):
         assert driver_registry.load_error_for("wiki-authored") == ""
     finally:
         DRIVERS.unregister("wiki-authored")
+
+
+async def test_a_removed_folder_is_no_driver_and_its_kinds_are_free_again(tmp_path, monkeypatch):
+    """Its code ran on until the next start, and another driver naming the same kind could not load."""
+    from flow_sdk.ingest import driver_registry
+    from flow_sdk.ingest.driver_runtime import DRIVERS
+
+    source = """
+from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.sources.families import RecordSource
+
+
+class Page(DataSpec):
+    spec_kind = "wiki.page"
+
+
+class WikiSource(RecordSource):
+    provider = "{name}"
+"""
+    here = {name: _folder(tmp_path, name=name, source=source) for name in ("wiki-one", "wiki-two")}
+    monkeypatch.setattr(driver_registry, "_authored_folder", lambda name: _async(here.get(name)))
+    try:
+        assert await DataDriver.find("wiki-one") and await DataDriver.find("wiki-two") is None
+        shutil.rmtree(here.pop("wiki-one"))
+        assert await DataDriver.find("wiki-two")
+        assert await DataDriver.find("wiki-one") is None
+        shutil.rmtree(here.pop("wiki-two"))
+        here["wiki-one"] = _folder(tmp_path, name="wiki-one", source=source)  # the very same one, installed again
+        assert await DataDriver.find("wiki-one")
+        assert any("wiki.page" in kind for kind in SchemaRegistry._kinds), "its messages would have no type until a restart"
+    finally:
+        for name in ("wiki-one", "wiki-two"):
+            DRIVERS.unregister(name)
 
 
 async def test_a_name_no_driver_answers_is_loud_on_get_and_none_on_find(monkeypatch):

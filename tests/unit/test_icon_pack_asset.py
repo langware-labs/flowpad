@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import shutil
 from pathlib import Path
 
 import pytest
 
+from flow_sdk.assets.identity import folder_json_identity
 from flow_sdk.assets.types.chart import chart_icon_problems
 from flow_sdk.assets.types.icon_pack import extract_icon_pack
 from flow_sdk.fs_store.fs_ref import FSRef
@@ -89,6 +92,26 @@ def test_two_packs_with_one_kind_is_an_error_naming_both(tmp_path, registry):
     assert registry.problems(a) == problems
     assert registry.resolve("dup.x") is None  # neither wins
     assert registry.served_file("dup", "assets/x.svg") is None
+
+
+def test_two_checkouts_of_one_pack_serve_the_copy_written_last(tmp_path, registry):
+    a = make_pack(tmp_path / "a", "v", "dup", {"x": SVG})
+    folder_json_identity().stamp(a, "00000000-0000-4000-8000-000000000004")
+    b = tmp_path / "b" / "agentic-assets" / "icon_pack" / "v"
+    shutil.copytree(a, b)
+    os.utime(a / "icon_pack.json", ns=(1, 1))
+
+    assert registry.add_asset_pack(b) == registry.add_asset_pack(a) == []
+    assert registry.asset_folder("dup") == b.resolve()
+
+
+@pytest.mark.asyncio
+async def test_a_pack_deleted_from_disk_is_no_longer_offered(tmp_path, registry):
+    folder = make_pack(tmp_path, "v", "gone", {"x": SVG})
+    registry.add_asset_pack(folder)
+    shutil.rmtree(folder)
+    await registry.sync_indexed()
+    assert "gone" not in {p.kind for p in registry.packs}
 
 
 def test_an_asset_pack_cannot_take_a_built_in_kind(tmp_path, registry):

@@ -53,6 +53,14 @@ class ExpressionNode(BaseModel):
         super().__init__(**data)
 
 
+def any_like(*pairs: "tuple[str, str]") -> ExpressionNode:
+    """The match for rows where ANY ``(field, text)`` pair holds — the field contains the text."""
+    return ExpressionNode(
+        op=QueryOp.OR,
+        operands=[ExpressionNode(op=QueryOp.LIKE, operands=[field, f"%{text}%"]) for field, text in pairs],
+    )
+
+
 #: The edge types an ``$EDGE`` test may name. A kind is a plain word ("" = any kind) — each type's kinds
 #: are declared where its edges are written, so a new one needs nothing here.
 EDGE_TYPES = frozenset({"context", "role"})

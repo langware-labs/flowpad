@@ -41,7 +41,6 @@ import { drawInline } from './inline-markdown';
 import { applyLwEdit, type LwEdit } from './lw-edit';
 import { addExceptions, followEdit, syncPanels, type Panel } from './lw-exceptions';
 import {
-  basisWords,
   LW_BASES,
   parseLwBlock,
   type LwBasis,
@@ -52,6 +51,7 @@ import {
   type LwStatement,
   splitAbout,
 } from './lw-schema';
+import { basisWords } from '@src/components/ui/basis-badge';
 import { chipRow, fileNameChip, siteChip } from './site-chip';
 import { resolveRelPath } from './source-location';
 
@@ -171,7 +171,7 @@ function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HT
   if (!statement.basis) return null;
   const words = basisWords();
   if (pick) {
-    const select = el('select', 'lw-card-badge');
+    const select = el('select', 'basis-badge');
     select.setAttribute('data-testid', 'lw-basis');
     select.setAttribute('aria-label', t`Change state`);
     select.title = t`Change state`;
@@ -180,7 +180,7 @@ function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HT
     select.addEventListener('change', () => pick(select.value as LwBasis));
     return select;
   }
-  const badge = el('span', 'lw-card-badge', words[statement.basis]);
+  const badge = el('span', 'basis-badge', words[statement.basis]);
   badge.dataset.basis = statement.basis;
   return badge;
 }

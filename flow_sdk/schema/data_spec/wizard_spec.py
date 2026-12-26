@@ -191,6 +191,8 @@ class WizardSpec(DataSpec):
     version: int = 1
     enabled: bool = True
     icon: str = "Wand2"
+    #: The icon pack ``icon`` comes from, as ``OwnIconSpec.icon_pack``.
+    icon_pack: Optional[str] = None
     #: Show this wizard as a dismissible overlay instead of a full editor page, started from its own
     #: Start button. For a wizard someone glances at and can set aside — never for one they are
     #: meant to sit and edit beside its own document.

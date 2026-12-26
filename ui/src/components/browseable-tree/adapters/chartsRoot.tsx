@@ -9,7 +9,7 @@ import type { SearchResult } from '@src/hooks/use-asset-search';
 import type { Browseable, BrowseableRoot } from '@src/components/browseable-tree/types';
 import { DEFAULT_ASSET_FILTER } from '@src/components/assets/assetFilter';
 import { refreshNode } from '@src/components/browseable-tree/refresh-store';
-import { EntityIcon } from '@src/components/graph-view/ui/EntityIcon';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { assetRowOpen } from '../open';
 import {
   assetTypeRoot,
@@ -133,7 +133,7 @@ export function chartsRoot(type: AssetTypeInfo, deps: ChartsRootDeps): Browseabl
       id,
       kind: 'asset',
       label: d.name,
-      icon: <EntityIcon type={type} density="compact" className="h-3.5 w-3.5 flex-shrink-0" />,
+      icon: <ShownEntityIcon type={type} id={new TypeId(typeid).id} density="compact" className="h-3.5 w-3.5 flex-shrink-0" />,
       hasChildren: true,
       ...assetRowOpen(
         { record_id: typeid, record_type: type, asset_ref: ref },

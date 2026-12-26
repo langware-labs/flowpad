@@ -6,11 +6,12 @@ import apiClient, { getErrorMessages } from './client';
 import config from './config';
 import { sdkConfig } from './config/index';
 import { SubAgent, ComputeNode, Project, User, Visitor, WebDomain } from './entities';
-import { loadIconPacks } from './icons/registry';
+import { subscribeToEntityOps } from './FlowSync/entity-ops';
+import { fetchIconPacks, loadIconPacks } from './icons/registry';
 import type { IconPackSpec } from './icons/types';
 import { dataContext, isTypeId, TypeId } from './FlowSync';
 import { snifferManager } from './services/snifferManager';
-import { markHubModeReady, setSupportedPagesForHubMode } from './utils/hub-runtime';
+import { isHubOnly, markHubModeReady, setSupportedPagesForHubMode } from './utils/hub-runtime';
 import { RuntimeKind } from './utils/runtime';
 import { ActionInfo } from './models';
 import { navigator } from './services/navigationService';
@@ -248,6 +249,10 @@ export function asyncSdkInit(): Promise<void> {
           run('cloud-listeners', () => cloudManager.startSubscriptions()),
           run('privacy-listeners', () => privacyManager.startSubscriptions()),
           run('sentry-info-listener', () => sentryInfoListener.startSubscriptions()),
+          // A pack added, changed or removed here: every open window draws the new icons, without a reload.
+          run('icon-packs', async () => {
+            if (!isHubOnly()) subscribeToEntityOps('icon_pack', () => void fetchIconPacks().catch(console.warn));
+          }),
         ]);
         if (dataContext.user) await ConnectionManager.getInstance().connect();
       }),

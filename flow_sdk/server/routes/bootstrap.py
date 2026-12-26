@@ -694,10 +694,10 @@ async def get_or_create_local_user() -> User:
             logging.info(f"Desktop user {desktop_user.id} has no email, setting default: {default_email}")
             desktop_user.email = default_email
             await desktop_user.save()
-        # Refresh name from git config user.name unless the user manually overrode it
-        manually_overridden = desktop_user.name_overridden
+        # Refresh name from git config user.name, unless the user typed one or is called by their Flowpad account
+        named = desktop_user.name_overridden or bool(desktop_user.user_id)
         git_name = await asyncio.to_thread(get_name)
-        if not manually_overridden and git_name and desktop_user.name != git_name:
+        if not named and git_name and desktop_user.name != git_name:
             old_name = desktop_user.name
             desktop_user.name = git_name
             await desktop_user.save()
@@ -718,13 +718,13 @@ async def get_or_create_local_user() -> User:
         if not existing_by_uname.desktop:
             existing_by_uname.desktop = True
             await existing_by_uname.save()
-        # Update email/name: prefer git config user.name unless manually overridden
+        # Update email/name: prefer git config user.name, unless the user typed one or is called by their Flowpad account
         email = await asyncio.to_thread(get_email) or get_default_desktop_email()
         git_name = await asyncio.to_thread(get_name)
         name_from_email = email.split("@")[0].replace(".", " ").title()
-        manually_overridden = existing_by_uname.name_overridden
+        named = existing_by_uname.name_overridden or bool(existing_by_uname.user_id)
         needs_email_update = not existing_by_uname.email
-        needs_name_update = not manually_overridden and (
+        needs_name_update = not named and (
             existing_by_uname.name == "Local Desktop User" or (git_name and existing_by_uname.name != git_name)
         )
         if needs_email_update or needs_name_update:
@@ -2359,6 +2359,7 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     place would write through to the cache, which is the same bug wearing a
     different hat.
     """
+    from flow_sdk.icons import icons as icon_registry  # noqa: PLC0415
     from flow_sdk.instance_settings.runtime import resolve_runtime  # noqa: PLC0415
     from flow_sdk.instance_settings.sentry_info import get_sentry_info  # noqa: PLC0415
 
@@ -2370,6 +2371,8 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     update: dict = {
         "runtime": runtime,
         "sentry_info": get_sentry_info() if runtime.kind == RuntimeKind.SANDBOX else None,
+        # An icon saved a moment ago is drawn after a reload too.
+        "icon_packs": icon_registry.payload(),
     }
     # Two sources, in priority order, and the order is the whole point: a box the
     # hub has just set up opens on the project it was BUILT for, and every load
@@ -2493,7 +2496,6 @@ async def initialize_bootstrap() -> BootstrapInfo:
         _bootstrap_cache = BootstrapInfo(
             info_available=True,
             types=build_all_type_payloads(),
-            icon_packs=icon_registry.payload(),
             user=entity_to_dict(user),
             domain=None,
             visitor=None,

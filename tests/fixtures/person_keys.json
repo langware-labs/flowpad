@@ -1,0 +1,11 @@
+[
+  { "kind": "email", "channel": "gmail", "address": " Dana@Acme.example ", "key": "email:dana@acme.example" },
+  { "kind": "handle", "channel": "teams", "address": "Dana@Acme.example", "key": "email:dana@acme.example" },
+  { "kind": "phone", "channel": "whatsapp", "address": "972500000142", "key": "phone:972500000142" },
+  { "kind": "phone", "channel": "voice", "address": "+972 (50) 000-0142", "key": "phone:972500000142" },
+  { "kind": "phone", "channel": "voice", "address": "Browser Guest", "key": "voice:browser guest" },
+  { "kind": "flowpad", "channel": "helpdesk", "address": "0B2F-Dana", "key": "flowpad:0b2f-dana" },
+  { "kind": "handle", "channel": "slack", "address": "U0456EFGH", "key": "slack:u0456efgh" },
+  { "kind": "handle", "channel": "telegram", "address": "972500000142", "key": "telegram:972500000142" },
+  { "kind": "email", "channel": "email", "address": "", "key": "" }
+]

@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.utils.loop_locks import SharedReads
 
 if TYPE_CHECKING:
     from flow_sdk.db.drivers.db_driver import DBDriver
@@ -353,6 +354,8 @@ async def clear_index(types: list[str] | None = None) -> ClearResult:
 # Status
 # ---------------------------------------------------------------------------
 
+_STATUS_READS = SharedReads()
+
 
 async def get_index_status(
     types: list[str] | None = None,
@@ -371,7 +374,13 @@ async def get_index_status(
 
     ``stale`` means "changes pending next index", not a 24h timer.
     Orphan counts come from a scan, not from here.
+
+    Every open page asks this at once when an index run ends, so equal questions share one read.
     """
+    return await _STATUS_READS.get(repr((types, scope)), lambda: _read_index_status(types, scope))
+
+
+async def _read_index_status(types: list[str] | None, scope: ScopeFilter | None) -> IndexStatus:
     import asyncio  # noqa: PLC0415
 
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
@@ -393,7 +402,7 @@ async def get_index_status(
         return {t: FSRecord.type_has_pending_changes(t) for t in target_types}
 
     stale_by_type = await asyncio.to_thread(_stale_by_type)
-    nested = await _nested_counts(driver, scope)
+    nested = await _nested_counts(driver, scope, target_types)
     counts = await _counts_by_type(driver, target_types, scope, nested)
 
     for type_name in target_types:
@@ -434,8 +443,10 @@ async def get_index_status(
     )
 
 
-async def _nested_counts(driver, scope: object | None, *, shown: bool = False) -> dict[str, int]:
-    """Per-type count of rows nested inside a browseable asset, or ``{}``.
+async def _nested_counts(
+    driver, scope: object | None, target_types: list[str], *, shown: bool = False
+) -> dict[str, int]:
+    """Per target type, the count of rows nested inside a browseable asset, or ``{}``.
 
     Fetched ONCE per status/stats call (one grouped query), not per type.
     Fails soft to ``{}`` — a driver without the method, or a query error,
@@ -445,7 +456,7 @@ async def _nested_counts(driver, scope: object | None, *, shown: bool = False) -
 
     try:
         return await driver.count_nested_entities_by_type(
-            tuple(SchemaRegistry.browseable_type_names()), scope=scope, shown=shown
+            tuple(SchemaRegistry.browseable_type_names()), scope=scope, shown=shown, types=target_types
         )
     except Exception:
         return {}
@@ -460,7 +471,7 @@ async def _counts_by_type(
     shown: bool = False,
 ) -> dict[str, int]:
     """Live count per target type, minus ``nested`` rows so badges match the top-level list (never below 0)."""
-    counts = await driver.count_entities_grouped_by_type(scope=scope, shown=shown)
+    counts = await driver.count_entities_grouped_by_type(scope=scope, shown=shown, types=target_types)
     return {t: max(0, counts.get(t, 0) - nested.get(t, 0)) for t in target_types}
 
 
@@ -475,8 +486,8 @@ async def get_asset_stats(scope: ScopeFilter | None = None) -> AssetStats:
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     driver = get_db_driver()
-    nested = await _nested_counts(driver, scope, shown=True)
     target_types = [*SchemaRegistry.get_default_index_types(), *(info.type_name for info in SchemaRegistry.views())]
+    nested = await _nested_counts(driver, scope, target_types, shown=True)
     per_type = await _counts_by_type(driver, target_types, scope, nested, shown=True)
     return AssetStats(per_type=per_type, total=sum(per_type.values()))
 

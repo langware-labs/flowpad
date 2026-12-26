@@ -33,7 +33,7 @@ async def reconcile_published_cache(rec) -> None:
     manifest names, clear it on rows it no longer names, and repair a stale
     ``rel_path`` when the referenced asset was proven to have moved."""
     from flow_sdk.assets.project_manifest import ManifestError, publish, read_manifest, rel_path_for  # noqa: PLC0415
-    from flow_sdk.builtin.project_manifest import rows_by_id  # noqa: PLC0415
+    from flow_sdk.builtin.project_manifest import rows_of_entries  # noqa: PLC0415
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
     from flow_sdk.schema.data_spec.project_manifest_spec import PUBLISHABLE_TYPES  # noqa: PLC0415
@@ -59,15 +59,11 @@ async def reconcile_published_cache(rec) -> None:
 
         namespace_roots.remember(spec.ns, mount)
 
-    wanted = {entry.typeid: entry for entry in spec.entries}
-
     # 1. Rows the manifest names: cache on, rel_path repaired if the row moved.
-    by_type: dict[str, list[str]] = {}
+    found = await rows_of_entries(mount, spec.entries)
+    wanted = {*spec.typeids, *(str(ent.typeid) for ent in found.values())}
     for entry in spec.entries:
-        by_type.setdefault(entry.type, []).append(entry.id)
-    found = {t: await rows_by_id(t, ids) for t, ids in by_type.items()}
-    for entry in spec.entries:
-        ent = found.get(entry.type, {}).get(entry.id)
+        ent = found.get(entry.typeid)
         if ent is None:
             continue   # pulled via git and not indexed yet, or gone: read-time state
         current_rel = rel_path_for(mount, Path(ent.asset_ref)) if ent.asset_ref else None

@@ -91,16 +91,21 @@ def _api(c: dict, method: str, route: str, **kw) -> dict:
     return r.json().get("data") or {}
 
 
-def _start(label: str) -> dict:
+def _start(label: str, **env: str) -> dict:
     name, port = f"flowpad-share-{label}-{uuid.uuid4().hex[:6]}", _free_port()
     _sh("docker", "run", "-d", "--name", name, "-p", f"{port}:{port}", "-e", f"LOCAL_SERVER_PORT={port}",
-        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", "-e", "FLOWPAD_COOKIE_GATE=off", IMAGE)
-    base = f"http://localhost:{port}"
-    deadline = time.monotonic() + 120
+        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", "-e", "FLOWPAD_COOKIE_GATE=off",
+        "--add-host", "host.docker.internal:host-gateway", *(f"--env={k}={v}" for k, v in env.items()), IMAGE)
+    return _up({"name": name, "base": f"http://localhost:{port}", "port": port})
+
+
+def _up(c: dict) -> dict:
+    """The container, once its backend answers."""
+    name, deadline = c["name"], time.monotonic() + 120
     while time.monotonic() < deadline:
         try:
-            if httpx.get(f"{base}/api/v1/health/status", timeout=2).status_code == 200:
-                return {"name": name, "base": base, "port": port}
+            if httpx.get(f"{c['base']}/api/v1/health/status", timeout=2).status_code == 200:
+                return c
         except httpx.HTTPError:
             pass
         time.sleep(1)
@@ -109,8 +114,8 @@ def _start(label: str) -> dict:
     pytest.fail(f"backend in {name} did not come up:\n{logs.stderr[-2000:]}")
 
 
-@pytest.fixture(scope="module")
-def machines():
+def _image() -> None:
+    """This tree's image, or a skip naming what is missing."""
     if shutil.which("docker") is None or _sh("docker", "info", check=False).returncode != 0:
         pytest.skip("docker is not available")
     # No key in the fixture's value: pytest prints it on every failure of a test that uses it.
@@ -118,6 +123,17 @@ def machines():
         pytest.skip("no long-test LLM default (.env.test.local) and no OPENROUTER_API_KEY")
     # Always build: the image must be THIS tree (layer cache keeps a no-change rebuild quick).
     _sh("docker", "build", "-f", "docker/Dockerfile.flow-backend", "-t", IMAGE, ".", cwd=REPO)
+
+
+def _drop(started: list[dict]) -> None:
+    if not os.environ.get("FLOWPAD_OP_KEEP"):
+        for c in started:
+            _sh("docker", "rm", "-f", c["name"], check=False)
+
+
+@pytest.fixture(scope="module")
+def machines():
+    _image()
     started: list[dict] = []
     try:
         a = _start("a")
@@ -126,9 +142,7 @@ def machines():
         started.append(b)
         yield a, b
     finally:
-        if not os.environ.get("FLOWPAD_OP_KEEP"):
-            for c in started:
-                _sh("docker", "rm", "-f", c["name"], check=False)
+        _drop(started)
 
 
 # ── the sender's project ────────────────────────────────────────────────────
@@ -205,7 +219,7 @@ def _seed(root: Path, tag: str, words: dict[str, str]) -> dict[str, str]:
     )
     manifest = json.loads((drv / "data_driver.json").read_text(encoding="utf-8"))
     manifest.update(name=drv_name, ns="offlineshare", kind=f"offlineshare.datasource.{drv_name}")
-    manifest["auth"]["credential"] = drv_name
+    manifest["dependencies"][DRIVER]["credential"] = drv_name
     (drv / "data_driver.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     source = (drv / "source.py").read_text(encoding="utf-8")
     assert f'provider = "{DRIVER}"' in source
@@ -355,6 +369,21 @@ def _claude(c: dict, project_id: str, instruction: str) -> dict:
     return _turn(c, proc["id"])
 
 
+def _driver_loads(c: dict, name: str) -> None:
+    driver = _py(c, f'''
+import asyncio, json
+import flow_sdk.models.entities  # noqa: F401
+from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.ingest.driver_registry import load_error_for
+async def main():
+    d = await DataDriver.get({name!r})
+    print("RESULT " + json.dumps({{"loaded": d is not None, "family": str(getattr(d, "family", "") or ""),
+                                   "sends": bool(getattr(d, "sends", False)), "error": load_error_for({name!r})}}))
+asyncio.run(main())
+''')
+    assert driver["loaded"] and driver["family"] == "message" and not driver["error"], f"driver on {c['name']}: {driver}"
+
+
 # ── the test ────────────────────────────────────────────────────────────────
 
 
@@ -420,18 +449,7 @@ print("RESULT " + json.dumps(d["mcp_servers"]))
     assert probe.get("ok") and "secret_word" in json.dumps(probe.get("tools")), probe
 
     # Load the driver on B from B's own files — listing its row proves nothing, loading does.
-    driver = _py(b, f'''
-import asyncio, json
-import flow_sdk.models.entities  # noqa: F401
-from flow_sdk.builtin.data_driver import DataDriver
-from flow_sdk.ingest.driver_registry import load_error_for
-async def main():
-    d = await DataDriver.get("ext{tag}")
-    print("RESULT " + json.dumps({{"loaded": d is not None, "family": str(getattr(d, "family", "") or ""),
-                                   "sends": bool(getattr(d, "sends", False)), "error": load_error_for("ext{tag}")}}))
-asyncio.run(main())
-''')
-    assert driver["loaded"] and driver["family"] == "message" and not driver["error"], f"driver on B: {driver}"
+    _driver_loads(b, f"ext{tag}")
     cred = _cli(b, f"flow credentials check ext{tag} --project {project_id}")
     assert (cred["body"].get("data") or cred["body"]).get("declared") is True, cred["raw"][-800:]
 

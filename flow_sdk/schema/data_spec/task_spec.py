@@ -7,6 +7,7 @@ from pydantic import Field
 from flow_sdk._compat import StrEnum
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.schema.data_spec import FrontMatter
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.io.native import Text
 
 
@@ -87,7 +88,7 @@ class TaskKind(StrEnum):
     VIBE = "vibe"
 
 
-class TaskSpec(FrontMatter):
+class TaskSpec(OwnIconSpec, FrontMatter):
     """``tasks/<name>/task.md`` — the shape of the document, and therefore the
     SHARE whitelist: sharing copies the folder verbatim, and sender-local keys
     (``my_process_id`` / ``project_root`` / ``project_id`` / ``project_name``)

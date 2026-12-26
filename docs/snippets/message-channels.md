@@ -81,10 +81,21 @@ await chat.react(answer, "🦩")
 # Rejected: 🦩 is not a reaction this channel shows
 ```
 
-## 5. From the command line (what an agent uses)
+## 5. End a conversation
+
+```python
+await chat.close("All sorted. Write here if anything comes back.")
+```
+
+The words are sent and the conversation is marked ended; a later message reopens it. What ending means is the
+channel's to say (`ActionSpec.ends`): a call is hung up once its last words are said. A pull request, which ends by
+its own actions, and Flowpad's own chats refuse. An agent ends only its own conversations.
+
+## 6. From the command line (what an agent uses)
 
 ```bash
 flow conversation reply $CID "Fixed — see the screenshot" --reply-to $MESSAGE_ID --file shot.png
 flow conversation react $MESSAGE_ID 👍
 flow conversation react $MESSAGE_ID 👍 --remove
+flow conversation close $CID "Thanks, goodbye!"
 ```

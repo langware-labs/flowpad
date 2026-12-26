@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
+from flow_sdk.tags.definitions import definitions, ontologies, rows_of, uses
 from flow_sdk.tags.grammar import normalize_tag, tag_is_within, to_tags
 
 _CAPSULE_MARKER = "flowpad:capsule tag"
@@ -30,36 +31,18 @@ def _matched(tags: object, name: Optional[str]) -> list[str]:
     return [t for t in valid if tag_is_within(t, name)]
 
 
-async def _tagged_rows(*, blessed: bool = False, only_type: Optional[str] = None) -> list[tuple[str, str, dict[str, Any]]]:
-    """Every row that carries a tag, in ONE scan — ``[(type, id, data), ...]``.
-
-    ``blessed`` adds the ``Tag`` rows themselves (the taxonomy's own entities).
-    A single query on purpose: inside a request all ``session()`` blocks share one
-    AsyncSession, so separate reads cannot run concurrently anyway.
-    """
-    from sqlalchemy import text  # noqa: PLC0415
-
-    from flow_sdk.db import session as _session  # noqa: PLC0415
-
-    where = (
-        "(json_array_length(json_extract(data, '$.tags')) > 0"
+async def _tagged_rows(*, only_type: Optional[str] = None) -> list[tuple[str, str, dict[str, Any]]]:
+    """Every row that carries a tag, in ONE scan — ``[(type, id, data), ...]``."""
+    rows = await rows_of(
+        "SELECT type, id, data FROM entities WHERE (json_array_length(json_extract(data, '$.tags')) > 0"
         " OR json_array_length(json_extract(data, '$.statement_doc.blocks')) > 0)"
-    )
-    params: dict[str, Any] = {}
-    if only_type:
-        where = f"type = :only_type AND {where}"
-        params["only_type"] = only_type
-    if blessed:
-        where = f"type = 'tag' OR ({where})"
+        + (" AND type = :only_type" if only_type else ""), **({"only_type": only_type} if only_type else {}))
     out: list[tuple[str, str, dict[str, Any]]] = []
-    async with _session(write=False) as s:
-        result = await s.execute(text(f"SELECT type, id, data FROM entities WHERE {where}"), params)
-        for row_type, row_id, raw in result.all():
-            try:
-                data = raw if isinstance(raw, dict) else json.loads(raw or "{}")
-            except (TypeError, ValueError):
-                continue
-            out.append((row_type, row_id, data))
+    for row_type, row_id, raw in rows:
+        try:
+            out.append((row_type, row_id, raw if isinstance(raw, dict) else json.loads(raw or "{}")))
+        except (TypeError, ValueError):
+            continue
     return out
 
 
@@ -101,30 +84,20 @@ async def all_doc_bindings(name: Optional[str] = None) -> list[dict[str, Any]]:
 async def all_entity_bindings(
     name: Optional[str] = None, *, include_assets: bool = True
 ) -> dict[str, list[dict[str, Any]]]:
-    """The blessed ``Tag`` rows and every tagged entity — ``{tags, entities}``.
+    """The defined tags and every tagged entity — ``{tags, entities}``.
 
-    Tree-only projections pass ``include_assets=False`` to read Tag rows only.
+    A tag is under the name a view of all projects shows; ``full`` is the one it is defined by.
+    Tree-only projections pass ``include_assets=False`` to read the definitions only.
     """
-    tags: list[dict[str, Any]] = []
-    entities: list[dict[str, Any]] = []
-    for row_type, row_id, data in await _tagged_rows(blessed=True, only_type=None if include_assets else "tag"):
-        if row_type == "tag":
-            tag_name = data.get("name")
-            if isinstance(tag_name, str):
-                tags.append(
-                    {
-                        "name": tag_name,
-                        "id": row_id,
-                        "title": data.get("title"),
-                        "description": data.get("description"),
-                        "color": data.get("color"),
-                        "icon_key": data.get("icon_key"),
-                        "system": bool(data.get("system")),
-                    }
-                )
-        elif (binding := _binding(row_type, row_id, data, name)) is not None:
-            entities.append(binding)
-    return {"tags": tags, "entities": _by_title(entities)}
+    defined = (await definitions()).everywhere(await ontologies())
+    tags = [
+        {"name": tag_name, "full": row["name"], "system": bool(row.get("system")),
+         **{key: row.get(key) for key in ("id", "title", "description", "color", "icon_key", "status")}}
+        for tag_name, row in defined.items()
+    ]
+    rows = await _tagged_rows() if include_assets else []
+    found = [binding for row in rows if row[0] != "tag" and (binding := _binding(*row, name)) is not None]
+    return {"tags": tags, "entities": _by_title(found)}
 
 
 def _read_blocks(docs: list[dict[str, Any]]) -> list[tuple[dict[str, Any], Any]]:
@@ -178,26 +151,10 @@ async def tag_names(*, mentioned_in: Optional[str] = None) -> list[str]:
 
     ``mentioned_in``: the names ``[[name]]`` means as a tag in a doc of that project. A page of the project with
     the same name wins, so its name is left out."""
-    from sqlalchemy import text  # noqa: PLC0415
-
-    from flow_sdk.db import session as _session  # noqa: PLC0415
-
-    in_use = (
-        "SELECT j.value FROM entities, json_each(entities.data, '$.tags') AS j"
-        " WHERE json_array_length(entities.data, '$.tags') > 0"
-    )
-    in_blocks = (
-        "SELECT json_extract(j.value, '$.tag') FROM entities, json_each(entities.data, '$.statement_doc.blocks') AS j"
-        " WHERE entities.type = 'markdown'"
-    )
-    blessed = (
-        "SELECT json_extract(data, '$.name') FROM entities WHERE type = 'tag'"
-        " AND NOT COALESCE(json_extract(data, '$.deprecated'), 0)"
-        " AND NOT COALESCE(json_extract(data, '$.system'), 0)"
-    )
-    async with _session(write=False) as s:
-        rows = (await s.execute(text(f"{in_use} UNION {in_blocks} UNION {blessed}"))).all()
-    names = to_tags([name for (name,) in rows])
+    world = await ontologies()
+    defined = (await definitions()).everywhere(world)
+    used = {name for counts in (await uses(world)).values() for name in counts}
+    names = sorted(used | {name for name, row in defined.items() if not row.get("system")})
     if not mentioned_in:
         return names
     from flow_sdk.wiki.service import page_words  # noqa: PLC0415
@@ -206,58 +163,76 @@ async def tag_names(*, mentioned_in: Optional[str] = None) -> list[str]:
     return [name for name in names if name not in pages]
 
 
+def files_with_notes(root: Path, name: str = "") -> Iterator[Path]:
+    """The source files under ``root`` with a ``tag`` note (and, anywhere in them, ``name``): never an ignored one,
+    nor one over 2 MB."""
+    from flow_sdk.capsules.line_comment import COMMENT_LEADERS  # noqa: PLC0415
+    from flow_sdk.fs_store.gitignore import FlowIgnore, is_ignored_below  # noqa: PLC0415
+    from flow_sdk.fs_store.indexer.walk import gitignore_walk  # noqa: PLC0415
+    from flow_sdk.utils.git import _run_git  # noqa: PLC0415
+
+    if not root.is_dir():
+        return
+    if (root / ".git").exists():  # git reads a big checkout in a fraction of what walking it takes
+        found = _run_git(["git", "grep", "-l", "-z", "-i", "--untracked", "-F", "--all-match", "-e", _CAPSULE_MARKER,
+                          *(["-e", name] if name else []), "--", *(f":(icase)*{end}" for end in COMMENT_LEADERS)], str(root))
+        if found.returncode in (0, 1):
+            ignored = FlowIgnore()
+            for path in (root / rel for rel in found.stdout.split("\0") if rel):
+                if not is_ignored_below(path, False, [], root) and not ignored.excludes(path, False) and _small(path):
+                    yield path
+            return
+    for _dir, _subdirs, files in gitignore_walk(root):
+        for path in files:
+            if path.suffix.casefold() in COMMENT_LEADERS and _small(path):
+                try:
+                    content = path.read_bytes().lower()
+                except OSError:
+                    continue
+                if _CAPSULE_MARKER.encode() in content and name.encode() in content:
+                    yield path
+
+
+def _small(path: Path) -> bool:
+    try:
+        return path.stat().st_size <= _MAX_SCAN_FILE_BYTES
+    except OSError:
+        return False
+
+
 def scan_code_capsules(root: Path, name: Optional[str] = None) -> list[dict[str, Any]]:
     """Source files under ``root`` carrying ``tag`` capsules (optionally
-    filtered to tags within ``name``). Cheap marker check before parsing.
+    filtered to tags within ``name``).
     Returns ``[{path, line, tags: {name: one_liner}}]`` (path root-relative).
 
     ONE ENTRY PER BLOCK, not per file: ``tag`` is a repeatable capsule name, so
     a test module annotates each test it carries a breadcrumb for and every
     block reports its own marker line.
     """
-    from flow_sdk.capsules.line_comment import COMMENT_LEADERS, LineCommentCapsule  # noqa: PLC0415
-    from flow_sdk.fs_store.indexer.walk import gitignore_walk  # noqa: PLC0415
+    from flow_sdk.capsules.line_comment import LineCommentCapsule  # noqa: PLC0415
 
     out: list[dict[str, Any]] = []
-    for _dir, _subdirs, files in gitignore_walk(root):
-        for path in files:
-            if path.suffix.casefold() not in COMMENT_LEADERS:
+    for path in files_with_notes(root):
+        try:
+            blocks = LineCommentCapsule(path).read_all("tag")
+        except Exception:  # noqa: BLE001 — a malformed capsule never breaks reads
+            continue
+        for block in blocks:
+            bindings = block.data.data.get("tags")
+            if not isinstance(bindings, dict):
                 continue
-            try:
-                if path.stat().st_size > _MAX_SCAN_FILE_BYTES:
+            matched: dict[str, Any] = {}
+            for raw_tag, one_liner in sorted(bindings.items()):
+                if not isinstance(raw_tag, str):
                     continue
-                text_content = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-            if _CAPSULE_MARKER not in text_content:
-                continue
-            try:
-                blocks = LineCommentCapsule(path).read_all("tag")
-            except Exception:  # noqa: BLE001 — a malformed capsule never breaks reads
-                continue
-            if not blocks:
-                continue
-            try:
-                rel = str(path.relative_to(root))
-            except ValueError:
-                rel = str(path)
-            for block in blocks:
-                bindings = block.data.data.get("tags")
-                if not isinstance(bindings, dict):
+                try:
+                    tag = normalize_tag(raw_tag)
+                except (TypeError, ValueError):
                     continue
-                matched: dict[str, Any] = {}
-                for raw_tag, one_liner in sorted(bindings.items()):
-                    if not isinstance(raw_tag, str):
-                        continue
-                    try:
-                        tag = normalize_tag(raw_tag)
-                    except (TypeError, ValueError):
-                        continue
-                    if name is None or tag_is_within(tag, name):
-                        matched[tag] = one_liner
-                if not matched:
-                    continue
-                out.append({"path": rel, "line": block.line, "tags": matched})
+                if name is None or tag_is_within(tag, name):
+                    matched[tag] = one_liner
+            if matched:
+                out.append({"path": str(path.relative_to(root)), "line": block.line, "tags": matched})
     out.sort(key=lambda item: (item["path"], item["line"]))
     return out
 

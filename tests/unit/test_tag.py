@@ -4,16 +4,17 @@ Contract under test (no LLM, no server):
   * Identity is the name: uuid5 minting is deterministic across construction,
     normalization variants, and reloads — late blessing is stable.
   * Names are strictly validated on adoption (the bus stays permissive).
-  * ``resolve_tag`` is wiki-link-style: entity or None, and NEVER mints.
+  * Looking a name up is wiki-link-style: a definition or None, and NEVER mints.
   * The type is registered (entity class + type metadata) so the generic
     graph CRUD path can serve it.
 """
 
 import pytest
 
-from flow_sdk.builtin.tag import RESERVED_ROOTS, Tag, resolve_tag
+from flow_sdk.builtin.tag import RESERVED_ROOTS, Tag
 from flow_sdk.schema.type_info import register_all
 from flow_sdk.schema.types import EntityType
+from flow_sdk.tags.definitions import definitions, tag_id
 
 register_all()
 
@@ -68,19 +69,15 @@ async def test_roundtrip_and_late_blessing_converges():
 
 
 @pytest.mark.asyncio
-async def test_resolve_tag_hit_miss_and_never_mints():
+async def test_looking_a_tag_up_never_defines_it():
     t = Tag(name="--acme--.machines.online", title="Machine online")
     await t.save()
 
-    hit = await resolve_tag("  --Acme--.Machines.Online ")  # canonical-form resolution
-    assert hit is not None and hit.id == t.id
-
-    miss = await resolve_tag("totally.anonymous.tag")
-    assert miss is None
-    # Anonymous stays anonymous: resolution never created a row.
-    assert await resolve_tag("totally.anonymous.tag") is None
-
-    assert await resolve_tag("not a tag!") is None  # invalid → None, no raise
+    known = await definitions()
+    assert known.of("--acme--.machines.online")["id"] == t.id
+    assert known.of("totally.anonymous.tag") is None
+    # Anonymous stays anonymous: looking it up never created a row.
+    assert "totally.anonymous.tag" not in (await definitions()).rows
 
 
 def test_reserved_roots_match_the_cross_language_fixture():
@@ -121,7 +118,7 @@ async def test_seed_system_tags_idempotent():
     assert first == len(SYSTEM_TAG_SEED)  # fresh DB: every row written
     assert await seed_system_tags() == 0  # re-run converges to a no-op
 
-    blessed = await resolve_tag("graph_workflow.step.done")
+    blessed = await Tag.get_by_id(tag_id("graph_workflow.step.done"))
     assert blessed is not None and blessed.system and blessed.title == "Graph workflow step done"
 
     # Every seeded name is grammar-valid and reserved-rooted by a system row.

@@ -1,10 +1,10 @@
 /**
  * The tag editor's Try pane: the answer is shown where the run was started — the tag it lands on, or "No tag
  * fits" with Suggest a new tag, which starts the classifier run on the message's conversation (its proposal
- * arrives as a message; nobody waits here). The tree beside it is the shared `TagTreeList`, with no mark of its own.
+ * arrives as a message; nobody waits here).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
@@ -33,7 +33,9 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 vi.mock('@src/hooks/entity-hooks', () => ({
   useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support', color: '#22c55e' }], refetch: vi.fn() }),
 }));
-vi.mock('@src/hooks/entity-hooks/useEntity', () => ({ useEntity: () => ({ data: message }) }));
+vi.mock('@src/hooks/entity-hooks/useEntity', () => ({
+  useEntity: () => ({ data: { ...message, id: dock.options.message } }),
+}));
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: [] }) }));
 vi.mock('@src/components/conversation/ConversationPanel', () => ({ ConversationPanel: () => null }));
 vi.mock('@src/components/value-viewer/KindValue', () => ({ KindValue: () => null }));
@@ -41,17 +43,24 @@ vi.mock('@src/components/value-viewer/KindValue', () => ({ KindValue: () => null
 import { FlowMessage, Tag } from '@sdk';
 import { StreamInboxTags } from '@src/components/tags/StreamInboxTags';
 
-async function tryIt(answer: Record<string, unknown>) {
-  message.classify.mockResolvedValue(answer);
+function mountStreamInbox() {
   vi.spyOn(FlowMessage, 'classificationSettings').mockResolvedValue(undefined as never);
   vi.spyOn(Tag, 'definitions').mockResolvedValue([]);
-  render(
+  const client = new QueryClient();
+  const page = () => (
     <I18nProvider i18n={i18n}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <StreamInboxTags />
       </QueryClientProvider>
-    </I18nProvider>,
+    </I18nProvider>
   );
+  const { rerender } = render(page());
+  return () => rerender(page());
+}
+
+async function tryIt(answer: Record<string, unknown>) {
+  message.classify.mockResolvedValue(answer);
+  mountStreamInbox();
   fireEvent.click(screen.getByTestId('stream-inbox-tag-try-run'));
   return await screen.findByTestId('stream-inbox-tag-try-result');
 }
@@ -61,6 +70,36 @@ describe('StreamInboxTags — Try', () => {
     cleanup();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+  });
+
+  it('keeps a late answer from replacing the next message’s result', async () => {
+    const first = dock.options.message;
+    let resolve!: (answer: unknown) => void;
+    const pending = new Promise<unknown>((done) => {
+      resolve = done;
+    });
+    message.classify.mockReturnValueOnce(pending).mockResolvedValueOnce({
+      exit_code: 0,
+      value: { tag: SUPPORT, confidence: 1 },
+      detail: 'Second message',
+    });
+    const nextMessage = mountStreamInbox();
+    const run = () => fireEvent.click(screen.getByTestId('stream-inbox-tag-try-run'));
+    run();
+    await waitFor(() => expect(message.classify).toHaveBeenCalledOnce());
+    try {
+      dock.options.message = '33333333-3333-4333-8333-333333333333';
+      nextMessage();
+      run();
+      await screen.findByText('Second message');
+      await act(async () => {
+        resolve({ exit_code: 0, value: { tag: 'stream_inbox.old' }, detail: 'Old answer' });
+        await pending;
+      });
+      expect(screen.getByTestId('stream-inbox-tag-try-landed').textContent).toBe('support');
+    } finally {
+      dock.options.message = first;
+    }
   });
 
   it('offers Suggest a new tag when no tag fits, and starts the run on the conversation', async () => {
@@ -87,7 +126,12 @@ describe('StreamInboxTags — Try', () => {
   });
 
   it('does not offer a suggestion for an answer the classifier could not give', async () => {
-    const result = await tryIt({ exit_code: 1, value: null, detail: 'No decision service.', unavailable: 'no_endpoint' });
+    const result = await tryIt({
+      exit_code: 1,
+      value: null,
+      detail: 'No decision service.',
+      unavailable: 'no_endpoint',
+    });
     expect(result.textContent).toContain('No decision service.');
     expect(screen.queryByTestId('stream-inbox-tag-try-suggest')).toBeNull();
     expect(screen.queryByTestId('stream-inbox-tag-try-sure')).toBeNull();

@@ -1,4 +1,4 @@
-import { Agent, AGENT_AVATAR_FILE, AGENT_AVATAR_REF, FSRef, TypeId, type AgentVersionState } from '@sdk';
+import { Agent, AGENT_AVATAR_FILE, AGENT_AVATAR_REF, FSRef, setOwnIcon, TypeId, type AgentVersionState } from '@sdk';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
@@ -13,8 +13,10 @@ import { cn } from '@src/lib/utils';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { RoleChip } from '@src/components/items/ItemCard';
 import { canDo, roleOf } from '@src/components/items/role';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { AgentAvatarPicker } from '@src/components/ui/agent-avatar-picker';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { errorMessage } from '@src/lib/error-message';
 import { prepareAvatarImage } from '@src/lib/prepare-avatar-image';
 import { Input } from '@src/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
@@ -237,6 +239,15 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     return operation;
   }, []);
 
+  const chooseAvatar = async (value: string | null) => {
+    if (hub) return void save({ avatar: value }); // it keeps no icon packs: the file says the icon alone
+    try {
+      await setOwnIcon(agent.typeId, value);
+    } catch (error) {
+      notify.error({ title: t`The icon could not be saved`, message: errorMessage(error, t`Try again`) });
+    }
+  };
+
   const handleAvatarImage = useCallback(
     async (file: File) => {
       if (!agentRef.current) {
@@ -319,10 +330,9 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </PopoverTrigger>
           <PopoverContent className="w-auto p-3" align="start">
             <AgentAvatarPicker
+              action={<MakeIconButton typeId={agent.typeId} />}
               value={profile.avatar}
-              onValueChange={async (value) => {
-                await save({ avatar: value });
-              }}
+              onValueChange={chooseAvatar}
               onImageSelected={handleAvatarImage}
               color={profile.color}
               onColorChange={(color) => void save({ color: color ?? undefined })}

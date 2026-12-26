@@ -212,7 +212,8 @@ class StableHandle(Protocol):
 class CallSession(Protocol):
     """One call on the line. The provider carries the audio; this is the call's control channel —
     what was said, what the voice asks the agent, and the few things we can tell the call to do. What
-    ``say`` had it say does not come back as an event: whoever said it keeps it."""
+    ``say`` had it say does not come back as an event: whoever said it keeps it. A live call also has
+    ``finish()``: hang up, once what it was given is said and nobody is talking."""
 
     def events(self) -> AsyncIterator[CallEvent]: ...
     async def resolve(self, ask_id: str, answer: str) -> None: ...

@@ -20,7 +20,7 @@ from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.values.call import IncomingCall
 from flow_sdk.sources.values.items import MessageItem
-from flow_sdk.sources.voice import VoiceChannel
+from flow_sdk.sources.voice import HANG_UP, VoiceChannel
 
 
 class VoiceBrowserConfig(SourceConfig):
@@ -62,6 +62,7 @@ class VoiceBrowserSource(VoiceChannel):
         calls=Calls.WEBRTC,
         account_key="room",
     )
+    actions: ClassVar = (HANG_UP,)
     open_inbound: ClassVar[bool] = True
     #: A line with nobody on it cannot be spoken into: a send then is a draft, kept for when they call.
     sends_may_draft: ClassVar[bool] = True

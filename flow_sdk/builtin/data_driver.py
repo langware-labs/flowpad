@@ -17,17 +17,19 @@ read) carries the manifest's fields; a LOADED driver also holds its class, manif
 
 from __future__ import annotations
 
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import ClassVar, Literal, Optional
 
 from pydantic import PrivateAttr, computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
+from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.named_lookup import NameNotFound
 from flow_sdk.ingest.driver_runtime import DRIVERS, DriverRuntime
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.data_driver_spec import (
     CURRENT_SCHEMA,
     AuthSpec,
@@ -227,6 +229,30 @@ class DataDriver(DriverRuntime, Entity):
 
         return await resolve(name)
 
+    async def on_installed(self) -> None:
+        """Load it now. One that only lies in a project waits for its first use, since its code runs in Flowpad;
+        pressing Install is that yes. Until it is loaded nothing knows it is a channel, so nobody is offered to add it."""
+        if self.loaded(self.name) is None and await self.find(self.name) is not None:
+            await self.notify_updated()
+
+    @classmethod
+    async def load_installed(cls) -> None:
+        """Every driver a person installed here, loaded again after a restart."""
+        from flow_sdk.app.actions.message_attachment_action import installed_entity  # noqa: PLC0415
+        from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
+
+        for row in await MessageAttachment.get_all({"asset_type": cls.get_type()}):
+            if row.installed and (driver := await installed_entity(row)) is not None:
+                await driver.on_installed()
+
+    async def delete(self):
+        """Removed with its folder, its code stops here too."""
+        from flow_sdk.ingest.driver_registry import forget_removed  # noqa: PLC0415
+
+        gone = await super().delete()
+        forget_removed()
+        return gone
+
     @classmethod
     def register(cls, driver: "DataDriver") -> "DataDriver":
         return DRIVERS.register(driver)
@@ -310,7 +336,9 @@ class DataDriver(DriverRuntime, Entity):
 
         driver = self._loaded()
         cls = channel_class(driver.cls) if driver is not None else None
-        return cls.starts_by if cls is not None and cls.capabilities.send_new else ""
+        if cls is None or not cls.capabilities.send_new:
+            return ""
+        return "email" if cls.address_kind is AddressKind.EMAIL else "address"
 
     @computed_field
     @property
@@ -384,6 +412,19 @@ class DataDriver(DriverRuntime, Entity):
         raw = dict(getattr(source, "config", None) or {})
         return self.config_cls.best_match(raw) if self.config_cls is not None else raw
 
+    @property
+    def conversation_app(self) -> str:
+        """The conversation app inside this driver's folder, which its conversations are shown through: its typeid here,
+        or "". The app comes and goes with the channel, so nothing declares it."""
+        driver = self._loaded()
+        if driver is None or driver._folder is None:
+            return ""
+        apps = driver._folder / AGENTIC_ASSETS_DIR / "webapp"
+        try:
+            return _conversation_app_in(apps, apps.stat().st_mtime_ns)
+        except (OSError, LookupError):  # no app in it
+            return ""
+
     def _loaded(self) -> Optional["DataDriver"]:
         """This driver when it is the loaded one; for a row read from the index, the registered driver."""
         return self if self._cls is not None else DataDriver.loaded(self.name or "")
@@ -391,6 +432,23 @@ class DataDriver(DriverRuntime, Entity):
 
 #: The run-time verbs a single driver instance may have replaced (a test's stub); computed once.
 _VERBS = frozenset(name for name, value in vars(DriverRuntime).items() if callable(value) and not name.startswith("__"))
+
+
+@lru_cache(maxsize=256)
+def _conversation_app_in(apps: Path, _changed: int) -> str:
+    """Read once per folder and change of it: a list request serializes every conversation. LookupError while an app in
+    it has no manifest yet, which is not remembered: it may be written a moment after its folder."""
+    from flow_sdk.assets import Asset  # noqa: PLC0415
+    from flow_sdk.builtin.faas.webapp_spec import is_conversation_app  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.layout import load_json_dict  # noqa: PLC0415
+
+    manifests = {folder: load_json_dict(folder / "webapp.json") for folder in sorted(apps.iterdir()) if folder.is_dir()}
+    found = next((folder for folder, said in manifests.items() if is_conversation_app(said.get("kind"))), None)
+    if found is not None:
+        return str(Asset.from_path(found).typeid)
+    if not all(manifests.values()):
+        raise LookupError(apps)
+    return ""
 
 
 @cache

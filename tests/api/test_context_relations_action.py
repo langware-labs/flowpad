@@ -48,3 +48,21 @@ async def test_both_directions_with_name_role_and_time(bootstrapped_client):
 
     # The other side sees the same entry from its end.
     assert (await _relations(bootstrapped_client, held))["rel-hub"]["direction"] == "in"
+
+
+@pytest.mark.asyncio
+async def test_a_row_has_the_items_own_date_and_excluded_types_do_not_take_its_place(bootstrapped_client, monkeypatch):
+    monkeypatch.setattr("flow_sdk.app.actions.context_relations_action.LIMIT", 1)
+    hub, held = [await _task(bootstrapped_client, t) for t in ("cut-hub", "cut-held")]
+    await _share(bootstrapped_client, hub, held)
+    resp = await bootstrapped_client.post("/api/v1/graph/conversation", json={"title": "cut-newer", "shared_context_entities": [f"task-{hub['id']}"]})
+    assert resp.status_code == 200, resp.text
+
+    async def names(query: str) -> dict[str, str]:
+        resp = await bootstrapped_client.get(f"/api/v1/graph/task/{hub['id']}/context-relations{query}")
+        return {row["name"]: row["updated"] for row in resp.json()["data"]}
+
+    assert set(await names("")) == {"cut-newer"}
+    rows = await names("?exclude=conversation,project")
+    assert set(rows) == {"cut-held"}
+    assert rows["cut-held"][:19] == held["updated_date"][:19]

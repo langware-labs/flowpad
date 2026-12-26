@@ -1,4 +1,4 @@
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Button } from '@src/components/ui/button';
 import { ExternalLink, X } from 'lucide-react';
@@ -109,7 +109,7 @@ export function FloatingChatWindow() {
 }
 
 function FloatingChatWindowInner() {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const { open, closeChat, triggerRect, restoredFromStorage, pendingAsk, consumeAsk, popOut, publishDock } =
     useFloatingChat();

@@ -13,9 +13,12 @@ drivers' own ``Double``s:
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
+from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.ingest import sync as sync_module
 from flow_sdk.ingest.poller import dispatch_due_sources
 from tests.unit._stream_inbox_matrix import double_for, served
@@ -119,8 +122,27 @@ async def test_an_agents_poll_interval_arms_its_channels_fast_lane(monkeypatch):
     from flow_sdk.builtin import agent_serve
 
     armed: list = []
-    source = type("S", (), {"note_attention": lambda self, cadence=None: armed.append(cadence)})()
+    source = type("S", (), {"id": "s1", "note_attention": lambda self, cadence=None: armed.append(cadence)})()
+    monkeypatch.setattr(DataSource, "get_by_id", AsyncMock(return_value=None))
     task = asyncio.get_running_loop().create_task(agent_serve._keep_attention([source], 10))
     await asyncio.sleep(0)
     task.cancel()
     assert armed == [10]
+
+
+async def test_a_source_parked_when_the_agent_started_gets_its_fast_lane_back_once_it_is_well(monkeypatch):
+    """The copy the loop started with says parked for ever; the row is what counts."""
+    from flow_sdk.builtin import agent_serve
+    from flow_sdk.ingest import poller
+
+    armed: list = []
+    monkeypatch.setattr(poller, "note_attention", lambda source_id, cadence: armed.append(source_id))
+    monkeypatch.setattr(agent_serve, "ATTENTION_RENEW_SECONDS", 0)
+    row = dict(id=str(uuid4()), name="chat", provider="telegram", status="active")
+    parked, well = DataSource(**row, health="config_error"), DataSource(**row, health="healthy")
+    monkeypatch.setattr(DataSource, "get_by_id", AsyncMock(side_effect=[parked, *[well] * 50]))
+    task = asyncio.get_running_loop().create_task(agent_serve._keep_attention([parked], 5))
+    while not armed:
+        await asyncio.sleep(0)
+    task.cancel()
+    assert armed[0] == row["id"]

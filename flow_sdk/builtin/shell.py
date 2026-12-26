@@ -1227,7 +1227,7 @@ class Shell(Entity):
 
     async def wait_for_input_ready(self, timeout: float = 5.0) -> None:
         """Public gate: block until the PTY is at its prompt (readline initialised)
-        so an injected write lands. ``write``/``write_then_submit`` gate on this
+        so an injected write lands. ``write``/``paste_then_submit`` gate on this
         internally; a raw ``write_raw`` (e.g. ``AgenticProcess.input``) must call
         this FIRST, or a freshly-(re)booted TUI silently drops the keystrokes.
         """
@@ -1331,29 +1331,12 @@ class Shell(Entity):
     async def paste_then_submit(self, text: str) -> None:
         """Paste *text* (bracketed) into a TUI's composer, then press Enter as its own key once the
         terminal is quiet. Glued to the text, the Enter of a long or multi-line prompt is read as
-        part of the paste: the prompt is typed and never sent."""
+        part of the paste: the prompt is typed and never sent. Typed as bare keys it is a race even with
+        a pause before Enter: a Codex that wakes up late reads both at once and takes them for a paste."""
         await self.wait_for_input_ready()
         await self.write_raw(f"\x1b[200~{text}\x1b[201~".encode())
         await self.wait_for_input_ready()
         await self.write_raw(b"\r")
-
-    async def write_then_submit(self, text: str, submit_delay: float = 0.4) -> None:
-        """Type *text* into the PTY, settle, then send Enter as a SEPARATE write.
-
-        Unlike :meth:`write` (text and ``\\r`` in one write), this splits the
-        keystrokes the way a human pastes-then-presses-Enter. Required by
-        rich TUI agents (GitHub Copilot CLI, Codex) whose input box treats a
-        paste with a trailing ``\\r`` as literal text and never submits — the
-        text silently accumulates and later turns get concatenated into one
-        message. A discrete Enter after the input settles submits reliably.
-        """
-        pty_handle = self.compute_node.get_pty(self.id)
-        if not pty_handle:
-            raise RuntimeError("No PTY session — call start_pty() first")
-        await self._wait_for_shell_ready()
-        await pty_handle.write(text.encode())
-        await asyncio.sleep(submit_delay)
-        await pty_handle.write(b"\r")
 
     async def read(self) -> bytes:
         """Return all accumulated PTY output so far (from disk stream file).

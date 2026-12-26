@@ -388,6 +388,15 @@ def page_clock(since: str) -> list[str]:
     return lines
 
 
+def epoch_clock(since: str) -> list[str]:
+    """The floor as a connector's tools take it (Slack's ``ts``, a search's ``after``). A reader left to
+    convert it itself was hours off, and read the wrong day."""
+    from flow_sdk.utils.serialization import iso_to_utc  # noqa: PLC0415
+
+    floor = iso_to_utc(since)
+    return [f"- the floor in epoch seconds: `{floor.timestamp():.6f}`"] if floor else []
+
+
 def fetch_instruction(
     source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, mailbox: str, since: str, limit: int = 0, forward: bool = False,
 ) -> str:
@@ -406,7 +415,7 @@ def fetch_instruction(
         *_run_prefix(source, config),
         f"- {profile.mailbox_noun}: `{mailbox}`",
         f"- fetch messages newer than: `{since or '(no floor — fetch the most recent)'}`",
-        *(page_clock(since) if profile.browser else []),
+        *(page_clock(since) if profile.browser else epoch_clock(since)),
         order,
         *account_lines(source),
         *_run_suffix(receipt_path, batch_path),

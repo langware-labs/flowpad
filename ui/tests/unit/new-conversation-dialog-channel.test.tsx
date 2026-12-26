@@ -138,9 +138,9 @@ describe('NewConversationDialog — the channel', () => {
     fireEvent.change(to(), { target: { value: 'carol' } });
     fireEvent.keyDown(to(), { key: 'Enter' });
     await pickChannel('gmail');
-    expect(screen.getByTestId('contact-chip-gmail:carol@example.com')).toBeTruthy();
+    expect(screen.getByTestId('contact-chip-email:carol@example.com')).toBeTruthy();
     await pickChannel('whatsapp');
-    expect(screen.queryByTestId('contact-chip-gmail:carol@example.com')).toBeNull();
+    expect(screen.queryByTestId('contact-chip-email:carol@example.com')).toBeNull();
     expect(screen.queryByTestId('conversation-title-input')).toBeNull(); // a chat message has no title
   });
 

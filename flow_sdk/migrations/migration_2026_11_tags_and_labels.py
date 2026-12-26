@@ -58,7 +58,6 @@ class Report:
 def rewrite(row_type: str, data: dict[str, Any], report: Report) -> dict[str, Any] | None:
     """``data`` as it should be stored, or None when it is already right."""
     from flow_sdk.builtin.annotation import subkind_of_labels  # noqa: PLC0415
-    from flow_sdk.builtin.user import flags_of_labels  # noqa: PLC0415
     from flow_sdk.tags.grammar import to_tags  # noqa: PLC0415
 
     new = dict(data)
@@ -67,7 +66,8 @@ def rewrite(row_type: str, data: dict[str, Any], report: Report) -> dict[str, An
         if row_type == "annotation" and not new.get("subkind"):
             new["subkind"] = subkind_of_labels(labels)
         elif row_type == "user":
-            new.update({flag: bool(new.get(flag)) or held for flag, held in flags_of_labels(labels).items()})
+            flags = {"desktop": "--user-type--.desktop", "name_overridden": "--user--.name-overridden"}
+            new.update({flag: bool(new.get(flag)) or label in labels for flag, label in flags.items()})
         report.labels_dropped += 1
     tags = to_tags(new.get("tags"))
     metadata = new.get("metadata")

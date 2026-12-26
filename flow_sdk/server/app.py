@@ -136,31 +136,6 @@ async def _on_server_startup():
     except Exception:
         logging.getLogger(__name__).exception("IT session leftovers could not be swept")
 
-    # A previously enabled direct callback keeps its port across restarts.
-    from flow_sdk.server import webhook_listener
-
-    try:
-        await webhook_listener.restore()
-    except Exception:
-        logging.getLogger(__name__).exception("Direct webhook listener could not start")
-
-    # A web app's lifecycle record left mid-run by the previous backend is settled from what runs now, never
-    # by redoing its work (``core/webapp/coordinator.adopt_on_start``).
-    try:
-        from flow_sdk.core.webapp.coordinator import adopt_on_start  # noqa: PLC0415
-
-        adopt_on_start()
-    except Exception:
-        logging.getLogger(__name__).exception("Web app lifecycle records could not be settled")
-
-    # The two audience doors — one listener per audience a browser can enter this box by.
-    from flow_sdk.server import audience_listener
-
-    try:
-        await audience_listener.start()
-    except Exception:
-        logging.getLogger(__name__).exception("Audience listeners could not start")
-
     # Start putting activity progress on the socket. Installed HERE rather than at import
     # time because the emitter captures the running loop to defer its coalesced flushes
     # onto — at import there is no loop, and every tick would silently go nowhere.
@@ -195,6 +170,36 @@ async def _on_server_startup():
     print(f"  server.json:   {settings.server_json_path}")
     if os.environ.get("FLOWPAD_SKIP_LOCK", "").lower() == "true":
         print("  singleton lock: skipped (FLOWPAD_SKIP_LOCK=true)")
+
+    # Before the first listener, thread or task below: a lift may write through its own connection, ON the
+    # loop. A task of this loop holding the write lock could then never commit, and both would wait until
+    # SQLite gives up (every start froze for 16 s, 2026-12). Nothing may read a row ahead of its lift either.
+    await _run_boot_lifts()
+
+    # A previously enabled direct callback keeps its port across restarts.
+    from flow_sdk.server import webhook_listener
+
+    try:
+        await webhook_listener.restore()
+    except Exception:
+        logging.getLogger(__name__).exception("Direct webhook listener could not start")
+
+    # A web app's lifecycle record left mid-run by the previous backend is settled from what runs now, never
+    # by redoing its work (``core/webapp/coordinator.adopt_on_start``).
+    try:
+        from flow_sdk.core.webapp.coordinator import adopt_on_start  # noqa: PLC0415
+
+        adopt_on_start()
+    except Exception:
+        logging.getLogger(__name__).exception("Web app lifecycle records could not be settled")
+
+    # The two audience doors — one listener per audience a browser can enter this box by.
+    from flow_sdk.server import audience_listener
+
+    try:
+        await audience_listener.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Audience listeners could not start")
 
     from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
 
@@ -268,8 +273,6 @@ async def _on_server_startup():
     # chip. Stamp them STOPPED now (pure DB writes — no spawn — so the first
     # bootstrap is already clean). Visible PTYs are handled by the recovery
     # watchdog below, not here.
-    # The saved session status moves to its new words before anything reads it.
-    await _boot_lift("migration_2026_12_session_status", "Session status")
     try:
         from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
 
@@ -305,6 +308,17 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Transcript cache warm-up: failed to start ({_e})")
 
+    # The channels a person installed: offered under "Add a channel" as before the restart.
+    try:
+        import asyncio as _asyncio_channels
+
+        from flow_sdk.builtin.data_driver import DataDriver
+
+        _WARM_TASKS.add(_asyncio_channels.create_task(DataDriver.load_installed(), name="installed-channels"))
+        print("  Installed channels: loading (background)")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Installed channels: failed to start loading ({_e})")
+
     await _start_pty_parked_reaper()
 
     # Search uses FTS5 (built into SQLite) — no external index needed.
@@ -328,18 +342,6 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Tag forwarding: failed to arm ({_e})")
 
-    await _lift_this_computer_placement()
-    await _boot_lift("migration_2026_11_project_deployments", "Project deployments")
-    await _boot_lift("migration_2026_11_attachment_count", "Conversation attachment counts")
-    await _boot_lift("migration_2026_11_draft_status", "Draft message status")
-    await _boot_lift("migration_2026_11_offset_recency", "Conversation recency")
-    await _boot_lift("migration_2026_11_context_relationships", "Context relationships")
-    await _boot_lift("migration_2026_12_conversations_identity", "Conversations identity")
-    await _boot_lift("migration_2026_12_agent_phone_identity", "Agent phone identity")
-    await _boot_lift("migration_2026_12_statement_docs", "Statement docs")
-    await _lift_credential_stores()
-    await _lift_place_settings()
-    await _lift_credential_guides()
     await _start_notification_scanner()
     await _start_cloud_ws_listener()
     await _start_remote_control_worker()
@@ -533,6 +535,25 @@ async def _prune_orphan_scheduler_jobs() -> None:
 RETIRED_TYPES = ("data_source_spec", "credential_spec", "secret_pack", "inbox_manager", "data_source_cursor")
 
 
+async def _run_boot_lifts() -> None:
+    """Every boot migration, in order, while nothing else of this process runs."""
+    # The saved session status moves to its new words before anything reads it.
+    await _boot_lift("migration_2026_12_session_status", "Session status")
+    await _lift_this_computer_placement()
+    await _boot_lift("migration_2026_11_project_deployments", "Project deployments")
+    await _boot_lift("migration_2026_11_attachment_count", "Conversation attachment counts")
+    await _boot_lift("migration_2026_11_draft_status", "Draft message status")
+    await _boot_lift("migration_2026_11_offset_recency", "Conversation recency")
+    await _boot_lift("migration_2026_11_context_relationships", "Context relationships")
+    await _boot_lift("migration_2026_12_conversations_identity", "Conversations identity")
+    await _boot_lift("migration_2026_12_agent_phone_identity", "Agent phone identity")
+    await _boot_lift("migration_2026_12_statement_docs", "Statement docs")
+    await _boot_lift("migration_2026_12_join_contacts", "Joined contacts")
+    await _lift_credential_stores()
+    await _lift_place_settings()
+    await _lift_credential_guides()
+
+
 async def _boot_lift(module: str, label: str) -> None:
     """Run a boot migration's ``lift`` before anything that reads what it moves; log its report when it
     did something. A failure is logged, never raised: boot goes on."""
@@ -620,6 +641,13 @@ async def _start_agent_server() -> None:
         await ensure_user_tasks_channel()
     except Exception:
         logging.getLogger(__name__).exception("Tasks channel: ensure failed")
+    try:
+        # The app a conversation needs, on its row, and which one that is here.
+        from flow_sdk.builtin import required_app
+
+        required_app.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Required app: start failed")
     try:
         # The local person's own calendar, and the invitations that reach it as conversation messages.
         from flow_sdk.stream_inbox import event_invites

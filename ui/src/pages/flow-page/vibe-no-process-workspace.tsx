@@ -1,4 +1,4 @@
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { useProject } from '@sdk/react/hooks';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
@@ -13,7 +13,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 
 export function VibeNoProcessWorkspace() {
   const { t } = useLingui();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { project } = useProject();
   const { navigation } = useDockNavigation();
   const [starting, setStarting] = useState(false);

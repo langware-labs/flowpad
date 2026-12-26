@@ -290,8 +290,13 @@ class SourceSetupSteps:
             if update.owner:
                 self.owner = TypeId._pydantic_validate(update.owner)
             await self.save()
+            if update.config:  # a step that links an account keeps it there
+                from flow_sdk.contacts.own import learn_account  # noqa: PLC0415
+
+                await learn_account(self)
         if update.secrets:
             from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
+            from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
 
             auth = driver.auth
             if auth is None or not auth.credential:
@@ -299,22 +304,12 @@ class SourceSetupSteps:
             unknown = set(update.secrets) - set(auth.vars)
             if unknown:
                 raise ValueError(f"{self.provider}'s credential has no {sorted(unknown)}")
-            project = await self._own_project()
+            project = await credentials_project(self)  # kept where its credentials are read from, or its own check fails
             await set_credential_by_name(
                 auth.credential,
                 {auth.vars[key]: value for key, value in update.secrets.items()},
                 project_id=str(project.id) if project is not None else None,
             )
-
-    async def _own_project(self):
-        """Where what this source's setup learns is kept: the SAME project its credentials are read from
-        (``owner_project`` — the owning agent's; None, the user scope, for a user-owned row). It used
-        ``_resolve_scope_project``, which answers PLACEMENT and is None for a saved row outside a
-        project-scoped request: a step's secrets were written to the user scope while the source read its
-        owner's project, so a step that ran still failed its own check."""
-        from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
-
-        return await owner_project(self)
 
     async def _public_webhook(self, driver, *, check: bool, delivery: str = "hub"):
         """The generic step for a driver that takes pushes (its ``webhook`` block): a stable public URL for

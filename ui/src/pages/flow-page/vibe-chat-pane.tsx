@@ -115,9 +115,8 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
   // composer at an entity owning no builds, which disabled "Recent" outright,
   // and would have stamped the same wrong target on the next chat created here.
   //
-  // The process's own target survives only as a project-less fallback: a null
-  // target hard-disables the composer (EntityExecutionPanel's documented
-  // contract), and with no process resolved there is nothing to host at all.
+  // The process's own target survives only as a project-less fallback, for the
+  // "Recent" list and a new chat; a chat with neither can still be talked to.
   const chatProjectId = project?.id ?? process?.project_id ?? null;
   const chatTarget = !process
     ? null

@@ -41,7 +41,7 @@ import { FlowpadConnectionRow } from './connections-manager/flowpad-connection-r
 import { HarnessConnectionRows } from './connections-manager/harness-connection-rows';
 import { methodForOAuthFlow, SignInMethodIcon } from './connections-manager/sign-in-method';
 import { STATE_VISUAL } from './connections-manager/connection-state-visual';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { useConnections } from '@src/hooks/use-connections';
 import { useRefreshStatusOnArrival } from '@src/components/status/use-status-record';
 import { openLlmSources } from './llm-sources/llm-sources-pointer';
@@ -299,7 +299,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   selectedTypeid,
 }) => {
   const { t } = useLingui();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { timestamps: connectionTimestamps, record, forget } = useConnectionTimestamps();
 
   // Handle OAuth authentication success (auth completed, auto-attached)

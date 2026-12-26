@@ -20,6 +20,12 @@ from flow_sdk.schema.data_spec.spec import DataSpec
 _NOT_DIGIT = re.compile(r"[\s\-().]")
 
 
+def phone_digits(text: object) -> str:
+    """The digits of a whole number however it is written (``+972 50-000-0000``); ``""`` when it is not one."""
+    digits = _NOT_DIGIT.sub("", str(text or "")).removeprefix("+")
+    return digits if digits.isascii() and digits.isdigit() else ""
+
+
 class PhoneNumberSpec(DataSpec):
     model_config = ConfigDict(frozen=True)
     spec_kind: ClassVar[str] = "phone_number"
@@ -65,4 +71,4 @@ class PhoneNumberSpec(DataSpec):
         return self.e164
 
 
-__all__ = ["PhoneNumberSpec"]
+__all__ = ["PhoneNumberSpec", "phone_digits"]

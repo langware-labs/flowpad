@@ -5,10 +5,11 @@
  *
  * ```js
  * const app = await conversationApp.start();
- * app.onMessages(({ all, changed, removed }) => app.show({
+ * app.onMessages(({ all, changed, removed, current }) => app.show({
  *   toolbar: [{ id: 'close', label: 'Close' }],            // buttons on the whole conversation
  *   actions: { [messageId]: [{ id: 'rerun', label: 'Run again' }] },   // buttons under one message
  *   panel: { title: 'Findings', badge: 3 },                // or null: nothing to show beside the chat
+ *   page: true,                                            // it has a full page for this conversation
  *   fold: [messageId2],                                    // drawn as one line that opens in place
  * }));
  * app.onAction(({ id, messageId }) => app.proposeReply('…'));        // the person presses Send
@@ -68,6 +69,8 @@ export interface MessagesUpdate {
   changed: AppMessage[];
   /** The ids of deleted ones. */
   removed: string[];
+  /** The message the person is on: the one they clicked, else the newest. Null in an empty conversation. */
+  current: AppMessage | null;
 }
 
 /** Something Flowpad does for the app, by name. It refuses what the app may not do. */
@@ -78,9 +81,17 @@ export interface AppCall {
 
 /** A button Flowpad draws for the app: the channel's own shape, so both are drawn by one toolbar. With `act`
  *  Flowpad does that itself on the press, and the app hears the press (`onAction`) once it is done. */
-export type AppAction = IActionSpec & { act?: AppCall };
+export type AppAction = IActionSpec & { act?: AppCall; done?: ActionDone };
 
-/** What the app wants shown. Everything is optional; what it leaves out is not drawn. */
+/** A button whose work is done is drawn as this and takes no press: "✓ Resolved · 5m ago". */
+export interface ActionDone {
+  label: string;
+  /** When (ISO). */
+  at?: string;
+}
+
+/** What the app wants shown for this conversation and the message the person is on: it decides per slot, and what it
+ *  leaves out is not drawn. */
 export interface AppShown {
   /** Buttons on the whole conversation. Left out: the channel's own. */
   toolbar?: AppAction[];
@@ -88,6 +99,8 @@ export interface AppShown {
   actions?: Record<string, AppAction[]>;
   /** The app's tab beside the chat; null while there is nothing to show. */
   panel?: { title: string; badge?: number } | null;
+  /** It has something to show on its full page here, so the person is offered to open it. */
+  page?: boolean;
   /** Messages drawn as one line. The person opens it in place; nothing is removed. */
   fold?: string[];
 }
@@ -148,6 +161,8 @@ export interface MessagesBatch {
   reset: boolean;
   changed: AppMessage[];
   removed: string[];
+  /** The id of the message the person clicked; empty: they are on the newest. */
+  current: string;
 }
 
 /** Flowpad did not do what the app asked (`act`). One nobody catches is said to the person; the app goes on. */
@@ -159,19 +174,24 @@ const reason = (error: unknown) => String((error as Error)?.message ?? error);
 export function conversationAppOf(nano: NanoApp): ConversationApp {
   const held = new Map<string, AppMessage>();
   let conversation: AppConversation | null = null;
+  let current = '';
   let hear: ((update: MessagesUpdate) => void) | null = null;
   let press: ((event: AppActionEvent) => unknown) | null = null;
   let calls = 0;
   const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
-  const all = () => [...held.values()].sort((a, b) => a.at.localeCompare(b.at));
+  const tell = (changed?: AppMessage[], removed: string[] = []) => {
+    if (!conversation) return;
+    const all = [...held.values()].sort((a, b) => a.at.localeCompare(b.at));
+    hear?.({ conversation, all, changed: changed ?? all, removed, current: held.get(current) ?? all.at(-1) ?? null });
+  };
 
   nano.on(APP_MESSAGES, (data) => {
     const batch = data as MessagesBatch;
     if (batch.reset) held.clear();
     batch.removed.forEach((id) => held.delete(id));
     batch.changed.forEach((message) => held.set(message.id, message));
-    conversation = batch.conversation;
-    hear?.({ conversation, all: all(), changed: batch.changed, removed: batch.removed });
+    ({ conversation, current } = batch);
+    tell(batch.changed, batch.removed);
   });
   nano.on(APP_ACTION, (data) => {
     void Promise.resolve()
@@ -196,8 +216,7 @@ export function conversationAppOf(nano: NanoApp): ConversationApp {
     save: nano.save,
     onMessages(handler) {
       hear = handler;
-      const loaded = all();
-      if (conversation) handler({ conversation, all: loaded, changed: loaded, removed: [] });
+      tell();
     },
     onAction: (handler) => void (press = handler),
     show: (shown) => nano.emit(APP_SHOW, shown),

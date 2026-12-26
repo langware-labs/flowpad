@@ -30,9 +30,15 @@ HOSTED_ELEMENT = "hosted_apps"
 #: Where a relayed page dials (the relay answers it, never the dev server).
 RELAY_PATH = "/__flowpad/presence"
 
+#: What the script also posts to the app framing the page: Esc was pressed in it, unused (``ui/src/lib/frame-escape.ts``).
+ESCAPE_MESSAGE = "flowpad:escape"
+
 _SCRIPT = """<script>(() => {
   if (window.__flowpadPresence) return;
   window.__flowpadPresence = true;
+  if (parent !== window) addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) parent.postMessage({ type: '%(escape)s' }, '*');
+  });
   const relay = %(relay)s;
   const served = location.pathname.match(/^(.*\\/service_endpoint\\/[^/]+)\\/service(\\/.*)?$/);
   if (!relay && !served) return;
@@ -52,7 +58,7 @@ _SCRIPT = """<script>(() => {
 
 def script_tag(*, relay: bool = False) -> str:
     """The script a served page carries. ``relay``: the page is a dev server's, loaded through its relay."""
-    return _SCRIPT % {"relay": "true" if relay else "false", "relay_path": RELAY_PATH}
+    return _SCRIPT % {"relay": "true" if relay else "false", "relay_path": RELAY_PATH, "escape": ESCAPE_MESSAGE}
 
 
 _pages: dict[int, PagePresence] = {}

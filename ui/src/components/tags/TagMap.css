@@ -18,11 +18,11 @@
     position:absolute; padding-block:10px;
     display:flex; flex-direction:column; font-size:13px;
   }
-  & .tb-card {
+  & .tag-card {
     overflow:auto; padding:15px 17px; background:var(--tb-paper); border:1px solid var(--tb-line);
     border-radius:14px; box-shadow:0 8px 30px rgb(28 30 56 / 16%);
   }
-  & .tb-card h2 {font-size:20px; font-weight:650; line-height:1.2; letter-spacing:-.025em}
+  & .tag-card h2 {font-size:20px; font-weight:650; line-height:1.2; letter-spacing:-.025em}
   & [role=tooltip] {
     position: absolute;
     pointer-events: none;
@@ -49,3 +49,12 @@
 }
 .tb-map-footer span:first-child {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .tb-map-footer span:last-child {flex:none}
+
+.stream-inbox-tags .tb-stream-inbox-map-bar {
+  padding:14px 22px; gap:16px; flex-wrap:wrap;
+  & .tb-search {margin:0; width:230px; max-width:100%; flex:0 1 230px}
+  & .tb-zoom {margin-inline-start:auto}
+  & span {white-space:nowrap}
+}
+.stream-inbox-tags .tb-canvas {min-height:0}
+.stream-inbox-tags .tb-map-footer {padding-inline:22px}

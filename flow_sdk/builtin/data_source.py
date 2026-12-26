@@ -35,6 +35,7 @@ from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import _SUPPRESS_STORE
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.named_lookup import NameAmbiguous, NameNotFound
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
@@ -150,7 +151,7 @@ def channel_from_driver(source) -> str:
         return ""
 
 
-class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, Entity):
+class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, OwnIcon, Entity):
     type: str = APIField(default=EntityType.DATA_SOURCE.value)
 
     # A file asset, so it OWNS its path: ``<scope>/agentic-assets/data_source/<name>/``. Declaring it is
@@ -327,6 +328,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.FALSE)
 
     _api_visible: ClassVar[bool] = True
+
+    @classmethod
+    def fields_not_in_bundle(cls) -> frozenset[str]:
+        """Someone it is shared with gets what its file holds. The rest of the row — whose account this is, where
+        its reading stands, what it still needs — is this machine's, and ``config`` holds its private fields too."""
+        row_only = {name for name, info in cls.model_fields.items() if persist_policy(info) is Persist.FALSE}
+        return super().fields_not_in_bundle() | row_only | {"config"}
 
     @model_validator(mode="before")
     @classmethod
@@ -1964,12 +1972,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
+        from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
 
         # The loaded driver first: `setup-run` asks this every second, and an authored one is re-read from disk.
         driver = DataDriver.loaded(self.provider or "") or await driver_of(self.provider or "")
         if driver is not None and not driver.supports_projects:
             return None  # never a project's, so no project's tree holds it
-        return await owning_project(self) or await self._own_project()
+        return await owning_project(self) or await owner_project(self)
 
     @core_action.post(action_name="verify")
     async def verify_action(self) -> ApiResponse:
@@ -2322,11 +2331,12 @@ async def _hub_claims() -> list[dict]:
 async def reverify_waiting(name: str, project: Any) -> None:
     """The project's sources still in setup that read credential ``name`` check again now: setting the credential
     is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
+    from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
+
     for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
-        auth = source._auth()
-        if getattr(auth, "credential", "") != name or (
-            project is not None and str(source.project_id) != str(project.id)
-        ):
+        if getattr(source._auth(), "credential", "") != name:
+            continue
+        if project is not None and str(getattr(await credentials_project(source), "id", "")) != str(project.id):
             continue
         try:
             await source.verify()

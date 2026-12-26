@@ -121,7 +121,8 @@ Its life is `open` → `init` → `ready` → `terminating`, and one module move
   closed — on a site that allows one tab (WhatsApp Web) they are dead anyway.
 - **During the run** its session's browser tools see that tab only: the run hands the tab to its session
   (the session's tab file, below), and `agent_browser` attaches Playwright MCP through
-  `one_tab_cdp`, which hides every other page. The tab is current from the first call, so the run never
+  `one_tab_cdp`, which hides every other page. A tab with no live page (crashed, or unloaded by Chrome) is loaded again
+  first; Chrome is started so that it unloads none for memory, and keeps drawing while the screen is off. The tab is current from the first call, so the run never
   selects a tab — selecting one calls `bringToFront` and raises the window over the person's work — and
   `browser_tabs` new / select / close are refused.
 - **Show tab** on the channel's line shows that tab (`target`), and the line reads the row's `state`.
@@ -365,7 +366,7 @@ statements:
       - flow_sdk/core/browser_drivers.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/agent/browser_driver.json
   - text: A browser of Flowpad's own is created through the SDK, together with its profile; Flowpad can have several, each with its own profile and window.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/browsers.py
       - flow_sdk/core/own_browsers.py
@@ -425,7 +426,7 @@ statements:
       - flow_sdk/server/routes/browser_profiles.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/extension/instructions.md
   - text: A change to this computer's browsers shows in every open Flowpad window in real time.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/core/browser_drivers.py
       - ui/src/components/footer/BrowserChip.tsx
@@ -473,7 +474,7 @@ statements:
       - flow_sdk/core/agent_browser.py
       - flow_sdk/system_projects/flowpad_assistant/.claude/skills/real-browser/scripts/browser.mjs
   - text: flow browser create and flow browser delete do what the SDK does.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/builtin/project.py

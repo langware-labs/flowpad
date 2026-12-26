@@ -176,7 +176,7 @@ export function AnchoredMenu({
         maxHeight: `min(${MAX_HEIGHT}, calc(100dvh - ${anchorTop}px - ${VIEWPORT_GUTTER}px))`,
       }}
       className={cn(
-        // z-[60] out-ranks the rail (z-50) outright: this hangs off the top bar,
+        // z-[60] out-ranks the rail (z-40) outright: this hangs off the top bar,
         // which renders EARLIER in the DOM, so an equal z would lose the tie and
         // let the rail paint over the menu on a narrow window.
         'fixed z-[60] flex flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg',

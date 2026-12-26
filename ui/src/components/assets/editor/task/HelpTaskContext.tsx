@@ -60,30 +60,6 @@ export function OpenConversationButton({ conversationId }: { conversationId: str
   );
 }
 
-/** A task that lives in a conversation is discussed there: the comment box would start a second,
- *  hidden thread, so it is a way into the conversation instead. */
-export function DiscussInConversation({ conversationId }: { conversationId: string }) {
-  const { navigation } = useDockNavigation();
-  return (
-    <div
-      className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-      data-testid="task-discuss-in-conversation"
-    >
-      <span className="flex-1 text-muted-foreground">
-        <Trans>This task is discussed in its conversation</Trans>
-      </span>
-      <Button
-        variant="outline"
-        size="sm"
-        className="border-primary text-primary"
-        onClick={() => navigation.openDock(DockPointer.forConversation(conversationId))}
-      >
-        <Trans>Message about this task →</Trans>
-      </Button>
-    </div>
-  );
-}
-
 /**
  * The request's diagnosis as the task's context; `fallback` (the plain description) shows while there is
  * none, with a line saying whether one is coming. A received request's diagnosis is a file of its message: the hook reads again once that lands.

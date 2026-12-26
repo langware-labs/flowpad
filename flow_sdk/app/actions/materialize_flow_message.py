@@ -458,6 +458,10 @@ async def materialize_flow_message(
         except Exception as e:  # noqa: BLE001
             logger.warning("[materialize_flow_message] child announce conv=%s failed: %s", conv.id, e)
 
+    from flow_sdk.builtin import required_app  # noqa: PLC0415
+
+    await required_app.message_stored(fm)
+
     if notify:
         try:
             # Entity-event channel: what makes React useEntity hooks re-render.

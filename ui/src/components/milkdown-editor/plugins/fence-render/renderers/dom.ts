@@ -17,7 +17,6 @@ import { Plus, type LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { TagChip } from '@src/components/tags/tag-chip';
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -28,19 +27,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   node.className = className;
   if (text != null) node.textContent = text;
   return node;
-}
-
-const tagChips = new Map<string, string>();
-
-/** The app's tag chip for `name`, as markup. Kept per name and size: a doc draws one per block. */
-export function tagChipMarkup(name: string, size: 'sm' | 'lg' = 'sm'): string {
-  const key = `${size}\u0000${name}`;
-  let markup = tagChips.get(key);
-  if (markup == null) {
-    markup = renderToStaticMarkup(createElement(TagChip, { name, size }));
-    tagChips.set(key, markup);
-  }
-  return markup;
 }
 
 /** Markup for a decorative lucide icon. Call at module scope — it is not cheap. */

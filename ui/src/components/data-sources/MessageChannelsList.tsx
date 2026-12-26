@@ -15,7 +15,7 @@ import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { humanizeSeconds } from '@src/utils/duration';
 import { HEADER_ROW } from './DataSourceRow';
-import { sourceGlyphs } from './source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { openSource } from './data-sources-pointer';
 import { useSourceSpecs } from './use-source-specs';
 
@@ -27,6 +27,7 @@ export function MessageChannelsList() {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const { specFor } = useSourceSpecs();
+  const glyphsOf = useSourceGlyphs();
   const [rows, setRows] = useState<MessageChannelRow[] | null>(null);
   const [failed, setFailed] = useState('');
 
@@ -94,7 +95,7 @@ export function MessageChannelsList() {
           </div>
           {rows.map((row) => {
             const spec = row.provider ? specFor(row.provider) : null;
-            const { Base, Badge } = sourceGlyphs(spec, row.channel);
+            const { Base, Badge } = glyphsOf(spec, row.channel, row.source_id);
             const claim = row.claim;
             const last = claim?.recent?.[0];
             const answeredBy = answeredLabel[row.answered_by] ?? '—';

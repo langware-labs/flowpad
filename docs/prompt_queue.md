@@ -86,6 +86,9 @@ openTab(type, prompt) -> POST createProcess {..., launch_prompt}
 dock navigation -> loader process.start() -> reattach (idempotent; queue empty)
 ```
 
+A new terminal chat (`openNewChat`) passes `start_worker: false`: step 3 is skipped, the tab opens at
+once, and the `open` of the terminal it mounts pops the head and boots the worker the same way.
+
 Seeding inside `createProcess` — before its `visible` auto-start — is what
 makes this race-free. A post-create enqueue would land after the worker
 already booted empty. If the boot fails, the popped head is re-enqueued

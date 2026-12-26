@@ -26,7 +26,7 @@ import {
   type RequestInstallResult,
   BROWSERS_CHANGED_TAG,
   type IBrowser,
-  sameProfile,
+  accountKey,
   type IStakeholders,
   type StakeholderKind,
 } from '../models';
@@ -751,7 +751,7 @@ export class Project extends APIEntity<Project> {
   /** Whether `address` on `channel` is attached to this project. */
   holdsStakeholder(kind: StakeholderKind, channel: string, address: string): boolean {
     const held = kind === 'room' ? this.stakeholders.rooms : this.stakeholders.profiles;
-    return held.some((e) => sameProfile(e, channel, address));
+    return held.some((e) => accountKey(e.channel, e.address) === accountKey(channel, address));
   }
 
   async invite(users: ShareInvitee[] = [], opts: ProjectInviteOptions = {}): Promise<ShareResult> {

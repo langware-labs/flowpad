@@ -204,6 +204,9 @@ export class SystemToolsService extends EventEmitter {
     // IndexProgressTable snapshot — replace state wholesale, no merging.
     connectionManager.on('on_flow_data', (_typeId: unknown, flowData: Record<string, unknown>) => {
       if (flowData?.element_type !== 'progress_report') return;
+      // Every page that loads the SDK hears these. One that shows no indexing state (a mock, a served app) follows
+      // no job, so it does not read the server's status back when the job goes quiet or ends.
+      if (this.listenerCount('state_changed') === 0) return;
       const attrs = flowData?.attributes as IndexProgressTable | undefined;
       if (!attrs?.job_name) return;
 

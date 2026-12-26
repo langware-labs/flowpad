@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Conversation, ConversationKind, FlowMessage, FlowMessageKind, Invitation } from '@sdk';
+import type { EntityMember } from '@sdk/APIEntity';
 import { ConversationStatus } from '@sdk/entities/conversation';
 import {
   chipsFor,
@@ -59,6 +60,21 @@ describe('conversationFacets', () => {
   it('hub runtime (no is_unread on the row): an unread latest message → unread', () => {
     const f = conversationFacets(makeInputs({ latestRead: false }));
     expect(f.isUnread).toBe(true);
+  });
+
+  it('hub runtime: the read receipt counts when nobody but the viewer could have read the message', () => {
+    const inputs = makeInputs({ latestRead: false });
+    const me = { user_id: inputs.viewer.cloudUserId ?? inputs.viewer.localUserId } as EntityMember;
+    const unread = (members: EntityMember[], delivery_status: string) =>
+      conversationFacets({
+        ...inputs,
+        members,
+        latestMessage: { ...inputs.latestMessage, delivery_status } as unknown as FlowMessage,
+      }).isUnread;
+    expect(unread([me], 'received')).toBe(false);
+    expect(unread([me], 'delivered')).toBe(true);
+    expect(unread([me, { user_id: 'dana' } as EntityMember], 'received')).toBe(true);
+    expect(unread([], 'received')).toBe(true);
   });
 
   it("the backend's is_unread wins over the latest message", () => {

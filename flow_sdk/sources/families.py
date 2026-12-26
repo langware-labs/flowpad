@@ -20,11 +20,13 @@ read path). The family is the payload shape and the destination; what a source c
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, ClassVar, Literal, Mapping, Optional
+from typing import Any, ClassVar, Mapping, Optional
 
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Threads
 from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.protocols import (
@@ -37,6 +39,7 @@ from flow_sdk.sources.protocols import (
     RequestAnswering,
     Verifiable,
 )
+from flow_sdk.sources.values.origin import CloudOrigin
 
 
 class ObjectSource(Source):
@@ -116,9 +119,13 @@ class MessageChannel(RecordSource):
     open_inbound: ClassVar[bool] = False
     #: A send may land as a draft instead (nobody on the line, a worker that only drafts).
     sends_may_draft: ClassVar[bool] = False
-    #: How somebody with no conversation yet is written to, where a send can open one (``send_new``): by the
-    #: ``address`` the channel knows them by, or by any ``email`` (a mailbox).
-    starts_by: ClassVar[Literal["address", "email"]] = "address"
+    #: What the addresses people have on this channel are: it decides who is the same person elsewhere
+    #: (``contacts.identity.key_of``), and how somebody new is written to.
+    address_kind: ClassVar[AddressKind] = AddressKind.HANDLE
+    #: Nobody can write here under another's address: the channel itself vouches for the sender. Never by default,
+    #: and never for email or a phone call, whose sender can be faked. Only on such a channel are the user's own
+    #: connected accounts trusted without asking (``User.trusts``).
+    proves_sender: ClassVar[bool] = False
     #: The ``Conversation.kind`` this source's threads are (``None``: leave it as the conversation has it).
     conversation_kind: ClassVar[Optional[str]] = None
     #: A conversation's subject follows its item's (a task renamed renames its thread).
@@ -172,6 +179,13 @@ class MessageChannel(RecordSource):
     #: application binds the owning agent (``SourceBinding.acting_as``) and the source asks as it.
     speaks_as_agent: ClassVar[bool] = False
 
+    #: The channel shows the person what the agent does with their message while it works on it (``show_work``).
+    shows_work: ClassVar[bool] = False
+
+    async def show_work(self, origin: CloudOrigin, doing: Optional[str], detail: str = "") -> None:
+        """Show that the agent is at message ``origin``: the operation it is at (``file_read``) and the file's name, or
+        ``""`` for "it works on it". ``doing=None``: it stopped, and nothing it wrote says so."""
+
     async def queued_steers(self) -> list[dict]:
         """Admin messages (``{message_id, conversation_id, text}``) the channel's host holds for this channel's agent
         to run. None on a channel with no such queue."""
@@ -215,6 +229,19 @@ class MessageChannel(RecordSource):
     def team_author(cls, data: Any) -> bool:
         """Whether a person handling the conversation (not the customer) wrote message ``data``."""
         return False
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        """The addresses of the account ``binding`` reads as that are the PERSON's who connected it, as this channel
+        addresses people: they join the user's own profile (``contacts.own``). None for an account that is not a
+        person's (a bot, a business number, a phone line), or that the channel names only by a display name."""
+        return ()
+
+    @classmethod
+    def own_address_on_hub(cls, provider: str, external_id: str) -> str:
+        """The address a person linked on the hub has on this channel, when the hub's profile
+        (``provider``, ``external_id``) is this channel's; ``""`` when it is not."""
+        return ""
 
     @classmethod
     async def ensure_sources(cls) -> int:

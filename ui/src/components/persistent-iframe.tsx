@@ -216,6 +216,11 @@ class IframeRegistry {
     container.style.top = `${rect.top + scrollY}px`;
     container.style.width = `${rect.width}px`;
     container.style.height = `${rect.height}px`;
+
+    // The frame lives in a body-level portal, so it must take the stacking level of the
+    // slot it covers — inside a dialog (z-50) it would otherwise paint under the dialog.
+    // With the position, not once on show: a slot that goes full screen changes both.
+    if (container.parentElement) container.parentElement.style.zIndex = stackLevelOf(targetElement);
   }
 
   private clearPositionTracking(src: string): void {
@@ -238,10 +243,6 @@ class IframeRegistry {
 
       // Position iframe over the target
       this.updateIframePosition(src, targetElement);
-
-      // The frame lives in a body-level portal, so it must take the stacking level of the
-      // slot it covers — inside a dialog (z-50) it would otherwise paint under the dialog.
-      if (container.parentElement) container.parentElement.style.zIndex = stackLevelOf(targetElement);
 
       // Show iframe
       container.className = SHOWN_CLASS;

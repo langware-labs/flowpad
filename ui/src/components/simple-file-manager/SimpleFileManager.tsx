@@ -1,5 +1,5 @@
 import { cn } from '@src/lib/utils';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { FSRef, fsManager, fsStore, TypeId } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
@@ -244,7 +244,7 @@ export function SimpleFileManager({
   isPathHighlighted,
   initialSelectedName,
 }: SimpleFileManagerProps) {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const compact = compactView || mobile;
   const { t } = useLingui();
   const { navigation } = useDockNavigation();

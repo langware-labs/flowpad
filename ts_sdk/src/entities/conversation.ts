@@ -11,6 +11,7 @@ import { Callable } from '../types';
 import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
 import { ConversationEvents, FlowMessage, type IFlowMessage, type IMessageMark, type ListedFile } from './flow-message';
+import { AssetExchange } from './asset-exchange';
 import { WebApp } from './micro-app';
 
 export interface ConversationMessage {
@@ -175,6 +176,14 @@ export function remoteControlTitle(title: string | null | undefined): string {
   return (title ?? '').replace(/^(.* · )@/, '$1');
 }
 
+/** The computer a Remote control conversation drives, read from the title the hub gave it; '' for any other one. */
+export function drivenMachineOf(
+  conversation: { kind?: string | null; title?: string | null } | null | undefined,
+): string {
+  if (!isRemoteControlKind(conversation?.kind)) return '';
+  return remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ');
+}
+
 /** True when `kind` denotes a helpdesk ticket. */
 export function isHelpdeskKind(kind?: ConversationKind | string | null): boolean {
   return kind === ConversationKind.HELPDESK;
@@ -250,6 +259,9 @@ export interface IConversation extends IEntity {
   ended_at?: string | Date | null;
   /** Chips its source puts on the whole conversation (a PR's repository, the bot that opened it). */
   marks?: IMessageMark[];
+  /** The app this conversation needs, once somebody said so (`assets.need`): what it is called, and the web app it is
+   *  on this computer ('' until installed). Mirrors Python `Conversation.required_app`. */
+  required_app?: { typeid: string; name: string; local: string } | null;
   /** User-set display title. Set at creation in NewConversationDialog and
    *  shipped through the bundle on cross-user send. */
   title?: string | null;
@@ -334,6 +346,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
+  required_app: IConversation['required_app'];
   // ``members`` (the hub role roster) is inherited from the Entity base.
   title?: string | null;
   git_sharing_enabled?: boolean;
@@ -379,6 +392,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];
+    this.required_app = entity.required_app ?? null;
     this.title = entity.title;
     this.git_sharing_enabled = entity.git_sharing_enabled ?? false;
     this.dismissed_at = entity.dismissed_at ?? null;
@@ -491,6 +505,12 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     const info = new ActionInfo('set-app', Conversation.type, this.id, 'POST');
     info.bodyParameters = { app: app && String(app instanceof TypeId ? app : app.typeId) };
     await dataManager.callAction(info);
+  }
+
+  /** The assets the people of this conversation give each other: what it needs, who asks, who gives. */
+  get assets(): AssetExchange {
+    if (!this.id) throw new Error('assets requires this.id');
+    return new AssetExchange(this.id);
   }
 
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with
@@ -785,6 +805,15 @@ export async function createProjectConversation(
   action.bodyParameters = params;
   const res = await dataManager.callAction<CreateProjectConversationParams, CreateProjectConversationResult>(action);
   return res!;
+}
+
+/** Start the agents this message is for again, after one could not start. The message says how it goes
+ *  (`FlowMessage.handling_state`). */
+export async function wakeAgents(conversationId: string, messageId: string): Promise<void> {
+  const action = new ActionInfo('wake_agents', Conversation.type, conversationId, 'POST');
+  action.hubReflect = true; // the hub starts an agent's machine; a desktop has no such action
+  action.bodyParameters = { flow_message_id: messageId };
+  await dataManager.callAction(action);
 }
 
 /** Staff-side: pick up (join) a helpdesk ticket so the caller receives its messages and can reply

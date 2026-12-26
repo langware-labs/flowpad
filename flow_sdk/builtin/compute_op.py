@@ -27,6 +27,7 @@ from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.core import Entity, action
 from flow_sdk.core.compute.declared_value import MISSING, DeclaredShapeError
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.compute_call_spec import CallRecord
@@ -58,7 +59,7 @@ BODY_FIELD = "setup"
 MAIN = "compute_op.json"
 
 
-class ComputeOp(Entity):
+class ComputeOp(OwnIcon, Entity):
     """The row mirrors the document, field for field — the standard for an entity
     document, and what ``check_asset_spec`` enforces at registration.
 

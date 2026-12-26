@@ -11,12 +11,13 @@ import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
 import {
+  Conversation,
   dataManager,
   SessionRelation,
   type AgenticProcess,
   type AutomationSummary,
   type ScheduleWhen,
-  type TypeId,
+  TypeId,
 } from '@sdk';
 import { sessionStatusLabel } from '@sdk/process/status-labels';
 import { useEntity } from '@src/hooks/entity-hooks';
@@ -28,6 +29,7 @@ import { useAutomation } from '@src/hooks/automations/useAutomations';
 import { ContextEntityChip, chipStyleFor, iconForEntity } from '@src/components/conversation/EntityChip';
 import { DirectionMarker, MessageDirectionMarker, type MarkerTone } from '@src/components/conversation/DirectionMarker';
 import { messageDirection } from '@src/components/conversation/message-direction';
+import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
@@ -141,17 +143,18 @@ function useOpenLink() {
 /** The conversations a session answers, each followed by the session's messages in it. A message whose
  *  conversation the session does not hold comes first, under no title. */
 function MessagesList({ conversations, messages }: { conversations: TypeId[]; messages: TypeId[] }) {
+  const known = usePeople();
   const held = conversations.map((tid) => String(tid.id));
   return (
     <>
       {messages.map((tid) => (
-        <MessageRow key={String(tid)} tid={tid} outside={held} />
+        <MessageRow key={String(tid)} tid={tid} known={known} outside={held} />
       ))}
       {conversations.map((conversation) => (
         <div key={String(conversation)} className="flex flex-col gap-0.5">
           <ConversationRow tid={conversation} />
           {messages.map((tid) => (
-            <MessageRow key={String(tid)} tid={tid} conversationId={String(conversation.id)} />
+            <MessageRow key={String(tid)} tid={tid} known={known} conversationId={String(conversation.id)} />
           ))}
         </div>
       ))}
@@ -187,20 +190,31 @@ interface MessageRowData {
 }
 
 /** One message of `conversationId` — or, with `outside`, one that belongs to none of those conversations. */
-function MessageRow({ tid, conversationId, outside }: { tid: TypeId; conversationId?: string; outside?: string[] }) {
+function MessageRow({
+  tid,
+  known,
+  conversationId,
+  outside,
+}: {
+  tid: TypeId;
+  known: PersonLookup;
+  conversationId?: string;
+  outside?: string[];
+}) {
   const { t } = useLingui();
   const open = useOpenLink();
   const { localUser } = useLocalUser();
   const { data } = useEntity(tid);
   const message = data as MessageRowData | undefined;
   const mine = String(message?.conversation_id ?? '');
+  const { data: conversation } = useEntity<Conversation>(mine ? new TypeId(Conversation.type, mine) : null);
   if (!message || (outside ? outside.includes(mine) : mine !== conversationId)) return null;
   const direction = messageDirection(message, localUser?.id);
   return (
     <DropdownMenuItem onSelect={() => open(tid, data)} data-testid={`process-source-message-${tid.id}`} className={ROW}>
       <MessageDirectionMarker direction={direction} />
       <span className="max-w-[8rem] shrink-0 truncate font-medium text-foreground">
-        {direction === 'sent' ? t`You` : (message.sender_name ?? '')}
+        {direction === 'sent' ? t`You` : writerOf(known, message, conversation).name}
       </span>
       <span className="min-w-0 flex-1 truncate text-start text-muted-foreground">{message.text ?? ''}</span>
       <span className={ROW_END}>{formatMoment(message.created_date) ?? ''}</span>

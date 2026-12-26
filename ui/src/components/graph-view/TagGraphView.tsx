@@ -89,7 +89,7 @@ export function TagGraphView() {
       {tag && <button type="button" className="text-xs underline" data-testid="tag-view-messages"
         onClick={() => navigation.openDock(DockPointer.forStreamInbox().withStreamInboxTags([tag]))}><Trans>View tagged messages</Trans></button>}
       <button type="button" className="text-xs underline" data-testid="tag-view-manage"
-        onClick={() => navigation.openDock(DockPointer.forTagGraph(null, { carry: { ...activeDock?.options, origin_tag: tag ?? '', manage: 'stream_inbox' } }))}><Trans>Stream Inbox tags</Trans></button>
+        onClick={() => navigation.openDock(DockPointer.forTagGraph(null, { carry: { ...activeDock?.options, origin_tag: tag ?? '', manage: 'stream_inbox', ...(tag && { node: tag }) } }))}><Trans>Stream Inbox tags</Trans></button>
     <div className="graph-segmented-toggle" role="group" aria-label={t`Tag shape`}>
       <button
         type="button"

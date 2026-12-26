@@ -14,11 +14,13 @@ import pytest
 
 from flow_sdk.app.actions import share_action
 from flow_sdk.app.actions.repo_actions import _parse_next_page_from_link
+from flow_sdk.builtin import agent_serve
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import channel_spec
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.source_item import SourceItem
+from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.ingest.ingestor import ingest_item
 from flow_sdk.ingest.envelope_lift import envelope_of
@@ -140,6 +142,89 @@ async def test_an_action_the_channel_does_not_have_or_not_in_this_state_fails_an
     assert (on_ended.status_code, on_ended.message) == (422, "Data source error: this action is not available on an ended conversation")
     assert gone.status_code == 404 and "no conversation" in gone.message
     assert script.acted == []
+
+
+async def _close(conversation, text: str = "", *, agent=None, may_speak: bool = True):
+    async def of(value):
+        return value
+
+    info = SimpleNamespace(get_target_entity=lambda: of(conversation), get_post_data=lambda: of({"text": text}))
+    with (
+        patch.object(share_action, "get_current_request_info", return_value=info),
+        patch.object(agent_serve, "deployed_agent_of", lambda _process: of(agent)),
+        patch.object(agent_serve, "may_speak_in", lambda *_a: of(may_speak)),
+    ):
+        return await share_action.conversation_close()
+
+
+@scoped
+async def test_closing_says_the_last_words_once_and_only_a_later_message_reopens():
+    with scripted_provider(PROVIDER, projected=True) as script:
+        src = await _source()
+        chat = await _chat(src)
+        read = lambda: Conversation.get_one({"id": str(chat.id)})  # noqa: E731
+        with _pushed() as frames:
+            closed = await _close(chat, "Goodbye!")
+        ended = await read()
+        (mine,) = await SourceItem.get_all({"data_source_id": str(src.id), "sent_by_us": True})
+        # The channel's own copy, stamped by a clock ahead of ours.
+        mine.occurred_at = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
+        await project_source_item(mine, source=src)
+        echoed = await read()
+        await _land(src, "one more thing", at=datetime.now(timezone.utc) + timedelta(minutes=2))
+        reopened = await read()
+    assert (closed.status, closed.data) == ("SUCCESS", {"status": "ended"})
+    assert mine.body == "Goodbye!" and len(script.sent) == 1
+    assert ended.ended_at is not None and echoed.ended_at == ended.ended_at
+    assert [f["data"] for f in frames if f["data"].get("id") == str(chat.id)][-1]["ended_at"], "an open page is told"
+    assert reopened.ended_at is None
+
+
+@scoped
+async def test_closing_runs_the_action_that_ends_the_conversation_and_never_another():
+    hang_up = ActionSpec(id="hang_up", label="Hang up", ends=True)
+    with acting_provider() as script:
+        src = await _source()
+        chat = await _chat(src)
+        DRIVERS.get_or_none(PROVIDER)._cls.actions = (APPROVE, CLOSE.model_copy(update={"ends": True}), hang_up)
+        refused = await _close(chat, "bye")
+        DRIVERS.get_or_none(PROVIDER)._cls.actions = (APPROVE, CLOSE, hang_up)
+        closed = await _close(chat, "bye")
+    assert refused.status_code == 422 and "app: Close, Hang up" in refused.message
+    assert script.acted == [("pr-7", "hang_up", "bye")] and closed.data == {"status": "ending"}
+
+
+@scoped
+async def test_an_agent_ends_only_its_own_conversations_and_only_where_it_may_speak():
+    with scripted_provider(PROVIDER, projected=True):
+        chat = await _chat(await _source())
+        owner, somebody = (SimpleNamespace(typeid=TypeId(type="agent", id=str(uuid.uuid4()))) for _ in range(2))
+        chat.owner = owner.typeid
+        others = await _close(chat, agent=somebody)
+        held = await _close(chat, agent=owner, may_speak=False)
+        assert (others.status_code, held.status_code) == (403, 409)
+        assert (await Conversation.get_one({"id": str(chat.id)})).ended_at is None
+        assert (await _close(chat, agent=owner)).status == "SUCCESS"
+    # What its turn still answers is not sent after it.
+    assert agent_serve.agent_said_since(str(chat.id), 0)
+
+
+@scoped
+async def test_a_flowpad_chat_is_not_closed_and_a_ticket_is_closed_by_the_hub(monkeypatch):
+    asked: list = []
+
+    async def call(method, type_, id_, action, **_kw):
+        asked.append((method, action))
+        return {"id": str(id_), "type": "conversation", "status": "closed"}
+
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", call)
+    chat, ticket = Conversation(title="chat"), Conversation(title="ticket", kind="helpdesk")
+    for one in (chat, ticket):
+        await one.save()
+    refused = await _close(chat)
+    assert refused.status_code == 422 and "flow task status done" in refused.message and asked == []
+    closed = await _close(ticket)
+    assert asked == [("POST", "close")] and closed.data == {"status": "closed"}
 
 
 @scoped

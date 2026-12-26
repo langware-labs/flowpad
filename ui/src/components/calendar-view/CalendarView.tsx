@@ -22,7 +22,7 @@ import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { attentionHeadline, attentionReason, markOf, needsPerson } from '@src/components/data-sources/source-attention';
-import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { pullNow } from '@src/components/data-sources/source-parts';
 import {
   calendarChoices,
@@ -46,7 +46,7 @@ import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
 import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileAgenda } from './MobileAgenda';
 import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
@@ -69,7 +69,7 @@ type View = (typeof VIEWS)[number];
 export function CalendarView() {
   const { t, i18n } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const [showSources, setShowSources] = useState(false);
   const locale = i18n.locale || undefined;
   const weekStart = useMemo(() => firstWeekday(locale), [locale]);
@@ -564,7 +564,7 @@ function CalendarMark({
   hint: string;
 }) {
   const { t } = useLingui();
-  const { Base, Badge } = sourceGlyphs(spec, '');
+  const { Base, Badge } = useSourceGlyphs()(spec, '', source.id);
   const reason = attentionReason(source);
   const state = markOf(reason);
   const name = source.name || source.provider;

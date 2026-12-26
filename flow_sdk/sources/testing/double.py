@@ -65,10 +65,12 @@ class CallLine(Protocol):
 
     #: What the caller asks on every call.
     utterance: str
-    #: Everything the voice said, in order.
+    #: What the voice said on calls that ran their course, in order, and what it was told to say, once said whole.
     spoken: list[str]
     #: On a line that is live: the caller says this while the answer is being spoken.
     talks_over: str
+    #: On a line that is live: and this while the agent works, still talking when it answers.
+    talks_on: str
     #: On a line that is live: it goes dead while the agent works.
     drops: bool
 

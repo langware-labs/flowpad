@@ -93,7 +93,7 @@ def test_the_digest_carries_the_task_its_people_and_its_last_messages(monkeypatc
     task = SimpleNamespace(id="t-1", title="Ship notes", status="to_do", description="  the notes  ",
                            reporter="ami@x.com", sender_name="Ami", assignee="eran@x.com",
                            created_date=NOW - timedelta(days=3), conversation_id=None)
-    said = [SimpleNamespace(sender_name="Ami", sent_at=NOW - timedelta(hours=i), created_date=None, text=f"m{i}  x")
+    said = [SimpleNamespace(sender=None, sender_name="Ami", sent_at=NOW - timedelta(hours=i), created_date=None, text=f"m{i}  x")
             for i in range(recap.MAX_MESSAGES, 0, -1)]
 
     async def messages(_conversation):

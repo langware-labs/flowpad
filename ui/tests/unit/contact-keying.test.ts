@@ -11,8 +11,8 @@ import { participantFromContact } from '@src/components/contact-picker/use-conta
 
 describe('participantKey', () => {
   it('prefers user_id, then email, then name, lowercased', () => {
-    expect(participantKey({ user_id: 'HUB-1', email: 'a@x.io', name: 'A' })).toBe('hub-1');
-    expect(participantKey({ email: 'A@x.io', name: 'A' })).toBe('a@x.io');
+    expect(participantKey({ user_id: 'HUB-1', email: 'a@x.io', name: 'A' })).toBe('flowpad:hub-1');
+    expect(participantKey({ email: 'A@x.io', name: 'A' })).toBe('email:a@x.io');
     expect(participantKey({ name: 'Alice' })).toBe('alice');
     expect(participantKey({})).toBe('');
   });
@@ -30,7 +30,7 @@ describe('participantFromContact', () => {
     const u = new User({ id: 'local-2', user_id: 'hub-carol', name: 'Carol' });
     const p = participantFromContact(u);
     expect(p.user_id).toBe('hub-carol');
-    expect(participantKey(p)).toBe('hub-carol');
+    expect(participantKey(p)).toBe('flowpad:hub-carol');
   });
 
   it('falls back to the local id for a remote contact with no hub user_id', () => {

@@ -54,6 +54,7 @@ const appConversation = (c: Conversation): AppConversation => ({
 export class AppFeed {
   private sent: Map<string, string> | null = null;
   private facts = '';
+  private current = '';
 
   /** The app's document loaded again: it has nothing. */
   reset(): void {
@@ -65,8 +66,8 @@ export class AppFeed {
     return new Set(this.sent?.keys());
   }
 
-  /** The batch that brings the app up to date, or null when it is. */
-  next(conversation: Conversation, messages: readonly FlowMessage[], viewer: Viewer): MessagesBatch | null {
+  /** The batch that brings the app up to date, or null when it is. `selected`: the message the person clicked. */
+  next(conversation: Conversation, messages: readonly FlowMessage[], viewer: Viewer, selected?: string | null): MessagesBatch | null {
     const reset = this.sent === null;
     const before = this.sent ?? new Map<string, string>();
     const now = new Map<string, string>();
@@ -80,9 +81,11 @@ export class AppFeed {
     const removed = [...before.keys()].filter((id) => !now.has(id));
     const about = appConversation(conversation);
     const facts = JSON.stringify(about);
-    if (!reset && !changed.length && !removed.length && facts === this.facts) return null;
+    const current = selected && now.has(selected) ? selected : '';
+    if (!reset && !changed.length && !removed.length && facts === this.facts && current === this.current) return null;
     this.sent = now;
     this.facts = facts;
-    return { conversation: about, reset, changed, removed };
+    this.current = current;
+    return { conversation: about, reset, changed, removed, current };
   }
 }

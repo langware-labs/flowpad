@@ -18,7 +18,7 @@ pytestmark = pytest.mark.usefixtures("instances_home")
 
 
 def _configure_box(flow_home, **env) -> dict:
-    run_env = {k: v for k, v in os.environ.items() if k != "FLOWPAD_NODE_SIZE"}
+    run_env = {k: v for k, v in os.environ.items() if k not in ("FLOWPAD_NODE_SIZE", "FLOWPAD_NODE_NAME")}
     run_env.update(FLOW_HOME=str(flow_home), FLOW_INSTANCE="probe", **env)
     result = subprocess.run(
         [
@@ -43,11 +43,12 @@ def _stored(flow_home) -> dict:
     return json.loads((flow_home / "instances" / "probe" / "config.json").read_text())
 
 
-def test_configure_box_stores_the_size_from_the_box_env(instances_home):
-    report = _configure_box(instances_home.flow_home, FLOWPAD_NODE_SIZE="lg")
+def test_configure_box_stores_the_size_and_name_from_the_box_env(instances_home):
+    report = _configure_box(instances_home.flow_home, FLOWPAD_NODE_SIZE="lg", FLOWPAD_NODE_NAME="Home machine")
 
     assert report["node_size"] == "ok"
-    assert _stored(instances_home.flow_home).get("node_size") == "lg"
+    stored = _stored(instances_home.flow_home)
+    assert (stored.get("node_size"), stored.get("node_name")) == ("lg", "Home machine")
 
 
 def test_without_the_env_nothing_is_stored(instances_home):
@@ -63,3 +64,12 @@ def test_an_unknown_size_is_reported_not_stored(instances_home):
 
     assert report["node_size"].startswith("error")
     assert "node_size" not in _stored(instances_home.flow_home)
+
+
+def test_a_machine_signed_in_before_learns_its_name_from_the_env_it_is_restarted_with(monkeypatch):
+    from flow_sdk.instance_settings import runtime
+
+    monkeypatch.setattr(runtime.app_config, "get_config", lambda key: None)
+    assert runtime.get_assigned_node_name() is None
+    monkeypatch.setenv("FLOWPAD_NODE_NAME", "Home machine")
+    assert runtime.get_assigned_node_name() == "Home machine"

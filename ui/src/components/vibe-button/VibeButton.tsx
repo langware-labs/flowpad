@@ -19,7 +19,8 @@ const VibeIcon = MODE_ICONS.vibe;
 interface VibeTaskOpener {
   /** False where no session can run (the hub): offer nothing. */
   available: boolean;
-  open: () => void;
+  /** `request`: what the user wants to achieve, when they already said it. */
+  open: (request?: string) => void;
   opening: boolean;
   /** Offers to install a coding agent when none is here. Render it. */
   dialog: ReactNode;
@@ -32,10 +33,10 @@ export function useVibeTask(task: VibeTask | null | undefined): VibeTaskOpener {
   const { confirmMissingThen, dialog } = useHarnessInstallPrompt();
   const [opening, setOpening] = useState(false);
 
-  const open = () => {
+  const open = (request?: string) => {
     if (!task || opening) return;
     setOpening(true);
-    const start = () => openVibeTask(task, currentDock, navigation);
+    const start = () => openVibeTask(request ? { ...task, request } : task, currentDock, navigation);
     start()
       .catch((error: unknown) => {
         console.error('[VibeButton] could not open', error);
@@ -53,12 +54,15 @@ export function VibeButtonFace({
   vibe,
   title,
   showTitle = false,
+  blocked,
   className,
   testId,
 }: {
   vibe: VibeTaskOpener;
   title: string;
   showTitle?: boolean;
+  /** Why it cannot be used right now: it is disabled, and says this on hover. */
+  blocked?: string;
   className?: string;
   testId?: string;
 }) {
@@ -68,11 +72,12 @@ export function VibeButtonFace({
       type="button"
       data-testid={testId}
       aria-label={title}
-      title={title}
+      title={blocked ?? title}
+      disabled={!!blocked}
       aria-busy={vibe.opening}
-      onClick={vibe.open}
+      onClick={() => vibe.open()}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded hover:bg-violet-500/15',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded hover:bg-violet-500/15 disabled:opacity-40',
         className,
       )}
     >
@@ -84,15 +89,16 @@ export function VibeButtonFace({
 
 export function VibeButton({
   showTitle,
+  blocked,
   className,
   testId,
   ...task
-}: VibeTask & { showTitle?: boolean; className?: string; testId?: string }) {
+}: VibeTask & { showTitle?: boolean; blocked?: string; className?: string; testId?: string }) {
   const vibe = useVibeTask(task);
   if (!vibe.available) return null;
   return (
     <>
-      <VibeButtonFace vibe={vibe} title={task.title} showTitle={showTitle} className={className} testId={testId} />
+      <VibeButtonFace {...{ vibe, showTitle, blocked, className, testId }} title={task.title} />
       {vibe.dialog}
     </>
   );

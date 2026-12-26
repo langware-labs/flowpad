@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Agent, AGENT_AVATAR_REF, FSRef, type AssetDocument, type DocumentPatch } from '@sdk';
+import { Agent, AGENT_AVATAR_REF, dataManager, FSRef, type AssetDocument, type DocumentPatch } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import { AvatarValue } from '@src/lib/avatar-value';
@@ -18,6 +18,12 @@ const mocks = vi.hoisted(() => ({
   uploadFile: vi.fn(),
   getDownloadUrl: vi.fn(() => 'http://files.local/avatar.png'),
   notifyError: vi.fn(),
+  hub: false,
+}));
+
+vi.mock('@sdk/utils/hub-runtime', async (original) => ({
+  ...(await original<typeof import('@sdk/utils/hub-runtime')>()),
+  isHubOnly: () => mocks.hub,
 }));
 
 vi.mock('@src/notifications', () => ({
@@ -121,6 +127,7 @@ async function chooseImage(file: File): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.hub = false;
   document = {
     body_ref: {
       path: '/workspace/agentic-assets/agent/q/agent.md',
@@ -261,10 +268,8 @@ describe('Agent profile avatar', () => {
     expect(mocks.write).not.toHaveBeenCalled();
   });
 
-  it('persists avatar removal as an explicit null', async () => {
-    const agent = qAgent('Star');
+  async function removeAvatar(agent: Agent): Promise<void> {
     const user = userEvent.setup();
-
     render(
       <Shell>
         <AgentProfileEditor agent={agent} mainRef={agentMainRef()} />
@@ -273,10 +278,30 @@ describe('Agent profile avatar', () => {
     await user.click(await screen.findByRole('button', { name: 'Change avatar' }));
     await user.click(await screen.findByRole('tab', { name: 'Image' }));
     await user.click(screen.getByRole('button', { name: 'Remove avatar' }));
+  }
+
+  it('removes the avatar through the one writer of icons, and says why when it refuses', async () => {
+    const agent = qAgent('Star');
+    const callAction = vi.spyOn(dataManager, 'callAction').mockRejectedValue(new Error('The folder is read-only.'));
+    await removeAvatar(agent);
+
+    await waitFor(() => expect(mocks.notifyError).toHaveBeenCalled());
+    const iconSet = callAction.mock.calls.map(([info]) => info).find((info) => info.name === 'icon-set');
+    expect(iconSet?.bodyParameters).toEqual({ icon: '' });
+    expect(mocks.notifyError).toHaveBeenCalledWith({
+      title: 'The icon could not be saved',
+      message: 'The folder is read-only.',
+    });
+    expect(mocks.write).not.toHaveBeenCalled();
+    callAction.mockRestore();
+  });
+
+  it('removes the avatar in the file itself on the hub, which has no icon writer', async () => {
+    mocks.hub = true;
+    await removeAvatar(qAgent('Star'));
 
     await waitFor(() => expect(mocks.write).toHaveBeenCalled());
     expect(document.fields.avatar).toBeNull();
-    expect(mocks.write).toHaveBeenCalledWith({ expected_revision: 'initial', set_fields: { avatar: null } });
   });
 
   it('preserves the stored avatar and shows the error when saving the reference fails', async () => {

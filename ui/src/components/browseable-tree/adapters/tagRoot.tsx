@@ -94,7 +94,7 @@ function blessAction(name: string, refreshId: string): ToolbarAction {
     icon: <Sparkles />,
     label: t`Bless "${name}" — create its Tag entity`,
     run: async () => {
-      await new Tag({ name, title: name }).save();
+      await Tag.define(name, { title: name });
       refreshNode(refreshId);
     },
   };

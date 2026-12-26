@@ -8,11 +8,12 @@
  */
 import { ViewType } from '@sdk';
 import { describe, it, expect } from 'vitest';
+import type { MessageDescriptor } from '@lingui/core';
 
 import { buildHubRailItems } from '@src/components/collapsed-sidebar/hub-rail';
 import { RAIL_ITEMS } from '@src/components/collapsed-sidebar/rail-visibility';
 
-const t = (s: TemplateStringsArray) => s.join('');
+const t = (message: MessageDescriptor) => message.message ?? message.id;
 
 describe('buildHubRailItems', () => {
   it('ends with Credentials, exactly once', () => {
@@ -115,6 +116,6 @@ it('does not put LLM sources on the hub rail', () => {
   // Every fact that page renders is a box fact (a device token, a stored key, the endpoint
   // binding) and its box action 404s on the hub, so a hub entry would open an empty shell —
   // the failure `buildHubRailItems` documents for StreamInboxView.
-  const ids = buildHubRailItems(((s: TemplateStringsArray) => s[0]) as never).map((i) => i.id);
+  const ids = buildHubRailItems(t).map((i) => i.id);
   expect(ids).not.toContain('llm-sources');
 });

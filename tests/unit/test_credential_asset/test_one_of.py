@@ -558,11 +558,11 @@ async def test_a_sources_own_entry_of_the_same_name_replaces_its_drivers():
     assert sign_in_of(driver, SimpleNamespace(dependencies={"other": {"credential": "x"}})).vars == {"password": "MAIL_PASSWORD"}
 
 
-async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project, templates):
-    """A source left in setup on this credential turns active when the credential is set — a person who closed
-    Setup after storing it never reaches the source's own Verify, and the poller runs active sources only."""
+@pytest.fixture
+def waiting_driver():
+    """The name of a driver whose source turns active once its credential holds the password."""
     from flow_sdk.builtin.data_driver import DataDriver
-    from flow_sdk.builtin.data_source import DataSource, SourceStatus
+    from flow_sdk.ingest.driver_runtime import DRIVERS
     from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec, DataDriverSpec
     from flow_sdk.sources.families import RecordSource
     from flow_sdk.sources.protocols import Verdict
@@ -575,14 +575,38 @@ async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project
 
     manifest = DataDriverSpec(schema=1, name=_Waiting.provider, dependencies=dependencies_of_auth(AuthSpec(credential="mailbox", vars={APP_PASSWORD: APP_PASSWORD})))
     DataDriver.register(DataDriver.for_class(_Waiting, manifest))
+    yield _Waiting.provider
+    DRIVERS.unregister(_Waiting.provider)
+
+
+async def _active_once_its_key_is_set(project, source) -> bool:
+    from flow_sdk.builtin.data_source import DataSource, SourceStatus
+
     await save_credential(manifest=mail(), scope="project", project_id=project.id)
-    source = DataSource(name="waiting", provider=_Waiting.provider, project_id=str(project.id),
-                        status=SourceStatus.SETUP.value)
+    source.status = SourceStatus.SETUP.value
     await source.save()
-
     await credential_service.set_credential_by_name("mailbox", {APP_PASSWORD: "abcd efgh"}, project_id=str(project.id))
+    return (await DataSource.get_one({"id": source.id})).status == SourceStatus.ACTIVE.value
 
-    assert (await DataSource.get_one({"id": source.id})).status == SourceStatus.ACTIVE.value
+
+async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project, templates, waiting_driver):
+    """A source left in setup on this credential turns active when the credential is set — a person who closed
+    Setup after storing it never reaches the source's own Verify, and the poller runs active sources only."""
+    from flow_sdk.builtin.data_source import DataSource
+
+    assert await _active_once_its_key_is_set(project, DataSource(name="waiting", provider=waiting_driver, project_id=str(project.id)))
+
+
+async def test_a_channel_saved_for_me_reads_the_key_of_the_project_its_channel_type_is_in(project, templates, waiting_driver):
+    """A shared channel is installed in the conversation's project and brings its Credential there. Added for Me, it is
+    in no project, so its key read as missing while the Credentials screen said Connected."""
+    from flow_sdk.builtin.data_driver import DataDriver
+    from flow_sdk.builtin.data_source import DataSource
+
+    await DataDriver(name=waiting_driver, project_id=str(project.id)).save()
+    mine = DataSource(name="mine", provider=waiting_driver)
+    assert await _active_once_its_key_is_set(project, mine)
+    assert mine.project_id is None and await mine.setup_project() is None, "reading its key does not make it the project's"
 
 
 @pytest.mark.asyncio

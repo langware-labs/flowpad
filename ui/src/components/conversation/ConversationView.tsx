@@ -14,8 +14,12 @@ import {
   isHubHeld,
   ticketMessagesFromHub,
   Agent,
+  agentWrote,
   AgenticProcess,
   Conversation,
+  drivenMachineOf,
+  isAgentMember,
+  isDeploymentParticipant,
   fetchConversations,
   FlowMessage,
   MessageThread,
@@ -38,8 +42,8 @@ import {
   computeNodeId,
   isRemoteControlAssistant,
   isRemoteControlKind,
-  remoteControlTitle,
   REMOTE_CONTROL_CHANNEL,
+  RuntimeKind,
 } from '@sdk';
 import { ticketSenderId } from '@sdk/models/MessageSender';
 import { sendReply } from '@sdk/entities/notifications';
@@ -51,8 +55,7 @@ import {
 import { useRemoteControlOwnNode } from '@src/components/remote-control/RemoteControlPanel';
 import { useRemoteAccess } from '@src/components/remote-control/useRemoteAccess';
 import { useRemoteControlMachine } from '@src/components/remote-control/useRemoteControlMachine';
-import { APP_PAGE_PARAM, NODE_PARAM } from '@src/navigation/DockPointer';
-import { ViewType } from '@sdk/utils/ui/view-types';
+import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
 
@@ -92,6 +95,7 @@ import { attachedEntities } from './useAttachments';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
+import { AgentWorkLines } from './AgentWorkLines';
 import { FileDropZone } from './file-drop';
 import { LatestScroll } from './LatestScroll';
 import { answeredMessageId, MessageComposer } from './MessageComposer';
@@ -127,6 +131,8 @@ import type { AppAction } from '@sdk/apps/conversation-app';
 import { foldFeed, isFoldedRun, mayFold } from '@src/components/conversation-app/fold';
 import { FoldedLine } from '@src/components/conversation-app/FoldedLine';
 import { useConversationApp, type AppDrawer } from '@src/components/conversation-app/useConversationApp';
+import { AssetExchangeLine } from '@src/components/asset-exchange/AssetExchangeLine';
+import { useAssetExchange } from '@src/components/asset-exchange/use-asset-exchange';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { ConversationLiveActivity } from './ConversationLiveActivity';
 import { mostRecentProcess } from '@src/utils/process-recency';
@@ -151,6 +157,7 @@ import {
   sessionEventOf,
 } from './session-turns';
 import { participantLabelByUserId } from './participant-display';
+import { usePeople, writerOf } from '@src/components/contacts/person';
 import { activityOf, ticketActorName, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
@@ -164,6 +171,8 @@ import { detachMessageFromSession, useConversationSession } from './useConversat
 import { applyProjectToConversation } from './apply-project-choice';
 import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
+import { PlaceBadge, placeBar, useOwnPlace, type Place } from '@src/components/phone-shell/PlaceBadge';
+import { cn } from '@src/lib/utils';
 
 interface ConversationViewProps {
   conversationId: string;
@@ -258,6 +267,7 @@ export function ConversationView({
   const conversationTypeId = useMemo(() => new TypeId(Conversation.type, conversationId), [conversationId]);
   const { data: conversation, refetch } = useEntity<Conversation>(conversationTypeId);
   const { localUser } = useLocalUser();
+  const known = usePeople();
 
   // Resolve the conversation's headless run + its live status ONCE here, rather
   // than per bubble, and hand it to every executed message's run-status
@@ -492,6 +502,16 @@ export function ConversationView({
     }
     return new Map(entries);
   }, [allowedMessageIds, conversationMessages]);
+  // The agent this conversation is with: the one that writes or works here, when no other person is in it.
+  const agentName = useMemo(() => {
+    // The hub's roster has the agent itself (`identity`); a desktop's conversation the deployment it runs as.
+    const agents = memberRoster.filter(isAgentMember);
+    if (!agents.length) agents.push(...(conversation?.members ?? []).filter(isDeploymentParticipant));
+    if (memberRoster.filter((member) => !isAgentMember(member)).length > 1 || agents.length > 1) return null;
+    if (agents[0]?.name) return agents[0].name;
+    const last = [...conversationMessages].reverse().find((message) => message.handling_by || agentWrote(message));
+    return last?.handling_by || last?.sender_name?.trim() || null;
+  }, [conversation?.members, conversationMessages, memberRoster]);
 
   // Pull this conversation's hub messages once per open (and whenever the
   // pointer set changes — a new reply landed). The backend syncs only the
@@ -545,6 +565,8 @@ export function ConversationView({
     remoteNode && `compute_node-${computeNodeId(remoteNode)}` !== ownNode ? computeNodeId(remoteNode) : null;
   const remoteAccess = useRemoteAccess(drivenNode);
   const remoteLocked = !!drivenNode && remoteAccess.view.state !== 'open' && remoteAccess.view.state !== 'loading';
+  const drivenMachine = drivenMachineOf(conversation) || t`your machine`;
+  const ownPlace = useOwnPlace();
   const remoteNotApproved = ['not_approved', 'pending', 'off'].includes(remoteAccess.view.state);
   // An option button answers the question the way typing it would: the option, as the owner's next message.
   const answerRemoteControlQuestion = useCallback(
@@ -619,6 +641,7 @@ export function ConversationView({
         reacts: !!channelSpec.reacts,
         answersInvites: !!channelSpec.answers_invites,
         native: channelSpec.transport === ChannelTransport.Flowpad,
+        addressKind: channelSpec.address_kind,
       }
     : null;
   // Each message come in on the channel: where it is on its way to an answer (live statuses + the feed's answers).
@@ -657,6 +680,11 @@ export function ConversationView({
     const all = lifecyclesOf(ordered, handledKeys, automationSessions);
     return answered ? all : onlyWithSessions(all, automationSessions);
   }, [answered, orderedItems, messagesById, handledKeys, automationSessions]);
+  /** A message in one line, its writer named as everywhere else. */
+  const summaryOf = (fm: FlowMessage) => {
+    const summary = messageSummary(fm, t`Someone`);
+    return { ...summary, sender: writerOf(known, fm, conversation).knownAs || summary.sender };
+  };
   const quotedFor = (fm: FlowMessage | null) => {
     if (!fm?.reply_to_id) return null;
     const parent = messagesById.get(fm.reply_to_id);
@@ -677,7 +705,7 @@ export function ConversationView({
       document
         .querySelector(`[data-testid="message-bubble-${parent.id}"]`)
         ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return { ...messageSummary(parent, t`Someone`), onJump: jump };
+    return { ...summaryOf(parent), onJump: jump };
   };
 
   // Attention-driven polling: while this source-backed conversation is the
@@ -787,7 +815,8 @@ export function ConversationView({
       if (itOperation.machines === 1) return t`Send to 1 machine`;
       return itOperation.machines > 1 ? t`Send to ${itOperation.machines} machines` : t`Send to the machines`;
     }
-    return channelSpec && !channelSpec.home ? t`Reply in ${channelSpec.title}` : undefined;
+    if (channelSpec && !channelSpec.home) return t`Reply in ${channelSpec.title}`;
+    return mobile && agentName ? t`Message ${agentName}` : undefined;
   })();
   // Calls running on this machine, asked once per conversation — and only while a call is still
   // unanswered — so a card mounting mid-run says "working…".
@@ -827,12 +856,17 @@ export function ConversationView({
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
   // it would tell it a new feed again -- a loop that starved every tab switch.
   const embedded = !!embed;
+  // An asset's line stands right after the message that brought it, and speaks for every later one about it.
+  const { lines: assetLines, drawnByLine } = useAssetExchange(conversationId);
+  const linesAt = useMemo(() => {
+    const at = new Map<string, typeof assetLines>();
+    for (const line of assetLines) at.set(line.message_id, [...(at.get(line.message_id) ?? []), line]);
+    return at;
+  }, [assetLines]);
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
-    const feed = orderedItems.filter(
-      (it) =>
-        !(it.kind === ConversationItemKind.POINTER && calls.answerMessageIds.has(it.messageId)),
-    );
+    const drawnElsewhere = (id: string) => calls.answerMessageIds.has(id) || (drawnByLine(getFm(id)) && !linesAt.has(id));
+    const feed = orderedItems.filter((it) => !(it.kind === ConversationItemKind.POINTER && drawnElsewhere(it.messageId)));
     // A help-desk ticket is one thread: its messages are never folded into threads of their own.
     if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
     if (threadId) {
@@ -856,6 +890,8 @@ export function ConversationView({
     calls,
     embedded,
     conversation?.kind,
+    drawnByLine,
+    linesAt,
   ]);
 
   // A message right under one from the same sender, moments later, drops its avatar and name.
@@ -871,7 +907,8 @@ export function ConversationView({
         fm.kind === FlowMessageKind.SEALED_NOTE ||
         // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
         fm.kind === FlowMessageKind.STEER ||
-        fm.kind === FlowMessageKind.GUEST_MESSAGE
+        fm.kind === FlowMessageKind.GUEST_MESSAGE ||
+        drawnByLine(fm)
       ) {
         prev = null;
         continue;
@@ -881,10 +918,10 @@ export function ConversationView({
       const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
       const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
-      prev = cur;
+      prev = linesAt.has(item.messageId) ? null : cur;
     }
     return keys;
-  }, [groupedItems, messagesById, isRemoteControl]);
+  }, [groupedItems, messagesById, isRemoteControl, drawnByLine, linesAt]);
 
   // The assistant's questions in a Remote control conversation: each one's options, and the one the owner
   // answered with — the owner's next line, when it is one of them.
@@ -1047,6 +1084,7 @@ export function ConversationView({
       // Hub-only secured-transfer frames (a sealed value, its ack, a promise, a request) are never chat rows; one
       // that arrived without its kind is removed on the next sync — never shown meanwhile.
       if (fm && HUB_ONLY_KINDS.has(String(fm.kind))) return null;
+      if (drawnByLine(fm)) return null;
       if (fm?.kind === FlowMessageKind.SEALED_NOTE) {
         return <SealedNoteLine key={item.key} text={fm.text ?? ''} />;
       }
@@ -1085,6 +1123,7 @@ export function ConversationView({
           messageAttachments={attachmentsByMessage.get(id)}
           showEmailHeaders={!!agentId}
           channelTraits={channelTraits}
+          known={known}
           lifecycle={lifecycles?.get(id) ?? null}
           canAutomate={!mobile && dataContext.caps.localFiles}
           automateSession={automateSessions.get(id) ?? null}
@@ -1307,21 +1346,23 @@ export function ConversationView({
   useMarkIssuesSeen(conversation?.kind, messagesById, selfIds);
 
   // The app this conversation is shown through, when it has one. It reads the messages this view draws.
-  const appMessages = useMemo(() => [...messagesById.values()], [messagesById]);
+  const appMessages = useMemo(() => [...messagesById.values()].filter((fm) => !drawnByLine(fm)), [messagesById, drawnByLine]);
   const appViewer = useMemo(
     () => ({
       selfIds,
-      nameOf: (fm: FlowMessage) => participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
+      nameOf: (fm: FlowMessage) =>
+        writerOf(known, fm, conversation).knownAs || participantLabelByUserId(participants, fm.sender_id) || fm.sender_name || '',
       entitiesOf: attachedEntities,
     }),
-    [selfIds, participants],
+    [selfIds, participants, known, conversation],
   );
   const app = useConversationApp({
     conversation,
     messages: appMessages,
+    selected: selectedMessageIds?.[0],
     viewer: appViewer,
     drawer: appDrawer,
-    page: !embed && currentDock?.viewType === ViewType.CONVERSATION && currentDock.options?.[APP_PAGE_PARAM] === 'page',
+    page: !embed && !!currentDock?.conversationAppPage,
     onPage: (open) => dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
     showMessage: (id) => onSelectMessage?.(id),
   });
@@ -1335,12 +1376,12 @@ export function ConversationView({
   const feedRows = useMemo(() => {
     const asked = new Set(folded);
     if (!asked.size) return groupedItems;
-    const asks = (id: string) => calls.callByMessage.has(id) || forms.formByMessage.has(id);
+    const asks = (id: string) => calls.callByMessage.has(id) || forms.formByMessage.has(id) || linesAt.has(id);
     return foldFeed(groupedItems, (item) => {
       const fm = item.kind === ConversationItemKind.POINTER ? messagesById.get(item.messageId) : null;
       return !!fm?.id && asked.has(fm.id) && !selectedMessageIds?.includes(fm.id) && mayFold(fm, selfIds, asks);
     });
-  }, [groupedItems, folded, messagesById, calls, forms, selfIds, selectedMessageIds]);
+  }, [groupedItems, folded, messagesById, calls, forms, linesAt, selfIds, selectedMessageIds]);
 
   // Delete a message everywhere. The loader/live-query owns the list, so we
   // only fire the SDK action and let the resulting data-op re-render the view
@@ -1640,12 +1681,6 @@ export function ConversationView({
   );
   const controls = (
     <>
-      {drivenNode && (
-        <RemoteControlBanner
-          access={remoteAccess}
-          machine={remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ') || t`your machine`}
-        />
-      )}
       {approveSessionPicker}
       {/* Its own row: a refusal spans the width under the buttons instead of squeezing beside them. */}
       {conversation && (
@@ -1667,7 +1702,31 @@ export function ConversationView({
   );
 
   /** One row of the feed: a thread, a live session, or a message. */
+  const linesUnder = (item: (typeof groupedItems)[number]) => {
+    if (item.kind === ConversationItemKind.THREAD_GROUP)
+      return assetLines.filter((line) => messagesById.get(line.message_id)?.thread_id === item.threadId);
+    const own = item.kind === ConversationItemKind.SESSION_ANCHOR ? item.anchor : item;
+    return (own.kind === ConversationItemKind.POINTER && linesAt.get(own.messageId)) || [];
+  };
   const drawRow = (item: (typeof groupedItems)[number]) => {
+    const lines = linesUnder(item);
+    if (!lines.length) return drawItem(item);
+    return (
+      <div className="flex flex-col gap-3">
+        {drawItem(item)}
+        {lines.map((line) => (
+          <AssetExchangeLine
+            key={line.asset.typeid}
+            conversationId={conversationId}
+            line={line}
+            // The app this conversation is shown through opens here, on the page it offers for it.
+            open={line.local && line.local === app.webApp ? app.openPage : undefined}
+          />
+        ))}
+      </div>
+    );
+  };
+  const drawItem = (item: (typeof groupedItems)[number]) => {
     if (item.kind === ConversationItemKind.THREAD_GROUP) {
       return (
         <ThreadStack
@@ -1925,7 +1984,7 @@ export function ConversationView({
         channelAcceptsFiles={!!channelSpec?.accepts_attachments}
         replyTo={
           replyTo
-            ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+            ? { id: replyTo.id ?? '', ...summaryOf(replyTo), inThread: !channelSpec?.quotes }
             : null
         }
         onClearReply={() => setReplyTo(null)}
@@ -1952,13 +2011,30 @@ export function ConversationView({
       </>
     );
   }
+  // A phone has no bottom bar here: the message box says where what is typed goes.
+  const place: Place = drivenNode
+    ? { kind: RuntimeKind.DESKTOP, name: drivenMachine, closed: remoteLocked }
+    : agentName
+      ? { kind: RuntimeKind.AGENT, name: agentName }
+      : ownPlace;
+  const bar = placeBar(place);
+  const input = mobile ? (
+    <div {...bar} className={cn('mobile-place-message shrink-0', bar.className)}>
+      <PlaceBadge place={place} />
+      <div className="min-w-0 flex-1">{composer}</div>
+    </div>
+  ) : (
+    <div className="shrink-0 px-4 py-2">{composer}</div>
+  );
   const chat = (
     <FileDropZone className="flex min-h-0 flex-1 flex-col">
-      <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
+      {drivenNode && <RemoteControlBanner access={remoteAccess} machine={drivenMachine} />}
+      <LatestScroll className="relative px-4 pt-3" after={input}>
         <div className="space-y-3">
           {controls}
           {feed}
           {notices}
+          <AgentWorkLines conversationId={conversationId} messages={conversationMessages} />
         </div>
       </LatestScroll>
     </FileDropZone>

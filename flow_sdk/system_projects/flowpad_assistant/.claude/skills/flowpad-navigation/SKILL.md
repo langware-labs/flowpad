@@ -213,6 +213,7 @@ opens a different screen and reports success.
 | Graph Workflows | `graph-workflows` | workflows |
 | Home | `home` | landing, start |
 | Hooks | `hooks` | claude hooks |
+| Icon Builder | `icon-builder` | make an icon, icon maker |
 | Inbound routing | `inbound` | webhooks, inbound webhooks, message routing |
 | Machines *(hub)* | `machines` | sandboxes, computers |
 | My tasks | `my-tasks` | needs you, open tasks, my requests |

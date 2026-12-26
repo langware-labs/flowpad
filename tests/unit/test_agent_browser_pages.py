@@ -141,6 +141,35 @@ def test_a_run_with_its_own_tab_sees_only_that_tab(window):
 
 
 @pytest.mark.long  # ~1s: starts a real browser
+def test_a_run_gets_its_page_back_in_a_tab_that_lost_it(window):
+    """A tab whose page crashed (or that Chrome unloaded, which looks the same) is still listed. Attached to as it is,
+    it shows Playwright no page; asked for a page then, the window kept an empty tab nobody sees."""
+    import json
+
+    from websockets.sync.client import connect
+
+    mine = _open(window, "data:text/html,<title>mine</title>")
+
+    def ask(ws, method: str, **params) -> dict:
+        ws.send(json.dumps({"id": 1, "method": method, "params": params}))
+        return next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1 or "Crashed" in m.get("method", ""))
+
+    page = f"ws://127.0.0.1:{window}/devtools/page/{mine}"
+    with connect(page) as ws:
+        loaded = 'new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r()))'
+        ask(ws, "Runtime.evaluate", expression=loaded, awaitPromise=True)
+        ask(ws, "Inspector.enable")
+        assert ask(ws, "Page.crash")["method"] == "Inspector.targetCrashed"
+    tabs = len(agent_browser._pages(window))
+
+    with connect(agent_browser._endpoint(window, mine)) as run:
+        assert "error" in ask(run, "Target.createTarget", url="about:blank")
+    with connect(page) as ws:
+        assert ask(ws, "Runtime.evaluate", expression="location.protocol")["result"]["result"]["value"] == "data:"
+    assert len(agent_browser._pages(window)) == tabs
+
+
+@pytest.mark.long  # ~1s: starts a real browser
 async def test_a_session_gets_a_tab_switches_it_drops_it_and_closes_its_own_on_delete(managed, site, monkeypatch):
     """The session API end to end on a real browser: create_tab → use_tab → switch → none → delete."""
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess

@@ -82,6 +82,7 @@ const ORIGIN_LABEL: Record<string, string> = {
 };
 
 const BASIS_LABEL: Record<string, MessageDescriptor> = {
+  running: msg`part of the Flowpad that is running`,
   git: msg`oldest in Git history`,
   created: msg`oldest file on disk`,
   first_seen: msg`indexed first`,

@@ -1,0 +1,110 @@
+{
+  "about": "What the tag interface does, as start -> calls -> after. Run by tests/unit/test_tag_operations.py (Python), tests/api/test_tag_actions.py (HTTP) and ui/tests/api/tag_operations.test.ts (TS SDK). $ is a root of the run's own, so runs do not meet. Items are tasks and messages in no project.",
+  "scenarios": [
+    {
+      "name": "define makes a definition once and never overwrites it",
+      "calls": [
+        { "call": "define", "with": { "name": "$.bill", "title": "Bill", "color": "#112233" }, "answer": { "name": "$.bill", "title": "Bill", "status": "stated" } },
+        { "call": "define", "with": { "name": "$.bill", "title": "Other" }, "answer": { "title": "Bill", "color": "#112233" } }
+      ],
+      "tree": { "$.bill": { "title": "Bill", "count": 0 } }
+    },
+    {
+      "name": "edit changes a definition and keeps the rest, and makes one when there is none",
+      "start": { "tags": [{ "name": "$.bill", "title": "Bill", "color": "#112233" }] },
+      "calls": [
+        { "call": "edit", "with": { "name": "$.bill", "description": "Money in" }, "answer": { "title": "Bill", "description": "Money in", "color": "#112233" } },
+        { "call": "edit", "with": { "name": "$.bill", "status": "proposed" }, "answer": { "status": "proposed" } },
+        { "call": "edit", "with": { "name": "$.fresh", "title": "Fresh" }, "answer": { "name": "$.fresh", "title": "Fresh", "status": "stated" } },
+        { "call": "edit", "with": { "name": "$.bill", "status": "agreed" }, "error": "across people" },
+        { "call": "edit", "with": { "name": "$.bill", "color": "red" }, "error": "color" },
+        { "call": "edit", "with": { "name": "$.bill", "alias_of": "x" }, "error": "alias_of" }
+      ],
+      "tree": { "$.bill": { "description": "Money in", "status": "proposed" } }
+    },
+    {
+      "name": "a rename moves the tag and what is under it, everywhere, and leaves the rest",
+      "start": {
+        "tags": [{ "name": "$.bill.refunds", "title": "Refunds", "color": "#445566" }, { "name": "$.bill.refunds.partial", "title": "Partial" }],
+        "items": { "a": ["$.bill.refunds", "$.ship"], "b": ["$.bill.refunds.partial"], "c": ["$.bill.refundsx"], "message": ["$.bill.refunds", "$.ship"] }
+      },
+      "calls": [
+        { "call": "usage", "with": { "name": "$.bill.refunds" }, "answer": { "count": 3, "places": { "message": 1, "task": 2 } } },
+        { "call": "rename", "with": { "name": "$.bill.refunds", "new": "$.bill.returns" }, "answer": { "name": "$.bill.returns", "was": "$.bill.refunds", "changed": 3, "failed": [] } }
+      ],
+      "items": { "a": ["$.bill.returns", "$.ship"], "b": ["$.bill.returns.partial"], "c": ["$.bill.refundsx"], "message": ["$.bill.returns", "$.ship"] },
+      "tree": { "$.bill.returns": { "title": "Refunds", "color": "#445566", "count": 2 }, "$.bill.returns.partial": { "title": "Partial" }, "$.bill.refunds": null, "$.bill.refunds.partial": null }
+    },
+    {
+      "name": "renaming back works",
+      "start": { "tags": [{ "name": "$.old", "title": "Old" }], "items": { "a": ["$.old"] } },
+      "calls": [
+        { "call": "rename", "with": { "name": "$.old", "new": "$.new" }, "answer": { "changed": 1 } },
+        { "call": "rename", "with": { "name": "$.new", "new": "$.old" }, "answer": { "changed": 1 } }
+      ],
+      "items": { "a": ["$.old"] },
+      "tree": { "$.old": { "title": "Old", "count": 1 }, "$.new": null }
+    },
+    {
+      "name": "a rename never merges two tags, and a tag cannot move under itself",
+      "start": { "tags": [{ "name": "$.one" }, { "name": "$.two" }], "items": { "a": ["$.one"], "b": ["$.used.deep"] } },
+      "calls": [
+        { "call": "rename", "with": { "name": "$.one", "new": "$.two" }, "error": "already exists" },
+        { "call": "rename", "with": { "name": "$.one", "new": "$.used" }, "error": "already exists" },
+        { "call": "rename", "with": { "name": "$.one", "new": "$.one.more" }, "error": "under itself" },
+        { "call": "rename", "with": { "name": "$.one", "new": "$.one" }, "error": "different name" },
+        { "call": "rename", "with": { "name": "$.one", "new": "not a tag" }, "error": "lowercase" }
+      ],
+      "items": { "a": ["$.one"], "b": ["$.used.deep"] },
+      "tree": { "$.one": { "count": 1 }, "$.two": { "count": 0 } }
+    },
+    {
+      "name": "Flowpad's own tags are never changed",
+      "calls": [
+        { "call": "rename", "with": { "name": "message.receipt", "new": "$.receipt" }, "error": "Flowpad's own" },
+        { "call": "edit", "with": { "name": "message.receipt", "title": "Mine" }, "error": "Flowpad's own" },
+        { "call": "remove", "with": { "name": "message.receipt" }, "error": "Flowpad's own" },
+        { "call": "define", "with": { "name": "agent.$" }, "error": "Flowpad's own" }
+      ]
+    },
+    {
+      "name": "removing a definition leaves the tag on what carries it",
+      "start": { "tags": [{ "name": "$.gone", "title": "Gone" }], "items": { "a": ["$.gone"] } },
+      "calls": [
+        { "call": "remove", "with": { "name": "$.gone" }, "answer": null },
+        { "call": "remove", "with": { "name": "$.gone" }, "error": "not defined" }
+      ],
+      "items": { "a": ["$.gone"] },
+      "tree": { "$.gone": { "id": null, "title": null, "count": 1 } }
+    },
+    {
+      "name": "detach also takes it off the messages",
+      "start": { "tags": [{ "name": "$.gone" }], "items": { "message": ["$.gone", "$.ship"] } },
+      "calls": [{ "call": "remove", "with": { "name": "$.gone", "detach": true }, "answer": null }],
+      "items": { "message": ["$.ship"] },
+      "tree": { "$.gone": null }
+    },
+    {
+      "name": "replacing a tag keeps its place, and a new name is defined by using it",
+      "start": { "tags": [{ "name": "$.a" }], "items": { "a": ["$.a", "$.b"], "message": ["$.a", "$.b"] } },
+      "calls": [
+        { "call": "replace", "with": { "item": "a", "old": "$.a", "new": "$.a.child" }, "answer": ["$.a.child", "$.b"] },
+        { "call": "replace", "with": { "item": "message", "old": "$.a", "new": "$.a.child" }, "answer": ["$.a.child", "$.b"] },
+        { "call": "replace", "with": { "item": "a", "old": "$.a.child", "new": "$.b" }, "answer": ["$.b"] }
+      ],
+      "items": { "a": ["$.b"], "message": ["$.a.child", "$.b"] },
+      "tree": { "$.a.child": { "status": "stated", "count": 1 } }
+    },
+    {
+      "name": "tagging with an old name attaches the new one",
+      "start": { "tags": [{ "name": "$.old" }], "items": { "a": ["$.x"], "message": ["$.x"] } },
+      "calls": [
+        { "call": "rename", "with": { "name": "$.old", "new": "$.new" }, "answer": { "changed": 0 } },
+        { "call": "replace", "with": { "item": "a", "old": "$.x", "new": "$.old" }, "answer": ["$.new"] },
+        { "call": "replace", "with": { "item": "message", "old": "$.x", "new": "$.old" }, "answer": ["$.new"] }
+      ],
+      "items": { "a": ["$.new"], "message": ["$.new"] },
+      "tree": { "$.old": null }
+    }
+  ]
+}

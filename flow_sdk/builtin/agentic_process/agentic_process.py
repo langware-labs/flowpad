@@ -63,6 +63,7 @@ from flow_sdk.builtin.agentic_process.display_context import (
     AUTOMATION_FORM_KEY,
     DISPLAY_CONTEXT_KEY,
     DISPLAY_KEYS,
+    ICON_DRAFTS_KEY,
     SHOW_KEYS,
     DisplayContextTooLarge,
     NothingShown,
@@ -125,6 +126,7 @@ if TYPE_CHECKING:
     from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
     from flow_sdk.fs_store.fs_record import FSRecord
     from flow_sdk.responses.response import ApiResponse
+    from flow_sdk.schema.data_spec.icon_draft_spec import IconDraftsSpec
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
     from flow_sdk.transcript_analyzer import AgentTranscriptFile
     from flow_sdk.transcript_analyzer.counters import FocusedAsset
@@ -204,8 +206,8 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
-# Gap between typing and Enter for TUIs that don't submit on paste (claude/codex/copilot);
-# mirrors Shell.write_then_submit's submit_delay. A vendor that submits on paste gets no gap.
+# Gap ``submit`` leaves between staged input and Enter for TUIs that don't submit on paste
+# (claude/codex/copilot). A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
 
 # Classification threshold (nothing waits on this): a worker that exits less
@@ -4619,7 +4621,7 @@ class AgenticProcess(Entity):
                 return staged
         if await self._is_live_pty():
             # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
-            # the typed text as input, so the box settles first, as in ``write_then_submit``.
+            # the typed text as input, so the box settles first.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
             turn_cut.note_press(str(self.shell_id))
@@ -4694,7 +4696,7 @@ class AgenticProcess(Entity):
         """Write text or raw bytes to the live PTY stdin.
 
         - str: submitted as a prompt — ``shell.write()`` (text + \\r in one write), or
-          ``shell.write_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
+          ``shell.paste_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
         - bytes: sent directly to the PTY without modification (use for control
           sequences like b"\\x1b" where appending \\r would break the intent)
 
@@ -4708,7 +4710,7 @@ class AgenticProcess(Entity):
         elif self.driver.pty_submits_on_paste:
             await shell.write(data)
         else:
-            await shell.write_then_submit(data)
+            await shell.paste_then_submit(data)
 
     async def stream_transcript(self, timeout: float = 300, poll_interval: float = 0.2):
         """Async-iterate JSONL transcript entries as the worker writes them.
@@ -5440,10 +5442,7 @@ class AgenticProcess(Entity):
         if landed.is_set():
             return True
         try:
-            if self.driver.pty_submits_on_paste:
-                await shell.write(message)
-            else:
-                await shell.write_then_submit(message)
+            await self.send(message)
         except Exception:
             logger.debug("prompt-pty: typed delivery failed", exc_info=True)
         return True
@@ -5712,13 +5711,8 @@ class AgenticProcess(Entity):
                             # below starts streaming while we wait. A warm
                             # composer passes the gate instantly.
                             needs_initial_type = True
-                        elif submits_on_paste:
-                            await self.send(message)
                         else:
-                            shell = await self.shell()
-                            if shell is None:
-                                raise RuntimeError("No shell linked for PTY submit")
-                            await shell.write_then_submit(message)
+                            await self.send(message)
                     else:
                         launch_instruction, needs_initial_type = self._cold_pty_delivery_plan(
                             self.driver,
@@ -5755,14 +5749,8 @@ class AgenticProcess(Entity):
                         blind_delivered.set()
                         if user_turn_landed.is_set():
                             return
-                        shell = await self.shell()
-                        if shell is None:
-                            return
                         try:
-                            if submits_on_paste:
-                                await shell.write(message)
-                            else:
-                                await shell.write_then_submit(message)
+                            await self.send(message)
                         except Exception:
                             logger.debug("prompt-pty: blind delivery write failed", exc_info=True)
 
@@ -6887,9 +6875,9 @@ class AgenticProcess(Entity):
         Every turn end reports the whole current list, and the end of each piece
         of work wakes the worker for a turn of its own, so the list empties by
         itself. It is stamped with the worker that reported it: work never
-        outlives its worker. A ``!`` command the person ran is theirs, not the
-        worker's: one left hanging (a login waiting on a browser) must not keep a
-        finished session out of "Needs you".
+        outlives its worker. What the worker lists but is not its work in progress
+        (a ``!`` command the person left hanging, an idle teammate) must not keep a
+        finished session out of "Needs you", or make closing its tab ask.
         """
         tasks = [
             {
@@ -6900,9 +6888,8 @@ class AgenticProcess(Entity):
             for t in raw.get("background_tasks") or []
             if isinstance(t, dict) and t.get("status") == "running"
         ]
-        if any(t["type"] == "shell" for t in tasks):
-            by_person = await asyncio.to_thread(self._person_task_ids)
-            tasks = [t for t in tasks if t["id"] not in by_person]
+        if tasks:
+            tasks = await asyncio.to_thread(self._work_in_progress, tasks)
         if tasks == self.background_tasks():
             return
         started_at = (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
@@ -7533,6 +7520,11 @@ class AgenticProcess(Entity):
         self.context_data = with_proposed_form(self.context_data, fields, automation)
         await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         return self.context_data[AUTOMATION_FORM_KEY]
+
+    async def set_icon_drafts(self, drafts: "IconDraftsSpec") -> None:
+        """What this chat drew, for the Icon Builder page beside it (``icons.drafts`` is the one writer)."""
+        self.context_data = {**(self.context_data or {}), ICON_DRAFTS_KEY: drafts.model_dump(mode="json")}
+        await self._save_display_authoritative((ICON_DRAFTS_KEY,))
 
     async def settle_on(self, entity: TypeId, context_key: str, beside: dict | None = None) -> None:
         """What this chat worked on is now ``entity``: the chat links it and is found by ``context_key`` from here on,
@@ -8339,11 +8331,11 @@ class AgenticProcess(Entity):
         self.pending_user_input()
         self._worker_status_detail(status)
 
-    def _person_task_ids(self) -> frozenset[str]:
-        """Background tasks the person started (a ``!`` command), not the worker. Only Claude answers."""
-        check = getattr(self.driver, "person_task_ids", None)
+    def _work_in_progress(self, tasks: list[dict]) -> list[dict]:
+        """The reported *tasks* that are the session's own work, still going. Only Claude answers."""
+        check = getattr(self.driver, "work_in_progress", None)
         path = transcript_cache.transcript_path(self) if check else None
-        return check(path) if path else frozenset()
+        return check(path, tasks) if path else tasks
 
     def _goal_met(self) -> bool:
         """The worker's ``/goal`` was judged met. Only vendors with goals (Claude) answer."""

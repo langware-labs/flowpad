@@ -8,6 +8,7 @@ from typing import Any
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.icons.own import own_icon
 
 MANIFEST = "template.json"
 
@@ -90,6 +91,7 @@ def extract_deck_template(ref: FSRef, resolved_id: str) -> list[FSRecord]:
         "status": "active",
         "content": content,
         "metadata": metadata,
+        **own_icon(tpl_meta),
     }
     if description:
         rec_kwargs["description"] = description

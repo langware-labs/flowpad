@@ -982,12 +982,17 @@ def _safe_entity_name(entity) -> str:
 
 
 def _restore_file_backed_entry(
-    entry_dir: Path, project_root: Path, overwrite: bool, *, placed: list[Path] | None = None
+    entry_dir: Path,
+    project_root: Path,
+    overwrite: bool,
+    *,
+    placed: list[Path] | None = None,
+    kept: list[Path] | None = None,
 ) -> bool:
     from flow_sdk.assets.transfer import AssetTransferConflict, restore_tree
 
     try:
-        return restore_tree(entry_dir, project_root, overwrite=overwrite, placed=placed)
+        return restore_tree(entry_dir, project_root, overwrite=overwrite, placed=placed, kept=kept)
     except AssetTransferConflict as exc:
         raise FlowMessageExistsError(exc.conflicts) from exc
 
@@ -1692,6 +1697,7 @@ async def _stage_attachment(
     name: "str | None",
     description: "str | None",
     origin: "dict | None",
+    title: "str | None" = None,
     git_transfer: "dict | None" = None,
     transfer_mode: str = "copy",
     user_scope_allowed: "bool | None" = None,
@@ -1724,6 +1730,7 @@ async def _stage_attachment(
     ma.asset_type = entry_type
     ma.asset_id = entry_id
     ma.name = name
+    ma.title = title
     ma.description = description
     ma.unpacked_path = unpacked_path
     if name:
@@ -2115,8 +2122,9 @@ async def apply_entities_overlay(
     The metadata axis of receive: after bodies land + the tree is indexed, the
     portable entity JSON (parent_type_id, status, …) is applied on top of
     what the indexer rebuilt from the body. Sender-local fields never travel
-    (stripped at pack via ``to_common_json``), so the receiver's own
-    scope/project_id/asset_ref — set by the indexer — are left intact. Entries
+    (stripped at pack via ``to_common_json``, and refused here: the map is the
+    sender's word), so the receiver's own scope/project_id/asset_ref — set by the
+    indexer — are left intact. Entries
     whose row does not exist yet (another attachment, not installed) are skipped;
     the overlay is idempotent."""
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
@@ -2137,7 +2145,16 @@ async def apply_entities_overlay(
             continue
         if ent is None:
             continue  # row not materialized yet — skip (idempotent)
+        private = cls.fields_not_in_bundle()
+        common = {k: v for k, v in common.items() if k not in private}
         await _overlay_fields_on_row(ent, common, owner_typeid, label=key)
+
+
+def _gives_asset(attachments) -> bool:
+    from flow_sdk.builtin.flow_message import carried_value  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.asset_exchange_spec import ASSET_SHARE_TYPE  # noqa: PLC0415
+
+    return carried_value(attachments, ASSET_SHARE_TYPE) is not None
 
 
 async def pack_bundle(
@@ -2160,8 +2177,12 @@ async def pack_bundle(
     only transfer: the bundle carries ``fs_origins.json`` + ``git_transfers.json``
     + the sender's ``metadata.json`` copy, and the receiver indexes from the git
     checkout instead of copying asset bytes out of the bundle.
+
+    A message that gives an asset (``asset_share``) carries it at its portable path:
+    it goes to whoever asked, wherever they want it, not into the sender's repo.
     """
     transfer_mode = _normalize_transfer_mode(transfer_mode)
+    mirror_repo_layout = mirror_repo_layout and not _gives_asset(flow_message.attachment)
     tmp_root = Path(tempfile.mkdtemp(prefix="flowmsg_pack_"))
     try:
         _write_top_level_header(flow_message, tmp_root)
@@ -2707,6 +2728,7 @@ async def unpack_bundle(
         if msg_data is None:
             raise ValueError("Invalid .flowmsg: missing flow_message.json/header.json")
         msg_data.pop("expand", None)  # strip transient field before validation
+        gives_asset = _gives_asset(msg_data.get("attachment"))
 
         # Resolve owner
         local_user = await User.get_one({"uname": "local"})
@@ -2925,7 +2947,7 @@ async def unpack_bundle(
                 if info is not None and getattr(info, "main_subdir", None) is not None:
                     if name in git_transfers_map:
                         continue  # staged above as a git-transfer attachment
-                    snap_name, snap_desc = _attachment_snapshot(entry_dir, entry_type)
+                    said = _attachment_snapshot(entry_dir, entry_type)
                     file_ma = await _stage_attachment(
                         top_fm_id=top_fm_id,
                         conversation_id=staging_conv_id,
@@ -2933,8 +2955,9 @@ async def unpack_bundle(
                         entry_type=entry_type,
                         entry_id=entry_id,
                         unpacked_path=fm_data_ops.staged_entry_rel_path(name),
-                        name=snap_name,
-                        description=snap_desc,
+                        name=said.name,
+                        title=said.title,
+                        description=said.description,
                         origin=(git_origins_map.get(name) or None),
                         create_bookmark=create_bookmark,
                         owner_typeid=owner_typeid,
@@ -2956,7 +2979,7 @@ async def unpack_bundle(
                             bundle_sender_email = task_data.get("sender_email") or ""
                             bundle_sender_name = task_data.get("sender_name") or None
                             if bundle_sender_email:
-                                await User.get_or_create_by_email(bundle_sender_email, name=bundle_sender_name)
+                                await User.upsert_contact(email=bundle_sender_email, name=bundle_sender_name)
                             task_payload = {
                                 **task_data,
                                 "id": task_id,
@@ -2983,8 +3006,12 @@ async def unpack_bundle(
                             ):
                                 await _save_entity_db_only(existing_task, owner_typeid)
                     # Conversation already bound to a project → install this
-                    # attachment straight in instead of leaving it staged.
-                    if bound_project_id and file_ma.id:
+                    # attachment straight in instead of leaving it staged: nobody
+                    # pressed Install, so nothing in it starts, and what would run
+                    # by itself waits for them. An asset given on purpose
+                    # (``asset_share``) installs only for who asked for it.
+                    waits = gives_asset or await file_ma.runs_when_installed()
+                    if bound_project_id and file_ma.id and not waits:
                         from flow_sdk.app.actions.message_attachment_action import (  # noqa: PLC0415
                             handle_attachment_install,
                         )
@@ -2995,6 +3022,7 @@ async def unpack_bundle(
                             bound_project_id,
                             overwrite=overwrite,
                             someone_typeid=owner_typeid,
+                            start=False,
                         )
                         if getattr(_res, "status", None) != "SUCCESS":
                             logger.warning(

@@ -6,7 +6,7 @@ import { PRIORITY_CONFIG, STATUS_LABELS, statusLabel } from '@src/components/tas
 import { isDelegatedTask, openArtifact, STATUS_FAMILIES, statusFamily } from '@src/components/task-bar/task-utils';
 import { Input } from '@src/components/ui/input';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileTaskDetails } from './MobileTaskDetails';
 import { useParentTask } from '@src/hooks/use-parent-task';
 import { useTaskConversation } from '@src/hooks/use-task-conversation';
@@ -22,7 +22,6 @@ import { AnalyzeStatusButton } from './AnalyzeStatusButton';
 import { DelegationBlock } from './DelegationBlock';
 import {
   AskedByChip,
-  DiscussInConversation,
   HelpTaskContextSection,
   OpenConversationButton,
   RequestFiles,
@@ -32,6 +31,7 @@ import { OwnerButton } from './OwnerButton';
 import { ParentTaskBlock } from './ParentTaskBlock';
 import { TaskAttachments } from './TaskAttachments';
 import { TaskDescription } from './TaskDescription';
+import { TaskRelated } from './TaskRelated';
 import { AssetCollisionBadge } from '../AssetCollisionUI';
 import { TaskComments } from './TaskComments';
 
@@ -48,10 +48,6 @@ const STATUS_OPTIONS: { value: string; label: string }[] = STATUS_FAMILIES.map((
 }));
 
 const PRIORITY_OPTIONS = ['high', 'medium', 'low'] as const;
-
-/** Read-only TaskAttachments never persists — the parent panel in a member
- *  view surfaces the parent's files but can't edit them. */
-const NOOP_SAVE = async () => {};
 
 /** Normalize legacy status values (`open`) onto the current enum. */
 function normStatus(s?: string): string {
@@ -71,13 +67,13 @@ function toDateInput(v?: Date | string | null): string {
  * `task.md` holds the fields (owns_main_ref ⇒ the entity is the source of truth,
  * re-rendered on every save). The metadata is edited through a purpose-built
  * header bound to the entity, and the body is the editable Description (free
- * text, stored in `description`) over the Attachments section (the
- * files/folders this task is about, stored in `artifacts`). Received tasks
+ * text, stored in `description`) over the Related section (its conversation and
+ * everything else linked to it, with the files/folders stored in `artifacts`). Received tasks
  * (`shared_by_id`) fall through to the collaboration `SharedTaskView`.
  *
  * Member tasks (`parent_id` set — one member's copy of a group task) render the
  * parent's display fields read-only in a ParentTaskBlock ABOVE a "This task"
- * section carrying only the child's own data (status, assignee, attachments), so
+ * section carrying only the child's own data (status, assignee, related), so
  * nothing is repeated between the two.
  */
 export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorProps) {
@@ -88,7 +84,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
   const task = providedTask ?? discoveredTask;
   const { navigation } = useDockNavigation();
   const taskPeople = useTaskPeople();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
 
   // Keyed on the STABLE typeId so a metadata save() (which hands back a new
   // task ref) doesn't churn child state.
@@ -260,7 +256,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
               onOpenParent={() => navigation.openDock(DockPointer.forAssetEditorByTypeId('task', parent.typeId))}
             >
               {Array.isArray(parent.artifacts) && parent.artifacts.length > 0 && (
-                <TaskAttachments task={parent} save={NOOP_SAVE} readOnly />
+                <TaskAttachments task={parent} />
               )}
             </ParentTaskBlock>
           </div>
@@ -303,7 +299,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
           </div>
 
           <div className="shrink-0">
-            <TaskAttachments task={task} save={save} />
+            <TaskRelated task={task} save={save} />
           </div>
 
           <TaskComments task={task} />
@@ -417,9 +413,7 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
       </div>
 
       {/* ── Body ───────────────────────────────────────────────── */}
-      {/* Each section takes its natural height and the column scrolls as a whole.
-          TaskAttachments' internal `flex-1` is neutralized by the plain block
-          wrapper so it can't grow and overlap the comments below it. */}
+      {/* Each section takes its natural height and the column scrolls as a whole. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <DelegationBlock task={task} />
         <div className="shrink-0">
@@ -439,12 +433,14 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
           </div>
         )}
         <div className="shrink-0">
-          <TaskAttachments task={task} save={save} />
+          <TaskRelated task={task} save={save} />
         </div>
-        {/* A task that lives in a conversation is discussed there: no second place to write. */}
-        <div className="shrink-0 px-6 py-4">
-          {conversationId ? <DiscussInConversation conversationId={conversationId} /> : <TaskComments task={task} />}
-        </div>
+        {/* A task that lives in a conversation is discussed there (its row in Related): no second place to write. */}
+        {!conversationId && (
+          <div className="shrink-0 px-6 py-4">
+            <TaskComments task={task} />
+          </div>
+        )}
       </div>
     </div>
   );

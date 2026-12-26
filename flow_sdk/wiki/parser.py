@@ -21,6 +21,7 @@ TEXT column) while preserving all information.
 """
 
 import re
+from typing import Callable
 from urllib.parse import unquote
 
 from .types import WikiLink
@@ -83,6 +84,22 @@ def canonicalize_word(raw: str) -> str:
     if not canonical:
         raise ValueError("Wiki word must not be empty")
     return canonical
+
+
+def rewrite_wikilinks(body: str, change: Callable[[str], str]) -> str:
+    """``body`` with the word of every ``[[word]]`` through ``change``; the same word back leaves a link as it is.
+    A link's alias, heading and block stay, and so does anything shown as code."""
+    out, at = [], 0
+    for link in _WIKILINK_RE.finditer(_mask_code_regions(body)):
+        try:
+            word = canonicalize_word(link.group(1))
+        except ValueError:
+            continue
+        if (changed := change(word)) != word:
+            start = link.start(1) + link.group(1).index(word)
+            out += [body[at:start], changed]
+            at = start + len(word)
+    return "".join([*out, body[at:]])
 
 
 def parse_links(body: str) -> list[WikiLink]:

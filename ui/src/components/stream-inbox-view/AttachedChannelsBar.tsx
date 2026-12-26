@@ -43,6 +43,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { Switch } from '@src/components/ui/switch';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import {
   type ChannelOffer,
@@ -555,7 +556,7 @@ function ChannelMark({
 }) {
   const { t } = useLingui();
   // The channel's mark, badged with whose way it is (Flow's), as on the data source rows.
-  const { Base, Badge } = sourceGlyphs(spec, group.channel);
+  const { Base, Badge } = useSourceGlyphs()(spec, group.channel, group.sources.length === 1 ? group.sources[0].id : null);
   const { state } = group;
   const count = group.sources.length;
   const title = channelTitle(spec, group.provider);
@@ -816,7 +817,7 @@ function ChannelRow({
   const { toggle, busy } = useSourceToggle(source);
   const { verify, busy: verifying } = useSourceVerify(source);
   const { pull, pulling } = useSourcePull(source);
-  const { Base, Badge } = sourceGlyphs(spec, source.channel);
+  const { Base, Badge } = useSourceGlyphs()(spec, source.channel, source.id);
   const attention = attentionReason(source);
   const state = markOf(attention);
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip

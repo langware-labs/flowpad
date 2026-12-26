@@ -1,0 +1,85 @@
+.stream-inbox-tags {
+  & .tb-search {height:34px; font-size:13px}
+  & .tag-card label {font-size:12px}
+  & .tag-card label textarea {display:block; margin-top:8px}
+
+  & .stream-inbox-tag-tree {
+    display:flex; flex-direction:column; min-height:0; min-width:0;
+    padding:15px 12px 20px; border-inline-end:1px solid var(--tb-line);
+    & .tb-search {width:100%; max-width:none; margin:0; flex:none}
+    & p {font-size:13px; color:var(--tb-muted); margin:14px}
+    & ul {margin-top:12px; overflow:auto; scrollbar-width:thin; overflow-wrap:anywhere}
+    & form {margin-inline-end:6px}
+  }
+
+  & .stream-inbox-tag-row {
+    display:flex; align-items:center; gap:8px; padding-inline-end:3px;
+    border:1px solid transparent; border-radius:7px; font-size:13px; font-weight:500;
+    &[data-depth="-1"] {font-weight:650; font-size:14px; letter-spacing:-.02em}
+    &:not([data-depth="-1"],[data-depth="0"]) {border-inline-start-color:var(--tb-line); padding-inline-start:8px}
+    &:hover {background:var(--tb-hover)}
+    &[data-selected=true] {
+      color:var(--tb-active); font-weight:600;
+      background:color-mix(in srgb,currentColor 11%,var(--tb-paper));
+      border-color:color-mix(in srgb,currentColor 27%,transparent);
+    }
+    & button:enabled:hover {background:transparent; color:inherit}
+    & button:first-child {flex:1; min-width:0; height:100%; padding:0 7px; gap:8px}
+    & button:last-child {padding:4px; color:var(--tb-muted)}
+    &:not(:hover,:focus-within) button:last-child {opacity:.55}
+    & button:last-child svg {width:13px; height:13px}
+    & .tag-mark {width:15px; height:15px}
+    & small {margin-inline-start:auto; font-size:11px}
+    & [aria-current] small {color:inherit}
+  }
+
+  & .stream-inbox-tag-editor {
+    max-width:760px; margin-inline:auto;
+    & .tag-mark {color:var(--tb-active); width:40px; height:40px}
+    & input:not([type=color]) {
+      display:block; width:100%; padding:0; border:0; background:transparent;
+      font-size:27px; line-height:1.3; font-weight:650; letter-spacing:-.04em;
+    }
+    & code {font-size:12px; color:var(--tb-muted); overflow-wrap:anywhere}
+    & [aria-haspopup=menu] {color:var(--tb-muted); align-self:flex-start}
+    & [aria-haspopup=menu] svg {width:20px; height:20px}
+    & > label {display:block; font-weight:550; letter-spacing:-.01em}
+    & textarea {
+      display:block; width:100%; height:112px; resize:vertical; margin-top:9px; padding:12px 14px;
+      font-weight:400; line-height:1.65; border:1px solid var(--tb-line); border-radius:10px;
+      background:color-mix(in srgb,var(--tb-hover) 18%,var(--tb-paper));
+    }
+    & [aria-haspopup=dialog], & button[type=button]:not([aria-haspopup],[role=option]) {
+      border:1px solid var(--tb-line); padding:7px 11px; min-height:34px;
+      color:var(--tb-ink); font-size:13px; font-weight:550;
+    }
+    & [aria-haspopup=dialog] svg:first-child {color:var(--tb-active)}
+    & [aria-haspopup=dialog] svg:last-child {width:13px; height:13px; color:var(--tb-muted)}
+    & button[type=submit], & button[type=submit]:enabled:hover {
+      padding:8px 17px; font-size:13px; font-weight:600; line-height:18px;
+      color:hsl(var(--primary-foreground)); background:hsl(var(--primary));
+    }
+    & button[type=submit]:enabled:hover {filter:brightness(1.1)}
+  }
+
+  & .stream-inbox-tag-appearance {
+    display:flex; flex-wrap:wrap; align-items:center; gap:12px 34px;
+    margin:26px 0; font-size:13px; color:var(--tb-muted);
+    & [role=listbox] {gap:9px}
+    & [role=option], & label {
+      padding:0; flex:none; width:19px; height:19px; border-radius:50%; cursor:pointer;
+    }
+    & [role=option]:is(:hover,[aria-selected=true]), & [data-custom=true] {
+      box-shadow:0 0 0 2px var(--tb-paper), 0 0 0 3.5px currentColor;
+    }
+    & [role=option] svg {color:hsl(var(--primary-foreground)); stroke-width:3; width:13px; height:13px}
+    & label {
+      background:conic-gradient(#ef4444,#eab308,#22c55e,#06b6d4,#6366f1,#db2777,#ef4444);
+      position:relative; overflow:hidden;
+    }
+    & label::before {content:''; position:absolute; inset:3px; border-radius:100%; background:var(--tb-paper); pointer-events:none}
+    & [data-custom=true]::before {background:currentColor}
+    & label:focus-within {outline:2px solid var(--tb-active)}
+    & input {opacity:0; cursor:pointer}
+  }
+}

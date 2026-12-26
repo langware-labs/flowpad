@@ -15,8 +15,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import weakref
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, TypeVar
 
+T = TypeVar("T")
 Registry = "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]"
 
 
@@ -68,6 +69,51 @@ def keyed_lock_held(registry: "weakref.WeakKeyDictionary", key: str) -> bool:
 def any_keyed_lock_held(registry: "weakref.WeakKeyDictionary") -> bool:
     """Whether any key's lock in *registry* is held. Never creates a lock."""
     return any(lock.locked() for per_loop in list(registry.values()) for lock in list(per_loop.values()))
+
+
+class SharedReads:
+    """Calls that ask the same question at the same time share one read of the answer.
+
+    One read of a key at a time on each loop. A call that lands while one runs shares the NEXT read, so
+    nobody gets an answer that was read before they asked. The read belongs to no caller: one that goes
+    away does not stop it for the others.
+    """
+
+    def __init__(self) -> None:
+        self._reading = new_registry()
+        self._waiting = new_registry()
+
+    async def get(self, key: str, read: Callable[[], Awaitable[T]]) -> T:
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        waiting = self._waiting.setdefault(asyncio.get_running_loop(), {})
+        task = waiting.get(key)
+        if task is None or task.done():
+
+            async def run() -> T:
+                async with keyed_loop_lock(self._reading, key):
+                    waiting.pop(key, None)  # started: whoever asks from here on gets the next read
+                    return await read()
+
+            task = waiting[key] = create_detached_task(run())
+        return await asyncio.shield(task)
+
+
+def join_flight(inflight: dict, key: Any, read: Callable[[], Awaitable[T]]) -> "asyncio.Future[T]":
+    """The read of ``key`` in flight, started if there is none. ``key`` names the loop too. Await it shielded: it
+    belongs to no caller. Popping the key is what stops others from joining it."""
+    pending = inflight.get(key)
+    if pending is None:
+        pending = inflight[key] = asyncio.ensure_future(read())
+
+        def _settled(done: asyncio.Future) -> None:
+            if inflight.get(key) is done:
+                inflight.pop(key, None)
+            if not done.cancelled():
+                done.exception()  # retrieved: a read nobody awaits must not log "never retrieved"
+
+        pending.add_done_callback(_settled)
+    return pending
 
 
 async def single_flight(registry: "weakref.WeakKeyDictionary", key: str, run: Callable[[], Awaitable[Any]], failed: str) -> None:

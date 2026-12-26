@@ -116,6 +116,44 @@ async def test_a_command_the_person_ran_is_not_the_workers_background_work(tmp_p
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("no_side_effects")
+async def test_an_idle_teammate_is_not_background_work(tmp_path):
+    # Claude lists a teammate as running until it is shut down, idle or not (claude 2.1.358, RCA 2026-12-26).
+    transcript = tmp_path / "session.jsonl"
+    mate = {"id": "tpj8sibpz", "type": "teammate", "status": "running", "description": "Say ok"}
+    process = AgenticProcess(id=mint_uuid(), worker_type="claude_code", status="running", pty_mode=True)
+    process.enable_worker_report_hooks()
+
+    def call(at: str, tool: str, /, **args) -> dict:
+        content = [{"type": "tool_use", "id": "t", "name": tool, "input": args}]
+        return {"type": "assistant", "timestamp": f"2026-12-26T{at}Z", "message": {"content": content}}
+
+    def notice(sent: str, **reason) -> dict:
+        body = {"type": "idle_notification", "from": "mate-one", "timestamp": f"2026-12-26T{sent}Z", **reason, "result": "ok"}
+        text = f'<teammate-message teammate_id="mate-one" color="blue">\n{json.dumps(body, separators=(",", ":"))}\n</teammate-message>'
+        return {"type": "user", "timestamp": "2026-12-26T23:00:00.000Z", "message": {"role": "user", "content": text}}
+
+    async def after(entry: dict) -> WorkerStatus:
+        with transcript.open("a") as f:
+            f.write(json.dumps(entry, separators=(",", ":")) + "\n")
+        await process.on_hook(_stop(str(process.id), [mate]))
+        return process.fetch_worker_status()
+
+    with (
+        patch.object(transcript_cache, "transcript_path", return_value=transcript),
+        patch.object(AgenticProcess, "_discover_status_from_transcript", return_value=WorkerStatus.COMPLETE),
+    ):
+        spawn = call("10:00:00.000", "Agent", name="mate-one", description="Say ok")
+        assert await after(spawn) is WorkerStatus.BACKGROUND_WORK
+        assert await after(notice("10:01:00.000")) is WorkerStatus.BACKGROUND_WORK  # an interim report
+        assert await after(notice("10:02:00.000", idleReason="available")) is WorkerStatus.COMPLETE
+        assert await after(call("10:03:00.000", "SendMessage", to="mate-one")) is WorkerStatus.BACKGROUND_WORK
+        # Sent before that message, delivered after it.
+        assert await after(notice("10:02:30.000", idleReason="available")) is WorkerStatus.BACKGROUND_WORK
+        assert await after(notice("10:04:00.000", idleReason="available")) is WorkerStatus.COMPLETE
+
+
+@pytest.mark.asyncio
 async def test_a_hook_and_a_whole_save_of_the_session_keep_each_others_news():
     """Both hold a copy from before the other, and the hook comes while the save is under way."""
     process = AgenticProcess(worker_type="claude_code", status="running", pty_mode=True, visible=False)

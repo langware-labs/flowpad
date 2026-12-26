@@ -1,11 +1,11 @@
 """Filesystem contracts independent of application entities."""
 
 from enum import StrEnum
-from typing import ClassVar, Optional
+from typing import Any, ClassVar, Optional
 
 from pydantic import Field
 
-from flow_sdk.schema.data_spec import AssetDocumentSpec
+from flow_sdk.schema.data_spec import AssetDocumentSpec, DataSpec
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.dependency_spec import Dependencies
@@ -29,6 +29,29 @@ class AgentReplyMode(StrEnum):
     ALWAYS = "always"
 
 
+class SessionStartSpec(DataSpec):
+    """What a session opened AS an agent starts with, beyond the agent itself (``Agent.use``): the task a button gave it."""
+
+    spec_kind: ClassVar[str] = "agent.session_start"
+
+    #: The session's name; the agent's when absent.
+    name: Optional[str] = None
+    #: Its standing instructions, after the agent's own.
+    instructions: Optional[str] = None
+    #: The same key finds the same session again.
+    context_key: Optional[str] = None
+    shared_context_entities: list[str] = Field(default_factory=list)
+    shared_context_entity_data: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    context_data: dict[str, Any] = Field(default_factory=dict)
+
+    def options(self) -> dict[str, Any]:
+        """The keywords ``Deployment.use`` takes."""
+        said = self.model_dump(exclude_defaults=True)
+        if instructions := said.pop("instructions", None):
+            said["context_data"] = {**said.get("context_data", {}), "instructions": instructions}
+        return said
+
+
 class AgentSpec(AssetDocumentSpec):
     """``agent.json`` — the agent's ENTITY DOCUMENT: every field here is a key of ``agent.json``, and
     ``system_prompt`` (the ``Body``) is the file ``system_prompt.md`` beside it. ``name`` is not a spec
@@ -46,6 +69,8 @@ class AgentSpec(AssetDocumentSpec):
     title: Optional[str] = None
     description: Optional[str] = None
     avatar: Optional[str] = None
+    #: The icon pack ``avatar`` comes from, as ``OwnIconSpec.icon_pack``.
+    icon_pack: Optional[str] = None
     #: The avatar circle's background — a palette hex. Unset = derived from the name.
     color: Optional[str] = None
     worker_type: Optional[str] = None
@@ -85,6 +110,9 @@ class AgentSpec(AssetDocumentSpec):
     #: What every new session as this agent opens with: a place, a ``navigate`` op that can repair
     #: it (``{"op": name}``) or a wizard (``{"wizard": name}``); the first place is the active one.
     auto_open: Optional[list[AutoOpenEntry]] = None
+    #: An agent that comes with Flowpad and stands among a project's own agents (the home, the Apps menu). The others work
+    #: behind the scenes and are not listed.
+    listed: Optional[bool] = None
     #: The agent's own phone number (the one its WhatsApp channel answers on), `AGENT_PHONE` in its sessions.
     phone: Optional[PhoneNumberSpec] = None
     #: What this asset needs, in the one dependency shape (``dependency_spec``).

@@ -1518,7 +1518,7 @@ the hand-written residue. Each is a table row, never an `if` — a missing row f
 ### Paste-submit behaviour
 - **Need:** Deliver a prompt into the vendor's interactive TUI without losing it or firing it twice.
 - **Claude:** `pty_submits_on_paste = False` — a single-write `text + "\r"` is read as a paste with an invisible CR, so the Enter is a separate write.
-- **Codex / Copilot:** `False` — the trailing `\r` is literal text; the prompt needs a discrete Enter once the paste settles (`Shell.write_then_submit`).
+- **Codex / Copilot:** `False` — the trailing `\r` is literal text; the prompt needs a discrete Enter once the paste settles (`Shell.paste_then_submit`).
 - **Headless-only vendor (Deep Agents):** `Vendor.interactive = False` — this whole section is N/A; there is no interactive launch command and `pty_mode` is coerced off at open.
 - **Interrupt key:** `pty_interrupt_sequence` — Ctrl-C by default; OpenCode's TUI wants `ESC` (`b"\x1b"`).
 - **Required:** Yes (if interactive mode is supported)

@@ -11,6 +11,7 @@ from flow_sdk.schema.view_mode import ViewMode
 DATASET = TypeInfo(
     type_name=EntityType.DATASET,
     icon="Database",
+    icon_field="icon",
     browseable_by=ViewMode.ADVANCED,
     creatable=True,
     indexed_by_default=True,

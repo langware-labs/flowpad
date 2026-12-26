@@ -89,7 +89,7 @@ export async function startDeploymentSession(agent: Agent, deploymentId: string)
 export async function agentSessionDock(agent: Agent, projectId: string): Promise<DockPointer> {
   // The SDK's rule (`lastChatQuery`), the same one a served page's `<flowpad-agent>` uses (`Agent.lastChat`).
   const last = mostRecentProcess(
-    await AgenticProcess.query<AgenticProcess>(lastChatQuery(projectId, agent.typeId.toString())),
+    await AgenticProcess.query<AgenticProcess>(lastChatQuery(projectId, agent.typeId.toString(), { keyed: false })),
   );
   let processId: string;
   if (last) {

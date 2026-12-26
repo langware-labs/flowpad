@@ -9,7 +9,8 @@ import type { AppLifecycle } from './useAppLifecycle';
 import type { WebApp } from '@sdk';
 import { dataContext } from '@sdk';
 import { CommitInput } from '@src/components/assets/editor/app-profile/AppServingFields';
-import { WebAppIconPicker } from './WebAppIconPicker';
+import { EntityIconPicker } from '@src/components/icons/EntityIconPicker';
+import { WebAppIcon } from './WebAppIcon';
 import { AppOpenInToggle, appOpenIn, openInPatch } from './AppOpenInToggle';
 import { useWebAppManifest } from './use-webapp-manifest';
 
@@ -59,14 +60,9 @@ function AppIdentity({ app }: { app: WebApp }) {
   const readOnly = !dataContext.caps.localFiles || content.isLoading || !content.typedFields;
   return (
     <div className="mb-3 flex items-center gap-2 border-b pb-3" data-testid="webapp-info-identity">
-      <WebAppIconPicker
-        app={app}
-        disabled={readOnly}
-        onChange={(icon) => void save({ icon })}
-        testId="webapp-info-icon"
-        className="size-9 rounded-md border"
-        iconClassName="size-5"
-      />
+      <EntityIconPicker typeId={app.typeId} disabled={readOnly} testId="webapp-info-icon" className="size-9 rounded-md border">
+        <WebAppIcon app={app} className="size-5" />
+      </EntityIconPicker>
       <CommitInput
         mono={false}
         value={app.title ?? ''}

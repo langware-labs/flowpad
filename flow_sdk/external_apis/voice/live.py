@@ -34,7 +34,7 @@ from typing import Any, AsyncIterator, Iterator, Mapping, Optional
 
 from websockets.exceptions import ConnectionClosed
 
-from flow_sdk.sources.errors import NotFound, SourceUnavailable
+from flow_sdk.sources.errors import NotFound, Rejected, SourceUnavailable
 from flow_sdk.sources.http import error_for_status
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
 
@@ -137,6 +137,8 @@ def asking_openai() -> Iterator[None]:
     except APIStatusError as exc:
         why = exc.body.get("message") if isinstance(exc.body, dict) else ""
         reason = f"OpenAI refused: {why or exc.message}"
+        if exc.type == "insufficient_quota":  # sent as a 429, but waiting does not fix it: somebody must add credit
+            raise Rejected(f"HTTP {exc.status_code} — {reason}") from exc
         raise error_for_status(exc.status_code, reason=reason, headers=exc.response.headers) from exc
     except APIConnectionError as exc:
         raise SourceUnavailable(f"OpenAI did not answer: {exc}") from exc
@@ -207,6 +209,12 @@ class LiveCall:
         self._told = 0
         #: What ``say`` had it say, by the words, until heard back: whoever said it keeps it, so it is no news.
         self._echoes: list[str] = []
+        #: Texts sent to the voice that it has not taken in yet, and when it took in the last (monotonic): it speaks
+        #: within a pause of that.
+        self._untaken = 0
+        self._taken_at: Optional[float] = None
+        #: The call is to end when nobody is talking (``finish``), and whether the provider was told.
+        self._finishing = self._closing = False
 
     async def events(self) -> AsyncIterator[CallEvent]:
         async with self.client.live.sideband.connect(session_id=self.call_id) as conn:
@@ -228,7 +236,8 @@ class LiveCall:
         """Read the line to its end, finishing each side's sentence as it pauses."""
         try:
             while True:
-                waits = [s.at + PAUSE_SECONDS - time.monotonic() for s in self._saying.values()]
+                since = [s.at for s in self._saying.values()] + ([self._taken_at] if self._taken_at else [])
+                waits = [at + PAUSE_SECONDS - time.monotonic() for at in since]
                 try:
                     async with asyncio.timeout(max(0.0, min(waits)) if waits else None):
                         more = self._take(await conn.recv())
@@ -239,6 +248,9 @@ class LiveCall:
                 for sentence in list(self._saying.values()):
                     if time.monotonic() - sentence.at >= PAUSE_SECONDS:
                         self._finish(sentence.side)
+                if self._taken_at and time.monotonic() - self._taken_at >= PAUSE_SECONDS:
+                    self._taken_at = None
+                await self._close_if_quiet()
         except ConnectionClosed as exc:
             # The line went away without a goodbye (a browser tab closed, a phone dropped): that
             # is how calls end, not a failure of this one.
@@ -254,9 +266,13 @@ class LiveCall:
             self._hear(side, event.delta, event.start_ms, event.end_ms)
         elif event.type == "session.delegation.created":
             self._finish("heard")  # the caller's words up to here are what is asked
-            self._arrived.put_nowait(CallEvent(kind="delegate", ask_id=event.delegation.id))
+            if not self._finishing:  # nobody will be there for the answer
+                self._arrived.put_nowait(CallEvent(kind="delegate", ask_id=event.delegation.id))
+        elif event.type == "session.instructions.appended":
+            self._untaken, self._taken_at = max(0, self._untaken - 1), time.monotonic()
         elif event.type == "error":
             logger.warning("[voice] call %s: provider error %s: %s", self.call_id, event.error.code, event.error.message)
+            self._untaken = 0  # it may have been a text of ours: nothing is waited for that may never be said
         elif event.type == "session.closed":
             logger.info("[voice] call %s: closed (%s)", self.call_id, event.reason)
             return False
@@ -302,7 +318,8 @@ class LiveCall:
         )
 
     async def resolve(self, ask_id: str, answer: str) -> None:
-        await self._speak(answer, ask_id)
+        if not self._finishing:  # the last words were said
+            await self._speak(answer, ask_id)
 
     async def say(self, text: str) -> None:
         self._echoes.append(_words(text))
@@ -313,11 +330,24 @@ class LiveCall:
             return
         self._told += 1
         for part in textwrap.wrap(text, PART_CHARS):
+            self._untaken += 1
             await self._conn.send({"type": "session.instructions.append", "delegation_id": ask_id,
                                    "content": READ_EXACTLY.format(part)})
 
+    async def finish(self) -> None:
+        """End the call as a person does: what was given to say is said, whoever is talking finishes their sentence,
+        then the line closes. The provider cuts what is still being spoken when it is told to close, and never says
+        that it was heard; a second after the last words it has been."""
+        self._finishing = True
+        await self._close_if_quiet()
+
+    async def _close_if_quiet(self) -> None:
+        if self._finishing and not (self._closing or self._saying or self._untaken or self._taken_at):
+            self._closing = True
+            await self.hangup()
+
     async def hangup(self) -> None:
-        """End the call: the provider closes the line, and ``events`` ends with it."""
+        """End the call now: the provider closes the line, and ``events`` ends with it."""
         try:
             if self._conn is not None:
                 await self._conn.send({"type": "session.close"})

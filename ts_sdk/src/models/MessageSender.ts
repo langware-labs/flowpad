@@ -1,3 +1,5 @@
+import type { AddressKind, PersonRef } from './ContactProfile';
+
 /**
  * Who wrote a message — mirrors `MessageSender` (flow_sdk/schema/data_spec/message_sender_spec.py).
  * The backend types it at projection time; `senderOf` reads it, and parses the `sender_id` wire
@@ -40,6 +42,39 @@ export function senderOf(message: {
   sender_id?: string | null;
 }): IMessageSender | null {
   return message.sender ?? fromWire(message.sender_id);
+}
+
+/** Whether an agent wrote the message. A hub row's `sender_id` is a bare id for a person and an agent alike; the row's
+ *  author (`created_by_principal`, a typeid) tells them apart. */
+export function agentWrote(message: {
+  sender?: IMessageSender | null;
+  sender_id?: string | null;
+  created_by_principal?: string | null;
+}): boolean {
+  if (senderOf(message)?.kind === SenderKind.Agent) return true;
+  return !!message.sender_id && message.created_by_principal === `identity-${message.sender_id}`;
+}
+
+/**
+ * Who wrote a message, as a person a contact can be found by: their account on an outside channel, else their hub id
+ * (with the roster's email for it). `kind` is what the channel's addresses are (`channel_spec.address_kind`). Null for
+ * an agent, and for a message that names nobody.
+ */
+export function personOf(
+  message: {
+    sender?: IMessageSender | null;
+    sender_id?: string | null;
+    sender_name?: string | null;
+  },
+  kind?: AddressKind | null,
+  members?: PersonRef[] | null,
+): PersonRef | null {
+  const name = message.sender_name ?? null;
+  const sender = senderOf(message);
+  if (sender?.kind === SenderKind.External && sender.address)
+    return { name, channel: sender.channel, address: sender.address, address_kind: kind };
+  if (sender?.kind !== SenderKind.User || !sender.id) return null;
+  return { name, user_id: sender.id, email: members?.find((m) => m.user_id === sender.id)?.email };
 }
 
 /** The hub user id behind a help-desk ticket message. A copy that arrived through a data source names its sender as

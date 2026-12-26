@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ViewerChatSlot } from '@src/components/assets/editor/ViewerChatToggle';
+import { FULL_SCREEN, FullScreenToggle, useExitOnEscape } from '@src/components/ui/full-screen';
 import { GenericDisplayToolbar } from './GenericDisplayToolbar';
 
 const STRIP = 'flex h-9 shrink-0 items-center gap-1 border-b bg-muted/30 px-2';
@@ -55,6 +56,11 @@ export function DisplayToolbar({
   children,
 }: DisplayToolbarProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
+  // The strip holds the way out, so full screen ends with it.
+  if (hideStrip && fullScreen) setFullScreen(false);
+  useExitOnEscape(fullScreen, setFullScreen);
+  const fullScreenButton = <FullScreenToggle on={fullScreen} setOn={setFullScreen} />;
   const [viewerActions, setViewerActions] = useState<HTMLElement | null>(null);
   const generic = (
     <GenericDisplayToolbar
@@ -67,7 +73,8 @@ export function DisplayToolbar({
   const showStrip = !hideStrip && !viewerOwnsBar;
 
   return (
-    <div className="flex h-full w-full flex-col">
+    // Full screen restyles this wrapper in place: the viewer never remounts.
+    <div className={`flex flex-col ${fullScreen ? FULL_SCREEN : 'h-full w-full'}`}>
       {/* Conditional STRIP, unconditional wrapper: the viewer below keeps its
           slot (and the dirty editor its buffer) either way. Not the `hidden`
           attribute — Tailwind's `.flex` utility outranks preflight's
@@ -75,12 +82,13 @@ export function DisplayToolbar({
       {showStrip && (
         <div className={STRIP}>
           <div className="flex items-center gap-2">{perType}</div>
-          <div ref={setViewerActions} className="ms-auto flex items-center gap-1" />
+          <div className="ms-auto">{fullScreenButton}</div>
+          <div ref={setViewerActions} className="flex items-center gap-1" />
           {generic}
         </div>
       )}
       <div ref={contentRef} className="relative min-h-0 flex-1">
-        <DisplayChromeSlot.Provider value={!hideStrip && viewerOwnsBar ? generic : null}>
+        <DisplayChromeSlot.Provider value={!hideStrip && viewerOwnsBar ? <>{fullScreenButton}{generic}</> : null}>
           <ViewerActionsSlot.Provider value={showStrip ? viewerActions : undefined}>{children}</ViewerActionsSlot.Provider>
         </DisplayChromeSlot.Provider>
       </div>
@@ -90,7 +98,7 @@ export function DisplayToolbar({
 
 const DisplayChromeSlot = createContext<ReactNode>(null);
 
-/** The display's generic actions (history, annotate) for a viewer that draws its
+/** The display's generic actions (full screen, history, annotate) for a viewer that draws its
  *  own bar; null outside a display or when the display strip is shown. */
 export function useDisplayChromeSlot(): ReactNode {
   return useContext(DisplayChromeSlot);

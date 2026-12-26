@@ -320,6 +320,7 @@ def _endpoint_sources(spec, endpoints, bound, hub_logged_in: bool) -> list[Candi
             effective_default_model=bound.effective_default_model if bound else None,
         )
     out: list[Candidate] = []
+    rank = _rank("endpoint")  # one preference read, not one per budget
     for typeid, endpoint in rows.items():
         name = endpoint.name or "hub endpoint"
         reason, code = "", ""
@@ -342,7 +343,7 @@ def _endpoint_sources(spec, endpoints, bound, hub_logged_in: bool) -> list[Candi
                     detail=(
                         bound.provider if bound and typeid == bound_typeid and bound.provider else endpoint.provider
                     ),
-                    rank=_rank("endpoint"),
+                    rank=rank,
                     eligible=not reason,
                     auto=(not reason) and typeid == bound_typeid,
                     authority=LLMSourceAuthority.PRESUMED,

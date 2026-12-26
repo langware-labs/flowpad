@@ -278,7 +278,7 @@ export interface QueueEntry {
  * `fresh` is false when nothing is stored for the target currently on display.
  */
 /** `context_data` keys the backend rewrites whole; merged by replacement, never deep-merged. */
-const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context', 'automation_form'] as const;
+const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context', 'automation_form', 'icon_drafts'] as const;
 
 export interface DisplayContextState {
   fresh: boolean;
@@ -1956,6 +1956,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     // Declared fields are reset by their own (empty) initializers after ``super`` landed the payload,
     // so each one the UI reads from a first load is set here — only when the payload carries it.
     const wire = entity as Partial<AgenticProcess>;
+    if ('needs_you' in wire) this.needs_you = wire.needs_you ?? false;
     if ('recap' in wire) this.recap = wire.recap ?? null;
     if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
     if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;

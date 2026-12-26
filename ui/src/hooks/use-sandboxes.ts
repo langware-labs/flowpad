@@ -263,6 +263,11 @@ export function isLaunched(node: ComputeNode): boolean {
   return !!node.node_provider_id;
 }
 
+/** The person's one home machine (the hub's `node_config.home`): opening it also creates it. */
+export function isHomeMachine(node: ComputeNode): boolean {
+  return (node.node_config as { home?: unknown } | null | undefined)?.home === true;
+}
+
 /** Where a not-yet-launched box carries what its first launch should set up. */
 const PENDING_SETUP_KEY = 'pending_setup';
 
@@ -572,11 +577,30 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
       const changed = entries.filter(([id, next]) => {
         const cur = prev[id];
         return (
-          !cur || cur.status !== next.status || cur.status_msg !== next.status_msg || cur.hostname !== next.hostname
+          !cur ||
+          cur.status !== next.status ||
+          cur.status_msg !== next.status_msg ||
+          cur.hostname !== next.hostname ||
+          cur.starting_at !== next.starting_at ||
+          cur.start_error !== next.start_error
         );
       });
       return changed.length ? { ...prev, ...Object.fromEntries(changed) } : prev;
     });
+  }, []);
+
+  /** The person just pressed Open on a machine that is not up: it is starting, here and on the next screen that shows
+   *  it. Asking the hub instead would answer "paused", before the start began; the poll below brings the rest. */
+  const markStarting = useCallback((node: ComputeNode) => {
+    const known = detailsRef.current[node.id];
+    if (known?.status === ExecutionEnvironmentStatus.READY) return;
+    const starting: SandboxDetails = {
+      ...(known ?? { status: ExecutionEnvironmentStatus.PAUSED }),
+      starting_at: new Date().toISOString(),
+      start_error: undefined,
+    };
+    seedSandboxStatus(node.id, starting);
+    setDetails((prev) => ({ ...prev, [node.id]: starting }));
   }, []);
 
   // Probe only machines we haven't seen yet, and forget ones that vanished —
@@ -590,26 +614,31 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
     // Never-launched boxes are skipped, not probed: `ops/status` has no provider
     // id to ask about, so the answer would be an error — painting a card red for
     // a machine that is simply not built yet.
-    const fresh = sandboxes.filter((d) => isLaunched(d) && !(d.id in detailsRef.current));
+    // The home machine is the exception: the hub may be setting it up right now, and its answer says so.
+    const fresh = sandboxes.filter((d) => (isLaunched(d) || isHomeMachine(d)) && !(d.id in detailsRef.current));
     if (fresh.length) void probeInto(fresh);
   }, [sandboxes, probeInto]);
 
   // A connected machine comes and goes on its own (`flow connect` started or
   // stopped on it), so the screen showing its card (opt-in: `pollMachines`)
-  // re-reads its status. Only while the tab is visible, one probe at a time.
-  const userMachines = useMemo(() => sandboxes.filter((d) => isLaunched(d) && isUserMachine(d)), [sandboxes]);
+  // re-reads its status. So does a cloud machine while the hub starts it: a start this page did not ask for.
+  // Only while the tab is visible, one probe at a time.
+  const changing = useMemo(
+    () => sandboxes.filter((d) => (isLaunched(d) && isUserMachine(d)) || !!details[d.id]?.starting_at),
+    [sandboxes, details],
+  );
   useEffect(() => {
-    if (!pollMachines || !userMachines.length) return;
+    if (!pollMachines || !changing.length) return;
     let inFlight = false;
     const id = setInterval(() => {
       if (inFlight || document.visibilityState !== 'visible') return;
       inFlight = true;
-      void probeInto(userMachines, true).finally(() => {
+      void probeInto(changing, true).finally(() => {
         inFlight = false;
       });
     }, MACHINE_STATUS_POLL_MS);
     return () => clearInterval(id);
-  }, [pollMachines, userMachines, probeInto]);
+  }, [pollMachines, changing, probeInto]);
 
   // ---- create / launch ----
   const [steps, setSteps] = useState<Step[]>(() => plannedSteps());
@@ -1091,6 +1120,7 @@ export function useSandboxes({ pollMachines = false }: { pollMachines?: boolean 
     upgradingIds,
     runBulkAction,
     details,
+    markStarting,
   };
 }
 

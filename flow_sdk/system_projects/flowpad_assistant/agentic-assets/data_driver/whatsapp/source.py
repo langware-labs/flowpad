@@ -57,6 +57,7 @@ from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapp
 from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.sources import http
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
@@ -234,6 +235,8 @@ class WhatsAppSource(MessageSource):
         calls=Calls.NONE,
         account_key="phone_number_id",
     )
+    address_kind = AddressKind.PHONE
+    proves_sender = True
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)

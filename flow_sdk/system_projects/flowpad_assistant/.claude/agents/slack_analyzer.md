@@ -33,11 +33,22 @@ and a channel read that starts at the floor hides both. So:
 1. List the channel's newest messages **without** the floor (no `oldest`), 100 a
    call. Take another page only while a whole page is newer than the floor.
 2. Record each top-level message newer than the floor.
-3. The list says when each message's thread was last answered. Read every
-   listed thread last answered after the floor, all in one turn, and record the
-   replies newer than the floor. Leave the other threads unread.
-4. The run's limit counts replies too: order all of them by their own time
-   before you apply it.
+3. Find the replies with the connector's message search, the one that covers
+   private channels too (a public-only search finds nothing in one and does not
+   say so). Filters: this channel (`in:<#C…>`) and `is:thread`, no words; `after`
+   the floor in epoch seconds; sorted by time, in the order the run asks for;
+   bots included; without context. It finds a reply however old the message
+   above it is; the list shows only the newest 100. Take another page only while
+   you hold fewer messages than the run's limit.
+4. Search can be a moment late. When it had no further page, add each listed
+   thread that was last answered after the floor by a reply it did not return.
+5. Order the messages and the replies by their own time, as the run asks, and
+   keep as many as its limit. A reply's permalink names its thread
+   (`thread_ts`): read the threads of the replies you keep, all in one turn, and
+   copy each reply from its thread, never from the search result. Leave every
+   other thread unread.
+
+Without a search tool, read every listed thread last answered after the floor.
 
 With no floor, take the newest messages and the replies under them.
 

@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
   Zap,
+  Laptop,
 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
@@ -54,6 +55,8 @@ import {
   isWorking,
   type AgenticProcess,
   type DataSource,
+  drivenMachineOf,
+  isDeploymentParticipant,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
@@ -128,14 +131,15 @@ import {
   actionsFor,
   compareConversationsByRecency,
   isDeskTicket,
-  isViewer,
 } from '@src/components/conversation/conversation-category';
-import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
+import { agentWrote, authoredBy, senderOf } from '@sdk/models/MessageSender';
+import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
 import { ContactName } from '@src/components/contacts/ContactName';
+import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -143,8 +147,14 @@ import { ProjectUploadMessageButton } from '@src/components/project-home/Project
 import { RowActions } from '@src/components/conversation/RowActions';
 import { attachmentSummary } from '@src/components/conversation/useAttachments';
 import { ConversationAttachmentsButton } from './ConversationAttachmentsButton';
-import { useMobileLayout } from '@src/hooks/use-mobile';
-import { StreamInboxToolbar, MobileMessageActions, MobileRelatedResults, useMobileStreamInboxAction } from './MobileStreamInbox';
+import { useIsMobile } from '@src/hooks/use-mobile';
+import {
+  StreamInboxToolbar,
+  MobileStreamInboxSkeleton,
+  MobileMessageActions,
+  MobileRelatedResults,
+  useMobileStreamInboxAction,
+} from './MobileStreamInbox';
 import { initialsFromLabel, personName } from '@src/components/conversation/participant-display';
 
 /** Row actions on this machine's own state (read marks, archive): the hub page offers none. */
@@ -351,6 +361,8 @@ interface ConversationListRowProps extends StreamInboxGroupRow {
     originLocal?: FlowMessage['origin_local'],
     channelSpec?: Conversation['channel_spec'],
   ) => ChannelAttribution | null;
+  /** The list looks people up once and hands each row the lookup. */
+  known: PersonLookup;
   refSetter: (convId: string, el: HTMLDivElement | null) => void;
   agentId?: string;
   /** A host that shows the conversation itself (a source's page): where a row opens. Still URL-first — the host
@@ -414,6 +426,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   channelMatch,
   columnFilter,
   attributionFor,
+  known,
   refSetter,
   agentId,
   onOpenConversation,
@@ -541,9 +554,11 @@ export const ConversationListRow = memo(function ConversationListRow({
   // ``Invitation`` placeholder so the violet mail-plus icon reads cleanly.
   // MUST run before the `isHidden` early return so the hook order stays
   // stable across visibility flips (Rules of Hooks).
+  // On a phone a remote-control conversation is a row of the computer it drives.
+  const drivenMachine = mobile ? drivenMachineOf(conv) : '';
   const participantNames = useMemo(() => {
     if (isInvitationRow) {
-      const inviter = (firstMessage?.sender_name || '').trim();
+      const inviter = firstMessage && writerOf(known, firstMessage, conv).name;
       return [inviter || t`Invitation`];
     }
     // The viewer's own name goes last: the column is short, and the others are who the thread is with.
@@ -558,19 +573,23 @@ export const ConversationListRow = memo(function ConversationListRow({
       (mine ? own : others).push(trimmed);
       seen.add(key);
     };
-    const viewer = { email: myEmail, cloudUserId, localUserId };
-    const sentByMe = (m: FlowMessage | null | undefined) => !!m && authoredBy(senderOf(m), [cloudUserId, localUserId]);
-    pushName(latestMessage?.sender_name, sentByMe(latestMessage));
+    const pushWriter = (m: FlowMessage | null | undefined) => {
+      if (!m) return;
+      const { name, isMe } = writerOf(known, m, conv);
+      pushName(name, isMe || authoredBy(senderOf(m), [cloudUserId, localUserId]));
+    };
+    pushWriter(latestMessage);
     if (conv.isChannel) {
       // A channel's people are on the channel, not on the Flowpad roster: whoever opened it (the person,
       // usually) beside whoever spoke last (often the answering agent).
-      pushName(firstMessage?.sender_name, sentByMe(firstMessage));
+      pushWriter(firstMessage);
     } else {
       for (const p of conv.members ?? []) {
-        const email = (p?.email || '').trim().toLowerCase();
-        pushName(personName(p), isViewer(p?.user_id, viewer) || (!!myEmail && email === myEmail));
+        const { name, isMe } = known(p);
+        pushName(name, isMe);
       }
     }
+    if (drivenMachine) return [drivenMachine];
     if (mobile && others.length) return others;
     const names = [...others, ...own];
     if (names.length > 0) return names;
@@ -581,13 +600,16 @@ export const ConversationListRow = memo(function ConversationListRow({
     return [self || t`No members`];
   }, [
     mobile,
+    drivenMachine,
     currentPrincipal?.name,
     cloudUser?.name,
     isInvitationRow,
     firstMessage,
     latestMessage,
+    conv,
     conv.isChannel,
     conv.members,
+    known,
     cloudUserId,
     localUserId,
     myEmail,
@@ -598,9 +620,16 @@ export const ConversationListRow = memo(function ConversationListRow({
   // One sender from another channel: the row names their contact, where trust and the matcher live.
   const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
   const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
+  const AppIcon = useAppIcon(conv);
   // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
-  const agentSpoke = !!latestMessage && senderOf(latestMessage)?.kind === SenderKind.Agent;
-  const AgentIcon = iconForType('agent');
+  // On a phone it also marks a conversation with an agent and nobody else, whoever wrote last.
+  const members = conv.members ?? [];
+  const withAgent =
+    (!!latestMessage && agentWrote(latestMessage)) ||
+    (mobile &&
+      members.some(isDeploymentParticipant) &&
+      members.every((p) => isDeploymentParticipant(p) || known(p).isMe));
+  const AgentIcon = drivenMachine ? Laptop : iconForType('agent');
   // The stream inbox subject is the conversation's own user-set / hub-synced title
   // (NewConversationDialog at creation; carried in the bundle on cross-user
   // send). A task that happens to sit in the conversation's shared context is
@@ -610,7 +639,9 @@ export const ConversationListRow = memo(function ConversationListRow({
   // message preview) still renders after it.
   const subject = isInvitationRow
     ? t`You've been invited to a conversation`
-    : conv.title?.trim() || (conv.carries_invite ? sharedSubject(t, latestMessage?.invite) : t`(no subject)`);
+    : (drivenMachine && t`Remote control`) ||
+      conv.title?.trim() ||
+      (conv.carries_invite ? sharedSubject(t, latestMessage?.invite) : t`(no subject)`);
   // ``FlowMessage.text`` is typed string but older rows in the local DB can
   // hold non-string payloads (object-shaped values from earlier schema
   // iterations); ``?.replace`` would TypeError on those. Coerce first.
@@ -709,7 +740,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     onDelete: () => conv.id && onRequestDelete({ kind: deleteKind, conversationId: conv.id }),
   }).filter((spec) => desktopStreamInbox || !PER_MACHINE_ROW_ACTIONS.has(spec.key));
   if (mobile) {
-    const ChannelIcon = attribution?.icon ?? iconForType(Conversation.type);
+    const ChannelIcon = attribution?.icon ?? AppIcon ?? iconForType(Conversation.type);
     return (
       <div
         ref={rowRef}
@@ -735,7 +766,7 @@ export const ConversationListRow = memo(function ConversationListRow({
             className="relative grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mobile-tint)] text-sm font-semibold text-[var(--mobile-brand)]"
             aria-hidden
           >
-            {agentSpoke ? <AgentIcon className="size-5" /> : initialsFromLabel(senderLabel)}
+            {withAgent || drivenMachine ? <AgentIcon className="size-5" /> : initialsFromLabel(senderLabel)}
             {ChannelIcon && (
               <ChannelIcon className="absolute -bottom-1 -end-1 size-5 rounded-full bg-background p-0.5 text-muted-foreground" />
             )}
@@ -866,7 +897,7 @@ export const ConversationListRow = memo(function ConversationListRow({
         className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${isUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
       >
         {isInvitationRow && <MailPlus className="h-3.5 w-3.5 flex-shrink-0 text-violet-500" aria-label="invitation" />}
-        {agentSpoke && (
+        {withAgent && (
           <AgentIcon
             className="h-3.5 w-3.5 flex-shrink-0 text-primary"
             aria-label={t`Agent`}
@@ -963,6 +994,7 @@ export const ConversationListRow = memo(function ConversationListRow({
             className="me-1"
           />
         )}
+        {AppIcon && <AppIcon className="me-1.5 inline-block size-4 align-[-3px] text-muted-foreground" data-testid="stream-inbox-row-app" />}
         {/* dir="auto" isolates each part: an RTL subject + RTL snippet would otherwise
             merge into one RTL run that pushes the subject past the truncated edge. */}
         {toggleLabel ? (
@@ -1072,7 +1104,7 @@ export function StreamInboxView({
   const viewMode: StreamInboxViewMode = currentDock?.streamInboxView ?? 'all';
   // Read state, archive, search and channel pulls are this machine's; the hub page offers none of them.
   const desktopStreamInbox = !isHubOnly();
-  const mobile = useMobileLayout() && !agentId && !sourceId && !embedded;
+  const mobile = useIsMobile() && !agentId && !sourceId && !embedded;
   const grouped = desktopStreamInbox && !embedded && !agentId && !sourceId;
   // Set of conv ids whose row currently chose to render. Driven by row-level
   // `onVisibilityChange` callbacks so the header badge and empty-state both
@@ -1151,6 +1183,7 @@ export function StreamInboxView({
     [ownerChannels, specFor, withConversations, t],
   );
   const { attributionFor: attributionForOrigin } = useChannelAttribution();
+  const known = usePeople();
   const attributionFor = useCallback(
     // The message's own source (origin_local) names WHICH source delivered it: two help desks share
     // the `helpdesk` channel, so the channel alone would name the first desk for every ticket.
@@ -2403,11 +2436,14 @@ export function StreamInboxView({
             <Trans>Messages</Trans>
           </h2>
         )}
-        {listLoading && (
-          <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-            <Trans>Loading…</Trans>
-          </div>
-        )}
+        {listLoading &&
+          (mobile ? (
+            <MobileStreamInboxSkeleton />
+          ) : (
+            <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+              <Trans>Loading…</Trans>
+            </div>
+          ))}
 
         {groups.error && (
           <p role="alert" className="p-3 text-destructive">
@@ -2507,6 +2543,7 @@ export function StreamInboxView({
                 channelMatch={grouped ? undefined : channelMatch}
                 columnFilter={rowFilter}
                 attributionFor={attributionFor}
+                known={known}
                 refSetter={setRowRef}
                 agentId={agentId}
                 onOpenConversation={onOpenConversation}

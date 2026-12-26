@@ -53,6 +53,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popov
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { dataManager } from '@sdk';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { IconColorPicker } from '@src/components/notes/IconColorPicker';
 import { ColoredIcon } from '@src/components/notes/NoteIcon';
 import { NoteColorPicker } from '@src/components/notes/NoteViews';
@@ -968,6 +969,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                 className: 'h-3.5 w-3.5 shrink-0',
               })}
               typeTitle={labelForType(iconPickerTarget.typeId.type)}
+              action={<MakeIconButton typeId={iconPickerTarget.typeId} tab onOpen={() => setIconPickerKey(null)} />}
               onChange={(icon, color) => {
                 // A colour picked before any icon colours the type's own one.
                 const own = icon ?? (dataManager?.iconForType?.(iconPickerTarget.typeId.type) || 'FileText');

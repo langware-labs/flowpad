@@ -63,8 +63,9 @@ def register_builtin_kinds() -> None:
     native.register()  # ``Text`` renders as ``string``; ``binary`` is its own form
     import flow_sdk.schema.data_spec.activity_spec  # noqa: F401  — registers ``activity.progress`` / ``activity.error``
     import flow_sdk.schema.data_spec.agent_plugin_spec  # noqa: F401  — registers ``plugin.*``
-    import flow_sdk.schema.data_spec.agent_spec  # noqa: F401  — agent.json's schema
+    import flow_sdk.schema.data_spec.agent_spec  # noqa: F401  — agent.json's schema; registers ``agent.session_start``
     import flow_sdk.schema.data_spec.api_endpoint_spec  # noqa: F401  — registers ``api_endpoint.offer``
+    import flow_sdk.schema.data_spec.asset_exchange_spec  # noqa: F401  — registers ``message.asset`` / ``message.asset_need`` / ``message.asset_request`` / ``message.asset_share`` / ``asset_exchange.person`` / ``asset_exchange.line``
     import flow_sdk.schema.data_spec.asset_setup_spec  # noqa: F401  — registers ``asset.setup`` / ``setup.skip`` / ``setup.node`` / ``setup.tree``
     import flow_sdk.schema.data_spec.automation_execution_spec  # noqa: F401 — automation wizard values
     import flow_sdk.schema.data_spec.automation_spec  # noqa: F401  — registers ``automation.*``
@@ -79,7 +80,6 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.connection_spec  # noqa: F401  — registers ``connection``
     import flow_sdk.schema.data_spec.contact_match_spec  # noqa: F401  — registers ``contact.match_digest`` / ``contact.match``
     import flow_sdk.schema.data_spec.contact_profile_spec  # noqa: F401  — registers ``contacts.profile``
-    import flow_sdk.schema.data_spec.contact_ref_spec  # noqa: F401  — registers ``contacts.ref``
     import flow_sdk.schema.data_spec.context_relation_spec  # noqa: F401  — registers ``context.relation``
     import flow_sdk.schema.data_spec.data_schema_spec  # noqa: F401  — registers ``data_schema.field`` / ``data_schema.rule``
     import flow_sdk.schema.data_spec.dataset_spec  # noqa: F401  — self-registering leaves
@@ -102,6 +102,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.help_request_spec  # noqa: F401  — registers ``help.recipient`` / ``help.request``
     import flow_sdk.schema.data_spec.helpdesk_agent_spec  # noqa: F401  — registers ``helpdesk.agent``
     import flow_sdk.schema.data_spec.hub_failure_spec  # noqa: F401  — registers ``hub.failure``
+    import flow_sdk.schema.data_spec.icon_draft_spec  # noqa: F401  — registers ``icon.draft`` / ``icon.saved`` / ``icon.drafts``
     import flow_sdk.schema.data_spec.icon_spec  # noqa: F401  — registers ``icon`` / ``icon.pack``
     import flow_sdk.schema.data_spec.launch_failure_spec  # noqa: F401  — registers ``agent.launch_failure``
     import flow_sdk.schema.data_spec.llm_source_spec  # noqa: F401  — registers ``llm.source``
@@ -148,6 +149,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.status_spec  # noqa: F401  — registers ``status`` / ``status.harness`` / ``status.key`` / ``status.hub`` / ``status.account``
     import flow_sdk.schema.data_spec.stream_inbox_classification_spec  # noqa: F401  — registers ``stream_inbox.classification`` (+ ``.conversation`` / ``.tree_change``)
     import flow_sdk.schema.data_spec.tag_classification_spec  # noqa: F401  — registers ``tags.classification`` / ``stream_inbox.message.context``
+    import flow_sdk.schema.data_spec.tag_ops_spec  # noqa: F401  — registers ``tags.node`` / ``tags.tree`` / ``tags.usage`` / ``tags.failure`` / ``tags.rename``
     import flow_sdk.schema.data_spec.task_outcome_spec  # noqa: F401  — registers ``task.outcome``
     import flow_sdk.schema.data_spec.task_recap_spec  # noqa: F401  — registers ``task.digest`` / ``task.recap``  # noqa: F401  — registers ``task.digest`` / ``task.recap``
     import flow_sdk.schema.data_spec.token_allocation_spec  # noqa: F401

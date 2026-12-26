@@ -28,6 +28,9 @@ export const THEME_MESSAGE = 'flowpad:theme';
 /** The app asks for that look (`{type}`): one sent before it listened is gone. */
 export const SKIN_PLEASE_MESSAGE = 'flowpad:skin-please';
 
+/** Esc was pressed in the page and it did not use it (`{type}`): the script every served page carries says so. */
+export const ESCAPE_MESSAGE = 'flowpad:escape';
+
 export type NanoSlot = 'header' | 'block' | 'panel' | 'page';
 
 /** The host's look, as a locked app wears it: it can load no stylesheet, so it is handed the values. */
@@ -62,7 +65,7 @@ export function postToHost(message: HostMessage): void {
   if (hasHost()) window.parent.postMessage(message, '*');
 }
 
-/** Hear the host's messages of one `type`. Returns the function that stops listening. */
+/** Hear the messages of one `type` that the other side sends. Returns the function that stops listening. */
 export function onHostMessage<T extends { type: string }>(type: string, handler: (data: T) => void): () => void {
   const listener = (event: MessageEvent) => {
     const data = event.data as { type?: string } | null;

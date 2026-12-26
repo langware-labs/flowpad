@@ -315,3 +315,36 @@ export function useMobileStreamInboxAction(restore: (id: string) => Promise<void
   );
   return { run, feedback };
 }
+
+/** The rows before they arrive: the picture, and three lines of its text (percent of the row). */
+const SKELETON_ROWS = [
+  [44, 58, 86],
+  [30, 48, 93],
+  [37, 62, 80],
+  [47, 44, 100],
+  [33, 53, 88],
+  [42, 64, 97],
+];
+export function MobileStreamInboxSkeleton() {
+  return (
+    <div role="status" data-testid="stream-inbox-skeleton">
+      <span className="sr-only">
+        <Trans>Loading…</Trans>
+      </span>
+      {SKELETON_ROWS.map(([name, subject, text]) => (
+        <div
+          key={name}
+          className="ms-[18px] flex min-h-24 gap-3 border-b border-[var(--mobile-line)] py-4 pe-14"
+          aria-hidden
+        >
+          <span className="size-11 shrink-0 animate-pulse rounded-full bg-[var(--mobile-card)]" />
+          <span className="flex min-w-0 flex-1 flex-col justify-center gap-2.5">
+            <span className="h-[13px] animate-pulse rounded bg-[var(--mobile-card)]" style={{ width: `${name}%` }} />
+            <span className="h-3 animate-pulse rounded bg-[var(--mobile-card)]" style={{ width: `${subject}%` }} />
+            <span className="h-[11px] animate-pulse rounded bg-[var(--mobile-card)]" style={{ width: `${text}%` }} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}

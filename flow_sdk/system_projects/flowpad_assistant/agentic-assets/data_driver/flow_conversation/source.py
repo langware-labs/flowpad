@@ -30,6 +30,7 @@ from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import CollectionSource
@@ -108,6 +109,9 @@ class FlowConversationSource(MessageSource, CollectionSource):
     )
     supported_queries = (MessageQuery,)
     item_type = MessageItem
+    #: People are named by their Flowpad user id, and the hub knows who is writing.
+    address_kind = AddressKind.FLOWPAD
+    proves_sender = True
     #: A team conversation is Flowpad's own: a teammate writes in it as themselves, never through this channel.
     native_conversations = True
     #: Whoever is in a team conversation may call the agent: the hub already decided who that is.
@@ -178,7 +182,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
     def _item(self, key: str, raw: Any) -> MessageItem:
         conversation_id = str(raw.conversation_id or "")
-        sender = str(raw.sender_id or "")
+        sender = _author_of(raw)
         data = FlowConversationMessageData(
             text=str(raw.text or ""),
             conversation=self.thread(conversation_id),
@@ -208,7 +212,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
         say so, asked only of a message that calls."""
         from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
 
-        if me and str(fm.sender_id or "") == me:
+        if me and _author_of(fm) == me:
             return None  # the agent's own words
         kind = str(getattr(fm.kind, "value", fm.kind) or "")
         if kind == FlowMessageKind.GUEST_MESSAGE.value:
@@ -370,6 +374,12 @@ class FlowConversationSource(MessageSource, CollectionSource):
             quiet=True,
         )
         return MessageItem(origin=self.origin(f"{message_id}:sent", conversation_id), data=data)
+
+
+def _author_of(fm: Any) -> str:
+    """The hub user id of who wrote ``fm``. Placing a message in the Stream Inbox names them on this channel
+    (``flow_conversation:<id>``), and reads before 2026-12-26 put that prefix in front once more each time."""
+    return str(fm.sender_id or "").rpartition(":")[2]
 
 
 def _in_window(fm: Any, since: Optional[datetime]) -> bool:

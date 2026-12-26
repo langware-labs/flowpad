@@ -24,7 +24,7 @@ import LoginDialog, { ActionType } from '@src/components/login-required-dialog';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { deriveConversationTitle } from '@src/components/conversation/conversation-title';
 import { ConversationParticipants } from '@src/components/conversation/ConversationParticipants';
-import { participantIsUser, participantName } from '@src/components/conversation/participant-display';
+import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import {
   conversationSenderId,
   conversationFacets,
@@ -134,6 +134,7 @@ export function RecentConversationsStrip({ visibleCount = VISIBLE_COUNT }: Recen
   // answer — same contract as the main stream inbox list, so a row never holds its own
   // sources/specs query watchers.
   const { attributionFor } = useChannelAttribution();
+  const known = usePeople();
 
   const [hubSyncing, setHubSyncing] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
@@ -391,6 +392,7 @@ export function RecentConversationsStrip({ visibleCount = VISIBLE_COUNT }: Recen
               key={conv.id}
               conv={conv}
               attributionFor={attributionFor}
+              known={known}
               acceptingId={acceptingId}
               dismissingId={dismissingId}
               onAcceptInvitation={(id) => void handleAcceptInvitation(id)}
@@ -447,6 +449,7 @@ interface ConversationRowProps {
     originLocal?: FlowMessage['origin_local'],
     channelSpec?: Conversation['channel_spec'],
   ) => ChannelAttribution | null;
+  known: PersonLookup;
   acceptingId: string | null;
   dismissingId: string | null;
   onAcceptInvitation: (invitationId: string) => void;
@@ -457,6 +460,7 @@ interface ConversationRowProps {
 function ConversationRow({
   conv,
   attributionFor,
+  known,
   acceptingId,
   dismissingId,
   onAcceptInvitation,
@@ -574,11 +578,11 @@ function ConversationRow({
   // on receiver-materialized rows that's whoever ran the local sync (the
   // recipient), not the inviter (the "from <my git user.name>" bug).
   const titleSender = parseSenderFromTitle(conv.title);
-  const wireSender = firstMessage?.sender_name?.trim() || null;
+  const wireSender =
+    (firstMessage && writerOf(known, firstMessage, conv).name) || null;
   const rosterSender = (() => {
-    const me = { id: cloudUser?.id ?? currentUser?.id ?? null, email: myEmail || null };
-    const other = (conv.members ?? []).find((p) => p && !participantIsUser(p, me));
-    return other ? participantName(other) : null;
+    const other = (conv.members ?? []).find((p) => p && !known(p).isMe);
+    return other ? known(other).name : null;
   })();
   const inviterName = titleSender || wireSender || rosterSender;
   const fromName = isInvitationRow
@@ -653,7 +657,7 @@ function ConversationRow({
           {!isInvitationRow && (conv.members?.length ?? 0) > 0 && (
             <>
               <span>·</span>
-              <ConversationParticipants participants={conv.members!} kind={conv.kind} />
+              <ConversationParticipants participants={conv.members!} known={known} kind={conv.kind} />
             </>
           )}
         </div>
