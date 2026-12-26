@@ -182,7 +182,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
     def _item(self, key: str, raw: Any) -> MessageItem:
         conversation_id = str(raw.conversation_id or "")
-        sender = str(raw.sender_id or "")
+        sender = _author_of(raw)
         data = FlowConversationMessageData(
             text=str(raw.text or ""),
             conversation=self.thread(conversation_id),
@@ -212,7 +212,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
         say so, asked only of a message that calls."""
         from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
 
-        if me and str(fm.sender_id or "") == me:
+        if me and _author_of(fm) == me:
             return None  # the agent's own words
         kind = str(getattr(fm.kind, "value", fm.kind) or "")
         if kind == FlowMessageKind.GUEST_MESSAGE.value:
@@ -374,6 +374,12 @@ class FlowConversationSource(MessageSource, CollectionSource):
             quiet=True,
         )
         return MessageItem(origin=self.origin(f"{message_id}:sent", conversation_id), data=data)
+
+
+def _author_of(fm: Any) -> str:
+    """The hub user id of who wrote ``fm``. Placing a message in the inbox names them on this channel
+    (``flow_conversation:<id>``), and reads before 2026-12-26 put that prefix in front once more each time."""
+    return str(fm.sender_id or "").rpartition(":")[2]
 
 
 def _in_window(fm: Any, since: Optional[datetime]) -> bool:

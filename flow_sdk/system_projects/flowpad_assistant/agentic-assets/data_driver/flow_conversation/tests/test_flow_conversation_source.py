@@ -12,9 +12,13 @@ import pytest
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage, FlowMessageKind
+from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.ingest.driver_registry import asset_module
+from flow_sdk.ingest.sync import sync_source
+from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.sources.binding import ActingAgent, SourceBinding
 from flow_sdk.sources.values.items import MessageData
+from flow_sdk.stream_inbox.projection import project_source_item
 
 source_module = asset_module("flow_conversation")
 FlowConversationSource = source_module.FlowConversationSource
@@ -112,6 +116,24 @@ async def test_the_agents_own_words_a_steer_and_the_hubs_lines_never_call_it(des
     await _message(team, "closed", kind=FlowMessageKind.TICKET_EVENT, mentions=[ME])
 
     assert await _keys(_source(desk)) == []
+
+
+async def test_a_message_already_in_the_inbox_reads_back_unchanged_with_its_own_author(desk):
+    row = make_data_source("flow_conversation", account_key=desk, config={"desk_project_id": desk}, status="active")
+    await row.save()
+    asked = await _message(await _team(desk), "please check the invoice", mentions=[ME])
+
+    async def read() -> tuple[int, str]:
+        report = await sync_source(row)
+        (item,) = await SourceItem.get_all({"data_source_id": row.id})
+        await project_source_item(item)  # placing it names its author on this channel: ``flow_conversation:<id>``
+        return report.updated, item.author_external_id
+
+    assert [await read() for _ in range(3)] == [(0, PERSON)] * 3
+    damaged = await FlowMessage.get_by_id(str(asked.id))
+    damaged.sender_id = f"flow_conversation:flow_conversation:{PERSON}"  # what reads before 2026-12-26 left
+    await damaged.save(notify=False)
+    assert await read() == (0, PERSON)
 
 
 async def test_another_desks_team_conversation_is_not_listed(desk):
