@@ -186,7 +186,7 @@ def _stub_the_turn(cell: Cell, monkeypatch) -> None:
     async def process_for(self, *_a, **_k):
         return process
 
-    async def capture(_ap):
+    async def capture(_ap, on_line=None):
         return f"agent reply {cell.nonce}"
 
     monkeypatch.setattr(TurnEngine, "process_for", process_for)
