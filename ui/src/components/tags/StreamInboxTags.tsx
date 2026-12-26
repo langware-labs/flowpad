@@ -39,10 +39,10 @@ import {
 } from '@src/components/ui/dropdown-menu';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
 import { RESERVED_TAG_ROOTS } from '@sdk/entities/tag';
-import { useFollowRows } from './use-blocks';
+import { useFollowRows } from '@sdk/react/hooks';
 import { indexInboxTags, outdates } from './tag-browser-model';
 import { TagMap } from './TagMap';
-import { TagMark, draftChanged, saveTagDetails, type TagDraft } from './TagCard';
+import { TagMark, draftChanged, saveTagDetails, type TagDraft } from './quick/TagEditForm';
 import { ModeSwitch, TagBrowserLogo } from './tag-browser-parts';
 import { InboxTagTree, InboxTagEditor } from './InboxTagEditor';
 import './tag-browser.css';
@@ -106,6 +106,7 @@ export function StreamInboxTags() {
     description: row?.description ?? '',
     color: row?.color ?? null,
     iconKey: row?.icon_key ?? null,
+    status: row?.status ?? null,
   };
   const draft = edit ?? stored;
   const dirty = !!edit && draftChanged(draft, stored);
@@ -134,7 +135,7 @@ export function StreamInboxTags() {
       if (rename !== null) {
         await Tag.rename(selected, rename.trim());
       } else {
-        await saveTagDetails({ name: selected }, draft, true);
+        await saveTagDetails({ name: selected }, draft, { inbox: true });
       }
       await refresh(rename !== null);
     },

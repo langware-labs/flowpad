@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, GitFork, RefreshCw } from 'lucide-react';
 import { ActionInfo, dataContext, dataManager, FlowMessage, TypeId } from '@sdk';
+import { useFollowRows } from '@sdk/react/hooks';
 import { useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
@@ -14,7 +15,8 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { messageLabel } from './tag-chip';
 import { TagBrowserMap } from './TagBrowserMap';
-import { TagCard, TagMark } from './TagCard';
+import { TagMark } from './quick/TagEditForm';
+import { TagCard } from './TagCard';
 import { TagMap } from './TagMap';
 import {
   BrowserFooter,
@@ -48,7 +50,6 @@ import {
   type TagBranch,
   type TagIndex,
 } from './tag-browser-model';
-import { useFollowRows } from './use-blocks';
 import './tag-browser.css';
 
 // Repeated leaf names can have thousands of parents. Open the page containing the selected path.

@@ -1,0 +1,101 @@
+/* A tag with its pencil inside. No width until the pointer or the keyboard is on the tag. */
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: 9999px;
+  white-space: nowrap;
+
+  & > .tag-pill-open {display: inline-flex; align-items: center; min-width: 0; gap: 0.25rem; cursor: pointer}
+  & > .tag-pill-more {display: inline-flex; align-items: center; flex: none; gap: 0.25rem; margin-inline-start: 0.25rem; cursor: pointer}
+}
+.tag-pill[data-size='sm'] {
+  height: 1.5rem;
+  padding-inline: 0.625rem;
+  font-size: 11px;
+  font-weight: 500;
+  background: hsl(var(--muted) / 0.3);
+  color: hsl(var(--muted-foreground));
+
+  &:is(:hover, :has([data-state='open'])) {background: hsl(var(--muted)); color: hsl(var(--foreground))}
+}
+.tag-pill[data-size='lg'] {
+  padding: 0.125rem 0.625rem;
+  font-size: 15px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+
+  &:is(:hover, :has([data-state='open'])) {background: hsl(var(--muted))}
+}
+
+.tag-pen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 0;
+  height: 16px;
+  opacity: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  color: hsl(var(--muted-foreground));
+
+  &:hover {color: hsl(var(--foreground))}
+  &[data-state='open'] {background: hsl(var(--accent)); color: hsl(var(--foreground))}
+}
+.tag-pill:hover > .tag-pen,
+.tag-pen:is(:focus-visible, [data-state='open']) {
+  width: 16px;
+  opacity: 1;
+  margin-inline: 4px -4px;
+}
+
+/* The pencil takes its room from here, so what comes after the tag stays put. */
+.tag-room {
+  margin-inline-end: 16px;
+
+  &:is(:has(.tag-pill:hover), :has(.tag-pen:focus-visible), :has(.tag-pen[data-state='open'])) {margin-inline-end: 0}
+}
+@media (pointer: coarse) {
+  .tag-pen {width: 24px; height: 24px; opacity: 1; margin-inline: 2px -8px}
+  .tag-room {margin-inline-end: 0}
+}
+
+/* As a statement's basis in the document editor. */
+.tag-status {
+  flex: none;
+  padding: 0 0.375rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: hsl(var(--muted-foreground));
+
+  &[data-basis='stated'] {color: hsl(142 60% 40%); border-color: hsl(142 60% 40% / 0.5)}
+  &[data-basis='proposed'] {color: hsl(212 80% 52%); border-color: hsl(212 80% 52% / 0.5)}
+}
+select.tag-status {
+  appearance: none;
+  field-sizing: content;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {background: hsl(var(--muted))}
+  & option {color: hsl(var(--foreground)); background: hsl(var(--background))}
+}
+
+/* The tag browser's edit form, inside the menu. */
+.tag-browser.tag-in-menu {height: auto; background: transparent; overflow: visible; container-type: normal}
+.tb-card .tag-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+
+  & > :first-child {flex: 1; display: flex; align-items: center; min-width: 0}
+  & > span > code {flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+  & input {flex: 1 1 6em; min-width: 6em; padding: 3px 6px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace}
+}

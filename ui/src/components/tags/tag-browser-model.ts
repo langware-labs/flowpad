@@ -1,5 +1,5 @@
 import type { GraphEndpoint, GraphNodePayload, GraphPayload } from '../graph-view/graph/loadDepGraph';
-import type { ITag } from '@sdk/entities/tag';
+import type { ITag, TagStatus } from '@sdk/entities/tag';
 import { tagIsWithin, toTags } from '@sdk/tags/grammar';
 import type { LwBasis } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
 import { humanizeType } from '@src/utils/humanize';
@@ -14,6 +14,7 @@ export type TagBranch = {
   description: string;
   color: string | null;
   iconKey: string | null;
+  status: TagStatus | null;
   events: number;
   /** Where its first block, or one under it, stands in the statements docs. Infinity: it has none. */
   place: number;
@@ -46,6 +47,7 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
     title,
     color: typeof props?.color === 'string' ? props.color : null,
     iconKey: typeof props?.icon_key === 'string' ? props.icon_key : null,
+    status: typeof props?.status === 'string' ? (props.status as TagStatus) : null,
     parent: '',
     children: [],
     description: typeof props?.description === 'string' ? props.description : '',
@@ -73,6 +75,7 @@ export function indexInboxTags(
         title: row.title,
         description: row.description,
         color: row.color,
+        status: row.status,
         icon_key: row.icon_key,
         system: row.system,
       },

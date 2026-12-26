@@ -6,7 +6,7 @@ import { IconGrid } from '@src/components/ui/icon-picker';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { humanizeType } from '@src/utils/humanize';
-import { MakeTagIcon, TagDescription, TagMark, TagTitle, type TagDraft } from './TagCard';
+import { MakeTagIcon, TagDescription, TagMark, TagTitle, type TagDraft } from './quick/TagEditForm';
 import { leaf, searchKey, type TagIndex } from './tag-browser-model';
 import { InboxSearch, number } from './tag-browser-parts';
 import './InboxTagEditor.css';
