@@ -43,6 +43,8 @@ async def _skip_unless_the_box_can_answer_a_prompt() -> None:
 
 
 @pytest.mark.parametrize("index", range(len(LIVE)), ids=["agent-executor", "prompt"])
+# Two real model turns (four round-trips) plus the fixture: 18-30s on a healthy run, 50s seen on a slow one.
+@pytest.mark.timeout(120)
 @pytest.mark.asyncio
 async def test_every_live_fence_runs_as_written(index, tmp_path, bootstrapped_client, monkeypatch):
     if "subkind=\"prompt\"" in LIVE[index]:

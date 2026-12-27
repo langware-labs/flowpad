@@ -54,6 +54,8 @@ Reply with exactly: {SKILL_REPLY}
     return tmp_path
 
 
+# Above the 60s the run itself allows the CLI below, so that budget is the one that applies.
+@pytest.mark.timeout(65)
 def test_live_stream_emits_skill_meta_chip_frame(tmp_path):
     """The live converter must carry the injected skill body as an is-meta
     USER_MESSAGE frame — the frame the "Using skill" chip renders from."""

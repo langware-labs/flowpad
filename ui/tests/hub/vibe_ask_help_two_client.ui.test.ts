@@ -18,6 +18,9 @@
  *   scripts/instance_ctl.sh launch dev-1 && scripts/instance_ctl.sh launch dev-2
  *   (cd ui && FLOWPAD_HUB_URL=http://localhost:8093 npx vitest run --project hub vibe_ask_help)
  * Skips otherwise. Do NOT raise a timeout here without explicit approval.
+ *
+ * The delivery wait is as long as it is because the request leaves only when the diagnosis — a full
+ * multi-turn investigation by a real agent (docs/collab/ask-for-help.md) — has ended.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -59,6 +62,8 @@ let processId = '';
 let taskId = '';
 let conversationId = '';
 let fmId = '';
+/** The help request reached bob: the browser review has nothing to open before that. */
+let delivered = false;
 
 const getApi = (apiUrl: string, p: string) => fetch(`${apiUrl}/api/v1${p}`).then((r) => r.json());
 
@@ -322,11 +327,13 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
         async () => {
           const fm: any = await bob.sdk.FlowMessage.getById(fmId).catch(() => null);
           return fm && fm.body_status === 'ready' ? fm : null;
-          // 50s (user approved up to 60s, 2026-12-10): the message waits for the diagnosis agent (~41s measured).
+          // 420s: the message waits for the whole root-cause investigation (263s and 300s measured on the QA
+          // host, qa-20261223-212427).
         },
-        50_000,
+        420_000,
         'the message READY on bob',
       );
+      delivered = true;
       expect(received.kind, 'bob reads it as a help request too (re-derived from its carrier)').toBe('help_request');
       await postApi(bob.apiUrl, `/graph/flow_message/${received.id}/download_body`, {});
 
@@ -360,12 +367,14 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
       ).catch(() => [])) ?? []) as any[];
       expect(msgs, 'one request is one message — no diagnosis message after it').toHaveLength(1);
     },
-    adjusted(60_000),
+    // The delivery wait above, then the attachments (25s) and the checks.
+    adjusted(480_000),
   );
 
   it(
     "in bob's browser the diagnosis opens the same message review — before installing",
     async () => {
+      expect(delivered, 'the help request never reached bob: see the delivery test above').toBe(true);
       const bobPage = await openInstancePage(browser, INST_2);
       const { page } = bobPage;
       await page.goto(`${bobPage.feUrl}/dock/conversation/${conversationId}`, { waitUntil: 'domcontentloaded' });

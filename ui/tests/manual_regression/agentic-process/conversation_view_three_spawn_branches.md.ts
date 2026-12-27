@@ -49,10 +49,19 @@ async function createConversation(rq: APIRequestContext, projectId: string): Pro
   return conv.id;
 }
 
-/** Current set of agentic_process ids. */
+/**
+ * Current set of agentic_process ids, without the backend's own hidden one-shot runs (`process_type: 'execution'`,
+ * e.g. the "Session recap" written when a session changes status): they are not sessions anybody opened. A duplicate
+ * conversation session, visible or not, still counts.
+ */
 async function processIds(rq: APIRequestContext): Promise<string[]> {
   const d = (await (await rq.get('/api/v1/graph/agentic_process')).json()).data ?? [];
-  return (Array.isArray(d) ? d : []).map((p: { id: string }) => p.id).filter(Boolean);
+  return (Array.isArray(d) ? d : [])
+    .filter(
+      (p: { process_type?: string; visible?: boolean }) => !(p.process_type === 'execution' && p.visible === false),
+    )
+    .map((p: { id: string }) => p.id)
+    .filter(Boolean);
 }
 
 /** Visible tab-strip rows that point at this process (`Tab` is the strip's membership). */

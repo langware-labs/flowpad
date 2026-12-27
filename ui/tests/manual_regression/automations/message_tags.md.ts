@@ -8,6 +8,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiContext, configuredFileEnv } from '../_shared/api';
+import { adjusted } from '../../adjustableTimeout';
 import { dismissSetupModal } from '../triggers/helpers';
 import { approvedMock, MessageTagsCoverage } from './message-tags-coverage';
 import { graphOf, telegramDouble, type Graph } from './telegram-double';
@@ -215,6 +216,9 @@ test('arrival classifies, updates mounted stream_inbox, and stays a single 36px 
 });
 
 test('message tag and automation links resolve exact entities; back/reload retain state', async ({ page }, info) => {
+  // Six cold app boots (the open, four reloads, one re-open), each 7-9s on a Vite dev server that serves the
+  // app unbundled: ~44s of loading plus ~16s of walking, measured on an idle box. Twice that for a loaded one.
+  test.setTimeout(adjusted(120_000));
   await openMessage(page);
   await coverage.action('message', 'tags', async () => picker(page));
   await coverage.screen('tag-picker', page, info);
