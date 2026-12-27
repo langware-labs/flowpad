@@ -146,7 +146,7 @@ async def _way(spec: Credential, held: set[str], account: str = "") -> tuple[str
             identity = await _identity(provider, grant.token.get_secret_value(), oauth.group, account)
             return verdict.method, grant.model_copy(update={"identity": identity})
         missing.append(oauth)
-    return chosen, None
+    return "", None  # A remembered choice with missing values or an expired grant is not a usable method.
 
 
 async def owner_project(row: Any) -> Any:

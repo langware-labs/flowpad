@@ -479,14 +479,23 @@ class SourceTree(ProjectTree):
 
     async def load(self) -> "SourceTree":
         from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-        from flow_sdk.builtin.source_requirements import source_sign_in  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import _from_template  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import credential_of, source_sign_in  # noqa: PLC0415
+        from flow_sdk.ingest.health import ACCESS_DENIED  # noqa: PLC0415
         from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
             REQUIREMENT_PACK,
             SetupRequirementSpec,
         )
 
         needs = []
-        if connection := await source_sign_in(self.source):
+        driver = await self._driver(self.source.provider)
+        spec = await credential_of(self.source, driver)
+        methods = spec.signin_methods if spec else {}
+        if len(methods) > 1 or any(m.connection is None for m in methods.values()):
+            # A connection and typed values are alternatives. Only a missing or refused method needs asking.
+            if self.source.error_code == ACCESS_DENIED or not (await driver.credentials_for(self.source)).choice:
+                needs = [self._requirement_node(_from_template(spec, [], self.project))]
+        elif connection := await source_sign_in(self.source):
             req = SetupRequirementSpec(
                 kind=REQUIREMENT_PACK,
                 credential_kind="oauth",

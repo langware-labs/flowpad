@@ -821,8 +821,9 @@ def compile_setup(
             # answers the question — the person's other way to give the value, not a step of its own.
             assist = AI_AGENT if ai and req.setup.strip() else ""
             check = _cli("credentials", "check", req.name, "--project", project_id, *target)
-            # Refused values are present: their presence check would skip every question below.
-            asked = None if req.rejected else check
+            # A personal source already checked its own account and grant. A general presence check can
+            # see a different account or skip the question for a value the driver just refused.
+            asked = check if project_id and not req.rejected else None
             # The ONE_OF ways, asked FIRST as one choice; a way of several values is one choice with a field each.
             if vaults and not deployment_id and any(v.kind is not CredentialVarKind.CLI for v in req.missing):
                 # The team's copy first: a full fetch satisfies the check, so every question below skips.

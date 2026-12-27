@@ -18,6 +18,7 @@ from flow_sdk.schema.data_spec.requirement_spec import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from flow_sdk.builtin.credential import Credential
     from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
@@ -38,16 +39,25 @@ async def auth_of(source: "DataSource") -> Any:
     return source._auth() if await driver_of(source.provider or "") is not None else None
 
 
-async def credential_sign_in(source: "DataSource") -> Optional[tuple[str, str, list[str]]]:
-    """The connection sign-in of the source's effective Credential, inline, declared or shipped."""
+async def credential_of(source: "DataSource", driver: Any) -> Optional["Credential"]:
+    """The effective sign-in declaration, including a shipped template before anything is saved."""
     from flow_sdk.dependencies.declared import sign_in_of  # noqa: PLC0415
     from flow_sdk.ingest.credentials import source_credential  # noqa: PLC0415
 
-    dep = sign_in_of(await driver_of(source.provider or ""), source)
+    dep = sign_in_of(driver, source)
     if dep is None or not (isinstance(dep.credential, str) or dep.inline_credential):
         return None
     _, spec, _ = await source_credential(dep, source)
-    way = next((v for v in (getattr(spec, "vars", None) or {}).values() if v.is_oauth), None)
+    return spec
+
+
+async def credential_sign_in(source: "DataSource") -> Optional[tuple[str, str, list[str]]]:
+    """The connection the source asks consent for, if its method uses one."""
+    spec = await credential_of(source, await driver_of(source.provider or ""))
+    if spec is None:
+        return None
+    chosen = spec.chosen
+    way = next((v for v in spec.vars.values() if v.is_oauth and (not chosen or v.way == chosen)), None)
     return (str(way.provider).lower(), str(way.group or ""), list(way.scopes or [])) if way is not None else None
 
 

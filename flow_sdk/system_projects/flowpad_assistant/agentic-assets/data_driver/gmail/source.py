@@ -210,9 +210,12 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         """One IMAP login with the way the person set up: none yet, or one Google refuses, is a setup still owed."""
         try:
             mailbox = self._mailbox()
-            await self._imap(check_login, mailbox)
         except (AccessDenied, Rejected) as exc:
             return Verdict(ready=False, detail=exc.message)
+        try:
+            await self._imap(check_login, mailbox)
+        except AccessDenied as exc:
+            return Verdict(ready=False, detail=exc.message, refused=True)
         return Verdict(ready=True, detail=f"Reading {mailbox.address}.")
 
     @classmethod

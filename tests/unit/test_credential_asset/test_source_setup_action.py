@@ -123,8 +123,8 @@ async def test_a_source_created_from_the_cli_belongs_to_the_open_project_and_can
     assert answer.data == {"run": project_setup.setup_run_address(str(project.id), str(source.typeid))}
 
 
-async def test_a_me_source_whose_driver_names_a_credential_sets_up_through_its_sign_in(home, templates):
-    """Gmail saved for Me: nothing declared anywhere, and the shipped Credential's Google sign-in is its setup."""
+async def test_personal_setup_offers_the_template_methods_without_declaring_a_credential(home, templates):
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope
     from flow_sdk.builtin.source_requirements import credential_sign_in
     from flow_sdk.core.setup.derive import SourceTree
 
@@ -135,7 +135,26 @@ async def test_a_me_source_whose_driver_names_a_credential_sets_up_through_its_s
     assert (provider, group) == ("google", "gmail") and scopes
     assert await source._signs_in()
     tree = await SourceTree(source).load()
-    assert any(node.id.startswith("connection:google") for node in tree.nodes.values())
+    google, app = tree.ops["ask-gmail-one-of"].exe_data.choices
+    assert (google.provider, google.group, google.scopes) == (provider, group, scopes)
+    assert [(v.value, v.secret) for v in app.fields] == [("GMAIL_ADDRESS", False), ("GMAIL_APP_PASSWORD", True)]
+    assert not await credentials_in_scope(None)
+
+
+async def test_personal_setup_uses_the_saved_method_even_from_a_project(project, templates, run_flow, monkeypatch):
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope
+    from flow_sdk.core.setup.derive import SourceTree
+
+    monkeypatch.chdir(project.fs_storage_mount_path)
+    source = DataSource(name="personal", provider="gmail", config={})
+    result = await run_flow(
+        "credentials", "set", "gmail", "--project", "", "GMAIL_ADDRESS=me@example.test", "GMAIL_APP_PASSWORD=test"
+    )
+    assert result.exit_code == 0
+    ((personal, _),) = await credentials_in_scope(None)
+    assert personal.chosen == "app" and await source._signs_in()
+    tree = await SourceTree(source).load()
+    assert not tree.nodes[tree.root].children
 
 
 async def test_a_connect_from_the_source_asks_for_its_credentials_sign_in_scopes(home, catalogue):
@@ -152,10 +171,10 @@ async def test_a_connect_from_the_source_asks_for_its_credentials_sign_in_scopes
     assert {"im:read", "mpim:read", "channels:history", "chat:write"} <= set(asked)
     assert await scopes_for_source("google", str(source.id)) == [], "only of the provider it signs in to"
 
-    # ... and setup's sign-in step is checked against the same scopes, so a grant without one is "connect again".
+    # The sign-in choice asks for the same scopes as the source.
     from flow_sdk.core.setup.derive import SourceTree
 
     step = SourceTree(source)
     await step.load()
-    check = step.ops["connect-slack"].model_dump_json()
-    assert "connection:slack::" in check and "im:read" in check
+    sign_in = step.ops["ask-slack_channel-one-of"].exe_data.choices[0]
+    assert sign_in.provider == "slack" and set(sign_in.scopes) == set(asked)
