@@ -70,6 +70,8 @@ def merge(requirements: list[RequirementSpec]) -> list[RequirementSpec]:
                 "used_by": list(dict.fromkeys([*first.used_by, *req.used_by])),
                 "why": first.why or req.why,
                 "derived": first.derived and req.derived,
+                "optional": first.optional and req.optional,
+                "inline": first.inline or req.inline,
             }
         )
     return list(merged.values())
@@ -141,7 +143,9 @@ async def _naming_their_variables(wanted: list[RequirementSpec], project: Any) -
 
     out = []
     for req in wanted:
-        if req.kind == REQUIREMENT_CREDENTIAL and not req.vars:
+        if req.inline is not None:
+            req = req.model_copy(update={"inline": None})
+        elif req.kind == REQUIREMENT_CREDENTIAL and not req.vars:
             spec = await credential_named(req.name, project)
             req = req.model_copy(update={"vars": spec.stored_var_names() if spec is not None else []})
         out.append(req)
@@ -532,8 +536,8 @@ async def readiness(
     # Asked from another machine: a deployment asked about on its own machine holds what the hub placed there.
     elsewhere = cloud and not _runs_on_this_machine(deployment)
 
-    status = await credentials_status(project, deployment_id)
     wanted = await requirements(agent, project) if agent is not None else []
+    status = await credentials_status(project, deployment_id, inline=[req.inline for req in wanted if req.inline])
     rows = {row.name: row for row in status.credentials}  # user first, then project: the project's own wins
     in_project = await set_names(project) if elsewhere and project is not None and wanted else set()
     rows = _with_project_values(rows, wanted, in_project)

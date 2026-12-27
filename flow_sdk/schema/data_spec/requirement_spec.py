@@ -11,6 +11,7 @@ from typing import ClassVar
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
 from flow_sdk.schema.data_spec.permission_spec import STATUS_MISSING
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -55,6 +56,8 @@ class RequirementSpec(DataSpec):
     name: str
     #: The variables read (a credential), or the variable whose value grants an API-key permission.
     vars: list[str] = Field(default_factory=list)
+    #: Live declaration for setup and readiness. The agent ships only the names it reads.
+    inline: CredentialSpec | None = Field(default=None, exclude=True)
     #: A connection's raw scopes.
     scopes: list[str] = Field(default_factory=list)
     #: A connection's scope group at its provider (Google's ``calendar``); empty — the default.

@@ -14,7 +14,7 @@ bound is what it uses, and the binding is saved on the row so every background p
   default store (the current project's ``.env.local``), then the process environment for any still missing.
 * ``secrets`` — ``{value key: machine secret name}``, loaded by value key from the bound (or
   default) store; otherwise the named machine secret. A config is value-free: never read here.
-* ``credential`` + ``vars`` — ``{value key: env var}`` of a named Credential, resolved for the
+* ``credential`` + ``vars`` — ``{value key: env var}`` of a named or inline Credential, resolved for the
   row's owner the way a worker process resolves its secrets (the owning agent's project over the
   user scope), where the deployment that answers the row keeps them.
 """
@@ -23,11 +23,17 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from pydantic import SecretStr
 
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.credential import Credential
+    from flow_sdk.builtin.credential_resolver import CredentialPairs
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
 logger = logging.getLogger(__name__)
 
@@ -46,8 +52,8 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
         provider = str(getattr(row, "connection", "") or "") or conn.provider
         # A connector source acts as the app when its provider issues one beside the person (Slack's bot).
         return await _connector(provider, conn.group, _account(row), first=app_credentials_name(provider))
-    if isinstance(dep.credential, str):
-        return await _declared(dep.credential, dep.vars, row)
+    if isinstance(dep.credential, str) or dep.inline_credential:
+        return await _declared(dep, row)
     variables = dep.credential.vars
     stored = await _stored_values(row, list(dep.vars))
     machine = {key: ref.key for key, env in dep.vars.items() if (ref := variables[env].secret_ref) is not None}
@@ -65,33 +71,39 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
     return ResolvedSecrets(shape=AuthShape.SECRETS, values=values) if values else ResolvedSecrets()
 
 
-async def _declared(credential: str, keys: dict[str, str], row: Any) -> ResolvedSecrets:
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope, placement_for_source  # noqa: PLC0415
-    from flow_sdk.builtin.credential_service import load, template_named  # noqa: PLC0415
+async def source_credential(
+    dep: DependencySpec, row: Any
+) -> tuple[Optional[Project], Optional[Credential], CredentialPairs]:
+    """The owning project, effective Credential and its declarations in scope for sign-in and setup."""
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import template_named, with_inline_credentials  # noqa: PLC0415
 
     project = await credentials_project(row)
-    # Only the named credential's specs: another spec declaring the same variable must not win it.
-    pairs = [(spec, scope) for spec, scope in await credentials_in_scope(project) if spec.name == credential]
-    # A store the row is bound to answers first (``DataSource.set_secret_store``): what is bound is what it uses.
-    wanted = list(keys.values())
-    bound = await _stored_values(row, wanted) if getattr(row, "secret_store", None) else {}
-    # The rest through THE one read of a Credential's values (``load``). A sign-in's variable is not a value:
-    # its grant is resolved below (``_way``), with its account and its scopes.
-    signins = {n for spec, _ in pairs for n, v in (spec.vars or {}).items() if v.is_oauth}
-    rest = [var for var in wanted if var not in bound and var not in signins]
-    loaded = (await load(
-        "", rest, project=project, placement=await placement_for_source(row), credential=credential, strict=False
-    ))["values"] if pairs and rest else {}
-    values = {}
-    for key, var in keys.items():
-        if value := bound.get(var) or loaded.get(var, ""):
-            values[key] = SecretStr(value)
-    # Nobody declared it yet: the shipped Credential still says how to sign in.
-    spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else await template_named(
-        credential
-    )
-    held = set(wanted) & (set(loaded) | set(bound))
-    choice, grant = await _way(spec, held, _account(row)) if spec is not None else ("", None)
+    inline = dep.inline_credential
+    name = inline.name if inline else dep.credential
+    pairs = [pair for pair in await credentials_in_scope(project) if pair[0].name == name]
+    if inline:
+        pairs = with_inline_credentials(project, pairs, [inline])
+    return project, pairs[-1][0] if pairs else await template_named(name), pairs
+
+
+async def _declared(dep: DependencySpec, row: Any) -> ResolvedSecrets:
+    from flow_sdk.builtin.credential_resolver import placement_for_source  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import load  # noqa: PLC0415
+
+    project, spec, pairs = await source_credential(dep, row)
+    variables = spec.vars if spec else {}
+    keys = dep.vars or {n: n for n, var in variables.items() if var.holds_value}
+    wanted = [n for n in keys.values() if n not in variables or variables[n].holds_value]
+    held = await _stored_values(row, wanted) if getattr(row, "secret_store", None) else {}
+    rest = [var for var in wanted if var not in held]
+    if pairs and rest:
+        loaded = await load(
+            "", rest, project=project, placement=await placement_for_source(row), pairs=pairs, strict=False
+        )
+        held.update(loaded["values"])
+    values = {key: SecretStr(held[var]) for key, var in keys.items() if held.get(var)}
+    choice, grant = await _way(spec, set(held), _account(row)) if spec is not None else ("", None)
     if not values and grant is None:
         return ResolvedSecrets()
     return ResolvedSecrets(
@@ -106,26 +118,28 @@ def _account(row: Any) -> str:
     return str(getattr(row, "connection_account", "") or "")
 
 
-async def _way(spec: Any, held: set[str], account: str = "") -> tuple[str, Optional[ResolvedSecrets]]:
-    """Which way of ``spec``'s ONE_OF group the source is handed (``way_order``: the chosen one, else the first
-    whose every member is there), and the grant when that way is a sign-in — resolved through the connection
-    exactly as a ``connector`` source's is (its token, and who signed in). ``""`` when none is there."""
-    from flow_sdk.schema.data_spec.credential_status_spec import way_order, ways  # noqa: PLC0415
+async def _way(spec: Credential, held: set[str], account: str = "") -> tuple[str, Optional[ResolvedSecrets]]:
+    """Use the same sign-in verdict as setup, checking only the grants that could win for this account."""
+    from flow_sdk.core.oauth.provider_registry import missing_granted  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
 
-    vars = spec.vars or {}
-    grouped = ways(vars)
     chosen = spec.chosen
-    for way in way_order(vars, chosen, grouped):
-        oauth = next((vars[m] for m in grouped[way] if vars[m].is_oauth), None)
-        if oauth is not None:
-            # A token held for the provider is not enough: it must carry this way's scopes (a Drive grant
-            # cannot read mail). Unknown grants (never recorded) are taken as covering, as before.
-            grant = await _connector(oauth.provider, oauth.group, account)
-            if grant.token is not None and await _covers(oauth, account):
-                identity = await _identity(oauth.provider, grant.token.get_secret_value(), oauth.group, account)
-                return way, grant.model_copy(update={"identity": identity})
-        elif way == chosen or all(m in held for m in grouped[way]):
-            return way, None
+    # A source with usable stored values prefers them to a grant, unless setup selected a connection.
+    stored = satisfied_method(spec, held, lambda _: False, chosen)
+    if stored.met:
+        return stored.method or chosen, None
+    # Each candidate connection is checked once. A missing grant rules it out for the next verdict.
+    missing = []
+    while (verdict := satisfied_method(spec, held, lambda need: need not in missing, chosen)).met:
+        oauth = spec.signin_methods[verdict.method].connection
+        provider = oauth.provider.strip().lower()
+        grant = await _connector(provider, oauth.group, account)
+        if grant.token is not None and not await missing_granted(
+            provider, oauth.scopes, group=oauth.group, account=account
+        ):
+            identity = await _identity(provider, grant.token.get_secret_value(), oauth.group, account)
+            return verdict.method, grant.model_copy(update={"identity": identity})
+        missing.append(oauth)
     return chosen, None
 
 
@@ -182,14 +196,6 @@ async def _stored_values(row: Any, names: list[str]) -> dict[str, str]:
     return held
 
 
-async def _covers(oauth: Any, account: str = "") -> bool:
-    """Whether the provider's held grant carries every scope ``oauth`` (a credential's sign-in way) needs."""
-    from flow_sdk.core.oauth.provider_registry import missing_granted  # noqa: PLC0415
-
-    scopes = list(getattr(oauth, "scopes", None) or [])
-    return not await missing_granted(oauth.provider, scopes, group=oauth.group, account=account)
-
-
 async def _connector(
     provider: str, group: str = "", account: str = "", *, first: Optional[str] = None
 ) -> ResolvedSecrets:
@@ -197,7 +203,6 @@ async def _connector(
     ``first`` when it is held (a named token the caller wants before the person's — a connector source's app
     token), else the person's own."""
     from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
-
     from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef  # noqa: PLC0415
 
     app = await token_for(provider, name=first) if first and not (group or account) else None

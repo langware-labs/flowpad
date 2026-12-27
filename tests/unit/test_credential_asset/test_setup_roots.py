@@ -7,6 +7,7 @@ the roots (staged in git), taking the credentials they installed along.
 """
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -67,11 +68,10 @@ async def _snapshot(project) -> tuple[list[str], int]:
 
 
 async def test_a_source_using_a_template_is_its_need_and_always_uninstalls_it(project, templates, monkeypatch):
-    from flow_sdk.builtin.data_source import DataSource
-
     import shutil
 
     from flow_sdk.builtin import data_source
+    from flow_sdk.builtin.data_source import DataSource
 
     source = await _gmail_source(project)
     _only(monkeypatch, source)
@@ -296,3 +296,38 @@ async def test_a_connection_the_projects_flow_json_names_is_its_need_and_always_
     await project_setup._uninstall(project, slack.roots)
     assert not [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
     assert "flow.json" in _staged(root)
+
+
+async def test_a_credential_is_suggested_only_while_every_root_marks_it_optional(project, templates):
+    from flow_sdk.core.setup.derive import ProjectTree
+
+    path = Path(project.fs_storage_mount_path) / "flow.json"
+    manifest = {"optionalDependencies": {"mail": {"credential": "gmail"}}}
+    path.write_text(json.dumps(manifest))
+    status = await project_setup.readiness_of(project, include_ready=True)
+    assert status.ready and [r.name for r in status.optional] == ["gmail"]
+    tree = await ProjectTree(project).load()
+    node = status.optional[0].node
+    assert node in tree.nodes and node not in tree.nodes[tree.root].children
+
+    manifest["dependencies"] = {"inbox": {"credential": "gmail"}}
+    path.write_text(json.dumps(manifest))
+    (required,) = (await project_setup.readiness_of(project)).to_do
+    assert required.name == "gmail"
+
+
+async def test_inline_methods_work_before_and_after_an_explicit_setup(project):
+    from flow_sdk.builtin.credential_service import set_credential_by_name
+
+    spec = {
+        "schema": 3, "name": "example", "vars": {"KEY": {}, "TOKEN": {}},
+        "signin_methods": {"key": {"vars": ["KEY"]}, "token": {"vars": ["TOKEN"]}},
+    }
+    dep = {"credential": spec, "vars": {"api_key": "KEY", "token": "TOKEN"}}
+    (Path(project.fs_storage_mount_path) / "flow.json").write_text(json.dumps({"optionalDependencies": {"api": dep}}))
+
+    (before,) = await project_setup.collect_requirements(project)
+    assert not before.declared and not before.required and set(before.ways) == {"key", "token"}
+    await set_credential_by_name("example", {"TOKEN": "test"}, project_id=str(project.id))
+    (after,) = await project_setup.collect_requirements(project)
+    assert after.declared and not after.required and after.satisfied and after.signin.method == "token"
