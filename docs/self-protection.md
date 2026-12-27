@@ -98,6 +98,8 @@ that one case is refused, loudly (a clear error, non-zero exit):
 
 - `flow stop` reaps the backend of the instance `FLOW_INSTANCE` names; it is refused only for a
   worker whose **own** backend that is.
+  A monitor it finds by port alone is stopped only if its own environment names this instance and
+  this Flowpad home: an instance with no `server.json` falls back to prod's port.
 - `flow instance reset <name>` / `restart-backend <name>` is refused only for a worker reaping its
   **own** backend. A worker managing a **different** instance (`qa`, `dev`, on another port) is
   **not** blocked.
