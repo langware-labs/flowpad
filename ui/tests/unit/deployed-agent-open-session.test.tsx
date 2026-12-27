@@ -26,3 +26,15 @@ it("a deployed agent's Open session enters Vibe through the one call, once the s
   await waitFor(() => expect(enterVibe).toHaveBeenCalledWith({ processId: 'p-1' }));
   expect(startDeploymentSession).toHaveBeenCalledWith(agent, 'd1');
 });
+
+it('a session that does not open says why', async () => {
+  startDeploymentSession.mockRejectedValueOnce(new Error('the machine is paused'));
+  render(
+    <DeployedAgentChatPanel
+      agent={{ id: 'a1', name: 'Helper' } as unknown as Agent}
+      deployment={{ id: 'd1' } as unknown as Deployment}
+    />,
+  );
+  fireEvent.click(screen.getByTestId('deployed-agent-open-session'));
+  expect(await screen.findByText('the machine is paused')).toBeTruthy();
+});

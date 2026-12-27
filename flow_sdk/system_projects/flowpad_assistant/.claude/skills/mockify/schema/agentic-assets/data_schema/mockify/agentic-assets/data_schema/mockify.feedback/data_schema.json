@@ -5,9 +5,9 @@
       "shape": "mockify.mock",
       "description": "The mock the comment is on (a link to its row)."
     },
-    "step": {
+    "node": {
       "shape": "string",
-      "description": "The step id the comment is on."
+      "description": "The node the comment is on: the screen it was made on, with the button that was highlighted."
     },
     "text": {
       "shape": "string",
@@ -39,7 +39,7 @@
     },
     "change": {
       "shape": "?string",
-      "description": "The change id (on `step`) the comment and vote are on."
+      "description": "The change id (on the node's screen) the comment and vote are on."
     },
     "vote": {
       "shape": "?string",

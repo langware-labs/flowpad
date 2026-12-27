@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { useLingui } from '@lingui/react/macro';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 import { Button } from '@src/components/ui/button';
@@ -122,60 +121,5 @@ export function AgentPickList({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-interface PhoneNumber {
-  country_code: string;
-  number: string;
-}
-
-/**
- * The agent's phone number as its two stored parts. Saves once both parts are filled (or both are
- * cleared, which drops the field); the backend normalises `+972` / `050-000-0000` and refuses what is
- * not a number.
- */
-export function AgentPhoneFields({
-  value,
-  onSave,
-  onCancel,
-}: {
-  value?: PhoneNumber | null;
-  onSave: (value: PhoneNumber | undefined) => void;
-  onCancel: () => void;
-}) {
-  const { t } = useLingui();
-  const [draft, setDraft] = useState({ country_code: value?.country_code ?? '', number: value?.number ?? '' });
-  const next = useMemo(() => ({ country_code: draft.country_code.trim(), number: draft.number.trim() }), [draft]);
-  return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="agent-phone-field">
-      <Input
-        className="h-8 w-20 text-xs"
-        value={draft.country_code}
-        placeholder="+972"
-        inputMode="tel"
-        aria-label={t`Country code`}
-        onChange={(e) => setDraft((d) => ({ ...d, country_code: e.target.value }))}
-      />
-      <Input
-        className="h-8 w-40 text-xs"
-        value={draft.number}
-        placeholder="050-000-0000"
-        inputMode="tel"
-        aria-label={t`Phone number`}
-        onChange={(e) => setDraft((d) => ({ ...d, number: e.target.value }))}
-      />
-      <Button
-        size="sm"
-        disabled={!next.country_code !== !next.number}
-        onClick={() => onSave(next.number ? next : undefined)}
-        data-testid="agent-phone-save"
-      >
-        {t`Save`}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={onCancel}>
-        {t`Cancel`}
-      </Button>
-    </div>
   );
 }

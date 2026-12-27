@@ -1,5 +1,5 @@
 import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
-import type { Agent, AgentRequirement, AgentTokenAllocation, Project } from '@sdk';
+import type { Agent, AgentTokenAllocation, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Trash2 } from 'lucide-react';
@@ -26,6 +26,8 @@ import {
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
+import { useAgentSecrets } from './use-agent-secrets';
+import { useEnvironmentNeeds } from './use-environment-needs';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
 const RUN_THERE = 'uv tool install flowpad && flow connect';
@@ -52,12 +54,15 @@ export function OwnMachineDeploy({
   project,
   open,
   onClose,
+  onDeploying,
   onDeployed,
 }: {
   agent: Agent;
   project: Project;
   open: boolean;
   onClose: () => void;
+  /** The deploy is on its way: what follows ends in `onDeployed`, or in an error said here. */
+  onDeploying?: () => void;
   onDeployed: (deploymentId: string | undefined) => void;
 }) {
   const { t } = useLingui();
@@ -68,17 +73,22 @@ export function OwnMachineDeploy({
   // activity that was there when it was asked, so an earlier deploy's end is never read as this one's.
   const [placing, setPlacing] = useState<{ before?: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // What a finished deploy left to say: read here before the dialog closes.
+  const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<NotReadyRefusal | null>(null);
   const [asking, setAsking] = useState<(DeploymentMove & { nodeId: string }) | null>(null);
-  const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [refs, setRefs] = useState<Record<string, EnvRef>>({});
   // A hub-made key the person chose to supply themselves instead.
   const [ownKeys, setOwnKeys] = useState<string[]>([]);
-  // `null`: unchecked — the agent spends its owner's capped default, as a cloud deployment does.
-  const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
+  // `undefined`: not touched — a deployment that exists keeps its budget; `null`, unchecked, gives it up for the
+  // owner's capped default.
+  const [chosenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null | undefined>(undefined);
+  const tokenAllocation = chosenAllocation ?? null;
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
   const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
+  const { setNames: savedInProject } = useAgentSecrets(agent);
+  const { needs, signIns, reload } = useEnvironmentNeeds(project, agent.typeId.toString(), open, savedInProject);
   const rows = useMemo(() => envRows(needs), [needs]);
   const hubMakesKey = useHubMakesCloudKey();
   const madeAtLaunch = (row: EnvRow) =>
@@ -97,19 +107,6 @@ export function OwnMachineDeploy({
   // The command the machine's refusal names for installing what it lacks (`flow wizard run …`), to run there by hand.
   const runThere = failure?.match(/`(flow [^`]+)`/)?.[1];
 
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    // Not needed to deploy: without it the refusal still names what is missing.
-    void project
-      .requirements(agent.typeId.toString())
-      .then((wanted) => live && setNeeds(wanted.filter((r) => r.kind !== 'funding')))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [open, project, agent]);
-
   const keep = (next: OwnMachine | null) => {
     if (next) unfinished.set(agent.id, next);
     else unfinished.delete(agent.id);
@@ -118,6 +115,7 @@ export function OwnMachineDeploy({
 
   const done = (deploymentId: string | undefined) => {
     keep(null);
+    setNote(null);
     onClose();
     onDeployed(deploymentId);
   };
@@ -125,8 +123,9 @@ export function OwnMachineDeploy({
   useEffect(() => {
     if (!placing || !activity || activity.activity_id === placing.before || !isTerminal(activity)) return;
     setPlacing(null);
-    if (activity.state === 'completed') done(machine?.deploymentId);
-    else setFailure(activity.message ?? t`Deploy failed.`);
+    if (activity.state === 'completed' && activity.message && open) setNote(activity.message);
+    else if (activity.state === 'completed') done(machine?.deploymentId);
+    else setFailure(activity.message ?? t`Publishing failed.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placing, activity]);
 
@@ -184,16 +183,18 @@ export function OwnMachineDeploy({
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
       if (move) return setAsking({ ...move, nodeId: target.nodeId });
+      onDeploying?.();
       const data = await project.deploy({
         nodeId: target.nodeId,
         deploymentId: target.deploymentId,
         confirmMove: target.move,
         mainAgentId: agent.typeId.toString(),
         identity: 'deployment',
-        tokenAllocation,
+        tokenAllocation: chosenAllocation,
         values: typedValues(needs, typed),
         references: referencedValues(rows, refs),
         monitorKey: rows.some(madeAtLaunch) || undefined,
+        acceptMissing: refused ? true : undefined,
       });
       const deploymentId = data.deployment?.id ?? data.deployment_id;
       setRefused(null);
@@ -233,6 +234,23 @@ export function OwnMachineDeploy({
     </div>
   );
 
+  if (note)
+    return (
+      <Dialog open onOpenChange={(next) => !next && done(machine?.deploymentId)}>
+        <DialogContent className="sm:max-w-md" data-testid="own-machine-published">
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>{agent.displayName} is published.</Trans>
+            </DialogTitle>
+            <DialogDescription data-testid="own-machine-note">{note}</DialogDescription>
+          </DialogHeader>
+          <Button onClick={() => done(machine?.deploymentId)} data-testid="own-machine-done">
+            <Trans>Done</Trans>
+          </Button>
+        </DialogContent>
+      </Dialog>
+    );
+
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => !next && !sending && onClose()}>
@@ -266,8 +284,11 @@ export function OwnMachineDeploy({
           ) : (
             <DeploymentEnvironmentTable
               rows={rows}
+              signIns={signIns}
+              onConnected={reload}
               typed={typed}
               refs={refs}
+              savedInProject={savedInProject}
               projectId={project.id}
               disabled={busy}
               madeAtLaunch={madeAtLaunch}
@@ -313,7 +334,7 @@ export function OwnMachineDeploy({
           ) : busy ? (
             <Button disabled data-testid="own-machine-deploying">
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              <Trans>Deploying…</Trans>
+              <Trans>Publishing…</Trans>
             </Button>
           ) : machine && missing?.length ? (
             <>
@@ -332,10 +353,10 @@ export function OwnMachineDeploy({
             <>
               <Button
                 onClick={() => void deployOn(machine)}
-                disabled={refused?.readiness.ready === false || allocationBlocked}
+                disabled={allocationBlocked}
                 data-testid="own-machine-retry"
               >
-                <Trans>Try again</Trans>
+                {refused?.readiness.ready === false ? <Trans>Publish anyway</Trans> : <Trans>Try again</Trans>}
               </Button>
               {runThereBox}
               <Button variant="ghost" onClick={forget} data-testid="own-machine-another">
@@ -411,7 +432,7 @@ function YourMachines({ onPick, disabled }: { onPick: (nodeId: string) => void; 
             <span className="truncate text-sm">{node.name}</span>
             <div className="flex items-center gap-1">
               <Button size="sm" onClick={() => onPick(node.id)} disabled={disabled} data-testid="own-machine-pick">
-                <Trans>Deploy here</Trans>
+                <Trans>Publish here</Trans>
               </Button>
               <Button
                 size="sm"

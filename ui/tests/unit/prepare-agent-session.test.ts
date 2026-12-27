@@ -149,7 +149,7 @@ describe('useAgentLauncher', () => {
 
     await result.current.launch(agent, 'proj-1');
 
-    expect(use).toHaveBeenCalledWith('proj-1', true);
+    expect(use).toHaveBeenCalledWith('proj-1', true, undefined);
     expect(mocks.drainQueue).toHaveBeenCalledTimes(1);
     expect(mocks.openDock.mock.calls[0][0].pointer).toBe(`agentic_process-${PROCESS_ID}`);
     expect(mocks.openDock.mock.calls[0][0].viewMode).toBe('vibe');

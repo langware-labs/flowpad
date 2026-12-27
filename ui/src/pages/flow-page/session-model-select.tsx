@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { type AgenticProcess, NATIVE_MODEL } from '@sdk';
+import { type AgenticProcess, HarnessField, NATIVE_MODEL } from '@sdk';
 
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
 import { useCurrentModel } from '@src/hooks/use-current-model';
@@ -51,9 +51,9 @@ export function useCustomModelNames(worker: string | null | undefined): string[]
 
 /**
  * The model picker of a running session: what the agent that started it requires, and what the budget
- * it runs on offers. An agent that names a size pins it (the picker shows it and does not offer to
- * leave it, since another size would not be the agent); a size the budget does not offer is shown
- * but not pickable. An agent with no size, and a session with no agent, pick freely.
+ * it runs on offers. An agent that enforces its size pins it (the picker shows it and does not offer to
+ * leave it); a size the budget does not offer is shown but not pickable. A size the agent only
+ * recommends, an agent with no size, and a session with no agent, pick freely.
  */
 export function SessionModelSelect({
   value,
@@ -72,7 +72,8 @@ export function SessionModelSelect({
   const worker = activeProcess?.worker_type ?? workerType ?? 'claude';
   const availableSizes = useAvailableSizes(worker);
   const customNames = useCustomModelNames(worker);
-  const pinned = agent?.model ? normalizeVibeModelTier(agent.model) : null;
+  const pinned =
+    agent?.model && agent.enforced?.includes(HarnessField.Model) ? normalizeVibeModelTier(agent.model) : null;
   // An explicit selection describes this launch, not the default if cleared.
   const { defaultLabel } = useCurrentModel(!pinned && (!value || value === NATIVE_MODEL) ? activeProcess : null);
   return (

@@ -35,6 +35,7 @@ import {
   useLlmEndpoints,
 } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { normalizeVibeModelTier } from '@src/pages/flow-page/vibe-model-select';
 
 /** What a new cloud deployment gets per day when nobody changes it. */
 const DEFAULT_COST_USD_PER_DAY = 5;
@@ -101,7 +102,7 @@ export function TokenAllocationField({
         ? {
             source: '',
             cost_usd_per_day: DEFAULT_COST_USD_PER_DAY,
-            model: mainAgent?.model || '',
+            model: normalizeVibeModelTier(mainAgent?.model) ?? '',
           }
         : null,
     );

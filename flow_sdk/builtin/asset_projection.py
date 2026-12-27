@@ -13,13 +13,17 @@ from flow_sdk.assets.projection import (
     layout_for_origin,
     read_asset_tree,
 )
-from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.fs_store.schema_registry import SchemaRegistry, TypeInfo
 
 
-def _portable_fields(entity, entity_cls: type) -> dict[str, JsonValue]:
+def _portable_fields(entity, entity_cls: type, info: TypeInfo) -> dict[str, JsonValue]:
+    """The fields that travel. One the asset's own document owns travels as ``null`` when it is not there (a setting
+    turned off is removed from the file): left out, the hub would keep the old value for good."""
     excluded = set(entity_cls.fields_not_sent_to_hub()) | set(_LOCAL_OR_RUNTIME_FIELDS)
     computed = set(getattr(entity_cls, "model_computed_fields", {}))
-    dumped = entity.model_dump(mode="json", exclude_none=True)
+    owned = info.asset_spec.model_fields if info.asset_spec is not None else {}
+    cleared = {key: None for key in owned if key in entity_cls.model_fields and getattr(entity, key) is None}
+    dumped = {**cleared, **entity.model_dump(mode="json", exclude_none=True)}
     return {
         key: value
         for key, value in dumped.items()
@@ -57,6 +61,6 @@ def project_asset_tree(
     return PortableAssetProjection(
         type=entity_type,
         id=expected_id,
-        fields=_portable_fields(entity, entity_cls),
+        fields=_portable_fields(entity, entity_cls, info),
         layout=layout_for_origin(info, origin),
     )

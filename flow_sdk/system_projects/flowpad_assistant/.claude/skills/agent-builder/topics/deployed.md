@@ -21,8 +21,9 @@ id: d44ec01e-eea6-4122-902c-f00e16bc4d8d
 > reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
-> **6. Private unless told otherwise.** Every agent and every deployment starts private:
-> **Only me**, answering on its `chat` and its channels only. Publish it, share it with a team,
+> **6. Private unless told otherwise.** Every agent and every deployment starts private: open
+> to its owner and whoever its project is shared with, answering on its `chat` and its
+> channels only. Publish it, share it with a team,
 > or open an `app` page, an `admin` page or any other port only when the user asked for that
 > one thing in their own words — never as a default, a convenience or a guess.
 
@@ -44,10 +45,11 @@ real people can reach it, so this topic is the one where the user's go matters m
 1. Get the agent working in a chat first (`topics/chat.md`) — a deployment only
    changes where it runs, not how it behaves.
 2. List what it needs in `dependencies` (credentials, connections and tools, by name —
-   `modes/build.md` step 3.6; limit what it may run, step 3.7).
+   `modes/build.md` step 3.6; limit what it may run, step 3.7). A phone number it must know is a
+   credential with that variable too: an agent has no phone field.
    A read-only cloud (GCP) key the hub can make for the deployment: mark that credential
    `"hub_made": true` without asking, and never tell the person a key will be made for them. The deploy
-   dialog decides who is offered one: the hub's own team sees "Created at launch", everyone else sets a
+   dialog decides who is offered one: the hub's own team sees "Created when you publish", everyone else sets a
    service-account JSON of their own cloud there (paste or upload).
    Either way the key must hold every role the agent's calls need: check them with step 3.8 of `modes/build.md`.
 3. Put hard rules for strangers in the prompt: who it may answer, what it may reveal,
@@ -88,36 +90,55 @@ conversation with nothing to set up — never add that one by hand. Any other (a
 a WhatsApp number) is added with *Give it a channel* in `references/screens.md`; its
 setup, credentials and verification are the `connect-data-source` skill's job.
 
-## Deploy — on the agent's page
+## Publish — on the agent's page
 
-**"Deploy the agent" in the chat opens the deploy card; it does not deploy.** Open it
-yourself, beside the chat:
+**"Deploy the agent" in the chat opens the publish card; it does not publish.** The app's
+word for deploying is **Publish**. Open it yourself, beside the chat:
 
 ```bash
 flow show view "assets/editor/agent/typeid/agent-<id>?deploy=1"
 ```
 
 `agent-<id>` is the TypeId `flow record index` printed (run it again if you do not have it).
-Then say two short lines and end your turn: you opened the deploy, they pick where it runs;
-nothing starts until they press **Launch**. Launching costs money, so it is always their
-press: ask nothing in the chat first, and do not run `flow agent deploy`.
+Then say two short lines and end your turn: you opened the card, they pick where it runs;
+nothing starts until they press **Publish**. It costs money, so it is always their press:
+ask nothing in the chat first, and do not run `flow agent deploy`.
 
-- **It already runs on a cloud machine and they changed it**: no deploy card. Open its page
-  (`flow show file <agent>/agent.json`) and tell them to press **Update** at the top: the same
-  machine and settings. With several machines, Update opens their list, each with its own.
-- In a git project the launch (and Update) commits and pushes the project's changes itself;
-  the dialog says so beside **Launch**. Do not commit for them.
+- **It already runs on a cloud machine and they changed it**: no publish card. Open its page
+  (`flow show file <agent>/agent.json`) and tell them to press **Update** on its card, under
+  **Published**: the same machine and settings. Each machine has its own card.
+- In a git project Publish (and Update) commits and pushes the project's changes itself;
+  the dialog says so beside **Publish**. Do not commit for them.
 
-- The chat is not told when the user clicks Launch. Run `flow agent deployments <name>`
+- The chat is not told when the user clicks Publish. Run `flow agent deployments <name>`
   (reads only; never `flow agent deploy` to find out) when the user says they finished
   the dialog, and before guiding the next step.
-- A missing credential does not stop a launch (the agent runs without it until it is
+- A missing credential does not stop it (the agent runs without it until it is
   set); a missing permission or connection does.
 - Before sending the user to fill in a token or key (GitHub, Gmail, Slack…), run
   `flow connections list`: one that is already `connected` is used, not asked for again.
 - A deployment places the agent's project with the agent as its main agent; per-deployment
   differences are the deployment's own overrides, set in its settings — never agent.json.
 - A recurring job is *Schedule it* from `references/screens.md`, after deploying.
+
+### Shared or Private — who uses it
+
+Every deployment is one of the two. On the page the user picks it; when you deploy from the chat,
+**you pick it, by what the agent is**, and say which and why in one line. This is not ground rule 6:
+that one is about who may reach the agent, this one is about whether they share it.
+
+| Mode | What people get | Pick it for |
+| --- | --- | --- |
+| **Shared** | one machine answers everyone: the same files, the same memory | a help desk or support agent; a question-and-answer agent over the project's or the team's material; a team assistant that works on common files; an agent that runs on a schedule (a daily brief, a monitor); a typed service that code calls |
+| **Private** | each person gets a machine of their own, a copy only they use | a tutor or a course guide with many students; a personal assistant or a coach; an agent that builds something for the person (an app, a document, code); an agent that works on the person's own mail, files or accounts |
+
+- An agent that fits both rows, or neither: would it be wrong for one person to see or change what
+  another did with it? Yes, or you cannot tell → **Private**. No → **Shared**.
+- Two are always **Shared**, whatever else the agent does: one that answers a help desk, and one whose
+  own schedule does the work. A Private deployment has no machine of its own to do either.
+- **Private** opens a machine for each person who writes to it, each with a budget of its own (2 USD a
+  day unless set otherwise). Say so when you say the choice. Only a Private one is given out
+  with codes or a link; a Shared one is given to people by name (*Share it with people by name*).
 
 ### Only when the user insists on the chat
 
@@ -126,15 +147,16 @@ The user has seen the page offered, or said up front not to use it ("do it from 
 
 1. Run `flow agent deployments <name>` **on its own**, and read the answer before anything
    else. If it lists a cloud deployment, stop and ask: deploying again updates that one, it
-   does not add a machine.
-2. Say what the defaults are: a Flowpad cloud machine (the agent's `machine_size`, else small), open to everyone the project is
-   shared with, reachable on the agent's channels. The command cannot narrow that to **Only me**:
-   say so, and deploy only on the user's yes to that — for **Only me**, the page is the way.
-3. Run `flow agent deploy <name>` with no other option. If it refuses, say why in plain
-   words and what fixes it. Commit or push only if the user agrees.
+   does not add a machine. Its `mode` stays: update it without `--mode` (naming the other mode makes a
+   second deployment beside it).
+2. Pick the mode (*Shared or Private*, above). Say it with its reason and the other defaults: a Flowpad
+   cloud machine (the agent's `machine_size`, else small), open to everyone the project is shared with,
+   reachable on the agent's channels. Deploy on the user's yes.
+3. Run `flow agent deploy <name> --mode shared` or `--mode private`, with no other option. If it refuses,
+   say why in plain words and what fixes it. Commit or push only if the user agrees.
 4. **Never ask for a secret, and never take one in the chat** — no "paste your token", no
    `--value`. Secrets are filled in the app only. If the command names a missing one, the
-   agent still launched, without it.
+   agent is still published, without it.
 5. End by saying so every time: open the page and give the *Give it credentials* clicks,
    naming each missing secret, or saying that secrets are filled there if one is needed later.
 

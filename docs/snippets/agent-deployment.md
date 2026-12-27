@@ -227,6 +227,13 @@ made. When several running placements of the agent match, the deploy is refused 
 `several_placements`) and lists them: name one (`flow agent deploy --deployment <id>`, or Update on its row). A deploy to another environment makes a second placement beside it; a conversation adds the placement that
 answers it, so the two never compete.
 
+**Shared or Private** is chosen when a deployment is made: in the publish dialog, or with
+`flow agent deploy <agent> --mode shared|private`. Shared: one machine answers everyone. Private: each person gets a
+machine of their own, on a budget of their own; a deploy that names no budget gives each one the dialog's default,
+from the first budget you may allocate from. Without `--mode` a new deployment is Shared and one that exists keeps its
+mode; naming the other mode makes a second deployment beside it. A deployment says which it is on its card, in the
+project's list and on its page, and `flow agent deployments` prints it as `mode`.
+
 A credential requirement marked `hub_made` (a read-only cloud key) is not typed: the hub makes it at Launch
 (read-only; **Renew** makes a new one) and stores it on the deployment under the credential variable
 the agent declares for it — `GCP_MONITOR_SA_KEY` when it declares none, or more than one.
@@ -298,7 +305,7 @@ async with workflow("acme-support"):                          # names the durabl
 
 ## 7. Run it on this computer — a process per deployment
 
-The **This computer** switch on the project's Deployments page (or Try it on the agent's Build tab) is `run_locally()`: the project's ONE local deployment with the agent as main, as its own
+The **This computer** switch on the project's Deployments page is `run_locally()`: the project's ONE local deployment with the agent as main, as its own
 process. It answers every channel that names no place (and those that name it). Running it again —
 after a pause — starts the same deployment, never a second. It gets its `chat` endpoint — an HTTP
 message channel (`subkind` `agent`) — at launch.

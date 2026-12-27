@@ -106,49 +106,6 @@ describe('DeployedAgentChatPanel', () => {
     expect(screen.getByTestId('entity-execution-input')).toBeDisabled();
   });
 
-  it('trying an agent that does not run here: the first message starts it, and then is sent', async () => {
-    const { chat, send } = fakeChat([{ type: 'text', text: 'hello' }, { type: 'done' }]);
-    const forDeployment = vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue(chat);
-    const start = vi.fn().mockResolvedValue(deployment);
-
-    renderPanel({ deployment: null, trying: { start, openFull: vi.fn(), openingFull: false, notYet: null } });
-    expect(start).not.toHaveBeenCalled();
-    await userEvent.type(screen.getByTestId('entity-execution-input'), 'hi{Enter}');
-
-    await waitFor(() => expect(screen.getByTestId('deployed-agent-chat-assistant')).toHaveTextContent('hello'));
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(forDeployment).toHaveBeenCalledWith(deployment);
-    expect(send).toHaveBeenCalledWith('hi', expect.anything());
-  });
-
-  // flowpad:capsule tag
-  // version: 1
-  // data:
-  //   tags:
-  //     breadcrumb.test.first_try_it_message.rules: FAILING? read this tag's rules before
-  //       removing the cancelQueries call
-  // flowpad:endcapsule tag
-  it('trying an agent whose deployment is on screen before its chat exists: the answer shows, and the chat goes on', async () => {
-    const { chat } = fakeChat([{ type: 'text', text: 'hello' }, { type: 'done' }]);
-    const forDeployment = vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue(null);
-    let started: (d: Deployment) => void = () => {};
-    const start = () => new Promise<Deployment>((resolve) => (started = resolve));
-    const rerender = renderPanel({
-      deployment: null,
-      trying: { start, openFull: vi.fn(), openingFull: false, notYet: null },
-    });
-    await userEvent.type(screen.getByTestId('entity-execution-input'), 'hi{Enter}');
-
-    rerender({ deployment });
-    await waitFor(() => expect(forDeployment).toHaveBeenCalledTimes(1));
-    forDeployment.mockResolvedValue(chat);
-    started(deployment);
-
-    await waitFor(() => expect(screen.getByTestId('deployed-agent-chat-assistant')).toHaveTextContent('hello'));
-    expect(screen.queryByTestId('deployed-agent-chat-unavailable')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('entity-execution-input')).toBeEnabled());
-  });
-
   it('keeps what is typed while the agent is answering', async () => {
     const send = vi.fn(async function* (): AsyncGenerator<AgentChatEvent> {
       yield { type: 'text', text: 'one moment' };

@@ -32,8 +32,10 @@ put the boundary in the prompt (and `permission_mode`) instead.
 | `description` | One line on the card: what the agent is for | yes | all |
 | `avatar` | An emoji or an image file name in the folder | yes | all |
 | `color` | Avatar background, a hex from the palette | yes | all |
-| `worker_type` | `claude`, `codex` or `copilot` — set it here; in the app it is changed per deployment (`references/screens.md` → *Change its worker*) | yes | all |
+| `worker_type` | `claude`, `codex` or `copilot` — set it here, or in the app under **Settings › Harness** (`references/screens.md` → *Change its worker*) | yes | all |
 | `model` | `sm` / `md` / `lg`, or a concrete model id | yes | all |
+| `provider` | Whose models it runs on: `anthropic`, `openai`, `openrouter` or `vertex`. The worker must be able to call it. Leave it out for whatever pays on that machine | yes | all |
+| `enforced` | Which of `worker_type`, `model` and `provider` whoever runs it cannot change (`["model"]`), a deployment included. A field left out of the list is a recommendation | yes | all |
 | `permission_mode` | Leave it out. A chat worker runs headless: anything but the default (`bypassPermissions`) denies every tool call, `flow show` included, because nobody can approve it | yes | all |
 | `effort` | Reasoning effort for the worker | yes | all |
 | `enabled` | `false` refuses every launch — a kill switch | yes | all |
@@ -53,7 +55,6 @@ put the boundary in the prompt (and `permission_mode`) instead.
 | `subagents` | Names of the SubAgents a chief of staff may hand work to | yes | chat |
 | `input` | The shape the caller must pass in (a shape form, below) | yes | typed |
 | `output` | The shape the agent must write back (a shape form, below) | yes | typed |
-| `phone` | The agent's own phone number, for its WhatsApp channel | declared | deployed |
 | `dependencies` | What it needs, by name — never values: a credential (`{"credential": "jira"}`), a connection (`{"connection": {"provider": "github", "scopes": ["repo"]}}`), a command-line tool (`{"kind": "tool", "match": "gcloud"}`). A credential that is a read-only cloud key may carry `"hub_made": true`: the hub then creates it at Launch (30-day, read-only, for the hub's own team only — anyone else pastes or uploads a key of their own cloud) and the deploy dialog asks for nothing | yes | deployed |
 | `machine_size` | `sm` / `md` / `lg` — sizes a hub cloud machine; a local launch ignores it | yes | deployed |
 | `max_turns` | Turn cap | declared | — |

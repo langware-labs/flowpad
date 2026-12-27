@@ -56,17 +56,33 @@ class GroupHub:
 
     def catalogue(self) -> dict[str, Any]:
         row = {
-            "name": PROVIDER, "var_type": EnvVarType.OAUTH_PROVIDER_ID.value, "ref_type": "user",
-            "ref_name": DEFAULT_HUB, "oauth_display_name": "Dummy Auth", "oauth_kind": "code",
-            "oauth_scopes": ["files.read"], "oauth_verifiable": True, "oauth_protocol": 1,
+            "name": PROVIDER,
+            "var_type": EnvVarType.OAUTH_PROVIDER_ID.value,
+            "ref_type": "user",
+            "ref_name": DEFAULT_HUB,
+            "oauth_display_name": "Dummy Auth",
+            "oauth_kind": "code",
+            "oauth_scopes": ["files.read"],
+            "oauth_verifiable": True,
+            "oauth_protocol": 1,
             "var_status": (EnvStatusEnum.AVAILABLE if DEFAULT_HUB in self.held else EnvStatusEnum.MISSING).value,
         }
         if not self.legacy:
             row["oauth_groups"] = [
-                {"name": "files", "title": "Files", "scopes": ["files.read"], "optional_scopes": ["files.write"],
-                 "credentials_name": DEFAULT_HUB},
-                {"name": "mail", "title": "Mail", "scopes": ["mail.read"], "optional_scopes": [],
-                 "credentials_name": MAIL_HUB},
+                {
+                    "name": "files",
+                    "title": "Files",
+                    "scopes": ["files.read"],
+                    "optional_scopes": ["files.write"],
+                    "credentials_name": DEFAULT_HUB,
+                },
+                {
+                    "name": "mail",
+                    "title": "Mail",
+                    "scopes": ["mail.read"],
+                    "optional_scopes": [],
+                    "credentials_name": MAIL_HUB,
+                },
             ]
         return {"values": [row]}
 
@@ -85,9 +101,13 @@ class GroupHub:
             name = sub_path.removesuffix("/value")
             return {"name": name, "value": self.held[name]} if name in self.held else None
         if action == "oauth" and sub_path == f"{PROVIDER}/auth":
-            if unknown := [s for s in str(params.get("scopes") or "").split() if s not in ("files.read", "files.write")]:
+            if unknown := [
+                s for s in str(params.get("scopes") or "").split() if s not in ("files.read", "files.write")
+            ]:
                 raise HubError(
-                    400, f"{PROVIDER} does not offer {', '.join(unknown)}", code="scopes_not_offered",
+                    400,
+                    f"{PROVIDER} does not offer {', '.join(unknown)}",
+                    code="scopes_not_offered",
                     data={"error_code": "scopes_not_offered", "scopes": unknown},
                 )
             request_id = f"req-{len(self.sessions) + 1}"
@@ -99,7 +119,9 @@ class GroupHub:
             return {"status": "success" if done else "pending"}
         if action == "oauth" and sub_path == f"{PROVIDER}/status":
             name = self.name_of(group)
-            return None if self.legacy else {"has_token": name in self.held, "granted_scopes": self.granted.get(name, [])}
+            return (
+                None if self.legacy else {"has_token": name in self.held, "granted_scopes": self.granted.get(name, [])}
+            )
         if action == "oauth" and sub_path == f"{PROVIDER}/test":
             return {"ok": False}  # never adopt a held grant: these tests run the consent
         if action == "oauth" and sub_path == f"{PROVIDER}/disconnect":
@@ -210,6 +232,16 @@ async def test_a_use_points_extra_scopes_go_to_its_own_consent(hub, user):
     assert asked.get("scopes") == "files.write"
 
 
+@pytest.mark.parametrize("granted, asked", [(["files.read,files.write"], None), (["files.read"], "files.write")])
+async def test_a_grant_the_hub_holds_is_asked_again_only_for_what_it_lacks(hub, user, granted, asked):
+    """Signed in from another computer: nothing is stored here, and the hub's record says what the grant covers."""
+    hub.held[DEFAULT_HUB], hub.granted[DEFAULT_HUB] = "files-token-1", granted
+    await _handle_auth(
+        PROVIDER, SimpleNamespace(request_parameters={"scopes": "files.write"}, initiator_connection_id="")
+    )
+    assert (hub.auth_calls[-1].get("scopes") or None) == asked
+
+
 async def test_a_scope_the_hubs_sign_in_does_not_offer_is_said_as_that_and_no_consent_opens(hub, user):
     """Signing in again would ask for the same thing: the answer names the scope and points to another way."""
     refused = await _handle_auth(
@@ -245,7 +277,9 @@ async def test_each_group_is_a_row_and_disconnects_alone_here_and_at_the_hub(hub
 
 
 async def test_a_group_the_hub_does_not_list_is_refused_before_any_consent(hub, user):
-    refused = await _handle_auth(PROVIDER, SimpleNamespace(request_parameters={"group": "calendar"}, initiator_connection_id=""))
+    refused = await _handle_auth(
+        PROVIDER, SimpleNamespace(request_parameters={"group": "calendar"}, initiator_connection_id="")
+    )
     assert not isinstance(refused, ApiSuccessResponse) and "calendar" in refused.message
     assert hub.auth_calls == []
     await _connect(hub, token="files-token-1", granted=["files.read"])

@@ -846,7 +846,9 @@ class Project(SetupSkippable, Entity):
         already launched keep theirs."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
 
-        return ApiSuccessResponse(data={"control": await asyncio.to_thread(browser_choice.set_browser_control, bool(on))})
+        return ApiSuccessResponse(
+            data={"control": await asyncio.to_thread(browser_choice.set_browser_control, bool(on))}
+        )
 
     @action.get(action_name="browser-status")
     async def browser_status_action(self, process_id: str = "") -> "ApiResponse":
@@ -893,7 +895,11 @@ class Project(SetupSkippable, Entity):
             rows.sort(key=lambda b: b.last_used or "", reverse=True)
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
             # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
-            tabs = {b.id: browser_drivers.open_tabs(b.id) if windows[b.id] == "running" else [] for b in rows if b.id in windows}
+            tabs = {
+                b.id: browser_drivers.open_tabs(b.id) if windows[b.id] == "running" else []
+                for b in rows
+                if b.id in windows
+            }
             return launch, last_use, rows, selected, tabs, control, browser_choice.choices_for(worker_type, found)
 
         launch, last_use, rows, selected, tabs, control, choices = await asyncio.to_thread(_probe)
@@ -940,7 +946,13 @@ class Project(SetupSkippable, Entity):
 
     @action.post(action_name="browser-open")
     async def browser_open_action(
-        self, browser: str = "", setup: bool = False, url: str = "", front: bool = True, tab: str = "", process_id: str = "",
+        self,
+        browser: str = "",
+        setup: bool = False,
+        url: str = "",
+        front: bool = True,
+        tab: str = "",
+        process_id: str = "",
     ) -> "ApiResponse":
         """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
         computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
@@ -1256,7 +1268,11 @@ class Project(SetupSkippable, Entity):
 
         root = self.fs_storage_mount_path
         if not root or not name_ok(name):
-            return ApiFailResponse(message="A plugin's name is lowercase letters, digits, dots and dashes.", status_code=422, data={"code": "name_invalid"})
+            return ApiFailResponse(
+                message="A plugin's name is lowercase letters, digits, dots and dashes.",
+                status_code=422,
+                data={"code": "name_invalid"},
+            )
         chosen = [(PartKind(p["kind"]), str(p["name"])) for p in parts]
         try:
             path = await asyncio.to_thread(create, Path(root), name, chosen)
@@ -3558,6 +3574,7 @@ class Project(SetupSkippable, Entity):
         deployment_id: Optional[str] = None,
         mode_fields: Optional[dict] = None,
         commit_changes: bool = False,
+        accept_missing: bool = False,
     ) -> dict:
         """Place this project on a machine with ``main_agent`` answering there. ``provider="local"`` is this
         computer's one local deployment (serving the main agent); any other runs ``DEPLOYMENT_STEPS``."""
@@ -3588,6 +3605,7 @@ class Project(SetupSkippable, Entity):
             source_ref=source_ref,
             mode_fields=mode_fields,
             commit_changes=commit_changes,
+            accept_missing=accept_missing,
         )
 
     @action.post(action_name="secrets_use_mine")
@@ -3605,7 +3623,8 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="deploy")
     async def deploy_action(self, body: DeployRequest) -> "ApiResponse":
         """`POST /project/<id>/deploy {provider, environment, machine_size, source_kind, source_ref,
-        main_agent_id, token_allocation, deployment_id, values, commit_changes}` — place this project on a machine.
+        main_agent_id, token_allocation, deployment_id, values, commit_changes,
+        accept_missing}` — place this project on a machine.
 
         ``main_agent_id`` absent: the project's ``mainAgent`` recommendation; ``""``: no agent. A cloud
         deploy publishes, plans and checks readiness (project credentials + the main agent's needs) before
@@ -3647,6 +3666,7 @@ class Project(SetupSkippable, Entity):
                 deployment_id=body.deployment_id,
                 mode_fields=body.mode_fields,
                 commit_changes=body.commit_changes,
+                accept_missing=body.accept_missing,
             )
         except DeployRunning as exc:
             return ApiFailResponse(status_code=409, message=str(exc), data={"code": "deploy_running"})
@@ -3865,15 +3885,18 @@ class Project(SetupSkippable, Entity):
                 raise ValueError(f"{source!r} is not a data source in this project")
         return await project_dependencies.inspect_dependencies(self, asset=asset, sources=sources)
 
+    @_changes_status
     async def resolve_dependencies(self, *, update: bool = False, only: str = "") -> "list[DependencyState]":
         """Fetch what is missing (clone, hub), link and index it. ``update`` fast-forwards
-        the clones Flowpad made (``only`` that one); a checkout you made is never pulled."""
+        the clones Flowpad made and Local packages (``only`` that one); any other checkout
+        you made is never pulled."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         return await project_dependencies.resolve(self, fetch=True, update=update, only=only)
 
+    @_changes_status
     async def check_dependency_updates(self) -> "list[DependencyState]":
-        """Fetch the remotes of the clones Flowpad made, so their ``behind`` counts are current."""
+        """Fetch the remotes of the clones Flowpad made and of Local packages, so their ``behind`` counts are current."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         return await project_dependencies.check_updates(self)

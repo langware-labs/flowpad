@@ -36,10 +36,6 @@ vi.mock('@src/components/stream-inbox-view/AttachedChannelsBar', () => ({
   AttachedChannelsBar: () => <div data-testid="attached-channels" />,
   useAttachedChannels: () => ({ rows: [], specFor: () => undefined, offers: [], loading: false }),
 }));
-vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => ({
-  AgentPlacesColumn: () => null,
-}));
-
 vi.mock('@src/components/assets/editor/agent-profile/AgentRunDialog', () => ({
   AgentRunDialog: () => null,
 }));
@@ -47,8 +43,6 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentRunDialog', () => ({
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => ({
   useAgentMcpSync: () => undefined,
 }));
-
-vi.mock('@src/components/assets/editor/agent-profile/AgentBuildTab', () => ({ AgentBuildTab: () => null }));
 
 function Shell({ children }: { children: ReactNode }) {
   return (

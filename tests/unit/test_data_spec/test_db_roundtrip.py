@@ -1,5 +1,6 @@
 """``DbSerializer`` — every non-file field survives the entity table; a field
 declared as bytes-on-disk RAISES rather than vanishing from the row."""
+
 from __future__ import annotations
 
 import pytest
@@ -8,6 +9,7 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.dataset import ARTIFACT_ROW, Dataset
 from flow_sdk.builtin.db_origin import DbOrigin
 from flow_sdk.builtin.subagent import SubAgent
+from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.fs_store.serializer import UnsupportedFieldError
 from flow_sdk.fs_store.serializer.db import DbSerializer, db_persisted_fields
 from flow_sdk.schema.data_spec.dataset_spec import FileRef
@@ -25,6 +27,8 @@ async def test_every_db_persisted_field_survives_the_row(cls: type, sync_db, tmp
     if cls is Agent:
         # ``auto_launch`` is one selection per project, so the agent saving it needs a real one.
         original.project_id = (await seed_project(tmp_records_root / "owner")).id
+        # A save refuses a provider its worker cannot run on.
+        original.worker_type, original.provider = "claude", LMApiProvider.ANTHROPIC
     await original.save(notify=False)
     rows = await cls.get_all({"id": original.id})
     assert len(rows) == 1
@@ -37,9 +41,9 @@ async def test_every_db_persisted_field_survives_the_row(cls: type, sync_db, tmp
 def test_the_data_column_is_a_pydantic_dump_not_a_lossy_walk() -> None:
     a = Agent(name="q", input={"text": "string"}, cli_options={"chrome": True, "nested": {"a": 1}})
     data = DbSerializer().data(a)
-    assert data["input"] == {"text": "string"}            # a shape class → its authoring form
+    assert data["input"] == {"text": "string"}  # a shape class → its authoring form
     assert data["cli_options"] == {"chrome": True, "nested": {"a": 1}}
-    assert "rows" not in DbSerializer().data(Dataset(name="d"))   # NoDBAPIField ⇒ excluded
+    assert "rows" not in DbSerializer().data(Dataset(name="d"))  # NoDBAPIField ⇒ excluded
 
 
 def test_a_dataset_with_rows_never_reaches_the_row_check() -> None:

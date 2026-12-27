@@ -10,6 +10,8 @@ export type AgentDocumentPatch = Partial<
     | 'color'
     | 'worker_type'
     | 'model'
+    | 'provider'
+    | 'enforced'
     | 'permission_mode'
     | 'effort'
     | 'machine_size'
@@ -32,7 +34,7 @@ export type AgentDocumentPatch = Partial<
     | 'auto_launch_prompt'
     | 'vibe_only'
     | 'auto_open'
-    | 'phone'
+    | 'dependencies'
     | 'system_prompt'
   >
 >;

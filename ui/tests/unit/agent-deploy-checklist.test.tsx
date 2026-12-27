@@ -132,7 +132,7 @@ describe('AgentDeployChecklist', () => {
     expect(screen.queryByTestId('agent-deploy-checklist')).not.toBeInTheDocument();
   });
 
-  it('a git checkout with uncommitted work lists what Launch commits, holds nothing back and has no button', async () => {
+  it('a git checkout with uncommitted work lists what publishing commits, holds nothing back and has no button', async () => {
     mocks.versionState.mockResolvedValue({
       published: true,
       published_commit: 'abc1234',
@@ -148,7 +148,9 @@ describe('AgentDeployChecklist', () => {
     const onReadiness = vi.fn();
     render(<AgentDeployChecklist agent={agent} onReadinessChange={onReadiness} onPendingChange={onPending} />);
     expect(await screen.findByTestId('agent-deploy-commit-review')).toHaveTextContent('notes.md');
-    expect(screen.getByTestId('agent-deploy-commits')).toHaveTextContent('Launch commits and pushes these 2 changes');
+    expect(screen.getByTestId('agent-deploy-commits')).toHaveTextContent(
+      'Publishing commits and pushes these 2 changes',
+    );
     expect(within(screen.getByTestId('agent-deploy-commits')).queryByRole('button')).toBeNull();
     expect(onReadiness).toHaveBeenLastCalledWith(true);
     expect(onPending).toHaveBeenLastCalledWith({ uncommitted: 2, unpushed: 0, hasRemote: true });

@@ -43,7 +43,6 @@ export function dotFor(source: LLMSource | undefined): string {
   return AUTHORITY_DOT[source.authority] ?? UNKNOWN_DOT;
 }
 
-
 /**
  * What KIND of thing pays, as a glyph and a sentence.
  *
@@ -127,6 +126,7 @@ const ORIGIN: Record<LLMSourceOrigin, { badge: MessageDescriptor | null; pinned:
   [LLMSourceOrigin.Process]: { badge: msg`process`, pinned: true },
   [LLMSourceOrigin.Project]: { badge: msg`project`, pinned: true },
   [LLMSourceOrigin.User]: { badge: msg`chosen by you`, pinned: false },
+  [LLMSourceOrigin.Agent]: { badge: msg`agent`, pinned: false },
   [LLMSourceOrigin.Default]: { badge: null, pinned: false },
 };
 

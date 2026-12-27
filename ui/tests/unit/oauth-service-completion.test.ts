@@ -89,6 +89,13 @@ describe('OAuthService terminal completion', () => {
     );
   });
 
+  it('sends the scopes a caller names, so a held grant that lacks one is not taken as it is', async () => {
+    const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({ status: OAuthStatus.SUCCESS });
+    vi.spyOn(service, 'test').mockResolvedValue({ ok: true });
+    await service.connect('slack', undefined, undefined, { scopes: ['im:read', 'users:read'] });
+    expect(call.mock.calls[0][0]).toMatchObject({ queryParameters: { scopes: 'im:read users:read' } });
+  });
+
   it('presents a provider code handoff and submits it in the request body', async () => {
     const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({
       kind: 'manual',

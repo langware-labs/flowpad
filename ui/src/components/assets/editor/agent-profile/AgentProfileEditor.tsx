@@ -1,10 +1,11 @@
 import { Agent, AGENT_AVATAR_FILE, AGENT_AVATAR_REF, FSRef, TypeId, type AgentVersionState } from '@sdk';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
+import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Mail, MoreHorizontal, Play, Rocket, Trash2, UserPlus } from 'lucide-react';
+import { Loader2, Mail, Menu, Play, Rocket, Settings, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -17,7 +18,6 @@ import { AgentAvatarPicker } from '@src/components/ui/agent-avatar-picker';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { prepareAvatarImage } from '@src/lib/prepare-avatar-image';
 import { Input } from '@src/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { MilkdownEditor } from '@src/components/milkdown-editor/MilkdownEditor';
 import { FullScreenButton, FullScreenView } from '@src/components/ui/full-screen';
 import {
@@ -32,14 +32,11 @@ import { Button } from '@src/components/ui/button';
 
 import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AgentDeployWatch } from './AgentDeployWatch';
-import { AgentBuildTab } from './AgentBuildTab';
-import { AgentPlacesColumn } from './AgentPlacesColumn';
-import { AgentUpdateButton, AgentUpdatePicker } from './AgentUpdateButton';
+import { AgentInstructions } from './AgentInstructions';
+import { AgentPublished } from './AgentPublished';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { agentLaunchPath } from './agent-public-access';
-import { AgentSettingsTab } from './AgentSettingsTab';
-import { ShareAgentDialog } from './ShareAgentDialog';
-import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
+import { AgentSettings, isSettingsTab, SettingsTab } from './AgentSettings';
 import { needsAttention } from './project-secrets';
 import { useAgentSecrets } from './use-agent-secrets';
 import { useAgentMcpSync } from './use-agent-mcp-sync';
@@ -52,11 +49,7 @@ import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import {
-  LOCAL_VERSION_KEY,
-  UpdateState,
-  useUpdateStates,
-} from '@src/components/project-deployments/use-deployment-update';
+import { LOCAL_VERSION_KEY } from '@src/components/project-deployments/use-deployment-update';
 import { useNestedHost } from '../nested-host';
 
 interface AgentProfileEditorProps {
@@ -67,28 +60,14 @@ interface AgentProfileEditorProps {
   mainRef: FSRef;
 }
 
-/** Dock options: the editor's open tab, the invite codes opened in its Deployments tab, and the deploy card
- *  (`?deploy=1`, which the assistant shows when asked to deploy). */
-const EDITOR_TAB_OPTION = 'tab';
-const INVITES_OPTION = 'invites';
-const DEPLOY_OPTION = 'deploy';
-
-enum EditorTab {
-  /** Its instructions and a chat that tries it. The tab a link with no `tab` opens. */
-  BUILD = 'build',
-  DEPLOYMENTS = 'deployments',
-  SETTINGS = 'settings',
-}
-
-const isEditorTab = (value: string | undefined): value is EditorTab =>
-  (Object.values(EditorTab) as string[]).includes(value ?? '');
-
-/** What the invite section reads on the hub, where the agent row is the published version. */
-const HUB_PUBLISHED: AgentVersionState = { published: true, published_commit: '', has_repo: false, pending_changes: 0 };
+/** Dock options: the settings' open tab (absent: where the agent is published), and the publish card (`?deploy=1`,
+ *  which the assistant shows when asked to publish). */
+const SETTINGS_TAB_OPTION = 'tab';
+const PUBLISH_OPTION = 'deploy';
 
 /**
- * The agent page: who it is, one Deploy, and three tabs — Build (write it and try it), Deployments (where it runs)
- * and Settings. What is rare (share, its stream inbox, delete) is in the one menu beside Deploy.
+ * The agent page: who it is, Publish and Try it, then where it is published. Its settings are one menu away, a tab per
+ * subject; what is rare (its stream inbox, delete) is in the same menu.
  *
  * The entity record resolves the filesystem authority. The editor always patches agent.md through the same
  * revision-checked document action; the backend preserves YAML and identity data.
@@ -96,7 +75,7 @@ const HUB_PUBLISHED: AgentVersionState = { published: true, published_commit: ''
 export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) {
   const { t } = useLingui();
   const hub = isHubOnly();
-  // Held here so the Settings tab's badge counts the credentials that need a person before the tab is opened.
+  // Held here so the menu's Settings says when a credential needs a person before it is opened.
   const secrets = useAgentSecrets(agent);
   const attention = needsAttention(secrets.rows ?? []);
 
@@ -126,21 +105,14 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   const prompt = content.body;
   const [avatarRevision, setAvatarRevision] = useState(0);
   const [version, setVersion] = useState<AgentVersionState | null>(null);
-  // The channels people reach this agent on, drawn in the header the way the stream inbox header
-  // draws them: one mark per attached channel, the featured ones still to connect, and "+". A mark
-  // opens the agent's stream inbox on that channel — there is no list here to narrow.
+  // The channels people reach this agent on, drawn in the header as the stream inbox draws them. A mark opens the
+  // agent's stream inbox on that channel; connecting one is in its Settings.
   const channelsOwner = useMemo(() => new TypeId(Agent.type, agent.id), [agent.id]);
-  const {
-    rows: channelRows,
-    specFor: channelSpecFor,
-    offers: channelOffers,
-    builtInOffered,
-  } = useAttachedChannels(hub ? null : channelsOwner);
+  const { rows: channelRows, specFor: channelSpecFor } = useAttachedChannels(hub ? null : channelsOwner);
   const openChannel = useCallback(
     (key: string) => navigation.openDock(DockPointer.forAgentStreamInbox(agent.id, { channel: key })),
     [navigation, agent.id],
   );
-  const [shareOpen, setShareOpen] = useState(false);
   // Who may deploy is the hub's policy (owner or admin): anyone else sees none of it. On the desktop the agent is the
   // author's own (its read carries no permissions).
   const canDeploy = canDo(agent, 'public_deployments') ?? !hub;
@@ -149,27 +121,21 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // Deployments list and the sidebar's "Add schedule" button enable promptly.
   // `settled`, not `places`: after a failed read `places` stays null, and the hold would never end.
   usePrimaryContentPending(!placesSettled);
-  // The open tab lives in the URL (`?tab=`): saving the agent re-renders the editor, and a tab kept only in state
-  // would snap back to the first one.
-  const asked = currentDock?.options?.[EDITOR_TAB_OPTION];
-  const named = isEditorTab(asked) ? asked : EditorTab.BUILD;
-  const tab = !canDeploy && named === EditorTab.DEPLOYMENTS ? EditorTab.BUILD : named;
-  const invitesOpen = !!currentDock?.options?.[INVITES_OPTION];
-  const openTab = (next: string, invites = false) =>
+  // What is shown lives in the URL: saving the agent re-renders the editor, and a view kept only in state would snap
+  // back. Someone who may not publish has only the settings to see.
+  const asked = currentDock?.options?.[SETTINGS_TAB_OPTION];
+  const settingsTab = isSettingsTab(asked) ? asked : canDeploy ? null : SettingsTab.About;
+  // While a publish runs its dialog stays, but the URL is already where it ends: a refresh in the middle shows what was
+  // published, not step one again.
+  const [publishing, setPublishing] = useState(false);
+  const publishOpen = canDeploy && (publishing || !!currentDock?.options?.[PUBLISH_OPTION]);
+  const show = (tab: SettingsTab | null, publish = false) =>
     currentDock &&
     navigation.openDock(
-      currentDock
-        .withOption(EDITOR_TAB_OPTION, (next as EditorTab) === EditorTab.BUILD ? null : next)
-        .withOption(INVITES_OPTION, invites ? '1' : null)
-        .withOption(DEPLOY_OPTION, null),
+      currentDock.withOption(SETTINGS_TAB_OPTION, tab).withOption(PUBLISH_OPTION, publish ? '1' : null),
     );
-  const deployOpen = canDeploy && !!currentDock?.options?.[DEPLOY_OPTION];
-  const openDeploy = (open: boolean) =>
-    currentDock && navigation.openDock(currentDock.withOption(DEPLOY_OPTION, open ? '1' : null));
   const [promptFull, setPromptFull] = useState(false);
-  // The agent answered in "Try it" while this page is open: Deploy is the next thing to do then.
-  const [tried, setTried] = useState(false);
-  const onAnswered = useCallback(() => setTried(true), []);
+  const { launch, busyId } = useAgentLauncher();
   // Milkdown rebuilds on a new onChange, so keep the callback stable and read the latest body from a ref.
   const setBodyRef = useRef(content.setBody);
   setBodyRef.current = content.setBody;
@@ -185,19 +151,11 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     }
   }, [hub]);
 
-  // A deploy publishes the agent without touching its row, so the header follows the deployments too:
-  // without this it still said "Not published yet" after a cloud deploy, until the page was reopened.
-  // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
-  const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
-  const shownPlaces = plainPlaces.length;
-  const cloud = plainPlaces.filter((p) => !p.is_local).map((p) => p.deployment);
-  const updates = useUpdateStates(cloud);
-  // One machine is updated from the header; several are picked in their list, where each row has its own Update.
-  const offersUpdate =
-    updates.some((state) => state !== UpdateState.Current) && (cloud.length === 1 || tab !== EditorTab.DEPLOYMENTS);
+  // A deploy publishes the agent without touching its row, so the header follows the deployments too: without this it
+  // still said "Not published yet" after one, until the page was reopened.
+  const cloud = (places ?? []).filter((p) => !p.is_local && !isPublicPlace(p.deployment)).map((p) => p.deployment);
   const upgrade = cloud.length === 1 ? cloud[0].pending_upgrade : null;
   const upgrading = !!upgrade && (upgrade.now || !!upgrade.started_at);
-  const localPlace = places?.find((p) => p.is_local) ?? null;
   const placesKey = places
     ? places
         .map(
@@ -285,6 +243,22 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // An unreadable definition (a hub that serves no agent document) fails only the definition column:
   // the deployments beside it come from the agent row, not from this file.
   const definitionError = content.loadError;
+  // On the hub there is no project to chat in: it goes to the agent's launch page, which opens the person's own box
+  // when the agent is public and otherwise says what to ask its owner for.
+  const tryIn = currentDock?.scopeProjectId ?? agent.project_id ?? null;
+  const cannotTry = hub
+    ? null
+    : !prompt.trim() && !definitionError
+      ? t`Nothing to talk to yet. Write its instructions first.`
+      : !tryIn
+        ? t`Move the agent into a project to try it here.`
+        : null;
+  const tryIt = async () => {
+    if (hub) return void routerNavigate(agentLaunchPath(agent));
+    // The chat reads the saved file: what was just typed is written first. A refused save says so above.
+    if (contentRef.current.isDirty() && !(await save({}))) return;
+    await launch(agent, tryIn);
+  };
   const promptMode = hub || definitionError ? 'view' : 'editor';
   const promptEditor = (toolbarRight?: React.ReactNode) => (
     <MilkdownEditor content={prompt} onChange={onPromptChange} editorMode={promptMode} toolbarRight={toolbarRight} />
@@ -379,90 +353,103 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               <Trans>Published version. Edit it on the author's computer.</Trans>
             </div>
           )}
-          {!hub && (
+          {channelRows.length > 0 && (
             <div className="mt-2" data-testid="agent-header-channels">
               <AttachedChannelsBar
                 owner={channelsOwner}
                 rows={channelRows}
                 specFor={channelSpecFor}
-                offers={channelOffers}
-                builtInOffered={builtInOffered}
+                marksOnly
                 onMarkPress={openChannel}
               />
             </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {/* On the hub there is no project to chat in: Run goes to the agent's launch page, which opens the
-              person's own box when the agent is public and otherwise says what to ask its owner for. */}
-          {hub && (
-            <Button
-              variant={canDeploy ? 'outline' : 'default'}
-              size="sm"
-              onClick={() => void routerNavigate(agentLaunchPath(agent))}
-              data-testid="agent-run"
-            >
-              <Play className="h-3.5 w-3.5" />
-              <Trans>Run</Trans>
-            </Button>
-          )}
-          {canDeploy && offersUpdate && cloud.length === 1 && (
-            <AgentUpdateButton key={cloud[0].id} deployment={cloud[0]} />
-          )}
-          {canDeploy && offersUpdate && cloud.length > 1 && (
-            <AgentUpdatePicker onOpen={() => openTab(EditorTab.DEPLOYMENTS)} />
-          )}
-          {canDeploy && (
-            <Button
-              size="sm"
-              // Quiet until the agent was tried, and beside Update.
-              variant={hub || ((tried || cloud.length > 0) && !offersUpdate) ? 'default' : 'outline'}
-              onClick={() => openDeploy(true)}
-              disabled={deployOpen || upgrading}
-              data-testid="agent-deploy"
-            >
-              <Rocket className="h-3.5 w-3.5" />
-              <Trans>Deploy</Trans>
-            </Button>
-          )}
-          {!hub && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground"
-                  aria-label={t`More`}
-                  title={t`More`}
-                  data-testid="agent-more-menu"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-48">
-                <DropdownMenuItem onSelect={() => setShareOpen(true)} data-testid="agent-share">
-                  <UserPlus />
-                  <Trans>Share…</Trans>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => navigation.openDock(DockPointer.forAgentStreamInbox(agent.id))}
-                  data-testid="agent-stream-inbox"
-                >
-                  <Mail />
-                  <Trans>Stream Inbox</Trans>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive" onSelect={onDelete} data-testid="agent-delete">
-                  <Trash2 />
-                  <Trans>Delete agent</Trans>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
       </div>
 
-      <section className="flex min-h-0 flex-1 flex-col gap-4 px-6" aria-label={t`Agent`}>
+      <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {canDeploy && (
+            <Button
+              className="h-10 px-5"
+              // The one thing to do until it is published, quiet after.
+              variant={cloud.length > 0 ? 'outline' : 'default'}
+              onClick={() => show(null, true)}
+              disabled={publishOpen || upgrading}
+              data-testid="agent-deploy"
+            >
+              <Rocket className="h-4 w-4" />
+              <Trans>Publish</Trans>
+            </Button>
+          )}
+          <Button
+            className="h-10 px-5"
+            variant={canDeploy ? 'outline' : 'default'}
+            onClick={() => void tryIt()}
+            disabled={publishOpen || !!cannotTry || busyId === agent.id}
+            title={cannotTry ?? undefined}
+            data-testid="agent-run"
+          >
+            {busyId === agent.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+            <Trans>Try it</Trans>
+          </Button>
+        </div>
+        {/* On the hub the menu holds only Settings, which someone who may not publish is looking at already. */}
+        {(!hub || canDeploy) && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-10 w-10 data-[state=open]:bg-accent"
+                aria-label={t`More`}
+                title={t`More`}
+                data-testid="agent-more-menu"
+              >
+                <Menu className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem
+                onSelect={() => show(settingsTab ?? (attention > 0 ? SettingsTab.Environment : SettingsTab.About))}
+                data-testid="agent-settings-open"
+              >
+                <Settings />
+                <Trans>Settings</Trans>
+                {attention > 0 && (
+                  <span
+                    className="ms-auto text-xs text-amber-500"
+                    title={
+                      attention === 1 ? t`1 credential needs attention` : t`${attention} credentials need attention`
+                    }
+                    data-testid="agent-settings-issues"
+                  >
+                    ⚠ {attention}
+                  </span>
+                )}
+              </DropdownMenuItem>
+              {!hub && (
+                <>
+                  <DropdownMenuItem
+                    onSelect={() => navigation.openDock(DockPointer.forAgentStreamInbox(agent.id))}
+                    data-testid="agent-stream-inbox"
+                  >
+                    <Mail />
+                    <Trans>Stream Inbox</Trans>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-destructive" onSelect={onDelete} data-testid="agent-delete">
+                    <Trash2 />
+                    <Trans>Delete agent</Trans>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+
+      <section className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-5" aria-label={t`Agent`}>
         {definitionError && (
           <div
             role="alert"
@@ -473,140 +460,84 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </div>
         )}
         {canDeploy && <AgentDeployWatch agent={agent} reload={reloadPlaces} />}
-        {deployOpen && (
-          <div className="min-h-0 flex-1 overflow-y-auto pb-5">
-            <NewDeploymentWizard
-              agent={agent}
-              onClose={() => openDeploy(false)}
-              onDeployed={() => openTab(EditorTab.DEPLOYMENTS)}
-              onOpenInvite={() => openTab(EditorTab.DEPLOYMENTS, true)}
-            />
-          </div>
-        )}
-        <Tabs
-          value={tab}
-          className={cn('flex min-h-0 flex-1 flex-col gap-4', deployOpen && 'hidden')}
-          onValueChange={(next) => openTab(next)}
-        >
-          <TabsList className="shrink-0 self-start">
-            <TabsTrigger value={EditorTab.BUILD} data-testid="agent-tab-build">
-              <Trans>Build</Trans>
-            </TabsTrigger>
-            {canDeploy && (
-              <TabsTrigger value={EditorTab.DEPLOYMENTS} data-testid="agent-tab-deployments">
-                <Trans>Deployments</Trans>
-                {shownPlaces > 0 && (
-                  <span
-                    className="ms-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums leading-none text-primary-foreground"
-                    data-testid="agent-tab-deployments-count"
-                  >
-                    {shownPlaces}
-                  </span>
-                )}
-              </TabsTrigger>
-            )}
-            <TabsTrigger value={EditorTab.SETTINGS} data-testid="agent-tab-settings">
-              <Trans>Settings</Trans>
-              {attention > 0 && (
-                <span
-                  className="ms-1.5 text-amber-500"
-                  title={attention === 1 ? t`1 credential needs attention` : t`${attention} credentials need attention`}
-                  data-testid="agent-tab-settings-issues"
-                >
-                  ⚠ {attention}
-                </span>
-              )}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent
-            value={EditorTab.BUILD}
-            className="mt-0 flex min-h-0 flex-1 flex-col overflow-y-auto pb-5 data-[state=inactive]:hidden"
-          >
-            <AgentBuildTab
-              agent={agent}
-              built={prompt.trim().length > 0}
-              local={localPlace?.deployment ?? null}
-              settled={placesSettled}
-              onStarted={reloadPlaces}
-              next={!tried && placesSettled && cloud.length === 0}
-              onAnswered={onAnswered}
-              instructions={
-                <div
-                  className="min-h-0 flex-1 overflow-y-auto text-sm"
-                  aria-label={t`System prompt`}
-                  data-testid="agent-system-prompt"
-                  onBlur={commitPromptOnLeave}
-                >
-                  {/* One editor at a time: while full screen is open, the prompt is edited there. */}
-                  {!promptFull &&
-                    promptEditor(<FullScreenButton className="ms-auto" onClick={() => setPromptFull(true)} />)}
-                </div>
-              }
-            />
-            <FullScreenView
-              open={promptFull}
-              onExit={() => {
-                setPromptFull(false);
-                commit('system_prompt', prompt);
-              }}
-              title={title || agent.name}
-              subtitle={<Trans>Instructions</Trans>}
-              icon={
-                <AgentAvatar
-                  agent={agent}
-                  imageUrl={avatarImageUrl}
-                  color={profile.color ?? null}
-                  className="h-9 w-9 shrink-0"
-                  glyphClassName="h-5 w-5 text-lg"
-                  fallback={<AgentIcon className="h-5 w-5" />}
-                />
-              }
-            >
-              <div
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto text-sm"
-                data-testid="agent-system-prompt-full"
-                onBlur={commitPromptOnLeave}
-              >
-                {promptEditor()}
-              </div>
-            </FullScreenView>
-          </TabsContent>
-          {/* Not force-mounted: read on first open, and the invite codes' 10s poll stops when another tab is shown. */}
-          <TabsContent value={EditorTab.DEPLOYMENTS} className="mt-0 min-h-0 flex-1 overflow-y-auto pb-5">
-            {invitesOpen ? (
-              // The hub row IS the published agent: there is no local version to read there.
-              <AgentAutoLaunchTab
+        {publishOpen ? (
+          <NewDeploymentWizard
+            agent={agent}
+            onClose={() => {
+              setPublishing(false);
+              show(settingsTab);
+            }}
+            onDeploying={() => {
+              setPublishing(true);
+              show(null);
+            }}
+            onDeployed={(mainAgent) => {
+              setPublishing(false);
+              // Its card is on the page of the agent it runs.
+              if (mainAgent && mainAgent.id !== agent.id)
+                navigation.openDock(DockPointer.forAssetEditorByTypeId(Agent.type, mainAgent.typeId));
+              else show(null);
+            }}
+          />
+        ) : settingsTab ? (
+          <AgentSettings
+            agent={agent}
+            content={content}
+            save={save}
+            secrets={secrets}
+            readOnly={hub || !!definitionError}
+            tab={settingsTab}
+            onTab={(tab) => show(tab)}
+            onBack={canDeploy ? () => show(null) : undefined}
+            instructions={
+              <AgentInstructions
                 agent={agent}
-                version={hub ? HUB_PUBLISHED : version}
-                onBack={() => openTab(EditorTab.DEPLOYMENTS)}
+                editor={
+                  <div
+                    className="min-h-0 flex-1 overflow-y-auto text-sm"
+                    aria-label={t`System prompt`}
+                    data-testid="agent-system-prompt"
+                    onBlur={commitPromptOnLeave}
+                  >
+                    {/* One editor at a time: while full screen is open, the prompt is edited there. */}
+                    {!promptFull &&
+                      promptEditor(<FullScreenButton className="ms-auto" onClick={() => setPromptFull(true)} />)}
+                  </div>
+                }
               />
-            ) : (
-              <AgentPlacesColumn agent={agent} onOpenInvite={() => openTab(EditorTab.DEPLOYMENTS, true)} />
-            )}
-          </TabsContent>
-          {/* Kept mounted so a settings draft survives switching tabs. */}
-          <TabsContent
-            value={EditorTab.SETTINGS}
-            forceMount
-            className="mt-0 min-h-0 flex-1 overflow-y-auto pb-5 data-[state=inactive]:hidden"
-          >
-            <AgentSettingsTab
+            }
+          />
+        ) : (
+          <AgentPublished agent={agent} onPublish={() => show(null, true)} />
+        )}
+        <FullScreenView
+          open={promptFull}
+          onExit={() => {
+            setPromptFull(false);
+            commit('system_prompt', prompt);
+          }}
+          title={title || agent.name}
+          subtitle={<Trans>Instructions</Trans>}
+          icon={
+            <AgentAvatar
               agent={agent}
-              content={content}
-              save={save}
-              secrets={secrets}
-              readOnly={hub || !!definitionError}
+              imageUrl={avatarImageUrl}
+              color={profile.color ?? null}
+              className="h-9 w-9 shrink-0"
+              glyphClassName="h-5 w-5 text-lg"
+              fallback={<AgentIcon className="h-5 w-5" />}
             />
-          </TabsContent>
-        </Tabs>
+          }
+        >
+          <div
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto text-sm"
+            data-testid="agent-system-prompt-full"
+            onBlur={commitPromptOnLeave}
+          >
+            {promptEditor()}
+          </div>
+        </FullScreenView>
       </section>
-      <ShareAgentDialog
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        agent={agent}
-        version={version}
-        onPublished={loadVersion}
-      />
     </div>
   );
 }

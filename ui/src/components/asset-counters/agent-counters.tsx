@@ -224,7 +224,7 @@ export function AgentSummaryTable({ row }: { row: AgentRow }) {
   return (
     <div className="grid w-full grid-cols-2 gap-x-3 gap-y-0.5 text-xs" data-testid="agent-summary">
       <SummaryRow
-        label={<Trans>Deployments</Trans>}
+        label={<Trans>Published</Trans>}
         count={deployments.length}
         live={deployments.some(isLiveDeployment)}
         onOpen={
@@ -320,7 +320,7 @@ export const agentCounterGroup: AssetCounterGroup<AgentRow> = {
     },
     {
       key: 'deployments',
-      header: <Trans>Deployments</Trans>,
+      header: <Trans>Published</Trans>,
       cell: ({ deployments }) => <DeploymentBadges deployments={deployments} />,
     },
     {

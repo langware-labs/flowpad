@@ -122,6 +122,21 @@ describe('ProjectDeploymentPage — open workspace', () => {
   });
 });
 
+describe('ProjectDeploymentPage — who uses it', () => {
+  const main = { main_agent_id: `agent-${AGENT_ID}` };
+
+  it.each([
+    ['Shared', () => deployment('e2b', `compute_node-${NODE_ID}`, main)],
+    ['Private', () => deployment('e2b', '', { ...main, agent_mode: AgentMode.Private })],
+    [null, () => deployment('e2b', `compute_node-${NODE_ID}`)],
+    [null, () => deployment('local', `compute_node-${NODE_ID}`, main)],
+  ])('says %s', (mode, placed) => {
+    show(placed());
+
+    expect(screen.queryByTestId('deployment-mode')?.textContent ?? null).toBe(mode);
+  });
+});
+
 describe('ProjectDeploymentPage — open a session on the machine', () => {
   const row = (provider: string, fields: object = {}) =>
     deployment(provider, `compute_node-${NODE_ID}`, { main_agent_id: `agent-${AGENT_ID}`, ...fields });

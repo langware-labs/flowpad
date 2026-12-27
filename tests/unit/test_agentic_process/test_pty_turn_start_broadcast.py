@@ -31,6 +31,7 @@ from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy
 from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.transcript_analyzer import AgentTranscriptFile
 from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
@@ -43,7 +44,13 @@ def _append(path: Path, session_id: str, *entries: dict) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     with path.open("a", encoding="utf-8") as fh:
         for entry in entries:
-            env = {"sessionId": session_id, "cwd": _CWD, "version": "2.0.0", "uuid": str(uuid.uuid4()), "timestamp": now}
+            env = {
+                "sessionId": session_id,
+                "cwd": _CWD,
+                "version": "2.0.0",
+                "uuid": str(uuid.uuid4()),
+                "timestamp": now,
+            }
             fh.write(json.dumps({**env, **entry}) + "\n")
 
 
@@ -59,8 +66,10 @@ async def _idle_pty_process() -> tuple[AgenticProcess, Path]:
         path,
         session_id,
         {"type": "user", "message": {"role": "user", "content": "first"}},
-        {"type": "assistant", "message": {"role": "assistant", "stop_reason": "end_turn",
-                                          "content": [{"type": "text", "text": "done"}]}},
+        {
+            "type": "assistant",
+            "message": {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]},
+        },
     )
     ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE)
     set_status(ap, ss.READY)
@@ -91,8 +100,14 @@ async def test_a_pty_turn_broadcasts_busy_before_the_debounce_closes(initialize_
     )
 
     # More writes in the same turn do not repeat the edge.
-    _append(path, ap.session_id, {"type": "assistant", "message": {"role": "assistant", "stop_reason": None,
-                                                                   "content": [{"type": "text", "text": "wor"}]}})
+    _append(
+        path,
+        ap.session_id,
+        {
+            "type": "assistant",
+            "message": {"role": "assistant", "stop_reason": None, "content": [{"type": "text", "text": "wor"}]},
+        },
+    )
     await _route_to_ap(ap.session_id, path, [])
     assert broadcasts == [True]
 
@@ -166,3 +181,36 @@ async def test_a_refused_switch_gives_the_client_the_busy_edge_it_missed(initial
     loop = asyncio.get_running_loop()
     await asyncio.gather(*(t for t in _DETACHED_TASKS if t.get_loop() is loop))
     assert not ss.is_working(statuses[-1]), f"the task's end must broadcast idle again: {statuses}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("ended", "announced"), [("completed", True), ("stopped", False)])
+async def test_a_turn_woken_by_background_work_is_announced_though_nobody_saw_it(
+    initialize_test_db, monkeypatch, ended, announced
+) -> None:
+    """The agent's answer to "your task ended" takes a second, so one look finds the whole turn already
+    over. A switch to chat held back by that task is asked again only on an edge. A stopped task's
+    report is not answered: it starts no turn."""
+    ap, path = await _idle_pty_process()
+    set_status(ap, ss.READY_DONE)
+    await ap.save(notify=False)
+    statuses: list[str] = []
+
+    async def _record(self: AgenticProcess) -> None:
+        statuses.append(self.status)
+
+    monkeypatch.setattr(AgenticProcess, "notify_updated", _record)
+    monkeypatch.setattr(AgenticProcess, "_DEBOUNCE_SECONDS", 0)
+
+    note = f"<task-notification><task-id>b1</task-id><status>{ended}</status></task-notification>"
+    rows = [{"type": "user", "message": {"role": "user", "content": note}}]
+    if announced:
+        answer = {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "seen"}]}
+        rows.append({"type": "assistant", "message": answer})
+    _append(path, ap.session_id, *rows)
+    entries = AgentTranscriptFile("claude", path).entries[-len(rows) :]
+    await _route_to_ap(ap.session_id, path, entries)
+    await _DEBOUNCE_TASKS[str(ap.id)]
+
+    assert (ss.WORKING in statuses) is announced, statuses
+    assert (await AgenticProcess.get_by_id(str(ap.id))).status == ss.READY_DONE

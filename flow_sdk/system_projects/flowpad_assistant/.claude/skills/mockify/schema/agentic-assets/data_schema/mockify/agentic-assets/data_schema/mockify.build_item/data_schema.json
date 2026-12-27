@@ -7,19 +7,19 @@
     },
     "n": {
       "shape": "int",
-      "description": "The item's place in the build order: the mock tree's walk, and within a screen the screen, its state, its changes, its decisions, its actions."
+      "description": "The item's place in the build order: the screens as the walk first reaches them, and within one the screen, its state, its changes, its decisions, its buttons."
     },
     "kind": {
-      "shape": "enum:screen|state|action|change|decision",
-      "description": "What is owed: a whole screen, a state reached for real, an action that leads where the tree says, a proposed change, a decision as answered."
+      "shape": "enum:screen|state|button|change|decision",
+      "description": "What is owed: a whole screen, a state reached for real, a button that opens what the mock says, a proposed change, a decision as answered."
     },
-    "step": {
+    "screen": {
       "shape": "string",
       "description": "The screen id the item is on."
     },
     "ref": {
       "shape": "?string",
-      "description": "The action, change or decision id on that screen; absent for the screen itself and its state."
+      "description": "The button, change or decision id on that screen; absent for the screen itself and its state."
     },
     "title": {
       "shape": "string",

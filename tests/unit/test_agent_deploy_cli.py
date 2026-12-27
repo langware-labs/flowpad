@@ -132,6 +132,17 @@ def test_machine_size_and_values_travel_in_the_request_and_values_come_from_the_
     assert "s3cret" not in result.stdout
 
 
+def test_the_mode_travels_in_the_request_and_public_is_not_one(app):
+    calls, _ = app
+    deploy = ["agent", "deploy", AGENT_ID, "--no-blocking", "--mode"]
+
+    result = CliRunner().invoke(flow_cli.app, [*deploy, "private"])
+
+    assert result.exit_code == 0, result.stdout
+    assert calls[-1][2]["agent_mode"] == "private"
+    assert CliRunner().invoke(flow_cli.app, [*deploy, "public"]).exit_code != 0
+
+
 def test_a_value_whose_variable_is_not_in_the_environment_is_refused(app, monkeypatch):
     monkeypatch.delenv("NOTION_API_KEY", raising=False)
 
@@ -149,7 +160,8 @@ def test_deployments_lists_the_projects_deployments_and_deploys_nothing(app, mon
     def get(url, *, params=None, on_error, **_):
         if url.endswith("/deployment"):
             calls.append(("GET", url, params))
-            return [{"id": "d-1", "name": "prod", "environment": "production", "status": {"provider_state": "running"}}]
+            row = {"id": "d-1", "name": "prod", "environment": "production", "agent_mode": "private"}
+            return [{**row, "status": {"provider_state": "running"}}]
         return agent_rows(url, params=params, on_error=on_error)
 
     monkeypatch.setattr(agent_cmd, "get_graph_json", get)
@@ -158,6 +170,7 @@ def test_deployments_lists_the_projects_deployments_and_deploys_nothing(app, mon
 
     assert result.exit_code == 0, result.stdout
     assert "d-1" in result.stdout and "running" in result.stdout
+    assert json.loads(result.stdout)["deployments"][0]["mode"] == "private"
     # By parent: a hub placement's project_id can name the project's clone on its machine.
     asked = next(json.loads(c[2]["filter"]) for c in calls if c[1].endswith("/deployment"))
     assert list(asked) == ["parent_type_id"] and asked["parent_type_id"].startswith("project-")

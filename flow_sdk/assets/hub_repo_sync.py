@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -178,6 +179,34 @@ def _git_env(token: str) -> dict[str, str]:
     return env
 
 
+#: Git's line for a ref a push did not update: `` ! [rejected] main -> main (fetch first)``.
+_REFUSED_REF = re.compile(r"^ ! \[(?P<by>rejected|remote rejected)\].*? -> \S+ \((?P<reason>.*)\)$", re.MULTILINE)
+
+
+def push_failure(detail: str) -> AssetPublishError:
+    """What a failed push to the hub was, from git's own output (``detail``).
+
+    Only a branch that moved is a conflict: git's own ``[rejected]``, or the remote finding another commit
+    there than the one it was told (``... but expected ...``). A remote that refused the content is
+    ``HUB_REJECTED`` with its reason, and anything else never got an answer from the hub.
+    """
+    data = {"detail": detail}
+    refused = _REFUSED_REF.search(detail)
+    if refused is None:
+        lines = detail.splitlines()
+        reason = next((line for line in lines if line.startswith(("error:", "fatal:"))), lines[-1])
+        return AssetPublishError(
+            AssetPublishCode.HUB_PUBLISH_FAILED, f"The upload to the hub failed: {reason}", data=data
+        )
+    if refused["by"] == "rejected" or "but expected" in refused["reason"]:
+        return AssetPublishError(
+            AssetPublishCode.ASSET_CONFLICT, "The project repository moved while publishing; publish again", data=data
+        )
+    return AssetPublishError(
+        AssetPublishCode.HUB_REJECTED, f"The hub refused the project's files: {refused['reason']}", data=data
+    )
+
+
 @dataclass
 class HubRepoMirror:
     root: Path
@@ -257,16 +286,22 @@ class HubRepoMirror:
         await self.git("checkout", "-q", "HEAD", "--", rel_path, check=False)
         await self.git("clean", "-qfd", "--", rel_path, check=False)
 
+    async def push(self, *args: str) -> None:
+        """Push to the hub; a failure says why git's push failed (:func:`push_failure`)."""
+        try:
+            await self.git("push", "-q", *args)
+        except AssetPublishError as exc:
+            if not (detail := exc.data.get("detail")):  # git never ran: that error already says why
+                raise
+            logger.warning("push of %s to the hub failed: %s", self.root.name, detail)
+            raise push_failure(detail) from exc
+
     async def commit_and_push(self, message: str, author: GitAuthor, trailer: str) -> str:
         body = f"{message}\n\n{trailer}"
         if author.typeid:
             body += f"\nFlowPad-User: {author.typeid}"
         await self.git("commit", "-q", "-m", body)
-        code, _ = await self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}", check=False)
-        if code != 0:
-            raise AssetPublishError(
-                AssetPublishCode.ASSET_CONFLICT, "The project repository moved while publishing; publish again"
-            )
+        await self.push("origin", f"HEAD:refs/heads/{self.branch}")
         _, head = await self.git("rev-parse", "HEAD")
         return head
 
@@ -601,11 +636,7 @@ async def _push_history(mirror: HubRepoMirror, checkout: Path, state: GitSourceS
                     f"The project's hub repository has {len(foreign)} commit(s) that are not in your git history",
                 )
             lease = [f"--force-with-lease=refs/heads/{mirror.branch}:{upstream}"]
-    code, _ = await mirror.git("push", "-q", *lease, "origin", f"{state.head}:refs/heads/{mirror.branch}", check=False)
-    if code != 0:
-        raise AssetPublishError(
-            AssetPublishCode.ASSET_CONFLICT, "The project repository moved while publishing; publish again"
-        )
+    await mirror.push(*lease, "origin", f"{state.head}:refs/heads/{mirror.branch}")
     await mirror.git("checkout", "-q", "-B", mirror.branch, state.head)
     return state.head
 

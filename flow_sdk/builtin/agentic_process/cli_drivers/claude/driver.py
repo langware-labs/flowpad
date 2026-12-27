@@ -169,6 +169,7 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: HookCapability(events=_PROCESS_EVENTS, response_events=_RESPONSE_EVENTS),
 }
 
+
 def _assistant_model(event: dict) -> str | None:
     message = event.get("message")
     if event.get("type") != "assistant" or event.get("isSidechain") or not isinstance(message, dict):
@@ -217,7 +218,6 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
             logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
 
 
-
 class ClaudeDriver:
     """Vendor glue for Claude Code. Implements the ``WorkerDriver`` Protocol."""
 
@@ -260,7 +260,8 @@ class ClaudeDriver:
 
     async def get_current_model(self, process: "AgenticProcess") -> str | None:
         return await observe_model(
-            process, lambda: latest_model(self.transcript_path(process), _assistant_model, process=process),
+            process,
+            lambda: latest_model(self.transcript_path(process), _assistant_model, process=process),
             lambda: _configured_model(process),
         )
 
@@ -284,6 +285,12 @@ class ClaudeDriver:
         if cmd.session_id and self.transcript_path(process) is not None:
             cmd.resume = True
             cmd.fork_session_id = None
+        # A terminal opened from a chat keeps the chat's ``cli_config``. Its stream-json output, and the
+        # ``--verbose`` that comes with it, would print every tool's full output there. Headless turns are
+        # unaffected: ``ClaudeCLIStreamWorker`` always sets both.
+        if process.pty_mode and cmd.output_format == "stream-json":
+            cmd.output_format = None
+            cmd.verbose = False
         if cmd.workdir:
             cmd.env_vars.setdefault("CLAUDE_PROJECT_DIR", cmd.workdir)
         cmd.add_dirs = process.resolved_add_dirs
@@ -642,9 +649,7 @@ class ClaudeDriver:
         from flow_sdk.builtin.agentic_process import transcript_cache  # noqa: PLC0415
         from flow_sdk.fs_store.indexer.functions.claude_sessions import find_claude_session_path
 
-        path = find_claude_session_path(
-            process.session_id, process.workdir, search=transcript_cache.may_search()
-        )
+        path = find_claude_session_path(process.session_id, process.workdir, search=transcript_cache.may_search())
         if path is None:
             return None
         return TranscriptDescriptor(

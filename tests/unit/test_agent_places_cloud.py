@@ -214,6 +214,25 @@ async def test_a_redeploy_continues_its_agents_placement_behind_one_with_no_agen
 
 
 @pytest.mark.asyncio
+async def test_publishing_shared_leaves_the_private_deployment_as_it_is(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
+    from flow_sdk.builtin.project import Project
+
+    agent = await _agent(tmp_path, "both-ways")
+    project = await Project.get_by_id(agent.project_id)
+    private = await _cloud_place(agent, environment="production")
+    private.agent_mode = "private"
+    await private.save()
+
+    async def continued(**mode_fields):
+        return await _unplaced(DeployContext(project, agent, None, "production", "e2b", None, mode_fields=mode_fields))
+
+    assert await continued(agent_mode="shared") is None
+    assert await continued(agent_mode="private") == str(private.id)
+    assert await continued() == str(private.id), "a deploy that does not say continues what there is"
+
+
+@pytest.mark.asyncio
 async def test_a_deploy_that_could_mean_two_placements_is_refused_unless_it_names_one(tmp_path):
     from flow_sdk.builtin.agent_cloud_deploy import DeployContext, SeveralPlacements, _refuse_several
     from flow_sdk.builtin.project import Project

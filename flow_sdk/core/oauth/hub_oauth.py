@@ -28,6 +28,7 @@ which stores the local copy and confirms in the screen that asked. The hub's
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -160,6 +161,12 @@ async def hub_test_provider(provider: str, group: str = "", account: str = "") -
     )
 
 
+def split_scopes(scopes: Any) -> tuple[str, ...]:
+    """A recorded grant as single scopes. GitHub and Slack answer theirs comma-separated, Google space-separated;
+    the hub keeps a comma list as one entry, which read as missing every permission."""
+    return tuple(s for item in scopes for s in re.split(r"[,\s]+", str(item)) if s) if isinstance(scopes, list) else ()
+
+
 async def hub_granted_scopes(provider: str, group: str = "", account: str = "") -> list[str]:
     """The scopes the hub says ``provider``'s (group's) token was GRANTED; empty when it never said."""
     from flow_sdk.core.oauth.hub_providers import _cloud_user_id, _hub_reachable  # noqa: PLC0415
@@ -175,7 +182,7 @@ async def hub_granted_scopes(provider: str, group: str = "", account: str = "") 
         params=_params(group=group, account=account),
     )
     granted = data.get("granted_scopes") if data else None
-    return [str(s) for s in granted] if isinstance(granted, list) else []
+    return list(split_scopes(granted))
 
 
 async def hub_wait_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
@@ -211,8 +218,13 @@ async def hub_disconnect(provider: str, group: str = "", account: str = "") -> b
         return False
     try:
         await HubProxy.call(
-            "POST", BuiltinEntityType.USER, user_id, "oauth", f"{provider}/disconnect",
-            params=_params(group=group, account=account), payload={},
+            "POST",
+            BuiltinEntityType.USER,
+            user_id,
+            "oauth",
+            f"{provider}/disconnect",
+            params=_params(group=group, account=account),
+            payload={},
         )
     except HubError as e:  # not held there (404), or no hub: nothing to remove
         logger.debug("[oauth] hub disconnect of %s/%s: %s", provider, group or "-", e)
@@ -346,8 +358,12 @@ async def resolve_group(provider: str, group: str, account: str = "") -> ScopeGr
     entry = next((e for e in entries if e.get("name") == group), None)
     if entry is None:
         return replace(own, refusal=f"{provider} has no scope group {group!r}")
-    grouped = ScopeGroup(name=group, sent=group, hub_name=str(entry["credentials_name"]),
-                         local_name=group_credentials_name(base_local, group))
+    grouped = ScopeGroup(
+        name=group,
+        sent=group,
+        hub_name=str(entry["credentials_name"]),
+        local_name=group_credentials_name(base_local, group),
+    )
     return _of_account(grouped, provider, row, account)
 
 
@@ -589,8 +605,11 @@ async def _machine_connection_token(node: str, credentials_name: str) -> Optiona
 
     try:
         data = await HubProxy.call(
-            "GET", BuiltinEntityType.COMPUTE_NODE, node.removeprefix("compute_node-"),
-            "connection-token", credentials_name,
+            "GET",
+            BuiltinEntityType.COMPUTE_NODE,
+            node.removeprefix("compute_node-"),
+            "connection-token",
+            credentials_name,
         )
     except HubError as e:
         logger.debug("[oauth] this machine has no authorized %r: %s", credentials_name, e.status_code)

@@ -277,6 +277,11 @@ def check_grant(value: Optional[str], secret: Optional[str], *, now: int, max_ag
     return ("ok", grant) if grant is not None else ("malformed", None)
 
 
+def signed_at(value: str) -> int:
+    """When a signed value was signed. Only for one ``_check`` said ``ok`` to: nothing is verified here."""
+    return int(value.split(".")[2])
+
+
 def verify_grant(value: Optional[str], secret: Optional[str], *, now: int, max_age: int) -> Optional[Grant]:
     """The grant a signed value carries, or None when forged, stale, malformed — or there is no secret."""
     return check_grant(value, secret, now=now, max_age=max_age)[1]

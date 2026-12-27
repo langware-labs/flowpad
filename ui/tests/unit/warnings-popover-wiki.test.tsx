@@ -16,7 +16,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dataContext } from '@sdk';
+import { ContextEntitiesEnum, dataContext, Project } from '@sdk';
 import { useHarnessLoginStore } from '@src/components/harness-login/harness-login-store';
 import { WarningsPopover } from '@src/components/warnings-popover/warnings-popover';
 import { useWikiModalStore } from '@src/components/wiki-tip/wiki-modal';
@@ -90,5 +90,31 @@ describe('WarningsPopover — no harness found', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(dataContext.warnings.some((warning) => warning.id === 'no-harness')).toBe(false);
     expect(screen.queryByText('No harness found')).toBeNull();
+  });
+});
+
+describe('WarningsPopover — dependency updates', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    dataContext.bootstrapInfo = null;
+    dataContext.setWarnings([]);
+  });
+
+  // The hub holds no checkouts and has no such action: asking it answered 400 on every project page.
+  it.each([
+    ['desktop', 1],
+    ['hub', 0],
+  ])('on the %s, a project asks %i time(s)', async (kind, times) => {
+    const readiness = vi.spyOn(Project, 'setupRequirements').mockResolvedValue(null);
+    const check = vi.spyOn(Project, 'checkDependencyUpdates').mockResolvedValue([]);
+    dataContext.bootstrapInfo = { env: { env_name: kind }, runtime: { kind } } as never;
+    const project = new Project({ id: crypto.randomUUID(), name: 'demo' });
+    vi.spyOn(dataContext, 'getContextEntity').mockImplementation((key) =>
+      key === ContextEntitiesEnum.CurrentProjectTypeId ? project : null,
+    );
+    render(<WarningsPopover />);
+    await waitFor(() => expect(readiness).toHaveBeenCalled());
+    expect(check).toHaveBeenCalledTimes(times);
   });
 });

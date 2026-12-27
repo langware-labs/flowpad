@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard, Notification, Menu, powerMonitor, session, desktopCapturer, systemPreferences } = require('electron');
+const electron = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, Notification, Menu, powerMonitor, session, desktopCapturer, systemPreferences } = electron;
 const { autoUpdater } = require('electron-updater');
 const { describeStartupFailure, summarizeOutput } = require('./startup-error');
 const { buildSupportZip, redact } = require('./support-bundle');
@@ -212,17 +213,51 @@ const restartApplier = createRestartApplier({
   log,
 });
 
-/**
- * Reopen the app after the exit that follows. On Windows a downloaded update installs on that same exit
- * (autoInstallOnAppQuit), and the installer kills a copy reopened beside it: let the installer reopen it.
- */
-function relaunchApp() {
-  if (process.platform === 'win32' && desktopDownloadedVersion) {
-    log.info(`[electron-updater] installing ${desktopDownloadedVersion} first — the installer reopens FlowPad`);
-    autoUpdater.quitAndInstall(true, updateTest.forceRunAfter(true));
-    return;
-  }
+/** Reopen the app after the exit that follows, leaving a downloaded update for a later quit. */
+function relaunchWithoutInstalling() {
+  // On Windows that exit would also install the update, and the installer kills the copy reopened beside it.
+  if (process.platform === 'win32') autoUpdater.autoInstallOnAppQuit = false;
   app.relaunch();
+}
+
+/**
+ * Hand the downloaded update to its installer, which reopens the app. False = the installer did not start.
+ * electron-updater returns nothing: when it starts, it emits `before-quit-for-update` on Electron's own updater in
+ * the next setImmediate; a failed spawn emits `error` before that. So one setImmediate later the answer is known.
+ */
+async function startInstallerThatReopens() {
+  if (!desktopDownloadedFile || !fs.existsSync(desktopDownloadedFile)) {
+    log.warn(`[electron-updater] the downloaded installer is gone: ${desktopDownloadedFile}`);
+    return false;
+  }
+  const nativeUpdater = electron.autoUpdater;
+  let quitting = false;
+  let failure = null;
+  const onQuitting = () => { quitting = true; };
+  const onError = (err) => { failure = err || new Error('unknown updater error'); };
+  nativeUpdater.once('before-quit-for-update', onQuitting);
+  autoUpdater.once('error', onError);
+  try {
+    autoUpdater.quitAndInstall(true, updateTest.forceRunAfter(true));
+    await new Promise((resolve) => setImmediate(resolve));
+  } catch (err) {
+    failure = err;
+  } finally {
+    nativeUpdater.removeListener('before-quit-for-update', onQuitting);
+    autoUpdater.removeListener('error', onError);
+  }
+  if (failure) log.warn(`[electron-updater] the installer did not start: ${failure.message}`);
+  return quitting && !failure;
+}
+
+/** Opened again while it was quitting: on Windows a newer downloaded update installs first, and reopens the app. */
+async function relaunchApp() {
+  if (process.platform === 'win32' && desktopDownloadedVersion && isNewer(app.getVersion(), desktopDownloadedVersion)) {
+    log.info(`[electron-updater] installing ${desktopDownloadedVersion} first — the installer reopens FlowPad`);
+    if (await startInstallerThatReopens()) return;
+    log.warn('[electron-updater] reopening FlowPad without the update');
+  }
+  relaunchWithoutInstalling();
 }
 
 let updaterInitialized = false;
@@ -282,6 +317,7 @@ function setupElectronAutoUpdater() {
     autoUpdater.on('update-downloaded', (info) => {
       log.info(`[electron-updater] update downloaded: ${info.version}`);
       desktopDownloadedVersion = info.version;
+      desktopDownloadedFile = info.downloadedFile;
       pushDesktopUpdateState();
       if (suppressDesktopRestartPrompt) {
         // No toast now: the reminder offers it every 90 minutes (right away only if a reminder came due while
@@ -620,6 +656,8 @@ let pendingDesktopVersion = null;
 let offeredDesktopVersion = null;
 // The desktop version that finished downloading and waits for a restart.
 let desktopDownloadedVersion = null;
+/** Its installer on disk. */
+let desktopDownloadedFile = null;
 // The "Update Ready" toast was held back because the app was still starting (it lives in the app's UI).
 let updateReadyPostponed = false;
 function offerPostponedRestartPrompt() {
@@ -1511,7 +1549,7 @@ app.on('second-instance', (_event, argv) => {
     relaunchAfterStop({
       pendingStop: pendingBackendStop,
       log,
-      relaunch: relaunchApp,
+      relaunch: relaunchWithoutInstalling,
       exit: code => app.exit(code),
     });
     return;
@@ -1665,8 +1703,10 @@ const heartbeatWatch = { last: null, gaps: [], unresponsiveAt: null };
 const AWAY_GAP_MS = 30 * 1000;
 /** Beats this close together (one a second is sent) mean the page runs normally again. */
 const STEADY_GAP_MS = 2 * 1000;
-/** The page was away and has not run normally since: Windows may still be reading its memory back from disk. */
-let returningFromAway = false;
+/** How long after coming back a slow page is put down to the return: Windows may still be reading its memory back from disk. */
+const RETURN_MS = 2 * 60 * 1000;
+/** When the page last came back from being away; null once it has run normally since. */
+let returnedAt = null;
 /** Closes the open "not responding yet" question; set only while it is open. */
 let closeSlowReturnQuestion = null;
 function noteHeartbeat() {
@@ -1675,8 +1715,8 @@ function noteHeartbeat() {
     const gap = t - heartbeatWatch.last;
     heartbeatWatch.gaps.push(gap);
     if (heartbeatWatch.gaps.length > HEARTBEAT_GAPS_KEPT) heartbeatWatch.gaps.shift();
-    if (gap > AWAY_GAP_MS) returningFromAway = true;
-    else if (gap < STEADY_GAP_MS) returningFromAway = false;
+    if (gap > AWAY_GAP_MS) returnedAt = t;
+    else if (gap < STEADY_GAP_MS) returnedAt = null;
   }
   heartbeatWatch.last = t;
   if (closeSlowReturnQuestion) closeSlowReturnQuestion();
@@ -1711,18 +1751,20 @@ async function onRendererHung({ silentMs, source, probes }) {
   const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
   // silentMs restarts when the computer wakes, so the sleep shows only in the time since the last beat.
   const sinceBeat = heartbeatWatch.last === null ? silentMs : Date.now() - heartbeatWatch.last;
-  const slowReturn = returningFromAway || sinceBeat > AWAY_GAP_MS;
-  const beatAtHang = heartbeatWatch.last;
+  const slowReturn = sinceBeat > AWAY_GAP_MS || (returnedAt !== null && Date.now() - returnedAt < RETURN_MS);
   log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — ${slowReturn ? 'slow after sleep or hiding: asking first' : 'restarting the window clean'}`);
-  await recordRendererFailure('hang', { source, silentMs, probes }); // before the kill: the stack lives in the hung renderer
+  // Before the kill: the stack lives in the hung renderer.
+  const record = () => recordRendererFailure('hang', { source, silentMs, probes });
   if (slowReturn) {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const restart = heartbeatWatch.last === beatAtHang && await askToRestartSlowReturn();
+    const restart = await askToRestartSlowReturn();
     log.info(`[hang] slow return: ${restart ? 'the person restarted the window' : 'waiting for the page'}`);
-    if (restart) cleanRestartWindow({ hung: true, url });
-    else rendererWatchdog.arm(); // keep watching; a page still stuck asks again
+    if (!restart) { rendererWatchdog.arm(); return; } // not a hang yet; a page still stuck asks again
+    await record();
+    cleanRestartWindow({ hung: true, url });
     return;
   }
+  await record();
   if (restartBrake.allow()) { cleanRestartWindow({ hung: true, url }); return; }
   // It keeps freezing: restarting by ourselves again would only loop. Say so and let the person choose.
   const freeGB = (() => { try { return (process.getSystemMemoryInfo().free / 1048576).toFixed(1); } catch { return '?'; } })();
@@ -3190,7 +3232,7 @@ app.on('activate', () => {
     relaunchAfterStop({
       pendingStop: pendingBackendStop,
       log,
-      relaunch: relaunchApp,
+      relaunch: relaunchWithoutInstalling,
       exit: code => app.exit(code),
     });
     return;
