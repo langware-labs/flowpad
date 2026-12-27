@@ -194,17 +194,19 @@ async def held_senders(conversation_id: str) -> list[tuple]:
 
 
 async def held_profiles(conversation_id: str) -> list[ContactProfile]:
-    """:func:`held_senders` as the user knows them: the name of their contact, else the one they wrote under.
-    A Flowpad user's address is their email; an id is nothing to show."""
-    from flow_sdk.builtin.conversation_channel import HOME_CHANNEL  # noqa: PLC0415
+    """:func:`held_senders`, an account each (a Flowpad user's email, when known), under the name the user knows them
+    by, else the one they wrote under."""
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
     profiles = []
-    for sender, name in await held_senders(conversation_id):
+    for sender, given in await held_senders(conversation_id):
         contact = await User.find_for_sender(sender)
-        profiles.append(ContactProfile(channel=sender.channel or HOME_CHANNEL,
-                                       address=sender.address or (contact and contact.email) or "",
-                                       name=(contact and contact.name) or name or None))
+        channel, address = sender.channel, sender.address
+        if not channel:
+            email = contact.email if contact is not None else None
+            channel, address = ("email", email) if email else ("flowpad", sender.id)
+        name = (contact.name if contact is not None else None) or given or None
+        profiles.append(ContactProfile(channel=channel, address=address, name=name))
     return profiles
 
 

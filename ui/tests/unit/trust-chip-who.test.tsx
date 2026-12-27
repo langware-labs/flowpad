@@ -22,11 +22,9 @@ const point = async (people: ReturnType<typeof person>[]) => {
 
 afterEach(cleanup);
 
-it('names each person with their address, one per line; an address stands alone when there is no name', async () => {
-  expect(await point([person('Adam Reed', 'adam@northwind.test'), person(null, '+15550100')])).toEqual([
-    'Adam Reed adam@northwind.test',
-    '+15550100',
-  ]);
+it('names each person with their address, one per line, and never draws an id', async () => {
+  const people = [person('Adam', 'adam@northwind.test'), person(null, '+15550100'), person('Shay', crypto.randomUUID())];
+  expect((await point(people)).map((line) => line?.trim())).toEqual(['Adam adam@northwind.test', '+15550100', 'Shay']);
 });
 
 it('counts the people past the tenth', async () => {

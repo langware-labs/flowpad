@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { badgeVariants } from '@src/components/ui/badge';
+import { readableAddress } from '@src/hooks/use-participants';
 import { cn } from '@src/lib/utils';
 
 // A label, not a control: the app's warning tone, as a pill.
@@ -45,11 +46,9 @@ export function UntrustedBadge({ count, className }: { count?: number; className
   );
 }
 
-/** As many people as the tooltip names; the rest are counted. */
 const MAX_NAMED = 10;
 
-/** Who an untrusted chip is about, while the pointer (or the focus) is on it: each one's name and address, read
- *  then. Above the chip, so what it offers stays in reach; gone with the pointer, so the row under it is too. */
+/** Who an untrusted chip is about, read when it opens. Closes with the pointer, so it never covers the row under it. */
 function WhoTooltip({ who, children }: { who: () => Promise<IContactProfile[]>; children: ReactNode }) {
   const [people, setPeople] = useState<IContactProfile[]>([]);
   const extraCount = people.length - MAX_NAMED;
@@ -63,11 +62,11 @@ function WhoTooltip({ who, children }: { who: () => Promise<IContactProfile[]>; 
     >
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       {people.length > 0 && (
-        <TooltipContent className="max-w-96" data-testid="untrusted-who">
+        <TooltipContent className="max-w-96">
           {people.slice(0, MAX_NAMED).map(({ channel, address, name }) => (
-            <div key={`${channel}:${address}:${name}`} className="truncate">
-              <span className="font-medium">{name || address}</span>
-              {name && address !== name && <span className="text-muted-foreground"> {address}</span>}
+            <div key={`${channel}:${address}`} className="truncate">
+              <span className="font-medium">{name || address}</span>{' '}
+              <span className="text-muted-foreground">{readableAddress({ name: name || address, address })}</span>
             </div>
           ))}
           {extraCount > 0 && (
@@ -95,7 +94,7 @@ export function TrustChip({
   onTrust: () => Promise<void>;
   /** Given: the chip also offers Block. */
   onBlock?: () => Promise<void>;
-  /** Given: pointing at the chip says who it is about. For a chip that stands for people not named beside it. */
+  /** Given: pointing at the chip names the people it stands for. */
   who?: () => Promise<IContactProfile[]>;
 }) {
   const { t } = useLingui();
