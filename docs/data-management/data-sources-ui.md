@@ -79,6 +79,7 @@ dialog is the same `DataSourceDialog` with `variant="calendar"`, offering calend
 also the empty page's Connect button. "Saved for" is asked only when the driver `supports_projects`.
 An open invitation has Yes / No / Maybe when its driver's `capabilities` say `answers` (`DataDriver.answers_entries`) and the
 source is not read-only. The rail's Calendar counts today's entries the person has not answered.
+The page's bar has the same ones as a button (`PendingEventsMenu`): it lists them, and a line opens its entry.
 
 ## URL-first navigation
 

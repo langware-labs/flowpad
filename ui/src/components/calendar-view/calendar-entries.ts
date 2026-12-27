@@ -161,11 +161,11 @@ export function byDay(entries: CalendarRow[], now: Date, past: boolean): Calenda
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
 }
 
-/** How many of the entries listed under Today wait for the person's answer. */
-export const unansweredToday = (entries: CalendarEntry[], now: Date): number =>
+/** The entries listed under Today that wait for the person's answer, in the day's order. */
+export const unansweredToday = (entries: CalendarEntry[], now: Date): CalendarEntry[] =>
   byDay(entries, now, false)
     .find(({ day }) => day.getTime() === dayOf(now).getTime())
-    ?.entries.filter((row) => !isRun(row) && waitsForAnswer(row)).length ?? 0;
+    ?.entries.filter((row): row is CalendarEntry => !isRun(row) && waitsForAnswer(row)) ?? [];
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A date formatter, built once per locale and shape: one costs more than the hundreds of rows it formats. */

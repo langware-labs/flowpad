@@ -30,6 +30,7 @@ test 4: one entry
 
 test 5: answer an invitation
 - [browser] two meetings today not answered: the rail's Calendar counts 2
+- [browser] the bar says "2 pending events"; it lists the two by time, and a line opens its event; with none left the button is gone
 - [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 1; still so after Refresh and a reload
 - [browser] No on the other: the counter is gone
 

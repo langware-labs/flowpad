@@ -214,7 +214,11 @@ test('5. answer an invitation', async ({ page }) => {
   const counter = page.locator('[data-rail-item=calendar]');
   await expect(counter).toHaveText('2');
 
-  await row(page, 'Team lunch').click();
+  const pending = page.getByTestId('calendar-pending');
+  await expect(pending).toHaveText('2 pending events');
+  await pending.click();
+  await expect(page.getByTestId('calendar-pending-row')).toHaveCount(2);
+  await page.getByTestId('calendar-pending-row').filter({ hasText: 'Team lunch' }).click();
   const card = page.getByTestId('calendar-entry');
   const maybe = card.getByTestId('calendar-invite-tentative');
   await expect(maybe).toHaveAttribute('aria-pressed', 'false');
@@ -230,6 +234,7 @@ test('5. answer an invitation', async ({ page }) => {
   await card.getByTestId('calendar-invite-declined').click();
   await expect(card.getByTestId('calendar-invite-declined')).toHaveAttribute('aria-pressed', 'true');
   await expect(counter).toHaveText('');
+  await expect(pending).toHaveCount(0);
   await setEvents([REVIEW, PLANNING, FOCUS, RETRO]);
   await page.getByTestId('calendar-refresh').click();
   await expect(rows(page)).toHaveCount(3);

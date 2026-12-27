@@ -551,6 +551,11 @@ msgstr "{0, plural, one {# new message since} other {# new messages since}}"
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {# package is behind} other {# packages are behind}}"
 
+#. placeholder {0}: entries.length
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "{0, plural, one {# pending event} other {# pending events}}"
+msgstr "{0, plural, one {# pending event} other {# pending events}}"
+
 #. placeholder {0}: people.length
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -43276,6 +43281,10 @@ msgstr "today {hhmm}"
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 msgid "Today's cost"
 msgstr "Today's cost"
+
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "Today's events you have not answered"
+msgstr "Today's events you have not answered"
 
 #: src/components/project-resource-list/resource-meta.ts
 msgid "Todo"

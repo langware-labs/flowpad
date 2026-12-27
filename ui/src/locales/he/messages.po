@@ -551,6 +551,11 @@ msgstr ""
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {חבילה אחת לא מעודכנת} other {# חבילות לא מעודכנות}}"
 
+#. placeholder {0}: entries.length
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "{0, plural, one {# pending event} other {# pending events}}"
+msgstr "{0, plural, one {אירוע אחד ממתין} other {# אירועים ממתינים}}"
+
 #. placeholder {0}: people.length
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -43276,6 +43281,10 @@ msgstr "היום {hhmm}"
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 msgid "Today's cost"
 msgstr "עלות היום"
+
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "Today's events you have not answered"
+msgstr "אירועים של היום שעדיין לא ענית עליהם"
 
 #: src/components/project-resource-list/resource-meta.ts
 msgid "Todo"

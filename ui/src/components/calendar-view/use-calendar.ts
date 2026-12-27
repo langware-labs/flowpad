@@ -145,7 +145,7 @@ export function useUnansweredToday(options?: { enabled?: boolean }): number {
   const today = useToday();
   const requestOf = useCallback((ids: string[]) => unansweredTodayRequest(ids, today), [today]);
   const { entries } = useCalendarEntries(sources, requestOf);
-  return useMemo(() => unansweredToday(entries, today), [entries, today]);
+  return useMemo(() => unansweredToday(entries, today).length, [entries, today]);
 }
 
 /** Today, for a page left open: a new value only once the day changes. */

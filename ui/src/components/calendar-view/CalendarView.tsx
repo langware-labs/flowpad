@@ -44,7 +44,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
-import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
+import { isPast, isRun, unansweredToday, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileAgenda } from './MobileAgenda';
@@ -52,6 +52,7 @@ import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
 import { sendNewTime } from './event-invite';
 import { NewEventDialog } from './NewEventDialog';
+import { PendingEventsMenu } from './PendingEventsMenu';
 import {
   FUTURE_DAYS,
   PAST_DAYS,
@@ -155,6 +156,7 @@ export function CalendarView() {
     ];
   }, [entries, runs, filtering, selected, markOfSource]);
 
+  const pending = useMemo(() => unansweredToday(entries, now), [entries, now]);
   const openEntry = useCallback((entry: CalendarRow) => go(entry.id), [go]);
   // What the address names is looked up among everything, not only what the marks leave listed.
   const open = openId ? (entries.find((e) => e.id === openId) ?? runs.find((r) => r.id === openId)) : undefined;
@@ -367,6 +369,12 @@ export function CalendarView() {
               {pill('upcoming', t`Upcoming`, CalendarDays)}
               {pill('past', t`Past`, History)}
             </div>
+            {/* They are today's: no date shows today, and Past never lists today. */}
+            <PendingEventsMenu
+              entries={pending}
+              selectedId={openId}
+              onOpen={(entry) => go(entry.id, past ? 'upcoming' : view, selected, null)}
+            />
           </>
         )}
         <div
