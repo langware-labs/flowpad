@@ -5223,6 +5223,14 @@ async def conversation_set_app(self: Conversation) -> ApiResponse:
     return ApiSuccessResponse(data={"app": str(self.app) if self.app else None})
 
 
+@action.get(action_name="held-senders", types=["conversation"])
+async def conversation_held_senders(self: Conversation) -> ApiResponse:
+    """Who ``trust-senders`` and ``block-senders`` act on, named (``trust.held_profiles``)."""
+    from flow_sdk.stream_inbox.trust import held_profiles
+
+    return ApiSuccessResponse(data=[p.model_dump(mode="json") for p in await held_profiles(str(self.id))])
+
+
 @action.post(action_name="trust-senders", types=["conversation"])
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""

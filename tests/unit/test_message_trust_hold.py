@@ -112,6 +112,22 @@ async def test_trusting_a_conversations_senders_releases_all_of_them_and_no_one_
 
 
 @async_context
+async def test_who_a_conversation_is_held_from_is_named_as_the_user_knows_them(woken, announced):
+    from flow_sdk.app.actions.flow_message_action import conversation_held_senders
+
+    conversation_id, member, friend = str(mint_uuid()), str(mint_uuid()), str(mint_uuid())
+    await User.upsert_contact(user_id=member, name="Dana", email=f"{member}@acme.test")
+    await (await User.upsert_contact(user_id=friend, name="Gadi")).set_trusted(True)
+    for sender_id in (member, member, friend, "github_pr:GadiTunes1"):
+        await arrive(conversation_id, sender_id)
+
+    answer = await conversation_held_senders(await Conversation.get_by_id(conversation_id))
+
+    assert {(p["name"], p["address"]) for p in answer.data} == {("Dana", f"{member}@acme.test"), (None, "GadiTunes1")}
+    assert len(answer.data) == 2, "each once, and nobody trusted"
+
+
+@async_context
 async def test_a_held_notice_that_names_no_sender_is_not_an_untrusted_sender(woken, announced):
     """A channel's own notice ("You are no longer on this pull request") has nobody to trust: it must
     not leave a Trust the user can never clear."""

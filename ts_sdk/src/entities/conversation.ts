@@ -475,6 +475,13 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     await dataManager.callAction(new ActionInfo('index-plan-sessions', Conversation.type, this.id, 'POST'));
   }
 
+  /** Who `trustSenders` and `blockSenders` act on: every sender this conversation holds a message from. */
+  async heldSenders(): Promise<IContactProfile[]> {
+    if (!this.id) throw new Error('heldSenders requires this.id');
+    const action = new ActionInfo('held-senders', Conversation.type, this.id, 'GET');
+    return (await dataManager.callAction<null, IContactProfile[]>(action)) ?? [];
+  }
+
   /** Trust every sender this conversation holds a message from (added to the contacts when new):
    *  what was held from them runs. */
   async trustSenders(): Promise<void> {

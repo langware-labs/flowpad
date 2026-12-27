@@ -926,6 +926,7 @@ export const ConversationListRow = memo(function ConversationListRow({
               className="ms-1 align-middle"
               onTrust={() => conv.trustSenders()}
               onBlock={() => conv.blockSenders()}
+              who={() => conv.heldSenders()}
             />
           </span>
         )}

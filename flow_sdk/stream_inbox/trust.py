@@ -14,6 +14,7 @@ Desktop only: a message on a channel an Agent answers is never held; the agent's
 from __future__ import annotations
 
 from flow_sdk.contacts.identity import like_patterns, sender_key
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 
 BLOCKED = "blocked"
 
@@ -192,5 +193,20 @@ async def held_senders(conversation_id: str) -> list[tuple]:
     return list(senders.values())
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "release", "restamp", "restamp_people",
+async def held_profiles(conversation_id: str) -> list[ContactProfile]:
+    """:func:`held_senders` as the user knows them: the name of their contact, else the one they wrote under.
+    A Flowpad user's address is their email; an id is nothing to show."""
+    from flow_sdk.builtin.conversation_channel import HOME_CHANNEL  # noqa: PLC0415
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    profiles = []
+    for sender, name in await held_senders(conversation_id):
+        contact = await User.find_for_sender(sender)
+        profiles.append(ContactProfile(channel=sender.channel or HOME_CHANNEL,
+                                       address=sender.address or (contact and contact.email) or "",
+                                       name=(contact and contact.name) or name or None))
+    return profiles
+
+
+__all__ = ["BLOCKED", "answered_by_agent", "held", "held_profiles", "held_senders", "release", "restamp", "restamp_people",
            "release_contacts"]
