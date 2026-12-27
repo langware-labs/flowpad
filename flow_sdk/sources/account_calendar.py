@@ -111,7 +111,9 @@ class AccountCalendar(EventChannel, CollectionSource, EntryAnswering, Verifiable
         if event is None:
             raise NotFound("This meeting is no longer on the calendar.", origin=target)
         entry = self._item(key, event).data
-        if entry.my_answer is None or entry.status is CalendarStatus.CANCELLED:
+        if entry.status is CalendarStatus.CANCELLED:
+            raise Rejected("This meeting was called off, so there is nothing to answer.")
+        if entry.my_answer is None:
             raise Rejected("You are not invited to this meeting, so there is nothing to answer.")
         return self._item(key, await self._give(key, event, answer))
 

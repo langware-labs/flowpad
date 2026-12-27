@@ -12,6 +12,9 @@ instead of looking like a shorter calendar — what a pass does not list leaves 
 to another folder, times in UTC, text instead of the HTML a client composed. Graph applies it to that one request
 only, so one without it would name the same event differently.
 
+**No request for events names its fields** (``$select``): Graph then leaves out ``uid``, asked for or not, and
+``uid`` is the id the invitation itself carries. ``iCalUId`` is Exchange's own encoding of it, one per occurrence.
+
 The token is the machine's Microsoft connection, the one Outlook mail and Teams use; this source asks it for the
 calendar permissions only, which a personal Microsoft account grants too.
 """
@@ -42,11 +45,6 @@ from flow_sdk.utils.serialization import iso_to_utc
 #: Events per page (Graph takes up to 1000; each carries its whole text), and calendars.
 PAGE_LIMIT = 200
 CALENDARS_LIMIT = 100
-#: Only what is read, so nothing can come to depend on a field never asked for.
-EVENT_FIELDS = (
-    "id,iCalUId,subject,body,location,webLink,onlineMeeting,onlineMeetingUrl,start,end,originalStartTimeZone,"
-    "isAllDay,isCancelled,isOrganizer,responseStatus,organizer,attendees,seriesMasterId"
-)
 _ANSWERS = {
     "accepted": CalendarAnswer.ACCEPTED,
     "tentativelyAccepted": CalendarAnswer.MAYBE,
@@ -104,14 +102,13 @@ class OutlookCalendarSource(AccountCalendar):
         _, events = await asyncio.gather(self._know_calendar(), self._all(self._route("calendarView"), {
             "startDateTime": since.isoformat(),
             "endDateTime": until.isoformat(),
-            "$select": EVENT_FIELDS,
             "$top": str(PAGE_LIMIT),
         }))
         return sorted({str(e["id"]): e for e in events if _shown(e)}.items())
 
     async def _event(self, key: str) -> Optional[dict]:
         _, event = await asyncio.gather(
-            self._know_calendar(), self._call("GET", self._route("events", key), {"$select": EVENT_FIELDS})
+            self._know_calendar(), self._call("GET", self._route("events", key))
         )
         return event if _shown(event) else None
 
@@ -127,18 +124,19 @@ class OutlookCalendarSource(AccountCalendar):
         # On any but the account's own calendar the owner is somebody else, and nobody on it is "me".
         me = "" if self._picked else str((about.get("owner") or {}).get("address") or "").casefold()
         people = [p for p in raw.get("attendees") or [] if isinstance(p, dict) and p.get("type") != "resource"]
+        organizer = _person(raw["organizer"], me) if raw.get("organizer") else None
         link = str(raw.get("webLink") or "")
         data = CalendarEntryData(
             title=raw.get("subject") or None,
             text=str((raw.get("body") or {}).get("content") or "").strip() or None,
             url=link or None,
-            uid=str(raw.get("iCalUId") or ""),
+            uid=str(raw.get("uid") or ""),
             start=start,
             end=max(end or start, start),
             all_day=bool(raw.get("isAllDay")),
             timezone=_zone(str(raw.get("originalStartTimeZone") or "")),
-            organizer=_person(raw["organizer"], me) if raw.get("organizer") else None,
-            attendees=tuple(_person(p, me, mine) for p in people),
+            organizer=organizer,
+            attendees=tuple(_person(p, me, mine, organizer.address if organizer else "") for p in people),
             my_answer=None if self._picked else mine,
             location=str((raw.get("location") or {}).get("displayName") or ""),
             join_url=str((raw.get("onlineMeeting") or {}).get("joinUrl") or raw.get("onlineMeetingUrl") or ""),
@@ -195,12 +193,15 @@ def _my_answer(event: dict) -> Optional[CalendarAnswer]:
     return _ANSWERS.get(str((event.get("responseStatus") or {}).get("response") or ""), CalendarAnswer.NONE)
 
 
-def _person(raw: dict, me: str, mine: Optional[CalendarAnswer] = None) -> CalendarAttendeeSpec:
-    """One person. The owner's own answer is said on the event, not on their row."""
+def _person(raw: dict, me: str, mine: Optional[CalendarAnswer] = None, organizer: str = "") -> CalendarAttendeeSpec:
+    """One person. The owner's own answer is said on the event, not on their row; the organizer's row says nothing,
+    and they are coming."""
     named = raw.get("emailAddress") or {}
     address = str(named.get("address") or "")
     is_me = bool(me) and address.casefold() == me
     said = _ANSWERS.get(str((raw.get("status") or {}).get("response") or ""), CalendarAnswer.NONE)
+    if organizer and address.casefold() == organizer.casefold():
+        said = CalendarAnswer.ACCEPTED
     return CalendarAttendeeSpec(
         name=str(named.get("name") or ""), address=address, answer=mine if is_me and mine is not None else said, me=is_me
     )
