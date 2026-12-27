@@ -3964,6 +3964,10 @@ msgstr "وُسمت رسالة بـ"
 msgid "a minute"
 msgstr "دقيقة"
 
+#: src/components/llm-endpoints/FiltersEditor.tsx
+msgid "A name covers every spelling of its model."
+msgstr "الاسم الواحد يشمل كل طرق كتابة النموذج."
+
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
 msgid "a name in scope, or a literal"
 msgstr "اسم ضمن النطاق، أو قيمة حرفية"

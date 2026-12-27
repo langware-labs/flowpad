@@ -3964,6 +3964,10 @@ msgstr "הודעה מתויגת"
 msgid "a minute"
 msgstr "דקה אחת"
 
+#: src/components/llm-endpoints/FiltersEditor.tsx
+msgid "A name covers every spelling of its model."
+msgstr "שם אחד חל על כל צורות הכתיב של המודל."
+
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
 msgid "a name in scope, or a literal"
 msgstr "שם בטווח, או ערך מילולי"

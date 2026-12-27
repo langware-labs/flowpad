@@ -3964,6 +3964,10 @@ msgstr "a message is tagged"
 msgid "a minute"
 msgstr "a minute"
 
+#: src/components/llm-endpoints/FiltersEditor.tsx
+msgid "A name covers every spelling of its model."
+msgstr "A name covers every spelling of its model."
+
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
 msgid "a name in scope, or a literal"
 msgstr "a name in scope, or a literal"
