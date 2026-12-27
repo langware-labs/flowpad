@@ -76,6 +76,9 @@ and, on a child's URL, lights the host's chip.
   work running. Closing a session's tab also dismisses it from "Needs you" until its
   status next changes; Dismiss in the session's top bar does that and keeps the tab. Terminate requires confirmation
   for the specific running targets and rechecks their identities.
+- **Closing many tabs at once** (Close All, Others, to the Right, a project row's X) leaves first: the tabs
+  close once the URL has moved off them, since a refresh on a closed tab's URL opens it again. A tab the
+  navigation lands on (a home agent resuming its last chat) stays open.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
