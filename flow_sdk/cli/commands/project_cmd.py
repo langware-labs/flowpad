@@ -206,8 +206,8 @@ def _requirement_done(req: "SetupRequirementSpec", steps: dict[str, Any]) -> boo
     """Whether a requirement ended holding: its connect / store / AI step reached the goal."""
     if req.kind == REQUIREMENT_GAP:
         return False
-    names = [f"connect-{req.provider or req.name}"] if req.is_oauth else [f"store-{req.name}"]
-    return any(steps.get(n) is not None and steps[n].ok for n in names)
+    step = steps.get(f"connect-{req.connection_key}" if req.is_oauth else f"store-{req.name}")
+    return step is not None and step.ok
 
 
 async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: bool, deployment_id: str = "") -> int:

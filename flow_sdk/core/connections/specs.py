@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Iterable, Optional, Protocol, TypeVar
 from urllib.parse import quote
 
+from flow_sdk.core.connections.orchestrator import oauth_path
 from flow_sdk.core.entity.entity_env.env_types import EnvStatusEnum
 from flow_sdk.schema.data_spec.connection_spec import (
     ConnectionConnectError,
@@ -240,27 +241,43 @@ async def list_connection_specs() -> list[ConnectionSpec]:
     return await _leased(_list_connection_specs_with_client)
 
 
-class _Named(Protocol):
-    provider: str
+class _ConnectionRow(Protocol):
+    """The fields shared by the catalogue spec and the public SDK row."""
+
+    @property
+    def provider(self) -> str: ...
+
+    @property
+    def group(self) -> str: ...
+
+    @property
+    def account_key(self) -> str: ...
+
+    @property
+    def identity(self) -> Optional[str]: ...
 
 
-_Row = TypeVar("_Row", bound=_Named)
+_Row = TypeVar("_Row", bound=_ConnectionRow)
 
 
 def match_provider(rows: Iterable[_Row], provider: str, group: str = "", account: str = "") -> Optional[_Row]:
     """The row naming ``provider`` (and its scope ``group``; none: the provider's default, its first row; and
     ``account``, by its key or its address; none: the group's first) — the one normalised match every lookup uses."""
     wanted = (provider or "").strip().lower()
-    mine = [row for row in rows if row.provider.strip().lower() == wanted]
-    if group:
-        mine = [row for row in mine if getattr(row, "group", "") == group]
-    elif mine:  # the default group's rows: every account of the first row's group
-        mine = [row for row in mine if getattr(row, "group", "") == getattr(mine[0], "group", "")]
-    if account:
-        who = account.strip().lower()
-        names = lambda row: (getattr(row, "account_key", "").lower(), getattr(row, "identity", "").lower())  # noqa: E731
-        mine = [row for row in mine if who in names(row)]
-    return next(iter(mine), None)
+    selected_group = group or None
+    who = account.strip().lower()
+    if account and not who:
+        return None
+    for row in rows:
+        if row.provider.strip().lower() != wanted:
+            continue
+        if selected_group is None:
+            selected_group = row.group
+        if row.group != selected_group:
+            continue
+        if not who or who in (row.account_key.lower(), (row.identity or "").lower()):
+            return row
+    return None
 
 
 def coverage(rows: Iterable[ConnectionSpec], provider: str, scopes: Iterable[str], group: str = "") -> tuple[str, list[str]]:
@@ -289,13 +306,14 @@ async def resolve_connection_spec(provider: str) -> Optional[ConnectionSpec]:
     return match_provider(await list_connection_specs(), provider)
 
 
-async def token_for_spec(spec: ConnectionSpec) -> ConnectionTokenResult:
+async def token_for_spec(spec: _ConnectionRow) -> ConnectionTokenResult:
     """Resolve a fresh token state through the selected local service."""
     from flow_sdk.core.connections.service import FlowServiceError, flow_service  # noqa: PLC0415
 
     try:
         async with flow_service() as lease:
-            response = await lease.client.request("GET", f"/api/v1/graph/oauth/{spec.provider}/token")
+            path = oauth_path(spec.provider, "token", spec.group, spec.account_key)
+            response = await lease.client.request("GET", path)
             if not response.success or not isinstance(response.data, dict):
                 raise ConnectionConnectError(
                     spec.provider,

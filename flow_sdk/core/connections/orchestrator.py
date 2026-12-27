@@ -57,15 +57,15 @@ def _test_result(data) -> ConnectionTestResult:
     )
 
 
-def _which(group: str = "", account: str = "") -> str:
-    """The query naming a scope group and an account, or ``""``."""
+def oauth_path(provider: str, action: str, group: str = "", account: str = "") -> str:
+    """Address one grant for token reads, tests and disconnects."""
+    path = f"/api/v1/graph/oauth/{quote(provider, safe='')}/{action}"
     named = {k: v for k, v in (("group", group), ("account", account)) if v}
-    return f"?{urlencode(named, quote_via=quote, safe='')}" if named else ""
+    return f"{path}?{urlencode(named, quote_via=quote, safe='')}" if named else path
 
 
 async def _test_with_client(provider: str, client, group: str = "", account: str = "") -> ConnectionTestResult:
-    query = _which(group, account)
-    response = await client.request("GET", f"/api/v1/graph/oauth/{quote(provider, safe='')}/test{query}")
+    response = await client.request("GET", oauth_path(provider, "test", group, account))
     if not response.success:
         raise _error(
             provider,
@@ -145,10 +145,9 @@ async def disconnect(provider: str, group: str = "", account: str = "") -> None:
     its address), on this machine and at the hub."""
     from flow_sdk.core.connections.service import FlowServiceError, flow_service
 
-    query = _which(group, account)
+    path = oauth_path(_normalize_provider(provider), "disconnect", group, account)
     try:
         async with flow_service() as lease:
-            path = f"/api/v1/graph/oauth/{quote(_normalize_provider(provider), safe='')}/disconnect{query}"
             response = await lease.client.request("POST", path, json={})
     except FlowServiceError as exc:
         raise _error(provider, ConnectionStage.SERVICE, exc.code, exc.detail) from exc

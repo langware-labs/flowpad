@@ -59,7 +59,8 @@ from flow_sdk.tags.envelope import parse_target
 
 FLOW_JSON = "flow.json"
 #: A dependency's name — the key in the file, the handle every verb takes.
-DEPENDENCY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_MAX_DEPENDENCY_NAME = 64
+DEPENDENCY_NAME = re.compile(rf"^[A-Za-z0-9][A-Za-z0-9._-]{{0,{_MAX_DEPENDENCY_NAME - 1}}}$")
 #: A project whose every prompt must carry a dozen skills has not chosen; it has listed.
 MAX_ALWAYS_USE_SKILLS = 8
 
@@ -297,9 +298,8 @@ class AssetFlowJsonSpec(DataSpec):
         def entry(v: Union[str, DependencySpec]) -> Union[str, dict]:
             if isinstance(v, str):
                 return v
-            if v.located and v.path == "." and not v.label and not v.description and not v.why:
-                return v.located
-            return v.model_dump(by_alias=True, exclude_defaults=True, mode="json")
+            fields = v.model_dump(by_alias=True, exclude_defaults=True, mode="json")
+            return v.located if v.located and len(fields) == 1 else fields
 
         document: dict = {}
         if self.dependencies:
@@ -342,6 +342,18 @@ class FlowJsonSpec(AssetFlowJsonSpec):
         if len(out) > MAX_ALWAYS_USE_SKILLS:
             raise ValueError(f"alwaysUseSkills holds at most {MAX_ALWAYS_USE_SKILLS} skills")
         return out
+
+    def with_need(self, name: str, need: DependencySpec) -> FlowJsonSpec:
+        """Reuse an identical required declaration, or add one under the first free name."""
+        if need in self.dependencies.values():
+            return self
+        key, n = name[:_MAX_DEPENDENCY_NAME], 1
+        while key in self.dependencies or key in self.optional_dependencies:
+            suffix = "-need" if n == 1 else f"-need-{n}"
+            key = name[: _MAX_DEPENDENCY_NAME - len(suffix)] + suffix
+            n += 1
+        _dependency_name(key)
+        return self.model_copy(update={"dependencies": {**self.dependencies, key: need}})
 
     def to_document(self) -> dict:
         document = super().to_document()

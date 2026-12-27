@@ -8,7 +8,7 @@ places that answered these questions one at a time cannot disagree:
 | ``project-<id>`` (root) | its dependencies, connections and credentials nobody below uses, its sources, its web apps, what is declared for it | — |
 | ``dependency:<name>`` | — | ``flow dep sync`` ✓ ``flow dep check`` (``project_setup.compile_setup``) |
 | ``tool:<name>`` | — | this install's ``<name>-on-path`` op (same) |
-| ``connection:<provider>`` | — | ``flow connections connect`` ✓ ``connections test`` (same) |
+| ``connection:<provider>[:<group>]`` | — | ``flow connections connect`` ✓ ``connections test`` (same) |
 | ``credential:<name>`` | — | ask each missing value → ``credentials set`` ✓ ``credentials check`` (same) |
 | ``data_source-<id>`` | the connections and credentials it needs, then its last setup stage | with no stages: its Verify, which holds unless a setup is owed |
 | ``stage:<source>:<wizard>`` | the stage before it (a stage is never set up before the one it follows) | the driver's stage wizard, FOR the source — recorded where the stage list reads it |
@@ -538,7 +538,7 @@ def requirement_node_id(req) -> str:
     if req.kind in (REQUIREMENT_SOURCE, REQUIREMENT_WEBAPP):
         return str(req.typeid)
     if req.is_oauth:
-        return f"connection:{req.provider or req.name}"
+        return f"connection:{req.connection_key}"
     if req.kind == REQUIREMENT_DEPENDENCY:
         return f"dependency:{req.name}"
     if req.kind == REQUIREMENT_TOOL:

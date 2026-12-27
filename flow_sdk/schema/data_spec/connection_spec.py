@@ -160,6 +160,7 @@ class ConnectionSpec(DataSpec):
             connected=bool(value.get("connected")),
             detail=str(value.get("detail") or ""),
             identity=str(value.get("identity") or ""),
+            account_key=str(value.get("account_key") or ""),
             account=str(value.get("account") or ""),
             sign_in=str(value.get("sign_in") or ""),
             icon=str(value.get("icon") or ""),

@@ -326,7 +326,7 @@ async def test_a_source_saved_for_me_is_set_up_by_signing_in(calendar, google, s
     assert states["provider"] == states["group"] == "done"
     assert states["connection"] != "done" and states["source"] != "done", "it waits for the sign-in"
     connection = run["tree"]["root"]["children"][0]
-    assert (connection["id"], connection["label"]) == ("connection:google", "Google sign-in")
+    assert (connection["id"], connection["label"]) == ("connection:google:calendar", "Google sign-in")
 
     held["google_calendar_credentials"] = "cal"
     run = await _set_up(source)
