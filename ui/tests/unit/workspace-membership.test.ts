@@ -98,6 +98,20 @@ describe('the active workspace in the URL', () => {
     expect(String(navigate.mock.calls.at(-1)?.[0])).toContain(`${WORKSPACE_PARAM}=${CLIENT.id}`);
   });
 
+  it('a navigation that names its workspace moves there instead of carrying the one on screen', () => {
+    window.history.pushState({}, '', `/dock/assets/list/all?${WORKSPACE_PARAM}=${CLIENT.id}`);
+    const navigate = vi.fn();
+    const navigation = new NavigationActions(navigate);
+    const workspaceInUrl = () =>
+      new URL(String(navigate.mock.calls.at(-1)?.[0]), 'http://localhost').searchParams.get(WORKSPACE_PARAM);
+
+    navigation.openDock(DockPointer.forHome(), undefined, { workspace: WIN.id });
+    expect(workspaceInUrl()).toBe(WIN.id);
+
+    navigation.openDock(DockPointer.forHome(), undefined, { workspace: null });
+    expect(workspaceInUrl()).toBeNull();
+  });
+
   it('openWorkspace switches it, and the default workspace clears it', () => {
     window.history.pushState({}, '', `/dock/assets/list/all?${WORKSPACE_PARAM}=${CLIENT.id}`);
     const navigate = vi.fn();

@@ -38,6 +38,7 @@ import {
 } from '@src/tabs/use-tab-manager';
 import { useTabStripItems } from '@src/tabs/tab-row-item';
 import { ProjectLaunchBar } from './project-launch-bar';
+import { ProjectQuickOpen } from './project-quick-open';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
 import { WikiButton } from '@src/components/wiki-tip/WikiButton';
 import { hubProjectUrl } from '@src/lib/hub-page-url';
@@ -424,6 +425,8 @@ export interface ProjectListMenu {
   /** Whether the list popover is showing. The trigger's Popover is controlled by this. */
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** Close the list after a pick that navigates (see `onCloseAutoFocus`). */
+  closeForNavigation: () => void;
   /** For the host's `PopoverContent`: a close that navigated leaves focus to the
    *  destination view instead of returning it to the trigger. */
   onCloseAutoFocus: (event: Event) => void;
@@ -648,6 +651,7 @@ export function useProjectListMenu({
   return {
     open,
     setOpen,
+    closeForNavigation,
     onCloseAutoFocus,
     currentProjectId,
     buckets,
@@ -884,7 +888,11 @@ function HubProjectList({ menu }: { menu: ProjectListMenu }) {
 }
 
 export function ProjectListPopoverContent({ menu }: { menu: ProjectListMenu }) {
-  return dataContext.caps.localFiles ? <DesktopProjectList menu={menu} /> : <HubProjectList menu={menu} />;
+  return (
+    <ProjectQuickOpen menu={menu}>
+      {dataContext.caps.localFiles ? <DesktopProjectList menu={menu} /> : <HubProjectList menu={menu} />}
+    </ProjectQuickOpen>
+  );
 }
 
 function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {

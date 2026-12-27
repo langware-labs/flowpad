@@ -967,6 +967,11 @@ only write. This guard exists so loaders never become tab-creators.
   - `refreshProject` + `setWorkdir`) — one shared helper, not a tab navigation.
     The strip re-scopes on the context change and self-heal picks the active tab,
     so this stays inside the URL-first contract (the click only sets context).
+- **Project quick open** (`project-quick-open.tsx`, the search line on top of that
+  list): typing searches every project on the machine, of every workspace, open or
+  not, and Enter opens the first match. The projects in memory answer at once; the
+  disk scan starts with the first letter and adds the rest. A project of another
+  workspace opens in that workspace (`openDock`'s `workspace` option).
 - The strip is presentation + per-kind **strategy objects** implementing §3;
   generic behaviors (select, scroll, lazy-mount, self-heal, batch close,
   popout) live once in `TabStrip`, extracted from `TabbedTerminal.tsx`.

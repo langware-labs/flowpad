@@ -34,6 +34,8 @@ vi.mock('@src/tabs/project-entry', () => ({
 vi.mock('@src/components/agent-layout/agent-layout', () => ({
   useAgentContext: () => ({ computeNode: null }),
 }));
+const workspaces = vi.hoisted(() => ({ current: [] as unknown[] }));
+vi.mock('@src/hooks/use-workspaces', () => ({ useActiveWorkspace: () => ({ workspaces: workspaces.current }) }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
 
 import { dataContext, lazyAssets, Project, type TypeId } from '@sdk';
@@ -63,6 +65,7 @@ describe('useProjectOpener — home stays home on the new project', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     surface.isHome = true;
+    workspaces.current = [];
     vi.spyOn(lazyAssets, 'refresh').mockResolvedValue([targetProject]);
     // `someone` → localUserTypeId (computed) → getContextEntityTypeId; stub
     // the leaf so the hook sees a logged-in user.
@@ -100,6 +103,20 @@ describe('useProjectOpener — home stays home on the new project', () => {
     expect(openDock).toHaveBeenCalledWith(resumedDock, undefined, { topLevel: true });
     expect(openShellProcess).not.toHaveBeenCalled();
     expect(selectProjectContextMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another workspace', '/proj', 'ws-client'],
+    ['the default workspace', '/elsewhere', null],
+  ])('opens a project of %s in that workspace', async (_label, root_path, workspace) => {
+    workspaces.current = [
+      { id: 'ws-default', is_default: true },
+      { id: 'ws-client', root_path },
+    ];
+
+    await openViaHook();
+
+    expect(openDock).toHaveBeenCalledWith(expect.anything(), undefined, { workspace });
   });
 
   it('onPicked (gate/map) → context + continuation only, no navigation', async () => {
