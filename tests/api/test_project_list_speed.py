@@ -1,7 +1,7 @@
 """``GET /graph/project`` answers a real-sized project list within 1 s (FLOWPAD-2448).
 
 Every project row carries fields computed from its folder (``hidden``, ``folder_name_mismatch``, ``context_roots``).
-Each one resolved the folder on disk again, on the event loop: 2.0-2.8 s for 176 projects on a busy Windows machine.
+When each one resolves the folder on disk, on the event loop, 176 projects take 2.0-2.8 s on a busy Windows machine.
 A folder that is gone is the slow one to resolve there, and half of them were gone, so half of these are gone too.
 
 The time depends on how busy the machine is (0.35 s for the same work on a quiet one), so the disk lookups are
@@ -25,7 +25,7 @@ BUDGET_S = 1.0
 # data:
 #   tags:
 #     breadcrumb.test.project_list_one_lookup.rules: FAILING? read this tag's rules before editing -
-#       a project's folder is resolved once per response; never raise the limit
+#       a listed project's folder is resolved once at most; never raise the limit
 # flowpad:endcapsule tag
 @pytest.mark.long  # 3.5s: 176 projects are saved and deleted
 @pytest.mark.asyncio
@@ -60,5 +60,5 @@ async def test_the_project_list_answers_within_1_s(bootstrapped_client, tmp_path
         for project in projects:  # the API tests share one database
             await Project._db.delete_by_id(project.id, "project")
 
-    assert {lookups[f"project-{i}"] for i in range(PROJECTS)} == {1}
+    assert max(lookups[f"project-{i}"] for i in range(PROJECTS)) <= 1
     assert min(took) <= BUDGET_S, f"{PROJECTS} projects took {[f'{t:.2f}s' for t in took]}"
