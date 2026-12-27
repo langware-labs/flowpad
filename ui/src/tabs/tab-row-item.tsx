@@ -12,8 +12,10 @@ import { i18n } from '@lingui/core';
 import {
   AgentTrace,
   AgenticProcess,
+  childrenOfTab,
   dataManager,
   editorForType,
+  parentOfTab,
   Shell,
   Tab,
   tabKey,
@@ -30,13 +32,14 @@ import { favoriteTargetForDock } from '@src/components/favorites/favorite-target
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import { isGuestTab } from '@src/tabs/guest-tab';
 import { resumeDock, tabDock } from '@src/tabs/project-entry';
-import { type TabStripItem } from '@src/components/tabs/TabStrip';
+import { type TabLink, type TabStripItem } from '@src/components/tabs/TabStrip';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
 import { useAppWebappId } from '@src/hooks/flow-hooks/useAppDisplay';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { WebAppIcon } from '@src/components/webapp-display/WebAppIcon';
 import { lucideByName } from '@src/lib/lucide-by-name';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAllTabs, useAncestorActiveTab, useCurrentTabs, useTabLifecycles } from '@src/tabs/use-tab-manager';
 import { ContentTabTooltip, humanizeType, ProcessTabCard, PROVIDER_META } from '@src/tabs/provider-meta';
@@ -309,6 +312,18 @@ function guestOf(tab: Tab): TabStripItem['guest'] {
   return { projectId: tab.target_project_id, homeProjectId: tab.project_id };
 }
 
+/** `tab` as another tab's card names it. A child tab opens inside `host`; the parent on its own dock, not
+ *  `resumeDock`, which would answer the child the user is on. */
+function tabLink(tab: Tab, navigation: NavigationActions, host?: Tab): TabLink {
+  const open = () => {
+    const dock = tabDock(tab, host);
+    if (dock) navigation.openDock(dock, undefined, { topLevel: true });
+  };
+  return { ...tabItem(tab), open };
+}
+
+const openTabs = () => tabManager.lifecycle.excludeClosing(tabManager.getSnapshot());
+
 /** Map the ordered tabs → chips. */
 export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
   const lifecycles = useTabLifecycles();
@@ -360,6 +375,15 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
           // Top-level: carried into the session it is shown in, it would stay in the session's project.
           item.guest.open = () =>
             navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId), undefined, { topLevel: true });
+        }
+        // Read when a card opens, not for every chip on every tab change.
+        if (tab.parent_tab_id) {
+          item.parentTab = () => {
+            const parent = parentOfTab(openTabs(), tab);
+            return parent && tabLink(parent, navigation);
+          };
+        } else if (tab.id) {
+          item.childTabs = () => childrenOfTab(openTabs(), tab.id).map((child) => tabLink(child, navigation, tab));
         }
         if (key === currentDock?.tabHash && activeAssetTitle) {
           item.title = activeAssetTitle;

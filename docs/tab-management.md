@@ -70,6 +70,9 @@ and, on a child's URL, lights the host's chip.
   `ui/tests/unit/tab-host-children.test.ts`).
 - **Depth 1:** a host is a workspace ANCHOR (`isWorkspaceAnchorDock`) and is never
   accepted as a child (backend: `_pointer_is_adoptable_child` refuses a host view).
+- **On screen** a host is the **parent tab** and its children are **child tabs**. A tab's hover card names its
+  parent tab under the title, or lists its child tabs last; a click opens that tab (`parentTab` / `childTabs` on
+  the chip, built by `useTabStripItems`).
 - **Closing a host** hides its children in the same operation and keeps their
   membership for reopen. This also applies when Close All lists children individually.
   Work in progress prompts once for the group: a session whose status is `working`
