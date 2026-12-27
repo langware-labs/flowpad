@@ -211,12 +211,14 @@ test('live session cross-OS: every edge case', async ({ browser }) => {
   await both(alice, bob, convId, '06-file-back');
 
   // 07 — a failed prompt, then Retry: answered exactly once
-  const fresh = (await latest(BOB.backendUrl, convId))!;
-  const put = (workdir: unknown) =>
+  // The file arrives while its turn still runs, and a turn saves its session whole when it ends: a folder set
+  // before that is written over.
+  await until('the file turn is over', async () => (await latest(BOB.backendUrl, convId))?.status === 'idle');
+  const put = async (workdir: unknown) =>
     fetch(`${BOB.backendUrl}/api/v1/graph/remote_worker_session/${String(s2.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...fresh, workdir }),
+      body: JSON.stringify({ ...(await latest(BOB.backendUrl, convId)), workdir }),
     });
   expect((await put(BAD_WORKDIR)).ok).toBe(true);
   await gotoConversation(alice, convId);
