@@ -46,6 +46,7 @@ from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
 from flow_sdk.schema.data_spec.webhook_spec import DriverWebhookSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.sources.base import Source
+from flow_sdk.sources.capabilities import EventCapabilitiesSpec
 from flow_sdk.sources.config import SourceConfig
 
 
@@ -269,7 +270,7 @@ class DataDriver(DriverRuntime, Entity):
     @property
     def supports_projects(self) -> bool:
         """Whether a source of this driver may be saved in a project; a calendar is its person's alone unless
-        its driver says otherwise (``CalendarSource.supports_projects``)."""
+        its driver says otherwise (``EventChannel.supports_projects``)."""
         driver = self._loaded()
         return driver.cls.supports_projects if driver is not None else True
 
@@ -277,18 +278,24 @@ class DataDriver(DriverRuntime, Entity):
     @property
     def own_events(self) -> bool:
         """Whether this calendar is the one Flowpad's own events live on: made here, and made by itself
-        for each person (the driver's ``own_events``)."""
-        driver = self._loaded()
-        return driver is not None and bool(getattr(driver.cls, "own_events", False))
+        for each person (its class's ``capabilities.own_events``)."""
+        events = self._events()
+        return events is not None and events.own_events
 
     @computed_field
     @property
     def answers_entries(self) -> bool:
-        """Whether an invitation on this calendar can be answered Yes / No / Maybe from here (``EntryAnswering``)."""
-        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
+        """Whether an invitation on this calendar can be answered Yes / No / Maybe from here (its class's
+        ``capabilities.answers``)."""
+        events = self._events()
+        return events is not None and events.answers
+
+    def _events(self) -> Optional[EventCapabilitiesSpec]:
+        """What this driver's calendar can do; None for a driver that is no calendar, or that nothing has loaded."""
+        from flow_sdk.sources.families import EventChannel  # noqa: PLC0415
 
         driver = self._loaded()
-        return driver is not None and issubclass(driver.cls, EntryAnswering)
+        return driver.cls.capabilities if driver is not None and issubclass(driver.cls, EventChannel) else None
 
     @computed_field
     @property

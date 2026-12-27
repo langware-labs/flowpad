@@ -320,9 +320,13 @@ worker boot, so attaching to a running process flips `restart_required` rather t
   emoji on a message: `ReactionData` is the channel's report (`SET` / `ADD` / `REMOVE`), `MessageReaction`
   the state it folds into (`SourceItem.reactions`, projected onto `FlowMessage.reactions`) — never a message.
 * **`MessageBlock`** — ours. The process-local prompt/reply block (`flow_sdk/blocks/message_block.py`): `send(prompt)` waits while one `listen()` consumer handles the corresponding `MessageRequest` DataSpec and calls `reply(text)`; the source owns the one-shot correlation. `Agent.respond_to(source)` owns that loop and the private per-thread process runner. It has no address or rows and is not a `DataSource`, stream inbox, mailbox, provider connection, `MessageSpec`, or `FlowMessage`.
-* **`CalendarSource` / `CalendarEntry`** — ours. The calendar FAMILY: a `RecordSource` whose records are
-  `CalendarEntryData` (`flow_sdk/sources/values/items.py`), stored as `SourceItem`s of kind `content.calendar.entry`
-  and listed on the Calendar page. "Entry", not "event": an event is the bus's. Google Calendar is the first driver.
+* **`EventChannel` / `CalendarEntry`** — ours. An **event channel** is a connected calendar: the calendar FAMILY, a
+  `RecordSource` whose records are `CalendarEntryData` (`flow_sdk/sources/values/items.py`), stored as `SourceItem`s of
+  kind `content.calendar.entry` and listed on the Calendar page. Built like `MessageChannel`, on the same base
+  (`Channel`): one `capabilities` value the loader checks, one double, one shared suite
+  ([event channels](event_channels.md)). What it holds is an "entry", not an "event": an event is the bus's.
+  `AccountCalendar` (`flow_sdk/sources/account_calendar.py`) is the shared half of a calendar read through a sign-in
+  (Google, Microsoft). `CalendarSource` is the name from before, for one release.
 * **`ObjectSource` / `RecordSource` / `MessageSource`** — ours, the source FAMILIES
   (`flow_sdk/sources/families.py`): the base a driver's class extends, i.e. what its items ARE.
   `ObjectSource` — files (`FileItem`), reflected onto disk and indexed as assets (folder, gcs, gdrive,

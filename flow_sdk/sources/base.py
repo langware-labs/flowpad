@@ -47,7 +47,7 @@ class Altitude(StrEnum):
 
 class Family(StrEnum):
     """What a source's items ARE, and so where they land. Declared by the base a driver extends —
-    ``ObjectSource``, ``RecordSource``, ``CalendarSource`` or ``MessageSource``
+    ``ObjectSource``, ``RecordSource``, ``EventChannel`` or ``MessageChannel``
     (``flow_sdk.sources.families``) — never set by hand. Capabilities (``ByteStore``, ``Mutable``, ``Messaging``) stay discovered."""
 
     #: Files: reflected onto disk and indexed as assets; a page of changes is a ``SourceChange``.

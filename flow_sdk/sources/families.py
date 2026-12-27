@@ -10,11 +10,14 @@ read path). The family is the payload shape and the destination; what a source c
   survives a rename on.
 * ``RecordSource`` — records (a feed, an issue tracker, a table). Items are ``RecordData``; the
   application keeps them as ``SourceItem`` rows, updated in place when their content changes.
-* ``CalendarSource`` — a record source whose records are ``CalendarEntryData`` (one calendar). The
+* ``EventChannel`` — a record source whose records are ``CalendarEntryData`` (one calendar). The
   application lists them by day on the Calendar page, never in the stream inbox.
-* ``MessageSource`` — a record source whose records are ``MessageData`` in conversations (mail, chat,
+* ``MessageChannel`` — a record source whose records are ``MessageData`` in conversations (mail, chat,
   a phone line). The application threads them into the stream inbox and answers through the source;
-  the traits here are the ones only a channel has.
+  the traits here are the ones only a message channel has.
+
+The last two are ``Channel``s: each says what it can do in one ``capabilities`` value, which the driver loader
+holds against its code.
 """
 
 from __future__ import annotations
@@ -27,11 +30,25 @@ from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Threads
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    CapabilitiesSpec,
+    ChannelCapabilitiesSpec,
+    EventCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.protocols import (
     Calling,
     Choosing,
+    EntryAnswering,
+    Listable,
+    Mutable,
     Openable,
     Pushed,
     Reacting,
@@ -62,22 +79,71 @@ class RecordSource(Source):
     family: ClassVar[Family] = Family.RECORD
 
 
-class CalendarSource(RecordSource):
-    """One calendar, read as a window around now: every pass lists the window WHOLE, so an entry deleted at
-    the provider, or past the window, leaves the application too. A driver must therefore raise on any
-    failure — an empty listing means an empty calendar."""
+#: One claim of a ``capabilities`` value: ``(capability, declared, what carries it out, whether that is there)``.
+Claim = tuple[str, bool, str, bool]
+
+
+class Channel(RecordSource):
+    """What every channel shares: its one ``capabilities`` value. Extend ``MessageChannel`` or ``EventChannel``."""
+
+    #: What this channel can do, every field stated. Declared by each driver class itself; a class without
+    #: one (a shared base) is not loadable.
+    capabilities: ClassVar[CapabilitiesSpec]
+    #: The value's own type.
+    capabilities_type: ClassVar[type[CapabilitiesSpec]] = CapabilitiesSpec
+    #: The class attributes ``capabilities`` states: a channel never declares one itself.
+    stated_in_capabilities: ClassVar[tuple[str, ...]] = ("identity_config_key",)
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        own = cls.__dict__
+        stray = [name for name in cls.stated_in_capabilities if name in own]
+        if stray:
+            raise TypeError(f"{cls.__name__} declares {', '.join(stray)}: a channel states these in `capabilities`")
+        caps = own.get("capabilities")
+        if caps is None:
+            return
+        if not isinstance(caps, cls.capabilities_type):
+            raise TypeError(f"{cls.__name__}.capabilities must be a {cls.capabilities_type.__name__}")
+        cls.identity_config_key = caps.account_key
+        cls._take_capabilities(caps)
+
+    @classmethod
+    def _take_capabilities(cls, caps: Any) -> None:
+        """Set the class attributes this kind of channel reads off ``capabilities``."""
+
+    @classmethod
+    def _claims(cls, caps: Any) -> tuple[Claim, ...]:
+        """What ``caps`` claims, beside what the class has."""
+        return (
+            ("arrival poll", Arrival.POLL in caps.arrival, "Listable", issubclass(cls, Listable)),
+            ("arrival push", Arrival.PUSH in caps.arrival, "Pushed or RequestAnswering", issubclass(cls, (Pushed, RequestAnswering))),
+            ("arrival bus", Arrival.BUS in caps.arrival, "bus_topics", bool(cls.bus_topics)),
+            ("verify", caps.verify, "Verifiable", issubclass(cls, Verifiable)),
+            ("picker", caps.picker, "Choosing", issubclass(cls, Choosing) or cls.choices_for is not None),
+        )
+
+    @classmethod
+    def _contradictions(cls, caps: Any) -> list[str]:
+        """Where fields of ``caps`` contradict each other."""
+        return []
+
+
+class EventChannel(Channel):
+    """The one base of every calendar (``docs/event_channels.md``). One calendar, read as a window around now:
+    every pass lists the window WHOLE, so an entry deleted at the provider, or past the window, leaves the
+    application too. A driver must therefore raise on any failure — an empty listing means an empty calendar."""
 
     family: ClassVar[Family] = Family.CALENDAR
+    capabilities: ClassVar[EventCapabilitiesSpec]
+    capabilities_type = EventCapabilitiesSpec
+    stated_in_capabilities = (*Channel.stated_in_capabilities, "own_events", "lists_everything")
 
     #: The window a pass lists, in days around now.
     past_days: ClassVar[int] = 30
     future_days: ClassVar[int] = 90
     #: A calendar is one person's, unless a driver says otherwise.
     supports_projects: ClassVar[bool] = False
-    #: The calendar Flowpad's own events live on, one per person and made by itself: how machinery finds "the
-    #: person's own calendar" without a driver name.
-    own_events: ClassVar[bool] = False
-    lists_everything: ClassVar[bool] = True
     #: The window is the family's own, never the row's "since last pull" floor.
     windowed: ClassVar[bool] = False
 
@@ -87,27 +153,46 @@ class CalendarSource(RecordSource):
         now = now or datetime.now(timezone.utc)
         return now - timedelta(days=cls.past_days), now + timedelta(days=cls.future_days)
 
+    @classmethod
+    def _take_capabilities(cls, caps: EventCapabilitiesSpec) -> None:
+        # What a pass does not list is gone, unless nothing is ever removed at the provider.
+        cls.lists_everything = caps.deletes is Seen.POLL
+
+    @classmethod
+    def _claims(cls, caps: EventCapabilitiesSpec) -> tuple[Claim, ...]:
+        return (
+            ("answers", caps.answers, "EntryAnswering", issubclass(cls, EntryAnswering)),
+            ("writes", caps.writes, "Mutable", issubclass(cls, Mutable)),
+            *super()._claims(caps),
+        )
+
+    @classmethod
+    def _contradictions(cls, caps: EventCapabilitiesSpec) -> list[str]:
+        if caps.permalink is Link.FORMULA:
+            return [f"{cls.__name__}: `permalink` is formula, yet an entry carries its provider's own link or none"]
+        return []
+
+
+#: The name every calendar used before the contract; one release, then gone.
+CalendarSource = EventChannel
+
 
 #: What a person sees on their message: once it was received and answered, and while an agent works on it.
 RECEIVED_REACTION = "👍"
 SEEN_REACTION = "👀"
 
 
-#: The class attributes a channel's ``capabilities`` value sets: a channel never declares one itself.
-_FROM_CAPABILITIES = ("replies", "quotes", "files", "reactions_per_actor", "pages_backward", "identity_config_key")
-_FOLDED = _FROM_CAPABILITIES + ("echoes_sends",)
-
-
-class MessageChannel(RecordSource):
+class MessageChannel(Channel):
     """The one base of every message channel. What the system calls on a channel is declared here or on a
     protocol the channel names as a base; what the channel can do is its ``capabilities`` value
     (``docs/message_channels.md``)."""
 
     family: ClassVar[Family] = Family.MESSAGE
-
-    #: What this channel can do, every field stated. Declared by each driver class itself; a class without
-    #: one (a shared base) is not loadable.
     capabilities: ClassVar[ChannelCapabilitiesSpec]
+    capabilities_type = ChannelCapabilitiesSpec
+    stated_in_capabilities = (
+        *Channel.stated_in_capabilities, "replies", "quotes", "files", "reactions_per_actor", "pages_backward", "echoes_sends",
+    )
 
     #: The emoji ``Delivered.react_received`` / ``react_seen`` put on a person's message, on a channel that reacts.
     #: A driver whose channel shows only some emoji (a Telegram bot's fixed list) names ones it can show.
@@ -139,23 +224,37 @@ class MessageChannel(RecordSource):
     #: Its messages arrive only through the hub's claim; it fetches nothing itself.
     delivered_by_hub: ClassVar[bool] = False
 
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-        own = cls.__dict__
-        stray = [name for name in _FOLDED if name in own]
-        if stray:
-            raise TypeError(f"{cls.__name__} declares {', '.join(stray)}: a channel states these in `capabilities`")
-        caps = own.get("capabilities")
-        if caps is None:
-            return
-        if not isinstance(caps, ChannelCapabilitiesSpec):
-            raise TypeError(f"{cls.__name__}.capabilities must be a ChannelCapabilitiesSpec")
+    @classmethod
+    def _take_capabilities(cls, caps: ChannelCapabilitiesSpec) -> None:
         cls.replies = caps.reply
         cls.quotes = caps.threads is Threads.QUOTE
         cls.files = caps.files_out
         cls.reactions_per_actor = caps.reactions_per_actor
         cls.pages_backward = caps.history is History.BOTH
-        cls.identity_config_key = caps.account_key
+
+    @classmethod
+    def _claims(cls, caps: ChannelCapabilitiesSpec) -> tuple[Claim, ...]:
+        formula = cls.permalink.__func__ is not MessageChannel.permalink.__func__
+        return (
+            ("history", caps.history is not History.NONE, "Listable", issubclass(cls, Listable)),
+            ("reactions_out", caps.reactions_out, "Reacting", issubclass(cls, Reacting)),
+            ("read_marking", caps.read_marking, "ReadMarking", issubclass(cls, ReadMarking)),
+            ("calls", caps.calls is not Calls.NONE, "Calling", issubclass(cls, Calling)),
+            ("files_in", caps.files_in, "Openable", issubclass(cls, Openable)),
+            ("permalink formula", caps.permalink is Link.FORMULA, "permalink()", formula),
+            *super()._claims(caps),
+        )
+
+    @classmethod
+    def _contradictions(cls, caps: ChannelCapabilitiesSpec) -> list[str]:
+        problems = []
+        if caps.threads is Threads.NONE and (caps.thread_read or caps.send_into_thread):
+            problems.append(f"{cls.__name__}: no threads, yet `thread_read` or `send_into_thread` is declared")
+        if caps.people is People.RECIPIENTS and caps.recipients_max == 1:
+            problems.append(f"{cls.__name__}: `people` is recipients, yet a message has one recipient (`recipients_max`)")
+        if not caps.reactions_out and not caps.reactions_in and caps.reactions_per_actor:
+            problems.append(f"{cls.__name__}: `reactions_per_actor` without reactions")
+        return problems
 
     #: The reply mode an agent answering this channel has when its own definition names none (``auto`` for a help
     #: desk). ``None``: the agent default, ``always``.
@@ -311,51 +410,26 @@ def channel_class(cls: object) -> Optional[type[MessageChannel]]:
     return cls if isinstance(cls, type) and issubclass(cls, MessageChannel) else None
 
 
-def capability_problems(cls: type) -> list[str]:
+def capability_problems(cls: type[Channel]) -> list[str]:
     """Where a channel class and its ``capabilities`` value disagree, one sentence each; empty when they agree.
     Asked by the driver loader, which refuses a class with any."""
     caps = cls.__dict__.get("capabilities")
-    if not isinstance(caps, ChannelCapabilitiesSpec):
+    if not isinstance(caps, cls.capabilities_type):
         return [f"{cls.__name__} declares no `capabilities` of its own"]
-    reads = callable(getattr(cls, "fetch", None))
-    pushed = issubclass(cls, (Pushed, RequestAnswering))
-    formula = cls.permalink.__func__ is not MessageChannel.permalink.__func__
-    pairs = (
-        ("history", caps.history is not History.NONE, "fetch", reads),
-        ("arrival poll", Arrival.POLL in caps.arrival, "history", caps.history is not History.NONE),
-        ("arrival push", Arrival.PUSH in caps.arrival, "Pushed or RequestAnswering", pushed),
-        ("arrival bus", Arrival.BUS in caps.arrival, "bus_topics", bool(cls.bus_topics)),
-        ("reactions_out", caps.reactions_out, "Reacting", issubclass(cls, Reacting)),
-        ("read_marking", caps.read_marking, "ReadMarking", issubclass(cls, ReadMarking)),
-        ("verify", caps.verify, "Verifiable", issubclass(cls, Verifiable)),
-        ("picker", caps.picker, "Choosing", issubclass(cls, Choosing) or "choices_for" in _own_names(cls)),
-        ("calls", caps.calls is not Calls.NONE, "Calling", issubclass(cls, Calling)),
-        ("files_in", caps.files_in, "Openable", issubclass(cls, Openable)),
-        ("permalink formula", caps.permalink is Link.FORMULA, "permalink()", formula),
-    )
     problems = [
         f"{cls.__name__}: `{name}` is {'declared' if declared else 'not declared'} but {what} is {'present' if present else 'missing'}"
-        for name, declared, what, present in pairs
+        for name, declared, what, present in cls._claims(caps)
         if declared != present
     ]
-    if caps.threads is Threads.NONE and (caps.thread_read or caps.send_into_thread):
-        problems.append(f"{cls.__name__}: no threads, yet `thread_read` or `send_into_thread` is declared")
-    if caps.people is People.RECIPIENTS and caps.recipients_max == 1:
-        problems.append(f"{cls.__name__}: `people` is recipients, yet a message has one recipient (`recipients_max`)")
-    if not caps.reactions_out and not caps.reactions_in and caps.reactions_per_actor:
-        problems.append(f"{cls.__name__}: `reactions_per_actor` without reactions")
-    return problems
-
-
-def _own_names(cls: type) -> set[str]:
-    """Every name a channel class or one of its bases below ``MessageChannel`` defines."""
-    return {name for base in cls.__mro__ if base is not MessageChannel and issubclass(base, MessageChannel) for name in base.__dict__}
+    return problems + cls._contradictions(caps)
 
 
 __all__ = [
     "RECEIVED_REACTION",
     "SEEN_REACTION",
     "CalendarSource",
+    "Channel",
+    "EventChannel",
     "MessageChannel",
     "MessageSource",
     "ObjectSource",

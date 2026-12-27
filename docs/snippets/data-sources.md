@@ -381,7 +381,7 @@ Every driver's class extends one family — what its items ARE, and so where the
 `ObjectSource` yields files, reflected onto disk and indexed as assets (§4, §10). A `RecordSource`
 yields records, kept as `SourceItem` rows updated in place (§1). A `MessageSource` is a record
 source of messages in conversations, threaded into the stream inbox and answered through the
-source (§8). A `CalendarSource` is a record source of calendar entries, shown on the Calendar page.
+source (§8). An `EventChannel` is a record source of calendar entries, shown on the Calendar page.
 The row says which as `family`; only a message source `sends`.
 
 ```python

@@ -1,5 +1,5 @@
-"""The ``google_calendar`` source against a loopback Calendar API: the contract, the window, repeating, all-day,
-hidden and cancelled events, what each failure needs, and that no failure ever reads as an emptier calendar.
+"""The ``google_calendar`` source against a loopback Calendar API: what is Google's own. What every calendar does
+(repeating and all-day events, changes, answers, a failed read) is ``flow_sdk.ingest.event_suite``'s.
 
 Real sockets and real query strings: the fake answers only what the request asked for, as Google does.
 """
@@ -15,7 +15,7 @@ from pydantic import SecretStr
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.ingest.driver_registry import asset_module
 from flow_sdk.ingest.health import SourceHealth, classify
-from flow_sdk.ingest.testing import local_http_server, make_data_source, position
+from flow_sdk.ingest.testing import local_http_server
 from flow_sdk.sources import CloudOrigin
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
@@ -78,10 +78,13 @@ class FakeCalendar:
         self.token = TOKEN
         self.page = 2500
         self.fail: tuple[int, str] | None = None
-        #: Fail only from this page of a listing on (an outage in the middle of a pass).
-        self.fail_from_page = 0
+        #: ``(status, first event)``: the one listing that fails, and from where (an outage in the middle of a pass).
+        self.break_at: tuple[int, int] | None = None
+        self.url = ""
         self.requests: list[tuple[str, str, dict]] = []
         self.patches: list[dict] = []
+        #: The owner's answer as Google passed it on, by event.
+        self.answers: dict[str, str] = {}
 
     @property
     def events(self) -> list[dict]:
@@ -96,8 +99,11 @@ class FakeCalendar:
         params = {k: v[0] for k, v in parse_qs(url.query).items()}
         self.requests.append((headers.get("_method", "GET"), url.path, params))
         page = int(params.get("pageToken") or 0)
-        if self.fail and page >= self.fail_from_page:
+        if self.fail:
             return self._error(*self.fail)
+        if self.break_at and page >= self.break_at[1]:
+            (status, _), self.break_at = self.break_at, None
+            return self._error(status, "down")
         if headers.get("Authorization") != f"Bearer {self.token}":
             return self._error(401, "Request had invalid authentication credentials.")
         parts = [unquote(p) for p in url.path.strip("/").split("/")]
@@ -119,6 +125,7 @@ class FakeCalendar:
     def _patch(self, hit: dict, body: dict):
         """As Google does: the listed people replace the event's, unless ``attendeesOmitted`` says they are only some."""
         self.patches.append(body)
+        self.answers[hit["id"]] = next(p["responseStatus"] for p in body["attendees"] if p["email"] == ME)
         sent = {p["email"]: p for p in body["attendees"]}
         kept = hit["attendees"] if body.get("attendeesOmitted") else []
         hit["attendees"] = [sent.pop(p["email"], p) for p in kept] + list(sent.values())
@@ -220,25 +227,6 @@ async def test_the_window_is_the_past_30_days_and_the_next_90(google):
     assert until - since == timedelta(days=120) and asked["singleEvents"] == "true"
 
 
-async def test_all_day_entries_keep_their_dates_whatever_the_zone(google):
-    google.events = [all_day("off", "Out of office", date.today() + timedelta(days=1), days=2)]
-    entry = (await _entries(google))["off"]
-    first = datetime.combine(date.today() + timedelta(days=1), datetime.min.time(), timezone.utc)
-    assert entry.all_day and (entry.start, entry.end) == (first, first + timedelta(days=2)), "UTC midnight, end exclusive"
-
-
-async def test_each_occurrence_is_an_entry_of_its_own_and_a_moved_one_keeps_its_identity(google):
-    start = datetime.now(timezone.utc).replace(microsecond=0)
-    google.events = [event(f"st_{n}", "Standup", start + timedelta(days=n), 15, recurringEventId="st") for n in range(3)]
-    before = await _entries(google)
-    google.events[1]["start"]["dateTime"] = (start + timedelta(days=1, hours=2)).isoformat()
-    google.events[1]["end"]["dateTime"] = (start + timedelta(days=1, hours=3)).isoformat()
-    after = await _entries(google)
-    assert sorted(before) == sorted(after) == ["st_0", "st_1", "st_2"]
-    assert {e.series for e in after.values()} == {"st"}
-    assert after["st_1"].start == before["st_1"].start + timedelta(hours=2)
-
-
 async def test_a_meeting_somebody_called_off_is_cancelled_and_one_you_deleted_is_gone(google):
     soon = datetime.now(timezone.utc) + timedelta(hours=2)
     google.events = [
@@ -279,7 +267,7 @@ async def test_a_calendar_picked_in_the_form_is_the_one_its_id_names(google):
     """The form stores a pick as its id and its name; a typed id stays a plain string."""
     google.calendars[TEAM] = {"name": "Team", "events": [event("ev1", "Team sync", datetime.now(timezone.utc))]}
     picked = {"id": TEAM, "name": "Team"}
-    assert module.GoogleCalendarConfig.validated({"calendar": picked}).calendar.id == TEAM
+    assert GoogleCalendarSource.Config.validated({"calendar": picked}).calendar.id == TEAM
     assert [e.title for e in (await _entries(google, picked)).values()] == ["Team sync"]
     assert _source(google, picked).origin("ev1") == _source(google, TEAM).origin("ev1")
 
@@ -312,22 +300,6 @@ async def test_an_outage_is_the_next_passes_to_retry_and_says_nothing_about_the_
     assert classify(caught.value)[0] is not SourceHealth.CONFIG_ERROR
     with pytest.raises(Exception):
         await _source(google).verify()
-
-
-async def test_an_outage_in_the_middle_of_a_pass_never_looks_like_a_shorter_calendar(google, monkeypatch):
-    driver = DataDriver.loaded("google_calendar")
-
-    async def creds(_row):
-        return secrets()
-
-    monkeypatch.setattr(driver, "credentials_for", creds)
-    google.events, google.page = seed(6), 2
-    row = make_data_source("google_calendar", name="cal", config={"base_url": google.url})
-    whole = await driver.traverse(row, position())
-    assert len(whole.items) == 6
-    google.fail, google.fail_from_page = (503, "down"), 4
-    with pytest.raises(Exception):
-        await driver.traverse(row, position(whole))
 
 
 async def test_verify_says_what_is_missing(google):
@@ -363,15 +335,6 @@ async def test_an_answer_changes_only_the_owners_own_row(google, answer, sent):
     stored = (await _entries(google))["ev1"]
     assert stored == item.data, "what is stored at once is what the next pass reads"
     assert [p.answer for p in stored.attendees] == ["accepted", "none", answer]
-
-
-@pytest.mark.parametrize("more", [{"attendees": [person(DANA)]}, {"status": "cancelled"}])
-async def test_a_meeting_with_nothing_to_answer_is_refused_before_any_write(google, more):
-    google.events = [_invited(**more)]
-    async with _source(google) as source:
-        with pytest.raises(Rejected):
-            await source.answer_entry(source.origin("ev1"), CalendarAnswer.ACCEPTED)
-    assert not google.patches
 
 
 async def test_on_somebody_elses_calendar_nobody_is_me_and_nothing_is_answered(google):

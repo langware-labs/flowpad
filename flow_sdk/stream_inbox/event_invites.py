@@ -3,8 +3,8 @@
 
 A message from the hub that carries an invitation naming this machine's person becomes an entry on their
 own calendar (``take``). What the invited people answered is read by the organizer's calendar when it is
-pulled (``answers_in``). The calendar is whichever driver holds Flowpad's own events (``own_events``) —
-found by what it declares, never by name.
+pulled (``answers_in``). The calendar is whichever driver holds Flowpad's own events
+(``capabilities.own_events``) — found by what it declares, never by name.
 What this machine's person sends is written by the surface that sends it (it already has the entry).
 """
 
@@ -25,7 +25,7 @@ def own_calendar_driver() -> Optional[Any]:
     """The loaded driver whose sources hold a person's own Flowpad events, or None."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
-    return next((d for _key, d in DRIVERS.items() if getattr(d.cls, "own_events", False)), None)
+    return next((d for _key, d in DRIVERS.items() if d.own_events), None)
 
 
 async def ensure_user_calendar():

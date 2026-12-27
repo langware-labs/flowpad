@@ -51,7 +51,7 @@ async def _sign_in(token: str | None) -> None:
 
 def main() -> None:
     double = load_module(FOLDER / "tests", "matrix").Double().__enter__()
-    google = double.google
+    google = double.api
     me = next(iter(google.calendars))
     loop, lock, stop = asyncio.new_event_loop(), threading.Lock(), threading.Event()
 

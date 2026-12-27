@@ -34,7 +34,7 @@ from flow_sdk.assets.python_module import forget_package, load_package_module
 from flow_sdk.schema.data_spec._namespace import loading as loading_ns
 from flow_sdk.schema.data_spec.data_driver_spec import SOURCE_FILE, DataDriverSpec, ReflectMode
 from flow_sdk.sources.base import Family, Source
-from flow_sdk.sources.families import MessageChannel, capability_problems
+from flow_sdk.sources.families import Channel, MessageChannel, capability_problems
 from flow_sdk.sources.protocols import Messaging
 from flow_sdk.utils.hashing import folder_code_hash
 
@@ -144,19 +144,20 @@ def load_driver(folder: Path) -> "DataDriver":
 def check_family(cls: type[Source], manifest: DataDriverSpec) -> None:
     """A driver extends one family, and its manifest's ``reflect`` modes are that family's.
 
-    The family is the class's base (``ObjectSource`` / ``RecordSource`` / ``MessageSource``). A file source
-    lands on disk, so its modes are filesystem modes; every other source lands as records, so ``record``.
-    A message source answers on its channel: it is ``Messaging`` and says how a send is addressed.
+    The family is the class's base (``ObjectSource`` / ``RecordSource`` / ``EventChannel`` / ``MessageChannel``).
+    A file source lands on disk, so its modes are filesystem modes; every other source lands as records, so
+    ``record``. A channel's ``capabilities`` agree with its code; a message channel answers on it: it is
+    ``Messaging`` and says how a send is addressed.
     """
     family = getattr(cls, "family", None)
     if family is None:
         raise DriverLoadError(
-            f"{cls.__name__} extends Source directly: extend ObjectSource (files), RecordSource (records) "
-            "or MessageSource (messages) from flow_sdk.sources"
+            f"{cls.__name__} extends Source directly: extend ObjectSource (files), RecordSource (records), "
+            "EventChannel (a calendar) or MessageChannel (messages) from flow_sdk.sources"
         )
     if family is Family.MESSAGE and not (issubclass(cls, Messaging) and cls.message_for is not MessageChannel.message_for):
         raise DriverLoadError(f"{cls.__name__} is a message channel: it must send and reply (Messaging) and define message_for")
-    if family is Family.MESSAGE:
+    if issubclass(cls, Channel):
         problems = capability_problems(cls)
         if problems:
             raise DriverLoadError("; ".join(problems))

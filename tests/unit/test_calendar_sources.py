@@ -28,9 +28,11 @@ from flow_sdk.ingest.sync import sync_source
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
 from flow_sdk.sources.base import CollectionSource
+from flow_sdk.sources.capabilities import Arrival, Seen
 from flow_sdk.sources.errors import SourceUnavailable
-from flow_sdk.sources.families import CalendarSource
+from flow_sdk.sources.families import EventChannel
 from flow_sdk.sources.protocols import EntryAnswering, Verdict
+from flow_sdk.sources.testing.capabilities import no_event_capabilities
 from flow_sdk.sources.values.items import CalendarEntryData, SourceItemSpec
 from flow_sdk.stream_inbox.projection import is_message
 
@@ -43,10 +45,11 @@ pytestmark = [
 PROVIDER = "calendar-test"
 
 
-class _Calendar(CalendarSource, CollectionSource):
+class _Calendar(EventChannel, CollectionSource):
     """A calendar held in memory: ``entries`` maps a key to its title and start."""
 
     provider = PROVIDER
+    capabilities = no_event_capabilities(arrival={Arrival.POLL}, deletes=Seen.POLL, verify=True)
     entries: dict = {}
     down = False
 
