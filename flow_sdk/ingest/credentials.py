@@ -68,30 +68,30 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
 async def _declared(credential: str, keys: dict[str, str], row: Any) -> ResolvedSecrets:
     from flow_sdk.builtin.credential_resolver import credentials_in_scope, placement_for_source  # noqa: PLC0415
     from flow_sdk.builtin.credential_service import load, template_named  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import other_method_vars, ways  # noqa: PLC0415
 
     project = await credentials_project(row)
-    # Only the named credential's specs: another spec declaring the same variable must not win it.
-    pairs = [(spec, scope) for spec, scope in await credentials_in_scope(project) if spec.name == credential]
+    # User first, then project. The shipped template supplies the methods when neither declared it.
+    specs = [spec for spec, _ in await credentials_in_scope(project) if spec.name == credential]
+    spec = specs[-1] if specs else await template_named(credential)
+    grouped = ways(spec.vars or {}) if spec else {}
+    chosen = spec.chosen if spec else ""
+    # With an explicit choice we can exclude other methods before asking any store.
+    excluded = other_method_vars(grouped, chosen) if chosen else set()
+    wanted = [var for var in keys.values() if var not in excluded]
     # A store the row is bound to answers first (``DataSource.set_secret_store``): what is bound is what it uses.
-    wanted = list(keys.values())
     bound = await _stored_values(row, wanted) if getattr(row, "secret_store", None) else {}
-    # The rest through THE one read of a Credential's values (``load``). A sign-in's variable is not a value:
-    # its grant is resolved below (``_way``), with its account and its scopes.
-    signins = {n for spec, _ in pairs for n, v in (spec.vars or {}).items() if v.is_oauth}
+    # Resolve grants separately in _way, with the source's account and required scopes.
+    signins = {n for declaration in specs for n, v in (declaration.vars or {}).items() if v.is_oauth}
     rest = [var for var in wanted if var not in bound and var not in signins]
     loaded = (await load(
         "", rest, project=project, placement=await placement_for_source(row), credential=credential, strict=False
-    ))["values"] if pairs and rest else {}
-    values = {}
-    for key, var in keys.items():
-        if value := bound.get(var) or loaded.get(var, ""):
-            values[key] = SecretStr(value)
-    # Nobody declared it yet: the shipped Credential still says how to sign in.
-    spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else await template_named(
-        credential
-    )
-    held = set(wanted) & (set(loaded) | set(bound))
-    choice, grant = await _way(spec, held, _account(row)) if spec is not None else ("", None)
+    ))["values"] if specs and rest else {}
+    held = loaded | bound
+    choice, grant = await _way(spec, grouped, set(held), _account(row)) if grouped else ("", None)
+    if grouped and not chosen:
+        excluded = other_method_vars(grouped, choice)
+    values = {key: SecretStr(held[var]) for key, var in keys.items() if var not in excluded and held.get(var)}
     if not values and grant is None:
         return ResolvedSecrets()
     return ResolvedSecrets(
@@ -106,14 +106,15 @@ def _account(row: Any) -> str:
     return str(getattr(row, "connection_account", "") or "")
 
 
-async def _way(spec: Any, held: set[str], account: str = "") -> tuple[str, Optional[ResolvedSecrets]]:
+async def _way(
+    spec: Any, grouped: dict[str, list[str]], held: set[str], account: str
+) -> tuple[str, Optional[ResolvedSecrets]]:
     """Which way of ``spec``'s ONE_OF group the source is handed (``way_order``: the chosen one, else the first
     whose every member is there), and the grant when that way is a sign-in — resolved through the connection
     exactly as a ``connector`` source's is (its token, and who signed in). ``""`` when none is there."""
-    from flow_sdk.schema.data_spec.credential_status_spec import way_order, ways  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import way_order  # noqa: PLC0415
 
     vars = spec.vars or {}
-    grouped = ways(vars)
     chosen = spec.chosen
     for way in way_order(vars, chosen, grouped):
         oauth = next((vars[m] for m in grouped[way] if vars[m].is_oauth), None)
@@ -197,7 +198,6 @@ async def _connector(
     ``first`` when it is held (a named token the caller wants before the person's — a connector source's app
     token), else the person's own."""
     from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
-
     from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef  # noqa: PLC0415
 
     app = await token_for(provider, name=first) if first and not (group or account) else None
