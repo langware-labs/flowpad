@@ -35,7 +35,7 @@ from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
-from flow_sdk.sources.config import ChoiceEntry, SourceConfig
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import Rejected
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
@@ -191,21 +191,18 @@ class HelpdeskSource(HubConversationSource):
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
         from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
         if try_read_agent_login():
             # An agent's own box: the agent's source on its desk came with its deploy. The box is no staffer, and a
-            # source of its own here would read the same desk twice. That source may have been refused once, read
-            # before this sign-in was complete; the sign-in that just succeeded is the news it waited for.
-            for source in await DataSource.get_all({"match": {"provider": cls.provider}}):
-                if source.error_code == ACCESS_DENIED and source.health == SourceHealth.CONFIG_ERROR:
-                    await source.poll_now()
+            # source of its own here would read the same desk twice.
+            await cls._retry_refused()
             return 0
         walk = await HubProxy.walk("project")
         driver = DataDriver.loaded(cls.provider)
         if not walk.complete or driver is None:
             return 0
+        await cls._retry_refused({str(p.get("id") or "") for p in walk.rows if (p.get("helpdesk") or {}).get("enabled")})
         made = 0
         for project in walk.rows:
             desk = project.get("helpdesk") or {}
@@ -216,10 +213,6 @@ class HelpdeskSource(HubConversationSource):
             owner = await default_owner()
             held = await DataSource.find_for_account(cls.provider, cls.identity_config_key, desk_id, owner=owner)
             if held is not None:
-                # This walk just succeeded with a login that holds a role on the desk, so a source parked by an
-                # earlier 401 (the hub restarted or the login lapsed) is no longer a configuration error.
-                if held.error_code == ACCESS_DENIED and held.health == SourceHealth.CONFIG_ERROR:
-                    await held.poll_now()
                 continue
             name = str(desk.get("display_name") or project.get("name") or desk_id)
             config = driver.create_config(**{cls.identity_config_key: desk_id})
@@ -231,6 +224,19 @@ class HelpdeskSource(HubConversationSource):
                 await driver.create_source(config, name=f"{name} ({desk_id[:8]})", owner=owner).save()
             made += 1
         return made
+
+    @classmethod
+    async def _retry_refused(cls, desks: set[str] | None = None) -> None:
+        """Wake the sources a 401 parked (the hub restarted, the login lapsed, a read before the sign-in was
+        complete): the sign-in that just succeeded is the news they waited for. Whoever owns them: a desk agent
+        served on its staffer's machine reads with the same login. *desks* narrows it to those the login staffs."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+        from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
+
+        for source in await DataSource.get_all({"match": {"provider": cls.provider}}):
+            refused = source.error_code == ACCESS_DENIED and source.health == SourceHealth.CONFIG_ERROR
+            if refused and (desks is None or choice_id(source.config.get(cls.identity_config_key)) in desks):
+                await source.poll_now()
 
     # ── read: the desk ──────────────────────────────────────────────────────
     def require_ready(self) -> None:
