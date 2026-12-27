@@ -1392,6 +1392,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     return browser_tab;
   }
 
+  /** Read this session's tab in its browser again (its address, site and title); a closed one is opened again. */
+  async refreshTab(): Promise<void> {
+    await this.post('refresh-tab');
+  }
+
   /** The session's browser and its open tabs, each with who holds it: what the tab card lists. */
   async browserTabs(): Promise<SessionBrowserTabs> {
     return this.get<SessionBrowserTabs>('browser-tabs');

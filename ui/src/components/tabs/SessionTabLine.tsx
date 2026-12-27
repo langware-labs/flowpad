@@ -13,7 +13,8 @@ import { useBrowserTabById, useChannelBrowsers } from '@src/components/data-sour
 
 /** The browser a session works in, as one line of its tab card: the browser's name (a click lists the browsers
  *  it can move to and its tabs, another owner's greyed, each with its Remove), the tab's site as a link that
- *  shows it, its status, and a button only when something is left to do (Add tab, Open, Restart, Pick browser).
+ *  shows it, its status, a refresh that reads the tab again (and opens it again when it was closed), and a button
+ *  only when something is left to do (Add tab, Open, Restart, Pick browser).
  *  A move opens the tab's page in the new browser; the running worker follows once it is restarted. */
 export function SessionTabLine({ process, bare = false }: { process: AgenticProcess; bare?: boolean }) {
   const { t } = useLingui();
@@ -22,12 +23,12 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
   const [listing, setListing] = useState(false);
   /** What is being done, in words ('' = nothing to say); null = nothing. */
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(() => void process.browserTabs().then(setTabs, () => setTabs(null)), [process]);
+  const load = useCallback(() => process.browserTabs().then(setTabs, () => setTabs(null)), [process]);
   // Read again when the session's browser or tab changes (from anywhere).
   const choice = process.context_data?.browser;
-  useEffect(load, [load, process.browser_tab, choice]);
+  useEffect(() => void load(), [load, process.browser_tab, choice]);
   const toggle = () => {
-    if (!listing) load(); // the list shows the tabs open now
+    if (!listing) void load(); // the list shows the tabs open now
     setListing(!listing);
   };
 
@@ -50,9 +51,9 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
       .catch((error: unknown) =>
         notify.error({ title, message: errorMessage(error, title) }),
       )
+      .then(load) // done only once the card says what is there now
       .finally(() => {
         setBusy(null);
-        load();
         refresh();
       });
   };
@@ -82,7 +83,7 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
     word = failing ? (row.error ? t`Failing · ${row.error}` : t`Failing`) : t`Not running`;
     button = { label: t`Open`, run: open };
   } else if (tab) {
-    const site = tab.site || (tabs?.tabs.find((p) => p.target === tab.target)?.host ?? '');
+    const site = tabs?.tabs.find((p) => p.target === tab.target)?.host || tab.site; // where its page is now
     const ready = tab.state === 'ready';
     dot = ready ? 'connected' : 'off';
     word = ready ? t`Ready` : tab.detail || t`Opening the tab`;
@@ -104,6 +105,14 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
       run: () => run(t`Could not restart the session`, () => process.restart(), t`Restarting…`),
     };
   }
+  // A tab in the person's own browser cannot be read from here.
+  const refreshTab: BrowserLineAction | undefined =
+    link && row?.owner === 'flowpad'
+      ? {
+          label: t`Refresh tab`,
+          run: () => run(t`Could not refresh the tab`, () => process.refreshTab(), t`Checking…`),
+        }
+      : undefined;
 
   const [browserGroup, tabGroup] = [t`Browser`, t`Tab`];
   const options: BrowserLineOption[] = [
@@ -156,6 +165,7 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
         word={busy || word}
         onName={toggle}
         link={link}
+        refresh={refreshTab}
         button={button}
         busy={busy !== null}
         options={listing ? options : null}

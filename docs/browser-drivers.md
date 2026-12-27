@@ -168,9 +168,13 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
   open any more, and a new tab for a session that has no browser (one it cannot use is never replaced by another).
 - A tab that is released, or closed in the browser itself (a browser restart closes them all), leaves the session with
   no tab: its tools answer that the tab is closed, and its card shows `No tab`. A deleted session closes the tabs it held.
+- `AgenticProcess.refresh_tab()` (`POST …/agentic_process/<id>/refresh-tab`, the card's Refresh) reads the tab again: the
+  row's address, site and title become the page's own, and a tab closed since is opened again, in the background, on its
+  last address. A tab in a browser of the person's own cannot be read, so its card has no Refresh.
 - The session's tab card, and the globe under its terminal, show it (`SessionTabLine`, the same `BrowserLineView` as a
   channel's line): the browser, `No tab` / `<site> · Opening the tab` / `<site> · Ready` / `Not running`. The site is a
-  link that shows the tab; a button is there only when something is left to do (Add tab, Open, Restart, Pick browser).
+  link that shows the tab, Refresh is the icon at the end; a button is there only when something is left to do (Add tab,
+  Open, Restart, Pick browser).
   A click on the name lists the browsers its worker can use, Remove the browser, and the browser's tabs.
 
 A session's browser server starts Flowpad's own browser when it finds it down. Each of these servers is a process of

@@ -1330,6 +1330,17 @@ class AgenticProcess(Entity):
             await self.save()
             return row
 
+    async def refresh_tab(self) -> None:
+        """Bring this session's tab up to date with its page, opened again when it was closed
+        (``browser_tabs.refresh``, which raises ``RuntimeError`` when it could not). Nothing when it holds none."""
+        from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        async with browser_tabs.one_at_a_time(str(self.typeid)):
+            if self.browser_tab and (row := await BrowserTab.get_by_id(self.browser_tab)):
+                await browser_tabs.refresh(row)
+                await asyncio.to_thread(browser_tabs.hand_to, self, row.target)
+
     async def _hold(self, row: "Any | None") -> None:
         """The session's tab is ``row`` (None: none) in its row and in its tab file. The tab's browser is its own from
         now on, as a launch would pin it: a later change of the selected one does not move it. The caller saves."""
@@ -1419,6 +1430,15 @@ class AgenticProcess(Entity):
         except (ValueError, RuntimeError) as exc:
             return ApiFailResponse(message=str(exc))
         return ApiSuccessResponse(data={"browser_tab": row.id if row else None})
+
+    @action.post(action_name="refresh-tab")
+    async def _refresh_tab_action(self) -> ApiSuccessResponse | ApiFailResponse:
+        """POST /graph/agentic_process/<id>/refresh-tab — :meth:`refresh_tab`: the tab card's Refresh."""
+        try:
+            await self.refresh_tab()
+        except RuntimeError as exc:
+            return ApiFailResponse(message=str(exc))
+        return ApiSuccessResponse()
 
     @action.get(action_name="browser-tabs")
     async def _browser_tabs_action(self) -> ApiSuccessResponse:

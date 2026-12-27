@@ -41,6 +41,11 @@ def host_of(url: str) -> str:
     return urlsplit(url).netloc.lower()
 
 
+def _web_url(url: str) -> str:
+    """``url``, or "" for a page with no web address (a blank tab)."""
+    return url if url.startswith(("https://", "http://")) else ""
+
+
 def _managed(driver: str) -> bool:
     spec = browser_drivers.get(driver)
     return bool(spec is not None and spec.managed)
@@ -155,6 +160,16 @@ async def _acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any
     return row
 
 
+async def _open_page(browser: str, url: str) -> str:
+    """A new tab of Flowpad's own ``browser``, in the background on ``url`` (a blank page when none): its target id.
+    The browser is started when it is down. Raises ``RuntimeError`` when it did not open the tab."""
+    port = (await asyncio.to_thread(agent_browser.ensure_running, browser)).port
+    target = await asyncio.to_thread(create_in_background, port, url or "about:blank") if port else ""
+    if not target:
+        raise RuntimeError(f"{browser} did not open the tab")
+    return target
+
+
 async def create(browser: str, url: str = "", *, owner: str = "", name: str = "") -> Any:
     """A new tab in ``browser``, opened in the background on ``url`` (a blank page when none), and its row,
     ready. ``owner`` "" = nobody holds it yet (``AgenticProcess.use_tab`` gives it one). Raises ``RuntimeError``
@@ -164,14 +179,31 @@ async def create(browser: str, url: str = "", *, owner: str = "", name: str = ""
     driver = browser_drivers.driver_of(browser)
     if not _managed(driver):
         raise RuntimeError("Flowpad cannot open tabs in this browser")
-    port = (await asyncio.to_thread(agent_browser.ensure_running, browser)).port
-    target = await asyncio.to_thread(create_in_background, port, url or "about:blank") if port else ""
-    if not target:
-        raise RuntimeError(f"{browser} did not open the tab")
+    target = await _open_page(browser, url)
     row = BrowserTab(name=name or host_of(url) or "New tab", browser=browser, driver=driver, owner=owner,
                      site=host_of(url), url=url, target=target, state="ready")
     await row.save()
     return row
+
+
+async def refresh(row: Any) -> None:
+    """``row`` as its tab is now: the address, site and title its page has moved to. A tab that is not open any more
+    is opened again, in the background, on its last address. A tab of the person's own browser is left as it is: it
+    cannot be read from here. Raises ``RuntimeError`` when the browser does not answer or did not open it."""
+    if not _managed(row.driver):
+        return
+    port = (await asyncio.to_thread(agent_browser.ensure_running, row.browser)).port
+    pages = await asyncio.to_thread(agent_browser._listed, port) if port else None
+    if pages is None:  # not the same as a closed tab: a second one would be opened
+        raise RuntimeError(f"{row.browser} does not answer")
+    page = next((p for p in pages if p.get("id") == row.target), None)
+    if page is None:
+        row.target = await _open_page(row.browser, row.url)
+    elif page.get("url"):  # none yet while a new tab loads: its row already says where it goes
+        row.url = _web_url(page["url"])
+        row.site = host_of(row.url)
+        row.name = page.get("title") or row.site or "New tab"
+    await mark(row, "ready")
 
 
 async def reopen(row: Any, browser: str) -> Any:
@@ -187,7 +219,7 @@ async def reopen(row: Any, browser: str) -> Any:
         there = await asyncio.to_thread(tabs_of, browser) if mine else []
         same = (mine[t["target"]] for t in there if t["target"] in mine and urldefrag(t["url"]).url == urldefrag(url).url)
         return next(same, None) or await create(browser, url, owner=row.owner)
-    url = url if url.startswith(("https://", "http://")) else ""  # a blank tab: the window alone
+    url = _web_url(url)  # a blank tab: the window alone
     try:
         await asyncio.to_thread(browser_drivers.open_browser, browser, url)
     except BrowserProfileError as exc:

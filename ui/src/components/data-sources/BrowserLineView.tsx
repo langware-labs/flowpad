@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
-import { Check, Globe } from 'lucide-react';
+import { Check, Globe, RefreshCw } from 'lucide-react';
+import { IconButton } from '@src/components/agent-resources/parts';
 import { cn } from '@src/lib/utils';
 import { type BrowserDot, DOT_CLASS } from './channel-browser';
 
@@ -33,6 +34,7 @@ export function BrowserLineView({
   word,
   onName,
   link,
+  refresh,
   button,
   busy,
   options,
@@ -48,8 +50,10 @@ export function BrowserLineView({
   onName: () => void;
   /** The tab's site, before the word: a click shows that tab. */
   link?: BrowserLineAction;
+  /** Read the tab again: an icon, its label on hover. */
+  refresh?: BrowserLineAction;
   button?: BrowserLineAction;
-  /** The link or button is at work: no second click. */
+  /** The link, refresh or button is at work: no second click. */
   busy?: boolean;
   /** The list under the line, when it is open. */
   options?: BrowserLineOption[] | null;
@@ -92,6 +96,15 @@ export function BrowserLineView({
             <span className="truncate">{word}</span>
           </span>
         </span>
+        {refresh && (
+          <IconButton
+            icon={RefreshCw}
+            label={refresh.label}
+            onClick={refresh.run}
+            disabled={busy}
+            testId={`${testId}-refresh`}
+          />
+        )}
         {button && (
           <button
             type="button"

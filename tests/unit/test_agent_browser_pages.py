@@ -4,6 +4,7 @@ A second page on a site that allows one (WhatsApp Web) ends the first. Runs a re
 a scratch profile: no window, so nothing takes the person's focus.
 """
 
+import json
 import socket
 import subprocess
 import time
@@ -57,6 +58,15 @@ def _open(port: int, url: str) -> str:
     target = agent_browser.open_page(port, url)
     assert target
     return target
+
+
+#: Answers once the page has loaded.
+_LOADED = 'new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r()))'
+
+
+def _ask(ws, method: str, **params) -> dict:
+    ws.send(json.dumps({"id": 1, "method": method, "params": params}))
+    return next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1 or "Crashed" in m.get("method", ""))
 
 
 @pytest.mark.long  # ~1s: starts a real browser
@@ -124,7 +134,6 @@ async def test_a_channel_keeps_one_tab_reused_run_after_run(managed, site):
 @pytest.mark.long  # ~1s: starts a real browser
 def test_a_run_with_its_own_tab_sees_only_that_tab(window):
     """Through ``one_tab_cdp`` the browser lists one page: the run's. Playwright MCP then has nothing to select."""
-    import json
     import urllib.request
 
     from websockets.sync.client import connect
@@ -144,28 +153,20 @@ def test_a_run_with_its_own_tab_sees_only_that_tab(window):
 def test_a_run_gets_its_page_back_in_a_tab_that_lost_it(window):
     """A tab whose page crashed (or that Chrome unloaded, which looks the same) is still listed. Attached to as it is,
     it shows Playwright no page; asked for a page then, the window kept an empty tab nobody sees."""
-    import json
-
     from websockets.sync.client import connect
 
     mine = _open(window, "data:text/html,<title>mine</title>")
-
-    def ask(ws, method: str, **params) -> dict:
-        ws.send(json.dumps({"id": 1, "method": method, "params": params}))
-        return next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1 or "Crashed" in m.get("method", ""))
-
     page = f"ws://127.0.0.1:{window}/devtools/page/{mine}"
     with connect(page) as ws:
-        loaded = 'new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r()))'
-        ask(ws, "Runtime.evaluate", expression=loaded, awaitPromise=True)
-        ask(ws, "Inspector.enable")
-        assert ask(ws, "Page.crash")["method"] == "Inspector.targetCrashed"
+        _ask(ws, "Runtime.evaluate", expression=_LOADED, awaitPromise=True)
+        _ask(ws, "Inspector.enable")
+        assert _ask(ws, "Page.crash")["method"] == "Inspector.targetCrashed"
     tabs = len(agent_browser._pages(window))
 
     with connect(agent_browser._endpoint(window, mine)) as run:
-        assert "error" in ask(run, "Target.createTarget", url="about:blank")
+        assert "error" in _ask(run, "Target.createTarget", url="about:blank")
     with connect(page) as ws:
-        assert ask(ws, "Runtime.evaluate", expression="location.protocol")["result"]["result"]["value"] == "data:"
+        assert _ask(ws, "Runtime.evaluate", expression="location.protocol")["result"]["result"]["value"] == "data:"
     assert len(agent_browser._pages(window)) == tabs
 
 
@@ -264,6 +265,46 @@ async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
     last = await process.use_tab(new=f"{site}/last")
     await AgenticProcess.delete_by_id(process.id)
     assert last.target not in {p["id"] for p in agent_browser._pages(port)}
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_a_refresh_follows_the_page_and_opens_a_closed_tab_again(managed, site, monkeypatch):
+    from websockets.sync.client import connect
+
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.core import browser_tabs
+
+    here = "canary:chrome_debug-default"
+    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self, **_: _value(here))
+    process = AgenticProcess(name="refresh")
+    await process.save()
+    await process.refresh_tab()  # it holds no tab: nothing to do
+
+    tab = await process.use_tab(new=f"{site}/sign-in")
+    moved = f"{site.replace('127.0.0.1', 'localhost')}/"
+    with connect(f"ws://127.0.0.1:{managed}/devtools/page/{tab.target}") as ws:
+        _ask(ws, "Page.navigate", url=moved)
+        _ask(ws, "Runtime.evaluate", expression=_LOADED, awaitPromise=True)
+
+    async def refreshed():
+        await process._refresh_tab_action()
+        row = await BrowserTab.get_by_id(tab.id)
+        assert row.target == browser_tabs.tab_file(process).read_text()
+        return row
+
+    row = await refreshed()
+    assert (row.target, row.url, row.site, row.name) == (tab.target, moved, browser_tabs.host_of(moved), "Directory listing for /")
+
+    assert browser_tabs._close(managed, tab.target)
+    row = await refreshed()  # the same tab for the session, on the page it was last on
+    assert row.target != tab.target
+    assert (await refreshed()).url == moved  # maybe still loading: its address is kept
+    for _ in range(100):  # its address is listed once it loads
+        if at := next(p["url"] for p in browser_tabs.tabs_of(here) if p["target"] == row.target):
+            break
+        time.sleep(0.05)
+    assert at == moved
 
 
 @pytest.mark.long  # ~1s: starts a real browser
