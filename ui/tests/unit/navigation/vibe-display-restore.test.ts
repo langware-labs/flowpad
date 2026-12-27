@@ -41,11 +41,13 @@ function seed({ lastShown, withDisplayTab = true }: { lastShown: unknown; withDi
 }
 
 let restoreDisplayRedirect: (id: string, path: string, carry?: unknown) => string | null;
+let processRouteCarry: (dock: DockPointer) => unknown;
 
 beforeEach(async () => {
   vi.restoreAllMocks();
   const mod = await import('@src/routes/loaders/load-shell');
   restoreDisplayRedirect = mod.restoreDisplayRedirect as typeof restoreDisplayRedirect;
+  processRouteCarry = mod.processRouteCarry;
 });
 
 describe('vibe display restore redirect', () => {
@@ -111,6 +113,15 @@ describe('vibe display restore redirect', () => {
     const pointer = 'agentic_process-0474f4fa-5dba-4c1a-af02-fa8e872c49ab';
     seed({ lastShown: { kind: 'dock', view_type: 'shell', page: 'desk', pointer } });
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
+  it('a framed view stays on its session: the pin can be the page that frames it', () => {
+    seed({ lastShown: { kind: 'vfs', path: DOC_PATH } });
+    const path = `/win/vibe/${HOST}`;
+    const restored = () => restoreDisplayRedirect(PROCESS_ID, path, processRouteCarry(DockPointer.fromUrl(path)));
+    expect(restored()).not.toBeNull(); // a popped-out window of its own
+    vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window);
+    expect(restored()).toBeNull();
   });
 
   it('stays put when there is no pin at all', () => {

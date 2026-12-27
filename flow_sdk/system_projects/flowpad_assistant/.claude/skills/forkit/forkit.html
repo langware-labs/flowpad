@@ -33,6 +33,8 @@ ul { list-style: none; margin: 0; padding: 4px; }
 .nf.on { color: #58a6ff; }
 .st { grid-column: 5; grid-row: 1 / 3; border: 1px solid hsl(var(--border)); background: none; color: inherit;
   border-radius: 6px; font-size: 11px; padding: 4px 0; font-weight: 600; cursor: pointer; }
+.st[data-quick] { grid-row: 1; }   /* Start above Done */
+.st + .st { grid-row: 2; }
 .st:hover { background: #2da44e; border-color: #2da44e; color: #fff; }
 .desc { grid-column: 2 / 6; margin: 4px 0 2px; font-size: 12px; line-height: 1.4; color: hsl(var(--muted-foreground)); }
 .dn { opacity: .55; } .dn .t { text-decoration: line-through; }

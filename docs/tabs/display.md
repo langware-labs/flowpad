@@ -154,6 +154,8 @@ landing on a Vibe process URL (`/dock/vibe/<process>`, whose address states the 
 — the effective mode is not settled at loader time) to the display it left off on,
 `replace()`, **unconditionally, every time** — there is no once-per-session memory
 any more. `NavigationActions.openDock`'s same-URL no-op is what stops it looping.
+A framed `/win/` view (forkit's per-issue terminal) is the exception: it stays on its
+session, because the last display can be the very page that frames it.
 
 An earlier version required the workspace's active-display Tab row to be visible,
 as a record that the user still HAS a display. It does not work: the row is minted

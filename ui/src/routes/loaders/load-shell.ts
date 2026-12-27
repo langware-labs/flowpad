@@ -311,9 +311,10 @@ export async function resolveWorkspaceDock(dock: DockPointer): Promise<DockPoint
   return saved && saved !== ViewMode.Vibe ? detach() : dock;
 }
 
-/** A cold landing resumes a display pin unless its child was closed or moved. */
+/** A cold landing resumes a display pin unless its child was closed or moved. A framed view (forkit's
+ *  terminal) never does: the pin can be the very page that frames it. */
 export function restoreDisplayRedirect(processId: string, requestPath: string, carry?: ProcessRouteCarry): string | null {
-  if (carry?.viewMode !== ViewMode.Vibe) return null;
+  if (carry?.embedded || carry?.viewMode !== ViewMode.Vibe) return null;
 
   const process = AgenticProcess.getByIdFromCache<AgenticProcess>(processId);
   const lastShown = (process?.context_data as { last_shown?: ShowTarget } | undefined)?.last_shown;
