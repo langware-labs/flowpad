@@ -102,6 +102,38 @@ async def test_tag_drop_parity_server_action_and_cli(tmp_path, tag, ok):
         assert printed == [*answer.data["problems"], "REFUSED: nothing removed"]
 
 
+@pytest.mark.parametrize("statements", [
+    [{"text": "Reworded.", "basis": "stated"}],
+    [{"text": "Another."}],  # removed
+    [{"text": "A test names its rules."}],  # no longer stated
+    None,  # the whole block dropped
+])
+async def test_a_stated_statement_is_refused_by_server_action_and_cli(tmp_path, statements):
+    tag, rule = "--parity--.rules", "  - text: A test names its rules.\n"
+    doc = DOC.replace(rule, f"{rule}    basis: stated\n")
+    assert doc != DOC
+    project = await _create_stub_project(tmp_path / "action", doc)
+    (tmp_path / "command" / "docs").mkdir(parents=True)
+    by_action, by_command = (tmp_path / side / "docs" / "machines.md" for side in ("action", "command"))
+    by_command.write_bytes(doc.encode())
+    target = ["--doc", str(by_command), "--tag", tag, "--root", str(by_command.parent)]
+    at = {"project_id": project.id, "expected_revision": content_revision(doc.encode())}
+
+    if statements is None:
+        command = CliRunner().invoke(tag_app, ["drop", *target])
+        answer = await Tag(name=tag).drop_action(TagDropSpec(**at))
+    else:
+        block = {"statements": statements}
+        command = CliRunner().invoke(tag_app, ["put", *target, "--kind", "statements", "--json", json.dumps(block)])
+        answer = await Tag(name=tag).put_action(TagPutSpec(**at, kind="statements", block=block))
+
+    assert command.exit_code != 0 and answer.status_code == 400, command.output
+    assert by_action.read_bytes() == by_command.read_bytes() == doc.encode()
+    printed = command.output.replace(str(by_command.resolve()), str(by_action.resolve())).splitlines()
+    assert "A test names its rules." in printed[0]
+    assert printed == [*answer.data["problems"], f"REFUSED: nothing {'removed' if statements is None else 'written'}"]
+
+
 async def test_the_first_put_creates_the_doc_and_a_stale_one_is_refused(tmp_path):
     project = await _create_stub_project(tmp_path / "new", doc=None)
     tag = Tag(name="--parity_new--.rules")
