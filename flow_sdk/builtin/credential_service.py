@@ -606,7 +606,10 @@ async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> No
             connection=ConnectionNeedSpec(provider=str(held.get("provider") or ""), scopes=list(held.get("scopes") or [])),
             why=str(held.get("needed_for") or ""),
         )
-        await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+        try:
+            await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+        except (ValueError, OSError) as exc:
+            raise CredentialError(str(exc)) from exc
     await asyncio.to_thread(remove_path, file.parent)
     await reindex_paths([str(file)])
 
