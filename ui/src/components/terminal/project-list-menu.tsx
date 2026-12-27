@@ -43,6 +43,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/u
 import { WikiButton } from '@src/components/wiki-tip/WikiButton';
 import { hubProjectUrl } from '@src/lib/hub-page-url';
 import { openExternal } from '@src/lib/open-external';
+import { projectRecencyMs } from '@src/lib/project-recency';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { Cloud, FolderOpen, Github, Globe, Loader2, Plus, RotateCcw, X } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
@@ -283,12 +284,19 @@ export function SectionHairlineTitle({
   );
 }
 
-// Sort: alphabetical by display name, projectId tie-break. Deliberately NOT
-// current-first or state-ranked — the list keeps a stable order as the user
-// switches projects or buckets change state; the current row is highlighted
-// instead of moved.
+/** When the bucket's project was last used; 0 when unknown (loading / missing), so it sorts last. */
+function bucketRecencyMs(bucket: TabProjectBucket): number {
+  const p = bucket.project;
+  return (p && projectRecencyMs({ last_active_at: p.last_active_at, modified_at: p.updated_date })) || 0;
+}
+
+// Sort: the project used last comes first; display name, then projectId, break ties.
 function compareBuckets(a: TabProjectBucket, b: TabProjectBucket): number {
-  return bucketDisplayName(a).localeCompare(bucketDisplayName(b)) || a.projectId.localeCompare(b.projectId);
+  return (
+    bucketRecencyMs(b) - bucketRecencyMs(a) ||
+    bucketDisplayName(a).localeCompare(bucketDisplayName(b)) ||
+    a.projectId.localeCompare(b.projectId)
+  );
 }
 
 function bucketRowLabel(bucket: TabProjectBucket): string {
@@ -1017,6 +1025,7 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
           // WikiTip: WikiTip is a one-line help tip, this is a navigation menu.
           const mountPath = bucket.project?.fs_storage_mount_path ?? null;
           const folderMismatch = bucket.project?.folderNameMismatch ?? null;
+          const lastActiveMs = bucketRecencyMs(bucket);
           const selectButton = (
             <button
               type="button"
@@ -1039,6 +1048,15 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
               {isMissing && !isRecovering ? (
                 <span className="shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
                   <Trans>recover</Trans>
+                </span>
+              ) : null}
+              {lastActiveMs ? (
+                <span
+                  className="shrink-0 text-xs text-muted-foreground"
+                  title={new Date(lastActiveMs).toLocaleString()}
+                  data-testid={`project-last-active-${bucket.projectId}`}
+                >
+                  {formatTimeAgo(new Date(lastActiveMs))}
                 </span>
               ) : null}
               <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">

@@ -56,6 +56,21 @@ describe('isPathInside — cross-platform containment', () => {
 });
 
 describe('buildProjectTreeRows — parent → subproject nesting', () => {
+  it('puts the project used last first; one with no known time keeps the name order, after them', () => {
+    const used = (name: string, last_active_at: number) => {
+      const b = bucket(name, `/work/${name}`);
+      Object.assign(b.project!, { last_active_at });
+      return b;
+    };
+    const rows = buildProjectTreeRows([
+      bucket('zed', '/work/zed'),
+      used('old', 1000),
+      used('new', 2000),
+      bucket('abe', '/work/abe'),
+    ]);
+    expect(order(rows)).toEqual(['new', 'old', 'abe', 'zed']);
+  });
+
   it('nests subprojects under their parent and keeps siblings alphabetical', () => {
     const rows = buildProjectTreeRows([
       bucket('app', '/work/app'),
