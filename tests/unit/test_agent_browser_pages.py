@@ -8,6 +8,7 @@ import json
 import socket
 import subprocess
 import time
+import urllib.request
 
 import pytest
 
@@ -134,8 +135,6 @@ async def test_a_channel_keeps_one_tab_reused_run_after_run(managed, site):
 @pytest.mark.long  # ~1s: starts a real browser
 def test_a_run_with_its_own_tab_sees_only_that_tab(window):
     """Through ``one_tab_cdp`` the browser lists one page: the run's. Playwright MCP then has nothing to select."""
-    import urllib.request
-
     from websockets.sync.client import connect
 
     from flow_sdk.core.one_tab_cdp import OneTab
@@ -172,6 +171,22 @@ def test_a_quiet_run_s_page_sees_nobody_at_it(window, quiet):
             _ask(run, "Input.dispatchMouseEvent", session, type=press, x=20, y=20, button="left", clickCount=1)
         had = _ask(run, "Runtime.evaluate", session, expression="had", returnByValue=True)["result"]["result"]["value"]
     assert had == ([False, "click"] if quiet else [True, "mousemove", "keydown", "click"])
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_a_tab_that_only_just_opened_is_made_quiet(window):
+    """The browser reloads at once, ahead of what a page still opening has yet to hear: it came back with somebody at it."""
+    from websockets.sync.client import connect
+
+    from flow_sdk.core.one_tab_cdp import OneTab
+
+    with urllib.request.urlopen(f"http://127.0.0.1:{window}/json/version", timeout=2) as resp:
+        upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
+    for _ in range(3):
+        mine = _open(window, "data:text/html,<title>mine</title>")
+        assert OneTab(upstream, mine, quiet=True).start()
+        with connect(f"ws://127.0.0.1:{window}/devtools/page/{mine}") as ws:
+            assert _ask(ws, "Runtime.evaluate", expression="document.hasFocus()")["result"]["result"]["value"] is False
 
 
 @pytest.mark.long  # ~1s: starts a real browser

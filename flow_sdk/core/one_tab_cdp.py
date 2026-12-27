@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from websockets.asyncio.client import connect
@@ -84,11 +85,21 @@ class OneTab:
     async def _tell_nobody(self) -> None:
         """A quiet tab's own line to its page, held as long as this endpoint: the browser forgets the script with it."""
         page = await connect(f"{self.upstream.split('/devtools/')[0]}/devtools/page/{self.target}", max_size=None)
-        for method, params in (("Page.enable", {}), ("Page.addScriptToEvaluateOnNewDocument", {"source": _NOBODY}), ("Page.reload", {})):
+
+        async def heard(last: Callable[[dict], bool]) -> None:
+            while True:
+                said = json.loads(await page.recv())
+                if "error" in said:
+                    raise RuntimeError(f"the page could not be told nobody is at it: {said['error'].get('message')}")
+                if last(said):
+                    return
+
+        # One at a time: the browser reloads at once, ahead of what a page still opening has yet to hear.
+        for method, params in (("Page.enable", {}), ("Page.addScriptToEvaluateOnNewDocument", {"source": _NOBODY})):
             await page.send(self._own(method, params))
-        while not _new_page(said := json.loads(await page.recv())):  # until then the page is one that was not told
-            if "error" in said:
-                raise RuntimeError(f"the page could not be told nobody is at it: {said['error'].get('message')}")
+            await heard(lambda said: said.get("id") == self._next)
+        await page.send(self._own("Page.reload", {}))
+        await heard(_new_page)  # until then the page is one that was not told
         self._line = asyncio.create_task(_unheard(page))
 
     def _own(self, method: str, params: dict, session: str = "") -> str:
