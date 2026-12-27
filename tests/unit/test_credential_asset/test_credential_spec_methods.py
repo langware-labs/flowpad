@@ -5,6 +5,11 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from flow_sdk.builtin.credential import write_setup_choice
+from flow_sdk.builtin.credential_service import save_credential
+from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.builtin.user import User
+from flow_sdk.request_context.methods import set_user_credentials
 from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, authored, rewritten, satisfied_method
 
 DRIVERS = Path(__file__).resolve().parents[3] / "flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver"
@@ -102,3 +107,21 @@ def test_shipped_credentials_are_written_with_methods(path):
     raw = json.loads((DRIVERS / path / "credential.json").read_text())
     assert "ways" not in raw and raw["signin_methods"][raw["recommended"]]["connection"]
     assert not any("way" in v or v.get("kind") == "oauth" for v in raw["vars"].values())
+
+
+@pytest.mark.asyncio
+async def test_google_sign_in_excludes_saved_gmail_app_password_fields(home):
+    user = User(uname="local", name="local")
+    await user.save()
+    grant = {"email": "new@example.test", "access_token": "test-token", "scopes": ["https://mail.google.com/"]}
+    await set_user_credentials(user, "google_gmail_credentials", grant, user.id)
+    manifest = json.loads((DRIVERS / "gmail/agentic-assets/credential/gmail/credential.json").read_text())
+    saved = {"GMAIL_ADDRESS": "old@example.test", "GMAIL_APP_PASSWORD": "test-password"}
+    spec = await save_credential(manifest=manifest, scope="user", values=saved, require_setup=False)
+    await write_setup_choice(spec, "signin")
+
+    driver = await DataDriver.get("gmail")
+    source = await driver.open(driver.create_source(name="Inbox"))
+    mailbox = source._mailbox()
+    assert source.credentials.choice == "signin" and mailbox.token
+    assert (mailbox.address, sorted(source.credentials.values)) == (grant["email"], [])

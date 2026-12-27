@@ -78,6 +78,7 @@ from flow_sdk.worldview.models import AgentMode
 if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
     from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.flow_json_spec import DependencyState
     from flow_sdk.schema.data_spec.git_share_spec import GitShare
     from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec
@@ -1518,9 +1519,9 @@ class Project(SetupSkippable, Entity):
 
     @action.post(action_name="setup-skip")
     async def setup_skip_action(
-        self, typeid: str = "", scope: str = "local", name: str = "", note: str = ""
+        self, typeid: str = "", scope: str = "local", name: str = "", note: str = "", group: Optional[str] = None
     ) -> "ApiResponse":
-        """`POST /project/<id>/setup-skip {typeid, scope, name?, note?}` — skip a requirement of this project's setup:
+        """`POST /project/<id>/setup-skip {typeid, scope, name?, group?, note?}` — skip a setup requirement:
         ``local`` marks its record on this machine; ``always`` removes its asset from the project and stages
         that in git (a dependency: ``typeid`` is the project's and ``name`` the dependency's). Answers with the
         readiness that follows."""
@@ -1530,7 +1531,7 @@ class Project(SetupSkippable, Entity):
         if not typeid:
             return ApiFailResponse(message="typeid is required", status_code=400)
         try:
-            await skip_requirement(self, typeid, scope=scope, name=name, note=note, by=current_user_id())
+            await skip_requirement(self, typeid, scope=scope, name=name, group=group, note=note, by=current_user_id())
         except SkipRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
@@ -1550,14 +1551,14 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
 
     @action.post(action_name="setup-unskip")
-    async def setup_unskip_action(self, typeid: str = "", name: str = "") -> "ApiResponse":
-        """`POST /project/<id>/setup-unskip {typeid, name?}` — undo a local skip. Answers with the readiness."""
+    async def setup_unskip_action(self, typeid: str = "", name: str = "", group: Optional[str] = None) -> "ApiResponse":
+        """`POST /project/<id>/setup-unskip {typeid, name?, group?}` — undo a local skip and return readiness."""
         from flow_sdk.builtin.project_setup import SkipRefused, readiness_of, unskip_requirement  # noqa: PLC0415
 
         if not typeid:
             return ApiFailResponse(message="typeid is required", status_code=400)
         try:
-            await unskip_requirement(self, typeid, name=name)
+            await unskip_requirement(self, typeid, name=name, group=group)
         except SkipRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
@@ -1818,6 +1819,13 @@ class Project(SetupSkippable, Entity):
         if rid and is_valid_entity_id(rid):
             return rid
         return mint_uuid()
+
+    async def inline_credential(self, name: str) -> Optional["CredentialSpec"]:
+        """The inline declaration an installed root supplies for an explicit credential setup."""
+        from flow_sdk.builtin.project_setup import _needs_of_roots  # noqa: PLC0415
+
+        pack = (await _needs_of_roots(self)).packs.get(name)
+        return pack.inline if pack else None
 
     def env_file_path(self, environment: Optional[str] = None) -> "Path | None":
         """This project's env file for ``environment`` (default ``development``: ``.env.local``), or

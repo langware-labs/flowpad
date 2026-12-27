@@ -75,6 +75,8 @@ export interface ConnectionSpec {
   credential_ref: string;
   /** OAuth scopes the grant asks for. */
   scopes: string[];
+  /** Recorded for this account's token. Empty or absent when the grant is unknown. */
+  granted_scopes?: string[];
   /** The env vars an API-key credential is made of. Names only, never values. */
   env_vars: string[];
 }

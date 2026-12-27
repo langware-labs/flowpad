@@ -19,10 +19,10 @@ from flow_sdk.builtin import project_setup
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
 from flow_sdk.core.oauth import provider_probe
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec, DataDriverSpec
 from flow_sdk.sources.families import RecordSource
 from flow_sdk.sources.protocols import Verdict
-from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = [
     pytest.mark.asyncio,
@@ -147,10 +147,6 @@ async def test_a_setup_that_fell_short_stays_the_record_after_the_load_pass(tmp_
 
 
 async def test_the_sign_in_says_what_it_is_for_in_the_drivers_words_before_and_after_verify(probe):
-    from types import SimpleNamespace
-
-    from flow_sdk.builtin.data_source import _declared_sign_in
-
     manifest = DataDriverSpec.model_validate({
         "schema": 1, "name": PROVIDER, "dependencies": dependencies_of_auth({"connector": "github"}),
         "permissions": {
@@ -162,8 +158,8 @@ async def test_the_sign_in_says_what_it_is_for_in_the_drivers_words_before_and_a
     })
     DataDriver.register(DataDriver.for_class(_SignedIn, manifest, kind="datasource.test.signin"))
     read = "Read the repository's files."  # the read reason, never the write-back one
-    assert _declared_sign_in(SimpleNamespace(manifest=manifest)).why == read
     src = await _source()
+    assert src.needs()[0].why == read
     await src.verify()
     (need,) = src.setup_needs
     assert need.why == read
@@ -257,3 +253,4 @@ async def test_a_source_in_a_scope_group_is_checked_against_that_groups_grant(pr
     await src.verify()
     (need,) = src.setup_needs
     assert (need.state, need.why) == ("missing_scopes", "Read the mailbox.")
+    assert (need.group, need.scopes) == ("gmail", ["mail"])

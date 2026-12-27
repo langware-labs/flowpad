@@ -95,8 +95,7 @@ export interface ConnectionsManagerProps {
 
 // Extended OAuth connection type that includes providerName for internal use
 /**
- * How many columns the Connections table has — Provider · Sign-in · Access
- * requested · Status · Used by · Actions.
+ * How many columns the Connections table has — Provider · Sign-in · Access · Status · Used by · Actions.
  *
  * Exported because several files render rows into this one `<TableBody>` and each
  * needs it for a full-width row. Deliberately not counting them here: a comment
@@ -112,50 +111,41 @@ function providerRows(
   base: ExtendedOAuthConnection,
 ): ExtendedOAuthConnection[] {
   const mine = (rows ?? []).filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName);
-  const first = mine[0];
-  const own = first ? { ...base, who: first.identity, canAddAccount: !!first.account_key } : base;
-  const seen = new Set<string>(first ? [first.group ?? ''] : []);
-  const further = mine.slice(1).map((r) => {
-    // A group's first row is named by the group; a further account of it by the account too.
-    const group = r.group ?? '';
-    const firstOfGroup = !seen.has(group);
+  if (!mine.length) return [base];
+  const seen = new Set<string>();
+  return mine.map((row, index) => {
+    const group = row.group ?? '';
+    const suffix = seen.has(group) ? `${group}:${row.account_key}` : group;
     seen.add(group);
+    const grant = row.connected ? GrantStatus.HELD : GrantStatus.NONE;
     return {
       ...base,
-      id: firstOfGroup ? `${base.id}:${group}` : `${base.id}:${group}:${r.account_key}`,
-      provider: r.display_name,
-      status: ConnectionStatus.DISCONNECTED,
-      scopes: r.scopes,
-      group: r.group,
-      // The group's first account is the one read when none is named, so only a further one is named.
-      account: firstOfGroup ? undefined : r.account_key,
-      who: r.identity,
-      canAddAccount: !!r.account_key,
-      groupGrant:
-        r.state === ConnectionState.NeedsReauth
-          ? GrantStatus.NEEDS_REAUTH
-          : r.connected
-            ? GrantStatus.HELD
-            : GrantStatus.NONE,
+      id: index ? `${base.id}:${suffix}` : base.id,
+      provider: index ? row.display_name : base.provider,
+      status: index ? ConnectionStatus.DISCONNECTED : base.status,
+      scopes: row.scopes,
+      grantedScopes: row.granted_scopes,
+      group: row.group,
+      account: row.account_key || undefined,
+      who: row.identity,
+      grant: row.state === ConnectionState.NeedsReauth ? GrantStatus.NEEDS_REAUTH : grant,
     };
   });
-  return [own, ...further];
 }
 
 interface ExtendedOAuthConnection extends OAuthConnection {
   providerName: string;
   kind?: OAuthFlowKind;
   scopes?: string[];
+  grantedScopes?: string[];
   icon?: string;
-  /** A further scope group's row (Gmail beside Drive): its own sign-in, its grant from the backend list. */
+  /** The default row keeps its project placement. Each group has its own grant. */
   group?: string;
-  groupGrant?: GrantStatus;
-  /** A further account's row (a second mailbox): the account its sign-in, test and delete are for. */
+  grant: GrantStatus;
+  /** The account its sign-in, test and delete are for. */
   account?: string;
   /** Whose account the row is, as the provider names it (an address). */
   who?: string;
-  /** The provider says whose account a sign-in was, so another one can be added beside it. */
-  canAddAccount?: boolean;
 }
 
 /** The Status column answers ONE question: is my account connected to this
@@ -193,11 +183,25 @@ const GRANT_STATE: Record<GrantStatus, ConnectionState> = {
 //: the full list is a hover away and was never scannable as chips anyway.
 const SCOPES_SHOWN = 1;
 
-/** The scopes cell: one chip, a count, and the rest a hover away.
- *
- *  The reveal itself is `MoreOnHover` — shared with the credential cell next
- *  door, which had the same dead `title` attribute.
- */
+function ScopeAccess({ connection }: { connection: ExtendedOAuthConnection }) {
+  const connected = connection.grant === GrantStatus.HELD;
+  const granted = connected && connection.grantedScopes?.length ? connection.grantedScopes : undefined;
+  const scopes = granted ?? connection.scopes;
+  return (
+    <div className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
+      {connected && !granted && (
+        <span>
+          <Trans>Granted</Trans> · <Trans>Unknown</Trans>
+        </span>
+      )}
+      {granted ? <Trans>Granted</Trans> : <Trans>Requested</Trans>}
+      <div data-testid={`connection-scopes-${connection.id}`}>
+        {scopes?.length ? <ScopeChips scopes={scopes} /> : <Trans>Shown at approval</Trans>}
+      </div>
+    </div>
+  );
+}
+
 function ScopeChips({ scopes }: { scopes: string[] }) {
   const shown = scopes.slice(0, SCOPES_SHOWN);
   const hidden = scopes.length - shown.length;
@@ -407,6 +411,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
         connectedAt: connectionTimestamps[provider.name.toLowerCase()],
         kind: provider.kind,
         scopes: provider.scopes,
+        grant: grantStatuses[provider.name],
         icon: provider.icon,
       }))
       .flatMap((row) => providerRows(consolidated, row));
@@ -530,10 +535,15 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     const displayName = provider.display_name || provider.name;
 
     const row = allConnections.find((c) => c.id === connectionId);
+    // First sign-in comes from Add. Only a named group's scopes describe the user's token:
+    // an ungrouped provider can publish application permissions instead.
+    const request = row ?? consolidated?.find((r) => r.kind === ConnectionKind.OAuth && r.provider === provider.name);
+    const group = request?.group;
+    const scopes = group && request?.scopes?.length ? request.scopes : undefined;
     // Adding an account names none: the provider asks which.
     const account = options.addAccount ? undefined : row?.account;
     try {
-      await connect(connectionId, provider.name, undefined, { ...options, group: row?.group, account });
+      await connect(connectionId, provider.name, undefined, { ...options, group, account, scopes });
     } catch (error) {
       // Surfaced, not just logged: every failure here (a provider this instance
       // cannot complete a flow for, a backend refusal) used to land in the
@@ -773,7 +783,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                 <Trans>Sign-in</Trans>
               </TableHead>
               <TableHead>
-                <Trans>Access requested</Trans>
+                <Trans>Access</Trans>
               </TableHead>
               <TableHead className="w-[200px]">
                 <Trans>Status</Trans>
@@ -804,7 +814,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
               // Grant vs placement: `grant` says whether the user holds the
               // credential at all (answerable with no project); `status` says
               // what the selected project sees.
-              const grant = connection.groupGrant ?? grantStatuses[connection.providerName] ?? GrantStatus.NONE;
+              const { grant } = connection;
               const held = grant !== GrantStatus.NONE;
               const attachedProjects = usage[connection.providerName] ?? NO_PROJECTS;
               return (
@@ -839,16 +849,8 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                     )}
                   </TableCell>
 
-                  <TableCell data-testid={`connection-scopes-${connection.id}`}>
-                    {connection.scopes?.length ? (
-                      <ScopeChips scopes={connection.scopes} />
-                    ) : (
-                      // Not "no scopes" — the side that owns the flow did not
-                      // publish them. Saying "none" would be a lie.
-                      <span className="text-xs text-muted-foreground/60">
-                        <Trans>Shown at approval</Trans>
-                      </span>
-                    )}
+                  <TableCell>
+                    <ScopeAccess connection={connection} />
                   </TableCell>
 
                   <TableCell>
@@ -882,7 +884,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                   </TableCell>
 
                   <TableCell data-testid={`connection-usage-${connection.id}`}>
-                    {held && !connection.group ? (
+                    {held && connection.id === connection.providerName.toLowerCase() ? (
                       <UsageCell
                         projects={projects ?? []}
                         attached={attachedProjects}
@@ -1000,7 +1002,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                               <RefreshCw className="me-2 h-3.5 w-3.5" />
                               <Trans>Reconnect</Trans>
                             </DropdownMenuItem>
-                            {connection.canAddAccount && (
+                            {connection.account && (
                               <DropdownMenuItem
                                 onSelect={() => void handleConnect(connection.id, { addAccount: true })}
                                 data-testid={`connection-add-account-${connection.id}`}

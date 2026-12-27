@@ -29,7 +29,7 @@ from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
 from flow_sdk.builtin.message_channel_routes import _claims_for
 from flow_sdk.builtin.source_messaging import SourceMessaging
-from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
+from flow_sdk.builtin.source_needs import _read_why, _sign_in_need, connection_need
 from flow_sdk.builtin.source_routing import SourceRouting
 from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
@@ -540,10 +540,9 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             if conn is None or dep.optional or (conn.provider, conn.group) in out:
                 continue
             title = shipped_provider_title(conn.provider) or conn.provider.title()
-            need = _sign_in_need(conn.provider, title, "unverified", why=_read_why(manifest))
-            out[(conn.provider, conn.group)] = need.model_copy(update={"group": conn.group})
-        if not out and (legacy := _declared_sign_in(stype)) is not None:
-            return [legacy]
+            out[(conn.provider, conn.group)] = _sign_in_need(
+                conn.provider, title, "unverified", why=_read_why(manifest), group=conn.group
+            )
         return list(out.values())
 
     async def set_secret_store(self, store) -> None:
@@ -1974,13 +1973,15 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         return states
 
     async def _signs_in(self) -> bool:
-        """Whether this source reads through a provider's sign-in (its driver's connection, or the connection
-        sign-in of the Credential it names) — all its setup needs is then the person's, never a project's."""
+        """A person's source can set up a connection or any method of its sign-in Credential."""
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-        from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import credential_of  # noqa: PLC0415
 
-        await DataDriver.find(self.provider or "")  # the manifest ``needs`` reads
-        return bool(self.needs()) or await credential_sign_in(self) is not None
+        driver = await DataDriver.find(self.provider or "")  # the manifest ``needs`` reads
+        if self.needs():
+            return True
+        spec = await credential_of(self, driver)
+        return bool(spec and spec.signin_methods)
 
     async def setup_project(self):
         """The project whose setup tree holds this source's node: the one that owns its file (the row's
@@ -2162,33 +2163,32 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             return None
         title = shipped_provider_title(ref.provider) or ref.provider.title()
         detail = f"Several {title} accounts are signed in. Choose the one {self.name or self.provider} reads."
-        need = _sign_in_need(ref.provider, title, "choose_account", detail)
-        return need.model_copy(update={"group": ref.group, "accounts": accounts})
+        need = _sign_in_need(ref.provider, title, "choose_account", detail, group=ref.group)
+        return need.model_copy(update={"accounts": accounts})
 
     async def _missing_grant(self, provider: str, manifest) -> Optional[SetupNeedSpec]:
         """A working sign-in that lacks a scope THIS source needs (a read-only grant for a source that writes
         back): the sign-in need again, saying — in the driver's words — what the missing permission is for.
         What the source needs is ``requirements_of_source``'s answer, so Verify and Setup never disagree."""
         from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-        from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import required_grants  # noqa: PLC0415
         from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
         from flow_sdk.core.oauth.provider_registry import grant_gap, granted_scopes, group_credentials  # noqa: PLC0415
 
         connector = str(manifest.auth.connector or "")
-        wants = [
-            (req, grant[1])
-            for req in await requirements_of_source(self)
-            if (grant := connection_of(req)) is not None and grant[0] == connector and grant[1]
-        ]
-        if not wants:
+        group = str(manifest.auth.group or "")
+        wants = await required_grants(self, connector, group)
+        if not any(scopes for _, scopes in wants):
             return None
         # One read of THIS source's scope group's grant (Gmail's token, not Drive's), whatever the needs.
-        name = await group_credentials(provider, str(manifest.auth.group or ""), self.connection_account)
+        name = await group_credentials(provider, group, self.connection_account)
         granted = await granted_scopes(provider, await _connection_user(), name=name)
         for req, scopes in wants:
             if missing := [s for s in scopes if granted and s not in granted]:
                 title = shipped_provider_title(provider) or provider.title()
-                return _sign_in_need(provider, title, "missing_scopes", grant_gap(missing), req.why)
+                return _sign_in_need(
+                    provider, title, "missing_scopes", grant_gap(missing), req.why, group=group, scopes=missing
+                )
         return None
 
     async def _verify_credentials(self) -> Optional[SetupNeedSpec]:
@@ -2224,8 +2224,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         detail = str(exc) or "The sign-in was refused"
         if ref is not None and getattr(ref, "provider", ""):
             title = shipped_provider_title(ref.provider) or ref.provider.title()
-            need = _sign_in_need(ref.provider, title, "refused", detail=detail).model_copy(
-                update={"group": getattr(ref, "group", "") or "", "scopes": list(exc.missing_scopes)}
+            need = _sign_in_need(
+                ref.provider, title, "refused", detail, group=getattr(ref, "group", "") or "", scopes=exc.missing_scopes
             )
         else:
             need = SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)

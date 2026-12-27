@@ -91,6 +91,7 @@ export interface OAuthMessage extends BaseMessage {
   // that screen can confirm without a follow-up read. Absent from older senders.
   provider?: string | null;
   identity?: string | null;
+  account_key?: string | null;
   code?: string | null;
 }
 

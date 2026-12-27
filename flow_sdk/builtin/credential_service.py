@@ -52,8 +52,10 @@ from flow_sdk.secrets import access as vault_state
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.credential import Credential
+    from flow_sdk.builtin.credential_resolver import CredentialPairs
     from flow_sdk.builtin.deployment import Deployment
     from flow_sdk.builtin.project import Project
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec
 
 logger = logging.getLogger(__name__)
@@ -78,11 +80,34 @@ _MANIFEST_FIELDS = (
 )
 
 
-def _manifest_of(spec: "Credential") -> dict[str, Any]:
+def _manifest_fields(spec: "Credential | CredentialSpec") -> dict[str, Any]:
+    return {key: getattr(spec, key) for key in _MANIFEST_FIELDS}
+
+
+def with_inline_credentials(
+    project: Optional["Project"], pairs: "CredentialPairs", inline: Iterable["CredentialSpec"]
+) -> "CredentialPairs":
+    """Append missing inline declarations for status and loading without installing an asset."""
+    from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
+
+    seen = {spec.name for spec, _ in pairs}
+    missing = {spec.name: spec for spec in inline if spec.name not in seen}
+    if not missing:
+        return pairs
+    scope = project_scope(project) if project is not None else user_scope()
+    result = list(pairs)
+    for name, spec in missing.items():
+        fields = _manifest_fields(spec)
+        fields["derived"] = True
+        result.append((Credential(name=name, scope=scope.scope, project_id=scope.project_id, **fields), scope))
+    return result
+
+
+def _manifest_of(spec: "Credential | CredentialSpec") -> dict[str, Any]:
     """``spec`` as the manifest ``save_credential`` takes — what re-saving it would write."""
     from flow_sdk.schema.data_spec.credential_spec import authored  # noqa: PLC0415
 
-    manifest = {"name": spec.name, **{field: getattr(spec, field) for field in _MANIFEST_FIELDS}}
+    manifest = {"name": spec.name, **_manifest_fields(spec)}
     return authored(manifest)
 
 
@@ -300,7 +325,7 @@ async def save_credential(
     if clash:
         raise CredentialError(clash)
 
-    fields = {name: getattr(parsed, name) for name in _MANIFEST_FIELDS}
+    fields = _manifest_fields(parsed)
     if existing is not None:
         spec = existing
         for name, value in fields.items():
@@ -436,8 +461,7 @@ async def template_named(name: str) -> Optional["Credential"]:
 async def credential_named(name: str, project: Optional["Project"], *, declare: bool = False) -> Optional["Credential"]:
     """The credential ``name`` as ``project`` sees it (its own, else the user's).
 
-    With ``declare``, a name neither scope has is added from the shipped template of that name —
-    into the project, or the user scope for a provider key — with no values.
+    With ``declare``, add a missing credential from its inline declaration or shipped template.
     """
     from flow_sdk.builtin.credential import Credential, CredentialAmbiguous, CredentialNotFound  # noqa: PLC0415
 
@@ -448,7 +472,8 @@ async def credential_named(name: str, project: Optional["Project"], *, declare: 
     except CredentialNotFound:
         if not declare:
             return None
-    template = await template_named(name)
+    inline = await project.inline_credential(name) if project is not None else None
+    template = inline or await template_named(name)
     if template is None:
         raise CredentialError(f"no credential or template named {name!r}")
     scope = SCOPE_USER if template.lm_provider or project is None else SCOPE_PROJECT
@@ -456,6 +481,7 @@ async def credential_named(name: str, project: Optional["Project"], *, declare: 
         manifest={**_manifest_of(template), "derived": scope == SCOPE_PROJECT},  # for a root's need, gone with it
         scope=scope,
         project_id=str(project.id) if project is not None else None,
+        require_setup=inline is None,
     )
 
 
@@ -606,7 +632,10 @@ async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> No
             connection=ConnectionNeedSpec(provider=str(held.get("provider") or ""), scopes=list(held.get("scopes") or [])),
             why=str(held.get("needed_for") or ""),
         )
-        await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+        try:
+            await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+        except (ValueError, OSError) as exc:
+            raise CredentialError(str(exc)) from exc
     await asyncio.to_thread(remove_path, file.parent)
     await reindex_paths([str(file)])
 
@@ -1316,6 +1345,7 @@ async def load(
     placement: Any = None,
     credential: str = "",
     strict: bool = True,
+    pairs: Optional["CredentialPairs"] = None,
     compare: Optional[Mapping[str, str]] = None,
 ) -> dict[str, Any]:
     """``names``' values — THE one read of a Credential's values, for a command, a process and a data source
@@ -1323,11 +1353,16 @@ async def load(
     they are stored for the reader (``placement``: its deployment's store, default this computer's), then the
     vault for what is still missing. ``{values, missing: [{name, why}]}`` — what is not there is named with its
     reason, never dropped in silence. ``project``: the reader's, already read (else by ``project_id``);
+    ``pairs``: declarations already resolved by the caller, including inline ones.
     ``credential``: only that Credential's declarations; ``strict=False``: a vault that cannot answer names its
     variables missing instead of raising (a poll must not fail on it). ``compare``: values the caller already
     holds; also answers ``conflicts``, those of them and of the ones stored here that are not the vault's
     (:func:`_conflicts`). None: nothing is compared."""
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare, resolve_project_secrets  # noqa: PLC0415
+    from flow_sdk.builtin.credential_resolver import (  # noqa: PLC0415
+        credentials_in_scope,
+        declare,
+        resolve_project_secrets,
+    )
     from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
 
     if read is None:
@@ -1336,7 +1371,9 @@ async def load(
         from flow_sdk.secrets.errors import SecretStoreError as error  # noqa: PLC0415
 
     project = await get_project(project_id) if project is _BY_ID else project
-    pairs = [pair for pair in await credentials_in_scope(project) if not credential or pair[0].name == credential]
+    pairs = pairs if pairs is not None else await credentials_in_scope(project)
+    if credential:
+        pairs = [pair for pair in pairs if pair[0].name == credential]
     # A sign-in's variable is no stored one (``stored_var_names`` leaves it out): found on its Credential.
     signins = {n: v for spec, _ in pairs for n, v in (spec.vars or {}).items() if v.is_oauth}
     values: dict[str, str] = {}
@@ -1402,7 +1439,12 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     Of several sign-in methods: the one status names (``satisfied_method``); none met, what that one lacks."""
     from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_order, ways  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import (  # noqa: PLC0415
+        active_way,
+        other_method_vars,
+        way_order,
+        ways,
+    )
 
     project = await get_project(project_id)
     spec = await credential_named(name, project)
@@ -1423,7 +1465,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         method, uncovered = verdict.method, verdict.connection
     else:  # a row from before sign-in methods: the either-or is on its variables
         method = active_way(vars, spec.chosen, held.__contains__, grouped) or next(iter(way_order(vars, grouped=grouped)), "")
-    other = {m for way, members in grouped.items() if way != method for m in members}
+    other = other_method_vars(grouped, method)
     # Another method's variable is not asked for, nor an optional one nobody gave.
     missing = [
         m for m in got["missing"]

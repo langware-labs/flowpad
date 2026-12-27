@@ -30,10 +30,12 @@ async def test_only_the_initiating_tab_is_told(isolated):
     initiator, bystander = _connect(isolated, "tab-a"), _connect(isolated, "tab-b")
     flow = flows.start_flow(AuthFlowKind.HUB_CODE, "slack", initiator_connection_id="tab-a")
 
-    assert await flows.finish_flow(flow.flow_id, _ok()) is True
+    result = AuthFlowResult(status=AuthFlowStatus.SUCCESS, provider="slack", identity="me", account_key="second")
+    assert await flows.finish_flow(flow.flow_id, result) is True
 
     assert [m["oauth_request_id"] for m in initiator.sent] == [flow.flow_id]
     assert initiator.sent[0]["status"] == "success" and initiator.sent[0]["identity"] == "me"
+    assert initiator.sent[0]["account_key"] == "second"
     assert bystander.sent == []
 
 

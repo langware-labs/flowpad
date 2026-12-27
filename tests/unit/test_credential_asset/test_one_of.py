@@ -474,6 +474,25 @@ def paired() -> dict:
     )
 
 
+@pytest.mark.parametrize("mapping", [{"address": ADDRESS, "password": APP_PASSWORD}, {}])
+async def test_an_inline_sign_in_uses_the_credential_variables_before_renaming_them(project, mapping):
+    from flow_sdk.builtin.credential_store import project_scope
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.ingest.credentials import resolve_credentials
+    from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
+    from flow_sdk.secrets import SecretStore
+
+    driver = DataDriverSpec(name="probe", schema=1, dependencies={"mail": {"credential": paired(), "vars": mapping}})
+    store = SecretStore.from_ref(project_scope(project).env_file_ref())
+    await store.save({ADDRESS: "me@example.test", APP_PASSWORD: "abcd"})
+    source = DataSource(
+        name="probe", provider="probe", project_id=str(project.id), secret_store=store.ref if mapping else None
+    )
+    read = await resolve_credentials(driver, source)
+    assert read.choice == "app_password"
+    assert read.value("password" if mapping else APP_PASSWORD) == "abcd"
+
+
 async def test_a_way_is_its_members_and_a_sign_in_is_alone_in_its_way():
     from flow_sdk.schema.data_spec.credential_status_spec import ways
 

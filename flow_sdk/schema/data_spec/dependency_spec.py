@@ -22,6 +22,9 @@ from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec
 from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
+#: The vault used by a driver's machine-secret shorthand.
+MACHINE_VAULT = "machine"
+
 #: The targets an entry names exactly one of.
 TARGETS = ("ref", "source", "kind", "credential", "connection")
 
@@ -103,6 +106,21 @@ class DependencySpec(DataSpec):
         return self
 
     @property
+    def inline_credential(self) -> Optional[CredentialSpec]:
+        """A Credential with its own sign-in or variable mapping, beyond plain env or machine-secret shorthand."""
+        spec = self.credential
+        if not isinstance(spec, CredentialSpec):
+            return None
+        if spec.signin_methods:
+            return spec
+        for key, name in self.vars.items():
+            if key != name and name in spec.vars:
+                ref = spec.vars[name].secret_ref
+                if ref is None or ref.vault != MACHINE_VAULT:
+                    return spec
+        return None
+
+    @property
     def target(self) -> str:
         """Which of :data:`TARGETS` this entry names."""
         return next(t for t in TARGETS if getattr(self, t))
@@ -140,6 +158,8 @@ def sign_in_auth(dependencies: dict) -> Optional[dict]:
         return {"connector": conn.provider, "group": conn.group, "scopes": list(conn.scopes)}
     if isinstance(dep.credential, str):
         return {"credential": dep.credential, "vars": dict(dep.vars)} if dep.vars else None
+    if inline := dep.inline_credential:
+        return {"credential": inline.name, "vars": dep.vars or {n: n for n in inline.vars}}
     if isinstance(dep.credential, CredentialSpec) and dep.vars:
         variables = dep.credential.vars
         refs = {key: variables[env].secret_ref for key, env in dep.vars.items() if env in variables}

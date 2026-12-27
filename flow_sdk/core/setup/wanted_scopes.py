@@ -15,8 +15,21 @@ logger = logging.getLogger(__name__)
 
 async def use_point(provider: str, source_id: str) -> tuple[str, list[str]]:
     """``(scope group, extra scopes)`` of the data source a connect is for — one read of the source."""
+    from flow_sdk.builtin.source_requirements import source_sign_in  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
+
     source = await _source(source_id)
-    return (await _group_of(source), await _scopes_of(provider, source)) if source is not None else ("", [])
+    need = await source_sign_in(source) if source is not None else None
+    asked = (provider or "").strip().lower()
+    if need is None or (asked and need.name.lower() != asked):
+        return "", []
+    wanted = set(need.scopes)
+    local = get_local_provider(asked)
+    # For providers with no local scope list the hub alone bounds consent.
+    if local is not None and (local.scopes or local.optional_scopes):
+        wanted &= set(local.optional_scopes)
+        wanted -= set(local.scopes)
+    return need.group, sorted(wanted)
 
 
 async def scopes_for_source(provider: str, source_id: str) -> list[str]:
@@ -40,64 +53,6 @@ async def _source(source_id: str):
     except Exception:  # noqa: BLE001 — a connect never fails because this could not be asked
         logger.warning("[oauth] could not read source %s for its scopes", source_id, exc_info=True)
         return None
-
-
-async def _group_of(source) -> str:
-    from flow_sdk.builtin.source_requirements import auth_of  # noqa: PLC0415
-
-    auth = await auth_of(source)
-    if group := str(getattr(auth, "group", "") or ""):
-        return group
-    # A driver reading through a credential (Gmail): the group its sign-in way names.
-    from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
-
-    way = await credential_sign_in(source)
-    return way[1] if way is not None else ""
-
-
-async def _scopes_of(provider: str, source) -> list[str]:
-    from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
-    from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
-
-    asked = (provider or "").strip().lower()
-    local = get_local_provider(asked)
-    # A provider's own set covers sign-in only; each source asks for what it reads, always, and for
-    # what it writes back only when it is not read-only — a dataset's rows in its store, or its writes.
-    driver = await driver_of(str(source.provider or ""))
-    conns = [
-        d.connection for d in declared_dependencies(source, driver=driver).values()
-        if d.connection is not None and d.connection.provider.lower() == asked
-    ]
-    wanted = {s for c in conns for s in c.scopes}
-    if not getattr(source, "read_only", False):
-        wanted |= {s for c in conns for s in c.write_scopes}
-        if await _holds_rows(source):
-            wanted |= {s for c in conns for s in c.row_scopes}
-    # A driver signing in through its Credential (Gmail, Slack): that sign-in's scopes are the source's.
-    from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
-
-    way = await credential_sign_in(source)
-    if way is not None and way[0] == asked:
-        wanted |= set(way[2])
-    # A provider that publishes no list here (Slack) is bounded by the hub's manifest alone.
-    if local is not None and (local.scopes or local.optional_scopes):
-        wanted &= set(local.optional_scopes)
-        wanted -= set(local.scopes)
-    return sorted(wanted)
-
-
-async def _holds_rows(source) -> bool:
-    """Whether a dataset keeps its rows in ``source``'s store: keeping rows there writes."""
-    from flow_sdk.builtin.dataset import Dataset  # noqa: PLC0415
-
-    if not source.name:
-        return False
-    try:
-        return bool(await Dataset.get_all({"data_source": str(source.name)}))
-    except Exception:  # noqa: BLE001 — a connect never fails because this could not be asked
-        logger.warning("[oauth] could not list datasets kept in %s", source.id, exc_info=True)
-        return False
 
 
 __all__ = ["group_for_source", "scopes_for_source", "use_point"]

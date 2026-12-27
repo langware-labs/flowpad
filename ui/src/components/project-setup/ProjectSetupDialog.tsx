@@ -88,7 +88,10 @@ export const namesItself = (req: ProjectSetupRequirement) =>
   req.kind === 'dependency' || req.kind === 'source' || req.kind === 'webapp' || req.kind === 'automation';
 
 /** The name a row goes by, on the row and on a button that acts on it. */
-export const nameOf = (req: ProjectSetupRequirement) => (namesItself(req) ? req.name : req.title || req.name);
+export const nameOf = (req: ProjectSetupRequirement) => {
+  const name = namesItself(req) ? req.name : req.title || req.name;
+  return req.group ? `${name} (${req.group})` : name;
+};
 
 /**
  * What a row says beside its name: why it is not ready, else what the credential is needed for, else what is

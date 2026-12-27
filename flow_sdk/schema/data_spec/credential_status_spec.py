@@ -139,6 +139,11 @@ def ways(vars: Mapping[str, Any]) -> dict[str, list[str]]:
     return out
 
 
+def other_method_vars(grouped: Mapping[str, list[str]], method: str) -> set[str]:
+    """Variables exclusive to other sign-in methods. Shared variables belong to no group."""
+    return {name for way, members in grouped.items() if way != method for name in members}
+
+
 def way_named(vars: Mapping[str, Any], name: str, grouped: Optional[dict[str, list[str]]] = None) -> str:
     """The way ``name`` says — a way's own name, or a member var's name (the alias a choice stored before ways
     had names); ``""`` when it names neither. ``grouped``: ``ways(vars)``, when the caller has it already."""

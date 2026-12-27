@@ -44,11 +44,11 @@ export function SourceSetupDialogRoot() {
   return payload && <SourceSetupDialog source={payload.source} onClose={() => setOpen(false)} />;
 }
 
-/** The first sign-in the tree is stuck on — a `connection:<provider>` node not set up — or null. */
+/** The first pending sign-in. Older setup trees omit the scope group from the node id. */
 export function pendingConnection(
   tree: SetupTreeResult | null,
   needs: SetupNeed[] = [],
-): { provider: string; title: string; why: string; group: string } | null {
+): { nodeId: string; provider: string; title: string; why: string; group: string } | null {
   const walk = (node: SetupNodeResult | null): SetupNodeResult | null => {
     if (!node) return null;
     for (const child of node.children) {
@@ -59,11 +59,11 @@ export function pendingConnection(
   };
   const node = walk(tree?.root ?? null);
   if (!node) return null;
-  const provider = node.id.slice('connection:'.length);
+  const [, provider, group] = node.id.split(':');
   // The source names the sign-in it waits on (`setup_needs`); the node's label is only the fallback.
-  const need = needs.find((n) => n.name === provider);
+  const need = needs.find((n) => n.name === provider && (!group || n.group === group));
   const title = need?.title || node.label.replace(/ sign-in$/, '') || provider;
-  return { provider, title, why: need?.why ?? '', group: need?.group ?? '' };
+  return { nodeId: node.id, provider, title, why: need?.why ?? '', group: group ?? need?.group ?? '' };
 }
 
 /**
@@ -242,7 +242,7 @@ export function SourceSetupPanel({
           />
         </div>
       )}
-      {showTree && <SetupTreeView tree={tree} waiting={signIn ? `connection:${signIn.provider}` : ''} />}
+      {showTree && <SetupTreeView tree={tree} waiting={signIn?.nodeId ?? ''} />}
       {(stopped || refused) && !signIn && (
         <div>
           <Button data-testid="source-setup-retry" onClick={begin}>

@@ -168,6 +168,7 @@ def _describe(req: "SetupRequirementSpec") -> dict[str, Any]:
     return {
         "kind": req.kind,
         "credential_kind": req.credential_kind,
+        "required": req.required,
         "name": req.name,
         "state": _state(req),
         "used_by": req.used_by,
@@ -204,10 +205,12 @@ def _step_line(label: str, answer: Any, *, asked: bool = False) -> str:
 
 def _requirement_done(req: "SetupRequirementSpec", steps: dict[str, Any]) -> bool:
     """Whether a requirement ended holding: its connect / store / AI step reached the goal."""
+    if not req.required:
+        return bool(req.satisfied)
     if req.kind == REQUIREMENT_GAP:
         return False
-    names = [f"connect-{req.provider or req.name}"] if req.is_oauth else [f"store-{req.name}"]
-    return any(steps.get(n) is not None and steps[n].ok for n in names)
+    step = steps.get(req.connect_step if req.is_oauth else f"store-{req.name}")
+    return step is not None and step.ok
 
 
 async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: bool, deployment_id: str = "") -> int:
@@ -235,7 +238,8 @@ async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: b
     if not deployment_id:
         return await _run_tree(project, requirements, ai=ai, as_json=as_json)
 
-    wizard, ops = compile_setup(str(project.id), requirements, ai=ai, deployment_id=deployment_id)
+    required = [r for r in requirements if r.required]
+    wizard, ops = compile_setup(str(project.id), required, ai=ai, deployment_id=deployment_id)
     steps: dict[str, Any] = {}
     if wizard.steps:
 
@@ -259,11 +263,11 @@ async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: b
                 typer.echo(_step_line(step.display_label, steps.get(step.id), asked=step.id in asks))
 
     outcome = [{**_describe(r), "done": _requirement_done(r, steps)} for r in requirements]
-    ready = all(o["done"] for o in outcome)
+    left = [o["name"] for o in outcome if o["required"] and not o["done"]]
+    ready = not left
     if as_json:
         typer.echo(json.dumps({"ok": ready, "project_id": str(project.id), "requirements": outcome}))
     else:
-        left = [o["name"] for o in outcome if not o["done"]]
         typer.echo("")
         typer.echo(
             "Everything is set up." if ready else f"Not set up yet: {', '.join(left)}. Run it again to continue."
@@ -345,7 +349,9 @@ async def _run_tree(project, requirements: list, *, ai: bool, as_json: bool) -> 
     outcome = [
         {
             **_describe(r),
-            "done": r.kind != REQUIREMENT_GAP and bool((n := states.get(requirement_node_id(r))) is not None and n.ok),
+            "done": bool(r.satisfied) if not r.required else (
+                r.kind != REQUIREMENT_GAP and bool((n := states.get(requirement_node_id(r))) is not None and n.ok)
+            ),
         }
         for r in requirements
     ]

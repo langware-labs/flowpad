@@ -69,8 +69,9 @@ $ flow connections disconnect google --group gmail --account me@example.com
 ```
 
 `--scope` (repeatable) asks for more than the group's own scopes; a held sign-in that already
-carries them runs no new consent. In Python, `Connection.get("google", "gmail")` is that
-group's row, and its `connect()`, `test()` and `disconnect()` act on that group.
+carries them runs no new consent. In Python, `await Connection.get("google", "gmail", account="me@example.com")`
+selects an account by address or stable key. Its `token()`, `connect()`, `test()` and `disconnect()` stay
+on that account. Omitting `account` selects the group's first account.
 
 Use `--json` for a machine-readable list or error. Browser instructions and
 progress use stderr; credentials, tokens and callback state are never printed.

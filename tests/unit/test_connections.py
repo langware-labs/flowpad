@@ -10,6 +10,7 @@ from flow_sdk.schema.data_spec.connection_spec import (
     BrowserAuthorization,
     ConnectionResult,
     ConnectionSpec,
+    ConnectionState,
     ConnectionTestResult,
     ConnectionTokenResult,
     ConnectionTokenStatus,
@@ -46,6 +47,22 @@ async def test_rows_preserve_canonical_order_and_metadata(monkeypatch):
     assert not hasattr(rows[0], "hub_only")
 
 
+async def test_sdk_rows_match_the_selected_group_and_account_key():
+    rows = []
+    for group, account in [("drive", "a"), ("drive", "b"), ("gmail", "a"), ("gmail", "b")]:
+        spec = ConnectionSpec(
+            provider="google", display_name="Google", group=group,
+            connected=True, state=ConnectionState.CONNECTED,
+            account_key=f"key-{account}", identity=f"{account}@example.test",
+        )
+        rows.append(connections._from_spec(ConnectionSpec.from_wire(spec.model_dump(mode="json"))))
+
+    selected = connections.match_provider(rows, "google", group="gmail", account="key-b")
+    assert selected is not None
+    assert (selected.group, selected.identity) == ("gmail", "b@example.test")
+    assert connections.match_provider(rows[:-1], "google", "gmail", "key-b") is None
+
+
 async def test_connect_returns_new_verified_row_and_manual_url(monkeypatch, capsys):
     original_spec = _spec("slack")
     verified_spec = _spec("slack", connected=True)
@@ -71,7 +88,7 @@ async def test_connect_returns_new_verified_row_and_manual_url(monkeypatch, caps
 async def test_test_and_token_delegate_to_core(monkeypatch):
     spec = _spec("slack", connected=True)
     fake_connections(monkeypatch, [spec])
-    monkeypatch.setattr(connections, "_test", lambda _provider, _group="": _async_value(ConnectionTestResult(ok=True)))
+    monkeypatch.setattr(connections, "_test", lambda _provider, _group, _account: _async_value(ConnectionTestResult(ok=True)))
     monkeypatch.setattr(
         connections,
         "token_for_spec",
@@ -218,7 +235,7 @@ async def test_the_documented_repl_session_prints_what_the_page_shows(monkeypatc
     rows = {provider: _spec(provider, connected=connected) for provider, connected in listed}
     fake_connections(monkeypatch, rows)
     monkeypatch.setattr(connections, "open_authorization_in_system_browser", lambda _authorization: False)
-    monkeypatch.setattr(connections, "_test", lambda _provider, _group="": _async_value(ConnectionTestResult(ok=True)))
+    monkeypatch.setattr(connections, "_test", lambda _provider, _group, _account: _async_value(ConnectionTestResult(ok=True)))
 
     async def connect(provider, _presenter, **_kw):
         rows[provider] = _spec(provider, connected=True)

@@ -322,7 +322,7 @@ async def test_verify_owes_setup_without_an_app_password_and_says_googles_refusa
     source = await DataDriver.loaded("gmail").open(_row())
     async with source:
         verdict = await source.verify()
-    assert not verdict.ready and "Invalid credentials" in verdict.detail
+    assert not verdict.ready and verdict.refused and "Invalid credentials" in verdict.detail
 
 
 async def test_the_password_is_a_credential_with_googles_display_spacing_dropped(monkeypatch):

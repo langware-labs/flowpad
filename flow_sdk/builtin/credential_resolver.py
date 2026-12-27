@@ -1,7 +1,7 @@
 """Which credentials apply to a process, and their values.
 
 The one resolver behind every consumer — worker spawn, terminals, and the
-compute-node connector. A process in project P sees the variables declared by
+compute-node connector. A personal session in project P sees the variables declared by
 user-scope credentials and by P's project-scope credentials; a project
 declaration overrides a user one of the same name. Templates (the shipped
 catalogue) never apply. Only declared variables are ever injected: a key sitting
@@ -51,6 +51,7 @@ class DeclaredVar:
     env_var: str
     spec: "Credential"
     scope: CredentialScope
+    user_fallback: Optional[DeclaredVar] = None
 
 
 async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
@@ -140,7 +141,9 @@ def declare(pairs: CredentialPairs) -> dict[str, DeclaredVar]:
                     previous.spec.name,
                 )
                 continue
-            out[env_var] = DeclaredVar(env_var=env_var, spec=spec, scope=scope)
+            # An invite may place a value in user scope before the project is cloned.
+            # Keep that fallback only when the caller included the user's declarations.
+            out[env_var] = DeclaredVar(env_var, spec, scope, user_fallback=previous)
     return out
 
 
@@ -173,18 +176,16 @@ async def resolve_project_secrets(
     except Exception as e:  # noqa: BLE001
         logger.debug("[credentials] could not resolve values: %s", type(e).__name__)
         return {}
-    # A project declaration overrides a user one's DECLARATION, not its value: a name the project declares but holds
-    # no value for is read from the user scope. On an invite box the hub places before the project is cloned, so the
-    # value lands in the user scope and the project's empty declaration would otherwise hide it.
-    unvalued = {t[2] for t in targets if t[1].scope == SCOPE_PROJECT and t[2] not in values}
-    if unvalued:
-        users = declare([pair for pair in await credentials_in_scope(None) if pair[1].scope == SCOPE_USER])
-        fallback = [(d.spec, d.scope, d.env_var) for d in users.values() if d.env_var in unvalued]
-        if fallback:
-            try:
-                values = {**await read_values(fallback, placement), **values}
-            except Exception as e:  # noqa: BLE001
-                logger.debug("[credentials] could not resolve user-scope values: %s", type(e).__name__)
+    fallback = [
+        (user.spec, user.scope, name)
+        for _, _, name in targets
+        if name not in values and (user := declared[name].user_fallback) is not None
+    ]
+    if fallback:
+        try:
+            values.update(await read_values(fallback, placement))
+        except Exception as e:  # noqa: BLE001
+            logger.debug("[credentials] could not resolve user-scope values: %s", type(e).__name__)
     return values
 
 
@@ -269,10 +270,8 @@ async def project_own_env(project_id: Any) -> dict[str, str]:
     project = await Project.get_by_id(str(project_id)) if project_id else None
     if project is None:
         return {}
-    # Declared once and narrowed here, so no store of the person's is opened.
-    own = {name: var for name, var in (await declared_vars(project)).items() if var.scope.scope == SCOPE_PROJECT}
-    if not own:
-        return {}
+    # Filter before merging declarations so neither values nor vault references can fall back to Me.
+    own = declare([pair for pair in await credentials_in_scope(project) if pair[1].scope == SCOPE_PROJECT])
     values = await resolve_attached_secrets(project, declared=own)
     return {name: value.get_secret_value() for name, value in values.items()}
 

@@ -1458,15 +1458,21 @@ export class Project extends APIEntity<Project> {
 
   /** Skip a requirement of the setup (`POST project/<id>/setup-skip`): `local` marks its record on this machine;
    *  `always` removes its asset from the project and stages that in git. A dependency is the project's typeid and
-   *  its `name`. Answers with the readiness that follows. */
+   *  its `name`. A connection also identifies its `group`, including '' for the default. */
   static async skipSetup(
     projectId: string,
     typeid: string,
     scope: ProjectSetupSkipScope = 'local',
-    options: { name?: string; note?: string } = {},
+    options: { name?: string; group?: string; note?: string } = {},
   ): Promise<ProjectReadiness | null> {
     const actionInfo = new ActionInfo('setup-skip', Project.type, projectId, 'POST');
-    actionInfo.bodyParameters = { typeid, scope, name: options.name ?? '', note: options.note ?? '' };
+    actionInfo.bodyParameters = {
+      typeid,
+      scope,
+      name: options.name ?? '',
+      group: options.group,
+      note: options.note ?? '',
+    };
     return (await dataManager.callAction<Record<string, string>, ProjectReadiness>(actionInfo)) ?? null;
   }
 
@@ -1488,9 +1494,14 @@ export class Project extends APIEntity<Project> {
   }
 
   /** Undo a local skip (`POST project/<id>/setup-unskip`). Answers with the readiness that follows. */
-  static async unskipSetup(projectId: string, typeid: string, name = ''): Promise<ProjectReadiness | null> {
+  static async unskipSetup(
+    projectId: string,
+    typeid: string,
+    name = '',
+    group?: string,
+  ): Promise<ProjectReadiness | null> {
     const actionInfo = new ActionInfo('setup-unskip', Project.type, projectId, 'POST');
-    actionInfo.bodyParameters = { typeid, name };
+    actionInfo.bodyParameters = { typeid, name, group };
     return (await dataManager.callAction<Record<string, string>, ProjectReadiness>(actionInfo)) ?? null;
   }
 

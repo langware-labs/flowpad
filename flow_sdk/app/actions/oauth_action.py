@@ -167,24 +167,26 @@ async def oauth_main() -> ApiResponse:
             specs = await _list_connection_specs_local()
             return ApiSuccessResponse(data={"values": [spec.model_dump(mode="json") for spec in specs]})
 
+        asked = request_info.request_parameters or {}
+        group = str(asked.get("group") or "")
+        account = str(asked.get("account") or "")
+
         if oauth_action_str == OAuthAction.Token:
             from flow_sdk.server import page_state  # noqa: PLC0415
 
             if not page_state.machine_only(request_info.request):
                 return ApiFailResponse(message="A page cannot read a connection's token.", status_code=403)
-            from flow_sdk.core.connections.specs import _list_connection_specs_local  # noqa: PLC0415
+            from flow_sdk.core.connections.specs import _list_connection_specs_local, match_provider  # noqa: PLC0415
             from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
             from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
 
-            wanted = provider.strip().lower()
-            spec = next(
-                (item for item in await _list_connection_specs_local() if item.provider.lower() == wanted),
-                None,
-            )
+            spec = match_provider(await _list_connection_specs_local(), provider, group, account)
             if spec is None:
+                if group or account:
+                    return ApiSuccessResponse(data={"status": "unavailable", "token": None})
                 return ApiFailResponse(message=unresolved_provider_reason(provider))
             try:
-                token = await token_for(spec.provider)
+                token = await token_for(spec.provider, group=spec.group, account=spec.account_key)
             except SourceUnavailable:  # the hub could not be asked: held or not, there is no token to hand out
                 token = None
             status = "available" if token else ("unavailable" if spec.connected else "not_connected")
@@ -211,8 +213,7 @@ async def oauth_main() -> ApiResponse:
 
         # Test — prove the stored token still works, by calling the provider.
         if oauth_action_str == OAuthAction.Test:
-            asked = request_info.request_parameters or {}
-            return await _handle_test(provider, str(asked.get("group") or ""), str(asked.get("account") or ""))
+            return await _handle_test(provider, group, account)
 
         # Cancel — explicit teardown for device-flow sessions (used by UI Cancel button).
         if oauth_action_str == OAuthAction.Cancel:
@@ -294,16 +295,14 @@ async def oauth_main() -> ApiResponse:
 
         # Disconnect
         if oauth_action_str == OAuthAction.Disconnect:
-            if provider == OAuthProvider.FLOWPAD_CLOUD:
-                return await _handle_flowpad_cloud_disconnect()
-            if provider == "github":
-                return await _handle_github_disconnect()
-            if provider == "anthropic":
-                return await delete_anthropic_token_for_current_user()
-            asked = request_info.request_parameters or {}
-            return _attachment_response(
-                await disconnect_action(provider, str(asked.get("group") or ""), str(asked.get("account") or ""))
-            )
+            if not group and not account:
+                if provider == OAuthProvider.FLOWPAD_CLOUD:
+                    return await _handle_flowpad_cloud_disconnect()
+                if provider == "github":
+                    return await _handle_github_disconnect()
+                if provider == "anthropic":
+                    return await delete_anthropic_token_for_current_user()
+            return _attachment_response(await disconnect_action(provider, group, account))
 
         return ApiFailResponse(message=f"OAuth action not supported: {oauth_action_str}")
 
@@ -468,11 +467,13 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                     "provider": provider,
                     "oauth_request_id": request_id,
                     "group": scope_group.name,
+                    "account_key": scope_group.account or None,
                     "status": OAuthMessageStatus.SUCCESS.value,
                 }
             )
         from flow_sdk.cli.auth.cloud_urls import desktop_oauth_complete_url  # noqa: PLC0415
 
+        expected_account = "" if add_account else scope_group.account
         try:
             hub_payload = await hub_start_auth(
                 provider,
@@ -480,6 +481,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                 scopes=extra,
                 group=group,
                 add_account=add_account,
+                account=expected_account,
             )
         except Exception as exc:  # noqa: BLE001
             from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -518,6 +520,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                     flow_id=str(hub_payload.get("oauth_request_id") or ""),
                     initiator_connection_id=getattr(request_info, "initiator_connection_id", "") or "",
                     group=group,
+                    account=expected_account,
                 )
                 # Name the grant, so the client knows where it completes.
                 # ``CODE`` already means exactly this one — "authorization code,
@@ -646,6 +649,7 @@ async def _handle_wait_callback(provider: str, state: str) -> ApiResponse:
             code=result.code or None,
             message=result.detail or None,
             identity=result.identity or None,
+            account_key=result.account_key or None,
         )
     return ApiSuccessResponse(data=data)
 
@@ -666,6 +670,7 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
     async def produce() -> Optional["AuthFlowResult"]:
         hub = await hub_wait_auth(provider, flow_id)
         status = str(hub.get("status") or "error").lower()
+        account = str(hub.get("account_key") or "")
         if status in {"pending", "polling"}:
             return None
         if status == "success":
@@ -673,13 +678,22 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
             from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
 
             known = flows.get_flow(flow_id)
-            # The hub says which account signed in; its token is that account's own. The catalogue read
-            # before the sign-in does not list it yet.
-            account = str(hub.get("account_key") or "")
+            stored_as = str(hub.get("credentials_name") or "")
             invalidate_hub_providers()
             names = await resolve_group(provider, known.group if known is not None else "", account)
-            if names.refusal:  # a hub that names the account but does not list it yet: the group's own token
-                names = await resolve_group(provider, known.group if known is not None else "")
+            # An older single-account hub may omit both fields. Never substitute the group's first token.
+            if (
+                names.refusal
+                or names.account != account
+                or (known and known.account and known.account != account)
+                or ((account or stored_as) and names.hub_name != stored_as)
+            ):
+                return flows.AuthFlowResult(
+                    status=flows.AuthFlowStatus.ERROR,
+                    provider=provider,
+                    code="account_mismatch",
+                    detail="Could not match this sign-in to the selected account. Please reconnect.",
+                )
             await _adopt_hub_credential(
                 provider, names.local_name, names.hub_name, names.sent, names.account, names.further
             )
@@ -691,6 +705,7 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
             status=flow_status,
             provider=provider,
             identity=str(hub.get("identity") or ""),
+            account_key=account,
             code=str(hub.get("code") or ""),
             detail=str(hub.get("message") or ""),
         )
@@ -821,7 +836,7 @@ async def _handle_test(provider: str, group: str = "", account: str = "") -> Api
                 ).as_data()
             )
 
-        delegated = await hub_test_provider(provider)
+        delegated = await hub_test_provider(provider, group, account)
         if delegated is None:
             result = ProbeResult(
                 ok=None,

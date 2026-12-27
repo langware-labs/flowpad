@@ -7,6 +7,7 @@ the roots (staged in git), taking the credentials they installed along.
 """
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -67,11 +68,10 @@ async def _snapshot(project) -> tuple[list[str], int]:
 
 
 async def test_a_source_using_a_template_is_its_need_and_always_uninstalls_it(project, templates, monkeypatch):
-    from flow_sdk.builtin.data_source import DataSource
-
     import shutil
 
     from flow_sdk.builtin import data_source
+    from flow_sdk.builtin.data_source import DataSource
 
     source = await _gmail_source(project)
     _only(monkeypatch, source)
@@ -296,3 +296,81 @@ async def test_a_connection_the_projects_flow_json_names_is_its_need_and_always_
     await project_setup._uninstall(project, slack.roots)
     assert not [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
     assert "flow.json" in _staged(root)
+
+
+@pytest.fixture
+def google_manifest(project):
+    manifest = Path(project.fs_storage_mount_path) / "flow.json"
+    dependencies = {group: {"connection": {"provider": "google", "group": group}} for group in ("drive", "gmail")}
+    manifest.write_text(json.dumps({"dependencies": dependencies}))
+    return manifest
+
+
+async def test_skip_always_on_gmail_keeps_drive(project, google_manifest):
+    gmail = next(row for row in (await project_setup.readiness_of(project)).to_do if row.group == "gmail")
+
+    await project.setup_skip_action(typeid=gmail.typeid, name=gmail.name, group=gmail.group, scope="always")
+
+    assert set(json.loads(google_manifest.read_text())["dependencies"]) == {"drive"}
+
+
+async def test_ambiguous_skip_always_leaves_both_groups_untouched(project, google_manifest):
+    before = google_manifest.read_text()
+    result = await project.setup_skip_action(typeid=str(project.typeid), name="google", scope="always")
+
+    assert result.status_code == 409
+    assert google_manifest.read_text() == before and not _staged(google_manifest.parent)
+
+
+async def test_local_skip_and_undo_only_change_the_selected_connection(project, google_manifest):
+    args = {"typeid": str(project.typeid), "name": "google"}
+    skipped = await project.setup_skip_action(**args, group="gmail")
+    assert [r["group"] for r in skipped.data["skipped"]] == ["gmail"]
+
+    await project.setup_skip_action(**args, group="drive")
+    undone = await project.setup_unskip_action(**args, group="gmail")
+    assert [r["group"] for r in undone.data["skipped"]] == ["drive"]
+
+
+async def test_each_connection_group_runs_its_own_setup_step(project, google_manifest):
+    rows = (await project_setup.readiness_of(project, include_ready=True)).to_do
+    wizard, ops = project_setup.compile_setup(project.id, rows)
+
+    assert {row.node for row in rows} == {"connection:google:drive", "connection:google:gmail"}
+    for row, step in zip(rows, wizard.steps, strict=True):
+        assert f"--group {row.group}" in ops[step.ref].exe_data.command_for("linux")
+
+
+async def test_a_credential_is_suggested_only_while_every_root_marks_it_optional(project, templates):
+    from flow_sdk.core.setup.derive import ProjectTree
+
+    path = Path(project.fs_storage_mount_path) / "flow.json"
+    manifest = {"optionalDependencies": {"mail": {"credential": "gmail"}}}
+    path.write_text(json.dumps(manifest))
+    status = await project_setup.readiness_of(project, include_ready=True)
+    assert status.ready and [r.name for r in status.optional] == ["gmail"]
+    tree = await ProjectTree(project).load()
+    node = status.optional[0].node
+    assert node in tree.nodes and node not in tree.nodes[tree.root].children
+
+    manifest["dependencies"] = {"inbox": {"credential": "gmail"}}
+    path.write_text(json.dumps(manifest))
+    (required,) = (await project_setup.readiness_of(project)).to_do
+    assert required.name == "gmail"
+
+
+async def test_inline_methods_work_before_and_after_an_explicit_setup(project):
+    from flow_sdk.builtin.credential_service import set_credential_by_name
+
+    spec = {
+        "schema": 3, "name": "example", "vars": {"KEY": {}, "TOKEN": {}},
+        "signin_methods": {"key": {"vars": ["KEY"]}, "token": {"vars": ["TOKEN"]}},
+    }
+    dep = {"credential": spec, "vars": {"api_key": "KEY", "token": "TOKEN"}}
+    (Path(project.fs_storage_mount_path) / "flow.json").write_text(json.dumps({"optionalDependencies": {"api": dep}}))
+
+    (before,) = await project_setup.collect_requirements(project)
+    assert not before.declared and not before.required and set(before.ways) == {"key", "token"}
+    await set_credential_by_name("example", {"TOKEN": "test"}, project_id=str(project.id))
+    (after,) = await project_setup.collect_requirements(project)
+    assert after.declared and not after.required and after.satisfied and after.signin.method == "token"
