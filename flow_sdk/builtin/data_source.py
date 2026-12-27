@@ -2287,6 +2287,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         await self.delete_children_of(self.id)
         deleted = await super().delete()
         remove_source_folder(self.asset_ref)
+        remove_source_record(str(self.id))
         return deleted
 
     # ── shared bodies — the actions above are thin wrappers over these ────────
@@ -2340,6 +2341,15 @@ def remove_source_folder(asset_ref: Optional[str]) -> None:
     from flow_sdk.assets.folder import remove_asset_files  # noqa: PLC0415
 
     remove_asset_files(EntityType.DATA_SOURCE.value, asset_ref)
+
+
+def remove_source_record(source_id: str) -> None:
+    """Delete a removed source's record folder (``records/data_source/<id>``): the row is gone, so nothing reads it."""
+    import shutil  # noqa: PLC0415
+
+    from flow_sdk.fs_store.record_paths import shadow_dir_for  # noqa: PLC0415
+
+    shutil.rmtree(shadow_dir_for(EntityType.DATA_SOURCE.value, source_id), ignore_errors=True)
 
 
 async def _hub_claims(*, strict: bool = False) -> list[dict]:

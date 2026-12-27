@@ -18,6 +18,7 @@ import pytest
 
 from flow_sdk.builtin.data_source import DataSource, SourceStatus, parse_since
 from flow_sdk.builtin.source_item import SourceItem
+from flow_sdk.fs_store.record_paths import shadow_dir_for
 from flow_sdk.ingest.health import SourceHealth
 from flow_sdk.ingest.envelope_lift import origin_of
 
@@ -291,10 +292,14 @@ async def test_delete_by_id_cascades_too_because_http_never_builds_the_instance(
     src = await _source()
     await _item(src, external_id="a", occurred_at=None)
 
+    shadow = shadow_dir_for("data_source", src.id)
+    assert shadow.exists(), "precondition: the source has a record folder"
+
     await DataSource.delete_by_id(src.id)
 
     assert await DataSource.get_one({"id": src.id}) is None
     assert await SourceItem.get_all({"data_source_id": src.id}) == []
+    assert not shadow.exists(), "the record folder outlived the row"
 
 
 @pytest.mark.asyncio
