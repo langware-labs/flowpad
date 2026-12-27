@@ -69,7 +69,7 @@ export function IconAtRealSize({
 
   const bare = (px: Px) => (Glyph ? <Glyph className={cn('shrink-0', SIZE[px])} /> : null);
   const named = (px: Px) => (
-    <span className="flex min-w-0 items-center gap-2 px-2 text-sm font-medium">
+    <span className="flex min-w-0 max-w-full items-center gap-2 px-2 text-sm font-medium">
       {bare(px)}
       <span className="truncate">{name}</span>
     </span>
