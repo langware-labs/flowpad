@@ -335,6 +335,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "it_request",
                 # `issue_reply`: a Monitoring message's issue, re-derived from the hub's metadata on every arrival.
                 "issue_reply",
+                # `page_access`: the request of a page on this computer, written and answered on this machine only.
+                "page_access",
                 # `guest_message` / `steer`: a ticket team conversation's screening reference and steer status,
                 # re-derived from the hub's metadata on every arrival.
                 "guest_message",
@@ -373,6 +375,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             # `guest_message` / `steer` are a nested GuestMessageRef / SteerRef, None but on those two kinds.
             # `draft_options` is a nested MessageDraftOptions, None on every message but a draft.
             # `app` is a nested MessageAppSpec, None on every message but an app message.
+            # `page_access` is a nested PageAccessRequest, None on every message but a page's request.
             [
                 "app",
                 "attachment",
@@ -392,6 +395,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "message_processing",
                 "origin",
                 "origin_local",
+                "page_access",
                 "private_context_entities_",
                 "reactions",
                 "sender",

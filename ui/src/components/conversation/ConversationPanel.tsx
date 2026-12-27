@@ -314,7 +314,7 @@ export function ConversationPanel({
   const [appPlace, setAppPlace] = useState<HTMLElement | null>(null);
   const appDrawer = useMemo<AppDrawer>(() => ({ element: appPlace, onPanel: setAppPanel }), [appPlace]);
   const appName = appPanel?.app ?? null;
-  const onAppPage = !!currentDock?.conversationAppPage;
+  const onAppPage = !!currentDock?.showsAppPage(convEntity?.channel_spec?.opens_on_app);
   const AppIcon = useAppIcon(convEntity);
   useEffect(() => {
     if (!appName || mobile || isAppKeptClosed(appName)) return;

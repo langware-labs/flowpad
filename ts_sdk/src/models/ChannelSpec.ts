@@ -65,4 +65,6 @@ export interface IChannelSpec {
   /** The conversation app that draws this channel's conversations: a shipped one by name, or the web app in the
    *  channel's own folder by its typeid here; empty for a plain one. */
   app?: string;
+  /** A conversation here opens on its app's full page; the messages are one click away. */
+  opens_on_app?: boolean;
 }

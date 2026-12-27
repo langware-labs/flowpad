@@ -33,6 +33,7 @@ from flow_sdk.schema.data_spec.message_invite_spec import MessageInvite
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender, SenderKind
+from flow_sdk.schema.data_spec.page_state_spec import PageAccessRequest
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.values.items import MessageMarkSpec, UserProfile
 from flow_sdk.tags.envelope import parse_target
@@ -1067,6 +1068,10 @@ class FlowMessage(Entity):
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)
+    # A page on this computer that asked to use Flowpad (the App access channel): its last request and what became of
+    # it. One message per page, updated in place. History only -- who has access is what the server holds
+    # (``server/page_access.py``). PRIVATE: it never leaves this machine.
+    page_access: Optional[PageAccessRequest] = APIField(None, sharing=Sharing.PRIVATE)
 
     is_read: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)
     is_archived: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)

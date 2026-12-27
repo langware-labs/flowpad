@@ -32,7 +32,7 @@ import {
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import {
-  AutomationsGlyph,
+  BuiltInGlyph,
   BuiltInMark,
   ChannelList,
   ChannelWarningsChip,
@@ -415,7 +415,7 @@ export function CalendarView() {
           <BuiltInMark
             channel={AUTOMATIONS_CHANNEL}
             label={t`Automations — when your automations run`}
-            glyph={<AutomationsGlyph />}
+            glyph={<BuiltInGlyph icon="Zap" />}
             pressed={lit(AUTOMATIONS_CHANNEL)}
             selected={filtering && selected.has(AUTOMATIONS_CHANNEL)}
             onClick={(e) => pick(AUTOMATIONS_CHANNEL, e)}

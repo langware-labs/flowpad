@@ -13,6 +13,7 @@ import { runAction } from './actions';
 import { activeAppOf, pageOf } from './active-app';
 import { ConversationAppFrame, type ConversationAppHandle } from './ConversationAppFrame';
 import type { Viewer } from './feed';
+import { useFocusedFor } from './focused-for';
 
 /** The app's tab, for the host that draws it. */
 export interface AppPanel {
@@ -69,6 +70,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
   const { conversation, messages, selected, viewer, drawer, page, onPage, showMessage } = input;
   const navigation = useNavigationActions();
   const found = activeAppOf(conversation, messages);
+  const focusedFor = useFocusedFor(found?.key === 'conversation-app-access');
   const { data: webApp = null } = useEntity<WebApp>(found?.webApp ?? null, { watch: true });
   // One that is not on this computer (not installed yet, or removed) draws nothing: the conversation is a plain one.
   const here = found && (!found.webApp || !!webApp?.folder) ? found : null;
@@ -123,6 +125,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
       conversation: conversation!,
       showMessage,
       navigation,
+      focusedFor,
       message: (id: unknown) => {
         const message = messages.find((m) => m.id === id);
         if (!message) throw new Error('No such message in this conversation');

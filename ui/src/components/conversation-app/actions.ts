@@ -12,6 +12,9 @@ export interface ActionContext {
   /** Bring a message into view. */
   showMessage: (id: string) => void;
   navigation: NavigationActions;
+  /** How long (ms) the person has been in this window without a break. Counted for App access only
+   *  (`useConversationApp`); 0 in any other app. */
+  focusedFor: () => number;
 }
 
 export type Action = (context: ActionContext, args: Record<string, unknown>) => unknown;

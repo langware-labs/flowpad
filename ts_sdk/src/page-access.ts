@@ -9,6 +9,19 @@
 import { backendOrigin } from './config';
 import { askingAnswered, reopenWith, showNotice } from './page-state';
 
+/** A page's request as Flowpad has it (`flow_sdk/schema/data_spec/page_state_spec.py`). */
+export interface PageAccessRequest {
+  id: string;
+  origin: string;
+  path: string;
+  status: 'open' | 'approved' | 'rejected' | 'expired' | 'removed';
+  asked_at: string | null;
+  /** How many times the page asked. */
+  times: number;
+  /** When an open request stops waiting for an answer. */
+  closes_at: string | null;
+}
+
 interface Answer {
   status: 'allowed' | 'waiting' | 'approved' | 'declined' | 'blocked' | 'busy' | 'expired' | 'unknown';
   ticket: string | null;

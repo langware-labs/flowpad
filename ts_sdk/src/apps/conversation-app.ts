@@ -20,6 +20,7 @@
 import type { IActionSpec } from '../models/ChannelSpec';
 import type { ItReplyMeta, ItRequestMeta } from '../entities/agent';
 import type { IMessageMark, IssueReplyMeta } from '../entities/flow-message';
+import type { PageAccessRequest } from '../page-access';
 import type { NanoApp } from './nano-core';
 import type { NanoSlot } from './nano-protocol';
 
@@ -45,6 +46,8 @@ export interface AppMessage {
   issue: IssueReplyMeta | null;
   it_request: ItRequestMeta | null;
   it_reply: ItReplyMeta | null;
+  /** The page on this computer it is about, in App access: its last request to use Flowpad. */
+  page_access: PageAccessRequest | null;
 }
 
 /** The conversation as an app reads it. */

@@ -88,16 +88,16 @@ async def automation_conversation(automation: AutomationRef, someone: str) -> Co
     return await own_conversation(f"trigger-{automation.trigger_id}", automation.name or "Automation", someone)
 
 
-async def own_conversation(source_id: str, title: str, someone: str) -> Conversation:
-    """One of Flowpad's own conversations on the Automations channel -- found by its source id, or written. One
-    caller at a time: two messages that arrive together open one conversation."""
-    where = {"channel": AUTOMATIONS.name, "channel_source_id": source_id}
+async def own_conversation(source_id: str, title: str, someone: str, channel: str = AUTOMATIONS.name) -> Conversation:
+    """One of Flowpad's own conversations on ``channel`` -- found by its source id, or written. One caller at a time:
+    two messages that arrive together open one conversation."""
+    where = {"channel": channel, "channel_source_id": source_id}
     async with _own_conversation_lock:
         found = await Conversation.get_one(where)
         if found is not None:
             return found
         conv = Conversation(title=title)
-        conv.channel, conv.channel_source_id = AUTOMATIONS.name, source_id
+        conv.channel, conv.channel_source_id = channel, source_id
         return await conv.save(someone)
 
 

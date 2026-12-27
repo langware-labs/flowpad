@@ -1356,14 +1356,18 @@ export function ConversationView({
     }),
     [selfIds, participants, known, conversation],
   );
+  const opensOnApp = conversation?.channel_spec?.opens_on_app;
   const app = useConversationApp({
     conversation,
     messages: appMessages,
     selected: selectedMessageIds?.[0],
     viewer: appViewer,
     drawer: appDrawer,
-    page: !embed && !!currentDock?.conversationAppPage,
-    onPage: (open) => dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
+    page: !embed && !!currentDock?.showsAppPage(opensOnApp),
+    onPage: (open) =>
+      dockNavigation.openDock(
+        DockPointer.forConversation(conversationId, { agentId, app: open ? 'page' : opensOnApp ? 'chat' : undefined }),
+      ),
     showMessage: (id) => onSelectMessage?.(id),
   });
   const appActionsOf = (id: string) => {

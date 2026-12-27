@@ -23,6 +23,7 @@ vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 import { AttachedChannelsBar, groupChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
+import { BUILT_IN_CHANNELS } from '@src/components/stream-inbox-view/channel-owner';
 import { channelOffers, onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-store';
@@ -31,7 +32,7 @@ import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-s
 const channelMarks = () =>
   screen
     .getAllByTestId('attached-channel')
-    .filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+    .filter((e) => !BUILT_IN_CHANNELS.includes(e.dataset.provider ?? ''));
 
 function mount(rows: DataSource[], selected = new Set<string>(), delivered?: ReadonlySet<string>) {
   const onSelectedChange = vi.fn();
@@ -68,13 +69,13 @@ describe('AttachedChannelsBar', () => {
     const builtIn = () =>
       screen
         .queryAllByTestId('attached-channel')
-        .filter((e) => ['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+        .filter((e) => BUILT_IN_CHANNELS.includes(e.dataset.provider ?? ''));
     const { rerender } = render(
       <AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={[]} />,
     );
     expect(builtIn()).toEqual([]);
-    rerender(<AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={['diagnosis']} />);
-    expect(builtIn().map((e) => e.dataset.provider)).toEqual(['diagnosis']);
+    rerender(<AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={['diagnosis', 'app_access']} />);
+    expect(builtIn().map((e) => e.dataset.provider)).toEqual(['diagnosis', 'app_access']);
   });
 
   it('with onMarkPress a mark press goes to the caller and never touches the filter', () => {

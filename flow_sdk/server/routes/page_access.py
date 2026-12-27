@@ -1,7 +1,7 @@
 """``/api/v1/page-access`` — a page Flowpad did not open asks to use it, and the user answers.
 
 ``ask`` and ``wait`` are the page's, and the only API calls that need no state key (both gates let them
-through by path). The rest are the card's in Flowpad's own window. The rules: ``flow_sdk/server/page_access.py``.
+through by path). The rest are App access's, in Flowpad's own window. The rules: ``flow_sdk/server/page_access.py``.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ router = APIRouter()
 
 
 class AskBody(DataSpec):
-    #: ``location.pathname``, for the card.
+    #: ``location.pathname``, shown beside the page.
     path: str = Field(default="", max_length=2000)
     #: The person pressed the page's Request again button.
     again: bool = False
@@ -46,12 +46,6 @@ def _the_user(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Answer this in Flowpad itself.")
 
 
-def _found(request) -> ApiSuccessResponse:
-    if request is None:
-        raise HTTPException(status_code=404, detail="This request is no longer open.")
-    return ApiSuccessResponse(data=request.model_dump(mode="json"))
-
-
 @router.post(page_access.ASK_PATH)
 async def ask(request: Request, body: AskBody, origin: str = Depends(_origin)):
     if page_state.lookup(page_state.presented_key(request)):
@@ -68,11 +62,14 @@ async def wait(body: WaitBody, origin: str = Depends(_origin)):
     return ApiSuccessResponse(data=page_access.wait(origin, body.ticket).model_dump(mode="json"))
 
 
-@router.get("/api/v1/page-access/{request_id}", dependencies=[Depends(_the_user)])
-async def read(request_id: str):
-    return _found(page_access.read(request_id))
+@router.get("/api/v1/page-access", dependencies=[Depends(_the_user)])
+async def pages():
+    return ApiSuccessResponse(data=[page.model_dump(mode="json") for page in page_access.pages()])
 
 
 @router.post("/api/v1/page-access/{request_id}", dependencies=[Depends(_the_user)])
 async def decide(request_id: str, body: DecideBody):
-    return _found(page_access.decide(request_id, body.decision))
+    page = await page_access.decide(request_id, body.decision)
+    if page is None:
+        raise HTTPException(status_code=404, detail="This request is no longer open.")
+    return ApiSuccessResponse(data=page.model_dump(mode="json"))

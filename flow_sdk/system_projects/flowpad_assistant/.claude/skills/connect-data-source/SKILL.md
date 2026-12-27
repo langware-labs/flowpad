@@ -95,6 +95,7 @@ fails** with what the user must do:
 | run any mechanic — specs, create, verify, poll, observe, snapshot | `scripts/source_ctl.py` |
 | sample items, create a dataset, promote, annotate, snapshot counts | `scripts/dataset_ctl.py` |
 | the gate-safe transport both scripts share (never call it directly) | `scripts/_ctl_common.py` |
+| give a source a screen of its own: an editor, a panel or page with its conversations, a card | `modes/author.md`, "What the person sees" |
 | know what a manifest may declare | `docs/data-management/data-source-asset.md` (repo) |
 | know how the sync loop, health and reflect behave | `docs/data-management/data-sources.md` (repo) |
 | connect a WhatsApp agent through hub claims, or diagnose channel/deployment routing | [Flow SDK channel documentation map](../flowpad-assistance/sdk-channels.md) — source checkout required |

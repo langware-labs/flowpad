@@ -1,6 +1,7 @@
 """page access — a page Flowpad did not open asks to use it; only the user, in Flowpad, lets it in.
 
-Over a bare app with both gates (no lifespan, no DB): writing the message is patched, the rest is real.
+Over a bare app with both gates (no lifespan, no DB): the message is patched, the rest is real. What the message
+says and does: ``test_app_access.py``.
 """
 
 from __future__ import annotations
@@ -41,6 +42,9 @@ def written(monkeypatch, tmp_path):
         patch.object(page_state, "_path", return_value=tmp_path / "page_states.json"),
         patch("flow_sdk.instance_settings.runtime.get_assigned_runtime", return_value=None),
         patch.object(page_access, "_write_message", write),
+        patch.object(page_access, "_bring_up", AsyncMock()),
+        patch.object(page_access, "_keep", AsyncMock()),
+        patch("flow_sdk.notifications.notify_message_arrival", AsyncMock()),
     ):
         yield write
     page_state.reset_for_tests()
@@ -62,19 +66,19 @@ def client() -> TestClient:
     async def thing():
         return PlainTextResponse("ok")
 
-    def remove():
-        page_access.decide(next(iter(page_access._requests)), "remove")
+    async def remove():
+        await page_access.decide(next(iter(page_access._requests)), "remove")
 
     @app.post("/api/v1/slow")
     async def slow():
-        remove()
+        await remove()
         return PlainTextResponse("ok")
 
     @app.post("/api/v1/stream")
     async def stream(length: str = ""):
         async def turn():
             yield "before "
-            remove()
+            await remove()
             yield "after"
 
         return StreamingResponse(turn(), headers={"content-length": length} if length else None)
@@ -107,6 +111,10 @@ def _app_headers() -> dict:
 
 def _decide(client, request_id: str, decision: str, headers: dict | None = None):
     return client.post(f"/api/v1/page-access/{request_id}", json={"decision": decision}, headers=headers or _app_headers())
+
+
+def _pages(client) -> list[dict]:
+    return client.get("/api/v1/page-access", headers=_app_headers()).json()["data"]
 
 
 def _last(written) -> str:
@@ -185,8 +193,9 @@ def test_nobody_answers_in_time(client, written, clock):
 
 
 def test_the_button_announces_an_open_request_again_but_not_on_every_press(client, written, clock):
-    _ask(client)
     with patch("flow_sdk.notifications.notify_message_arrival", AsyncMock()) as announced:
+        _ask(client)
+        announced.reset_mock()
         _ask(client, again=True)
         assert announced.await_count == 0, "it was announced just now"
         clock[0] += page_access.REMIND_EVERY_S
@@ -204,7 +213,7 @@ def test_a_restart_closes_the_request_and_ends_the_approval(client, written):
     page_access.reset_for_tests()
 
     assert _status(client, ticket)["status"] == "unknown"
-    assert client.get(f"/api/v1/page-access/{request_id}", headers=_app_headers()).status_code == 404
+    assert _decide(client, request_id, "approve").status_code == 404 and _pages(client) == []
     assert client.post("/api/v1/thing", headers={"origin": PAGE, page_state.HEADER: key}).status_code == 403
 
 
@@ -240,6 +249,23 @@ def test_removing_access_ends_what_is_still_being_answered(client, written, path
 
     assert answer.status_code == status
     assert answer.text == text if text else "state=unknown" in answer.headers["x-flowpad-gate"]
+
+
+def test_a_page_is_listed_once_and_says_who_has_access_now(client, written, clock):
+    _approved_key(client, written)
+    _ask(client, "http://localhost:7000")
+    _ask(client)  # a second tab of the page that was let in: it waits, and the first tab still has its key
+
+    first, other = _pages(client)
+    assert (first["origin"], first["status"], other["status"]) == (PAGE, "open", "open")
+    assert first["id"] == _last(written) and first["closes_at"]
+
+    _decide(client, first["id"], "reject")
+    first = _pages(client)[0]
+    assert first["status"] == "approved", "the second tab was refused; the page can still use Flowpad"
+    _decide(client, first["id"], "remove")
+    clock[0] += page_access.OPEN_FOR_S + 1
+    assert [page["status"] for page in _pages(client)] == ["rejected", "expired"]
 
 
 # ── who may ask ──────────────────────────────────────────────────────────
@@ -301,7 +327,7 @@ def test_only_flowpads_own_window_answers(client, written):
         {**MACHINE, "origin": FLOWPAD, page_state.HEADER: app},
     ):
         assert _decide(client, request_id, "approve", refused).status_code == 403, refused
-        assert client.get(f"/api/v1/page-access/{request_id}", headers=refused).status_code == 403, refused
+        assert client.get("/api/v1/page-access", headers=refused).status_code == 403, refused
     assert _status(client, ticket)["status"] == "waiting"
 
 

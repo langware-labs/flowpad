@@ -95,6 +95,9 @@ class ChannelSpec(DataSpec):
     #: (``ui/.../conversation-app/shipped.ts``), or the web app in the channel's own folder, by its typeid here; empty
     #: for a plain one.
     app: str = ""
+    #: A conversation here opens on its app's full page, with the messages one click away: the app is what the person
+    #: came for, the messages only say when it changed. An address that names a message still opens on the messages.
+    opens_on_app: bool = False
 
 
 __all__ = ["ActionSpec", "ChannelSpec", "ChannelTransport"]

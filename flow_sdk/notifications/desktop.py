@@ -93,7 +93,9 @@ async def notify_message_arrival(
     """The one notification Flowpad raises for communication: a message arrived in a conversation.
     Results and next steps are messages; their arrival is announced here and nowhere else. The click
     opens the same ``/conversation/<id>/message/<id>`` pointer an in-app bubble click does. ``mentioned``: the
-    message tags the person this computer belongs to -- the title says so; it is still the one notification."""
+    message tags the person this computer belongs to -- the title says so; it is still the one notification. In a
+    channel that opens on its app the click opens the conversation, so its app and not the message."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.contacts.identity import shown_name  # noqa: PLC0415
     from flow_sdk.notifications.should_notify import should_notify  # noqa: PLC0415
@@ -104,11 +106,16 @@ async def notify_message_arrival(
     flat = " ".join((text or "").split())
     sender_name = await shown_name(message.sender, sender_name)
     preview = (flat if len(flat) <= 80 else flat[:77] + "...") or fallback
+    conversation = await Conversation.get_by_id(conversation_id)
+    on_app = conversation is not None and conversation.channel_spec.opens_on_app
     await notify_desktop(
         "message",
         title=f"{sender_name or 'Someone'} mentioned you" if mentioned else sender_name or "New message",
         body=preview,
-        click_target={"view_type": "conversation", "pointer": f"{conversation_id}/message/{message_id}"},
+        click_target={
+            "view_type": "conversation",
+            "pointer": conversation_id if on_app else f"{conversation_id}/message/{message_id}",
+        },
     )
 
 

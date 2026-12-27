@@ -120,4 +120,26 @@ export const IT: ConversationType = {
   ],
 };
 
-export const CONVERSATION_TYPES = { AUTOMATIONS, PULL_REQUEST, MONITORING, DIAGNOSIS, IT };
+/** A page that asked to use Flowpad: what its message keeps, and what the server answers while it holds the request. */
+export const askedPage = (n: number, status: string, over: Record<string, unknown> = {}) => ({
+  id: uuid(980 + n), origin: `http://localhost:${5170 + n}`, path: '/', status, asked_at: `2026-01-0${n}T10:00:00Z`, times: 1,
+  closes_at: null, ...over,
+});
+const asks = (n: number, status: string, over: Record<string, unknown> = {}) =>
+  message(uuid(700 + n), `localhost:${5170 + n} asks to use Flowpad`, {
+    sender_name: 'Flowpad', sender_id: 'app_access:unknown', page_access: askedPage(n, status, over),
+  });
+export const APP_ACCESS: ConversationType = {
+  app: 'conversation-app-access',
+  conversation: {
+    id: uuid(10), title: 'App access', channel: 'app_access', channel_source_id: 'app-access',
+    channel_spec: channel('app_access', {
+      title: 'App access', home: true, transport: 'flowpad', app: 'conversation-app-access', opens_on_app: true,
+    }),
+  },
+  messages: () => [asks(1, 'approved'), asks(2, 'open', { path: '/admin', times: 35 }), asks(3, 'rejected'), asks(4, 'approved')],
+  // The fourth is of a run before this one: the server knows nothing of it.
+  answers: { 'page_access.state': [askedPage(1, 'approved'), askedPage(2, 'open', { path: '/admin', times: 35 }), askedPage(3, 'rejected')] },
+};
+
+export const CONVERSATION_TYPES = { AUTOMATIONS, PULL_REQUEST, MONITORING, DIAGNOSIS, IT, APP_ACCESS };

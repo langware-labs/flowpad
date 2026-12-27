@@ -1496,6 +1496,11 @@ msgstr "{0} test failed"
 msgid "{0} this session"
 msgstr "{0} this session"
 
+#. placeholder {0}: '{count}'
+#: src/components/conversation-app/shipped-words.ts
+msgid "{0} times"
+msgstr "{0} times"
+
 #. placeholder {0}: toFix.length
 #: src/components/project-plugins/PluginChecks.tsx
 msgid "{0} to fix"
@@ -3055,8 +3060,8 @@ msgid "{who} allowance"
 msgstr "{who} allowance"
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "{who} asked to use Flowpad and nobody answered in time."
-msgstr "{who} asked to use Flowpad and nobody answered in time."
+#~ msgid "{who} asked to use Flowpad and nobody answered in time."
+#~ msgstr "{who} asked to use Flowpad and nobody answered in time."
 
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "{who} asks for access to <0>{where}</0>"
@@ -3068,16 +3073,16 @@ msgid "{who} asks for access to vault <0>{vault}</0>{0}"
 msgstr "{who} asks for access to vault <0>{vault}</0>{0}"
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
-msgstr "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
+#~ msgid "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
+#~ msgstr "{who} asks to use Flowpad. If you approve, it can do anything you can do here, including running commands on this computer."
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "{who} can no longer use Flowpad."
-msgstr "{who} can no longer use Flowpad."
+#~ msgid "{who} can no longer use Flowpad."
+#~ msgstr "{who} can no longer use Flowpad."
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "{who} can use Flowpad until Flowpad restarts."
-msgstr "{who} can use Flowpad until Flowpad restarts."
+#~ msgid "{who} can use Flowpad until Flowpad restarts."
+#~ msgstr "{who} can use Flowpad until Flowpad restarts."
 
 #. placeholder {0}: detail.project_name ?? '—'
 #: src/components/conversation/ShareReplyCard.tsx
@@ -3259,6 +3264,7 @@ msgstr "+{0} more"
 msgid "+{0} more notifications"
 msgstr "+{0} more notifications"
 
+#: src/components/conversation/trust-marks.tsx
 #: src/components/settings-view/SettingsFieldRow.tsx
 msgid "+{extraCount} more"
 msgstr "+{extraCount} more"
@@ -4256,6 +4262,7 @@ msgstr "Accepts runs for"
 msgid "Accepts runs until"
 msgstr "Accepts runs until"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Access"
@@ -6093,8 +6100,8 @@ msgid "Answer in the customer's language."
 msgstr "Answer in the customer's language."
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "Answer it in Flowpad itself."
-msgstr "Answer it in Flowpad itself."
+#~ msgid "Answer it in Flowpad itself."
+#~ msgstr "Answer it in Flowpad itself."
 
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "Answer or ask the agent…"
@@ -6103,6 +6110,10 @@ msgstr "Answer or ask the agent…"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Answer the question with this option"
 msgstr "Answer the question with this option"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Answer this in Flowpad itself."
+msgstr "Answer this in Flowpad itself."
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer when a teammate tags @agent."
@@ -6349,6 +6360,14 @@ msgstr "App"
 msgid "App · yours"
 msgstr "App · yours"
 
+#: src/components/conversation/channel-attribution.tsx
+msgid "App access"
+msgstr "App access"
+
+#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+msgid "App access — pages that asked to use Flowpad"
+msgstr "App access — pages that asked to use Flowpad"
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "App id"
 msgstr "App id"
@@ -6452,7 +6471,7 @@ msgstr "Approval failed"
 
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/conversation/PageAccessCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
@@ -11291,8 +11310,8 @@ msgid "Could not answer the prompt"
 msgstr "Could not answer the prompt"
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "Could not answer the request."
-msgstr "Could not answer the request."
+#~ msgid "Could not answer the request."
+#~ msgstr "Could not answer the request."
 
 #~ msgid "Could not apply"
 #~ msgstr "Could not apply"
@@ -13378,6 +13397,7 @@ msgstr "current"
 #: src/components/tags/ClassifyTable.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
+#: src/components/ui/icon-picker.tsx
 #: src/journey/JourneyViewer.tsx
 msgid "Current"
 msgstr "Current"
@@ -18225,6 +18245,10 @@ msgstr "Flowpad mailbox · only allowed senders reach {0}"
 msgid "Flowpad messages always reach it."
 msgstr "Flowpad messages always reach it."
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "Flowpad restarted"
+msgstr "Flowpad restarted"
+
 #: src/components/version-popover/version-popover.tsx
 msgid "FlowPad restarts to apply it."
 msgstr "FlowPad restarts to apply it."
@@ -18615,6 +18639,10 @@ msgstr "Full environment variable dictionary"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Full name"
 msgstr "Full name"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Full page"
+msgstr "Full page"
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "Full path to the plan .md file written by the agent"
@@ -19325,6 +19353,10 @@ msgstr "Harness-generated entry (not typed by you)"
 #: src/components/ai-config-view/ai-config-view.tsx
 msgid "Harnesses"
 msgstr "Harnesses"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Has access"
+msgstr "Has access"
 
 #: src/components/assets/editor/pptx/PptxAssetEditor.tsx
 msgid "Has charts"
@@ -20040,6 +20072,10 @@ msgstr "If a condition, then an action"
 #: src/components/assets/editor/wizard/WizardStepForm.tsx
 msgid "If it fails"
 msgstr "If it fails"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "If you approve, it can do anything you can do here, including running commands on this computer."
+msgstr "If you approve, it can do anything you can do here, including running commands on this computer."
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "If your browser asks, choose Open. FlowPad then carries on from here."
@@ -21456,6 +21492,10 @@ msgstr "just cloned"
 msgid "just now"
 msgstr "just now"
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "Just now"
+msgstr "Just now"
+
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Justify"
 msgstr "Justify"
@@ -21772,6 +21812,10 @@ msgstr "Last 30 days"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Last 7 days"
 msgstr "Last 7 days"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Last asked"
+msgstr "Last asked"
 
 #: src/components/conversation/AttachmentDownloadWarning.tsx
 msgid "Last attempt"
@@ -25228,6 +25272,7 @@ msgstr "No {label} with this id was found"
 msgid "No {tabLabel} projects."
 msgstr "No {tabLabel} projects."
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/credentials/access-look.ts
 msgid "No access"
 msgstr "No access"
@@ -26217,6 +26262,10 @@ msgstr "No orphans right now. Click to re-scan and confirm."
 msgid "No other participant's machine in this conversation to run on"
 msgstr "No other participant's machine in this conversation to run on"
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "No page asked to use Flowpad."
+msgstr "No page asked to use Flowpad."
+
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "No page exists with this name yet."
 msgstr "No page exists with this name yet."
@@ -26924,6 +26973,10 @@ msgstr "No working directory for this project."
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nobody"
 msgstr "Nobody"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Nobody answered"
+msgstr "Nobody answered"
 
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Nobody can log in to this sandbox, including its owner."
@@ -30078,6 +30131,7 @@ msgid "Packages"
 msgstr "Packages"
 
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/version-popover/version-popover.tsx
 msgid "Page"
 msgstr "Page"
@@ -30091,6 +30145,14 @@ msgstr "Page {0} · {1} checked so far"
 #: src/components/assets/AssetDataTable.tsx
 msgid "Page {page} of {totalPages}"
 msgstr "Page {page} of {totalPages}"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Pages"
+msgstr "Pages"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Pages on this computer that asked to use Flowpad."
+msgstr "Pages on this computer that asked to use Flowpad."
 
 #: src/components/ui/pagination.tsx
 msgid "pagination"
@@ -32349,6 +32411,10 @@ msgstr "Read only"
 msgid "Read the full prompt"
 msgstr "Read the full prompt"
 
+#: src/components/conversation-app/shipped-actions.ts
+msgid "Read the request first, then approve it."
+msgstr "Read the request first, then approve it."
+
 #: src/pages/entry/DiagnosisRequestLanding.tsx
 msgid "Read the result in FlowPad"
 msgstr "Read the result in FlowPad"
@@ -32954,8 +33020,8 @@ msgstr "Registered on the hub, but its document hasn't been uploaded to the proj
 msgid "registered watchers: <0>{registeredCount}</0>"
 msgstr "registered watchers: <0>{registeredCount}</0>"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/GuestMessageLine.tsx
-#: src/components/conversation/PageAccessCard.tsx
 #: src/components/terminal/interactive-terminal/side-windows/ImprovementResultsModal.tsx
 msgid "Reject"
 msgstr "Reject"
@@ -33201,7 +33267,7 @@ msgid "Remove {what} from this project?"
 msgstr "Remove {what} from this project?"
 
 #: src/components/connections-manager/usage-cell.tsx
-#: src/components/conversation/PageAccessCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Remove access"
 msgstr "Remove access"
 
@@ -37850,7 +37916,7 @@ msgstr "Show the process"
 msgid "Show the raw record"
 msgstr "Show the raw record"
 
-#: src/components/conversation/PageAccessCard.tsx
+#: src/components/conversation-app/shipped-words.ts
 msgid "Show the whole request to approve it"
 msgstr "Show the whole request to approve it"
 
@@ -42798,8 +42864,8 @@ msgid "This removes the schedule from the agent. Past runs stay in the run histo
 msgstr "This removes the schedule from the agent. Past runs stay in the run history."
 
 #: src/components/conversation/PageAccessCard.tsx
-msgid "This request is no longer open."
-msgstr "This request is no longer open."
+#~ msgid "This request is no longer open."
+#~ msgstr "This request is no longer open."
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "This request will stay on this machine."
@@ -44201,6 +44267,10 @@ msgstr "unsure"
 msgid "Unsure"
 msgstr "Unsure"
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until Flowpad restarts"
+msgstr "Until Flowpad restarts"
+
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
@@ -45411,6 +45481,7 @@ msgstr "Waiting for the link"
 msgid "waiting for you"
 msgstr "waiting for you"
 
+#: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/InviteCard.tsx
 #: src/components/footer/SecretManagerChip.tsx
 #: src/components/my-tasks/MobileTasks.tsx
@@ -46819,9 +46890,17 @@ msgstr "You received a new message from <0>{senderName}</0>."
 msgid "You received a new task from <0>{senderName}</0>."
 msgstr "You received a new task from <0>{senderName}</0>."
 
+#: src/components/conversation-app/shipped-words.ts
+msgid "You rejected it"
+msgstr "You rejected it"
+
 #: src/components/conversation/PageAccessCard.tsx
-msgid "You rejected the request of {who} to use Flowpad."
-msgstr "You rejected the request of {who} to use Flowpad."
+#~ msgid "You rejected the request of {who} to use Flowpad."
+#~ msgstr "You rejected the request of {who} to use Flowpad."
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "You removed it"
+msgstr "You removed it"
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"

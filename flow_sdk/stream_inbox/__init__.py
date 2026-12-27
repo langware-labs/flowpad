@@ -234,14 +234,14 @@ def unclassified_ids(
     *, conversations, fm_by_id: dict, root: str, pending_conv_ids=(), stream_inbox_owner=None
 ) -> list[str]:
     """The conversations that wait for a tag, newest first -- pure, over the rows :func:`project_unread` reads.
-    One rule: a conversation of the stream inbox (not archived, not a pending invitation, not an automation's
-    own) whose newest message carries no tag from the tree under ``root``."""
-    from flow_sdk.builtin.conversation_channel import AUTOMATIONS  # noqa: PLC0415
+    One rule: a conversation of the stream inbox (not archived, not a pending invitation, not one Flowpad writes
+    itself: an automation's, App access) whose newest message carries no tag from the tree under ``root``."""
+    from flow_sdk.builtin.conversation_channel import APP_ACCESS, AUTOMATIONS  # noqa: PLC0415
     from flow_sdk.schema.data_spec.stream_inbox_classification_spec import tags_under  # noqa: PLC0415
 
     waiting = []
     for conv in conversations:
-        if conv.channel == AUTOMATIONS.name or conv.id in pending_conv_ids or not conv.is_listed():
+        if conv.channel in (AUTOMATIONS.name, APP_ACCESS.name) or conv.id in pending_conv_ids or not conv.is_listed():
             continue
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue

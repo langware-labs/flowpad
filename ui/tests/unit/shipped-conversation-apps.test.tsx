@@ -5,7 +5,8 @@ import { SHIPPED_APPS } from '@src/components/conversation-app/shipped';
 import { shippedWords } from '@src/components/conversation-app/shipped-words';
 import { conformsAsConversationApp, openApp, type AppUnderTest } from '../support/conversation-app-kit';
 import { ME, message, OTHER, uuid } from '../support/conversation-screen';
-import { AUTOMATIONS, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, MONITORING, PULL_REQUEST, type ConversationType } from '../support/conversation-types';
+import { bringIntoView } from '../support/locked-app';
+import { APP_ACCESS, askedPage, AUTOMATIONS, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, MONITORING, PULL_REQUEST, type ConversationType } from '../support/conversation-types';
 
 const files = Object.fromEntries(
   await Promise.all(Object.entries(SHIPPED_APPS).map(async ([name, load]) => [name, await load()] as const)),
@@ -66,6 +67,57 @@ describe('Monitoring', () => {
     app.press({ id: 'close', messageId: uuid(401) });
     await waitFor(() => expect(labels(app.shown().actions?.[uuid(401)])).toEqual(['Reopen']));
     expect(app.shown().panel).toEqual({ title: 'Issues', badge: undefined });
+  });
+});
+
+describe('App access', () => {
+  const table = (page: Document) =>
+    [...page.querySelectorAll('tbody tr')].map((tr) => [
+      tr.querySelector('strong')?.textContent, tr.querySelector('.chip')?.textContent, tr.querySelector('.chip + .small')?.textContent,
+      [...tr.querySelectorAll('button')].map((b) => b.textContent).join(),
+    ]);
+  const buttonOf = (page: Document, does: string) => page.querySelector<HTMLButtonElement>(`[data-does="${does}"]`)!;
+
+  it('has the waiting page first, and buttons only on what the server still holds', async () => {
+    const app = await openApp(underTest(APP_ACCESS), APP_ACCESS.messages());
+    expect(table(app.page)).toEqual([
+      ['localhost:5172', 'Waiting for you', undefined, 'Approve,Reject'],
+      ['localhost:5171', 'Has access', 'Until Flowpad restarts', 'Remove access'],
+      ['localhost:5174', 'No access', 'Flowpad restarted', ''],
+      ['localhost:5173', 'No access', 'You rejected it', ''],
+    ]);
+    expect(app.page.body.textContent).toContain('35 times');
+    expect(app.shown().panel).toEqual({ title: 'Pages', badge: 1 });
+  });
+  it('lists a page whose message was deleted: it may still have access', async () => {
+    const app = await openApp(underTest(APP_ACCESS), APP_ACCESS.messages().slice(3));
+    expect(table(app.page).map(([page]) => page)).toContain('localhost:5171');
+  });
+  it('offers nothing in a window that may not answer, and says where to', async () => {
+    const app = await openApp(underTest(APP_ACCESS, { 'page_access.state': null }), [
+      message(uuid(720), 'asks', { page_access: askedPage(2, 'open', { closes_at: '2999-01-01T00:00:00Z' }) }),
+    ]);
+    expect(table(app.page)).toEqual([['localhost:5172', 'Waiting for you', undefined, '']]);
+    expect(app.page.body.textContent).toContain('Answer this in Flowpad itself.');
+  });
+  it('takes no Approve until its whole row was in view for a second; Reject waits for nothing', async () => {
+    const app = await openApp(underTest(APP_ACCESS), APP_ACCESS.messages());
+    const held: (() => void)[] = [];
+    const realm = app.page.defaultView as unknown as { setTimeout: unknown };
+    realm.setTimeout = (run: (...args: unknown[]) => void, ms: number, ...args: unknown[]) => {
+      if (ms === 1000) held.push(() => run(...args));
+      return held.length;
+    };
+    expect([buttonOf(app.page, 'approve').disabled, buttonOf(app.page, 'reject').disabled]).toEqual([true, false]);
+    bringIntoView(app.page, 0.5);
+    expect(held, 'half of it is not the request').toHaveLength(0);
+    bringIntoView(app.page);
+    expect(buttonOf(app.page, 'approve').disabled).toBe(true);
+    held[0]();
+    expect(buttonOf(app.page, 'approve').disabled).toBe(false);
+    buttonOf(app.page, 'approve').click();
+    await waitFor(() => expect(app.calls.map((c) => c.args)).toContainEqual({ request: uuid(982), decision: 'approve' }));
+    await waitFor(() => expect(buttonOf(app.page, 'approve').disabled, 'drawn again, it is read again').toBe(true));
   });
 });
 

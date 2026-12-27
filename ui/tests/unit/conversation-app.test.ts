@@ -49,7 +49,7 @@ describe('what an app is sent', () => {
     const [mine, theirs] = new AppFeed().next(talk(), [row(1, 'hi', { sender_id: ME }), row(2)], viewer)!.changed;
     expect([mine.mine, theirs.mine, theirs.sender_name]).toEqual([true, false, 'Dana']);
     expect(Object.keys(mine).sort()).toEqual([
-      'at', 'entities', 'files', 'id', 'issue', 'it_reply', 'it_request', 'kind', 'mark', 'mine', 'sender_id', 'sender_name', 'text',
+      'at', 'entities', 'files', 'id', 'issue', 'it_reply', 'it_request', 'kind', 'mark', 'mine', 'page_access', 'sender_id', 'sender_name', 'text',
     ]);
   });
 });

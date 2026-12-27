@@ -42,7 +42,6 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/u
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Switch } from '@src/components/ui/switch';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
-import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import {
@@ -74,6 +73,7 @@ import {
 import { openSourceSetup } from '@src/components/setup-wizard/source-setup-store';
 import { useSourcePull } from '@src/components/data-sources/source-parts';
 import {
+  APP_ACCESS_CHANNEL,
   AUTOMATIONS_CHANNEL,
   BUILT_IN_CHANNELS,
   channelKeyOf,
@@ -232,10 +232,16 @@ export function AttachedChannelsBar({
   // already the only one; ⌘/Ctrl-click adds or removes it. `selected` holds the lit ones while
   // filtering — empty means all lit, so removing the last one shows all again.
   const shows = (channel: string) => owner.type !== Agent.type && builtIns.includes(channel);
+  // The channels Flowpad itself writes come after the ones a source delivers.
+  const own = [
+    { channel: DIAGNOSIS_CHANNEL, icon: 'Stethoscope', label: t`Diagnosis — diagnoses and the help desk` },
+    { channel: AUTOMATIONS_CHANNEL, icon: 'Zap', label: t`Automations — what your automations report` },
+    { channel: APP_ACCESS_CHANNEL, icon: 'AppWindow', label: t`App access — pages that asked to use Flowpad` },
+  ].filter(({ channel }) => shows(channel));
   const allKeys = [
     ...(shows(FLOWPAD_CHANNEL) ? [FLOWPAD_CHANNEL] : []),
     ...groups.map((g) => g.key),
-    ...[DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL].filter(shows),
+    ...own.map(({ channel }) => channel),
   ];
   const lit = (key: string) => !filtering || selected.has(key);
   const pick = (key: string, e: MouseEvent) => {
@@ -301,28 +307,18 @@ export function AttachedChannelsBar({
         />
       ))}
       {/* A person's own StreamInbox also narrows to Diagnosis: Diagnose & fix and the help desk it may go to. */}
-      {shows(DIAGNOSIS_CHANNEL) && (
+      {own.map(({ channel, label, icon }) => (
         <BuiltInMark
-          channel={DIAGNOSIS_CHANNEL}
-          label={t`Diagnosis — diagnoses and the help desk`}
-          glyph={<DiagnosisGlyph />}
-          pressed={lit(DIAGNOSIS_CHANNEL)}
-          selected={filtering && selected.has(DIAGNOSIS_CHANNEL)}
-          onClick={(e) => pick(DIAGNOSIS_CHANNEL, e)}
+          key={channel}
+          channel={channel}
+          label={label}
+          glyph={<BuiltInGlyph icon={icon} />}
+          pressed={lit(channel)}
+          selected={filtering && selected.has(channel)}
+          onClick={(e) => pick(channel, e)}
           hint={markHint}
         />
-      )}
-      {shows(AUTOMATIONS_CHANNEL) && (
-        <BuiltInMark
-          channel={AUTOMATIONS_CHANNEL}
-          label={t`Automations — what your automations report`}
-          glyph={<AutomationsGlyph />}
-          pressed={lit(AUTOMATIONS_CHANNEL)}
-          selected={filtering && selected.has(AUTOMATIONS_CHANNEL)}
-          onClick={(e) => pick(AUTOMATIONS_CHANNEL, e)}
-          hint={markHint}
-        />
-      )}
+      ))}
       {!marksOnly && (
         <>
           {offers.map((offer) => (
@@ -486,14 +482,10 @@ function AddChannelDialog({
   );
 }
 
-function DiagnosisGlyph() {
-  const { Base } = sourceGlyphs({ icon_name: 'Stethoscope' }, DIAGNOSIS_CHANNEL);
-  return <Base className="size-[17px]" />;
-}
-
-export function AutomationsGlyph() {
-  const { Base } = sourceGlyphs({ icon_name: 'Zap' }, AUTOMATIONS_CHANNEL);
-  return <Base className="size-[17px]" />;
+/** The glyph of a mark for a channel of Flowpad's own. */
+export function BuiltInGlyph({ icon }: { icon: string }) {
+  const Glyph = lucideByName(icon);
+  return <Glyph className="size-[17px]" />;
 }
 
 /** A mark for a channel no data source delivers (Flowpad, Diagnosis): no listening state — it only

@@ -10,12 +10,13 @@ did not open that the user let in (``flow_sdk/server/page_access.py``).
 The value is immutable: a different context is a different key. Live data a page reports about
 itself goes through ``setDisplayContext``, not here.
 
-``PageAccessRequest`` is such a page's request, as its card shows it; ``PageAccessAnswer`` is what the
-page itself is told.
+``PageAccessRequest`` is such a page's request, as its line in App access shows it; ``PageAccessAnswer`` is what
+the page itself is told.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar, Literal, Optional
 
 from pydantic import Field
@@ -41,6 +42,11 @@ class PageAccessRequest(DataSpec):
     #: The page's own path. The page says it, so it is shown as plain text and decides nothing.
     path: str = ""
     status: Literal["open", "approved", "rejected", "expired", "removed"] = "open"
+    #: When the page last asked, and how many times it has.
+    asked_at: Optional[datetime] = None
+    times: int = 1
+    #: When an open request stops waiting for an answer.
+    closes_at: Optional[datetime] = None
 
 
 class PageAccessAnswer(DataSpec):

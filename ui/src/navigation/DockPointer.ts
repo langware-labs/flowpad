@@ -102,7 +102,8 @@ export const THREAD_PARAM = 'thread';
 /** Agent mailbox scope carried from an agent's Stream Inbox into its conversation. */
 export const AGENT_PARAM = 'agent';
 export const NODE_PARAM = 'node';
-/** A conversation shown as its app's full page (`conversation-app/`), in place of the chat. */
+/** What a conversation is shown as: `page` — its app's full page (`conversation-app/`), `chat` — its messages.
+ *  Absent: its messages, or the page where its channel says it opens on it. */
 export const APP_PAGE_PARAM = 'app';
 export const PANEL_PARAM = 'panel';
 
@@ -823,9 +824,13 @@ export class DockPointer implements IDockPointer {
       .withOption(STREAM_INBOX_DATE_PARAM, f.date === 'any' ? null : f.date);
   }
 
-  /** The conversation is shown as its app's full page, in place of the chat. */
-  get conversationAppPage(): boolean {
-    return this.viewType === ViewType.CONVERSATION && this.options?.[APP_PAGE_PARAM] === 'page';
+  /** Whether the conversation is shown as its app's full page, in place of the chat. `opensOnApp`: its channel opens
+   *  on that page (`ChannelSpec.opens_on_app`), unless the address names a message, a thread or the chat. */
+  showsAppPage(opensOnApp = false): boolean {
+    if (this.viewType !== ViewType.CONVERSATION) return false;
+    const asked = this.options?.[APP_PAGE_PARAM];
+    if (asked) return asked === 'page';
+    return opensOnApp && !this.threadId && !DockPointer.parseConversationPointer(this.pointer).messageId;
   }
 
   /**
@@ -2403,7 +2408,7 @@ export class DockPointer implements IDockPointer {
    */
   static forConversation(
     conversationId: string,
-    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null; appPage?: boolean },
+    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null; app?: 'page' | 'chat' },
     layout: Layout = Layout.DOCK,
   ): DockPointer {
     const pointer = sub?.messageId ? `${conversationId}/message/${sub.messageId}` : conversationId;
@@ -2414,7 +2419,7 @@ export class DockPointer implements IDockPointer {
     const options: Record<string, string> = {};
     if (sub?.thread) options[THREAD_PARAM] = sub.thread;
     if (sub?.agentId) options[AGENT_PARAM] = sub.agentId;
-    if (sub?.appPage) options[APP_PAGE_PARAM] = 'page';
+    if (sub?.app) options[APP_PAGE_PARAM] = sub.app;
     return new DockPointer(ViewType.CONVERSATION, pointer, options, layout);
   }
 

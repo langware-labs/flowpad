@@ -8,7 +8,7 @@ answers with **data**: buttons, a panel, a page, messages to fold. Flowpad check
 fold line, and does what a button names. The app draws only its own panel and page.
 
 ```text
-Shipped apps       automations · channel actions · monitoring · diagnosis · IT
+Shipped apps       automations · channel actions · monitoring · diagnosis · IT · app access
 Conversation app   messages in → toolbar, buttons, panel, page, fold out      ts_sdk/src/apps/conversation-app.ts
 Nano-app           one .html file, slots, a locked frame, events in and out   ts_sdk/src/apps/nano-core.ts
 ```
@@ -71,6 +71,9 @@ app **this computer** chose, then the app the conversation needs. The app of a c
 the channel's own folder (`data_driver/<name>/agentic-assets/webapp/<app>/`), so sharing the channel brings it along;
 a channel with actions and no app of its own gets the channel-actions app.
 
+A channel whose app is what the person came for says `opens_on_app`: its conversation opens on the app's full page, and
+the messages are one click away. An address that names a message, a thread or `?app=chat` opens on the messages.
+
 What this computer chooses:
 
 ```python
@@ -118,5 +121,6 @@ go in `shipped-words.ts`, what it does in `shipped-actions.ts`, and what chooses
 `APP_OF_KIND` (`shipped.ts`). Then add it to `ui/tests/unit/shipped-conversation-apps.test.tsx`: `conformsAsConversationApp`
 is what every app must pass.
 
-Help desk, remote control and what needs your consent (invitations, sealed values, live sessions, page access) are
-built in, not apps.
+Help desk, remote control and what needs your consent (invitations, sealed values, live sessions) are built in, not
+apps. App access is the one app that takes consent: it is Flowpad's own file, chosen by a channel only Flowpad writes to,
+and Flowpad checks each answer again (`page_access.decide`).

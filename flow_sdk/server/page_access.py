@@ -1,11 +1,12 @@
 """Page access — how a page Flowpad did not open gets the user's permission to use it.
 
 Such a page (a dev server's, say) holds no state key, so the API refuses it (``page_state.py``). It may
-then do two things without one: **ask**, and **wait** for the answer. Asking writes a message with a card
-into the user's "Page access" conversation, whose arrival is the notification; Approve gives the page a key of
-its own, Reject says so in the page.
+then do two things without one: **ask**, and **wait** for the answer. Asking writes the page's one message in the
+App access conversation (``conversation_channel.APP_ACCESS``), whose arrival is the notification; there the user
+sees every page that asked, and Approve gives the page a key of its own, Reject says so in the page.
 
-Everything is in memory: a restart closes every request and ends every approval. The rules that keep this from
+Requests and approvals are in memory: a restart closes every request and ends every approval. The messages stay,
+as the history of who asked. The rules that keep this from
 being a way in, and what an approval gives away: ``docs/cookie-gate.md``, "page access".
 """
 
@@ -16,6 +17,7 @@ import secrets
 import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 from urllib.parse import urlsplit
 
@@ -37,6 +39,8 @@ MAX_OPEN = 20
 MAX_REJECTS = 3
 #: How often the page's button may announce a request that is already open.
 REMIND_EVERY_S = 30
+#: Who the message is from, as it is shown.
+SENDER = "Flowpad"
 _MAX_TICKETS = 20
 _MAX_KEPT = 200
 
@@ -49,14 +53,17 @@ class _Request:
     path: str
     id: str = field(default_factory=mint_uuid)
     asked_at: float = field(default_factory=lambda: _now())
+    asked_on: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    #: How many times this page has asked, this one included: counted on from what its message says.
+    times: int = 1
     #: The user's answer, once there is one.
     decided: Optional[Literal["approved", "rejected", "removed"]] = None
     #: The page loads that wait on this request: a refresh and a second tab each hold their own.
     tickets: deque[str] = field(default_factory=lambda: deque(maxlen=_MAX_TICKETS))
     key: Optional[str] = None
-    #: The message that announced it, and when it last did.
+    #: Its page's message (conversation id, message id), and when that last announced it: never, if it asked in silence.
     message: Optional[tuple[str, str]] = None
-    announced_at: float = field(default_factory=lambda: _now())
+    announced_at: float = float("-inf")
 
     @property
     def in_time(self) -> bool:
@@ -70,9 +77,6 @@ class _Request:
     def joinable(self) -> bool:
         """Open, or approved with nobody there to collect the key yet (the page reloaded just then)."""
         return self.in_time and (self.decided is None or (self.decided == "approved" and self.key is None))
-
-    def view(self) -> PageAccessRequest:
-        return PageAccessRequest(id=self.id, origin=self.origin, path=self.path, status=self.status)
 
 
 _now = time.monotonic
@@ -128,7 +132,10 @@ async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
             return PageAccessAnswer(status="declined")
         if sum(r.status == "open" for r in _requests.values()) >= MAX_OPEN:
             return PageAccessAnswer(status="busy")
+        known = any(r.origin == origin for r in _requests.values())
         request = await _open(origin, path)
+        if again or not known:  # a page that was announced asks again in silence, unless its button was pressed
+            await _announce(request)
     elif again:
         await _remind(request)
     ticket = secrets.token_urlsafe(24)
@@ -151,13 +158,25 @@ def wait(origin: str, ticket: str) -> PageAccessAnswer:
     return PageAccessAnswer(status="expired" if status == "expired" else "waiting")
 
 
-def read(request_id: str) -> Optional[PageAccessRequest]:
-    request = _requests.get(request_id)
-    return request.view() if request else None
+def pages() -> list[PageAccessRequest]:
+    """Every page that asked since Flowpad started, each once, as it stands now."""
+    return [_page(origin) for origin in dict.fromkeys(r.origin for r in _requests.values())]
 
 
-def decide(request_id: str, decision: Decision) -> Optional[PageAccessRequest]:
-    """The user's answer; what the request then is. One that no longer waits for this answer stays as it is."""
+def _page(origin: str) -> PageAccessRequest:
+    """Where a page stands: it waits, else it has access, else what became of its last request. A second tab asks
+    for itself, so a page can hold access through an earlier request than its last one."""
+    asked = [r for r in _requests.values() if r.origin == origin]
+    last = asked[-1]
+    stands = next((r for status in ("open", "approved") for r in asked if r.status == status), last)
+    return PageAccessRequest(
+        id=stands.id, origin=origin, path=last.path, status=stands.status, asked_at=last.asked_on, times=last.times,
+        closes_at=stands.asked_on + timedelta(seconds=OPEN_FOR_S) if stands.status == "open" else None,
+    )
+
+
+async def decide(request_id: str, decision: Decision) -> Optional[PageAccessRequest]:
+    """The user's answer; where its page then stands. A request that no longer waits for this answer stays as it is."""
     request = _requests.get(request_id)
     if request is None:
         return None
@@ -170,7 +189,8 @@ def decide(request_id: str, decision: Decision) -> Optional[PageAccessRequest]:
         _rejects[request.origin] += 1
     elif status == "approved" and decision == "remove":
         _take_back(request.origin)
-    return request.view()
+    await _keep(request)
+    return _page(request.origin)
 
 
 def _take_back(origin: str) -> None:
@@ -198,38 +218,94 @@ async def _open(origin: str, path: str) -> _Request:
 
 
 async def _write_message(request: _Request) -> tuple[str, str]:
-    """The request as a message in the "Page access" conversation; its arrival is the one notification."""
-    from flow_sdk.app.automation_message import own_conversation, post_message, value_json  # noqa: PLC0415
-    from flow_sdk.builtin.flow_message import CARD_FILE, FlowMessageKind  # noqa: PLC0415
+    """The request on its page's one message in App access: the message there is, counted on, or a new one."""
+    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message  # noqa: PLC0415
+    from flow_sdk.app.automation_message import own_conversation  # noqa: PLC0415
+    from flow_sdk.builtin.conversation_channel import APP_ACCESS  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     someone = (await get_or_create_local_user()).typeid
-    conv = await own_conversation("page-access", "Page access", someone)
-    message_id = await post_message(
+    conv = await own_conversation("app-access", APP_ACCESS.title, someone, APP_ACCESS.name)
+    message = await _message_of(conv.id, request.origin)
+    if message is not None:
+        request.times = message.page_access.times + 1
+        message.page_access = _page(request.origin)
+        await message.save(someone)
+        return conv.id, message.id
+    sender = MessageSender.external(APP_ACCESS.name)  # a notice the channel writes itself: nobody to trust or keep
+    message = await materialize_flow_message(
+        {
+            "text": _announcement(request),
+            "sender": sender,
+            "sender_id": sender.wire_id,
+            "sender_name": SENDER,
+            "sent_at": request.asked_on,
+            "page_access": _page(request.origin),
+        },
         conv.id,
-        _announcement(request),
-        kind=FlowMessageKind.USER,
-        sender_name="Flowpad",
-        someone=someone,
-        files={CARD_FILE: value_json(request.view())},
+        someone_typeid=someone,
     )
-    if not message_id:
-        raise RuntimeError("the page access request could not be written as a message")
-    return conv.id, message_id
+    return conv.id, message.id
+
+
+async def _message_of(conversation_id: str, origin: str):
+    """The message of a page, or None. Found by who asked: a page has one."""
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+
+    messages = await FlowMessage.sent_in(conversation_id)
+    return next((m for m in messages if m.page_access is not None and m.page_access.origin == origin), None)
+
+
+async def _keep(request: _Request) -> None:
+    """Write where the page of an answered request stands now on its message, for whoever has App access open and
+    for the history. A message the user deleted stays deleted."""
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+
+    message = await FlowMessage.get_by_id(request.message[1]) if request.message else None
+    if message is not None:
+        message.page_access = _page(request.origin)
+        await message.save()
 
 
 def _announcement(request: _Request) -> str:
     return f"{urlsplit(request.origin).netloc} asks to use Flowpad"
 
 
-async def _remind(request: _Request) -> None:
-    """Announce an open request again: the person pressed the page's button, so they missed the first one."""
+async def _announce(request: _Request, at: Optional[datetime] = None) -> None:
+    """Say that a page waits: its message is unread and the newest again (as of ``at``, else when it asked), and its
+    arrival is the notification."""
     from flow_sdk.notifications import notify_message_arrival  # noqa: PLC0415
 
+    request.announced_at = _now()
+    await _bring_up(*request.message, at or request.asked_on)
+    await notify_message_arrival(*request.message, sender_name=SENDER, text=_announcement(request))
+
+
+async def _bring_up(conversation_id: str, message_id: str, at: datetime) -> None:
+    from flow_sdk import stream_inbox  # noqa: PLC0415
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.conversation import (  # noqa: PLC0415
+        default_jsonl_path,
+        from_jsonl,
+        project_pointers_to_entity,
+    )
+    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
+
+    message = await FlowMessage.get_by_id(message_id)
+    if message is not None and (message.is_read or message.sent_at != at):
+        message.is_read, message.sent_at = False, at
+        await message.save()
+        path = default_jsonl_path(conversation_id)
+        await project_pointers_to_entity(from_jsonl(path, "", conversation_id, parent_type=RecordType.PROJECT))
+    stream_inbox.touch("page-access")
+
+
+async def _remind(request: _Request) -> None:
+    """Announce an open request again: the person pressed the page's button, so they missed the first one."""
     if request.message is None or request.status != "open" or _now() - request.announced_at < REMIND_EVERY_S:
         return
-    request.announced_at = _now()
-    await notify_message_arrival(*request.message, sender_name="Flowpad", text=_announcement(request))
+    await _announce(request, datetime.now(timezone.utc))
 
 
 def reset_for_tests() -> None:
@@ -237,4 +313,6 @@ def reset_for_tests() -> None:
     _rejects.clear()
 
 
-__all__ = ["ASK_PATH", "WAIT_PATH", "ask", "asking_origin", "decide", "may_decide", "needs_no_key", "read", "wait"]
+__all__ = [
+    "ASK_PATH", "WAIT_PATH", "ask", "asking_origin", "decide", "may_decide", "needs_no_key", "pages", "wait",
+]
