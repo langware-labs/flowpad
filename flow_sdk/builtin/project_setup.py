@@ -188,22 +188,12 @@ def _root(record: Any, kind: str) -> RootRef:
 
 
 @dataclass
-class _Connection:
-    """A provider the roots act through: the union of the scopes they need, and who needs it."""
-
-    scopes: list[str] = field(default_factory=list)
-    roots: list[RootRef] = field(default_factory=list)
-    #: Every root that needs it marked it optional: setup suggests it, never blocks on it.
-    optional: bool = True
-
-
-@dataclass
 class _Needs:
     """What the project's roots need, before any credential row is looked at: credentials by name, connections
     by provider and group, what nothing declares (gaps) — and the sources walked, for whoever reads on."""
 
     packs: dict[str, list[RootRef]] = field(default_factory=dict)
-    oauth: dict[tuple[str, str], _Connection] = field(default_factory=dict)
+    oauth: list[tuple[RequirementSpec, RootRef]] = field(default_factory=list)
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
     tools: dict[str, list[RootRef]] = field(default_factory=dict)
     sources: list[Any] = field(default_factory=list)
@@ -238,11 +228,11 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
         """Fold one requirement into the plan; the variable name when nothing declares it."""
         if grant := connection_of(req):
             provider, scopes = grant
-            # By (provider, scope group): Gmail is its own sign-in beside Drive.
-            conn = needs.oauth.setdefault((str(provider).lower(), req.group or ""), _Connection())
-            conn.scopes = _union([*conn.scopes, *scopes])
-            conn.optional = conn.optional and req.optional
-            conn.roots = _union([*conn.roots, root], _by_typeid)
+            connection = RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=provider.lower(), group=req.group,
+                scopes=scopes, optional=req.optional,
+            )
+            needs.oauth.append((connection, root))
         elif req.kind == REQUIREMENT_CREDENTIAL:
             needs.packs[req.name] = _union([*needs.packs.get(req.name, []), root], _by_typeid)
         elif req.kind == REQUIREMENT_VARIABLE:
@@ -494,21 +484,27 @@ def _from_template(
 
 
 async def _connections(
-    project: "Project", wanted: dict[tuple[str, str], _Connection], skips: dict
+    project: "Project", wanted: list[tuple[RequirementSpec, RootRef]], skips: dict
 ) -> list[SetupRequirementSpec]:
-    """The connections the roots act through, one row per (provider, scope group), each as the grants — read once
-    for all of them — say it is held. Nothing is written: a connection is the person's, never a file."""
+    """Check each group's required grant and any optional extras separately, using one read of all grants."""
     from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
     from flow_sdk.builtin.credential_status import _grant_key, grant_states  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import merge  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
 
     if not wanted:
         return []
-    grants = await grant_states([_grant_key(p, conn.scopes, g) for (p, g), conn in wanted.items()])
+    roots: dict[tuple, list[RootRef]] = {}
+    for conn, root in wanted:
+        roots.setdefault((conn.key, conn.optional), []).append(root)
+    connections = merge([conn for conn, _ in wanted])
+    grants = await grant_states([_grant_key(c.name, c.scopes, c.group) for c in connections])
     out = []
-    for (provider, group), conn in sorted(wanted.items()):
+    for conn in sorted(connections, key=lambda c: (c.name, c.group, c.optional)):
+        provider = conn.name
+        users = _union(roots[conn.key, conn.optional], _by_typeid)
         title = await _provider_title(provider)
-        state, missing = grants.get(_grant_key(provider, conn.scopes, group), ("missing", []))
+        state, missing = grants.get(_grant_key(provider, conn.scopes, conn.group), ("missing", []))
         note = {
             "needs_reauth": f"Your {title} sign-in expired — connect again",
             "partial": grant_gap(missing, title),
@@ -517,23 +513,16 @@ async def _connections(
             kind=REQUIREMENT_PACK,
             credential_kind="oauth",
             name=provider,
-            requirement=RequirementSpec(
-                kind=REQUIREMENT_CONNECTION,
-                name=provider,
-                group=group,
-                scopes=list(conn.scopes),
-                optional=conn.optional,
-            ),
+            requirement=conn,
             declared=False,
-            # Optional for every root that needs it: a suggestion, listed after what is required, never counted.
             required=not conn.optional,
             title=title,
             help_url=getattr(get_local_provider(provider), "manage_url", "") or "",
             typeid=str(project.typeid),
             satisfied=state == "connected",
-            used_by=_names(conn.roots),
+            used_by=_names(users),
             note=note.get(state, ""),
-            **skip_always_of(project, conn.roots),
+            **skip_always_of(project, users),
         )
         out.append(req.model_copy(update={"skipped": skips.get(_project_skip_key(req))}))
     return out
@@ -792,7 +781,7 @@ def compile_setup(
             checked_here = {"requirement_step": f"connection:{provider}:{req.group}:{','.join(req.scopes)}"}
             add(
                 {
-                    "name": f"connect-{req.connection_key}",
+                    "name": req.connect_step,
                     "label": f"Connect {req.title or provider}",
                     "description": f"{provider} is connected and its grant covers what {', '.join(req.used_by)} need.",
                     "subkind": "cli",

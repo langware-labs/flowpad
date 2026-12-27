@@ -44,7 +44,7 @@ export function SourceSetupDialogRoot() {
   return payload && <SourceSetupDialog source={payload.source} onClose={() => setOpen(false)} />;
 }
 
-/** The first sign-in the tree is stuck on — a `connection:<provider>[:<group>]` node not set up — or null. */
+/** The first pending sign-in. Older setup trees omit the scope group from the node id. */
 export function pendingConnection(
   tree: SetupTreeResult | null,
   needs: SetupNeed[] = [],

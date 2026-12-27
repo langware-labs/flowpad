@@ -86,8 +86,8 @@ class RequirementSpec(DataSpec):
         return value
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        return (self.kind, self.name, self.on)
+    def key(self) -> tuple[str, str, str, str]:
+        return (self.kind, self.name, self.on, self.group)
 
 
 class ReadinessItemSpec(DataSpec):

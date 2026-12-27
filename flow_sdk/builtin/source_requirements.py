@@ -69,7 +69,7 @@ def connection_of(req: RequirementSpec) -> Optional[tuple[str, list[str]]]:
 
 async def requirements_of_dependencies(
     dependencies: "Iterable[DependencySpec]", project: Any = None, *, used_by: list[str], writes: bool = True,
-    derived: bool = True, known: Any = None,
+    holds_rows: bool = False, derived: bool = True, known: Any = None,
 ) -> list[RequirementSpec]:
     """``dependencies`` as the requirements a person acts on: permissions, connections, credentials, variables,
     tools. ``writes``: whether the asset writes (a write-only permission or scope is asked only then).
@@ -81,21 +81,29 @@ async def requirements_of_dependencies(
     names: list[str] = []
     for dep in dependencies:
         common = {"why": dep.why, "derived": derived, "used_by": used_by, "optional": dep.optional}
-        asked = [
-            (name, mapping) for name in dep.permissions
-            if not ((mapping := permissions.mapping(name)) is not None and mapping.writes and not writes)
-        ]
-        if asked:  # the permission words, each asked only when the asset uses it
-            out += [
-                RequirementSpec(kind=REQUIREMENT_PERMISSION, name=name, **{**common, "why": mapping.why if mapping else dep.why})
-                for name, mapping in asked
-            ]
-        elif dep.connection is not None:
-            conn = dep.connection
-            scopes = list(dict.fromkeys([*conn.scopes, *(conn.write_scopes if writes else [])]))
+        conn = dep.connection
+        group = conn.group if conn else ""
+        asked = []
+        for name in dep.permissions:
+            mapping = permissions.mapping(name)
+            if mapping and ((mapping.writes and not writes) or (mapping.rows and not holds_rows)):
+                continue
+            asked.append(mapping)
             out.append(RequirementSpec(
-                kind=REQUIREMENT_CONNECTION, name=conn.provider, group=conn.group, scopes=scopes, **common
+                kind=REQUIREMENT_PERMISSION, name=name, group=group,
+                **{**common, "why": mapping.why if mapping else dep.why},
             ))
+        if conn:
+            # Named permissions account for their own scopes. Keep any other scopes the connection declares.
+            covered = {s for mapping in asked if mapping for s in mapping.oauth_scopes}
+            scopes = [*conn.scopes, *(conn.write_scopes if writes else []), *(conn.row_scopes if holds_rows else [])]
+            extra = [s for s in dict.fromkeys(scopes) if s not in covered]
+            if extra or not asked:
+                out.append(RequirementSpec(
+                    kind=REQUIREMENT_CONNECTION, name=conn.provider, group=group, scopes=extra, **common
+                ))
+        elif asked:
+            continue
         elif isinstance(dep.credential, str):
             out.append(RequirementSpec(
                 kind=REQUIREMENT_CREDENTIAL, name=dep.credential, vars=list(dep.vars.values()), hub_made=dep.hub_made,
@@ -136,7 +144,37 @@ async def requirements_of_source(
     driver = await driver_of(source.provider or "")
     if driver is None:
         return []
+    deps = declared_dependencies(source, driver=driver).values()
+    writes = not getattr(source, "read_only", False)
+    has_row_scopes = any(d.connection and d.connection.row_scopes for d in deps)
+    rows = writes and has_row_scopes and bool(await source.datasets())
     return await requirements_of_dependencies(
-        declared_dependencies(source, driver=driver).values(), project, known=known,
-        used_by=[str(source.name or source.id)], writes=not getattr(source, "read_only", False),
+        deps, project, known=known, used_by=[str(source.name or source.id)], writes=writes, holds_rows=rows,
     )
+
+
+async def required_grants(source: "DataSource", provider: str, group: str) -> list[tuple[RequirementSpec, list[str]]]:
+    """What this source's sign-in must cover, with the reason for each set of scopes."""
+    grants = []
+    for req in await requirements_of_source(source):
+        if req.optional or req.group != group:
+            continue
+        if (grant := connection_of(req)) and grant[0] == provider:
+            grants.append((req, grant[1]))
+    return grants
+
+
+async def source_sign_in(source: "DataSource") -> Optional[RequirementSpec]:
+    """The connection used to read this source, for setup and consent alike."""
+    auth = await auth_of(source)
+    if auth and auth.connector:
+        provider, group = auth.connector, auth.group
+        grants = await required_grants(source, provider, group)
+        if not grants:
+            return None
+        scopes = list(dict.fromkeys(s for _, wanted in grants for s in wanted))
+    elif auth and auth.credential and (way := await credential_sign_in(source)):
+        provider, group, scopes = way
+    else:
+        return None
+    return RequirementSpec(kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=scopes)

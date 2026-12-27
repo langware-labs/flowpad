@@ -189,6 +189,37 @@ def test_an_optional_need_is_suggested_and_never_blocks_a_deploy():
     assert item(optional=False).blocks and not item(optional=True).blocks
 
 
+@pytest.mark.parametrize("optional_first", [True, False], ids=["optional-first", "required-first"])
+async def test_missing_connections_block_by_group_in_either_order(project, optional_first):
+    from flow_sdk.schema.data_spec.requirement_spec import ReadinessItemSpec
+
+    drive = DependencySpec(connection={"provider": "google", "group": "drive", "scopes": [DRIVE]}, optional=True)
+    mail = DependencySpec(connection={"provider": "google", "group": "gmail", "scopes": ["https://mail.google.com/"]})
+    deps = {"files": drive, "suggested": mail.model_copy(update={"optional": True}), "inbox": mail}
+    agent = Agent(name="reader", project_id=str(project.id))
+    agent.dependencies = deps if optional_first else dict(reversed(deps.items()))
+
+    missing = [ReadinessItemSpec(requirement=r, status="missing") for r in await requirements(agent, project)]
+    assert sorted((i.requirement.group, i.requirement.scopes, i.blocks) for i in missing) == [
+        ("drive", [DRIVE], False),
+        ("gmail", ["https://mail.google.com/"], True),
+    ]
+
+
+async def test_optional_write_access_stays_out_of_required_scopes(project):
+    from flow_sdk.builtin.project_setup import collect_requirements
+
+    agent = Agent(name="reader", project_id=str(project.id))
+    agent.dependencies = {
+        "editor": DependencySpec(connection={"provider": "github", "scopes": ["read", "write"]}, optional=True),
+        "reader": DependencySpec(connection={"provider": "github", "scopes": ["read"]}),
+    }
+    await agent.save()
+    expected = [(False, ["read"]), (True, ["write"])]
+    assert sorted((r.optional, r.scopes) for r in await requirements(agent, project)) == expected
+    assert sorted((not r.required, r.scopes) for r in await collect_requirements(project) if r.is_oauth) == expected
+
+
 async def test_a_credential_whose_sign_in_is_a_connection_reads_as_that_connections_need(project, drivers, monkeypatch):
     agent = await _agent(project)
     fake_connections(monkeypatch, {})

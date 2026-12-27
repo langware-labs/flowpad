@@ -196,6 +196,18 @@ describe('pendingConnection', () => {
     });
   });
 
+  it('uses the group the step checks when two sign-ins share a provider', () => {
+    const root = signInTree.root!;
+    const id = 'connection:google:calendar';
+    const grouped = { ...signInTree, root: { ...root, children: [{ ...root.children[0], id }] } };
+    const needs = ['drive', 'calendar'].map((group) => ({
+      kind: 'connection', name: 'google', title: 'Google', group, why: group,
+    }));
+    expect(pendingConnection(grouped, needs)).toMatchObject({
+      nodeId: id, provider: 'google', group: 'calendar', why: 'calendar',
+    });
+  });
+
   it('has no reason when the driver gives none', () => {
     expect(pendingConnection(signInTree, [])?.why).toBe('');
   });

@@ -1,33 +1,25 @@
 """What a data source needs before it reads — its sign-in, as a ``SetupNeedSpec`` — split out of ``data_source.py``."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Iterable, Optional
 
 from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, SetupNeedSpec
 
 
-def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
+def _sign_in_need(
+    provider: str, title: str, state: str, detail: str = "", why: str = "", *,
+    group: str = "", scopes: Iterable[str] = (),
+) -> SetupNeedSpec:
     """The one shape of "this source needs <title> sign-in" — at create, from Verify and from a setup step alike."""
     return SetupNeedSpec(
         kind=NEED_CONNECTION,
         name=provider,
+        group=group,
+        scopes=list(scopes),
         title=title,
         state=state,
         detail=detail or f"Needs {title} sign-in",
         why=why,
-    )
-
-
-def _declared_sign_in(driver) -> Optional[SetupNeedSpec]:
-    """The sign-in a driver reads through (its ``auth.connector``), as the need a new source starts with."""
-    manifest = getattr(driver, "manifest", None)
-    connector = manifest.auth.connector if manifest is not None and manifest.auth is not None else ""
-    if not connector:
-        return None
-    from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-    return _sign_in_need(
-        connector, shipped_provider_title(connector) or connector.title(), "unverified", why=_read_why(manifest)
     )
 
 
@@ -56,4 +48,4 @@ async def connection_need(
     state = "missing" if code == "missing_token" else (code or "refused")
     title = await _provider_title(provider)
     detail = "" if state == "missing" else str(data.get("detail") or f"{title} did not accept the sign-in")
-    return _sign_in_need(provider, title, state, detail, why)
+    return _sign_in_need(provider, title, state, detail, why, group=group)

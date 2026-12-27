@@ -337,6 +337,8 @@ async def test_a_source_saved_for_me_is_set_up_by_signing_in(calendar, google, s
 async def test_a_drive_sign_in_does_not_set_up_a_calendar(calendar, google, setup_ready):
     google[0]["google_credentials"] = "drive"
     source = await _source(status="new")
+    await source.verify()
+    assert [(n.group, n.state) for n in source.setup_needs] == [("calendar", "missing")]
     assert _states((await _set_up(source))["tree"]["root"])["connection"] != "done"
 
 
