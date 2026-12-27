@@ -75,6 +75,8 @@ dependencies = [
     "appdirs",
     "colorama",
     "apscheduler~=3.10",
+    # Microsoft's names for time zones, as standard ones (the Outlook Calendar source).
+    "tzlocal>=5.3",
     "pathspec",
     "pyyaml>=6.0",
     # The builtin ``deepagents`` worker (cli_drivers/deepagents): a harness that ships as a

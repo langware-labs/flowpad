@@ -146,7 +146,7 @@ what its items ARE — and the loader refuses a class that extends `Source` dire
 |---|---|---|---|
 | `ObjectSource` | files (`FileItem`) | reflected onto disk, indexed as assets; a page of changes is a `SourceChange` | folder, gcs, gdrive, git |
 | `RecordSource` | records (`RecordData`: `FeedItemData`, a provider's `IssueData`) | `SourceItem` rows, updated in place when their digest moves | rss, hackernews |
-| `CalendarSource` (a `RecordSource`) | calendar entries (`CalendarEntryData`) | `SourceItem` rows of kind `content.calendar.entry`, shown on the Calendar page; the whole window (`past_days` / `future_days`) is listed each pass, so what is gone is removed. The person's own unless the class says `supports_projects` | google_calendar |
+| `EventChannel` (a `RecordSource`) | calendar entries (`CalendarEntryData`) | `SourceItem` rows of kind `content.calendar.entry`, shown on the Calendar page; the whole window (`past_days` / `future_days`) is listed each pass, so what is gone is removed. The person's own unless the class says `supports_projects`. What it can do is its `capabilities` value ([event channels](../event_channels.md)) | flow_calendar, google_calendar, outlook_calendar |
 | `MessageSource` (a `RecordSource`) | messages (`MessageData`) in conversations | `SourceItem`s, projected into the stream inbox; answered through the source | the other 15 |
 
 The family is declared (it is the payload shape and the destination); the class then implements

@@ -149,17 +149,17 @@ test('1. nothing connected', async ({ page }) => {
   await expect(page.getByText('Nothing coming up')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Flowpad — your own events/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Automations — when your automations run/ })).toBeVisible();
-  await expect(page.getByTestId('connect-calendar')).toHaveText('Connect Google Calendar');
+  await expect(page.getByTestId('connect-calendar')).toHaveText(['Connect Google Calendar', 'Connect Outlook Calendar']);
 
   await page.getByTestId('calendar-add').click();
   const offered = page.getByRole('dialog').locator('[data-testid^=provider-]');
-  await expect(offered).toHaveCount(1);
-  await expect(offered).toHaveAttribute('data-testid', 'provider-google_calendar');
+  const ids = (els: Element[]) => els.map((el) => el.getAttribute('data-testid')).sort();
+  await expect.poll(() => offered.evaluateAll(ids)).toEqual(['provider-google_calendar', 'provider-outlook_calendar']);
 });
 
 test('2. add it, finish the sign-in later', async ({ page }) => {
   await open(page);
-  await page.getByTestId('connect-calendar').click();
+  await page.getByTestId('connect-calendar').filter({ hasText: NAME }).click();
   const dialog = await pointAtDouble(page);
   await expect(dialog.getByTestId('ds-scope')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Add source' }).click();
