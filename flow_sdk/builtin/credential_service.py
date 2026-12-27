@@ -1330,7 +1330,11 @@ async def load(
     variables missing instead of raising (a poll must not fail on it). ``compare``: values the caller already
     holds; also answers ``conflicts``, those of them and of the ones stored here that are not the vault's
     (:func:`_conflicts`). None: nothing is compared."""
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare, resolve_project_secrets  # noqa: PLC0415
+    from flow_sdk.builtin.credential_resolver import (  # noqa: PLC0415
+        credentials_in_scope,
+        declare,
+        resolve_project_secrets,
+    )
     from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
 
     if read is None:
@@ -1405,7 +1409,12 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     Of several sign-in methods: the one status names (``satisfied_method``); none met, what that one lacks."""
     from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_order, ways  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import (  # noqa: PLC0415
+        active_way,
+        other_method_vars,
+        way_order,
+        ways,
+    )
 
     project = await get_project(project_id)
     spec = await credential_named(name, project)
@@ -1426,7 +1435,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         method, uncovered = verdict.method, verdict.connection
     else:  # a row from before sign-in methods: the either-or is on its variables
         method = active_way(vars, spec.chosen, held.__contains__, grouped) or next(iter(way_order(vars, grouped=grouped)), "")
-    other = {m for way, members in grouped.items() if way != method for m in members}
+    other = other_method_vars(grouped, method)
     # Another method's variable is not asked for, nor an optional one nobody gave.
     missing = [
         m for m in got["missing"]
