@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "outlook_calendar",
   "title": "Outlook Calendar",
-  "icon_name": "Microsoft",
+  "icon_name": "OutlookCalendar",
   "featured": true,
   "description": "The events of one Outlook calendar, Microsoft 365 or Outlook.com: the past 30 days and the next 90. Needs a Microsoft sign-in. Flowpad changes nothing there but your answers to invitations.",
   "kind": "datasource.calendar.outlook_calendar",

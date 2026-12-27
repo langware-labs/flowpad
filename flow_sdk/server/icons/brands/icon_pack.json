@@ -125,6 +125,16 @@
       ]
     },
     {
+      "kind": "outlookcalendar",
+      "title": "Outlook Calendar",
+      "asset": "outlookcalendar.svg",
+      "color": "#0078D4",
+      "aliases": [
+        "OutlookCalendar"
+      ],
+      "source": "lucide `calendar-days` (ISC)"
+    },
+    {
       "kind": "claude",
       "asset": "claude.svg",
       "sub": {
