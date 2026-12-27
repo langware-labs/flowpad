@@ -13,11 +13,11 @@ import type { Project } from '@sdk';
 import { describe, expect, it } from 'vitest';
 
 /** Minimal live/loading bucket. `null` path ⇒ unresolved (stays top-level). */
-function bucket(name: string, path: string | null): TabProjectBucket {
+function bucket(name: string, path: string | null, last_active_at?: number): TabProjectBucket {
   const project =
     path == null
       ? null
-      : ({ fs_storage_mount_path: path, name, getDisplayName: () => name } as unknown as Project);
+      : ({ fs_storage_mount_path: path, name, last_active_at, getDisplayName: () => name } as unknown as Project);
   return {
     projectId: name,
     project,
@@ -57,21 +57,16 @@ describe('isPathInside — cross-platform containment', () => {
 
 describe('buildProjectTreeRows — parent → subproject nesting', () => {
   it('puts the project used last first; one with no known time keeps the name order, after them', () => {
-    const used = (name: string, last_active_at: number) => {
-      const b = bucket(name, `/work/${name}`);
-      Object.assign(b.project!, { last_active_at });
-      return b;
-    };
     const rows = buildProjectTreeRows([
       bucket('zed', '/work/zed'),
-      used('old', 1000),
-      used('new', 2000),
+      bucket('old', '/work/old', 1000),
+      bucket('new', '/work/new', 2000),
       bucket('abe', '/work/abe'),
     ]);
     expect(order(rows)).toEqual(['new', 'old', 'abe', 'zed']);
   });
 
-  it('nests subprojects under their parent and keeps siblings alphabetical', () => {
+  it('nests subprojects under their parent; siblings with no known time stay alphabetical', () => {
     const rows = buildProjectTreeRows([
       bucket('app', '/work/app'),
       bucket('ui', '/work/app/ui'),

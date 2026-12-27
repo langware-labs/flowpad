@@ -43,7 +43,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/u
 import { WikiButton } from '@src/components/wiki-tip/WikiButton';
 import { hubProjectUrl } from '@src/lib/hub-page-url';
 import { openExternal } from '@src/lib/open-external';
-import { projectRecencyMs } from '@src/lib/project-recency';
+import { projectEntityRecencyMs } from '@src/lib/project-recency';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { Cloud, FolderOpen, Github, Globe, Loader2, Plus, RotateCcw, X } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
@@ -286,8 +286,18 @@ export function SectionHairlineTitle({
 
 /** When the bucket's project was last used; 0 when unknown (loading / missing), so it sorts last. */
 function bucketRecencyMs(bucket: TabProjectBucket): number {
-  const p = bucket.project;
-  return (p && projectRecencyMs({ last_active_at: p.last_active_at, modified_at: p.updated_date })) || 0;
+  return (bucket.project && projectEntityRecencyMs(bucket.project)) || 0;
+}
+
+/** "5m ago" at the end of a project row, the exact moment on hover; nothing when the time is unknown. */
+function RowTimeAgo({ at, testId }: { at: Date | string | number | null | undefined; testId: string }) {
+  if (!at) return null;
+  const date = new Date(at);
+  return (
+    <span className="shrink-0 text-xs text-muted-foreground" title={date.toLocaleString()} data-testid={testId}>
+      {formatTimeAgo(date)}
+    </span>
+  );
 }
 
 // Sort: the project used last comes first; display name, then projectId, break ties.
@@ -865,13 +875,7 @@ function HubProjectList({ menu }: { menu: ProjectListMenu }) {
             >
               <ProjectIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{project.displayName}</span>
-              <span
-                className="shrink-0 text-xs text-muted-foreground"
-                title={project.updated_date ? new Date(project.updated_date).toLocaleString() : undefined}
-                data-testid="hub-project-list-updated"
-              >
-                {formatTimeAgo(project.updated_date ?? null) ?? ''}
-              </span>
+              <RowTimeAgo at={project.updated_date} testId="hub-project-list-updated" />
             </button>
           </li>
         ))}
@@ -1025,7 +1029,6 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
           // WikiTip: WikiTip is a one-line help tip, this is a navigation menu.
           const mountPath = bucket.project?.fs_storage_mount_path ?? null;
           const folderMismatch = bucket.project?.folderNameMismatch ?? null;
-          const lastActiveMs = bucketRecencyMs(bucket);
           const selectButton = (
             <button
               type="button"
@@ -1050,15 +1053,7 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
                   <Trans>recover</Trans>
                 </span>
               ) : null}
-              {lastActiveMs ? (
-                <span
-                  className="shrink-0 text-xs text-muted-foreground"
-                  title={new Date(lastActiveMs).toLocaleString()}
-                  data-testid={`project-last-active-${bucket.projectId}`}
-                >
-                  {formatTimeAgo(new Date(lastActiveMs))}
-                </span>
-              ) : null}
+              <RowTimeAgo at={bucketRecencyMs(bucket)} testId={`project-last-active-${bucket.projectId}`} />
               <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
                 {bucket.tabCount}
               </span>

@@ -8,7 +8,7 @@ import { useIsMobile } from '@src/hooks/use-mobile';
 import { usePreference } from '@src/hooks/use-preference';
 import { useProjects } from '@src/hooks/use-projects';
 import { errorMessage } from '@src/lib/error-message';
-import { projectRecencyMs } from '@src/lib/project-recency';
+import { projectEntityRecencyMs, projectRecencyMs } from '@src/lib/project-recency';
 import { PrefKey, Project, type ProjectListItem } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2 } from 'lucide-react';
@@ -45,7 +45,7 @@ function knownProjectRows(projects: readonly Project[] | undefined, includeSyste
       cwd: p.fs_storage_mount_path ?? null,
       session_count: 0,
       modified_at: null,
-      last_active_at: projectRecencyMs({ last_active_at: p.last_active_at, modified_at: p.updated_date }),
+      last_active_at: projectEntityRecencyMs(p),
     }));
 }
 
