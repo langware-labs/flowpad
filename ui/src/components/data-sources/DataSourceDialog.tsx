@@ -244,7 +244,6 @@ export function DataSourceDialog({
   // A source added that reads through a sign-in (its driver's `auth.connector`): the dialog goes on to its
   // setup — the sign-in asked in place, then its tree — instead of closing on "Added".
   const [settingUpSource, setSettingUpSource] = useState<DataSource | null>(null);
-  const [listening, setListening] = useState(false);
   const needsSignIn = !!spec?.sign_in_title;
   // What a channel's tile asks for is required, whatever the driver's own form requires.
   const problems = useMemo(
@@ -288,7 +287,7 @@ export function DataSourceDialog({
         const allocated = await allocateMailbox(owner);
         if (allocated) {
           notify.success({ title: t`${spec?.title} is ready`, message: allocated.mailbox?.address || undefined });
-          onOpenChange(false);
+          close();
         }
         return;
       }
@@ -369,7 +368,7 @@ export function DataSourceDialog({
           return;
         }
       }
-      onOpenChange(false);
+      close();
     } catch (e) {
       setSaveError(errorMessage(e, String(e)));
     } finally {
@@ -440,11 +439,11 @@ export function DataSourceDialog({
     );
   };
 
-  const close = () => {
+  const close = () => onOpenChange(false);
+  // Once the closed dialog is off the screen: cleared while it fades out, the form would flash in its place.
+  const forgetSetup = () => {
     setSettingUp(null);
     setSettingUpSource(null);
-    setListening(false);
-    onOpenChange(false);
   };
   const toProviders = () => {
     setStep('provider');
@@ -481,10 +480,11 @@ export function DataSourceDialog({
   if (settingUpSource) crumbs.push({ label: t`Setup` });
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <SteppedDialogContent
         ref={contentRef}
         crumbs={crumbs}
+        onCloseAutoFocus={forgetSetup}
         // The provider grid and the ways-to-connect cards share one fixed height so swapping between them never
         // jumps; the form is a few fields, and the same height leaves it mostly empty — it takes its own size.
         className={step === 'form' ? 'h-auto max-h-[85vh]' : undefined}
@@ -512,15 +512,9 @@ export function DataSourceDialog({
         }}
         footer={
           settingUpSource ? (
-            listening ? (
-              <Button onClick={close} data-testid="ds-setup-done">
-                <Trans>Done</Trans>
-              </Button>
-            ) : (
-              <Button variant="ghost" onClick={close} data-testid="ds-setup-later">
-                <Trans>Finish later</Trans>
-              </Button>
-            )
+            <Button variant="ghost" onClick={close} data-testid="ds-setup-later">
+              <Trans>Finish later</Trans>
+            </Button>
           ) : settingUp ? (
             <Button variant="ghost" onClick={close} data-testid="ds-setup-close">
               <Trans>Close</Trans>
@@ -532,7 +526,7 @@ export function DataSourceDialog({
                   {saveError}
                 </p>
               )}
-              <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+              <Button variant="ghost" onClick={close} disabled={busy}>
                 <Trans>Cancel</Trans>
               </Button>
               {step === 'form' && (
@@ -561,7 +555,7 @@ export function DataSourceDialog({
         }
       >
         {settingUpSource ? (
-          <SourceSetupPanel source={settingUpSource} onDone={close} lead onListening={setListening} />
+          <SourceSetupPanel source={settingUpSource} onDone={close} lead />
         ) : settingUp ? (
           <SetupWizardPanel source={settingUp} autoStart />
         ) : step === 'provider' ? (

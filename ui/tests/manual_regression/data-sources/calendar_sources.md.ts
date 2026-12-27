@@ -174,9 +174,8 @@ test('3. signed in, the entries arrive by day', async ({ page }) => {
   await tell('/connect');
   await page.getByTestId('channel-warnings-chip').click();
   await page.getByTestId('attached-channel-verify').click();
-  await expect(page.getByRole('dialog')).toContainText('4 of 4 set up');
-  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  await page.getByTestId('calendar-refresh').click();
+  await expect(page.getByTestId('source-setup-dialog')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0); // set up: it closes itself, and the entries come unasked
   await expect(rows(page)).toHaveCount(3);
   await expect(page.getByTestId('calendar-day').first()).toContainText('Tomorrow');
   await expect(row(page, 'Release planning').getByTestId('calendar-entry-chip')).toHaveText('Not answered');
@@ -280,8 +279,7 @@ test('8. a second calendar', async ({ page }) => {
   await pick('Main calendar'); // picked again: cleared
   await pick('Team');
   await dialog.getByRole('button', { name: 'Add source' }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.getByTestId('calendar-refresh').click();
+  await expect(dialog).toBeHidden();
   await expect(row(page, 'Team all-hands')).toHaveCount(1);
   const others = (await rows(page).count()) - 1;
 

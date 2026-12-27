@@ -299,7 +299,8 @@ deliberately, so the poller reaches `sync_source` and the card can show
 `unknown_provider` instead of a source that silently never runs. `verify`
 runs two layers in order — the channel's OAuth probe (the same one the
 Connections "Test" button uses), then the source's own `Verdict` — and
-moves the source to `ACTIVE` (due on the next tick) only when both pass.
+moves the source to `ACTIVE` only when both pass. The server reads it right then
+(`poller.read_once_active`): it runs its tick early instead of within the minute.
 A source in a project is set up as a node of that project's setup tree. One in no project has a run of its own when
 its driver signs in (`start_source_setup`, `flow_sdk/builtin/project_setup.py`); any other is only verified.
 A `Verdict` that is not ready because the provider turned the credential itself

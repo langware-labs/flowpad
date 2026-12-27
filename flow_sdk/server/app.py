@@ -333,6 +333,11 @@ async def _on_server_startup():
     except Exception as e:
         print(f"  Cron scheduler: failed to start ({e})")
 
+    from flow_sdk.builtin.data_source import on_status_moved
+    from flow_sdk.ingest.poller import read_once_active
+
+    on_status_moved(read_once_active)
+
     # Arm backend→app tag forwarding (unified event bus — docs/flow-events.md).
     try:
         from flow_sdk.tags.ws_forward import start_tag_forwarding

@@ -693,18 +693,20 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             row = await self.save_fields(
                 self.model_dump(mode="json", include=changed, context={"skip_api_serializer": True})
             )
-        if row is not None and "status" in changed and _on_status_moved:
-            # What was checked against the old status (a project's load verdict, ``core/setup/load``) forgets it.
-            project = await self.setup_project()
-            if project is not None:
+        if row is not None and "status" in changed:
+            # What a listener starts is not the person's doing: a read begun by a resume keeps their next pause.
+            token = _PERSON_SETS_STATUS.set(False)
+            try:
                 for listener in _on_status_moved:
-                    listener(str(project.id))
+                    await listener(self)
+            finally:
+                _PERSON_SETS_STATUS.reset(token)
 
-    async def reload_runtime(self) -> None:
+    async def reload_runtime(self, *only: str) -> None:
         """Take what the engine last saved of this source (position, account, health): a copy held while
-        another read ran is older than the row."""
+        another read ran is older than the row. ``only`` names the fields to take: the rest is the caller's."""
         stored = await type(self).get_by_id(str(self.id)) if self.exist_in_db else None
-        for name in RUNTIME_FIELDS if stored is not None else ():
+        for name in only or RUNTIME_FIELDS if stored is not None else ():
             setattr(self, name, getattr(stored, name))
 
     async def _existing_account(self) -> "Optional[DataSource]":
@@ -2055,13 +2057,16 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
                 "status": self.status,
                 "detail": f"could not check — {verdict}",
             }
+        # Two checks can run at once (a landed sign-in and the open setup window), and the first to pass starts a
+        # read: this one keeps what that read saved.
+        await self.reload_runtime("cursor", "manifest", "high_water", "last_synced_at", "health", "consecutive_failures")
         self.verified_at = datetime.now(timezone.utc)
         if verdict.ready:
             self.status = SourceStatus.ACTIVE.value
             self.setup_detail = ""
             self.setup_needs = []
-            # Due on the next tick rather than after a full interval (the user just finished setting it up
-            # and is watching), and no longer parked on what this verdict just disproved.
+            # Due at once rather than after a full interval (``poller.read_once_active``), and no longer
+            # parked on what this verdict just disproved.
             await self._make_due()
         else:
             self.status = SourceStatus.SETUP.value
@@ -2383,13 +2388,14 @@ async def teardown_sources() -> dict[str, str]:
     return {str(s.name or s.id): r for s, r in zip(sources, reports)}
 
 
-#: Told ``(project_id)`` when one of the project's sources changes status. A layer above registers (setup's load
-#: verdicts); a cache whose module is not loaded holds nothing to forget.
+#: Awaited with the source once its row holds a new status. A layer above registers: setup's load verdicts, the
+#: server's poller.
 _on_status_moved: list = []
 
 
 def on_status_moved(listener) -> None:
-    _on_status_moved.append(listener)
+    if listener not in _on_status_moved:
+        _on_status_moved.append(listener)
 
 
 def _listen_for_sign_ins() -> None:

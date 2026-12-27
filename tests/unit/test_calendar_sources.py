@@ -15,13 +15,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from flow_sdk.app.actions.source_setup_action import setup_action, setup_run_action
-from flow_sdk.builtin import project_setup
+from flow_sdk.builtin import data_source, project_setup
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
 from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.core.oauth import hub_oauth, provider_probe, provider_registry
 from flow_sdk.dependencies.declared import dependencies_of_auth
+from flow_sdk.ingest import poller
 from flow_sdk.ingest.envelope_lift import CALENDAR_KIND
 from flow_sdk.ingest.sync import sync_source
 from flow_sdk.responses.response import ApiSuccessResponse
@@ -112,6 +113,37 @@ async def test_the_whole_window_is_stored_as_calendar_entries_never_as_messages(
     assert {r.kind for r in rows.values()} == {CALENDAR_KIND}
     assert not any(is_message(r) for r in rows.values())
     assert datetime.fromisoformat(str(rows["soon"].occurred_at)) == calendar.entries["soon"][1], "an entry's time is its start"
+
+
+async def test_a_calendar_just_connected_is_read_at_once_and_a_second_check_keeps_that_read(calendar, monkeypatch):
+    """No tick runs here: turning active starts the read. A landed sign-in and the open setup window both check the
+    source, so a copy from before the read passes its own check after it."""
+    monkeypatch.setattr(data_source, "_on_status_moved", [poller.read_once_active])
+    source = await _source(status="setup")
+    other = await DataSource.get_by_id(source.id)
+
+    await source.verify()
+    while len(await _stored(source)) < 3 or source.id in poller._inflight:
+        await asyncio.sleep(0)
+    read = await DataSource.get_by_id(source.id)
+    assert (read.health, read.last_synced_at is not None) == ("ok", True)
+
+    await other.verify()
+    kept = await DataSource.get_by_id(source.id)
+    assert (kept.health, kept.last_synced_at) == ("ok", read.last_synced_at)
+
+
+async def test_a_pause_made_during_the_read_a_resume_started_is_kept(calendar, monkeypatch):
+    monkeypatch.setattr(data_source, "_on_status_moved", [poller.read_once_active])
+    source = await _source()
+    await source.set_enabled(False)
+    await source.set_enabled(True)
+    while source.id not in poller._inflight:
+        await asyncio.sleep(0)
+    await (await DataSource.get_by_id(source.id)).set_enabled(False)
+    while source.id in poller._inflight:
+        await asyncio.sleep(0)
+    assert (await DataSource.get_by_id(source.id)).status == SourceStatus.DISABLED.value
 
 
 async def test_a_moved_entry_changes_in_place_and_a_deleted_one_leaves(calendar):

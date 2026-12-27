@@ -21,8 +21,8 @@ test 2: add it, finish the sign-in later
 - [browser] the bar counts it in the yellow chip ("1 calendar needs attention"); the list is not replaced
 
 test 3: signed in, the entries arrive by day
-- [browser] with the sign-in there, open the setup from the chip: 4 of 4 set up; Done
-- [browser] the entries are listed under their days; an unanswered one says so; the past is under Past
+- [browser] with the sign-in there, open the setup from the chip: it closes itself once all is set up
+- [browser] with no refresh pressed, the entries are listed under their days; an unanswered one says so; the past is under Past
 
 test 4: one entry
 - [browser] press it: its time, place, people and answers, its source, Join meeting and Open in Google
