@@ -1,4 +1,5 @@
 ---
+id: 16d8e9fc-57ab-4cbb-8995-e5ea0bcf74e2
 title: Event channels
 tags:
 - event_channels

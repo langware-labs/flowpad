@@ -50,7 +50,7 @@ def person(address: str, answer: str = "none", name: str = "", kind: str = "requ
 def event(id: str, subject: str | None, start: datetime, minutes: int = 60, **more) -> dict:
     """The owner's own timed event, as Graph sends one."""
     return {
-        "id": id, "iCalUId": f"040000{id}", "subject": subject, "body": {"contentType": "text", "content": ""},
+        "id": id, "uid": f"{id}@acme.test", "iCalUId": f"040000{id}", "subject": subject, "body": {"contentType": "text", "content": ""},
         "location": {"displayName": ""}, "webLink": f"https://outlook.test/?itemid={id}", "onlineMeeting": None,
         "onlineMeetingUrl": None, "start": said(start), "end": said(start + timedelta(minutes=minutes)),
         "originalStartTimeZone": "Israel Standard Time", "isAllDay": False, "isCancelled": False, "isOrganizer": True,
@@ -148,6 +148,8 @@ class FakeGraph:
 
         since, until = (datetime.fromisoformat(params[k]) for k in ("startDateTime", "endDateTime"))
         rows = [e for e in calendar["events"] if at(e["end"]) > since and at(e["start"]) < until]
+        if "$select" in params:  # Graph leaves this one out, even asked for by name
+            rows = [{k: v for k, v in e.items() if k != "uid"} for e in rows]
         size = min(int(params["$top"]), self.page)
         body: dict = {"value": rows[skip : skip + size]}
         if skip + size < len(rows):
@@ -198,17 +200,17 @@ async def test_an_event_becomes_an_entry_with_everything_the_page_shows(graph):
         "rev", "Design review", start, location={"displayName": "Room 4"}, onlineMeeting={"joinUrl": "https://teams.test/abc"},
         body={"contentType": "text", "content": "Walk the screens.\r\n"}, seriesMasterId="rev-series",
         responseStatus={"response": "tentativelyAccepted"},
-        attendees=[person(ME.upper(), name="Noa Bar"), person(AMIT, "accepted"), person("room4@acme.test", "accepted", kind="resource")],
+        attendees=[person(DANA, name="Dana Levi"), person(ME.upper(), name="Noa Bar"), person(AMIT), person("room4@acme.test", "accepted", kind="resource")],
     )]
     entry = (await _entries(graph))["rev"]
     assert (entry.title, entry.location, entry.join_url) == ("Design review", "Room 4", "https://teams.test/abc")
     assert (entry.text, entry.url) == ("Walk the screens.", "https://outlook.test/?itemid=rev")
     assert (entry.start, entry.end, entry.item_time) == (start, start + timedelta(hours=1), start)
-    assert (entry.timezone, entry.all_day, entry.series, entry.uid) == ("Asia/Jerusalem", False, "rev-series", "040000rev")
+    assert (entry.timezone, entry.all_day, entry.series, entry.uid) == ("Asia/Jerusalem", False, "rev-series", "rev@acme.test")
     assert (entry.organizer.name, entry.organizer.address, entry.organizer.me) == ("Dana Levi", DANA, False)
     assert [(p.name or p.address, p.answer.value, p.me) for p in entry.attendees] == [
-        ("Noa Bar", "maybe", True), (AMIT, "accepted", False)
-    ], "people only: a room is not an attendee; the owner's answer is the event's"
+        ("Dana Levi", "accepted", False), ("Noa Bar", "maybe", True), (AMIT, "none", False)
+    ], "people only: a room is not an attendee; the owner's answer is the event's, and the organizer comes"
     assert entry.my_answer is CalendarAnswer.MAYBE and entry.calendar == ""
 
 
