@@ -76,6 +76,8 @@ class Calls(StrEnum):
 class CapabilitiesSpec(DataSpec):
     """What every channel states, whatever it carries."""
 
+    spec_kind: ClassVar[str] = "source.capabilities"
+
     #: Empty: nothing arrives by itself (a channel that only sends).
     arrival: frozenset[Arrival]
     #: Whether what somebody changes, or removes, at the provider reaches us.
