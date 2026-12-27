@@ -6,6 +6,8 @@ and one needing an API-key permission (``declared`` when the variable that grant
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from flow_sdk.builtin.agent import Agent
@@ -120,6 +122,21 @@ async def test_readiness_per_item_and_it_changes_as_values_and_grants_arrive(pro
         "permission.openai.ready_test": "declared", "openai-test": "declared",
     }
     assert after.ready and "sk-test-never-shown" not in after.model_dump_json()
+
+
+async def test_inline_credential_reads_the_held_method_by_variable_name(project):
+    login = DependencySpec(optional=True, vars={"key": "API_KEY", "token": "API_TOKEN"}, credential={
+        "name": "access", "schema": 3, "vars": {"API_KEY": {}, "API_TOKEN": {}},
+        "signin_methods": {"key": {"vars": ["API_KEY"]}, "token": {"vars": ["API_TOKEN"]}},
+    })
+    agent = Agent(name="reader", project_id=str(project.id), dependencies={"login": login})
+    (Path(project.fs_storage_mount_path) / ".env.local").write_text("API_TOKEN=fixture\n")
+
+    (item,) = (await readiness(agent, project=project)).items
+
+    assert item.requirement.name == "access" and item.requirement.optional
+    assert (item.status, item.vars) == ("declared", ["API_TOKEN"])
+    assert "inline" not in item.requirement.model_dump()
 
 
 async def test_an_oauth_grant_without_the_scope_is_missing_and_says_which(project, drivers, monkeypatch):

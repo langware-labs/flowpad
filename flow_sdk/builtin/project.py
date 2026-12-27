@@ -78,6 +78,7 @@ from flow_sdk.worldview.models import AgentMode
 if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
     from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.flow_json_spec import DependencyState
     from flow_sdk.schema.data_spec.git_share_spec import GitShare
     from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec
@@ -1818,6 +1819,13 @@ class Project(SetupSkippable, Entity):
         if rid and is_valid_entity_id(rid):
             return rid
         return mint_uuid()
+
+    async def inline_credential(self, name: str) -> Optional["CredentialSpec"]:
+        """The inline declaration an installed root supplies for an explicit credential setup."""
+        from flow_sdk.builtin.project_setup import _needs_of_roots  # noqa: PLC0415
+
+        pack = (await _needs_of_roots(self)).packs.get(name)
+        return pack.inline if pack else None
 
     def env_file_path(self, environment: Optional[str] = None) -> "Path | None":
         """This project's env file for ``environment`` (default ``development``: ``.env.local``), or

@@ -39,18 +39,14 @@ async def auth_of(source: "DataSource") -> Any:
 
 
 async def credential_sign_in(source: "DataSource") -> Optional[tuple[str, str, list[str]]]:
-    """``(provider, group, scopes)`` of the connection sign-in offered by the Credential ``source``'s driver names
-    (Gmail) — the declared one, else the shipped one (a source saved for Me of a driver that ships declared
-    nothing). ``None`` when its driver names no Credential, or the Credential has no connection sign-in."""
-    name = getattr(await auth_of(source), "credential", None)
-    if not name or not isinstance(name, str):
-        return None
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
-    from flow_sdk.builtin.credential_service import template_named  # noqa: PLC0415
-    from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
+    """The connection sign-in of the source's effective Credential, inline, declared or shipped."""
+    from flow_sdk.dependencies.declared import sign_in_of  # noqa: PLC0415
+    from flow_sdk.ingest.credentials import source_credential  # noqa: PLC0415
 
-    declared = [spec for spec, _ in await credentials_in_scope(await credentials_project(source)) if spec.name == name]
-    spec = declared[-1] if declared else await template_named(name)
+    dep = sign_in_of(await driver_of(source.provider or ""), source)
+    if dep is None or not (isinstance(dep.credential, str) or dep.inline_credential):
+        return None
+    _, spec, _ = await source_credential(dep, source)
     way = next((v for v in (getattr(spec, "vars", None) or {}).values() if v.is_oauth), None)
     return (str(way.provider).lower(), str(way.group or ""), list(way.scopes or [])) if way is not None else None
 
@@ -78,7 +74,7 @@ async def requirements_of_dependencies(
     from flow_sdk.schema.data_spec.credential_spec import CredentialSpec  # noqa: PLC0415
 
     out: list[RequirementSpec] = []
-    names: list[str] = []
+    plain: list[RequirementSpec] = []
     for dep in dependencies:
         common = {"why": dep.why, "derived": derived, "used_by": used_by, "optional": dep.optional}
         conn = dep.connection
@@ -104,33 +100,44 @@ async def requirements_of_dependencies(
                 ))
         elif asked:
             continue
-        elif isinstance(dep.credential, str):
-            out.append(RequirementSpec(
-                kind=REQUIREMENT_CREDENTIAL, name=dep.credential, vars=list(dep.vars.values()), hub_made=dep.hub_made,
-                **common,
-            ))
-        elif isinstance(dep.credential, CredentialSpec):
-            names += list(dep.vars) or list(dep.credential.vars)
+        elif dep.credential is not None:
+            inline = dep.credential if isinstance(dep.credential, CredentialSpec) else None
+            names = list(dep.vars.values())
+            if inline and not names:
+                names = [name for name, var in inline.vars.items() if var.holds_value]
+            req = RequirementSpec(
+                kind=REQUIREMENT_CREDENTIAL, name=inline.name if inline else dep.credential, vars=names,
+                inline=inline, hub_made=dep.hub_made, **common,
+            )
+            if inline and not dep.inline_credential:  # Plain env and machine keys can belong to an existing Credential.
+                plain.append(req)
+            else:
+                out.append(req)
         elif dep.kind in (REQUIREMENT_TOOL, REQUIREMENT_FUNDING) and isinstance(dep.match, str):
             out.append(RequirementSpec(kind=dep.kind, name=dep.match, **common))
-    if names:
+    if plain:
         from flow_sdk.builtin.credential_service import credential_for_need  # noqa: PLC0415
 
         pairs, templates = known or (None, None)
-        owner = {
-            var: str(spec.name)
-            for var, spec in (await credential_for_need(names, project, pairs=pairs, templates=templates)).items()
-        }
-        by_credential: dict[str, list[str]] = {}
-        for name in names:
-            if name in owner:
-                by_credential.setdefault(owner[name], []).append(name)
-            else:
-                out.append(RequirementSpec(kind=REQUIREMENT_VARIABLE, name=name, derived=derived, used_by=used_by))
-        out += [
-            RequirementSpec(kind=REQUIREMENT_CREDENTIAL, name=cred, vars=vars_, derived=derived, used_by=used_by)
-            for cred, vars_ in by_credential.items()
-        ]
+        owner = await credential_for_need(
+            (var for req in plain for var in req.vars), project, pairs=pairs, templates=templates
+        )
+        for req in plain:
+            if req.optional and not any(name in owner for name in req.vars):
+                out.append(req)
+                continue
+            by_credential: dict[str, list[str]] = {}
+            for name in req.vars:
+                if name in owner:
+                    by_credential.setdefault(owner[name].name, []).append(name)
+                else:
+                    out.append(req.model_copy(update={
+                        "kind": REQUIREMENT_VARIABLE, "name": name, "vars": [], "inline": None,
+                    }))
+            out += [
+                req.model_copy(update={"name": cred, "vars": vars_, "inline": None})
+                for cred, vars_ in by_credential.items()
+            ]
     return out
 
 

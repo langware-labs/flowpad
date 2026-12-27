@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.credential import Credential
     from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.builtin.project import Project
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.credential_status_spec import CredentialStatusRowSpec
 
 logger = logging.getLogger(__name__)
@@ -188,11 +189,20 @@ def _root(record: Any, kind: str) -> RootRef:
 
 
 @dataclass
+class _Pack:
+    """A Credential is a suggestion only when every root asks for it optionally."""
+
+    roots: list[RootRef] = field(default_factory=list)
+    optional: bool = True
+    inline: Optional["CredentialSpec"] = None
+
+
+@dataclass
 class _Needs:
     """What the project's roots need, before any credential row is looked at: credentials by name, connections
     by provider and group, what nothing declares (gaps) — and the sources walked, for whoever reads on."""
 
-    packs: dict[str, list[RootRef]] = field(default_factory=dict)
+    packs: dict[str, _Pack] = field(default_factory=dict)
     oauth: list[tuple[RequirementSpec, RootRef]] = field(default_factory=list)
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
     tools: dict[str, list[RootRef]] = field(default_factory=dict)
@@ -201,6 +211,15 @@ class _Needs:
     updates: int = 0
     #: A package that is not on this machine may be the one that needs a derived credential.
     unsure: bool = False
+
+    def add_pack(
+        self, name: str, root: RootRef, *, optional: bool = False, inline: Optional["CredentialSpec"] = None
+    ) -> None:
+        pack = self.packs.setdefault(name, _Pack())
+        pack.optional &= optional
+        pack.inline = pack.inline or inline
+        if root not in pack.roots:
+            pack.roots.append(root)
 
     def needs_credential(self, spec: Any) -> bool:
         """Whether a root still needs the credential row ``spec`` — what keeps a derived row alive."""
@@ -234,7 +253,7 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
             )
             needs.oauth.append((connection, root))
         elif req.kind == REQUIREMENT_CREDENTIAL:
-            needs.packs[req.name] = _union([*needs.packs.get(req.name, []), root], _by_typeid)
+            needs.add_pack(req.name, root, optional=req.optional, inline=req.inline)
         elif req.kind == REQUIREMENT_VARIABLE:
             return req.name
         elif req.kind == REQUIREMENT_TOOL:
@@ -307,7 +326,7 @@ async def _needs_of_plugins(project: "Project", needs: _Needs, pairs: Any) -> No
         for ask in plugin.asks:
             if ask.name in declared:
                 pack = str(declared[ask.name].spec.name)
-                needs.packs[pack] = _union([*needs.packs.get(pack, []), root], _by_typeid)
+                needs.add_pack(pack, root)
 
 
 def _own_needs(mount: str) -> dict[str, Any]:
@@ -398,7 +417,8 @@ def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Pr
     # a credential of OPTIONAL values alone is listed as optional, with those.
     must = [v for v in row.vars if v.is_must or v.is_one_of]
     return SetupRequirementSpec(
-        typeid=row.typeid,
+        typeid=row.typeid or str(project.typeid),
+        declared=bool(row.typeid),
         kind=REQUIREMENT_PACK,
         name=row.name,
         title=row.title,
@@ -451,13 +471,11 @@ def _project_skip_key(req: SetupRequirementSpec) -> str:
     return f"{REQUIREMENT_TOOL}:{req.name}" if req.kind == REQUIREMENT_TOOL else f"credential:{req.name}"
 
 
-def _from_template(
-    template: "Credential", roots: list[RootRef], project: "Project", skips: Optional[dict] = None
-) -> SetupRequirementSpec:
+def _from_template(template: "Credential", roots: list[RootRef], project: "Project") -> SetupRequirementSpec:
     """A need no row of the project holds yet: the shipped template says how to ask for it; the roots are why."""
     required = {name for name, var in (template.vars or {}).items() if var.is_must or var.is_one_of}
     setup = str(getattr(template, "setup", "") or "")
-    req = SetupRequirementSpec(
+    return SetupRequirementSpec(
         typeid=str(template.typeid),
         required=bool(required),
         kind=REQUIREMENT_PACK,
@@ -480,7 +498,6 @@ def _from_template(
         note="" if setup.strip() else "no setup instructions: AI Assist unavailable",
         **skip_always_of(project, roots),
     )
-    return req.model_copy(update={"skipped": (skips or {}).get(_project_skip_key(req))})
 
 
 async def _connections(
@@ -560,17 +577,16 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
     from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
 
     pairs, shipped = await asyncio.gather(credentials_in_scope(project), credential_service.shipped_templates())
-    status = await credentials_status(project, deployment_id, pairs=pairs)
+    needs = await _needs_of_roots(project, known=(pairs, shipped))
+    inline = [pack.inline for pack in needs.packs.values() if pack.inline]
+    status = await credentials_status(project, deployment_id, pairs=pairs, inline=inline)
     rows: dict[str, "CredentialStatusRowSpec"] = {}
     for row in status.credentials:  # user first, then project: the project's own wins
         rows[row.name] = row
-    needs = await _needs_of_roots(project, known=(pairs, shipped))
-    packs = needs.packs
-    # A credential the project authored is its own root; a derived one is needed through its roots alone.
-    for row in status.credentials:
+        # A project-authored credential is a root. A derived credential depends on its roots.
         if row.scope == "project" and not is_derived(row):
             own = RootRef(typeid=row.typeid, kind=ROOT_CREDENTIAL, name=row.name, asset_ref=row.asset_ref)
-            packs[row.name] = _union([own, *packs.get(row.name, [])], _by_typeid)
+            needs.add_pack(row.name, own)
 
     templates = {str(t.name): t for t in shipped}
     skips = getattr(project, "setup_skipped", None) or {}
@@ -581,23 +597,28 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
         for s in needs.sources
         if getattr(s, "error_code", None) == ACCESS_DENIED
     }
-    for name, roots in packs.items():
-        if gap := _undeclared_for_agents(name, roots, rows):
+    for name, pack in needs.packs.items():
+        roots = pack.roots
+        if not pack.optional and (gap := _undeclared_for_agents(name, roots, rows)):
             out.append(gap)
         if name in rows:
-            out.append(_refused(_from_row(rows[name], roots, project), roots, refused))
+            req = _refused(_from_row(rows[name], roots, project), roots, refused)
         elif name in templates:
-            out.append(_from_template(templates[name], roots, project, skips))
+            req = _from_template(templates[name], roots, project)
         else:
-            out.append(
-                SetupRequirementSpec(
-                    kind=REQUIREMENT_GAP,
-                    name=name,
-                    used_by=_names(roots),
-                    roots=roots,
-                    note=f"names the credential {name!r}, which is neither declared nor shipped as a template",
-                )
+            req = SetupRequirementSpec(
+                kind=REQUIREMENT_GAP,
+                name=name,
+                used_by=_names(roots),
+                roots=roots,
+                note=f"names the credential {name!r}, which is neither declared nor shipped as a template",
             )
+        if pack.optional or not req.declared:
+            req = req.model_copy(update={
+                "required": req.required and not pack.optional,
+                "skipped": req.skipped if req.declared else skips.get(_project_skip_key(req)),
+            })
+        out.append(req)
     # Connections before typed values, as before: a grant is one click, and a source needs it to verify at all.
     out.sort(key=lambda req: not req.is_oauth)
     # Required dependencies not on this machine come first: nothing in them runs until they are.

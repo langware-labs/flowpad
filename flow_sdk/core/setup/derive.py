@@ -150,9 +150,9 @@ class ProjectTree:
         for req in requirements:
             if req.kind == REQUIREMENT_GAP:
                 continue  # nobody's to run: reported beside the tree, never a node that blocks it
-            if not req.required and req.skipped is None:
-                continue  # optional: set up from its own page when wanted, never a node a project waits on
             node_id = self._requirement_node(req)
+            if not req.required and req.skipped is None:
+                continue  # runnable from its own row, never a prerequisite of the project or source
             users = [who for who in req.used_by if who in source_names]
             for who in users:
                 under.setdefault(str(source_names[who].typeid), []).append(node_id)
