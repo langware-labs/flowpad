@@ -112,8 +112,8 @@ test('S2 dev-ok: warm return asks the backend nothing and shows the frame at onc
   await page.waitForTimeout(1000); // trailing calls of the return land in the count
   calls.stop();
   // What the APP view asks on its return — not the shell around it (the Home page the test stepped onto refetches
-  // its own lists: top bar, git, status).
-  const appCalls = calls.urls.filter((u) => /\/micro_app\/|\/service_endpoint|\/project\/[^/]+\/load/.test(u));
+  // its own lists: top bar, git, status; the footer re-reads `micro_app/hosted`, every app this machine serves).
+  const appCalls = calls.urls.filter((u) => /\/micro_app\/(?!hosted\b)|\/service_endpoint|\/project\/[^/]+\/load/.test(u));
   record(info, { app: 'dev-ok', scenario: 'S2', timings: { warmFrame: warmMs }, backendCalls: appCalls.length,
     backendCallUrls: calls.urls });
   expect(warmMs).not.toBeNull();
