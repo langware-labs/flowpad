@@ -5,10 +5,12 @@
  * Alice asks bob (`ask-for-help` on alice's backend); each test then drives the real UIs. Set
  * HELP_FLOW_SHOTS=<dir> to keep a screenshot of every checked screen.
  */
+import { adjusted } from '../adjustableTimeout';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import {
   ALICE,
   BOB,
+  BOOT_HOOK_MS,
   assertPreconditions,
   openInstance,
   openConversationFromStrip,
@@ -103,11 +105,13 @@ async function gotoConversation(page: Page, conv: string) {
 // One hook per person: each cold load takes 6-8 s and has its own hook budget. One at a time: two dev
 // bundles booting together starve each other.
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(adjusted(BOOT_HOOK_MS));
   await assertPreconditions();
   shared = browser;
   await person(ALICE);
 });
 test.beforeAll(async () => {
+  test.setTimeout(adjusted(BOOT_HOOK_MS));
   await person(BOB);
 });
 

@@ -91,11 +91,16 @@ const NEW_CONVERSATION = 'stream-inbox-new-conversation-button';
 
 /**
  * How long a cold load of the app may take until it is usable. The dev server sends ~1,700 unbundled
- * modules on EVERY full load (``vite.config.ts`` rules out 304s), measured at 6-8 s: more than the 5 s
- * action / navigation caps, which are sized for an app that is already open. Loading is setup, not what
- * these specs time, so only a cold load gets this; everything after it keeps the config's caps.
+ * modules on EVERY full load (``vite.config.ts`` rules out 304s), measured at 6-10 s on the QA host: more
+ * than the 5 s action / navigation caps, which are sized for an app that is already open. Loading is setup,
+ * not what these specs time, so only a cold load gets this (twice the slowest measured); everything after
+ * it keeps the config's caps.
  */
-const COLD_BOOT_MS = 10_000;
+const COLD_BOOT_MS = 20_000;
+
+/** A setup hook that loads the app: the cold load, plus opening the browser context and the preconditions,
+ *  which the 10 s test budget a hook gets by default leaves no room for. */
+export const BOOT_HOOK_MS = COLD_BOOT_MS + 10_000;
 
 /** Load the app into a page from scratch and wait until ``ready`` is on screen. */
 export async function bootApp(page: Page, url: string, ready: Locator) {
