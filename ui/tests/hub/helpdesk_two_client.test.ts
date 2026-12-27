@@ -115,6 +115,19 @@ beforeEach((context: any) => { console.error("PROBE skip", skipReason);
 const openedTickets: string[] = [];
 let disposeStaffDesk: (() => Promise<void>) | null = null;
 
+/** askForHelp returns once the request is written here; opening it on the hub follows. The guest's local
+ *  conversation turns remote when the hub has answered — only then is the guest a member of the ticket. */
+async function waitForTicketOnHub(convId: string): Promise<any> {
+  return pollUntil(
+    async () => {
+      const conv: any = await guest.sdk.Conversation.getById(convId);
+      return conv?.remote ? conv : null;
+    },
+    3_000,
+    'guest local helpdesk conversation, opened on the hub',
+  );
+}
+
 async function openTicket(text: string, deskProjectId?: string): Promise<{ conversation_id: string }> {
   const started = await guest.sdk.askForHelp({
     recipient: { kind: 'desk', ...(deskProjectId ? { desk_project_id: deskProjectId } : {}) },
@@ -147,6 +160,7 @@ describe('help desk — authorization', () => {
     const started = await openTicket(`negative-probe ${ts}`);
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
+    await waitForTicketOnHub(convId);
 
     const guestAuth = await hubLogin(guest.email, guestPassword);
     const authHeader = { Authorization: `Bearer ${guestAuth.token}` };
@@ -227,16 +241,8 @@ describe('help desk — authorization', () => {
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
 
-    // It lands locally as a hub-mirrored helpdesk ticket. askForHelp returns once the request is
-    // written here; delivery (stage 0 opens it on the hub) follows, so wait for it to go remote.
-    const guestConv: any = await pollUntil(
-      async () => {
-        const conv: any = await guest.sdk.Conversation.getById(convId);
-        return conv?.remote ? conv : null;
-      },
-      3_000,
-      'guest local helpdesk conversation, opened on the hub',
-    );
+    // It lands locally as a hub-mirrored helpdesk ticket.
+    const guestConv = await waitForTicketOnHub(convId);
     expect(guestConv.kind).toBe('helpdesk');
     const guestHubId: string = guestConv.created_by; // guest's hub id (initiated_by)
 
