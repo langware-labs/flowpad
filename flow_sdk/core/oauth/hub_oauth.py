@@ -210,17 +210,18 @@ async def hub_wait_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
     )
 
 
-async def hub_disconnect(provider: str, group: str = "", account: str = "") -> bool:
-    """Remove the user's token for ``provider``'s scope ``group`` at the hub (its default group's: none named),
-    for one ``account`` (none named: the first). The hub removes that one name only, so Google's other groups
-    and accounts stay connected. ``False``: no hub, or no token."""
+async def hub_disconnect(provider: str, group: str = "", account: str = "") -> None:
+    """Return only when this grant was removed or confirmed absent. Otherwise raise HubError."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError, HubErrorCode  # noqa: PLC0415
     from flow_sdk.core.oauth.hub_providers import _cloud_user_id  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
     user_id = _cloud_user_id()
     if not user_id:
-        return False
+        raise HubError(401, "not logged in", kind=HubFailureKind.SIGNED_OUT)
+
+    params = _params(group=group, account=account)
     try:
         await HubProxy.call(
             "POST",
@@ -228,13 +229,19 @@ async def hub_disconnect(provider: str, group: str = "", account: str = "") -> b
             user_id,
             "oauth",
             f"{provider}/disconnect",
-            params=_params(group=group, account=account),
+            params=params,
             payload={},
+            strict=True,
         )
-    except HubError as e:  # not held there (404), or no hub: nothing to remove
-        logger.debug("[oauth] hub disconnect of %s/%s: %s", provider, group or "-", e)
-        return False
-    return True
+    except HubError as exc:
+        # A 404 can also mean a missing route or masked access. Only the same grant's status proves absence.
+        if exc.status_code != 404 or exc.code == HubErrorCode.TARGET_NOT_FOUND:
+            raise
+        status = await HubProxy.call(
+            "GET", BuiltinEntityType.USER, user_id, "oauth", f"{provider}/status", params=params, strict=True
+        )
+        if not isinstance(status, dict) or status.get("has_token") is not False:
+            raise
 
 
 async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
