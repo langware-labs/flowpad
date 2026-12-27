@@ -39,7 +39,6 @@ import { useMessagePanel } from './use-message-panel';
 import { AutomateSessionChip, automateMessageTask } from '@src/components/conversation/AutomateMessage';
 import { VibeButton } from '@src/components/vibe-button/VibeButton';
 import { automateMessageIds, automateState } from '@src/hooks/conversation/useMessageAutomationSessions';
-import { conversationMessagesRequest } from '@src/components/conversation/conversation-messages-query';
 import { dataContext } from '@sdk';
 import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
 
@@ -112,53 +111,27 @@ function ZapCount({ count }: { count: number }) {
   );
 }
 
-/** One row of an automations list: a queue entry, or an automation on a message's tag that never ran
- *  (`not_run`, naming the message it can run on). */
+/** One row of an automations list: a queue entry, or an automation on a message's tag that never ran (`not_run`). */
 export type AutomationRow = Omit<MessageAutomationEntry, 'status'> & {
   status: MessageAutomationEntry['status'] | 'not_run';
-  message_id?: string;
 };
 
-/** The automations of a conversation's messages: the queued ones newest first, then each enabled automation
- *  on a message's tag that never ran there. Reads only while `enabled` (the Automations tab is open) — the
- *  shared, watched conversation-messages query. */
-function useConversationAutomations(conversationId: string | null | undefined, enabled: boolean) {
-  const request = useMemo(() => conversationMessagesRequest(conversationId ?? ''), [conversationId]);
-  const { data } = useEntitiesQuery<FlowMessage>(request, { enabled: !!conversationId && enabled });
-  const rulesOf = useTagAutomations();
-  return useMemo(() => {
-    const messages = data ?? [];
-    const queued = messages
-      .flatMap((message) => message.message_processing?.queue ?? [])
-      .filter((entry) => entry.tag)
-      .sort((a, b) => (b.queued_at ?? '').localeCompare(a.queued_at ?? ''));
-    const notRun = messages.flatMap((message) => {
-      const spent = new Set((message.message_processing?.queue ?? []).map((entry) => entry.trigger_id));
-      return (message.tags ?? []).flatMap((tag) =>
-        rulesOf(tag).flatMap(({ rule }) => {
-          if (!rule.enabled || spent.has(rule.id)) return [];
-          spent.add(rule.id);
-          return [
-            {
-              id: `${message.id}:${rule.id}`,
-              trigger_id: rule.id,
-              automation_name: rule.name ?? '',
-              tag,
-              run_id: '',
-              error: '',
-              queued_at: '',
-              status: 'not_run' as const,
-              message_id: message.id,
-            },
-          ];
-        }),
-      );
-    });
-    // Runs a not-run row's automation on its message, once.
-    const run = (row: AutomationRow) =>
-      messages.find((message) => message.id === row.message_id)?.runAutomation(row.trigger_id) ?? Promise.resolve();
-    return { rows: [...queued, ...notRun], run };
-  }, [data, rulesOf]);
+/** One message's automations, each once: the queued ones newest first, then each enabled automation on its tags
+ *  that never ran on it. The other messages of its conversation have their own. */
+function messageAutomations(message: FlowMessage, rulesOf: ReturnType<typeof useTagAutomations>): AutomationRow[] {
+  const queue = message.message_processing?.queue ?? [];
+  const spent = new Set(queue.map((entry) => entry.trigger_id));
+  const notRun = (message.tags ?? []).flatMap((tag) =>
+    rulesOf(tag).flatMap(({ rule }): AutomationRow[] => {
+      if (!rule.enabled || spent.has(rule.id)) return [];
+      spent.add(rule.id);
+      return [{ id: `${message.id}:${rule.id}`, trigger_id: rule.id, automation_name: rule.name ?? '', tag, status: 'not_run' }];
+    }),
+  );
+  const queued = queue
+    .filter((entry) => entry.tag)
+    .sort((a, b) => (b.queued_at ?? '').localeCompare(a.queued_at ?? ''));
+  return [...queued, ...notRun];
 }
 
 type TagTreeRow = { name: string; depth: number };
@@ -520,8 +493,7 @@ function TagCard({
 }
 
 /** Automation queue entries as rows: the last thing the automation does (its name on hover, and instead once it is
- *  deleted), the tag that started it, how long ago, its status. Takes the entries, so a conversation's list and
- *  (later) one message's list are the same component. */
+ *  deleted), the tag that started it, how long ago, its status. */
 export function AutomationRunList({
   entries,
   context,
@@ -687,7 +659,6 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
   const context = messageTagContext(message, currentDock);
   const automationCount = enabledRuleCount(rulesOf, tags);
   const listOpen = section === 'automations';
-  const automations = useConversationAutomations(message.conversation_id, listOpen);
   const advancedOpen = section === 'advanced';
   const ListChevron = listOpen ? ChevronDown : ChevronRight;
   const AdvancedChevron = advancedOpen ? ChevronDown : ChevronRight;
@@ -719,7 +690,12 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
             <ListChevron className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
           {listOpen && (
-            <AutomationRunList entries={automations.rows} onRun={automations.run} context={context} tags={tags} />
+            <AutomationRunList
+              entries={messageAutomations(message, rulesOf)}
+              onRun={(row) => message.runAutomation(row.trigger_id)}
+              context={context}
+              tags={tags}
+            />
           )}
         </div>
       )}

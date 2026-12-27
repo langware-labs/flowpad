@@ -11,8 +11,12 @@ const { openDock, dock } = vi.hoisted(() => {
   return { openDock: vi.fn(), dock };
 });
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock }, currentDock: dock }) }));
+const { conversation } = vi.hoisted(() => ({ conversation: [] as unknown[] }));
 vi.mock('@src/hooks/entity-hooks', () => ({
-  useEntitiesQuery: () => ({ data: [{ name: 'stream_inbox.support.billing', color: '#8b5cf6' }] }),
+  // Only the conversation's messages are read with `enabled`; every other read is the tags.
+  useEntitiesQuery: (_request: unknown, options?: { enabled?: boolean }) => ({
+    data: options?.enabled ? conversation : [{ name: 'stream_inbox.support.billing', color: '#8b5cf6' }],
+  }),
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
@@ -134,6 +138,25 @@ describe('the quick menu', () => {
     const untagged = open([]);
     expect(untagged.getByText('No tags yet')).toBeTruthy();
     expect(untagged.queryByTestId('message-tags-automations')).toBeNull();
+  });
+
+  it('lists the automations of its own message, not each run in the conversation', () => {
+    rules.push(rule('r1'));
+    const mail = (id: string, ran: boolean) => ({
+      id,
+      tags: ['stream_inbox.support'],
+      message_processing: { queue: ran ? [{ id: `run-${id}`, trigger_id: 'r1', tag: 'stream_inbox.support', status: 'succeeded' }] : [] },
+    });
+    const rows = (ran: boolean) => {
+      const own = mail(M1, ran);
+      conversation.splice(0, conversation.length, mail('m2', true), own);
+      const { message_processing } = own;
+      return open(['stream_inbox.support'], ':automations', { message_processing }).getAllByTestId(/^conversation-automation-/).map((row) => row.dataset.testid);
+    };
+    expect(rows(true)).toEqual([`conversation-automation-run-${M1}`]);
+    // Not run on this one yet: it runs here, whatever it did on the other.
+    expect(rows(false)).toEqual([`conversation-automation-${M1}:r1`]);
+    expect(screen.getByTestId('automation-run')).toBeTruthy();
   });
 
   it('runs the classifier on a message with no tags, and gives it the tag it lands on', async () => {

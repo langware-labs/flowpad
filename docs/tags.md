@@ -284,8 +284,8 @@ takes its place, tags a person added stay — and no automation is queued for it
 tag went is cancelled, as on any removal).
 
 **The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
-automation** and the wand, and "You have N automations" when its tags start any (the list opens in place; each says the
-last thing it does). A message with no tags has a small run button: a dry run whose answer is applied at once (`classify`,
+automation** and the wand, and "You have N automations" when its tags start any (the list opens in place: this message's
+own, not the other messages' of its conversation; each says the last thing it does). A message with no tags has a small run button: a dry run whose answer is applied at once (`classify`,
 then `apply-classification`),
 for held and sent messages too. The tags are changed right there, or in the row without opening the menu, with [the
 quick edit](#the-quick-edit). Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
