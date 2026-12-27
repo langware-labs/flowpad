@@ -188,6 +188,12 @@ class ConnectionTestResult(DataSpec):
     detail: Optional[str] = None
     code: Optional[str] = None
 
+    def matches_account(self, row: ConnectionSpec) -> bool:
+        """Prefer stable keys. Older catalogues and probes may supply only an address."""
+        if self.account_key and row.account_key:
+            return self.account_key == row.account_key
+        return bool(row.identity and self.identity and row.identity.lower() == self.identity.lower())
+
 
 class ConnectionResult(DataSpec):
     spec: ConnectionSpec

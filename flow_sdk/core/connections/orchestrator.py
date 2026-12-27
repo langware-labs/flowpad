@@ -135,7 +135,16 @@ async def test(provider: str, group: str = "", account: str = "") -> ConnectionT
             if spec is None:
                 code = "unknown_account" if account else "unknown_scope_group" if group else "unknown_provider"
                 raise _error(provider, ConnectionStage.CATALOG, code)
-            return await _test_with_client(spec.provider, lease.client, group, spec.account_key if account else "")
+            named = spec.account_key or account
+            result = await _test_with_client(spec.provider, lease.client, group, named)
+            if result.ok and named and not result.matches_account(spec):
+                raise _error(
+                    provider,
+                    ConnectionStage.VERIFICATION,
+                    "account_mismatch",
+                    "The provider did not confirm the selected account.",
+                )
+            return result
     except FlowServiceError as exc:
         raise _error(provider, ConnectionStage.SERVICE, exc.code, exc.detail) from exc
 
