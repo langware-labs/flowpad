@@ -1,31 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Lock, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Conversation, credentialsService, dataContext, type EntityMember, type SealedCard, type SealedSent, type TypeId } from '@sdk';
-import { useEntityOps } from '@sdk/react/hooks';
+import { cloudManager, credentialsService, dataContext, type EntityMember, type SealedCard, type SealedSent } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { useTestVerdict } from '@src/components/credentials/credential-test-verdict';
 import { errorMessage } from '@src/lib/error-message';
 import { SealedTypedCard } from './SealedTypedCard';
 
-const CONV_UPDATE_OPS = { ops: ['update'] as const };
-
 /**
  * Secured transfer in a conversation (flow_sdk/secrets/sealed_transfer.py): the receiver's card — "Eran sent you
  * values for Acme Gmail" with Fill in / Decline — and the sender's — waiting / filled in / declined. The sealed
- * messages live on the hub only; this re-reads them whenever the conversation changes (`version` or a live
- * conversation UPDATE emitted by `on_sealed_arrival`). Names only: a value is never fetched to the page.
+ * messages live on the hub only, and each read fetches the conversation's whole message list from it: they are read on
+ * open, when they changed (`onSealedChanged`) and when the hub is back — never for an ordinary message. Names only: a
+ * value is never fetched to the page.
  */
 export function SealedValuesPanel({
   conversationId,
-  version,
   members = [],
   projectId,
 }: {
   conversationId: string;
   /** The conversation's project — where a typed key is saved unless the receiver picks another place. */
   projectId?: string | null;
-  version?: string | null;
   /** The conversation's roster — a receiver's name by hub user id. */
   members?: readonly EntityMember[];
 }) {
@@ -69,20 +65,14 @@ export function SealedValuesPanel({
 
   useEffect(() => {
     void load();
+    const offChanged = credentialsService.onSealedChanged(conversationId, () => void load());
+    const offHubBack = cloudManager.onHubBack(() => void load());
     return () => {
+      offChanged();
+      offHubBack();
       abortRef.current?.abort();
     };
-  }, [load, version]);
-
-  // `on_sealed_arrival` calls `conv.notify_updated()` without changing `updated_date`, so `version`
-  // alone stays unchanged when hub-only sealed_* messages arrive live. Subscribe to the entity op.
-  const onConversationOp = useCallback(
-    (typeId: TypeId) => {
-      if (typeId.id === conversationId) void load();
-    },
-    [conversationId, load],
-  );
-  useEntityOps(Conversation.type, onConversationOp, CONV_UPDATE_OPS);
+  }, [conversationId, load]);
 
   const act = async (card: SealedCard, what: 'fill' | 'decline' | 'get') => {
     setBusy(card.message_id);

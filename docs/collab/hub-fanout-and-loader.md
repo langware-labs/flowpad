@@ -237,7 +237,12 @@ heals the edge when the parent lands (see §4a).
 
 ### §4a Catch-up subtree sync + rebind (`conversation-message-sync`)
 
-Push is an optimization; **pull is correctness**. Each
+Push is an optimization; **pull is correctness**. An open conversation pulls on open, on Refresh and when the hub
+connection is back, and otherwise only when it lists a message this machine does not have
+(`useConversationMessageSync`; the `missing` ids it sends are checked here before the hub is read, and the call fails
+when the hub could not be read, so they are asked for again). A live message that could not be stored has its
+conversation read from the hub at once (`hub_bridge`). Installing a shared doc runs the link and rebind steps below
+for its conversation without reading the hub (`link_installed_shared_docs`). Each
 `conversation-message-sync` call runs `_sync_shared_context_subtree`
 (`flow_message_action.py`), which for every registry type flagged
 `shared_child=True`:

@@ -80,11 +80,12 @@ export async function openStreamInboxMessage(messageId: string): Promise<OpenRes
  * FlowMessages in a single request and refreshes only the stale ones (LWW by
  * updated_date), so the local live query reflects the hub on resolve. Replaces
  * the old per-message backfill loop (one `openStreamInboxMessage` per pointer).
+ * `missing`: the messages it is asked for — the hub is not read when all of them are here already.
  */
-export async function syncConversationMessages(conversationId: string, agentId?: string): Promise<void> {
+export async function syncConversationMessages(conversationId: string, agentId?: string, missing?: string[]): Promise<void> {
   const action = new ActionInfo('conversation-message-sync', null, null, 'POST');
   // The route reads only `conversation_id`; scoping there is the hub's authorization.
-  action.bodyParameters = { conversation_id: conversationId };
+  action.bodyParameters = { conversation_id: conversationId, ...(missing ? { missing } : {}) };
   await dataManager.callAction(action);
 }
 
