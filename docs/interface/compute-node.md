@@ -171,7 +171,7 @@ lifecycle lives in [./agentic-process.md](./agentic-process.md).
 
 ```
 { context: <serialized AgenticContext>, result?: {...}, visible?: bool,
-  pty_mode?: bool, launch_prompt?: str }
+  pty_mode?: bool, launch_prompt?: str, start_worker?: bool }
 ```
 
 The `context` is the serialized `AgenticContext` (see the TS `serializeAgenticContext`).
@@ -201,7 +201,7 @@ Class `ComputeNode extends APIEntity<ComputeNode>` (`static type = 'compute_node
 | Member | Signature | Description |
 | --- | --- | --- |
 | `getLocal()` | `static async → ComputeNode \| null` | Frontend counterpart to backend `get_local()`. Read-only resolution: context node (if `LOCAL_MACHINE`) → bootstrap `default_compute_node` → fetch by `@local` alias typeid. Never mints (client can't create entities; backend self-heals). |
-| `createProcess(context?, options?)` | `async → AgenticProcess` | Main factory. `context: AgenticContext` (serialized via `serializeAgenticContext`); `options`: `result`, `watchProcess`, `visible`, `pty_mode`, `launchPrompt`. Hydrates the action's full authoritative entity response, then calls `process.watch()` unless `watchProcess === false`. |
+| `createProcess(context?, options?)` | `async → AgenticProcess` | Main factory. `context: AgenticContext` (serialized via `serializeAgenticContext`); `options`: `result`, `watchProcess`, `visible`, `pty_mode`, `launchPrompt`, `startWorker`. Hydrates the action's full authoritative entity response, then calls `process.watch()` unless `watchProcess === false`. |
 | `findSession(sessionId, workerType?)` | `async → FindSessionResult \| null` | Read-only session lookup; `null` on 404. Never creates a process. |
 | `appendSession` / `addSession` / `createSession` / `getSession` / `hasSession` / `removeSession` / `rekeySession` / `getAllSessions` / `clearLocalSessions` / `sessionCount` | mixed | **Frontend-only session cache** (`Map<id, Shell>`) — the local view of PTY sessions. Reset on node switch; does **not** touch backend PTYs. |
 | `startWatchingMachineSessions(cb?)` / `stopWatchingMachineSessions()` / `isWatchingMachineSessions` | mixed | Subscribe to `on_data_op` and materialize a `Shell` for each new id in `active_pty_sessions`. |

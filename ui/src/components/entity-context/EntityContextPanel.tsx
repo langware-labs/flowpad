@@ -7,7 +7,7 @@ import { useEntity } from '@sdk/react/hooks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useChipPrewarm } from '@src/navigation/useChipPrewarm';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { ICON_BY_TYPE } from '../conversation/EntityChip';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { useReconcileContext } from '../conversation/useReconcileContext';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -388,7 +388,7 @@ function ContextRow({ typeId, onOpen }: { typeId: TypeId; onOpen: (assetRef?: st
   const { data: entity } = useEntity(typeId);
   const name = entity?.displayName ?? typeId.id;
   const assetRef = (entity as unknown as { asset_ref?: string | null })?.asset_ref ?? undefined;
-  const Icon = ICON_BY_TYPE[typeId.type] ?? ExternalLink;
+  const Icon = useThingIcon()(typeId.type, { id: typeId.id });
   const isSpec = typeId.type === Spec.type;
   const primaryLabel = isSpec ? t`View` : t`Open`;
   const primaryIcon = isSpec ? <Eye className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />;

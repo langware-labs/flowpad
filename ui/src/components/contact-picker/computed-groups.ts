@@ -1,5 +1,5 @@
 import { v5 as uuidv5 } from 'uuid';
-import { ContactsGroup, type ConversationParticipant } from '@sdk';
+import { accountOf, ContactsGroup, type ConversationParticipant, type IContactProfile } from '@sdk';
 
 /** Fixed namespace for computed-group ids (arbitrary constant v4). */
 const COMPUTED_GROUP_NAMESPACE = '39b3d7ea-5a41-4416-a16f-4d51d84846fd';
@@ -29,7 +29,7 @@ export function makeComputedGroup(opts: {
   return new ContactsGroup({
     id: computedGroupId(opts.key, opts.scopeId),
     name: opts.name,
-    contacts: opts.members,
+    contacts: opts.members.map(accountOf).filter((a) => a !== null),
     computed: true,
   });
 }
@@ -50,6 +50,6 @@ export function combineGroups(computed: ContactsGroup[], stored: ContactsGroup[]
  * the registry) keeps that invariant in one place; the backend mirror is
  * `group_task_action._resolve_group`.
  */
-export function groupActionRef(group: ContactsGroup): { group_id: string } | { members: ConversationParticipant[] } {
+export function groupActionRef(group: ContactsGroup): { group_id: string } | { members: IContactProfile[] } {
   return group.computed ? { members: group.contacts ?? [] } : { group_id: group.id! };
 }

@@ -1,10 +1,11 @@
 """``context-relations`` — an entity's context in both directions, ready to list.
 
-    GET /api/v1/graph/{type}/{id}/context-relations
+    GET /api/v1/graph/{type}/{id}/context-relations[?exclude=<type>,<type>]
 
 Reads the ``context`` relationship rows (``db/drivers/sqlite/context_mirror.py`` keeps them in
 step with the entity's lists and declared context fields) plus the entity's computed private
 context (its project, a session's shell), which is stored nowhere. One row per peer, newest first.
+``exclude`` leaves types out before the list is cut to ``LIMIT``, so many of one never hide the rest.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from flow_sdk.app.actions.context_share_action import _resolve_target_entity
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.db.drivers.query import QueryFilter
 from flow_sdk.db.drivers.sqlite.context_mirror import CONTEXT_TYPE, DECLARED_VIA
+from flow_sdk.db.drivers.sqlite.sqlite_driver import split_record_types
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.context_relation_spec import ContextRelationSpec
@@ -65,8 +67,8 @@ def display_name(entity: Entity) -> str:
     return ""
 
 
-async def context_relations(entity: Entity) -> list[ContextRelationSpec]:
-    """One row per peer of ``entity``'s context. A peer that is gone is left out."""
+async def context_relations(entity: Entity, exclude: frozenset[str] = frozenset()) -> list[ContextRelationSpec]:
+    """One row per peer of ``entity``'s context, but for the types in ``exclude``. A peer that is gone is left out."""
     match = QueryFilter.parse({"type": CONTEXT_TYPE})
     outgoing, incoming = await asyncio.gather(
         entity.get_outgoing_relationships(match), entity.get_incoming_relationships(match)
@@ -84,13 +86,16 @@ async def context_relations(entity: Entity) -> list[ContextRelationSpec]:
         if str(typeid) not in peers and str(typeid.id) != str(entity.id):  # a project is its own project
             peer(typeid).note("out", "private", "", entity.created_date, DECLARED_VIA)
 
-    newest = sorted(peers.values(), key=lambda p: p.when.timestamp() if p.when else 0.0, reverse=True)[:LIMIT]
+    kept = [p for p in peers.values() if p.typeid.type not in exclude]
+    newest = sorted(kept, key=lambda p: p.when.timestamp() if p.when else 0.0, reverse=True)[:LIMIT]
     targets = await asyncio.gather(*(Entity.load_by_type(p.typeid.type, str(p.typeid.id)) for p in newest))
     return [
         ContextRelationSpec(
             direction="both" if len(p.directions) == 2 else next(iter(p.directions)),
             typeid=str(p.typeid), type=p.typeid.type, name=display_name(target),
             kind=",".join(p.kinds), role=p.role, via=p.vias, time=p.when.isoformat() if p.when else "",
+            updated=target.updated_date.isoformat() if target.updated_date else "",
+            worker_type=str(target.worker_type or "") if p.typeid.type == "agentic_process" else "",
         )
         for p, target in zip(newest, targets)
         if target is not None
@@ -98,6 +103,7 @@ async def context_relations(entity: Entity) -> list[ContextRelationSpec]:
 
 
 @action.get(action_name="context-relations", types="all")
-async def context_relations_action() -> ApiResponse:
+async def context_relations_action(exclude: str = "") -> ApiResponse:
     entity = await _resolve_target_entity()
-    return ApiSuccessResponse(data=[row.model_dump() for row in await context_relations(entity)])
+    rows = await context_relations(entity, frozenset(split_record_types(exclude)))
+    return ApiSuccessResponse(data=[row.model_dump() for row in rows])

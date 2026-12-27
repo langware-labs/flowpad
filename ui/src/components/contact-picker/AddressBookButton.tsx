@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BookUser } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { normalizeEmail, type ConversationParticipant, type IChatRoom, type User, participantKey } from '@sdk';
+import { type ConversationParticipant, type IChatRoom, type User, participantKey } from '@sdk';
 import { RoomRow } from '@src/components/stakeholders/rows';
 import { filterRooms, useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { Button } from '@src/components/ui/button';
@@ -70,13 +70,8 @@ export function AddressBookButton({
     enabled: enabled && open && (!!projectId || withRooms),
   });
   const { mine, rest, standing } = useMemo(() => {
-    // One person may be several contact rows: the book names them by contact id, hub id or email.
-    const known = new Map<string, 'member' | 'stakeholder'>();
-    for (const e of entries) {
-      if (e.kind !== 'person' || !e.project) continue;
-      for (const k of [e.id, e.user_id, normalizeEmail(e.email)]) if (k) known.set(k, e.project);
-    }
-    const standing = (u: User) => [u.id, u.user_id, normalizeEmail(u.email)].map((k) => known.get(k ?? '')).find(Boolean) ?? null;
+    const known = new Map(entries.flatMap((e) => (e.kind === 'person' && e.project && e.id ? [[e.id, e.project]] : [])));
+    const standing = (u: User) => known.get(u.id ?? '') ?? null;
     const found = filterContacts(contacts, query);
     return { mine: found.filter((u) => standing(u)), rest: found.filter((u) => !standing(u)), standing };
   }, [contacts, query, entries]);

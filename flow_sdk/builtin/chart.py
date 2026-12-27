@@ -22,10 +22,11 @@ from typing import Optional
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.assets.types.chart import DEFAULT_CHART_FORMAT
 from flow_sdk.core import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 
 
-class Chart(Entity):
+class Chart(OwnIcon, Entity):
     """Chart entity — folder-backed visual asset in one of several formats."""
 
     type: str = APIField(default=BuiltinEntityType.CHART.value)

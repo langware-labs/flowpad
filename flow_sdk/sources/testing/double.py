@@ -1,12 +1,14 @@
 """The one interface a channel's fake server implements — its ``Double`` in ``tests/matrix.py``.
 
-The shared channel suite (``flow_sdk.ingest.channel_suite``) drives every channel through this interface and
-nothing else, so a case is written once. ``ChannelDouble`` is what every channel's double has; the rest are
-what a double adds when its channel declares the capability the suite then tests (``docs/message_channels.md``).
+The shared suites (``flow_sdk.ingest.channel_suite`` for messages, ``event_suite`` for calendars) drive every
+channel through this interface and nothing else, so a case is written once. ``ChannelDouble`` / ``EventDouble``
+is what every double of its kind has; the rest are what a double adds when its channel declares the capability
+the suite then tests (``docs/message_channels.md``, ``docs/event_channels.md``).
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Optional, Protocol, runtime_checkable
 
 
@@ -40,7 +42,7 @@ class Failing(Protocol):
 
 @runtime_checkable
 class Removing(Protocol):
-    """Somebody deletes a message at the provider. A channel that sees deletes has it."""
+    """Somebody deletes a message, or an event, at the provider. A channel that sees deletes has it."""
 
     def remove(self, external_id: str) -> Optional[dict]: ...
 
@@ -65,10 +67,12 @@ class CallLine(Protocol):
 
     #: What the caller asks on every call.
     utterance: str
-    #: Everything the voice said, in order.
+    #: What the voice said on calls that ran their course, in order, and what it was told to say, once said whole.
     spoken: list[str]
     #: On a line that is live: the caller says this while the answer is being spoken.
     talks_over: str
+    #: On a line that is live: and this while the agent works, still talking when it answers.
+    talks_on: str
     #: On a line that is live: it goes dead while the agent works.
     drops: bool
 
@@ -94,4 +98,79 @@ class CallDouble(Protocol):
     async def ring(self, driver: Any, row: Any) -> Any: ...
 
 
-__all__ = ["CallDouble", "CallLine", "ChannelDouble", "Editing", "Failing", "Removing", "Taking"]
+@runtime_checkable
+class EventDouble(Protocol):
+    """A calendar somebody else can write into. Entered as a context manager.
+
+    Whatever happens on it answers ``{"external_id"}``; a calendar with a door of its own (``Taking``) adds what
+    its ``take`` needs. An event lasts an hour, or one day when it is ``all_day``."""
+
+    provider: str
+    #: Who invites the calendar's owner: an address.
+    organizer: str
+    config: dict
+    fields: dict
+
+    def __enter__(self) -> "EventDouble": ...
+    def __exit__(self, *exc: Any) -> None: ...
+    async def credentials(self, row: Any) -> Any: ...
+    def add(self, title: str, start: datetime, *, all_day: bool = False) -> dict:
+        """The calendar's owner makes an event there."""
+        ...
+
+    def invite(self, title: str, start: datetime) -> dict:
+        """The organizer invites the owner."""
+        ...
+
+
+@runtime_checkable
+class Moving(Protocol):
+    """An event's organizer renames it or moves it. A calendar that sees edits has it."""
+
+    def change(self, external_id: str, *, title: str = "", start: Optional[datetime] = None) -> dict: ...
+
+
+@runtime_checkable
+class CallingOff(Protocol):
+    """An event's organizer calls it off. A calendar that shows cancelled meetings has it."""
+
+    def call_off(self, external_id: str) -> dict: ...
+
+
+@runtime_checkable
+class Repeating(Protocol):
+    """The owner makes an event that repeats daily, ``times`` times: ``{"external_id", "occurrences": [ids]}``."""
+
+    def repeat(self, title: str, start: datetime, times: int) -> dict: ...
+
+
+@runtime_checkable
+class Outside(Protocol):
+    """The provider's own side of a calendar that is not Flowpad's: it lists in pages, and it is where an answer goes."""
+
+    #: The most events one page of a listing carries; a case makes it small.
+    page: int
+
+    def fail_on_page(self, status: int, page: int) -> None:
+        """The next listing answers its pages before ``page`` (0: the first) and that one with ``status``, once."""
+        ...
+
+    def told(self, external_id: str) -> str:
+        """What the organizer was last told the owner answers (``CalendarAnswer``); ``""``: nothing."""
+        ...
+
+
+__all__ = [
+    "CallDouble",
+    "CallLine",
+    "CallingOff",
+    "ChannelDouble",
+    "Editing",
+    "EventDouble",
+    "Failing",
+    "Moving",
+    "Outside",
+    "Removing",
+    "Repeating",
+    "Taking",
+]

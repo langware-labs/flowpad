@@ -72,6 +72,7 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/assets/types/deck_template.py": "walks one asset's inner dir",
     "flow_sdk/builtin/flow_message_bundle.py": "walks a temp bundle extraction",
     "flow_sdk/app/actions/message_attachment_action.py": "walks one attachment entry dir",
+    "flow_sdk/builtin/message_attachment.py": "walks one attachment's staged dir",
     "flow_sdk/actions/fs/fs_actions.py": "copies one asset root",
     "flow_sdk/server/routes/artifacts.py": "lists one artifact dir",
     "flow_sdk/server/routes/bootstrap.py": "bundled docs under the package",

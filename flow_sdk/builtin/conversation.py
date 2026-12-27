@@ -12,6 +12,7 @@ from flow_sdk._compat import UTC, StrEnum  # 3.10-safe StrEnum (project pins py3
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
+from flow_sdk.builtin.required_app import RequiredApp
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
@@ -110,8 +111,17 @@ class ConversationStatus(StrEnum):
 
 
 if TYPE_CHECKING:  # pragma: no cover
+    from flow_sdk.asset_exchange import AssetExchange
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.builtin.message_thread import MessageThread
+
+
+class SendRefused(ValueError):
+    """The send did not happen. ``data``: what the refusal carries for the caller (the files git excludes)."""
+
+    def __init__(self, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.data = data
 
 
 # Kept as module-level aliases: `fs_store/operations/conversation.py` imports
@@ -121,6 +131,7 @@ _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
     {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact",
+     "required_app",
      # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
      "archived_at"}
 )
@@ -250,6 +261,9 @@ class Conversation(ProjectedFields, Entity):
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
     marks: List[MessageMarkSpec] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The app it needs, by the people in it, and which one that is here. Projected by ``required_app.refresh``.
+    #: PRIVATE: what is installed here is this machine's.
+    required_app: Optional[RequiredApp] = APIField(None, sharing=Sharing.PRIVATE)
     remote_project_id: Optional[str] = APIField(None)
     remote_project_name: Optional[str] = APIField(None)
     # A conversation written here FOR the hub, not there yet — an ask for help captured before
@@ -314,7 +328,7 @@ class Conversation(ProjectedFields, Entity):
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at) or required_app.refresh (required_app)"
     )
 
     @classmethod
@@ -547,6 +561,15 @@ class Conversation(ProjectedFields, Entity):
             str(self.id), target, body, files=outgoing_files(target, files), quote=reply_id is not None
         )
 
+    async def close(self, text: str = "") -> str:
+        """End this conversation the way its channel does, saying ``text`` first when there is any: a call is hung up,
+        a help-desk ticket closed, a chat marked ended until somebody writes again. Flowpad's own chats and a pull
+        request refuse (``Unsupported``). Answers a ticket's own status, else ``ended``, or ``ending`` for a call,
+        which closes once nobody is talking."""
+        from flow_sdk.stream_inbox.conversation_actions import close  # noqa: PLC0415
+
+        return await close(self, text)
+
     async def add_people(self, people) -> list:
         """Add ``people`` (addresses, or dicts with ``address`` and ``name``) where the channel can
         (``ChannelSpec.people``): email copies them on the next reply; any other refuses with where people
@@ -585,12 +608,7 @@ class Conversation(ProjectedFields, Entity):
         session_id = str(getattr(by, "id", by) or "") or None
         if on_reply and not session_id:
             raise ValueError("Only a session can wait for a reply: pass by=<the session>.")
-        from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
-        from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
-        from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-        from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
-
-        request: dict = {"conversation_id": str(self.id), "text": body}
+        request: dict = {"text": body}
         if reply_to_id:
             request["reply_to_id"] = reply_to_id
         elif thread_root_id:
@@ -601,6 +619,21 @@ class Conversation(ProjectedFields, Entity):
             request["attachment"] = [form_attachment(form)]
         if mentions:
             request["mentions"] = [str(who) for who in mentions]
+        sent = await self.send_request(request, session_id=session_id)
+        if on_reply:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
+        return sent
+
+    async def send_request(self, request: dict, *, session_id: Optional[str] = None) -> "FlowMessage":
+        """Send one ``add_message`` body in this Flowpad conversation, through the gate every send passes."""
+        from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
+        from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+        from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
+
+        request = {**request, "conversation_id": str(self.id)}
         blocked, pending_send = add_message_gate(request)
         if blocked:
             raise PermissionError(blocked)
@@ -609,13 +642,15 @@ class Conversation(ProjectedFields, Entity):
             request, str(me.typeid), pending_send=pending_send, origin_process=session_id
         )
         if getattr(response, "status", "") != "SUCCESS":
-            raise ValueError(getattr(response, "message", None) or "send refused")
-        sent = await FlowMessage.get_one({"id": response.data["flow_message_id"]})
-        if on_reply:
-            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+            raise SendRefused(getattr(response, "message", None) or "send refused", getattr(response, "data", None))
+        return await FlowMessage.get_one({"id": response.data["flow_message_id"]})
 
-            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
-        return sent
+    @property
+    def assets(self) -> "AssetExchange":
+        """The assets passing between the people of this conversation: what it needs, who asks, who gives."""
+        from flow_sdk.asset_exchange import AssetExchange  # noqa: PLC0415
+
+        return AssetExchange(self)
 
     async def messages_by_edge(self) -> list:
         """This conversation's messages by its ``is_child`` edges, in EVENT order — the membership and

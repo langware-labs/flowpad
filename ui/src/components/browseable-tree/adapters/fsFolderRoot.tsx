@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { formatBytes } from '@src/utils/format-bytes';
 import { FSEntry, TypeId, VFSPath, fsStore } from '@sdk';
-import { File, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DockPointer, normalizeRel } from '@src/navigation/DockPointer';
 import { dockPointerForFile } from '@src/navigation/local-file-pointer';
@@ -9,8 +9,7 @@ import type { ScopeFilter } from '@src/lib/scope-filter';
 import type { Browseable, BrowseableDragData, BrowseableRoot } from '@src/components/browseable-tree/types';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { RagFolderIcon } from '@src/components/browseable-tree/RagFolderIcon';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { useShownTypes } from '@src/hooks/use-shown-types';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import {
   onFsFoldersChanged,
   relFor,
@@ -231,8 +230,7 @@ function FileTooltip({ label, entry }: { label: string; entry: FSEntry }) {
 
 /** A file's glyph, or the icon of what the file is shown as (a document with statements). A component: the row is kept. */
 function FileIcon({ path }: { path: string }) {
-  const shown = useShownTypes().byPath.get(path);
-  const Icon = shown ? iconForType(shown) : File;
+  const Icon = useThingIcon()('file', { path });
   return <Icon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />;
 }
 

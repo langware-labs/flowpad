@@ -3,7 +3,7 @@
  * Decision API is doubled (it picks the option whose meaning the message mentions most); HTTP, DB, bus
  * and the telegram arrival path are real. Run it with `bash scripts/test_message_tags_browser.sh tag_classifier`.
  *
- * Scenarios: the row cell (no tags / one / many), the quick menu (see, remove, tick), Edit tags… → the
+ * Scenarios: the row cell (no tags / one / many), the quick menu (see, remove, tick, ▶ classify), Edit tags… → the
  * editor with the message carried, add a sub-tag, Run, edit instructions → Rerun, Another message → Run, Apply,
  * and Classify on ticked rows: the notice, then the proposal reviewed and applied inside the automation's message.
  */
@@ -35,6 +35,14 @@ const tagsOf = async (key: keyof typeof TEXT) => (await graph<Arrived>('get', `f
 const row = (page: Page, key: keyof typeof TEXT) =>
   page.locator(`[data-testid="stream-inbox-conversation-row"][data-conversation-id="${arrived[key].conversation_id}"]`);
 const cell = (page: Page, key: keyof typeof TEXT) => row(page, key).getByTestId('message-tags-menu');
+/** The whole tag of a row: its name and what comes after the pencil. */
+const pill = (page: Page, key: keyof typeof TEXT) => row(page, key).locator('.tag-pill');
+/** Add a tag from the open menu. */
+async function add(page: Page, name: string) {
+  await picker(page).getByTestId('tag-add').click();
+  await page.getByTestId('quick-tag-field').fill(name);
+  await page.getByTestId(`quick-tag-tag-${name}`).click();
+}
 const picker = (page: Page) => page.getByTestId('message-tags-picker');
 
 test.describe.configure({ mode: 'serial' });
@@ -68,12 +76,12 @@ test('row cell: crossed tag when none, the chip when one, first + count when mor
   await expect(cell(page, 'none')).toHaveAttribute('aria-label', 'No tags — add one');
   await expect(cell(page, 'none')).toHaveText('');
   await expect(cell(page, 'one')).toHaveText('billing');
-  await expect(cell(page, 'many')).toHaveText('billing+2');
-  await expect(cell(page, 'one')).toHaveAttribute('style', /#8b5cf6|139, 92, 246/);
+  await expect(pill(page, 'many')).toHaveText('billing+2');
+  await expect(pill(page, 'one')).toHaveAttribute('style', /#8b5cf6|139, 92, 246/);
   expect((await row(page, 'many').boundingBox())!.height).toBe(36);
 });
 
-test('quick menu on many tags: see them, remove one with ✕, tick it back', async ({ page }) => {
+test('quick menu on many tags: see them, remove one with ✕, add it back', async ({ page }) => {
   await page.goto('/dock/stream_inbox');
   await cell(page, 'many').click();
   await expect(picker(page)).toBeVisible();
@@ -83,11 +91,10 @@ test('quick menu on many tags: see them, remove one with ✕, tick it back', asy
   await expect(selected.locator('[data-message-tag]')).toHaveCount(3);
   await selected.getByRole('button', { name: 'Remove tag stream_inbox.urgent', exact: true }).click();
   await expect.poll(() => tagsOf('many')).not.toContain('stream_inbox.urgent');
-  await picker(page).getByTestId('message-tags-advanced').click();
-  await expect(picker(page).getByTestId('message-tag-option-stream_inbox.urgent')).not.toBeChecked();
-  await picker(page).getByTestId('message-tag-option-stream_inbox.urgent').check();
+  await add(page, 'stream_inbox.urgent');
   await expect.poll(() => tagsOf('many')).toContain('stream_inbox.urgent');
   await expect(selected.locator('[data-message-tag]')).toHaveCount(3);
+  await picker(page).getByTestId('message-tags-advanced').click();
   // Reload keeps the menu open, Advanced too: it lives in the URL.
   await page.reload();
   await expect(picker(page)).toBeVisible();
@@ -95,17 +102,30 @@ test('quick menu on many tags: see them, remove one with ✕, tick it back', asy
   await expect(picker(page)).toHaveCount(0);
 });
 
-test('quick menu on no tags: says so, ticking tags the message, unticking clears it', async ({ page }) => {
+test('quick menu on no tags: says so, + tags the message, ✕ clears it', async ({ page }) => {
   await page.goto('/dock/stream_inbox');
   await cell(page, 'none').click();
   await expect(picker(page)).toContainText('No tags yet');
-  await picker(page).getByTestId('message-tags-advanced').click();
-  await picker(page).getByTestId('message-tag-option-stream_inbox.sales.intro').check();
+  await add(page, 'stream_inbox.sales.intro');
   await expect.poll(() => tagsOf('none')).toEqual(['stream_inbox.sales.intro']);
   await expect(cell(page, 'none')).toHaveText('intro');
-  await picker(page).getByTestId('message-tag-option-stream_inbox.sales.intro').uncheck();
+  await picker(page).getByRole('button', { name: 'Remove tag stream_inbox.sales.intro' }).click();
   await expect.poll(() => tagsOf('none')).toEqual([]);
   await expect(cell(page, 'none')).toHaveAttribute('aria-label', 'No tags — add one');
+});
+
+test('quick menu on no tags: ▶ classifies the message and tags it, a tag taken off by hand too', async ({ page }) => {
+  const intro = 'stream_inbox.sales.intro';
+  await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: [intro] });
+  await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: [] });
+  await page.goto('/dock/stream_inbox');
+  await cell(page, 'one').click();
+  await expect(picker(page)).toContainText('No tags yet');
+  await picker(page).getByTestId('message-tags-run').click();
+  await expect(picker(page).getByTestId('message-picker-tags').locator(`[data-message-tag="${intro}"]`)).toBeVisible();
+  await expect(cell(page, 'one')).toHaveText('intro');
+  expect(await tagsOf('one')).toEqual([intro]);
+  await graph('post', `flow_message/${arrived.one.id}/set-tags`, { tags: ['stream_inbox.support.billing'] });
 });
 
 test('Edit tags… opens the editor on this message; add a sub-tag; Run lands on the tree', async ({ page }) => {
@@ -135,7 +155,7 @@ test('edit instructions marks the result stale; Rerun moves it and shows where i
   await page.getByTestId('stream-inbox-tag-try-run').click();
   await expect(page.getByTestId('stream-inbox-tag-try-landed').getByTitle('stream_inbox.support.refund')).toBeVisible();
   await page.getByTestId('stream-inbox-tag-row-stream_inbox.support.billing').click();
-  await page.getByTestId('stream-inbox-tag-swatch-#ef4444').click();
+  await page.getByTestId('stream-inbox-tag-editor').getByRole('option', { name: 'Red', exact: true }).click();
   await page.getByTestId('stream-inbox-tag-description').fill('Charged twice: they want the money back');
   await expect(page.getByTestId('stream-inbox-tag-unsaved')).toBeVisible();
   await expect(page.getByTestId('stream-inbox-tag-try-result')).toContainText('stale');

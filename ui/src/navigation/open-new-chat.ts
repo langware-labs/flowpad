@@ -115,6 +115,8 @@ export async function openNewChat(
       // A PTY takes its first prompt at launch; a headless chat is prompted
       // below, once its persona is embedded.
       ...(ptyMode && options.prompt ? { launchPrompt: options.prompt } : {}),
+      // The tab opens at once; the terminal it mounts starts the worker.
+      ...(ptyMode ? { startWorker: false } : {}),
     },
   );
 

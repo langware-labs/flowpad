@@ -562,6 +562,13 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     tabLocation: 'dedicated',
     canAddAsTab: true,
   },
+  [ViewType.ICON_BUILDER]: {
+    title: msg`Icon Builder`,
+    iconName: 'WandSparkles',
+    tabLocation: 'dedicated',
+    canAddAsTab: true,
+    updatesItself: true,
+  },
   [ViewType.PLAN]: {
     title: msg`Plan`,
     iconName: 'FileText',

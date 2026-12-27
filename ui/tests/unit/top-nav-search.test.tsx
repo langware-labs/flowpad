@@ -22,7 +22,10 @@ const searchResults = vi.hoisted(() => ({
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock }, currentDock: null }),
 }));
-vi.mock('@src/navigation/record-type-nav', () => ({ navigateToResult }));
+vi.mock('@src/navigation/record-type-nav', async (original) => ({
+  ...(await original<typeof import('@src/navigation/record-type-nav')>()),
+  navigateToResult,
+}));
 vi.mock('@src/hooks/use-record-search', () => ({
   MIN_SEARCH_QUERY_LENGTH: 2,
   useRecordSearch: () => ({ results: searchResults.current, isLoading: false }),

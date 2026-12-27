@@ -37,6 +37,42 @@ async def test_a_save_is_one_writer_acquisition(monkeypatch):
 
 
 @async_context
+async def test_a_schedule_tick_and_an_opening_leave_no_write_transaction_open(monkeypatch):
+    """Each writes in one statement. With a transaction, an event loop that froze between its statements
+    kept the lock for the whole freeze, and the other writes failed "database is locked" (2026-12-26)."""
+    from flow_sdk.builtin import trigger_callbacks
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.trigger import Trigger, _fire_schedule_job
+    from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
+    from flow_sdk.schema.data_spec.trigger_types import TriggerType
+
+    ran: list[int] = []
+    monkeypatch.setattr(trigger_callbacks, "_handlers", {})
+    trigger_callbacks.register("tick")(lambda _trigger, _changes: ran.append(1))
+    action = TriggerAction(action_type=ActionType.CALLBACK, callback_name="tick")
+    rule = await Trigger(name="tick", trigger_type=TriggerType.SCHEDULE, expr="* * * * *", actions=[action]).save()
+    process = await AgenticProcess(name="opened", visible=False).save()
+    taken: list[int] = []
+    real = conn_mod._begin_immediate
+    monkeypatch.setattr(conn_mod, "_begin_immediate", lambda conn: (taken.append(1), real(conn))[1])
+
+    await _fire_schedule_job(rule.id)
+    assert taken == []
+    opened, stamped = await process._db.stamp_last_active_at(process.id, 7)
+    assert taken == []
+
+    fired = await Trigger.get_by_id(rule.id)
+    assert (fired.counter, stamped, opened.last_active_at) == (1, True, 7)
+    record = await fired.get_record()
+    assert fired.last_run and record.counter == 1  # an index rebuild reads it there
+
+    # The row counted the run: a record that cannot be written must not keep it from running.
+    (record.shadow_dir / "metadata.json").write_text("{damaged")
+    await _fire_schedule_job(rule.id)
+    assert ((await Trigger.get_by_id(rule.id)).counter, len(ran)) == (2, 2)
+
+
+@async_context
 async def test_the_announcement_comes_after_the_commit(monkeypatch):
     """A listener that reads the row when it hears of it finds it — from another
     connection, so it sees only what is committed."""

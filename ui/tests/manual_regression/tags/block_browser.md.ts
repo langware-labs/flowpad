@@ -84,8 +84,9 @@ test('links are added, taken off and repaired on the block', async ({ page, requ
   // The other block gets another tag, in another window: the link says so, and a click finds the block again.
   const other = await page.context().newPage();
   await open(other, base, 'editor');
+  await byId(other, 'fence-render-tag').hover();
   await byId(other, 'fence-render-retag').click();
-  await byId(other, 'tag-selector').getByRole('combobox').fill(`${root}.facts`);
+  await byId(other, 'quick-tag-field').fill(`${root}.facts`);
   await other.keyboard.press('Enter');
   await expect(other.locator(`[data-block-tag="${root}.facts"]`)).toBeVisible();
   const missing = at('assets').getByTestId('lw-depends-on');

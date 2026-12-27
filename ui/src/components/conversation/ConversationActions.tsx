@@ -4,7 +4,7 @@ import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import type { IActionSpec } from '@sdk/models/ChannelSpec';
-import type { AppAction } from '@sdk/apps/conversation-app';
+import type { ActionDone, AppAction } from '@sdk/apps/conversation-app';
 import type { ConversationAppView } from '@src/components/conversation-app/useConversationApp';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Button } from '@src/components/ui/button';
@@ -34,18 +34,15 @@ function newestOurs(messages: ReadonlyArray<FlowMessage>, selfIds: ReadonlyArray
  * Buttons that are data (`ActionSpec`): the channel's verbs, or a conversation app's. Each asks what it declares
  * (a question, a sentence) before it runs, one runs at a time, and a refusal shows its own words in place.
  */
-export function ActionButtons<A extends IActionSpec>({
+export function ActionButtons({
   actions,
   run,
-  doneAs,
   failure: said = null,
   testId = 'conversation-action',
   className,
 }: {
-  actions: readonly A[];
-  run: (action: A, words: string) => Promise<void>;
-  /** The message that says an action is done: it is drawn as that, not as a button. */
-  doneAs?: (action: A) => FlowMessage | null;
+  actions: readonly AppAction[];
+  run: (action: AppAction, words: string) => Promise<void>;
   /** A failure that came later than the press. */
   failure?: string | null;
   testId?: string;
@@ -54,10 +51,10 @@ export function ActionButtons<A extends IActionSpec>({
   const { t } = useLingui();
   const [busy, setBusy] = useState<string | null>(null);
   const [refused, setFailure] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ action: A; mode: 'confirm' | 'text' } | null>(null);
+  const [pending, setPending] = useState<{ action: AppAction; mode: 'confirm' | 'text' } | null>(null);
   const failure = refused ?? said;
 
-  const start = async (action: A, words = '') => {
+  const start = async (action: AppAction, words = '') => {
     setBusy(action.id);
     setFailure(null);
     try {
@@ -69,7 +66,7 @@ export function ActionButtons<A extends IActionSpec>({
     }
   };
 
-  const ask = (action: A) => {
+  const ask = (action: AppAction) => {
     if (action.needs_text) setPending({ action, mode: 'text' });
     else if (action.confirm) setPending({ action, mode: 'confirm' });
     else void start(action);
@@ -80,10 +77,10 @@ export function ActionButtons<A extends IActionSpec>({
     <div className={cn('flex w-full flex-col gap-1', className)}>
       <div className="flex flex-wrap items-center gap-1">
         {actions.map((action) => {
-          const done = doneAs?.(action);
-          if (done?.mark) {
-            const when = formatTimeAgo(done.sent_at ?? done.created_date ?? '') ?? '';
-            const label = done.mark.label;
+          const { done } = action;
+          if (done) {
+            const when = formatTimeAgo(done.at ?? '') ?? '';
+            const { label } = done;
             return (
               <span
                 key={action.id}
@@ -91,9 +88,13 @@ export function ActionButtons<A extends IActionSpec>({
                 data-testid={`${testId}-done-${action.id}`}
                 className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-muted/50 px-2 text-[11px] text-muted-foreground"
               >
-                <Trans>
-                  ✓ {label} · {when}
-                </Trans>
+                {when ? (
+                  <Trans>
+                    ✓ {label} · {when}
+                  </Trans>
+                ) : (
+                  <>✓ {label}</>
+                )}
               </span>
             );
           }
@@ -174,15 +175,18 @@ export function ConversationActions({
 }) {
   const ended = !!conversation.ended_at;
   const toolbar = app?.shown?.toolbar;
-  const actions: AppAction[] = (toolbar ?? conversation.channel_spec?.actions ?? []).filter((a) => offered(a, ended));
-  if (actions.length === 0 && !app?.failure) return null;
+  const offers: AppAction[] = (toolbar ?? conversation.channel_spec?.actions ?? []).filter((a) => offered(a, ended));
+  if (offers.length === 0 && !app?.failure) return null;
   const ours = newestOurs(messages, selfIds);
+  const mark = ours?.mark;
+  const actions = offers.map((a) =>
+    mark && a.done_mark === mark.key ? { ...a, done: { label: mark.label, at: new Date(sentAt(ours)).toISOString() } } : a,
+  );
   return (
     <ActionButtons
       actions={actions}
       className="items-end"
       failure={app?.failure}
-      doneAs={(action) => (action.done_mark && ours?.mark?.key === action.done_mark ? ours : null)}
       run={async (action, words) => {
         if (toolbar) await app!.press(action, words);
         else await conversation.act(action.id, words);

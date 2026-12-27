@@ -37,7 +37,7 @@ statements:
   - text: A test names its rules.
 ```
 """
-ONE = {"statements": [{"text": "One id.", "basis": "stated"}]}
+ONE = {"statements": [{"text": "One id."}]}
 
 
 async def _create_stub_project(root: Path, doc: str | None = DOC) -> Project:
@@ -60,6 +60,7 @@ async def _seed_files(root: Path, files: dict[str, str]) -> Project:
     ("parity.base", "statements", {"statements": [{"id": "S1", "text": "x"}, {"text": " "}], "extra": 1}, False),
     ("parity.base", "statements", {**ONE, "depends_on": ["nobody.has.this"]}, False),
     ("parity.base", "test_debug", ONE, False),
+    ("parity.base", "statements", {"statements": [{"text": "One id.", "basis": "stated"}]}, False),  # the owner's to say
 ])
 async def test_tag_put_parity_server_action_and_cli(tmp_path, tag, kind, block, ok):
     project = await _create_stub_project(tmp_path / "action")
@@ -105,7 +106,7 @@ async def test_tag_drop_parity_server_action_and_cli(tmp_path, tag, ok):
 @pytest.mark.parametrize("statements", [
     [{"text": "Reworded.", "basis": "stated"}],
     [{"text": "Another."}],  # removed
-    [{"text": "A test names its rules."}],  # no longer stated
+    [{"text": "A test names its rules.", "basis": "proposed"}],  # no longer stated
     None,  # the whole block dropped
 ])
 async def test_a_stated_statement_is_refused_by_server_action_and_cli(tmp_path, statements):

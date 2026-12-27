@@ -1041,11 +1041,13 @@ async def ensure_tab_created(
     # No hint (``None``) keeps the row in the session it is already nested in.
     parent_id = parent_tab_id if parent_tab_id is not None or known is None else known.parent_tab_id
     host_project = await _host_project(parent_id, target_type, pointer)
+    owner = None if host_project else await tab_owner_project(pointer, target_type, target_id, target=target)
+    is_session = known is not None and known.target_type == EntityType.AGENTIC_PROCESS
     resolved_project = await resolve_tab_project(
-        pointer,
+        _session_pointer(known, pointer, owner) if is_session else pointer,
         target_type,
         target_id,
-        owner=None if host_project else await tab_owner_project(pointer, target_type, target_id, target=target),
+        owner=owner,
         target_exists=target is not None,
         opened_in=None if project_id is _UNSET else project_id,
         host_project=host_project,
@@ -1071,6 +1073,7 @@ async def ensure_tab_created(
     def place(*, look: bool = False):
         return _place_tab(
             pointer,
+            owner=owner,
             target=target,
             target_type=target_type,
             target_id=target_id,
@@ -1097,9 +1100,26 @@ async def ensure_tab_created(
     return placed
 
 
+def _session_pointer(row: Tab, visited: str, owner: str | None) -> str:
+    """The pointer a session's row keeps when its address is opened: the saved one, whose layout only
+    the transition action changes. An open tab also stays in the strip it was shown in, until it is
+    presented in its own project (``owner``: "Open in <project>"); a closed one reopens where it is
+    opened now."""
+    shown_in = _pointer_project_id(visited)
+    goes_home = shown_in is not None and shown_in == owner
+    if not row.pointer.startswith("{") or (row.visible and not goes_home):
+        return row.pointer
+    saved = _json.loads(row.pointer)
+    kept = {k: v for k, v in saved.items() if k != "presentedIn"}
+    if shown_in and not goes_home:
+        kept["presentedIn"] = shown_in
+    return row.pointer if kept == saved else _json.dumps(kept, separators=(",", ":"))
+
+
 async def _place_tab(
     pointer: str,
     *,
+    owner: str | None,
     target: "Entity | None",
     target_type: str | None,
     target_id: str | None,
@@ -1161,7 +1181,13 @@ async def _place_tab(
         # A session address is a visit, including stale history entries. Only the
         # transition action changes the saved layout or moves the session's children.
         if existing.target_type == EntityType.AGENTIC_PROCESS:
-            pointer = existing.pointer
+            pointer = _session_pointer(existing, pointer, owner)
+            if pointer != existing.pointer:
+                if look:
+                    return None
+                # A save keeps the stored pointer (``preserved_fields_on_save``).
+                await Tab._db.update_existing_data_fields(tid, Tab.get_type(), {"pointer": pointer})
+                existing.pointer = pointer
             target_type, target_id = existing.target_type, existing.target_id
             if existing.visible:
                 after_tab_id = None
@@ -1844,11 +1870,11 @@ def _populate_tab_target_fields(
     tabs: list[Tab],
     target_map: "dict[tuple[str, str], object]",
 ) -> None:
-    """Fill the API-only target fields (cloud state; no content project for live sessions) without persisting."""
+    """Fill the API-only target fields (cloud state; no content project for a plain terminal) without persisting."""
     for tab in tabs:
         target = target_map.get((tab.target_type, str(tab.target_id))) if tab.target_type and tab.target_id else None
         tab.target_remote = bool(getattr(target, "remote", False))
-        if tab.target_type in _DB_BACKED_TARGET_TYPES:
+        if tab.target_type == EntityType.SHELL:
             tab.target_project_id = None
 
 

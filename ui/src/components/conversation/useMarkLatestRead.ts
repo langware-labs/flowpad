@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { FlowMessage } from '@sdk';
+import { dataContext, type FlowMessage } from '@sdk';
 import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { updateMessage } from '@src/components/stream-inbox-view/stream-inbox-api';
 
@@ -18,6 +18,7 @@ export function useMarkLatestRead(
 ): void {
   const markedRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!dataContext.caps.localFiles) return; // the cloud keeps no read mark; the open conversation's read receipt says it
     const markLatestRead = () => {
       if (!document.hasFocus()) return;
       if (!latest?.id || latest.is_read) return;

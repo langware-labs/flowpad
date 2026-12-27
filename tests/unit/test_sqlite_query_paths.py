@@ -341,9 +341,27 @@ async def test_count_entities_grouped_by_type_matches_per_type_counts(driver: SQ
         for t in types:
             expected = await driver.count_entities_by_type(t, scope=sf)
             assert grouped.get(t, 0) == expected, f"mismatch for type={t} scope={sf}"
+            # Naming the types the caller needs changes what is read, not the answer.
+            asked = await driver.count_entities_grouped_by_type(scope=sf, types=[t])
+            assert asked == ({t: expected} if expected else {})
 
     p1_counts = await driver.count_entities_grouped_by_type(
         scope=ScopeFilter(user=False, projects=("proj-1",), record_projects=("proj-1",))
     )
     assert p1_counts.get(Skill.get_type(), 0) == 2
+
+
+async def test_nested_counts_for_the_asked_types_match_the_full_count(driver: SQLiteDBDriver):
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.skill import Skill
+
+    parent = await driver.save(Skill(name="parent"))
+    parent_ref = f"{parent.get_type()}-{parent.id}"
+    for child in (Skill(name="nested"), AgenticProcess(name="nested")):
+        child.parent_type_id = parent_ref
+        await driver.save(child)
+
+    skill, process = Skill.get_type(), AgenticProcess.get_type()
+    assert await driver.count_nested_entities_by_type([skill]) == {skill: 1, process: 1}
+    assert await driver.count_nested_entities_by_type([skill], types=[skill]) == {skill: 1}
 

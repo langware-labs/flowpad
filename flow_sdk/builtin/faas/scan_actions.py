@@ -527,6 +527,10 @@ class ScanActionsMixin:
                 context_raw = {}
 
             visible = bool(body.get("visible", False))
+            # False → answer once the session is saved. For a caller that opens its terminal next: the
+            # mounted view starts the worker (docs/navigation/dock-loading.md, step 7), so the tab
+            # does not wait for it.
+            start_worker = bool(body.get("start_worker", True))
             # Palette of the terminal this worker will paint into. This action
             # both creates the process AND spawns its PTY, so the launch happens
             # here — the client's later ``open`` only reattaches and can no
@@ -936,7 +940,7 @@ class ScanActionsMixin:
             # per-turn via ``headless_prompt`` — pre-spawning a PTY here would
             # claim a session_id without ever writing a JSONL, leaving the
             # next ``/prompt`` to land on a stale session and emit nothing.
-            if visible:
+            if visible and start_worker:
                 try:
                     start_resp = await process.start_pty(visible=visible, terminal_theme=terminal_theme)
                 except Exception as start_err:
@@ -953,7 +957,7 @@ class ScanActionsMixin:
                     # vanished between the pre-flight and the spawn still reads
                     # as a client error the UI can act on.
                     return _start_failure_response(start_resp.message or "", worker_type.value, start_resp)
-            elif launch_prompt and str(launch_prompt).strip():
+            elif not visible and launch_prompt and str(launch_prompt).strip():
                 # Headless launch (visible=False) with a seeded first prompt: PTY
                 # drains the queue head via ``start_pty`` above, but headless has no
                 # PTY — so kick the drain explicitly. Fire-and-forget (same wrapper

@@ -85,6 +85,25 @@ describe('watch counts across a reconnect', () => {
     expect(post.mock.calls.map(([url]) => String(url).split('/').pop())).toEqual(['watch', 'watch', 'unwatch']);
   });
 
+  it('a watch taken while the last one is being given back is sent AFTER the /unwatch', async () => {
+    const release = await dataManager.watch(typeId);
+    let answer: () => void = () => {};
+    post.mockImplementationOnce(() => new Promise((r) => (answer = () => r(undefined as never))));
+
+    const released = release();
+    await settle();
+    const taken = dataManager.watch(typeId);
+    await settle();
+    // Sent across it, the two can arrive the other way round: the new holder is then registered nowhere.
+    expect(posts('/watch')).toBe(1);
+    answer();
+    await released;
+    const releaseTaken = await taken;
+    expect(count()).toBe(1);
+    expect(post.mock.calls.map(([url]) => String(url).split('/').pop())).toEqual(['watch', 'unwatch', 'watch']);
+    await releaseTaken();
+  });
+
   it('a key nobody holds any more is not re-registered', async () => {
     const release = await dataManager.watch(typeId);
     await release();

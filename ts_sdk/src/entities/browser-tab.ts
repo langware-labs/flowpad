@@ -11,7 +11,7 @@ export interface IBrowserTab extends IEntity {
   driver?: string;
   /** The TypeId of what uses the tab: a data source, a session, an agent. */
   owner?: string;
-  /** The host the tab stays on (`web.whatsapp.com`). */
+  /** The host the tab stays on (`web.whatsapp.com`); a session's: where its page was last read. */
   site?: string;
   url?: string;
   /** The tab's id in the browser; "" when not known. */

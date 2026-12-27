@@ -21,6 +21,7 @@ class DeckMeta(BaseMeta):
 DECK = TypeInfo(
     type_name=EntityType.DECK,
     icon="Play",
+    icon_field="icon",
     display_name="Decks",
     browseable_by=ViewMode.STANDARD,
     creatable=True,

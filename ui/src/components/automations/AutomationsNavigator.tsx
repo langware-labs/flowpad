@@ -5,7 +5,7 @@
 import { Trans } from '@lingui/react/macro';
 import { History, ListChecks, Radio } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -17,7 +17,7 @@ export function AutomationsNavigator() {
   const route = parseAutomationsRoute(currentDock?.pointer, currentDock?.options);
   const { data: automations = [] } = useAutomations();
   // On phones the list carries these destinations above the rules.
-  if (useMobileLayout()) return null;
+  if (useIsMobile()) return null;
   const yours = automations.filter((a) => a.group !== 'builtin');
   const failing = automations.filter((a) => a.last_run?.status === 'failed').length;
 

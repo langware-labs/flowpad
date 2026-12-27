@@ -170,7 +170,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       chooseRole('admin');
       add();
 
-      expect(roleValue(rowRole('new@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:new@example.com'))).toBe('admin');
       expect(input().value).toBe('');
       expect(addMembers).not.toHaveBeenCalled();
     });
@@ -182,7 +182,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       type('new@example.com');
       add();
 
-      expect(roleValue(rowRole('new@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:new@example.com'))).toBe('admin');
     });
 
     it('lists the contact picked from the address bar, which shows each one with their email', () => {
@@ -193,7 +193,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       expect(screen.getByTestId('contact-option-u-bob').textContent).toContain('bob@example.com');
       pick('u-bob');
 
-      expect(roleValue(rowRole('bob@example.com'))).toBe('reader');
+      expect(roleValue(rowRole('email:bob@example.com'))).toBe('reader');
       expect(addMembers).not.toHaveBeenCalled();
     });
 
@@ -207,8 +207,8 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       chooseRole('reader');
       pick('u-bob');
 
-      expect(roleValue(rowRole('noa@example.com'))).toBe('admin');
-      expect(roleValue(rowRole('bob@example.com'))).toBe('reader');
+      expect(roleValue(rowRole('email:noa@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:bob@example.com'))).toBe('reader');
       expect(screen.getByTestId('members-invite-count').textContent).toBe('2 to invite');
     });
 
@@ -222,7 +222,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       add();
 
       expect(screen.getAllByTestId(/^members-invite-row-/)).toHaveLength(1);
-      expect(roleValue(rowRole('noa@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:noa@example.com'))).toBe('admin');
     });
 
     it('lists nobody for text that names no one', () => {
@@ -251,7 +251,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       chooseRole('admin');
       fireEvent.click(screen.getByTestId('address-book-tick-stone'));
 
-      expect(roleValue(rowRole('hub-id-only'))).toBe('admin');
+      expect(roleValue(rowRole('flowpad:hub-id-only'))).toBe('admin');
     });
 
     it('drops a row with its remove button', () => {
@@ -259,7 +259,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
 
       type('Noa');
       add();
-      fireEvent.click(screen.getByTestId('members-invite-remove-noa@example.com'));
+      fireEvent.click(screen.getByTestId('members-invite-remove-email:noa@example.com'));
 
       expect(screen.queryByTestId('members-invite-list')).toBeNull();
     });
@@ -281,7 +281,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       type('Bob');
       pick('u-bob');
       // A row's role can still change after it is listed.
-      setRole(() => rowRole('noa@example.com'), 'admin');
+      setRole(() => rowRole('email:noa@example.com'), 'admin');
       fireEvent.click(applyButton());
 
       await waitFor(() =>
@@ -301,7 +301,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
 
       type('stone');
       add();
-      setRole(() => rowRole('hub-id-only'), 'admin');
+      setRole(() => rowRole('flowpad:hub-id-only'), 'admin');
       fireEvent.click(applyButton());
 
       await waitFor(() => expect(addMembers).toHaveBeenCalledWith([{ idOrEmail: 'hub-id-only', roles: ['admin'] }]));
@@ -333,7 +333,7 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       fireEvent.click(applyButton());
 
       expect((await screen.findByRole('alert')).textContent).toBe('Hub said no');
-      expect(rowRole('noa@example.com')).toBeTruthy();
+      expect(rowRole('email:noa@example.com')).toBeTruthy();
     });
   });
 });

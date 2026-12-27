@@ -355,6 +355,14 @@ async def _heartbeat_dispatch() -> None:
         logger.info("[ingest] dispatched %d source(s)", len(dispatched))
 
 
+async def read_once_active(source: DataSource) -> None:
+    """Someone just finished setting this source up and is looking at it: run the tick now, not within a minute.
+    The tick itself, so its gates, slots and pre-schedule all hold. Only the server registers it
+    (``on_status_moved``): a script that verifies a source leaves the reading to the server."""
+    if source.is_due():
+        create_detached_task(dispatch_due_sources(), name=f"ingest-first-read:{source.id}")
+
+
 #: How long a reflected page stays pageable. A consumer further behind re-walks its tree —
 #: the tree is the authority; the log is a shortcut.
 SOURCE_CHANGE_RETENTION = timedelta(days=30)

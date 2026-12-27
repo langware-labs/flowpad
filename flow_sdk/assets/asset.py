@@ -192,7 +192,9 @@ class Asset(DataSpec):
             # placement. Validate its known source layout/carrier there; the
             # actual destination's classification was checked above.
             layout = self.info.layout_of(staged, verify=True)
-            if layout.kind is LayoutKind.NONE or self.info.read_identity(layout) != self.typeid.id:
+            if layout.kind is LayoutKind.NONE or (
+                self.info.keeps_its_id and self.info.read_identity(layout) != self.typeid.id
+            ):
                 raise AssetIdentityMismatch("Destination cannot preserve the source asset type and identity")
 
         destination = materialize_asset_sync(self.path, destination, mode=mode, overwrite=overwrite, prepare=prepare)

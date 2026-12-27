@@ -451,10 +451,7 @@ async def _end_the_loop_like_asyncio_run():
     (``register_prompt_task`` starts the turn's follow-up there), and one look would miss it.
     """
     yield
-    while pending := asyncio.all_tasks() - {asyncio.current_task()}:
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
+    await _cancel_pending_tasks()
     # The pool's queue binds to the loop that first awaits it, and bare ``asyncio`` tests use their own loop:
     # dispose before this one closes, so the next test gets an unbound pool (~1 ms/test).
     if _test_db_driver is not None and _test_db_driver.engine is not None and _test_db_driver.config.pooled:
@@ -462,6 +459,17 @@ async def _end_the_loop_like_asyncio_run():
             await _test_db_driver.engine.dispose()
         except RuntimeError:
             _test_db_driver.engine.sync_engine.dispose(close=False)
+        # Disposing waits, and a terminal's own thread can report its exit meanwhile, which starts a
+        # database read here. Left half way when the loop closes, it is torn down by the garbage
+        # collector inside whichever read runs then: ``GeneratorExit`` in an unrelated test.
+        await _cancel_pending_tasks()
+
+
+async def _cancel_pending_tasks():
+    while pending := asyncio.all_tasks() - {asyncio.current_task()}:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
 @pytest.fixture(autouse=True)

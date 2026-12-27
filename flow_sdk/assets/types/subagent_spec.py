@@ -6,10 +6,11 @@ from typing import Any, ClassVar
 
 from flow_sdk.fs_store.serializer.fields import FieldKind, field_kinds
 from flow_sdk.schema.data_spec import FrontMatter
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.io.native import Text
 
 
-class SubAgentSpec(FrontMatter):
+class SubAgentSpec(OwnIconSpec, FrontMatter):
     """The ``.claude/agents/<name>.md`` document — Claude Code's own schema,
     snake_case as Claude reads it. This class IS the field list: what it
     declares is what is read and written, and nothing else. ``prompt`` is the

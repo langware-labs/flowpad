@@ -2,7 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { ConversationParticipant, dataContext, hasRemoteParticipant, startInRoom, startWithPerson, Task, type IChatRoom } from '@sdk';
 import { SourceChip } from '@src/components/conversation/channel-attribution';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { useAuth } from '@sdk/react/hooks';
 import { useContext as useDataContext } from '@src/hooks/useContext';
 import { useProjects } from '@src/hooks/use-projects';
@@ -68,7 +68,7 @@ export function NewConversationDialog({
   initialParticipants,
 }: NewConversationDialogProps) {
   const { t } = useLingui();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   // A room of the picked channel: the room IS the conversation, so it stands in for the participants.
   const [room, setRoom] = useState<IChatRoom | null>(null);
   const [projectId, setProjectId] = useState<string>('');

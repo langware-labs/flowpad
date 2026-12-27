@@ -37,7 +37,7 @@ const noCall = () => Promise.resolve(null);
 
 export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' | 'page' = 'panel'): Promise<OpenedApp> {
   const { html, onCall = noCall } = app;
-  const active = { key: 'under-test', shipped: true, load: () => Promise.resolve(html) };
+  const active = { key: 'under-test', webApp: null };
   const conversation = new Conversation({ id: '33333333-3333-4333-8333-333333333333', title: 'A talk', ...app.conversation } as never);
   const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '', entitiesOf: attachedEntities };
   const said: AppShown[] = [];

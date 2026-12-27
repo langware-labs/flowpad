@@ -22,6 +22,7 @@ from sqlalchemy.types import TypeDecorator
 from sqlalchemy.util import await_only
 
 from flow_sdk import toplog
+from flow_sdk.db.changes import note_change
 
 logger = logging.getLogger(__name__)
 
@@ -675,6 +676,12 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
 
     event.listen(engine.sync_engine, "commit", _on_release)
     event.listen(engine.sync_engine, "rollback", _on_release)
+
+    # Not on "commit", which fires before the COMMIT itself.
+    @event.listens_for(engine.sync_engine, "checkin")
+    def _on_checkin(_dbapi_connection, record):
+        if _WRITER_STATE in record.info:
+            note_change()
 
 
 def _current_task() -> tuple:

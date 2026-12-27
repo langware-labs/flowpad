@@ -22,6 +22,7 @@ TASK = TypeInfo(
     type_name=EntityType.TASK,
     template={"description": "Goal: <what done looks like>.\n"},
     icon="CheckSquare",
+    icon_field="icon",
     browseable_by=ViewMode.STANDARD,
     creatable=True,
     indexed_by_default=True,

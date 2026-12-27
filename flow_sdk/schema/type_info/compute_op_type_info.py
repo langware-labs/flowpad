@@ -23,6 +23,7 @@ COMPUTE_OP = TypeInfo(
     # A goal WITH ITS PROOF — the block is a check as much as it is work.
     # Not Wand2: that is the Wizard's, and the two must not read alike in a list.
     icon="BadgeCheck",
+    icon_field="icon",
     display_name="Compute ops",
     api_visible=True,
     creatable=True,

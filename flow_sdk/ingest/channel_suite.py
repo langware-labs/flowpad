@@ -14,8 +14,10 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, AsyncIterator, Awaitable, Callable
+from typing import Any, AsyncIterator
 
+from flow_sdk.ingest import suite
+from flow_sdk.ingest.suite import Cases, saved
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, Threads
 from flow_sdk.sources.testing.double import CallDouble, ChannelDouble, Failing, Taking
 
@@ -27,27 +29,31 @@ BURST = 120
 
 class AnsweringAgent:
     """The agent a line belongs to, in a call case: it answers every turn at once, each with words of its own,
-    and no worker runs. What it was asked is kept in ``turns``."""
+    and no worker runs. What it was asked is kept in ``turns``. ``last_words``: it ends the call instead, with these."""
 
     def __init__(self, agent: Any):
         self.agent = agent
         self.turns: list = []
+        self.last_words = ""
 
     def answer_to(self, turn: Any) -> str:
         return f"Answer {self.turns.index(turn) + 1} to you."
 
     async def run(self, turn: Any) -> Any:
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
         self.turns.append(turn)
+        if self.last_words:
+            conversation = await Conversation.get_by_id(turn.session.removeprefix("conversation-"))
+            await conversation.close(self.last_words)
         return PromptResult.satisfied("answered", text=self.answer_to(turn))
 
 
 @dataclass
-class Subject:
+class Subject(suite.Subject):
     """One saved, active source of the channel and the double it reads. ``agent``: who owns a line people call."""
 
-    source: Any
     double: ChannelDouble | CallDouble
     capabilities: ChannelCapabilitiesSpec
     agent: AnsweringAgent | None = None
@@ -112,47 +118,18 @@ async def line(double: CallDouble) -> AsyncIterator[Subject]:
     """A line people call, over its open double: saved, active, owned by an ``AnsweringAgent``. Gone at the end."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-    from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
-    from flow_sdk.ingest.testing import make_data_source  # noqa: PLC0415
 
-    name = f"suite {double.provider} {uuid.uuid4().hex[:6]}"
-    agent = Agent(name=name, worker_type="claude", system_prompt="Be brief.")
+    agent = Agent(name=f"suite {double.provider} {uuid.uuid4().hex[:6]}", worker_type="claude", system_prompt="Be brief.")
     await agent.save()
-    source = make_data_source(
-        double.provider, name=name, config=dict(double.config), owner=agent.typeid, status=SourceStatus.ACTIVE.value,
-        allowed_senders=[double.sender], **dict(double.fields),
-    )
-    await source.save()
     try:
-        capabilities = DataDriver.loaded(double.provider).cls.capabilities
-        yield Subject(source, double, capabilities, AnsweringAgent(agent))
+        async with saved(double, owner=agent.typeid, allowed_senders=[double.sender]) as source:
+            yield Subject(source, double, DataDriver.loaded(double.provider).cls.capabilities, AnsweringAgent(agent))
     finally:
-        await source.delete()
         await agent.delete()
 
 
-@dataclass(frozen=True)
-class Case:
-    name: str
-    applies: Callable[[ChannelCapabilitiesSpec], bool]
-    run: Callable[[Subject], Awaitable[None]]
-    #: A stress case: wall-clock-bound, run in the long tier.
-    stress: bool = False
-
-
-CASES: list[Case] = []
-
-
-def case(applies: Callable[[ChannelCapabilitiesSpec], bool], *, stress: bool = False):
-    def register(fn: Callable[[Subject], Awaitable[None]]) -> Callable[[Subject], Awaitable[None]]:
-        CASES.append(Case(fn.__name__, applies, fn, stress))
-        return fn
-
-    return register
-
-
-def cases_for(capabilities: ChannelCapabilitiesSpec, *, stress: bool = False) -> list[Case]:
-    return [c for c in CASES if c.stress == stress and c.applies(capabilities)]
+CASES = Cases()
+case, cases_for = CASES.case, CASES.chosen
 
 
 def _arrives(caps: ChannelCapabilitiesSpec) -> bool:
@@ -329,6 +306,23 @@ async def a_line_that_drops_while_the_agent_works_ends_its_conversation(s: Subje
     assert (await Conversation.get_one({"id": conversation})).ended_at is not None
 
 
+@case(_live, stress=True)
+async def an_agent_ends_the_call_once_everybody_has_finished_talking(s: Subject) -> None:
+    """Its last words are heard whole, and so is a caller who is still talking; what its turn answers is not said."""
+    from flow_sdk.builtin.agent_calls import CALL_ENDED  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import reconcile_source  # noqa: PLC0415
+
+    s.agent.last_words, s.double.fake.talks_on = "Thanks for calling, goodbye!", "And give my regards to everybody there."
+    conversation = await s.hold(await s.ring())
+    await reconcile_source(str(s.source.id))  # a sent message is placed by the app's subscriber
+    said = await s.said_in(conversation)
+    assert said.count(("agent", s.agent.last_words)) == 1 and s.agent.last_words in s.double.fake.spoken, said
+    assert said.count(("external", s.double.fake.talks_on)) == 1 and said[-1] == ("agent", CALL_ENDED), said
+    assert not [text for _, text in said if text.startswith("Answer ")], said
+    assert (await Conversation.get_one({"id": conversation})).ended_at is not None
+
+
 @case(_called, stress=True)
 async def several_calls_at_once_each_keep_their_own_words(s: Subject) -> None:
     calls = [await s.ring() for _ in range(8)]
@@ -340,4 +334,4 @@ async def several_calls_at_once_each_keep_their_own_words(s: Subject) -> None:
         assert answers == [s.agent.answer_to(turn)], said
 
 
-__all__ = ["AnsweringAgent", "BURST", "CASES", "Case", "Subject", "case", "cases_for", "line"]
+__all__ = ["AnsweringAgent", "BURST", "CASES", "Subject", "case", "cases_for", "line"]

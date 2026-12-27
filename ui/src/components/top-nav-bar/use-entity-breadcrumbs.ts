@@ -11,6 +11,7 @@ import {
   DataDriver,
   DataSource,
   dataManager,
+  FILE_TYPE,
   Organization,
   PageId,
   Project,
@@ -30,6 +31,7 @@ import { AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navig
 import { wikiAuthorityForPage } from '@src/components/wiki/resolve-wiki';
 import { useWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { subjectEditorPointer } from '@src/navigation/subject-editor';
@@ -38,11 +40,13 @@ import { useContext } from '@src/hooks/useContext';
 import { userCrumbLabel } from './user-crumb-label';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { useEntity } from '@src/hooks/entity-hooks';
-import { useShownType } from '@src/hooks/use-shown-types';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
+import { useNanoApp } from '@src/hooks/use-nano-app';
 import { parseDataSourcesPointer } from '@src/components/data-sources/data-sources-pointer';
 import { bareKind, DATA_SCHEMA_TYPE } from '@src/components/schema-tree/schema-tree-model';
 import { parseSchemaTreePointer, SOURCE_SEGMENT } from '@src/components/schema-tree/schema-tree-pointer';
 import { useSourceSpecs } from '@src/components/data-sources/use-source-specs';
+import { useTabName } from '@src/tabs/use-tab-manager';
 
 /**
  * The address bar's contents: `Project / …ancestors… / current`.
@@ -97,6 +101,8 @@ export interface Crumb {
   filename?: string | null;
   /** `path` names a folder, not a file — a Files dock. */
   directory?: boolean;
+  /** The thing on screen whose own icon `Icon` is: clicking it changes it. */
+  iconFor?: TypeId;
 }
 
 export interface EntityBreadcrumbs {
@@ -468,6 +474,12 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
 
   const targetTypeId = resolved.typeId ?? urlTargetTypeId;
 
+  // The conversation in the address is drawn as the app it is shown through.
+  const { data: openConv } = useEntity<Conversation>(targetTypeId?.type === CONVERSATION_TYPE ? targetTypeId : null, { watch: true });
+  const conversationIcon = useAppIcon(openConv ?? sourceConv) ?? iconForType(CONVERSATION_TYPE);
+
+  // A page can name its tab once it knows what it shows.
+  const tabName = useTabName(dock?.tabHash);
   const targetTitle = useMemo(() => {
     // The wiki word, ahead of the resolved page's own name: it is right on the
     // first frame — before the route has resolved, and still when it resolves
@@ -488,9 +500,10 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     if (dock?.resourceVfsPath?.filename) return dock.resourceVfsPath.filename;
     return viewLabel(dock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey]);
+  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName]);
 
-  const shownType = useShownType();
+  const thingIcon = useThingIcon();
+  const nanoApp = useNanoApp(targetTypeId ? null : dock?.resourceVfsPath?.machinePath);
   const crumbs = useMemo<Crumb[]>(() => {
     const out: Crumb[] = [];
     const isAgentStreamInbox = agentRoute?.view === 'stream_inbox' && !!agentRoute.agentId;
@@ -559,7 +572,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         key: node.typeId.toString(),
         typeId: node.typeId,
         label: entityLabel(node.entity, node.typeId),
-        Icon: iconForType(node.typeId.type),
+        Icon: thingIcon(node.typeId.type, { id: node.typeId.id }),
         pointer: buildDockPointer(
           { ...(node.entity as object), type: node.typeId.type, id: node.typeId.id },
           undefined,
@@ -585,7 +598,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         key: `agent-${scopedAgentId}`,
         typeId: scopedAgentTypeId,
         label: agentEntity ? entityLabel(agentEntity, scopedAgentTypeId) : labelForType(Agent.type),
-        Icon: iconForType(Agent.type),
+        Icon: thingIcon(Agent.type, { id: scopedAgentId }),
         pointer: agentEntity
           ? buildDockPointer({ ...(agentEntity as object), type: Agent.type, id: scopedAgentId }, undefined)
           : null,
@@ -715,7 +728,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         key: `data-source-${dataSourcesRoute.id}`,
         typeId: sourceTypeId ?? undefined,
         label: pageSource?.name || pageSource?.provider || labelForType(DataSource.type),
-        Icon: iconForType(DataSource.type),
+        Icon: thingIcon(DataSource.type, { id: dataSourcesRoute.id }),
+        iconFor: sourceTypeId ?? undefined,
         pointer: sourceConvTypeId
           ? DockPointer.forDataSources({ section: 'source', id: dataSourcesRoute.id, tab: 'messages' })
           : null,
@@ -729,7 +743,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
           key: sourceConvTypeId.toString(),
           typeId: sourceConvTypeId,
           label: sourceConv ? entityLabel(sourceConv, sourceConvTypeId) : labelForType(Conversation.type),
-          Icon: iconForType(Conversation.type),
+          Icon: conversationIcon,
           pointer: null,
           kind: 'current',
         });
@@ -785,7 +799,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         key: `subject-${subjectTypeId.toString()}`,
         typeId: subjectTypeId,
         label: subjectEntity ? entityLabel(subjectEntity, subjectTypeId) : labelForType(subjectTypeId.type),
-        Icon: iconForType(subjectTypeId.type),
+        Icon: thingIcon(subjectTypeId.type, { id: subjectTypeId.id }),
+        iconFor: subjectTypeId,
         pointer: subjectEditor && subjectEditor.pointer !== dock?.pointer ? subjectEditor : null,
         kind: 'ancestor',
       });
@@ -800,7 +815,11 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // The project's own page already has the project crumb beside it.
             typeId: isProjectHome ? undefined : targetTypeId,
             label: isProjectHome ? i18n._(projectPageLabel) : appTitle || targetTitle,
-            Icon: iconForType(shownType(targetTypeId.type, { id: targetTypeId.id, path })),
+            Icon:
+              targetTypeId.type === CONVERSATION_TYPE
+                ? conversationIcon
+                : thingIcon(targetTypeId.type, { id: targetTypeId.id, path }),
+            iconFor: isProjectHome ? undefined : targetTypeId,
             pointer: null,
             kind: 'current',
             path,
@@ -813,7 +832,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // A wiki word that hasn't resolved yet (or resolves to nothing) is
             // still a wiki word, not an unidentified view — the registry has a
             // glyph for exactly that. `iconForType`, so it moves with TypeInfo.
-            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : viewIcon(dock),
+            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(FILE_TYPE, { id: nanoApp.id }) : viewIcon(dock),
+            iconFor: nanoApp ?? undefined,
             pointer: null,
             kind: 'current',
             path,
@@ -845,7 +865,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         key: childTypeId.toString(),
         typeId: childTypeId,
         label: childEntity ? entityLabel(childEntity, childTypeId) : labelForType(childTypeId.type),
-        Icon: iconForType(childTypeId.type),
+        Icon: thingIcon(childTypeId.type, { id: childTypeId.id }),
+        iconFor: childTypeId,
         pointer: null,
         kind: 'current',
         path: childPath,
@@ -889,7 +910,9 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     targetTitle,
     resolvedEntity,
     projectPath,
-    shownType,
+    thingIcon,
+    nanoApp,
+    conversationIcon,
   ]);
 
   return { crumbs, targetTypeId, targetTitle };

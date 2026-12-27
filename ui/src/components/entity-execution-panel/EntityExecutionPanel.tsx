@@ -83,7 +83,8 @@ interface EntityExecutionPanelProps {
    * `AgenticProcess.target_typeid_str`. Either an entity TypeId string
    * (`"agent-<uuid>"`, `"plan-<uuid>"`, …) or a `<typeid>/<sub_path>` form
    * (`"compute_node-<id>/Users/.../foo.md"` for a per-document session). Null
-   * disables the panel (send is guarded on non-empty target).
+   * finds and starts no session: only one already bound (`initialProcessId`) can
+   * be talked to.
    */
   target: string | null;
   /**
@@ -656,11 +657,11 @@ export function EntityExecutionPanel({
   const scrollRef = useRef<AutoScrollContainerHandle>(null);
   const handleSend = useCallback(
     async (text: string, opts?: { forceNewProcess?: boolean; files?: File[] }) => {
-      if (!targetStr) return;
+      const mustCreateNew = opts?.forceNewProcess === true || forceNewRef.current;
+      if (!targetStr && (mustCreateNew || !activeProcess)) return;
       // The reader's own message always brings them back to the latest line.
       scrollRef.current?.scrollToBottom();
       if (text) inputHistory.addToHistory(text);
-      const mustCreateNew = opts?.forceNewProcess === true || forceNewRef.current;
 
       // The full prompt for this turn: host-supplied context first (consumed
       // after the send so it doesn't leak into later prompts), then the typed
@@ -900,13 +901,15 @@ export function EntityExecutionPanel({
   // `status`; read via `isWorking`) drives the Stop button and routes mid-turn
   // sends to the queue. The composer itself stays USABLE while busy — typing
   // + Enter enqueues (handleSend's turn-busy branch) instead of being locked
-  // out, so the only hard gates are having a target at all and the host's own
-  // `composerDisabled` (a session swap in flight — see the prop's docs).
+  // out, so the only hard gates are having a session or a target to start one for,
+  // and the host's own `composerDisabled` (a session swap in flight — see the
+  // prop's docs).
   const busy = !!indicatorProcess && isWorking(indicatorProcess.status);
-  const sendDisabled = !targetStr || composerDisabled;
+  const nobodyThere = !targetStr && !activeProcess;
+  const sendDisabled = nobodyThere || composerDisabled;
   const modelSettingsNode = modelSelectSlot?.({
     value: effectiveModel,
-    disabled: !targetStr || sending || busy || modelSavePending,
+    disabled: nobodyThere || sending || busy || modelSavePending,
     onChange: handleModelChange,
     activeProcess,
   });
@@ -916,7 +919,7 @@ export function EntityExecutionPanel({
   const workerLocked = !!activeProcess && !onActiveWorkerChange;
   const workerSettingsNode = workerSelectSlot?.({
     value: effectiveWorkerType,
-    disabled: !targetStr || sending || busy || workerLocked,
+    disabled: nobodyThere || sending || busy || workerLocked,
     onChange: handleWorkerChange,
     activeProcess,
   });

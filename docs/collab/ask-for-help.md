@@ -291,7 +291,7 @@ Task · [New | In progress | Done] · owner · note                             
   (the words are `TASK_OUTCOMES`, `flow_sdk/schema/data_spec/task_spec.py`); the message carries a
   `task_outcome` value; the sending machine moves that one task and pushes it to the hub, whose row the other
   machine takes (`help_task_status.act_on`). Every send
-  answers `open_tasks`. `flow conversation close` / `solved` refuse a conversation that is not a ticket, and so does the hub's own
+  answers `open_tasks`. `flow conversation close` refuses a Flowpad chat and `solved` anything but a ticket, and so does the hub's own
   `close` / `reopen` action (400): a chat has nothing to settle.
 - **Claude** opens a session on the request's message, for the helper on their turn.
 - **The note** says who it waits for.

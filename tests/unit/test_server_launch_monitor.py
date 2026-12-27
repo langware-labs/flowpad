@@ -629,16 +629,24 @@ def test_acquire_monitor_singleton_reclaims_a_stale_lock(lock_dir, monkeypatch):
 
 
 class _Proc:
-    def __init__(self, pid: int, cmdline: list[str]):
+    def __init__(self, pid: int, cmdline: list[str], **env: str):
         self.info = {"pid": pid, "cmdline": cmdline}
+        self.environ = lambda: env
 
 
-def test_scan_for_monitors_matches_only_this_ports_launch_cmdline(monkeypatch):
+def test_scan_for_monitors_matches_only_this_instances_launch_cmdline(monkeypatch):
+    """Another instance's monitor on the same port is not ours: ``flow stop`` with no record ended prod's."""
+    monkeypatch.setenv("FLOW_INSTANCE", "mine")
+    monkeypatch.setenv("FLOW_HOME", "/homes/a")
+    mine = {"FLOW_INSTANCE": "mine", "FLOW_HOME": "/homes/a"}
+    launch_9007 = ["python", "-m", "flow_sdk.server.launch", "9007"]
     procs = [
-        _Proc(4242, ["python", "-m", "flow_sdk.server.launch", "9007"]),
-        _Proc(4243, ["python", "-m", "flow_sdk.server.launch", "9008"]),
-        _Proc(4244, ["python", "-m", "flow_sdk.server.run"]),
-        _Proc(os.getpid(), ["python", "-m", "flow_sdk.server.launch", "9007"]),
+        _Proc(4242, launch_9007, **mine),
+        _Proc(4243, ["python", "-m", "flow_sdk.server.launch", "9008"], **mine),
+        _Proc(4244, ["python", "-m", "flow_sdk.server.run"], **mine),
+        _Proc(4245, launch_9007, HOME="/homes/user"),  # prod, which names no instance
+        _Proc(4246, launch_9007, FLOW_INSTANCE="mine", FLOW_HOME="/homes/b"),
+        _Proc(os.getpid(), launch_9007, **mine),
     ]
     monkeypatch.setattr(launch.psutil, "process_iter", lambda _attrs: iter(procs))
 

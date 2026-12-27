@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.builtin.worker_history import _coerce_datetime
 from flow_sdk.transcript_analyzer.worker_status import (
     WorkerStatus,
 )
@@ -199,7 +200,6 @@ def _tail_predates_worker(process: "AgenticProcess") -> bool:
 def _last_entry_time(path: "Path", window: int = 65536) -> float | None:
     """The newest ``timestamp`` among the transcript's last rows (epoch seconds), or None."""
     import json  # noqa: PLC0415
-    from datetime import datetime  # noqa: PLC0415
 
     with path.open("rb") as f:
         f.seek(0, 2)
@@ -207,11 +207,11 @@ def _last_entry_time(path: "Path", window: int = 65536) -> float | None:
         lines = f.read().splitlines()
     for raw in reversed(lines):
         try:
-            stamp = json.loads(raw).get("timestamp")
+            at = _coerce_datetime(json.loads(raw).get("timestamp"))  # ISO, or OpenCode's epoch-ms
         except (ValueError, AttributeError):
             continue
-        if stamp:
-            return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
+        if at:
+            return at.timestamp()
     return None
 
 

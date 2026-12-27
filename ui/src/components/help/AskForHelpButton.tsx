@@ -98,14 +98,10 @@ export function AskForHelpButton({
     </button>
   );
 
-  // URL-first: a row only navigates; the conversation's loader and view do the rest.
+  // URL-first: a row only navigates. It opens the task; the task's page links its conversation.
   const openRow = (row: VibeTaskRow) => {
     setListOpen(false);
-    navigation.openDock(
-      row.conversationId
-        ? DockPointer.forConversation(row.conversationId)
-        : DockPointer.forAssetEditorByTypeId('task', row.task.typeId),
-    );
+    navigation.openDock(DockPointer.forTasks(row.task.id));
   };
 
   /** Who a row is from or with, under its title. */
@@ -249,7 +245,8 @@ export function AskForHelpButton({
             openTasks={rows}
             onOpenExisting={(row) => {
               setDialogOpen(false);
-              openRow(row);
+              if (row.conversationId) navigation.openDock(DockPointer.forConversation(row.conversationId));
+              else openRow(row);
             }}
           />
         </Suspense>

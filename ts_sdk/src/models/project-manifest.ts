@@ -6,8 +6,8 @@
  */
 import type { PublishedPlugin } from '../entities/agent-plugin';
 
-/** The types a manifest row may name in phase 1 (mirrors `PUBLISHABLE_TYPES`). */
-export const PUBLISHABLE_TYPES = ['skill', 'subagent', 'markdown', 'mcp'] as const;
+/** The types a manifest row may name (mirrors `PUBLISHABLE_TYPES`). */
+export const PUBLISHABLE_TYPES = ['skill', 'subagent', 'markdown', 'mcp', 'agent', 'micro_app'] as const;
 export type PublishableType = (typeof PUBLISHABLE_TYPES)[number];
 
 export function isPublishableType(type: string | undefined | null): type is PublishableType {

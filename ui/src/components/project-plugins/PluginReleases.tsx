@@ -24,6 +24,7 @@ import {
 } from '@src/components/ui/dropdown-menu';
 import { InputDialog } from '@src/components/ui/input-dialog';
 import { ScreenLoading } from '@src/components/ui/screen-loading';
+import { capital } from '@src/lib/capital';
 import { describeApiError } from '@src/lib/error-message';
 import { openExternal } from '@src/lib/open-external';
 import { cn } from '@src/lib/utils';
@@ -234,8 +235,6 @@ function Newest({
     </section>
   );
 }
-
-const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 /** What a release does, one after the other, and where it stopped. */
 function Steps({ release }: { release: PluginRelease }) {

@@ -66,7 +66,7 @@ class Resolved:
         }
 
 
-async def _owner_row(info: TypeInfo, root: Path, *, strict: bool) -> Any:
+async def owner_row(info: TypeInfo, root: Path, *, strict: bool) -> Any:
     """The row of THIS TYPE whose ``asset_ref`` is ``root`` — one query, not
     ``Entity.get_by_asset_ref``'s ~25-type fan-out: the owner is fed to a
     per-type ``reconcile``, so another type's row would be the wrong answer."""
@@ -131,7 +131,7 @@ async def resolve_asset(
         raise NotAnAsset(f"{p} is not shaped as a {type_name}")
     owner = None
     if owner_id is None and not known_unowned:
-        owner = await _owner_row(info, layout.root, strict=strict)
+        owner = await owner_row(info, layout.root, strict=strict)
         owner_id = str(owner.id) if owner is not None and getattr(owner, "id", None) else None
     entity_id = reconcile(info, layout, owner_id, None, write=write)
     return Resolved(type_name, entity_id, layout.root, layout.body, info.editor, layout=layout, owner=owner)

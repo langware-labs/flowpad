@@ -9,7 +9,9 @@ rule here is its rule, for the same reason:
   exactly that case.
 * ``[]`` when signed out, without asking (an idle box must not collect 401 toasts).
 * A 30-second memo; ``cached_only`` answers from it and never calls out; a failed refresh
-  keeps the last good list rather than emptying it.
+  keeps the last good list rather than emptying it. Callers that miss it together share one read.
+* ``stale_ok`` is for a SCREEN: an expired memo answers now and the refresh lands behind it. A
+  caller about to spend never passes it, so what it picks from is at most one memo old.
 * Through ``HubProxy.try_call``: the one chokepoint that honours Local privacy mode.
 
 Finding a DECISION endpoint is then a filter on ``kinds``, not a hub query: the hub stores
@@ -34,6 +36,7 @@ from urllib.parse import urlparse
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.schema.data_spec.api_endpoint_spec import APIEndpointOffer
 from flow_sdk.schema.data_spec.endpoint_capability import DECISION
+from flow_sdk.utils.loop_locks import join_flight
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +52,8 @@ _SERVES_TTL_SECONDS = 3600.0
 _SERVES_RETRY_SECONDS = 60.0
 #: instance name -> (fetched_at, offers)
 _list_cache: dict[str, tuple[float, list[APIEndpointOffer]]] = {}
+#: The listing read in flight, per instance and event loop.
+_list_inflight: dict[tuple[str, int], asyncio.Future] = {}
 #: "<instance>:<endpoint id>" -> (good until, {kind: vendor host})
 _serves_cache: dict[str, tuple[float, dict[str, str]]] = {}
 #: (instance, kind, model) -> the endpoint id that last served it: where the next call's walk starts.
@@ -116,7 +121,12 @@ async def sealed_endpoint() -> SealedEndpoint | None:
 
 def invalidate_api_endpoint_listing() -> None:
     global _sealed_cache  # noqa: PLW0603
-    _list_cache.pop(get_instance_settings().instance_name, None)
+    name = get_instance_settings().instance_name
+    _list_cache.pop(name, None)
+    # A read already in flight may predate the change that caused this call: nobody joins it any
+    # more, and it no longer writes the memo (``_read_listing``).
+    for key in [k for k in _list_inflight if k[0] == name]:
+        _list_inflight.pop(key, None)
     _serves_cache.clear()
     _serves_inflight.clear()
     last_good_endpoint.clear()
@@ -146,9 +156,8 @@ def _offer(row: dict) -> APIEndpointOffer:
     )
 
 
-async def fetch_hub_api_endpoints(*, cached_only: bool = False) -> list[APIEndpointOffer]:
+async def fetch_hub_api_endpoints(*, cached_only: bool = False, stale_ok: bool = False) -> list[APIEndpointOffer]:
     from flow_sdk.cli.auth.hub_login import hub_auth_available  # noqa: PLC0415
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
     name = get_instance_settings().instance_name
     cached = _list_cache.get(name)
@@ -158,14 +167,29 @@ async def fetch_hub_api_endpoints(*, cached_only: bool = False) -> list[APIEndpo
     if cached_only or not hub_auth_available():
         return stale
 
-    rows = _rows(await HubProxy.try_call("GET", "api_endpoint"))
+    key = (name, id(asyncio.get_running_loop()))
+    pending = join_flight(_list_inflight, key, lambda: _read_listing(key, stale))
+    if stale_ok and cached is not None:
+        return stale
+    return await asyncio.shield(pending)
+
+
+async def _read_listing(key: tuple[str, int], stale: list[APIEndpointOffer]) -> list[APIEndpointOffer]:
+    """The two hub reads behind ``fetch_hub_api_endpoints``, unioned and memoised."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.core.status.push import publish_status_changed  # noqa: PLC0415
+
+    requested_at = time.monotonic()  # the answer is as old as the question, however slow the hub is
+    scoped, catalog = await asyncio.gather(
+        HubProxy.try_call("GET", "api_endpoint"), HubProxy.try_call("GET", "api_endpoint", action="catalog")
+    )
+    rows = _rows(scoped)
     if rows is None:
         return stale
-    rows = list(rows) + list(_rows(await HubProxy.try_call("GET", "api_endpoint", action="catalog")) or [])
 
     offers: list[APIEndpointOffer] = []
     seen: set[str] = set()
-    for row in rows:
+    for row in [*rows, *(_rows(catalog) or [])]:
         if not isinstance(row, dict) or not row.get("id") or str(row["id"]) in seen:
             continue  # an endpoint the user holds a role on is ALSO in the catalog
         try:
@@ -173,14 +197,18 @@ async def fetch_hub_api_endpoints(*, cached_only: bool = False) -> list[APIEndpo
             seen.add(str(row["id"]))
         except Exception as exc:  # noqa: BLE001 -- one malformed row must not lose the rest
             logger.warning("fetch_hub_api_endpoints: skipped a row: %s: %s", type(exc).__name__, exc)
-    _list_cache[name] = (time.monotonic(), offers)
+    if _list_inflight.get(key) is asyncio.current_task():  # else invalidated meanwhile: maybe another login's rows
+        had = _list_cache.get(key[0])
+        _list_cache[key[0]] = (requested_at, offers)
+        if had is not None and had[1] != offers:
+            publish_status_changed()  # a screen may have been answered from the list this replaces
     return offers
 
 
-async def decision_endpoints(*, cached_only: bool = False) -> list[APIEndpointOffer]:
+async def decision_endpoints(*, cached_only: bool = False, stale_ok: bool = False) -> list[APIEndpointOffer]:
     """The enabled endpoints that serve ``decision``, in the hub's order, each with the vendor host that
     answers decisions through it (a root's own; an allocation's, read from its chain)."""
-    served = await endpoints_serving(DECISION_KIND, cached_only=cached_only)
+    served = await endpoints_serving(DECISION_KIND, cached_only=cached_only, stale_ok=stale_ok)
     return [offer.model_copy(update={"host": host}) for offer, host in served]
 
 
@@ -196,19 +224,7 @@ async def _chain_serves(endpoint_id: str, *, cached_only: bool = False) -> dict[
     if cached_only:
         return {}
     flight = (key, id(asyncio.get_running_loop()))
-    pending = _serves_inflight.get(flight)
-    if pending is None:
-        pending = asyncio.ensure_future(_read_chain_serves(key, endpoint_id))
-        _serves_inflight[flight] = pending
-
-        def _settled(done: asyncio.Future) -> None:
-            if _serves_inflight.get(flight) is done:
-                _serves_inflight.pop(flight, None)
-            if not done.cancelled():
-                done.exception()  # retrieved: a read nobody awaits must not log "never retrieved"
-
-        pending.add_done_callback(_settled)
-    return await asyncio.shield(pending)
+    return await asyncio.shield(join_flight(_serves_inflight, flight, lambda: _read_chain_serves(key, endpoint_id)))
 
 
 async def _read_chain_serves(key: str, endpoint_id: str) -> dict[str, str]:
@@ -228,7 +244,7 @@ async def _read_chain_serves(key: str, endpoint_id: str) -> dict[str, str]:
 
 
 async def endpoints_serving(
-    kind: str, *, cached_only: bool = False, only: str = ""
+    kind: str, *, cached_only: bool = False, only: str = "", stale_ok: bool = False
 ) -> list[tuple[APIEndpointOffer, str]]:
     """``(endpoint, vendor host)`` for every enabled endpoint this user may call that serves ``kind``
     (just endpoint id ``only``, when given), in the hub's order. A ROOT serves the kinds it is tagged
@@ -244,7 +260,7 @@ async def endpoints_serving(
 
     offers = [
         offer
-        for offer in await fetch_hub_api_endpoints(cached_only=cached_only)
+        for offer in await fetch_hub_api_endpoints(cached_only=cached_only, stale_ok=stale_ok)
         if offer.enabled and (not only or offer.id == only)
     ]
     hosts = await asyncio.gather(*(host_of(offer) for offer in offers))

@@ -26,6 +26,17 @@ describe('APIEntity.icon accessor pair', () => {
     expect(g.toJSON().icon).toBe('folder');
     expect(JSON.parse(JSON.stringify(g)).icon).toBe('folder');
   });
+  it('never writes the type glyph back as the row\'s own icon', () => {
+    class Typed extends Group {
+      static icon: string | null = 'Boxes';
+    }
+    const g = new Typed({ name: 'g' } as never);
+    g._icon = undefined; // the wire said nothing
+    expect(g.icon).toBe('Boxes');
+    expect(g.toJSON().icon).toBeUndefined();
+    g.icon = ''; // cleared
+    expect(g.icon).toBe('Boxes');
+  });
 
   it('does not let a subclass icon-like member collide with the base accessor', async () => {
     // `AgenticProcess` computes a vendor glyph KEY, deliberately not called

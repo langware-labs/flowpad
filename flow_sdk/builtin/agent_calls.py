@@ -26,8 +26,10 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
-from flow_sdk.sources.protocols import Calling
+from flow_sdk.contacts.identity import shown_name
+from flow_sdk.sources.protocols import Calling, actions_of
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
+from flow_sdk.sources.voice import VOICE
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,30 @@ CALL_FAILED = "The call could not be answered"
 def call_started(call: IncomingCall) -> str:
     """The call's opening line — the thread's title, so the stream inbox says who the call was with."""
     return f"Call with {call.caller_name or call.caller}"
+
+
+async def retitle_calls(keys) -> None:
+    """The calls with somebody known by one of ``keys`` (``contacts.identity``) are titled by the name they are known
+    by now, unless a person named the conversation."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.contacts.talks import conversations_with  # noqa: PLC0415
+
+    names: dict[tuple, str] = {}
+    for found in await conversations_with(keys, channel=VOICE):
+        if len(found.participants) != 1:
+            continue
+        line = (found.participants[0].address, found.participants[0].name or "")
+        names[line] = title = names.get(line) or f"Call with {await _who(*line)}"
+        if title == found.title:
+            continue
+        async with Conversation.held(str(found.id)) as conversation:
+            thread = await MessageThread.get_one({"conversation_id": str(found.id)})
+            if conversation is None or thread is None or not thread.title or conversation.title != thread.title:
+                continue
+            thread.title = thread.name = conversation.title = title
+            await thread.save(notify=False)
+            await conversation.save()
 
 
 def answers_live(source) -> bool:
@@ -59,7 +85,8 @@ def active_calls() -> dict[str, dict[str, Any]]:
 
 def voice_instructions(agent, who: str, *, brief: str = "") -> str:
     """What the voice is told: it speaks for the agent and knows nothing on its own. Laid out as the voice
-    model's own guide asks. *who* is on the line; *brief*: what a call we placed is for."""
+    model's own guide asks. *who* is on the line; *brief*: what a call we placed is for. How a call ends is worded
+    so that it hands every goodbye over: told only to delegate one, it answered some itself and the line stayed open."""
     name = str(getattr(agent, "name", "") or "the agent")
     placed = f"\n\nYou placed this call. Its purpose: {brief}" if brief else ""
     return f"""You are the voice of {name}, on a live call with {who or 'a caller'}. Speak briefly and naturally, in the caller's language. You are an AI assistant.{placed}
@@ -71,18 +98,31 @@ Interruption policy: When the caller starts to speak, stop and listen.
 Delegation policy:
 Backend tools: the agent {name} itself. It knows the caller's data and does all the work. You know nothing yourself.
 Delegate to the backend when: the caller asks a question, asks for something to be done, or tells you something to act on. Do this even when you think you know the answer, simple sums included.
-Do not delegate when: the caller only greets you, thanks you, says goodbye, or asks you to repeat what you just said.
+Ending the call: you cannot hang up, only the backend can. When the caller says goodbye or asks to hang up, always delegate to the backend first, then say one short goodbye in their language while it hangs up. A goodbye without delegating leaves the caller stuck on the line.
+Do not delegate when: the caller only greets you, thanks you, or asks you to repeat what you just said.
 Delegate to the backend before giving an answer that depends on backend work. Do not guess the result while waiting.
 The backend's answer is final: tell the caller every fact, name and number as given, even when it looks odd or wrong to you. Never correct, complete or replace it."""
 
 
-def turn_body(call: IncomingCall, said: list[str]) -> str:
-    """What was said since the voice last asked, as the agent's turn: the answer is for speaking."""
-    talk = "\n".join(said)
+#: What an agent runs to hang up (``Conversation.close``), and its allow rule.
+CLOSE = "flow conversation close"
+MAY_CLOSE = f"Bash({CLOSE}:*)"
+
+
+def turn_body(call: IncomingCall, said: list[str], *, conversation: str = "") -> str:
+    """What was said since the voice last asked, as the agent's turn: the answer is for speaking. *conversation*: the
+    call's, on a line the agent can hang up."""
+    talk, ending = "\n".join(said), ""
+    if conversation:
+        ending = (
+            f"\n\nIf the caller said goodbye or asked to hang up, do only this: run `{CLOSE} {conversation}`, once. The "
+            "voice has said goodbye already, and the line closes by itself once nobody is talking. To end the call "
+            f'yourself, give it your last words: `{CLOSE} {conversation} "<last words>"`.'
+        )
     return (
         f"[Live voice call with {call.caller_name or call.caller}] Said on the call since your last answer, as it was "
         f"heard (words may be misheard):\n{talk}\n\n"
-        "Answer the caller in one to three short sentences that can be spoken aloud — no markdown, no lists."
+        f"Answer the caller in one to three short sentences that can be spoken aloud — no markdown, no lists.{ending}"
     )
 
 
@@ -129,7 +169,7 @@ async def start(source, offer: Mapping[str, Any]) -> "tuple[dict, Optional[Incom
     engine = await engine_for(source)
     if engine is None:
         raise ValueError("nothing on this machine answers this source's calls")
-    who = str(offer.get("caller_name") or offer.get("caller") or "")
+    who = await _who(str(offer.get("caller") or ""), str(offer.get("caller_name") or ""))
     live_source = await DataDriver.loaded(source.provider).open(source)
     async with live_source:
         started, call = await live_source.start_call(offer, instructions=voice_instructions(engine.agent, who))
@@ -157,6 +197,14 @@ async def hangup(call_id: str) -> bool:
         return False
     await session.hangup()
     return True
+
+
+async def _who(caller: str, given: str = "") -> str:
+    """Who is on the line: the name the user knows them by, else ``given`` (the line's own name for them), else their
+    number."""
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
+
+    return await shown_name(MessageSender.external(VOICE, caller), given) or caller
 
 
 async def answer_call(engine, source, call: IncomingCall) -> Optional[str]:
@@ -197,18 +245,22 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
         await live_source.reject(call)
         return None
     await ensure_identity(source, driver)
-    opening = CallEvent(kind="said", text=call_started(call), item_id="start")
+    who = await _who(call.caller, call.caller_name)
+    # Named so to the agent and in the title. The sentences keep the line's own name: a message shows its sender's.
+    known = call.model_copy(update={"caller_name": who})
+    opening = CallEvent(kind="said", text=call_started(known), item_id="start")
     if await SourceItem.find_existing(str(source.id), sentence_item(source, driver, call, opening).origin) is not None:
         logger.info("[voice] call %s on %s: rang again after it was over", call.call_id, source.id)
         return None
     conversation = await record(driver, source, call, opening)
     entry["conversation_id"] = conversation
-    who = call.caller_name or call.caller
     session = await live_source.accept(call, instructions=voice_instructions(engine.agent, who, brief=call.brief))
     entry["session"] = session
     turn_session = (
         str(TypeId(type=EntityType.CONVERSATION.value, id=conversation)) if conversation else f"call-{call.call_id}"
     )
+    #: The conversation the agent can end: this call's, on a line with somebody to hang up on.
+    ends = conversation if any(a.ends for a in actions_of(driver.cls)) else None
     #: What was said since the voice last asked the agent.
     talk: list[str] = []
     asking: set = set()
@@ -223,7 +275,8 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
             turn = Turn(
                 session=turn_session,
                 key=f"{call.call_id}:{event.ask_id or next(_SEQ)}",
-                body=turn_body(call, talk),
+                body=turn_body(known, talk, conversation=ends or ""),
+                tools=(MAY_CLOSE,) if ends else (),
                 name=" · ".join(p for p in (engine.agent.name, source.channel or source.provider, call.caller) if p)
                 or None,
             )
@@ -352,6 +405,7 @@ __all__ = [
     "engine_for",
     "hangup",
     "record",
+    "retitle_calls",
     "ring",
     "sentence_item",
     "start",

@@ -3,7 +3,7 @@ import { Check, LayoutGrid, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { WebApp, type Project } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
-import { useProjectAgents } from '@src/hooks/use-project-agents';
+import { useListedAgents, useProjectAgents } from '@src/hooks/use-project-agents';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
@@ -34,14 +34,16 @@ import { useOpenProjectApp, useProjectApps, type ProjectApp } from './use-projec
  * An app opens as its OWN top-level tab (never a child of the Vibe workspace on screen); the load
  * that starts an app that is not running belongs to the view it lands on. An agent opens in Vibe:
  * its last chat in this project, else a new one (`agentSessionDock`). Which app is showing is read
- * off the URL. Absent when the project has no apps or agents, and on the hub, which starts nothing.
+ * off the URL. Absent when there is nothing to open, and on the hub, which starts nothing.
  */
 export function AppButton({ project }: { project?: Project | null }) {
   const { t } = useLingui();
   const { currentDock, navigation } = useDockNavigation();
   const started = useAfterPrimaryContent();
   const apps = useProjectApps(project);
-  const { agents } = useProjectAgents(project, { enabled: started });
+  const { agents: own } = useProjectAgents(project, { enabled: started });
+  const listed = useListedAgents({ enabled: started });
+  const agents = [...own, ...listed];
   const { launch } = useAgentLauncher();
   const [menuOpen, setMenuOpen] = useState(false);
   const openApp = useOpenProjectApp(project ? String(project.id) : '');
@@ -56,7 +58,7 @@ export function AppButton({ project }: { project?: Project | null }) {
   const edit = (entry: ProjectApp) =>
     navigation.openDock(DockPointer.forAssetEditorByTypeId(WebApp.type, entry.app.typeId));
 
-  if (apps.length === 1 && !agents.length) {
+  if (apps.length === 1 && !own.length) {
     const [only] = apps;
     const showing = only.app.id === shownId;
     return (
@@ -154,23 +156,26 @@ export function AppButton({ project }: { project?: Project | null }) {
                 <Icon className="size-4 shrink-0" aria-hidden />
               )}
               <span className="min-w-0 flex-1 truncate">{agent.displayName}</span>
-              <button
-                type="button"
-                aria-label={t`Edit ${agent.displayName}`}
-                title={t`Edit agent`}
-                data-testid={`top-nav-agent-edit-${agent.name}`}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-data-[highlighted]:opacity-100"
-                // The row launches the agent; the pencil opens its editor instead.
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMenuOpen(false);
-                  navigation.openDock(DockPointer.forAssetEditorByTypeId(agent.typeId.type, agent.typeId));
-                }}
-              >
-                <Pencil className="size-3.5" aria-hidden />
-              </button>
+              {/* One that comes with Flowpad has nothing to edit. */}
+              {!agent.shipped && (
+                <button
+                  type="button"
+                  aria-label={t`Edit ${agent.displayName}`}
+                  title={t`Edit agent`}
+                  data-testid={`top-nav-agent-edit-${agent.name}`}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-data-[highlighted]:opacity-100"
+                  // The row launches the agent; the pencil opens its editor instead.
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onPointerUp={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMenuOpen(false);
+                    navigation.openDock(DockPointer.forAssetEditorByTypeId(agent.typeId.type, agent.typeId));
+                  }}
+                >
+                  <Pencil className="size-3.5" aria-hidden />
+                </button>
+              )}
             </DropdownMenuItem>
           );
         })}

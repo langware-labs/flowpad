@@ -195,8 +195,8 @@ export function JourneyTray({ state, view }: { state: UseJourneyResult; view?: J
   const complete = !currentStep && journal?.status === 'complete';
   const stepsLeft = graph.length - Math.max(cursorIndex, 0);
 
-  // Portal to document.body (the FloatingChatWindow pattern): the left rail is
-  // also z-50, and inside the app tree the rail comes later in the DOM — a tie
+  // Portal to document.body (the FloatingChatWindow pattern): the left rail was
+  // once z-50 too, and inside the app tree the rail comes later in the DOM — a tie
   // the rail wins, so a tray dragged near it slid UNDERNEATH and its header
   // stopped receiving pointer events ("it's not moving, it's covered").
   return createPortal(

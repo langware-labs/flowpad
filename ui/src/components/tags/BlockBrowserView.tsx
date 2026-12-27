@@ -4,7 +4,7 @@ import { ChevronRight, RefreshCw, TriangleAlert } from 'lucide-react';
 import { dataContext, TypeId } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { drawInline } from '@src/components/milkdown-editor/plugins/fence-render/renderers/inline-markdown';
-import { basisWords } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
+import { basisWords } from '@src/components/ui/basis-badge';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { humanizeType } from '@src/utils/humanize';
@@ -151,7 +151,7 @@ function BlockCard({ placed }: { placed: PlacedBlock }) {
             <span className="tb-num">{number(i + 1)}</span>
             <Sentence text={text} />
             {basis && (
-              <span className="tb-basis" data-basis={basis}>
+              <span className="basis-badge" data-basis={basis}>
                 {words[basis]}
               </span>
             )}

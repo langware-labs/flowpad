@@ -5,7 +5,8 @@
 
 The ontology is the blessed, non-deprecated Tag rows within ``root`` (``tag_is_within``):
 each one's full name is an option, its description is what the option means — the
-classification instructions a person edits. One ``ChoiceQuestion``, one call. Never writes.
+classification instructions a person edits. A tag with no description goes by its name.
+One ``ChoiceQuestion``, one call. Never writes.
 "None of these" is always an option: the answer is then OK with an empty ``tag``.
 A decision that cannot be asked comes back NOT_YET with ``unavailable`` set, never raised.
 The verdict keeps the decision as it happened (``verdict.run``, a ``decision.run``) for whoever shows why.
@@ -32,32 +33,39 @@ NONE_MEANING = "Unrelated: no listed tag applies."
 async def options(root: str, *, include_flow_tags: bool = False) -> dict[str, str]:
     """The root's subtree as decision options: full tag name -> what it means ('' = nobody said yet).
     A person's tags only; ``include_flow_tags`` adds Flowpad's own message vocabulary."""
-    from flow_sdk.builtin.tag import Tag  # noqa: PLC0415 — the entity layer, behind the grammar
+    from flow_sdk.tags.definitions import definitions  # noqa: PLC0415 — reads the database
 
     root = normalize_tag(root)
-    rows = await Tag.get_all({"deprecated": False})
-    picked = {row.name: (row.description or "") for row in rows
-              if (not row.system and tag_is_within(row.name, root))
-              or (include_flow_tags and row.system and row.stream_inbox)}
+    picked = {name: (row.get("description") or "") for name, row in (await definitions()).rows.items()
+              if not row.get("deprecated")
+              and ((not row.get("system") and tag_is_within(name, root))
+                   or (include_flow_tags and row.get("system") and row.get("stream_inbox")))}
     return dict(sorted(picked.items()))
+
+
+def offered(choices: dict[str, str], root: str) -> dict[str, str]:
+    """``choices`` without ``root`` itself while nobody said what it means: its name alone would fit everything."""
+    return {tag: meaning for tag, meaning in choices.items() if tag != root or meaning.strip()}
 
 
 async def classify(value: Any, root: str) -> DecisionVerdict:
     """One full dot tag under ``root`` for ``value`` (a DataSpec value), as a DecisionVerdict whose value is a
     ``TagClassification``."""
-    return await choose(value, await options(root))
+    return await choose(value, offered(await options(root), normalize_tag(root)))
 
 
 async def choose(value: Any, choices: dict[str, str]) -> DecisionVerdict:
-    """The decision itself, over explicit ``{tag: meaning}`` choices. A tag with no meaning is not a
-    choice: a new sub tag takes nothing from its parent until a person says when a message belongs there."""
+    """The decision itself, over explicit ``{tag: meaning}`` choices. A tag with no meaning yet means what
+    its name says, which is less sure: the tag editor warns about it."""
     from flow_sdk.core.compute_op.decision import _plain  # noqa: PLC0415
     from flow_sdk.decision import DecisionError, decide  # noqa: PLC0415 — the hub client
 
-    choices = {tag: meaning for tag, meaning in choices.items() if (meaning or "").strip()}
     if not choices:
         return DecisionVerdict.not_applicable("No tags to classify into yet.")
-    question = ChoiceQuestion(instructions=INSTRUCTIONS, options={NONE: NONE_MEANING, **choices})
+    question = ChoiceQuestion(instructions=INSTRUCTIONS, options={
+        NONE: NONE_MEANING,
+        **{tag: (meaning or "").strip() or tag.rsplit(".", 1)[-1].replace("_", " ") for tag, meaning in choices.items()},
+    })
     spec = DecisionSpec(state=_plain(value), questions={"tag": question})
     try:
         result = await decide(spec)

@@ -7,7 +7,8 @@ through this endpoint it sees only the run's tab: that tab is current from the f
 (another channel's, a person's) can be selected, read or closed.
 
 Everything passes through unchanged except the browser-level news of OTHER pages: their attach events are
-dropped (a page that waits for its debugger is let run, then let go), and target lists leave them out.
+dropped (a page that waits for its debugger is let run, then let go), and target lists leave them out. A new
+page would be one of those, so asking for one is refused: unseen, it would only stay behind in the window.
 """
 
 from __future__ import annotations
@@ -89,6 +90,11 @@ class OneTab:
 
             async def upward() -> None:
                 async for raw in client:
+                    msg = json.loads(raw)
+                    if msg.get("method") == "Target.createTarget":
+                        refused = {"code": -32000, "message": "this run has its own tab and opens no other"}
+                        await client.send(json.dumps({"id": msg["id"], "error": refused}))
+                        continue
                     await up.send(raw)
 
             tasks = [asyncio.create_task(down()), asyncio.create_task(upward())]

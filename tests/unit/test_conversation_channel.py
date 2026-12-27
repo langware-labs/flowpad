@@ -112,3 +112,11 @@ def test_a_way_to_a_channel_is_titled_by_the_channel_and_answers_as_it_does(prov
 
     spec = channel_spec(channel, provider)
     assert (spec.title, spec.quotes, spec.transport) == (title, quotes, "source")
+
+
+@pytest.mark.parametrize("provider", ["whatsapp", "flow_whatsapp", "agent"])
+def test_what_an_address_is_belongs_to_the_channel_not_to_who_reads_it(provider):
+    """A number a session read on WhatsApp is the phone it is anywhere else: one person."""
+    from flow_sdk.builtin.conversation_channel import channel_spec  # noqa: PLC0415
+
+    assert channel_spec("whatsapp", provider).address_kind == "phone"

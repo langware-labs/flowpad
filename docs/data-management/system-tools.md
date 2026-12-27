@@ -84,7 +84,9 @@ events whose `job_name` differs while that phase is active. Accepted snapshots
 replace the local table wholesale; they are not merged.
 
 The subscription is `connectionManager.on('on_flow_data', ...)` filtered on
-`element_type === 'progress_report'`. Around it sit three timers:
+`element_type === 'progress_report'`. A page where nobody listens to
+`'state_changed'` (an embedded page that only loads the SDK) skips them: it
+follows no job and reads no status back. Around it sit three timers:
 
 | Mechanism | Value | Purpose |
 |-----------|-------|---------|

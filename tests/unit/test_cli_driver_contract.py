@@ -348,7 +348,7 @@ def test_opencode_never_emits_add_dir():
     assert "--add-dir" not in cmd.to_shell_string(instruction="hi")
 
 
-@pytest.mark.parametrize("vendor, expected", [("claude_code", "write_then_submit"), ("opencode", "write")])
+@pytest.mark.parametrize("vendor, expected", [("claude_code", "paste_then_submit"), ("codex", "paste_then_submit"), ("opencode", "write")])
 async def test_sending_a_prompt_to_a_terminal_follows_the_vendors_submit_trait(vendor, expected, monkeypatch):
     """``send(str)`` glued ``\\r`` to the text for every vendor: Claude reads that as a paste and never submits."""
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -359,8 +359,8 @@ async def test_sending_a_prompt_to_a_terminal_follows_the_vendors_submit_trait(v
         async def write(self, text):
             wrote.append("write")
 
-        async def write_then_submit(self, text):
-            wrote.append("write_then_submit")
+        async def paste_then_submit(self, text):
+            wrote.append("paste_then_submit")
 
     async def shell(self):
         return _Shell()

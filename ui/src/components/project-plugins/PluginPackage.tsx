@@ -6,8 +6,9 @@ import type { PluginPackage } from '@sdk';
 
 import { EditDeclaredCredential } from '@src/components/credentials/EditDeclaredCredential';
 import { Button } from '@src/components/ui/button';
+import { listOf } from '@src/lib/list-of';
 
-import { countsLine, keyWords, listOf } from './plugin-words';
+import { countsLine, keyWords } from './plugin-words';
 
 const missing = (plugin: PluginPackage) => plugin.asks.find((ask) => !ask.entered);
 

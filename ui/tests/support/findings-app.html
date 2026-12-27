@@ -3,23 +3,28 @@
 <html>
   <head><title>Findings</title></head>
   <body>
-    <template data-slot="panel"><input aria-label="Filter" /><ul class="findings"></ul></template>
+    <template data-slot="panel"><input aria-label="Filter" /><p class="on"></p><p class="seen"></p><ul class="findings"></ul></template>
     <main data-slot="page"><h1>All findings</h1><ul class="findings"></ul></main>
     <script type="module">
       import { conversationApp } from '/sdk/flowpad-sdk.js';
       const app = await conversationApp.start();
       let findings = [];
-      app.onMessages(({ all }) => {
+      document.querySelector('.seen')?.replaceChildren(app.saved ? `Seen ${app.saved.seen}` : '');
+      app.onMessages(({ all, current }) => {
         if (all.some((m) => m.text === 'crash')) throw new Error('The app has a bug');
         findings = all.filter((m) => !m.mine && m.text.startsWith('finding:'));
         for (const list of document.querySelectorAll('.findings'))
           list.replaceChildren(
             ...findings.map((m) => Object.assign(document.createElement('li'), { textContent: m.text })),
           );
+        document.querySelector('.on')?.replaceChildren(current?.text ?? '');
+        if (app.slot === 'page') app.save({ seen: findings.length });
         const last = findings.at(-1);
+        const done = last?.text.endsWith('(fixed)') ? { label: 'Fixed', at: last.at } : undefined;
         app.show({
           toolbar: [{ id: 'answer', label: 'Answer them' }, { id: 'page', label: 'Open all' }],
-          actions: last ? { [last.id]: [{ id: 'again', label: 'Check again', confirm: 'Check it again?' }] } : {},
+          actions: last ? { [last.id]: [{ id: 'again', label: 'Check again', confirm: 'Check it again?', done }] } : {},
+          page: findings.length > 0,
           panel: findings.length ? { title: 'Findings', badge: findings.length } : null,
           fold: all.map((m) => m.id),
         });

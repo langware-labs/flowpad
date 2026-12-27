@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useRef, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
-import { IconGrid } from '@src/components/ui/icon-picker';
+import { useIcon } from '@sdk/react/hooks/useIcon';
+import { IconGrid, WIDE_ICON_GRID } from '@src/components/ui/icon-picker';
 import { PopoverClose } from '@src/components/ui/popover';
 import { noteSwatchHex, type NoteColorToken } from './note-palette';
 import { NoteColorPicker } from './NoteViews';
@@ -18,6 +19,7 @@ export function IconColorPicker({
   color,
   typeIcon,
   typeTitle,
+  action,
   onChange,
   onReset,
 }: {
@@ -27,11 +29,15 @@ export function IconColorPicker({
   /** The default icon and its name — what Reset goes back to. */
   typeIcon: React.ReactNode;
   typeTitle: string;
+  /** Stands beside the icon search. */
+  action?: ReactNode;
   onChange: (icon: string | null, color: NoteColorToken | null) => void;
   onReset: () => void;
 }) {
   const { t } = useLingui();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const { icon: drawn } = useIcon(icon);
+  const ownColors = drawn.kind === 'asset' && !drawn.tintable;
   return (
     <div
       className="w-[344px] p-2"
@@ -45,7 +51,14 @@ export function IconColorPicker({
       onDoubleClick={(e) => optionOf(e) && closeRef.current?.click()}
     >
       <div className="mb-2 flex items-center justify-between">
-        <NoteColorPicker value={color} onChange={(next) => onChange(icon, next)} />
+        <fieldset
+          disabled={ownColors}
+          title={ownColors ? t`This icon has its own colors` : undefined}
+          // The buttons let the pointer through, so the reason shows and not the name of a colour.
+          className="disabled:opacity-40 [&:disabled_button]:pointer-events-none"
+        >
+          <NoteColorPicker value={color} onChange={(next) => onChange(icon, next)} />
+        </fieldset>
         <PopoverClose
           ref={closeRef}
           title={t`Close`}
@@ -59,7 +72,8 @@ export function IconColorPicker({
       <IconGrid
         value={icon}
         onChange={(next) => onChange(next, color)}
-        gridClassName="h-64 max-h-none grid-cols-10 gap-0 overflow-x-hidden [&>button]:h-8 [&>button]:w-8"
+        action={action}
+        gridClassName={WIDE_ICON_GRID}
         color={color ? noteSwatchHex(color) : undefined}
       />
       <div className="mt-2 border-t border-border pt-1.5">

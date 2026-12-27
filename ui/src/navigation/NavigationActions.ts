@@ -121,6 +121,11 @@ export interface NavigationCommitOptions {
    * page key, so a page it names still asks the user first.
    */
   fromOutside?: boolean;
+  /**
+   * The workspace the target lives in, for a click that may cross into another one (`null` = the
+   * default workspace). Without it the workspace on screen is carried.
+   */
+  workspace?: string | null;
   /** The `tab_switch` start line's `via=` when neither flag above names it. */
   via?: string;
 }
@@ -673,6 +678,7 @@ export class NavigationActions {
         dock = dock.withOption(key, live);
       }
     }
+    if (opts?.workspace !== undefined) dock = dock.withOption(WORKSPACE_PARAM, opts.workspace);
 
     // The app's page key rides every navigation made inside the app (see `STATE_KEY_PARAM`).
     const pageKey = opts?.fromOutside ? null : stateKey();

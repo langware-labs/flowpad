@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@sdk/client';
+import { useFollowRows } from '@sdk/react/hooks';
 import { useContext } from '@src/hooks/useContext';
 import type { GraphEndpoint } from '../graph-view/graph/loadDepGraph';
 import { rowTags } from './tag-browser-model';
-import { useFollowRows } from './use-blocks';
 
 type Row = Parameters<typeof rowTags>[0] & { name?: string; uname?: string; asset_ref?: string; project_id?: string };
 

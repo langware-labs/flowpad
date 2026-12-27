@@ -168,7 +168,8 @@ export function resolveIcon(
   // Not a tag and not a path: the value IS the glyph. An emoji fails the tag
   // grammar by construction (no letters), which is exactly the discriminator —
   // no guessing from punctuation, no separate predicate.
-  const asked = iconTag(raw);
+  // As written first: `acme2-icons.leaf` is a pack's own spelling, which `kebab` would break up.
+  const asked = indexOf(packs).has(raw) ? raw : iconTag(raw);
   if (!asked) return { kind: 'text', text: raw };
 
   // Deepest registered ancestor wins; `tagAncestors` runs broadest-first.

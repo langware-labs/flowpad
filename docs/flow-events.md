@@ -770,6 +770,16 @@ in another process (a script, a session's browser tools), whose bus has no clien
 the tag to the server's loop, or posts it to the app. With no app running it is not said, and nothing is lost: the
 list is read from disk. See [browser-drivers](browser-drivers.md#making-a-browser-of-flowpads-own).
 
+## `context.changed` — what an entity is linked to changed  ✅ (2026-12-26)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `db/drivers/sqlite/context_mirror.py` `announce_context_changed`, after the commit of a save that added or removed a context entry: once for the entity and once for each entity linked or unlinked | `context.changed` | `<type>:<id>` | `{}` |
+
+Forwarded to the clients (`FORWARDED_TAG_PATTERNS`), but only for an entity some page watches (`WATCHED_ONLY` in
+`tags/ws_forward.py`): a mail sync links messages by the thousand. `onContextChanged(typeId, …)` in the
+TypeScript SDK has a list read `context-relations` again, on this event and after a reconnect. A save that leaves the links as they were says nothing.
+
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 
 | site | tag | target | data |

@@ -85,6 +85,12 @@ export async function runDockLoader(url: string): Promise<LoaderOutcome> {
   }
 }
 
+/** Follow the redirects the router would: where the URL ends up, and how. */
+export async function settleDockLoader(url: string): Promise<{ url: string; outcome: LoaderOutcome }> {
+  const outcome = await runDockLoader(url);
+  return outcome.outcome === 'redirect' ? settleDockLoader(outcome.location) : { url, outcome };
+}
+
 /** Requests a warm navigation may make: fire-and-forget recency stamps, never awaited by the loader. */
 const FIRE_AND_FORGET = [/\/activate$/];
 
@@ -101,6 +107,7 @@ interface FakeTabRow {
   target_type: string | null;
   target_id: string | null;
   project_id: string | null;
+  target_project_id?: string | null;
   name: string | null;
   visible: boolean;
   last_active_at: number;

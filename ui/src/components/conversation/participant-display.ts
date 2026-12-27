@@ -49,25 +49,6 @@ export function participantSubtitle(
   return participant?.email?.trim() || null;
 }
 
-/** Name-only display — the same name {@link personName} builds (never an email). */
-export const participantName = personName;
-
-/** True when a participant row is the given user — matched by hub ``user_id``
- *  or (case-insensitive) email. Either identifier may be absent on one side; an
- *  empty value never matches. Pass the auth user (cloud when logged in, else
- *  local). */
-export function participantIsUser(
-  participant: ConversationParticipant | null | undefined,
-  user: { id?: string | null; email?: string | null } | null | undefined,
-): boolean {
-  if (!participant || !user) return false;
-  const id = (user.id ?? '').trim();
-  if (id && participant.user_id === id) return true;
-  const email = (user.email ?? '').trim().toLowerCase();
-  if (email && (participant.email ?? '').trim().toLowerCase() === email) return true;
-  return false;
-}
-
 export function participantLabelByUserId(
   participants: ConversationParticipant[] | null | undefined,
   userId: string | null | undefined,

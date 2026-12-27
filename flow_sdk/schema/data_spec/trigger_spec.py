@@ -234,6 +234,9 @@ class TriggerSpec(DataSpec):
 
     name: str = ""
     description: str = ""
+    #: Its own icon and the pack it comes from, as ``OwnIconSpec``.
+    icon: Optional[str] = None
+    icon_pack: Optional[str] = None
     #: The project's ADVICE, never the switch: on/off is each machine's own (the row's ``enabled``,
     #: written by ``set_trigger_on``) and never read from or written to this file. A recommended rule
     #: that arrived with a project is offered in the project's setup; ``false`` lists it, off, under

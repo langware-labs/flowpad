@@ -1,6 +1,6 @@
 /**
  * ProcessToolbar — the top bar of a running AgenticProcess, the same on every
- * surface, Vibe open or closed: [+ New] — title [Restart] — [chips] [Fork] | [Vibe] [session actions].
+ * surface, Vibe open or closed: [+ New] [Dismiss] — title [Restart] — [chips] [Fork] | [Vibe] [session actions].
  *
  * Every session action other than Fork lives in the session actions menu
  * (`SessionActionsMenu`). On the terminal surface Restart also shows as a
@@ -17,6 +17,7 @@
 import { AgenticProcess, dataManager, Shell } from '@sdk';
 import { WorkerStatus } from '@sdk/process/agentic-types.js';
 import { InteractiveTabHeader } from './InteractiveTabHeader';
+import { DismissButton, needsYouLine } from '@src/components/collapsed-sidebar/NeedsYouDismiss';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
 import { NewSessionPill } from '@src/components/entity-execution-panel/NewSessionPill';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -27,6 +28,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useSessionSurface } from '@src/contexts/view-mode-context';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { isOnNeedsYou } from '@src/store/session-queries';
 import type { DebugControls } from './DebugMenu';
 import { ProcessSourceChips } from './ProcessSourceChips';
 import { RestartButton } from './RestartButton';
@@ -85,9 +87,17 @@ export function ProcessToolbar({
   const onTerminalSurface = workspace ? workspace.terminal : tabSurface === 'terminal' || !!embedded;
 
   // Entities mutate in place. Observe names as well as runtime state so a
-  // title arriving after the turn settles still repaints the header.
+  // title arriving after the turn settles still repaints the header, and what
+  // Dismiss shows (it is on "Needs you", and its line there).
   // initialFetch=false avoids fetching again while subscribing.
-  const snapshot = () => JSON.stringify([process.name, process.restart_required, process.status, process.workerStatus]);
+  const snapshot = () =>
+    JSON.stringify([
+      process.name,
+      process.restart_required,
+      process.status,
+      process.workerStatus,
+      isOnNeedsYou(process) && needsYouLine(process),
+    ]);
   useSyncExternalStore(
     useCallback((cb) => dataManager.subscribe(process.typeId, cb, false), [process]),
     snapshot,
@@ -124,12 +134,13 @@ export function ProcessToolbar({
     }).finally(() => setStartingChat(false));
   };
   const newButton = (
-    <span className="me-1 flex">
+    <span className="me-1 flex items-center gap-1.5">
       <NewSessionPill
         onClick={workspace ? workspace.onNew : startNewChat}
         disabled={workspace ? workspace.newPending : startingChat}
         title={workspace ? t`New build` : t`New chat`}
       />
+      {isOnNeedsYou(process) && <DismissButton process={process} />}
     </span>
   );
 

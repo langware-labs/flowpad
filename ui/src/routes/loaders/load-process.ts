@@ -156,11 +156,16 @@ export async function loadProcessProject(process: AgenticProcess): Promise<void>
  * and linked Shell, then write URL-derived context. The PTY attach belongs to
  * the mounted terminal panel, not this route loader.
  *
+ * `keepProject`: the session is shown in another project, which stays on screen.
+ *
  * Throws ProcessLoadError on any failure. Never redirects.
  */
-export async function loadProcess(processId: string): Promise<{ process: AgenticProcess; shell: Shell | null }> {
+export async function loadProcess(
+  processId: string,
+  { keepProject = false }: { keepProject?: boolean } = {},
+): Promise<{ process: AgenticProcess; shell: Shell | null }> {
   const process = await resolveProcessIdentity(processId);
-  await loadProcessProject(process);
+  if (!keepProject) await loadProcessProject(process);
 
   // ── Linked-Shell identity phase ────────────────────────────────────────
   // Do not call process.start() here: it awaits the backend worker plus PTY/WS

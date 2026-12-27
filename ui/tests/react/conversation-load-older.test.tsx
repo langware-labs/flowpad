@@ -140,7 +140,9 @@ describe('an agent-scoped conversation with nothing in scope', () => {
         const conv = which === 'logged' ? logged : unlogged;
         render(
           <MemoryRouter>
-            <ConversationView conversationId={conv.id} agentId={AGENT} />
+            <QueryClientProvider client={new QueryClient()}>
+              <ConversationView conversationId={conv.id} agentId={AGENT} />
+            </QueryClientProvider>
           </MemoryRouter>,
         );
         // The window has landed (its rows are cached) and still nothing is drawn.

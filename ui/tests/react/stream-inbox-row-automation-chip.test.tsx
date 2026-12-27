@@ -45,6 +45,7 @@ function renderRow(mark?: AgenticProcess) {
           cloudUserId="me-id"
           onVisibilityChange={vi.fn()}
           attributionFor={() => null}
+          known={() => ({ name: '', isMe: false, trusted: false })}
           refSetter={() => {}}
           automationMark={mark}
         />

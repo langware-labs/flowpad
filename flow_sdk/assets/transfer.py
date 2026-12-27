@@ -4,7 +4,9 @@ import filecmp
 import json
 import logging
 import shutil
+from collections.abc import Collection
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 from flow_sdk.assets.layout import LayoutKind
 from flow_sdk.assets.materialize import materialize_asset_sync, prune_empty_dirs
@@ -94,6 +96,7 @@ def restore_tree(
     *,
     overwrite: bool,
     placed: list[Path] | None = None,
+    kept: list[Path] | None = None,
 ) -> bool:
     """Copy every file under ``attachment/<type>-@<id>/`` into ``project_root``.
 
@@ -104,7 +107,9 @@ def restore_tree(
     a byte-identical existing file is an idempotent no-op (re-receive).
 
     ``placed`` collects each destination now holding its file (copied or
-    already identical) — only paths that passed the traversal guards.
+    already identical) — only paths that passed the traversal guards. ``kept``
+    collects the identical ones: they were here first, so removing this copy
+    leaves them (``remove_transferred_tree``).
     """
     from flow_sdk.fs_store.origin.git_origin import is_safe_rel_path  # noqa: PLC0415
 
@@ -128,11 +133,12 @@ def restore_tree(
         except ValueError:
             logger.warning("[bundle] skipping unsafe attachment path %s (escapes project root)", rel)
             continue
+        if dest.is_file() and filecmp.cmp(src, dest, shallow=False):
+            for already_here in (placed, kept):
+                if already_here is not None:
+                    already_here.append(dest)
+            continue  # same asset already present — no-op
         if dest.exists() and not overwrite:
-            if filecmp.cmp(src, dest, shallow=False):
-                if placed is not None:
-                    placed.append(dest)
-                continue  # same asset already present — no-op
             conflicts.append({"path": str(dest)})
             continue
         pending.append((src, dest))
@@ -145,8 +151,8 @@ def restore_tree(
     return bool(pending)
 
 
-def remove_transferred_tree(entry_dir: Path, root: Path) -> None:
-    """Remove only manifest-listed entries, keeping unrelated files and the root."""
+def remove_transferred_tree(entry_dir: Path, root: Path, *, keep: Collection[str] = ()) -> None:
+    """Remove only manifest-listed entries, keeping unrelated files, the root and ``keep`` (paths under it)."""
     from flow_sdk.fs_store.origin.git_origin import is_safe_rel_path
 
     root = root.resolve()
@@ -158,9 +164,13 @@ def remove_transferred_tree(entry_dir: Path, root: Path) -> None:
         destination = root / relative
         if not is_safe_rel_path(relative.as_posix()) or not destination.parent.resolve().is_relative_to(root):
             continue
-        if destination.is_file() or destination.is_symlink():
+        if relative.as_posix() not in keep and (destination.is_file() or destination.is_symlink()):
             destination.unlink()
             parents.add(destination.parent)
+            if destination.suffix == ".py":  # what Python wrote beside it when it was run (a skill's own script)
+                for compiled in (destination.parent / "__pycache__").glob(f"{destination.stem}.*.pyc"):
+                    compiled.unlink()
+                    parents.add(compiled.parent)
     for parent in sorted(parents, key=lambda p: len(p.parts), reverse=True):
         prune_empty_dirs(parent, root)
 
@@ -248,8 +258,16 @@ def _mint_rendered_asset_identity(info, body_path: Path, entry_type: str, entry_
     return info.stamp_id(ref, entry_id)
 
 
-def _attachment_snapshot(entry_dir: Path, entry_type: str) -> "tuple[str | None, str | None]":
-    """Best-effort (name, description) for a staged attachment's chip/modal.
+class AttachmentSnapshot(NamedTuple):
+    """What a staged asset says of itself: the name it goes by, and what people read."""
+
+    name: str | None
+    title: str | None
+    description: str | None
+
+
+def _attachment_snapshot(entry_dir: Path, entry_type: str) -> AttachmentSnapshot:
+    """Best-effort snapshot for a staged attachment's chip/modal.
 
     Taken from the bundle at unpack time so the staged MessageAttachment can
     render without the asset entity existing locally: leaf folder/file name,
@@ -280,6 +298,7 @@ def _attachment_snapshot(entry_dir: Path, entry_type: str) -> "tuple[str | None,
         first = next((p for p in entry_dir.rglob("*") if p.is_file()), None)
         if first is not None:
             name = first.stem
+    title: str | None = None
     description: str | None = None
     if main_path is not None:
         try:
@@ -291,9 +310,10 @@ def _attachment_snapshot(entry_dir: Path, entry_type: str) -> "tuple[str | None,
                 meta = _yaml_load(fm_text) if fm_text else None
             if isinstance(meta, dict):
                 name = str(meta.get("name") or meta.get("title") or name or "") or name
+                title = str(meta.get("title") or "") or None
                 raw_desc = meta.get("description")
                 if raw_desc:
                     description = str(raw_desc)
         except Exception:  # noqa: BLE001 — snapshot is cosmetic, never abort unpack
             pass
-    return name, description
+    return AttachmentSnapshot(name, title, description)

@@ -19,6 +19,7 @@ from typing import (
     Callable,
     ClassVar,
     Dict,
+    Iterable,
     List,
     Literal,
     Optional,
@@ -76,7 +77,7 @@ from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import is_named_id
 from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
-from flow_sdk.tags.grammar import tag_is_within, to_tag, to_tags
+from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tag, to_tags
 
 from .blob_index_entity_model import BLOB_INDEX_VFS_PATH, BlobIndexEntity
 from .entity_env.env_types import EntityEnvVars, EnvVar, EnvVarType
@@ -408,6 +409,22 @@ def _require_tag(name: str) -> str:
     if tag is None:
         raise ValueError(f"{name!r} has nothing a tag can hold (letters, numbers, '_', '-', '.')")
     return tag
+
+
+#: Told after an item got tags it did not have: ``(item, names)``. The layer that defines tags is above this one.
+_tags_attached: list[Callable[["Entity", list[str]], Awaitable[None]]] = []
+
+
+def on_tags_attached(listener):
+    """Register ``listener(item, names)`` for the tags an item just got."""
+    _tags_attached.append(listener)
+    return listener
+
+
+async def tags_attached(item: "Entity", before: Iterable[str]) -> None:
+    if added := [tag for tag in item.tags if tag not in before]:
+        for listener in _tags_attached:
+            await listener(item, added)
 
 
 class Entity(DBEntity):
@@ -1814,8 +1831,12 @@ class Entity(DBEntity):
         is computed and no folder is materialized for it. The indexer's orphan
         sweep reads the same fact off the stored row (a row with no
         ``asset_ref`` is not file-backed, so it is never an orphan candidate).
+
+        One published in its project's hub repo is in a file only once that repo
+        brought it here: written from the row alone it is an empty copy that
+        passes for the asset (a skill that says nothing, in the person's own skills).
         """
-        return True
+        return bool(getattr(self, "asset_ref", None)) or not _in_hub_repo(self.origin)
 
     async def _resolve_repo_parent_container(self, info) -> "Path | None":
         """Container for a REPO child = its parent REPO asset's folder, so the
@@ -2058,6 +2079,10 @@ class Entity(DBEntity):
         re-declared on concrete entity classes.
         """
         return SchemaRegistry.get(self.get_type())
+
+    async def on_installed(self) -> None:
+        """A person installed this received asset here: what its type does at once so it can be used. Nothing starts
+        (that is ``setup_on_receive``, and only when it was asked for)."""
 
     async def setup_on_receive(self, *, project_id: str | None = None, workdir: str | None = None) -> dict:
         """Reception hook: the DisplayTarget to navigate to after this entity is
@@ -2903,7 +2928,11 @@ class Entity(DBEntity):
             if pid and "parent_type_id" in cls.model_fields:
                 sanitized["parent_type_id"] = pid
         existing = await cls.get_one({"id": sanitized["id"]}) if sanitized.get("id") else None
-        if existing is not None and await _definition_travels_by_repo(existing):
+        origin = (data or {}).get("git_origin")
+        if in_repo := _in_hub_repo(origin):
+            sanitized["origin"] = origin  # the row knows where its files are (``is_file_backed``)
+        here = existing is not None and bool(getattr(existing, "asset_ref", None))
+        if here and (in_repo or await _definition_travels_by_repo(existing)):
             # An asset published into its project's hub repo gets its definition back through that repo
             # (pull → index), never through this row: the hub's copy carries the hub's defaults, and saving it
             # printed them into the author's file — a just-published agent read "1 change not published".
@@ -3690,18 +3719,30 @@ class Entity(DBEntity):
         next index of the file would put the old list back. Any other type keeps them in
         the row and its record shadow, which ``save`` already writes.
         """
+        before = self.tags
         self.tags = to_tags(tags)
         await self.save()
         await _write_header_tags(self)
+        await tags_attached(self, before)
         return self
 
+    async def _tag_now(self, name: str) -> str:
+        """``name`` as a tag; an old name is the one it was renamed to."""
+        from flow_sdk.tags.definitions import current_name  # noqa: PLC0415
+
+        return await current_name(_require_tag(name), self)
+
     async def add_tag(self: EntityType, name: str) -> EntityType:
-        tag = _require_tag(name)
+        tag = await self._tag_now(name)
         return self if tag in self.tags else await self.set_tags([*self.tags, tag])
 
     async def remove_tag(self: EntityType, name: str) -> EntityType:
         tag = _require_tag(name)
         return await self.set_tags([t for t in self.tags if t != tag]) if tag in self.tags else self
+
+    async def replace_tag(self: EntityType, old: str, new: str) -> EntityType:
+        """``new`` in the place of ``old``, in one write; just added when ``old`` is not there (any more)."""
+        return await self.set_tags(swap_tag(self.tags, _require_tag(old), await self._tag_now(new)))
 
     # ── context_entities surface ─────────────────────────────────────────
     #
@@ -4415,9 +4456,8 @@ async def _write_header_tags(entity: Entity) -> None:
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
 
     info = SchemaRegistry.get(entity.get_type())
-    spec = getattr(info, "asset_spec", None)
     # A shipped asset's file belongs to the SDK install, never to the person tagging it.
-    if spec is None or info.owns_main_ref or "tags" not in spec.model_fields or entity.system:
+    if info is None or not info.tags_in_header or entity.system:
         return
     record = FSRecord.load_or_none(entity.get_type(), str(entity.id))
     origin = entity._storage_origin(record) if record is not None else None
@@ -4432,6 +4472,7 @@ async def _write_header_tags(entity: Entity) -> None:
 
 async def _http_tag(self: Entity):
     """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove one tag; answers the full list.
+    ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
 
     Named ``tags``, not ``tag``: ``tag`` is an entity TYPE, and ``/graph/tag`` must stay its list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -4441,7 +4482,9 @@ async def _http_tag(self: Entity):
     name = (getattr(info, "sub_path", None) or "").strip("/")
     method = str(getattr(getattr(info, "request", None), "method", "") or "").upper()
     try:
-        await (self.remove_tag(name) if method == "DELETE" else self.add_tag(name))
+        body = await info.get_post_data() if method == "POST" else None
+        old = body.get("replaces") if isinstance(body, dict) else None
+        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(name))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data={"tags": list(self.tags)})
@@ -4570,6 +4613,14 @@ _action_registry.register(
     methods="post",
     types="all",
 )
+
+
+def _in_hub_repo(origin: Any) -> bool:
+    """Are the files of an asset with this ``origin`` in its project's hub repo?"""
+    from flow_sdk.fs_store.origin.fs_origin import resolve_origin_kind  # noqa: PLC0415
+    from flow_sdk.fs_store.origin.hub_repo_origin import HUB_REPO_ORIGIN_KIND  # noqa: PLC0415
+
+    return resolve_origin_kind(origin) == HUB_REPO_ORIGIN_KIND
 
 
 async def _definition_travels_by_repo(entity) -> bool:

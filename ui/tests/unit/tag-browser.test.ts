@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  indexStreamInboxTags,
   indexTags,
   itemCount,
   outdates,
@@ -43,6 +44,45 @@ describe('tag browser', () => {
     expect(subtagCount(root)).toBe(5);
     expect(subtagCount(root, 'file')).toBe(3);
     expect(tagList(root, 'file', 'items').map((t) => t.name)).toEqual(['incoming']);
+  });
+
+  it('roots the Stream Inbox at the configured path and counts distinct messages under active definitions', () => {
+    const scope = 'work.queue';
+    const rows = [
+      { name: 'work.queue.billing', depth: 0 },
+      { name: 'work.queue.billing.refund', depth: 1 },
+      { name: 'work.queue.empty', depth: 0 },
+    ];
+    const definitions = new Map([
+      ['work.queue.billing.refund', { title: 'Cash back', color: '#22c55e', icon_key: 'Banknote' }],
+      ['work.queue.empty', { title: 'Waiting' }],
+    ]);
+    const direct = { type: 'flow_message', id: 'direct' };
+    const { tags } = indexStreamInboxTags(scope, rows, definitions, {
+      nodes: [
+        tag('work.queues'),
+        tag('work.queue.retired'),
+        { type: 'flow_message', id: 'one' },
+        direct,
+        { type: 'file', id: 'one' },
+      ],
+      edges: [
+        child(scope, 'work.queue.billing'),
+        bound('flow_message', 'work.queue.billing'),
+        bound('flow_message', 'work.queue.billing.refund'),
+        bound('file', 'work.queue.empty'),
+        { kind: 'bound', from: direct, to: tag(scope) },
+      ],
+    });
+    expect([...tags.keys()]).toEqual(['', ...rows.map((row) => row.name)]);
+    expect(tags.get('')!.label).toBe('Queue');
+    expect(tags.get('work.queue.billing.refund')).toMatchObject({
+      parent: 'work.queue.billing',
+      label: 'Cash back',
+      color: '#22c55e',
+      iconKey: 'Banknote',
+    });
+    expect([...tags.values()].map((t) => t.items.size)).toEqual([2, 1, 1, 0]);
   });
 
   it('keeps empty and stale page links in range', () => {

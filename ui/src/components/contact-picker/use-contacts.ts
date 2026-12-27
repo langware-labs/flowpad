@@ -29,6 +29,9 @@ export function participantFromContact(u: User): ConversationParticipant {
   return participant;
 }
 
+/** One list while there are none to read: what is computed from the contacts is computed once, not on every render. */
+const NOBODY: User[] = [];
+
 /**
  * The single contact source: all known ``User`` entities minus ``excludeUserId``
  * (typically the local user). Shared by ContactPicker (typeahead) and
@@ -39,7 +42,7 @@ export function useContacts(
   enabled: boolean = true,
 ): { contacts: User[]; refetch: () => void } {
   const usersRequest = useMemo(() => new QueryRequest({ type: User.type }), []);
-  const { data: allUsers = [], refetch } = useEntitiesQuery<User>(usersRequest, { enabled });
+  const { data: allUsers = NOBODY, refetch } = useEntitiesQuery<User>(usersRequest, { enabled });
   const contacts = useMemo(
     // The excluded user is named by their hub id or by their row's own id: callers hold either.
     () => allUsers.filter((u) => !excludeUserId || (u.id !== excludeUserId && u.user_id !== excludeUserId)),

@@ -97,6 +97,10 @@ logger = logging.getLogger(__name__)
 # per CHANGE (asking and getting the same answer emits nothing), carrying nothing. The key menu reads again.
 # `cloud_driver.changed` says the same of a cloud's command line (signed in or out, its login's browser).
 # `browsers.changed` says the same of this computer's browsers: the menu and every channel's browser read again.
+# `asset_exchange.changed` says an asset of one conversation (the target) began installing, arrived, failed, went, or
+# the hub answered about it: one frame per such change, carrying nothing; the conversation reads its assets again.
+# `context.changed` says what an entity (the target) is linked to changed, in either direction: one frame per save that
+# adds or removes a link, carrying nothing; its list reads again. Passed on only while a page watches the entity.
 FORWARDED_TAG_PATTERNS: list[str] = [
     "app.ready",
     "graph_workflow.*",
@@ -116,7 +120,13 @@ FORWARDED_TAG_PATTERNS: list[str] = [
     "secrets.changed",
     "cloud_driver.changed",
     "browsers.changed",
+    "asset_exchange.changed",
+    "context.changed",
 ]
+
+#: Said of far more entities than any page shows (a mail sync links messages by the thousand): passed on only for a
+#: target some page watches.
+WATCHED_ONLY = frozenset({"context.changed"})
 
 #: Envelopes retained for the Signals feed's initial paint. Bounded because the
 #: bus persists nothing (law 4) — this is a debug tail, never a log.
@@ -191,6 +201,11 @@ def _retainable(event: FlowEvent) -> dict[str, Any]:
 
 
 async def _forward(event: FlowEvent) -> None:
+    if event.tag in WATCHED_ONLY:
+        from flow_sdk.app.actions.watch_registry import get_watched_by
+
+        if not get_watched_by(event.target):
+            return
     # Recorded before the send: what reached the app is not the interesting
     # question here, and a client-side failure must not blind the feed.
     _recent.append(_retainable(event))

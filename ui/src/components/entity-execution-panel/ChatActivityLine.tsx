@@ -130,6 +130,7 @@ export function ActivityLineView({
   label,
   elapsed,
   trailing,
+  clockFollows = false,
   className,
 }: {
   activity: CurrentActivity | null;
@@ -137,9 +138,12 @@ export function ActivityLineView({
   label: string;
   elapsed: string | null;
   trailing?: ReactNode;
+  /** The clock right after the words, not at the end of the line. */
+  clockFollows?: boolean;
   className?: string;
 }) {
   const ActivityIcon = activity?.icon;
+  const words = cn('min-w-0 truncate', !clockFollows && 'flex-1');
 
   // Flex discipline, and the reason the detail is readable at all: every fixed
   // part is `shrink-0` and the detail is the ONE flexible item (`flex-1
@@ -165,14 +169,14 @@ export function ActivityLineView({
             <span
               data-testid="chat-activity-detail"
               title={activity.title}
-              className="min-w-0 flex-1 truncate font-mono text-[11px] opacity-80"
+              className={cn(words, 'font-mono text-[11px] opacity-80')}
             >
               {activity.detail}
             </span>
           )}
         </>
       ) : (
-        <span data-testid="chat-activity-label" className="min-w-0 flex-1 truncate">
+        <span data-testid="chat-activity-label" className={words}>
           {label}
         </span>
       )}

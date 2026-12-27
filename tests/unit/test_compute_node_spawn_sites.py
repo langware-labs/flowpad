@@ -130,6 +130,42 @@ async def test_scan_create_process_fresh_path_constructs_with_post_refactor_fiel
 
 
 @pytest.mark.asyncio
+async def test_create_process_can_leave_the_start_and_the_first_prompt_to_the_view():
+    """``start_worker: false``: the tab opens without waiting for the worker. Nothing starts or drains
+    here, and the first prompt stays queued for the terminal view's ``open``."""
+    calls: list = []
+
+    class UnstartedProc(_InstalledHarness):
+        id, type = "unstarted-1", "agentic_process"
+        queue = SimpleNamespace(enqueue=lambda prompt, source: calls.append(("queued", prompt)))
+
+        def __init__(self, **kwargs):
+            pass
+
+        async def save(self, owner=None):
+            calls.append("saved")
+
+        async def start_pty(self, **kwargs):
+            calls.append("started")
+
+        def _schedule_queue_drain(self, source):
+            calls.append("drained")
+
+        def model_dump(self, mode=None):
+            return {"id": self.id}
+
+    context = {"workdir": "/tmp/proj", "worker_type": "claude_code"}
+    info = _make_request_info({"context": context, "visible": True, "start_worker": False, "launch_prompt": "hi"})
+    with patch(_PATCH_REQ_SCAN, return_value=info), patch(
+        "flow_sdk.builtin.agentic_process.AgenticProcess", UnstartedProc
+    ):
+        answer = await _make_compute_node()._scan_create_process()
+
+    assert answer.data["id"] == "unstarted-1"
+    assert calls == ["saved", ("queued", "hi")]
+
+
+@pytest.mark.asyncio
 async def test_scan_create_process_headless_does_not_eagerly_start():
     """Headless (visible=False) processes manage their lifecycle per-turn via
     ``headless_prompt``. Eagerly calling ``start()`` here pre-allocates a

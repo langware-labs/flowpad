@@ -288,6 +288,7 @@ def resolve_asset_collisions(
     # ignore rules could evict it. Live candidates are deliberately NOT filtered:
     # those come from a walk that already applied the policy, or from an explicit
     # "index this exact file" request, which outranks it.
+    from flow_sdk.config import is_running_install_path  # noqa: PLC0415
     from flow_sdk.fs_store.gitignore import FlowIgnore, is_under_denylisted_dir  # noqa: PLC0415
 
     flowignore = FlowIgnore()
@@ -332,8 +333,9 @@ def resolve_asset_collisions(
         prior = previous.get(key, ())
         first_seen = {item.path: item.first_seen_at for item in prior}
 
+        collided = len(paths) > 1
         git_introduced: dict[str, datetime | None] = {}
-        if len(paths) > 1:
+        if collided:
             for path in sorted(paths):
                 introduced = known[path] if path in known else probed.get(path)
                 git_introduced[path] = _utc(introduced) if introduced is not None else None
@@ -345,11 +347,16 @@ def resolve_asset_collisions(
         # never explained, so its stat() would buy nothing on every asset in
         # the corpus.
         birth_times = (
-            {path: _trusted_birth_time(path) for path in sorted(paths)} if len(paths) > 1 else {}
+            {path: _trusted_birth_time(path) for path in sorted(paths)} if collided else {}
         )
+
+        # A shipped asset is the code of ONE install: the running one's copy wins over a checkout's
+        # or an older install's, however long those are known.
+        elsewhere = {path: collided and not is_running_install_path(path) for path in paths}
 
         def rank(path: str) -> tuple[Any, ...]:
             return (
+                elsewhere[path],
                 *_rank_time(git_introduced.get(path)),
                 *_rank_time(birth_times.get(path)),
                 *_rank_time(first_seen.get(path)),
@@ -357,14 +364,13 @@ def resolve_asset_collisions(
             )
 
         ranked_paths = sorted(paths, key=rank)
-        collided = len(ranked_paths) > 1
         # Name the signal that actually separated the primary from the
         # runner-up by walking the same cascade ``rank`` uses, in the same
         # order — one declaration, so a reorder can't leave the label behind.
         basis = ""
         if collided:
             top, second = ranked_paths[0], ranked_paths[1]
-            basis = next(
+            basis = "running" if elsewhere[top] != elsewhere[second] else next(
                 (
                     name
                     for name, probe in (

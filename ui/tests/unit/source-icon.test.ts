@@ -30,4 +30,10 @@ describe('sourceGlyphs', () => {
     expect(sourceGlyphs(own, 'whatsapp')).toEqual({ Base: lucideByName('WhatsApp'), Badge: null });
     expect(sourceGlyphs(agentSpec, 'gmail')).toEqual({ Base: lucideByName('Mail'), Badge: null });
   });
+  it('keeps the brand as the badge of an icon somebody gave the source', () => {
+    const whatsapp = { icon_name: 'WhatsApp', group_icon_name: 'WhatsApp' };
+    expect(sourceGlyphs(whatsapp, 'whatsapp', 'Rocket')).toEqual({ Base: lucideByName('Rocket'), Badge: lucideByName('WhatsApp') });
+    // Drawn in a pack that is not here: the brand, not a blank.
+    expect(sourceGlyphs(whatsapp, 'whatsapp', 'my-icons-d4c1aa.robot').Base).toBe(lucideByName('WhatsApp'));
+  });
 });

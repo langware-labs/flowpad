@@ -163,9 +163,9 @@ test("a task's editor sends you to its conversation instead of a second comment 
   const { conv, task } = requests['editor'];
   const bob = await person(BOB);
   await open(bob, `/dock/assets/editor/task/typeid/task-${task}`);
-  await expect(bob.getByTestId('task-discuss-in-conversation')).toBeVisible();
+  await expect(bob.getByTestId('task-related-message')).toBeVisible();
   await expect(bob.locator('textarea[placeholder^="Add a comment"]')).toHaveCount(0);
   await shot(bob, '8-bob-editor');
-  await bob.getByTestId('task-discuss-in-conversation').getByRole('button').click();
+  await bob.getByTestId('task-related-message').click();
   await bob.waitForURL(new RegExp(`/dock/conversation/${conv}`));
 });

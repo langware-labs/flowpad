@@ -9,9 +9,10 @@ with their times, and never saying that a sentence is done:
 2. the voice asks its client (the request carries no text), says a filler, and waits for the answer;
 3. it reads the answer out and the caller hangs up.
 
-``talks_over``: the caller says this while the answer is being read. ``drops``: the line dies while the
-agent works. What the client sent is kept (``requests``, ``frames``), and what the voice said on calls that
-ran their course (``spoken``).
+``talks_over``: the caller says this while the answer is being read. ``talks_on``: and this while the agent
+works. ``drops``: the line dies while the agent works. What the client sent is kept (``requests``, ``frames``),
+what the voice said on calls that ran their course and what it was told to say, once said to its end
+(``spoken``): a client that closes the call cuts what is being said, as the provider does.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from typing import Any, Optional
 
 GREETING = "Hello, how can I help?"
 FILLER = "Let me check that."
+#: How long the voice takes to begin what it is told to say, and between its two halves.
+BREATH = 0.1
 SDP_ANSWER = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=fake-answer\r\n"
 
 
@@ -31,6 +34,7 @@ class FakeLive:
     def __init__(self):
         self.utterance = "What is on my plate today?"
         self.talks_over = ""
+        self.talks_on = ""
         self.drops = False
         #: The account the key belongs to is refused (a call then cannot be taken).
         self.refuses = False
@@ -118,7 +122,7 @@ class FakeLive:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.requests.append(("attach", request.match_info["session_id"]))
-        line = _Line(ws, self.frames)
+        line = _Line(ws, self.frames, self.spoken)
         # The call runs its course, or ends when the client closes it.
         tasks = [asyncio.get_running_loop().create_task(t) for t in (self._talk(line, request), line.read())]
         try:
@@ -139,15 +143,21 @@ class FakeLive:
         await asking.rest()
         await line.send({"type": "session.delegation.created", "delegation": {"id": "dlg_1"}, "offset_ms": asking.end_ms})
         await line.sentence("output", FILLER, at=asking.end_ms + 1000).whole()
+        if self.talks_on:
+            more = line.sentence("input", self.talks_on, at=line.spoken_ms)
+            await more.half()
+            await asyncio.sleep(3 * BREATH)  # the agent has answered by now
+            await more.rest()
         if self.drops:
-            self.spoken += [GREETING, FILLER]
             request.transport.abort()  # no goodbye: the socket is just gone
             return
-        answer = line.sentence("output", await line.told())
-        await answer.half()
-        if self.talks_over:
-            await line.sentence("input", self.talks_over, at=answer.end_ms).whole()
-        await answer.rest()
+        told = await line.told()
+        async with line.voice:
+            answer = line.sentence("output", told)
+            await answer.half()
+            if self.talks_over:
+                await line.sentence("input", self.talks_over, at=answer.end_ms).whole()
+            await answer.rest()
         self.spoken += [GREETING, FILLER, answer.text]
         await line.send({"type": "session.closed", "reason": "remote_hangup"})
 
@@ -155,8 +165,10 @@ class FakeLive:
 class _Line:
     """One call's sideband: sentences out in fragments, each stamped with its time on the call."""
 
-    def __init__(self, ws, frames: list[dict]):
-        self.ws, self.frames = ws, frames
+    def __init__(self, ws, frames: list[dict], spoken: list[str]):
+        self.ws, self.frames, self.spoken = ws, frames, spoken
+        #: The voice says one thing at a time.
+        self.voice = asyncio.Lock()
         #: When the voice's last sentence ends.
         self.spoken_ms = 0
         self._told: "asyncio.Queue[str]" = asyncio.Queue()
@@ -165,18 +177,33 @@ class _Line:
         await self.ws.send_json({"event_id": "e", **event})
 
     async def read(self) -> None:
-        async for msg in self.ws:
-            frame = json.loads(msg.data)
-            self.frames.append(frame)
-            if frame["type"] == "session.instructions.append":
-                text = frame["content"].split("<say>", 1)[1].split("</say>", 1)[0]
-                if frame["delegation_id"] is None:  # not the answer it waits for: said at once
-                    await self.sentence("output", text).whole()
-                else:
-                    self._told.put_nowait(text)
-            elif frame["type"] == "session.close":
-                await self.send({"type": "session.closed", "reason": "close_requested"})
-                return
+        saying: list[asyncio.Task] = []
+        try:
+            async for msg in self.ws:
+                frame = json.loads(msg.data)
+                self.frames.append(frame)
+                if frame["type"] == "session.instructions.append":
+                    text = frame["content"].split("<say>", 1)[1].split("</say>", 1)[0]
+                    await self.send({"type": "session.instructions.appended"})
+                    if frame["delegation_id"] is None:  # not the answer it waits for: said at once
+                        saying.append(asyncio.get_running_loop().create_task(self._say(text)))
+                    else:
+                        self._told.put_nowait(text)
+                elif frame["type"] == "session.close":
+                    await self.send({"type": "session.closed", "reason": "close_requested"})
+                    return
+        finally:
+            for task in saying:
+                task.cancel()
+
+    async def _say(self, text: str) -> None:
+        async with self.voice:
+            await asyncio.sleep(BREATH)
+            sentence = self.sentence("output", text)
+            await sentence.half()
+            await asyncio.sleep(BREATH)
+            await sentence.rest()
+            self.spoken.append(text)
 
     async def told(self) -> str:
         """The agent's answer, as the client hands it over."""

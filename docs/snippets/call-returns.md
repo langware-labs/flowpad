@@ -202,6 +202,8 @@ class ComputeOpSpec(AssetDocumentSpec):       # compute_op.json
     setup: Text                               # setup.md — what an agent or a model is given
     setup_timeout_seconds: float | None       # how long an assist agent gets; unset ⇒ SETUP_TIMEOUT (10 min)
     log: CallLogSpec | None                   # every call a dataset row in temp, with its run's trace
+    icon: str | None                          # its own icon; unset ⇒ the type's (docs/icons.md)
+    icon_pack: str | None                     # the pack that icon is in, when somebody made it
 ```
 
 ```jsonc

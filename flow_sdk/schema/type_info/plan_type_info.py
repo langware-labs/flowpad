@@ -14,6 +14,7 @@ PLAN = TypeInfo(
     shape=File(ext=".md"),
     editor="markdown",
     icon="FileText",
+    icon_field="icon",
     browseable_by=ViewMode.ADVANCED,
     indexed_by_default=True,
     api_visible=True,

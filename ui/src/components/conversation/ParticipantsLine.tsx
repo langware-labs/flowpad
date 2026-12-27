@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { contactToParticipant, dataContext, foldAddress, sameProfile, type Conversation, type ConversationParticipant, type TypeId } from '@sdk';
+import { accountKey, contactToParticipant, dataContext, foldAddress, type Conversation, type ConversationParticipant, type TypeId } from '@sdk';
 import { ContactsGroupDialog } from '@src/components/contact-picker/ContactsGroupDialog';
 import { ContactName } from '@src/components/contacts/ContactName';
 import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
@@ -48,7 +48,8 @@ function PeopleLine({ conversation, typeId, answeringId, end }: ParticipantsProp
   const showTrust = dataContext.caps.localFiles && dataContext.caps.attended;
   const room = conversation.room;
   // A room is drawn as its chip, never as a person (a conversation stamped before rooms listed it as one).
-  const participants = useParticipants(conversation, typeId, showTrust).filter((p) => !room || !sameProfile(room, p.channel, p.address));
+  const roomKey = room && accountKey(room.channel, room.address);
+  const participants = useParticipants(conversation, typeId, showTrust).filter((p) => accountKey(p.channel, p.address) !== roomKey);
   const { trust } = useTrust();
   const { attributionForConversation } = useChannelAttribution();
   const { projects } = useStakeholderProjects(showTrust && conversation.isChannel);
@@ -120,7 +121,7 @@ function PeopleLine({ conversation, typeId, answeringId, end }: ParticipantsProp
         ) : (
           // A Flowpad member: the name opens what they are (a person's card, the agent, the team).
           <ContactName
-            contact={p.isSelf ? null : p.contact}
+            contact={p.contact}
             className="truncate font-medium text-foreground"
             testId="participant-name"
           >

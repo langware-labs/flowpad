@@ -102,8 +102,8 @@ describe('a row', () => {
   });
 });
 
-describe('the counter', () => {
-  it('counts what today lists and waits for an answer: nothing cancelled, answered, my own, or of another day', () => {
+describe('unanswered today', () => {
+  it('holds what today lists and waits for an answer: nothing cancelled, answered, my own, or of another day', () => {
     const waits = { my_answer: 'none' } as const;
     const entries = [
       entry('later today', at(16, 15), at(16, 16), waits),
@@ -115,7 +115,11 @@ describe('the counter', () => {
       entry('yesterday', at(15, 9), at(15, 10), waits),
       entry('tomorrow', at(17, 9), at(17, 10), waits),
     ];
-    expect(unansweredToday(entries, NOW)).toBe(3);
+    expect(unansweredToday(entries, NOW).map((e) => e.data.title)).toEqual([
+      'began yesterday, still on',
+      'earlier today',
+      'later today',
+    ]);
   });
 });
 
@@ -139,7 +143,7 @@ describe('automation runs', () => {
     ]);
     // The day also holds its runs on their own, in the same order: several are listed as one row.
     expect(today.runs.map((row) => row.run.name)).toEqual(['watch', 'summary', 'deploy check']);
-    expect(unansweredToday(rows, NOW)).toBe(0);
+    expect(unansweredToday(rows, NOW)).toEqual([]);
   });
 
   it("keeps today's runs upcoming and yesterday's past; a run at a time reads as that time alone", () => {

@@ -17,6 +17,7 @@ SPEC = TypeInfo(
     indexed_by_default=True,
     browseable_by=ViewMode.STANDARD,
     icon="FileText",
+    icon_field="icon",
     api_visible=True,
     index_fields=["name", "spec_type"],
     asset_class="repo",

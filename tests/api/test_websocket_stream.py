@@ -20,7 +20,7 @@ def receive_reply(ws):
     """Entity and tag broadcasts share the connection with request replies."""
     while True:
         message = ws.receive_json()
-        if message["message_type"] not in ("data_op_msg", "tag_msg"):
+        if message["message_type"] not in ("data_op_msg", "tag_msg", "broadcast"):
             return message
 
 
@@ -28,6 +28,7 @@ def test_receive_reply_preserves_reply_after_broadcasts():
     messages = iter([
         {"message_type": "data_op_msg", "data": {}},
         {"message_type": "tag_msg"},
+        {"message_type": "broadcast", "broadcast_type": "worker_history_changed"},
         {"message_type": "pong", "text": "after-binary"},
     ])
 

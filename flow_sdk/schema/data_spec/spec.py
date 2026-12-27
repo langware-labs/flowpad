@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import types
 from enum import Enum
 from pathlib import PurePath
@@ -62,6 +63,8 @@ from flow_sdk.tags.grammar import normalize_tag
 # form edited away in a data schema is a class nobody annotates any more, and
 # it must be freed with the declared class that held it.
 _COMPILED: "WeakValueDictionary[str, type]" = WeakValueDictionary()
+# Two threads compiling one form get ONE class: values of two equal-looking classes never compare equal.
+_COMPILED_LOCK = threading.Lock()
 
 
 class DataSpec(BaseModel):
@@ -293,7 +296,8 @@ def _compile(form: Any) -> type:
             __authoring__=(ClassVar[Any], form),
             **{name: _field_def(child) for name, child in form.items()},
         )
-        _COMPILED[key] = hit
+        with _COMPILED_LOCK:   # around the keeping alone: compiling takes the declared kinds' own lock
+            hit = _COMPILED.setdefault(key, hit)
     return hit
 
 

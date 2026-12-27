@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { ArrowUpCircle, KeyRound, Lock, MoreVertical, Trash2, UserPlus, type LucideIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpCircle, KeyRound, Loader2, Lock, MoreVertical, Trash2, UserPlus, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
 import { DeviceCode, RemoteControlTimeLeft } from '@src/components/remote-control/RemoteControlPanel';
 import { UnlockFailureText } from '@src/components/remote-control/UnlockFailureText';
 import { PHONE_SHEET, UnlockRemoteControlSheet } from '@src/components/remote-control/UnlockRemoteControlSheet';
@@ -11,12 +12,66 @@ import { useOpenRemoteControlConversation, useUnlockAndOpen } from './RemoteAcce
 
 const WIDE = 'h-11 w-full text-sm';
 
+/** "Starting · 0:08", counting from `since` (epoch ms). */
+export function StartingFor({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <>
+      <Trans>Starting</Trans>
+      {' · '}
+      <span className="tabular-nums">{formatClock(now - since)}</span>
+    </>
+  );
+}
+
+/**
+ * The one button of a cloud machine: Open; once pressed it waits for the machine and opens by itself; and
+ * Try again after a start that failed.
+ */
+export function OpenMachineButton({
+  opening,
+  failed,
+  disabled,
+  onOpen,
+}: {
+  opening: boolean;
+  failed: boolean;
+  disabled?: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <Button
+      className={opening ? `${WIDE} text-[var(--mobile-quiet)] disabled:opacity-100` : WIDE}
+      variant={opening ? 'outline' : 'default'}
+      onClick={onOpen}
+      disabled={disabled || opening}
+      data-testid="sandbox-open"
+      data-state={opening ? 'opening' : failed ? 'failed' : 'ready'}
+    >
+      {opening ? (
+        <>
+          <Loader2 className="animate-spin" aria-hidden />
+          <Trans>Opens when ready</Trans>
+        </>
+      ) : failed ? (
+        <Trans>Try again</Trans>
+      ) : (
+        <Trans>Open</Trans>
+      )}
+    </Button>
+  );
+}
+
 export interface PhoneMachineCardProps {
   /** The machine's name, as a sentence says it (no "@"). */
   name: string;
   Icon: LucideIcon;
   /** "Running", and the dot's colour class. */
-  status: string;
+  status: React.ReactNode;
   dot: string;
   /** A person's own machine seen from another device: its compute_node typeid. Null for any other machine. */
   nodeTypeId: string | null;
@@ -150,7 +205,7 @@ export function PhoneMachineCard({
 
   return (
     <div
-      className="flex flex-col gap-4 rounded-2xl border border-border bg-card py-4 pe-3 ps-5"
+      className="flex flex-col gap-4 rounded-2xl border border-border bg-[var(--mobile-card)] py-4 pe-3 ps-5"
       data-testid="remote-machine-card"
       data-state={view?.state}
     >

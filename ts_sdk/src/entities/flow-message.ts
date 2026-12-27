@@ -326,6 +326,9 @@ export function isAttachmentMissing(
  *  - received:  recipient read it (✓✓ blue) */
 export type DeliveryStatus = 'draft' | 'pending_send' | 'created' | 'sent' | 'delivered' | 'received';
 
+/** How far the agent a message is for has come: its machine starts, it works, or its machine could not start. */
+export type HandlingState = 'starting' | 'working' | 'failed';
+
 /** What a draft remembers beyond the message itself: its composer's thread and its send choices. */
 export interface MessageDraftOptions {
   thread_id?: string | null;
@@ -476,6 +479,13 @@ export interface IFlowMessage extends IEntity {
   received_at?: string | null;
   /** Set by the hub while the recipient agent works on an answer: the sender's "working…". */
   handling_at?: string | null;
+  /** Hub-written, beside `handling_at`: how far that agent is. Absent = working, with nothing more to say. */
+  handling_state?: HandlingState | null;
+  /** The agent's name, as this conversation shows it. */
+  handling_by?: string | null;
+  /** What it is doing now: a transcript operation (`file_read`, `shell_command`, …) and, for a file, its name. */
+  handling_doing?: string | null;
+  handling_detail?: string | null;
   /** EVENT time — when the human sent this on its original channel. Written
    *  only by the backend stream inbox projection (from SourceItem.occurred_at);
    *  None for authored and hub-synced messages, whose event time is their
@@ -661,6 +671,8 @@ export function itRequestOf(metadata: Record<string, unknown> | null | undefined
   };
 }
 
+const HANDLING_FIELDS = ['handling_at', 'handling_state', 'handling_by', 'handling_doing', 'handling_detail'] as const;
+
 @registerEntity
 export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage {
   message_processing?: MessageProcessing | null;
@@ -681,6 +693,10 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   received_at?: string | null;
   /** Set by the hub while the recipient agent works on an answer: the sender's "working…". */
   handling_at?: string | null;
+  handling_state?: HandlingState | null;
+  handling_by?: string | null;
+  handling_doing?: string | null;
+  handling_detail?: string | null;
   sent_at?: string | null;
   draft_options?: MessageDraftOptions | null;
   kind?: FlowMessageKind;
@@ -863,6 +879,10 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.delivered_at = entity.delivered_at ?? null;
     this.received_at = entity.received_at ?? null;
     this.handling_at = entity.handling_at ?? null;
+    this.handling_state = entity.handling_state ?? null;
+    this.handling_by = entity.handling_by ?? null;
+    this.handling_doing = entity.handling_doing ?? null;
+    this.handling_detail = entity.handling_detail ?? null;
     this.sent_at = entity.sent_at ?? null;
     this.draft_options = entity.draft_options ?? null;
     this.kind = entity.kind ?? FlowMessageKind.USER;
@@ -897,6 +917,12 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.reactions = entity.reactions ?? [];
     this.rsvp = entity.rsvp ?? '';
     this.mark = entity.mark ?? null;
+  }
+
+  /** A whole message that arrives without the mark says it was taken off: a row's empty fields are not sent. */
+  protected onEntityUpdate(data: Partial<IFlowMessage>): void {
+    if (!('sender_id' in data || 'delivery_status' in data)) return;
+    for (const field of HANDLING_FIELDS) if (!(field in data)) data[field] = null;
   }
 
   /** Answer the calendar invite this channel message carries. A channel's refusal throws, saying why. */

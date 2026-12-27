@@ -368,7 +368,7 @@ def test_show_unknown_thread_fails(conv_cli):
 
 @pytest.fixture
 def contacts(conv_cli, monkeypatch):
-    """Two rows for one person (roster: hub id only; another: hub id + email), plus a namesake."""
+    """One person learned twice (a roster: hub id only; then hub id + email), plus two namesakes."""
     from flow_sdk.cli.commands import contacts_cmd
 
     monkeypatch.setattr(contacts_cmd, "discover_port", lambda: conv_cli_port(conv_cli))
@@ -380,7 +380,7 @@ def contacts(conv_cli, monkeypatch):
         {"name": f"Nir {tag}", "email": f"nir2-{tag}@example.com", "user_id": f"hub-nir2-{tag}"},
     ]
     for r in rows:
-        assert requests.post(f"{conv_cli.base}/api/v1/graph/user", json=r, timeout=10).ok
+        assert requests.post(f"{conv_cli.base}/api/v1/graph/contact-add", json=r, timeout=10).ok
     return tag
 
 

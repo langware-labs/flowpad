@@ -14,14 +14,9 @@ import { MOBILE_QUERY } from './mobile-query';
 export { MOBILE_QUERY };
 
 // A browser may connect to the very same local backend as the desktop app.
-// Use the preload bridge, not the backend's capabilities, to distinguish them.
-const preview = import.meta.env.VITE_MOBILE_LAYOUT === 'true';
-export const desktopShell = preview && isElectronShell();
-
-export function useMobileLayout(): boolean {
-  const phone = useIsMobile();
-  return preview && phone;
-}
+// Use the preload bridge, not the backend's capabilities, to distinguish them: the app's own window keeps
+// the desktop layout at any width.
+export const desktopShell = isElectronShell();
 
 // One MediaQueryList and one real listener for every reader, however many components subscribe.
 // Rebuilt only if `window.matchMedia` itself is swapped (a test's stub).

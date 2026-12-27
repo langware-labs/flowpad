@@ -151,7 +151,9 @@ async def _type_and_expect(shell, text, pattern):
         async def read():
             return await feed.next() or None
 
-        await shell.write_then_submit(text)
+        for keys in (text.encode(), b"\r"):  # as keys, not a paste: an arrow key is one of them
+            await shell.wait_for_input_ready()
+            await shell.write_raw(keys)
         assert await pump_composer_ready(re.compile(pattern, re.I), b"", read)
 
 

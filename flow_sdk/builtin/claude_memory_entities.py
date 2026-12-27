@@ -20,6 +20,7 @@ from flow_sdk.core.entity.context_data_schemas import (
     MarkdownContextData,
     PlanContextData,
 )
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.fs_store.fs_ref.base import FSRef
 from flow_sdk.schema.data_spec.statement_doc_spec import StatementDocSpec
 from flow_sdk.tags.grammar import tag_is_within
@@ -87,7 +88,7 @@ class Markdown(Entity):
     context_data_schema: ClassVar[Type] = MarkdownContextData
 
 
-class Docs(Markdown):
+class Docs(OwnIcon, Markdown):
     type: str = APIField(default="markdown")
     title: str = APIField(default="")
     # Hub storage is entity-scoped and canonical, independent of the sender's
@@ -114,7 +115,7 @@ class ClaudeRules(Markdown):
     asset_type: str = APIField(default="rule")
 
 
-class ClaudePlan(Markdown):
+class ClaudePlan(OwnIcon, Markdown):
     type: str = APIField(default="plan")
     asset_type: str = APIField(default="plan")
     context_data_schema: ClassVar[Type] = PlanContextData

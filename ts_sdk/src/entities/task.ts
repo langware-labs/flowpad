@@ -7,6 +7,7 @@ import { TypeId } from '../models/TypeId';
 import { DockPointerData } from '../models/DockPointer';
 import { IEntity, EntityMerge } from '../IEntity';
 import type { GitOrigin } from '../models/GitOrigin';
+import { samePerson } from '../models/ContactProfile';
 import { normalizeEmail } from '../utils/utils';
 import type { ComputeCall } from './compute-op';
 import type { ConversationParticipant } from './conversation';
@@ -40,15 +41,6 @@ export interface TaskPerson {
 
 /** Who is asking "is this mine": a person, or a bare email. */
 export type TaskViewer = TaskPerson | string | null | undefined;
-
-/** Are these one person? The ids decide when both sides have one; else the emails do. */
-export function samePerson(a: TaskViewer, b: TaskViewer): boolean {
-  const [x, y] = [a, b].map((p) => (typeof p === 'string' ? { email: p } : p));
-  if (!x || !y) return false;
-  if (x.user_id && y.user_id) return x.user_id === y.user_id;
-  const email = normalizeEmail(x.email);
-  return !!email && email === normalizeEmail(y.email);
-}
 
 type Assigned = Pick<ITask, 'assignee_id' | 'assignee'>;
 type Reported = Pick<ITask, 'reporter_id' | 'reporter'>;

@@ -20,9 +20,9 @@ export function onReconnected(connection: ConnectionManager, catchUp: () => void
 }
 
 /** Call `handler` whenever what `tag` is about must be read again: the backend said so, or the connection came
- *  back (an event missed, or a restarted backend). Answers how to stop. */
-export function onNews(tag: string, handler: () => void): () => void {
-  const off = EventBus.on(tag, handler);
+ *  back (an event missed, or a restarted backend). `target`: only news of that one. Answers how to stop. */
+export function onNews(tag: string, handler: () => void, target?: string): () => void {
+  const off = EventBus.on(tag, handler, { target });
   const offReconnect = onReconnected(connectionManager, handler);
   return () => {
     off();

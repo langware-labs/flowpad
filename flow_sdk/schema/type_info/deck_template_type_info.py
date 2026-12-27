@@ -21,6 +21,7 @@ class DeckTemplateMeta(BaseMeta):
 DECK_TEMPLATE = TypeInfo(
     type_name=EntityType.DECK_TEMPLATE,
     icon="Presentation",
+    icon_field="icon",
     browseable_by=ViewMode.ADVANCED,
     creatable=True,
     indexed_by_default=True,

@@ -149,17 +149,17 @@ test('1. nothing connected', async ({ page }) => {
   await expect(page.getByText('Nothing coming up')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Flowpad — your own events/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Automations — when your automations run/ })).toBeVisible();
-  await expect(page.getByTestId('connect-calendar')).toHaveText('Connect Google Calendar');
+  await expect(page.getByTestId('connect-calendar')).toHaveText(['Connect Google Calendar', 'Connect Outlook Calendar']);
 
   await page.getByTestId('calendar-add').click();
   const offered = page.getByRole('dialog').locator('[data-testid^=provider-]');
-  await expect(offered).toHaveCount(1);
-  await expect(offered).toHaveAttribute('data-testid', 'provider-google_calendar');
+  const ids = (els: Element[]) => els.map((el) => el.getAttribute('data-testid')).sort();
+  await expect.poll(() => offered.evaluateAll(ids)).toEqual(['provider-google_calendar', 'provider-outlook_calendar']);
 });
 
 test('2. add it, finish the sign-in later', async ({ page }) => {
   await open(page);
-  await page.getByTestId('connect-calendar').click();
+  await page.getByTestId('connect-calendar').filter({ hasText: NAME }).click();
   const dialog = await pointAtDouble(page);
   await expect(dialog.getByTestId('ds-scope')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Add source' }).click();
@@ -174,9 +174,8 @@ test('3. signed in, the entries arrive by day', async ({ page }) => {
   await tell('/connect');
   await page.getByTestId('channel-warnings-chip').click();
   await page.getByTestId('attached-channel-verify').click();
-  await expect(page.getByRole('dialog')).toContainText('4 of 4 set up');
-  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  await page.getByTestId('calendar-refresh').click();
+  await expect(page.getByTestId('source-setup-dialog')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0); // set up: it closes itself, and the entries come unasked
   await expect(rows(page)).toHaveCount(3);
   await expect(page.getByTestId('calendar-day').first()).toContainText('Tomorrow');
   await expect(row(page, 'Release planning').getByTestId('calendar-entry-chip')).toHaveText('Not answered');
@@ -215,7 +214,11 @@ test('5. answer an invitation', async ({ page }) => {
   const counter = page.locator('[data-rail-item=calendar]');
   await expect(counter).toHaveText('2');
 
-  await row(page, 'Team lunch').click();
+  const pending = page.getByTestId('calendar-pending');
+  await expect(pending).toHaveText('2 pending events');
+  await pending.click();
+  await expect(page.getByTestId('calendar-pending-row')).toHaveCount(2);
+  await page.getByTestId('calendar-pending-row').filter({ hasText: 'Team lunch' }).click();
   const card = page.getByTestId('calendar-entry');
   const maybe = card.getByTestId('calendar-invite-tentative');
   await expect(maybe).toHaveAttribute('aria-pressed', 'false');
@@ -231,6 +234,7 @@ test('5. answer an invitation', async ({ page }) => {
   await card.getByTestId('calendar-invite-declined').click();
   await expect(card.getByTestId('calendar-invite-declined')).toHaveAttribute('aria-pressed', 'true');
   await expect(counter).toHaveText('');
+  await expect(pending).toHaveCount(0);
   await setEvents([REVIEW, PLANNING, FOCUS, RETRO]);
   await page.getByTestId('calendar-refresh').click();
   await expect(rows(page)).toHaveCount(3);
@@ -273,15 +277,16 @@ test('8. a second calendar', async ({ page }) => {
   const choice = dialog.getByTestId('ds-choice-calendar');
   const pick = async (shows: string) => {
     await choice.click();
-    await page.getByTestId(`ds-choice-calendar-${TEAM}`).click();
+    const option = page.getByTestId(`ds-choice-calendar-${TEAM}`);
+    await option.click();
     await expect(choice).toHaveText(shows);
+    await expect(option).toBeHidden(); // the list is a dialog of its own until it has closed
   };
   await pick('Team');
   await pick('Main calendar'); // picked again: cleared
   await pick('Team');
   await dialog.getByRole('button', { name: 'Add source' }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.getByTestId('calendar-refresh').click();
+  await expect(dialog).toBeHidden();
   await expect(row(page, 'Team all-hands')).toHaveCount(1);
   const others = (await rows(page).count()) - 1;
 

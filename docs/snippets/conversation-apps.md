@@ -46,8 +46,8 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 
 | `app` | what it is |
 |---|---|
-| `onMessages(({conversation, all, changed, removed}) => …)` | everything loaded at once, then every change |
-| `show({toolbar, actions, panel, fold})` | what to show from now on; it replaces what was shown before |
+| `onMessages(({conversation, all, changed, removed, current}) => …)` | everything loaded at once, then every change. `current` is the message the person clicked, else the newest |
+| `show({toolbar, actions, panel, page, fold})` | what to show from now on; it replaces what was shown before |
 | `onAction(({id, messageId, text}) => …)` | a button was pressed. What the handler throws is said beside the button |
 | `proposeReply(text)` | puts an answer before the person; only their own Send sends it |
 | `act(name, args)` | asks Flowpad for something by name; it refuses what this app may not do |
@@ -55,14 +55,23 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 | `save(data)` / `saved` | kept for the next visit to this conversation, on this computer |
 | `openPage()` | the app in place of the chat: its `<main data-slot="page">` |
 
+**The app decides, slot by slot**, from the conversation and the current message, and leaves out what has nothing to
+say: no `panel`, no tab; no `page: true`, no Open for its full page. A button whose work is done says so instead of
+going away: `{ id: 'resolve', label: 'Resolve', done: { label: 'Resolved', at: iso } }` is drawn as "✓ Resolved · 5m ago"
+and takes no press. Flowpad draws what is left after its own check (`shown.ts`).
+
 `h(tag, attributes, ...children)` builds elements, and what people wrote goes in as text; `humanizeSeconds(200)` says
 `3m 20s`. The look (`.card`, `.row`,
 `.chip`, `.muted` …) is `ui/src/components/conversation-app/app-look.css`, given to every conversation app.
 
 ## Which app a conversation is shown through
 
-In this order: the kind the hub stamped (Monitoring, IT), the app its channel declares (`ChannelSpec.app`; a channel
-with actions gets the channel-actions app), a request for help in it, then the app **this computer** chose:
+In this order: the kind the hub stamped (Monitoring, IT), the app its channel comes with, a request for help in it, the
+app **this computer** chose, then the app the conversation needs. The app of a channel (`ChannelSpec.app`) is a web app in
+the channel's own folder (`data_driver/<name>/agentic-assets/webapp/<app>/`), so sharing the channel brings it along;
+a channel with actions and no app of its own gets the channel-actions app.
+
+What this computer chooses:
 
 ```python
 await conversation.set_app(web_app)   # None: shown plainly again
@@ -72,10 +81,20 @@ await conversation.set_app(web_app)   # None: shown plainly again
 await conversation.setApp(webApp);
 ```
 
-`web_app` is a `micro_app` whose page is a conversation app. The choice is private: it is never sent. An app somebody
-shared into the conversation is only a thing in it, and never decides what draws your screen.
+`web_app` is a `micro_app` whose page is a conversation app. The choice is private: it is never sent.
 
-Pinned by `tests/unit/test_conversation_app.py`.
+What the conversation needs is said to everyone in it, with the asset exchange (`asset-exchange.md`):
+
+```python
+await conversation.assets.need(web_app)
+conversation.required_app   # on each computer: its name, and `local`, the web app it is here ('' until installed)
+```
+
+Until it is installed the conversation is a plain one, with the line that says how to get it. The conversation's icon
+(in its row, tab and breadcrumb) is the app's. An app somebody only shared into the conversation is a thing in it, and never
+decides what draws your screen.
+
+Pinned by `tests/unit/test_conversation_app.py` and `tests/unit/test_required_app.py`.
 
 ## What an app may do
 

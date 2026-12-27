@@ -67,9 +67,9 @@ function viewOf(status: RemoteAccessStatus, why: LockedWhy | null): RemoteAccess
  * Follow one machine's remote control from this device (`node` = a compute_node id or typeid; null
  * reads nothing). Asks the machine through the hub on mount, every five seconds while the page is
  * visible, and after each act. A read that fails for another reason than "disconnected" keeps what
- * is shown.
+ * is shown. `onlyWhileOpen`: a machine that is not open is not asked again (a surface that shows open ones only).
  */
-export function useRemoteAccess(node: string | null): RemoteAccess {
+export function useRemoteAccess(node: string | null, onlyWhileOpen = false): RemoteAccess {
   const [status, setStatus] = useState<RemoteAccessStatus | null>(null);
   const [disconnected, setDisconnected] = useState(false);
   const [why, setWhy] = useState<LockedWhy | null>(null);
@@ -163,7 +163,7 @@ export function useRemoteAccess(node: string | null): RemoteAccess {
       ? viewOf(status, why)
       : { state: 'loading' };
 
-  const followed = !!node && FOLLOWED.has(view.state);
+  const followed = !!node && (onlyWhileOpen ? view.state === 'open' : FOLLOWED.has(view.state));
   useEffect(() => {
     if (!followed) return;
     const id = window.setInterval(() => {

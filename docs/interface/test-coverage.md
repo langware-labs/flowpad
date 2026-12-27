@@ -82,7 +82,7 @@ fast api coverage via `test_agentic_process_actions.py` /
 | `set-env` action | ✅ test_shell_api | ✅ test_shell_lifecycle | ✅ shell_run_setenv (persist + merge) | ❌ |
 | `start_pty` / stop / restart | ✅ (+ concurrent-start → exactly-one, test_shell_proc_interface) | ✅ | ✅ (+L recovery suites) | — |
 | `write` / `read` / `output` | ✅ test_shell_io_worker | ✅ shell_write_echo, read_survives_kill | ◐ | ◐ pty_events_viewer |
-| **`write_then_submit`** | ✅ test_shell_io_worker (two ordered writes; actually submits) | ❌ | ❌ | ❌ |
+| **`paste_then_submit`** | ✅ test_shell_io_worker (paste and Enter as two ordered writes) | ❌ | ❌ | ❌ |
 | `wait_for_input_ready` | ✅ test_shell_io_worker (ready + timeout) | ❌ | ❌ | — |
 | **`launch` / shell_mode=True legacy** | ✅ test_shell_io_worker (discovers worker child, persists cmd) | ◐ long-only indirect | ❌ | — |
 | `set_worker_pid_direct` | ✅ test_shell_io_worker (reads pty pid immediately) | ◐ implicit | ❌ | — |
@@ -210,7 +210,7 @@ Most of the formerly high-risk holes are closed as of 2026-07-02. Remaining/upda
 - **`set-visible`** — `test_agentic_process_actions` + `agentic_process_fe_contract`
   (mutates `visible` only, never `pty_mode`).
 - **`worker_ready_for_input` parity** — asserted both sides (see status model).
-- **`write_then_submit`** — `test_shell_io_worker`.
+- **`paste_then_submit`** — `test_shell_io_worker`.
 - **`_PTY_CAP=70` FIFO eviction** — `test_pty_terminal_command_ops`.
 - **ready-for-input parity** — py/ts fixture key both consumed.
 

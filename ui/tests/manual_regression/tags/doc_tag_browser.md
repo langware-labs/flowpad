@@ -33,7 +33,7 @@ Each test writes its own documents into the active project, under tags of its ow
 
 ### 2. The pencil changes the tag
 
-1. In **Editor**, press the pencil beside the tag, then press it again. **Expect** the menu to open, then close.
+1. In **Editor**, press the pencil in the tag, then press it again. **Expect** the menu to open, then close.
 2. Open it and pick another tag. **Expect** the new tag on the block and in the file.
 3. Click the new tag at once. **Expect** the tag browser to list both docs that have it.
 4. Change the tag in the file from outside, press **Back**, click the block's tag.

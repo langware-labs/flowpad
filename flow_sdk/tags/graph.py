@@ -81,11 +81,13 @@ async def build_tag_graph(
             properties.update(
                 {
                     "entity_id": row["id"],
+                    "full": row["full"],
                     "title": row["title"],
                     "description": row["description"],
                     "color": row["color"],
                     "icon_key": row["icon_key"],
                     "system": row["system"],
+                    "status": row["status"],
                 }
             )
         nodes.append(

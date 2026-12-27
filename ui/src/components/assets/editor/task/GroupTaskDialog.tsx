@@ -11,7 +11,8 @@ import {
   DialogTitle,
 } from '@src/components/ui/dialog';
 import { groupActionRef } from '@src/components/contact-picker/computed-groups';
-import { useContactsGroups } from '@src/components/contact-picker/use-contacts-groups';
+import { useContacts } from '@src/components/contact-picker/use-contacts';
+import { membersOf, useContactsGroups } from '@src/components/contact-picker/use-contacts-groups';
 import { WikiLabel } from '@src/components/wiki-tip';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { useTaskAssignmentMessage } from '@src/hooks/use-task-assignment-message';
@@ -44,6 +45,7 @@ interface CreateGroupTaskResult {
  */
 export function GroupTaskDialog({ task, open, onOpenChange }: GroupTaskDialogProps) {
   const { groups } = useContactsGroups(open);
+  const { contacts } = useContacts(undefined, open);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -99,7 +101,7 @@ export function GroupTaskDialog({ task, open, onOpenChange }: GroupTaskDialogPro
         if (assignee) childByAssignee.set(assignee, tid);
       }
       let messageFailures = 0;
-      for (const recipient of (selected.contacts ?? []).filter((c) => !!c.email)) {
+      for (const recipient of membersOf(selected, contacts, null).filter((c) => !!c.email)) {
         const childTypeid = childByAssignee.get(normalizeEmail(recipient.email) ?? '');
         if (!childTypeid) continue; // member failed above — already reported
         const convId = await sendAssignment([recipient], message, childTypeid);

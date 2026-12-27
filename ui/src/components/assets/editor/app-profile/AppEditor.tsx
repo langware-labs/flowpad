@@ -10,7 +10,8 @@ import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
 import { Textarea } from '@src/components/ui/textarea';
 import { Input } from '@src/components/ui/input';
-import { WebAppIconPicker } from '@src/components/webapp-display/WebAppIconPicker';
+import { EntityIconPicker } from '@src/components/icons/EntityIconPicker';
+import { WebAppIcon } from '@src/components/webapp-display/WebAppIcon';
 import { useWebAppManifest } from '@src/components/webapp-display/use-webapp-manifest';
 import { AppOpenInToggle, appOpenIn, openInPatch } from '@src/components/webapp-display/AppOpenInToggle';
 
@@ -141,14 +142,14 @@ export function AppEditor({ app, mainRef }: AppEditorProps) {
       <DocumentSaveNotice {...content} />
       {/* ── header: identity + run state ─────────────────────────────── */}
       <div className="flex shrink-0 flex-wrap items-center gap-4 border-b border-border px-6 py-5">
-        <WebAppIconPicker
-          app={app}
+        <EntityIconPicker
+          typeId={app.typeId}
           disabled={hub}
-          onChange={(icon) => void save({ icon })}
           testId="app-icon"
           className="h-14 w-14 rounded-xl bg-muted text-foreground shadow-sm"
-          iconClassName="h-7 w-7"
-        />
+        >
+          <WebAppIcon app={app} className="h-7 w-7" />
+        </EntityIconPicker>
         <div className="min-w-[14rem] flex-1">
           <CommitInput
             mono={false}

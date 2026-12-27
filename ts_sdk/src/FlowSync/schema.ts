@@ -88,6 +88,8 @@ export interface TypeInfo {
   /** A type that only SHOWS rows of another: those of `type` whose list `field` (a dot path) is not empty.
    *  A document with statements is a `markdown` row shown as `statement_doc`. No row is stored under it. */
   view_of?: { type: string; field: string } | null;
+  /** The field a thing of this type keeps an icon of its own in; null when it cannot have one. */
+  icon_field?: string | null;
   locations: string[];
   /**
    * Placement axis — mirrors `flow_sdk/fs_store/placement.py`. The backend is the

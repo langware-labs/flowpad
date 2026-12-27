@@ -53,16 +53,28 @@ async function picker(page: Page) {
   await tags(page).getByTestId('message-tags-menu').click();
   await expect(page.getByTestId('message-tags-picker')).toBeVisible();
 }
-/** The picker's Advanced part: add a tag, the tag list, Edit tags…, Done. */
+/** The picker's Advanced part: Classify, Edit tags…, Done. */
 async function advancedPicker(page: Page) {
   await picker(page);
   await page.getByTestId('message-tags-advanced').click();
 }
 
+/** Add a tag from the open picker. */
+async function addTag(page: Page, name: string) {
+  await page.getByTestId('message-tags-picker').getByTestId('tag-add').click();
+  await page.getByTestId('quick-tag-field').fill(name);
+  await page.getByTestId(`quick-tag-tag-${name}`).click();
+}
+
+async function tagAction(page: Page, name: string) {
+  await page.getByTestId('stream-inbox-tag-actions').click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
 async function openTagGraphFromChip(page: Page, container: Locator, name: string) {
   await container.locator(`[data-message-tag="${name}"] button`).first().click();
-  await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(name);
-  await page.getByRole('button', { name: 'Tag graph', exact: true }).click();
+  await expect(page.getByTestId('stream-inbox-tag-path')).toHaveText(name);
+  await tagAction(page, 'Tag graph');
   await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === `/dock/tag/graph/${name}` && !url.searchParams.has('manage'));
   await expect(page.locator('.graph-view-root')).toBeVisible();
 }
@@ -193,7 +205,8 @@ test('arrival classifies, updates mounted stream_inbox, and stays a single 36px 
     await page.screenshot({ path, animations: 'disabled' });
     await info.attach(`message-${theme}`, { path, contentType: 'image/png' });
   }
-  await page.setViewportSize({ width: 760, height: 900 });
+  // As narrow as it gets before the phone layout, whose rows are taller.
+  await page.setViewportSize({ width: 780, height: 900 });
   await page.goto('/dock/stream_inbox');
   expect((await row.boundingBox())!.height).toBe(36);
   const narrowPath = info.outputPath('stream-inbox-narrow.png');
@@ -310,9 +323,8 @@ test('manual reassignment uses the existing picker and does not rerun an automat
   await graph('post', `flow_message/${messageId}/set-tags`, { tags: tagNames.filter((name) => name !== tagNames[0]) });
   const before = ruleQueue(await message());
   await openMessage(page);
-  await advancedPicker(page);
-  await page.getByTestId('message-tags-picker').getByRole('combobox').fill(tagNames[0]);
-  await page.getByTestId(`tag-suggestion-${tagNames[0]}`).click();
+  await picker(page);
+  await addTag(page, tagNames[0]);
   await expect.poll(async () => (await message()).tags).toContain(tagNames[0]);
   await expect(page.getByTestId('message-picker-tags').locator(`[data-message-tag="${tagNames[0]}"]`)).toBeVisible();
   expect((await message()).message_processing!.assignments[tagNames[0]].source).toBe('manual');
@@ -353,9 +365,7 @@ test('an unclassified arrival shows the crossed tag and allows manual correction
   const path = info.outputPath('unmatched-message.png');
   await page.screenshot({ path, animations: 'disabled' });
   await info.attach('unmatched-message', { path, contentType: 'image/png' });
-  await menu.getByTestId('message-tags-advanced').click();
-  await menu.getByRole('combobox').fill(tagNames[1]);
-  await page.getByTestId(`tag-suggestion-${tagNames[1]}`).click();
+  await addTag(page, tagNames[1]);
   await expect.poll(async () => (await graph<Message>('get', `flow_message/${id}`)).tags).toEqual([tagNames[1]]);
   await expect.poll(async () => ruleQueue(await graph<Message>('get', `flow_message/${id}`)).map((entry) => entry.status)).toEqual(['succeeded']);
   expect((await graph<Message>('get', `flow_message/${id}`)).message_processing!.assignments[tagNames[1]].source).toBe('manual');
@@ -429,12 +439,13 @@ test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', asy
     message_tags: [created], then: { run_script: 'true' } });
   await coverage.action('tags', 'edit', async () => {
     await page.getByTestId(`stream-inbox-tag-row-${created}`).click();
-    await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(created);
+    await expect(page.getByTestId('stream-inbox-tag-path')).toHaveText(created);
   });
   await coverage.screen('tag-edit', page, info);
+  await tagAction(page, 'Rename');
   await page.getByTestId('stream-inbox-tag-name').fill(successor);
   await coverage.action('tag-edit', 'save', async () => {
-    await page.getByTestId('stream-inbox-tag-save').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
     await expect(page.getByTestId(`stream-inbox-tag-row-${successor}`)).toBeVisible();
     await expect(page.getByTestId(`stream-inbox-tag-row-${created}`)).toHaveCount(0);
   });
@@ -446,7 +457,7 @@ test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', asy
   expect(renamedMessage.message_processing!.assignments[successor]).toEqual(beforeRename);
   expect(await graph('get', `trigger/${renameRule.id}`)).toMatchObject({ message_tags: [successor] });
   await coverage.action('tags', 'delete', async () => {
-    await page.getByTestId(`stream-inbox-tag-delete-${successor}`).click();
+    await tagAction(page, 'Delete');
     await expect(page.getByTestId('stream-inbox-tag-delete-confirm')).toBeVisible();
   });
   await coverage.screen('tag-delete', page, info);
@@ -455,7 +466,7 @@ test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', asy
     await expect(page.getByTestId('stream-inbox-tag-delete-confirm')).toHaveCount(0);
     expect((await message()).tags).toContain(successor);
   });
-  await page.getByTestId(`stream-inbox-tag-delete-${successor}`).click();
+  await tagAction(page, 'Delete');
   await coverage.action('tag-delete', 'delete', async () => {
     await page.getByTestId('stream-inbox-tag-delete-confirm-confirm').click();
     await expect(page.getByTestId(`stream-inbox-tag-row-${successor}`)).toHaveCount(0);
@@ -524,10 +535,11 @@ test('stream_inbox details, picker controls and cancelled tag editors preserve U
     expect((await graph<Array<{ name: string }>>('get', 'tag')).some((tag) => tag.name === `${prefix}.cancelled`)).toBe(false);
   });
   await page.getByTestId(`stream-inbox-tag-row-${tagNames[0]}`).click();
+  await tagAction(page, 'Rename');
   await page.getByTestId('stream-inbox-tag-name').fill(`${prefix}.cancelled-rename`);
   await coverage.action('tag-edit', 'cancel', async () => {
-    await page.getByTestId('stream-inbox-tag-cancel').click();
-    await expect(page.getByTestId('stream-inbox-tag-name')).toHaveValue(tagNames[0]);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('stream-inbox-tag-path')).toHaveText(tagNames[0]);
     await expect(page.getByTestId(`stream-inbox-tag-row-${tagNames[0]}`)).toBeVisible();
   });
 });

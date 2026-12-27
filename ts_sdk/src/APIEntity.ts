@@ -61,6 +61,11 @@ export interface EntityMember {
   [key: string]: unknown;
 }
 
+/** Whether a member is an agent, not a person or a group of them. */
+export function isAgentMember(member: { type?: unknown; kind?: unknown }): boolean {
+  return member.type === 'identity' || member.type === 'agent' || member.kind === 'deployment';
+}
+
 /**
  * The hub's roster keys (``user_email`` / ``user_name`` / ``user_picture``) in the client form.
  * The local server does this in ``normalize_hub_response``, but a hub-only frontend reads the hub
@@ -79,7 +84,7 @@ export function normalizeMember(m: EntityMember): EntityMember {
 export type AssetOccurrenceOrigin = 'installed_package' | 'dependency' | 'local';
 
 /** Which signal separated the primary from the runner-up. Primary row only. */
-export type AssetRankBasis = 'git' | 'created' | 'first_seen' | 'path';
+export type AssetRankBasis = 'running' | 'git' | 'created' | 'first_seen' | 'path';
 
 /**
  * One backend-ranked on-disk occurrence of an asset identity, with the
@@ -105,6 +110,7 @@ import { WikiLink } from './types/wiki';
 import type { ContextRelation } from './types/context-relation';
 import type { HttpMethod } from './models/ApiUrl';
 import { deepEqual } from './utils/deep-equal';
+import { isHubOnly } from './utils/hub-runtime';
 
 /**
  * True when ``v`` is a string with at least one non-whitespace character.
@@ -289,6 +295,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   /** Number of non-primary live paths. The frontend displays, but never derives, it. */
   duplicate_count?: number;
   created_by?: string;
+  /** Who created it, as a typeid: a hub row only (`created_by` is a bare id, and ids are unique per type). */
+  created_by_principal?: string | null;
   created_date?: Date;
   updated_by?: string;
   updated_date?: Date;
@@ -384,7 +392,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * The pair is what the two-level fallback needed all along.
    */
   get icon(): string | null | undefined {
-    return this._icon ?? (this.constructor as typeof APIEntity).icon;
+    return this._icon || (this.constructor as typeof APIEntity).icon;
   }
 
   set icon(value: string | null | undefined) {
@@ -896,8 +904,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     // bytes per entity — on the hottest constructor in the app — and it needed
     // a prototype-chain guard so it would not shadow a subclass override.
     if (baseObject.icon === undefined && (!this.schema || this.isDbField('icon'))) {
-      const icon = this.icon;
-      if (icon !== undefined) baseObject.icon = icon;
+      // Only the row's OWN icon: the type's glyph written back would make it this row's choice.
+      if (this._icon !== undefined) baseObject.icon = this._icon;
     }
 
     // delete baseObject.expand?.roles;
@@ -1441,12 +1449,28 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
 
   /**
    * This entity's context in both directions — what it holds and who holds it —
-   * one row per peer, newest first. Hits
-   * `GET /api/v1/graph/{type}/{id}/context-relations`.
+   * one row per peer, newest first, without the types in `exclude`. Hits
+   * `GET /api/v1/graph/{type}/{id}/context-relations`; the hub has no such lookup, so there it is what this
+   * entity itself names in its shared context.
    */
-  public async getContextRelations(): Promise<ContextRelation[]> {
+  public async getContextRelations({ exclude = [] }: { exclude?: readonly string[] } = {}): Promise<ContextRelation[]> {
+    if (isHubOnly()) return this._namedContextRelations(exclude);
     const info = new ActionInfo('context-relations', this.typeId.type, this.typeId.id, 'GET');
+    if (exclude.length) info.queryParameters = { exclude: exclude.join(',') };
     return (await dataManager.callAction<undefined, ContextRelation[]>(info)) ?? [];
+  }
+
+  private async _namedContextRelations(exclude: readonly string[]): Promise<ContextRelation[]> {
+    const named = this.sharedContextEntities.filter((typeId) => !exclude.includes(typeId.type));
+    const peers = await Promise.all(named.map((typeId) => dataManager.getByTypeId<APIEntity<any>>(typeId).catch(() => null)));
+    return named.flatMap((typeId, i): ContextRelation[] => {
+      const peer = peers[i];
+      if (!peer) return [];
+      const updated = peer.updated_date ? new Date(peer.updated_date).toISOString() : '';
+      return [
+        { direction: 'out', typeid: typeId.toString(), type: typeId.type, name: peer.displayName, kind: 'shared', role: '', via: ['user'], time: '', updated, worker_type: '' },
+      ];
+    });
   }
 
   /**
@@ -1698,9 +1722,15 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     await this.callTagAction(name, 'DELETE');
   }
 
-  private async callTagAction(name: string, method: 'POST' | 'DELETE'): Promise<void> {
+  /** Put `next` in the place of `old`, in one write; a name nobody defined is defined by this. */
+  public async replaceTag(old: string, next: string): Promise<void> {
+    await this.callTagAction(next, 'POST', { replaces: old });
+  }
+
+  private async callTagAction(name: string, method: 'POST' | 'DELETE', body?: { replaces: string }): Promise<void> {
     const actionInfo = new ActionInfo('tags', this.typeId.type, this.typeId.id, method);
     actionInfo.subpath = name;
+    if (body) actionInfo.bodyParameters = body;
     const result = await dataManager.callAction<undefined, { tags: string[] }>(actionInfo);
     if (!Array.isArray(result?.tags)) return;
     // The backend already stored it: assigning notifies subscribers, and must not leave the entity dirty.

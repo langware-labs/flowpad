@@ -823,6 +823,11 @@ export class DockPointer implements IDockPointer {
       .withOption(STREAM_INBOX_DATE_PARAM, f.date === 'any' ? null : f.date);
   }
 
+  /** The conversation is shown as its app's full page, in place of the chat. */
+  get conversationAppPage(): boolean {
+    return this.viewType === ViewType.CONVERSATION && this.options?.[APP_PAGE_PARAM] === 'page';
+  }
+
   /**
    * The user journey this dock is showing, or null. URL-carried (reload- and
    * back-safe) and excluded from `tabHash`, so a journey overlays the current
@@ -1053,6 +1058,12 @@ export class DockPointer implements IDockPointer {
   static forAutomations(route: Partial<AutomationsRoute> = {}, layout: Layout = Layout.DOCK): DockPointer {
     const full: AutomationsRoute = { place: 'list', ...route };
     return new DockPointer(ViewType.AUTOMATIONS, automationsPointer(full.place), automationsOptions(full), layout);
+  }
+
+  /** The Icon Builder's page: icons for one thing, or for its tab. What it is for rides OPTIONS: one page per chat. */
+  static forIconBuilder(target?: TypeId | null, tab = false): DockPointer {
+    const options = { ...(target ? { for: target.toString() } : {}), ...(tab ? { tab: '1' } : {}) };
+    return new DockPointer(ViewType.ICON_BUILDER, undefined, options);
   }
 
   /**
@@ -2757,13 +2768,15 @@ export class DockPointer implements IDockPointer {
 
   /** The inverse of {@link presentedInProject}: this dock shown in its content's OWN
    *  project — a project pointer is re-rooted at `projectId`, any other dock drops
-   *  its presenting project. */
+   *  its presenting project and names its own in the URL, which moves its tab there. */
   inOwnProject(projectId: string): DockPointer {
-    const pointer =
-      this.viewType === ViewType.PROJECT
-        ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
-        : this.pointer;
-    const copy = new DockPointer(this.viewType, pointer, this.options, this.layout, this.page);
+    const isProject = this.viewType === ViewType.PROJECT;
+    const pointer = isProject
+      ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
+      : this.pointer;
+    const options =
+      isProject || this.scopeKeyed ? this.options : withScopeFilterOptions(this.options, projectScope(projectId));
+    const copy = new DockPointer(this.viewType, pointer, options, this.layout, this.page);
     copy.storedWorkspaceContent = this.storedWorkspaceContent;
     return copy;
   }

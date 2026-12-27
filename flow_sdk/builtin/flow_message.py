@@ -297,6 +297,8 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
     # ``message_form`` / ``form_answers`` likewise: a form on a message and its answers (``message_form_spec``).
     # ``prompt_run_summary`` likewise: what a prompt request's run did, on its reply (``prompt_run_summary_spec``).
     # ``git_repo``: a hub-hosted repository lives on the hub only; a desktop reaches it by cloning.
+    # ``asset_*``: an asset somebody needs, asks for or gives (``asset_exchange_spec``); the given asset itself is an
+    # attachment of its own on the same message.
     {
         "conversation",
         "flow_message",
@@ -310,6 +312,9 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
         "form_answers",
         "prompt_run_summary",
         "git_repo",
+        "asset_need",
+        "asset_request",
+        "asset_share",
     }
 )
 
@@ -378,6 +383,9 @@ VALUE_KINDS: dict[str, str] = {
     "event_invite": "message.event_invite",
     "event_answer": "message.event_answer",
     "task_outcome": "task.outcome",
+    "asset_need": "message.asset_need",
+    "asset_request": "message.asset_request",
+    "asset_share": "message.asset_share",
 }
 
 
@@ -429,6 +437,10 @@ async def check_sent_values(attachments, load_messages) -> list[str]:
 
 def _get(a, key):
     return a.get(key) if isinstance(a, dict) else getattr(a, key, None)
+
+
+#: How the agent that hears a message is doing with it: the hub writes them, this machine mirrors them.
+HANDLING_FIELDS = ("handling_at", "handling_state", "handling_by", "handling_doing", "handling_detail")
 
 
 def has_session_carrier(attachments: Any) -> bool:
@@ -833,11 +845,14 @@ class FlowMessage(Entity):
 
     async def _change_tags(self, **delta):
         """Every tag change goes through the message's processing state, and this row takes the result."""
+        from flow_sdk.core.entity.entity_model import tags_attached
         from flow_sdk.stream_inbox.message_tags import change_tags
 
+        before = self.tags
         fresh = await change_tags(str(self.id), **delta)
         if fresh is not None:
             self.tags, self.message_processing = fresh.tags, fresh.message_processing
+            await tags_attached(self, before)
         return self
 
     async def set_tags(self, tags: list[str]):
@@ -852,6 +867,11 @@ class FlowMessage(Entity):
         from flow_sdk.core.entity.entity_model import _require_tag
 
         return await self._change_tags(remove=[_require_tag(name)])
+
+    async def replace_tag(self, old: str, new: str):
+        from flow_sdk.core.entity.entity_model import _require_tag
+
+        return await self._change_tags(swap=(_require_tag(old), _require_tag(new)))
 
     text: str = APIField(...)
     instruction: Optional[str] = APIField(None)
@@ -1063,6 +1083,12 @@ class FlowMessage(Entity):
     received_at: Optional[datetime] = APIField(default=None, sharing=Sharing.HUB_WRITE)
     #: Set by the hub while the recipient agent is working on an answer: the sender's "working..." status.
     handling_at: Optional[datetime] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    #: How that agent is doing: ``starting`` (its machine wakes up), ``working``, or ``failed`` (it could not start;
+    #: ``handling_at`` is None then). By whom, and for a working one the operation it is at and the file's name.
+    handling_state: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_by: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_doing: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_detail: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
     #: EVENT time — when the human sent this, on its original channel. Stamped
     #: (and convergently re-stamped) ONLY by the stream inbox projection, from
     #: ``SourceItem.occurred_at``; every other lane leaves it None and falls
@@ -1134,12 +1160,17 @@ class FlowMessage(Entity):
 
     @classmethod
     async def private_unread(cls) -> dict[str, int]:
-        """How many private messages of each conversation are not read yet (``{conversation id: n}``)."""
-        rows = await cls.get_all(
+        """How many private messages of each conversation are not read yet (``{conversation id: n}``). Every recount
+        of the stream inbox asks, so no message is built."""
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+        unread = QueryFilter.parse(
             {"match": {"delivery_status": DeliveryStatus.DRAFT.value, "draft_options.private": True, "is_read": False}},
-            hydrate=False,
+            cls.get_type(),
         )
-        return dict(Counter(str(row.conversation_id) for row in rows if row.conversation_id))
+        ids = await cls._db.field_values([cls.get_type()], "id", unread.match)
+        rows = await cls.get_all_rows(["conversation_id"], ids) if ids else []
+        return dict(Counter(str(row["conversation_id"]) for row in rows if row["conversation_id"]))
 
     @classmethod
     async def sent_in(cls, conversation_id: str, **match) -> list["FlowMessage"]:

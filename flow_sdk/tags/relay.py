@@ -45,6 +45,8 @@ RELAYED_TAG_PATTERNS: list[str] = [
     # This computer's browsers changed (``browser_drivers.changed``): a script made one, or a session's
     # browser tools, a process of their own, started its window.
     "browsers.changed",
+    # An asset of a conversation was installed, shared or removed by a script or a session (``asset_exchange``).
+    "asset_exchange.changed",
 ]
 
 logger = logging.getLogger(__name__)
@@ -96,19 +98,19 @@ def start_relay_to_app() -> None:
     logger.info("tags: relaying %s to the app", RELAYED_TAG_PATTERNS)
 
 
-def tell_app(tag: str, target: str) -> None:
+def tell_app(tag: str, target: str, data: dict | None = None) -> None:
     """Say one tag to the app's clients from wherever this runs: the app itself, one of its worker threads, or any
     other process of the instance (a script, a session's tools), which posts it to the app. With no app running it
     is not said: like every tag it only says "look again", so nothing is lost."""
     from flow_sdk.tags import ws_forward  # noqa: PLC0415
 
     if ws_forward.forwarding_started():
-        ws_forward.on_app_loop(lambda: event_bus.emit(tag, target, {}))
+        ws_forward.on_app_loop(lambda: event_bus.emit(tag, target, data or {}))
         return
     from flow_sdk import local_client  # noqa: PLC0415
 
     try:
-        local_client.request("POST", "tags/relay", body={"tag": tag, "target": target, "data": {}}, timeout=5)
+        local_client.request("POST", "tags/relay", body={"tag": tag, "target": target, "data": data or {}}, timeout=5)
     except Exception:  # noqa: BLE001 — telling is never a reason for the write it is about to fail
         logger.debug("tags: %s was not said to the app", tag, exc_info=True)
 

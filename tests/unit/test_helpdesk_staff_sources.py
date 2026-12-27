@@ -9,7 +9,14 @@ from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.cloud_client.hub_proxy import HubProxy, HubWalk
 from flow_sdk.ingest.health import SourceHealth
+from flow_sdk.ingest.testing import make_data_source
+from flow_sdk.server.routes.bootstrap import get_or_create_local_user
 from flow_sdk.stream_inbox.catchup import ensure_driver_sources
+
+
+async def _park(source: DataSource, error_code: str = "access_denied") -> None:
+    source.health, source.error_code = SourceHealth.CONFIG_ERROR.value, error_code
+    await source.save_runtime()
 
 
 @pytest.mark.asyncio
@@ -26,9 +33,7 @@ async def test_a_walk_that_succeeds_revives_only_a_source_parked_by_a_401(error_
     with patch.object(HubProxy, "walk", new=AsyncMock(return_value=HubWalk(rows=rows, complete=True))):
         await ensure_driver_sources("test")
         parked = await DataSource.find_for_account("helpdesk", "desk_project_id", desk)
-        parked.health = SourceHealth.CONFIG_ERROR.value
-        parked.error_code = error_code
-        await parked.save_runtime()
+        await _park(parked, error_code)
 
         await ensure_driver_sources("test")
 
@@ -36,6 +41,30 @@ async def test_a_walk_that_succeeds_revives_only_a_source_parked_by_a_401(error_
     assert (after.health == SourceHealth.CONFIG_ERROR.value) is not revived
     assert after.error_code == (None if revived else error_code)
     assert after.is_due() is revived
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_sign_in_revives_the_desk_agents_source_too_and_no_other_desks():
+    """A desk agent served on its staffer's machine reads with the same login: one 401 parks both sources, and with
+    only the person's revived the agent never answered a customer again."""
+    await get_or_create_local_user()
+    desk, foreign = mint_uuid(), mint_uuid()
+    rows = [{"id": desk, "name": desk, "helpdesk": {"enabled": True}}]
+    await DataDriver.get("helpdesk")
+    parked = []
+    for queue in (desk, foreign):
+        source = make_data_source("helpdesk", config={"desk_project_id": queue}, owner=f"agent-{mint_uuid()}")
+        await source.save()
+        await _park(source)
+        parked.append(source)
+
+    with patch.object(HubProxy, "walk", new=AsyncMock(return_value=HubWalk(rows=rows, complete=True))):
+        await ensure_driver_sources("signed in")
+
+    mine, other = [await DataSource.get_by_id(source.id) for source in parked]
+    assert mine.error_code is None and mine.is_due()
+    assert other.error_code == "access_denied"
 
 
 @pytest.mark.asyncio
@@ -79,8 +108,7 @@ async def test_an_agents_box_retries_its_desk_source_refused_before_sign_in():
     with patch.object(HubProxy, "walk", new=AsyncMock(return_value=HubWalk(rows=rows, complete=True))):
         await ensure_driver_sources("test")
     parked = await DataSource.find_for_account("helpdesk", "desk_project_id", desk)
-    parked.health, parked.error_code = SourceHealth.CONFIG_ERROR.value, "access_denied"
-    await parked.save_runtime()
+    await _park(parked)
 
     source_module = asset_module("helpdesk", "source")
     with patch.object(source_module, "try_read_agent_login", return_value="agent-1"):

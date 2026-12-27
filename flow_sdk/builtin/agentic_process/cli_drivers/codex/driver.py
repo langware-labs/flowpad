@@ -171,7 +171,7 @@ class CodexDriver:
     supports_process_hooks = True
     process_hooks_use_assets = False
     # Codex's TUI needs a discrete Enter after the paste settles, not a
-    # trailing \r in the pasted text (Shell.write_then_submit).
+    # trailing \r in the pasted text (Shell.paste_then_submit).
     pty_submits_on_paste = False
     # Composer-ready marker (QA C09b). Empirically grounded on codex-cli
     # 0.144.1 raw PTY captures (tests/unit/fixtures/codex_pty_*.bin): the

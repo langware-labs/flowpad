@@ -58,14 +58,15 @@ export function Card({ title, count, testId, children }: { title: ReactNode; cou
   );
 }
 
-export function DetachButton({ onClick, testId }: { onClick: () => void; testId: string }) {
+export function DetachButton({ onClick, testId, label }: { onClick: () => void; testId: string; label?: string }) {
   const { t } = useLingui();
+  const title = label ?? t`Detach from this project`;
   return (
     <button
       type="button"
       className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-      title={t`Detach from this project`}
-      aria-label={t`Detach from this project`}
+      title={title}
+      aria-label={title}
       onClick={onClick}
       data-testid={testId}
     >

@@ -1,4 +1,5 @@
 import { type ProjectListItem } from '@sdk';
+import { useMemo } from 'react';
 import { useProjectList } from './use-claude-projects';
 
 interface UseAllProjectsOptions {
@@ -32,8 +33,9 @@ export function useAllProjects({
   workspace,
 }: UseAllProjectsOptions = {}) {
   const { projects, isLoading } = useProjectList({ enabled, workspace });
-  const filtered: ProjectListItem[] = includeSystem
-    ? projects
-    : projects.filter((p) => !p.hidden);
+  const filtered = useMemo<ProjectListItem[]>(
+    () => (includeSystem ? projects : projects.filter((p) => !p.hidden)),
+    [projects, includeSystem],
+  );
   return { projects: filtered, isLoading };
 }

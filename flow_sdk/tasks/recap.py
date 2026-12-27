@@ -11,6 +11,7 @@ import asyncio
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
+from flow_sdk.contacts.identity import shown_name
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL
 from flow_sdk.schema.data_spec.compute_call_spec import CallRecord, CallState
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
@@ -82,6 +83,7 @@ async def task_digest(task: "Task", *, me: str = "", me_id: str = "", now: datet
     now = now or datetime.now(timezone.utc)
     conversation = conversation_of(task)
     rows, people = await asyncio.gather(_messages(conversation), task_people(task, me, me_id))
+    names = {sender: await shown_name(sender) for sender in {m.sender for m in rows}}
     return TaskDigestSpec(
         task=str(task.id),
         title=task.title or "",
@@ -93,7 +95,7 @@ async def task_digest(task: "Task", *, me: str = "", me_id: str = "", now: datet
         people=people,
         conversation=conversation,
         messages=[
-            TaskDigestMessage(who=m.sender_name or "someone", ago=_age(m.sent_at or m.created_date, now),
+            TaskDigestMessage(who=names[m.sender] or m.sender_name or "someone", ago=_age(m.sent_at or m.created_date, now),
                               text=" ".join((m.text or "").split())[:MAX_MESSAGE_CHARS])
             for m in rows
         ],

@@ -27,6 +27,8 @@ export interface MarkdownContentState {
   isMissing: boolean;
   recreate: () => Promise<void>;
   save: () => Promise<boolean>;
+  /** Everything written so far is in the file once this resolves; `false`: it could not be saved. */
+  flush: () => Promise<boolean>;
   reload: () => void;
 }
 
@@ -198,6 +200,10 @@ export function useMarkdownContent(
     }
   }, []);
   saveRef.current = save;
+  const flush = useCallback(async () => {
+    while (inFlight.current) await inFlightSave.current;
+    return save();
+  }, [save]);
 
   const setBody = useCallback((body: string) => {
     if (!draft.current && left.current) {
@@ -257,6 +263,6 @@ export function useMarkdownContent(
     body: current?.body ?? '', bodyStartLine: current?.document.body_start_line ?? 1,
     setBody, setField, dropField, dirty, isDirty, saving, lastSync, isLoading, loadError,
     saveError, conflict, currentDocument, inspectCurrent, metadataError: current?.document.metadata_error ?? null,
-    isMissing, recreate, save, reload,
+    isMissing, recreate, save, flush, reload,
   };
 }

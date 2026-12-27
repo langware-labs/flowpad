@@ -10,7 +10,7 @@ import {
   sourcesQuery,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
-import { sourceIcon } from '@src/components/data-sources/source-icon';
+import { SourceGlyph } from '@src/components/data-sources/SourceGlyph';
 import { DataSourcesRoute, parseDataSourcesPointer } from '@src/components/data-sources/data-sources-pointer';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -53,12 +53,11 @@ function sourcesRoot(opts: {
   const children: Browseable[] = [...sources]
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
     .map((source) => {
-      const SourceIcon = sourceIcon(specFor(source.provider), source.channel);
       return {
         id: `${id}:${source.id}`,
         kind: 'asset',
         label: source.displayName,
-        icon: <SourceIcon className="h-3.5 w-3.5 shrink-0" />,
+        icon: <SourceGlyph source={source} spec={specFor(source.provider)} className="h-3.5 w-3.5 shrink-0" />,
         hasChildren: false,
         pointer: DockPointer.forDataSources({ section: 'source', id: source.id, tab: null }),
       };

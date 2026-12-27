@@ -21,6 +21,9 @@ const RUNNING = new QueryRequest({
   query: new QueryFilter({ match: eqAny('status', [SessionStatus.WORKING, SessionStatus.STARTING]) }),
 });
 
+/** The "Needs you" rule for one session in hand: the same as the list's query, below. */
+export const isOnNeedsYou = (p: AgenticProcess): boolean => !!p.needs_you && !!p.visible;
+
 const NEEDS_YOU = new QueryRequest({
   type: AgenticProcess.type,
   scope: [],

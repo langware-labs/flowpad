@@ -13,7 +13,7 @@ import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Textarea } from '@src/components/ui/textarea';
 import { Label } from '@src/components/ui/label';
 import { errorMessage } from '@src/lib/error-message';
@@ -45,7 +45,7 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
   const { t } = useLingui();
   const { cloudUser } = useAuth();
   const { localUser } = useLocalUser();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [unlinked, setUnlinked] = useState<{ id: string; conversation_id: string; message_id: string }>();

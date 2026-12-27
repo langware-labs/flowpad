@@ -195,7 +195,8 @@ describe('AskForHelpButton — the current task button', () => {
 
     fireEvent.click(screen.getByTestId(`vibe-help-task-${mine.id}`));
     expect(h.openDock).toHaveBeenCalledTimes(1);
-    expect(h.openDock.mock.calls[0][0].tabHash).toContain('c0000001-0000-4000-8000-000000000001');
+    // The row is a task: it opens the task, not the conversation it lives in.
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`task-${mine.id}`);
   });
 
   it('counts the open requests, and waiting messages tint the count', () => {
