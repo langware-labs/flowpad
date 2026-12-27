@@ -1082,11 +1082,17 @@ export class NavigationActions {
    *  - `{ doc }`: the doc opens beside the latest chat about it (a new one when
    *    there is none), as a child of that chat's Vibe tab.
    *  - `{ link, source, host }`: the link opens as a tab of `host`'s workspace.
+   * A doc answers the chat it opened beside; null when it did not open (and said so).
    */
-  async enterVibe(target: VibeTarget): Promise<void> {
+  enterVibe(target: { doc: DockPointer }): Promise<string | null>;
+  enterVibe(target: VibeTarget): Promise<unknown>;
+  async enterVibe(target: VibeTarget): Promise<unknown> {
     if ('processId' in target) await this.switchSessionSurface(target.processId, ViewMode.Vibe);
     else if ('doc' in target) {
-      await this.enterVibeWithDoc(target.doc).catch((error) => workspaceFailure(t`Could not move the document into Vibe`, error));
+      return this.enterVibeWithDoc(target.doc).catch((error) => {
+        workspaceFailure(t`Could not move the document into Vibe`, error);
+        return null;
+      });
     } else await this.enterVibeWithLink(target.link, target.source, target.host);
   }
 
@@ -1206,8 +1212,8 @@ export class NavigationActions {
    * backend's chat-scratch folder). Viewers that have no chat-beside mode
    * (`offersDocChat`) are a no-op.
    */
-  private async enterVibeWithDoc(asset: DockPointer): Promise<void> {
-    if (!offersDocChat(asset)) return;
+  private async enterVibeWithDoc(asset: DockPointer): Promise<string | null> {
+    if (!offersDocChat(asset)) return null;
     const [tabs, { lastVibeChatQuery, pickLastVibeChat }, { createVibeProcessForProject }] = await Promise.all([
       tabManager.snapshotOrRefresh(),
       import('@src/pages/flow-page/vibe-process-resolver'),
@@ -1238,13 +1244,14 @@ export class NavigationActions {
           sharedContextEntities: doc ? [doc] : undefined,
         })
       ).id;
-    if (!(await this.openDocInChat(asset, processId, projectId))) return;
+    if (!(await this.openDocInChat(asset, processId, projectId))) return null;
     // One document, one tab: the tab the doc was on moves in with it — unless it IS
     // the row now nested (a tab that came out of this same chat goes back in as itself).
     const nested = hostedAssetDock(asset, projectId, processId).tabHash;
     if (own && !own.parent_tab_id && own.dockPointer?.tabHash !== nested) {
       await tabManager.close(own.id);
     }
+    return processId;
   }
 
   /** `asset` beside the chat `processId` — the doc as a child of that chat's Vibe host

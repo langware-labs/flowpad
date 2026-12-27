@@ -5,7 +5,7 @@
  * system_prompt.md and git auto-committed it ("Flowpad: <agent> vN" per page visit).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useCallback, useState } from 'react';
@@ -71,6 +71,23 @@ describe('opening a document in the editor', () => {
     const { doc } = view.state;
     await waitFor(() => expect(saved).toBe('Now See [[my_page]]\n'));
     expect(view.state.doc).toBe(doc);
+  });
+
+  it('leaves a block on the tab it shows when the file is rewritten under it', async () => {
+    const doc = (issue: string) => `# Tags\n\n\`\`\`statements\ntag: a.b\nstatements:\n  - text: x\n    issues: [${issue}]\n\`\`\`\n`;
+    const editor = (issue: string) => (
+      <QueryClientProvider client={client}><MemoryRouter><MilkdownEditor content={doc(issue)} editorMode="editor" /></MemoryRouter></QueryClientProvider>
+    );
+    const client = new QueryClient();
+    const { container, rerender } = render(editor('Old one.'));
+    const tab = () => container.querySelector('[data-testid="fence-render-tab-issues"]');
+    await waitFor(() => expect(tab()).not.toBeNull());
+    fireEvent.mouseDown(tab()!);
+    await waitFor(() => expect(container.textContent).toContain('Old one.'));
+    rerender(editor('New one.'));
+    await waitFor(() => expect(container.querySelector('.lw-card-issue')?.textContent).toBe('New one.'));
+    expect(container.querySelector<HTMLElement>('.fence-render-block')!.dataset.mode).toBe('render');
+    expect(tab()!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('serializes the real system_prompt.md back to itself', async () => {

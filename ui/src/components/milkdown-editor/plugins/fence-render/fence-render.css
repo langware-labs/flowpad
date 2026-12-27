@@ -844,6 +844,19 @@
   color: hsl(var(--muted-foreground));
 }
 
+/* Beside the label, in a button's own letters. */
+.milkdown-editor-wrapper .lw-card-analyze {
+  gap: 0.25rem;
+  margin-inline-start: 0.5rem;
+  vertical-align: middle;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.milkdown-editor-wrapper .lw-card-analyze:disabled {
+  opacity: 0.4;
+}
+
 .milkdown-editor-wrapper .lw-card-chips {
   display: flex;
   flex-wrap: wrap;

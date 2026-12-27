@@ -38,6 +38,7 @@ function render(
     editable?: boolean;
     commit?: (next: string) => void;
     openTag?: (tag: string) => void;
+    askChat?: (prompt: string) => Promise<void>;
   } = {},
 ): HTMLElement {
   const host = document.createElement('div');
@@ -51,6 +52,7 @@ function render(
       documentProjectRoot: () => ('root' in overrides ? overrides.root! : '/repo'),
       projectRootById: () => null,
       openTag: overrides.openTag,
+      askChat: overrides.askChat,
     },
     commit: (next) => {
       overrides.commit?.(next);
@@ -213,6 +215,23 @@ describe('a statements card', () => {
       'Remote control uses only the first half of flow connect.',
       'No node carries a "locked" setting.',
     ]);
+  });
+
+  it('has the chat analyze the issues, once per click; no button where there is no chat, or on another tab', async () => {
+    let done = () => {};
+    const askChat = vi.fn((_prompt: string) => new Promise<void>((resolve) => (done = resolve)));
+    const button = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-testid="lw-analyze"]');
+    const analyze = button(render('statements', STATEMENTS, { view: 'issues', askChat }))!;
+    expect(analyze.textContent).toBe('Analyze');
+    analyze.click();
+    analyze.click();
+    expect(askChat).toHaveBeenCalledTimes(1);
+    expect(askChat.mock.calls[0][0]).toContain('statements block `machine_access.remote_control`');
+    done();
+    await vi.waitFor(() => expect(analyze.disabled).toBe(false));
+
+    expect(button(render('statements', STATEMENTS, { view: 'issues' }))).toBeNull();
+    expect(button(render('statements', STATEMENTS, { askChat }))).toBeNull();
   });
 
   it('draws a file location inside an issue as a chip: the file name, the whole path on hover, a click opens it', () => {

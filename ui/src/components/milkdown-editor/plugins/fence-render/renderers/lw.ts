@@ -52,6 +52,7 @@ import {
   splitAbout,
 } from './lw-schema';
 import { basisWords } from '@src/components/ui/basis-badge';
+import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import { chipRow, fileNameChip, siteChip } from './site-chip';
 import { resolveRelPath } from './source-location';
 
@@ -59,6 +60,7 @@ const DELETE_ICON = iconMarkup(Trash2);
 const LINKS_ICON = iconMarkup(Waypoints, 14);
 const UNLINK_ICON = iconMarkup(X, 11);
 const GONE_ICON = iconMarkup(TriangleAlert, 11);
+const CHAT_ICON = iconMarkup(MODE_ICONS.vibe);
 
 function section(label: string, body: HTMLElement): HTMLElement {
   const wrap = el('div', 'lw-card-section');
@@ -264,6 +266,24 @@ const VIEW = { issues: 'issues', references: 'references', requirements: 'requir
 /** The statements of a block with their numbers, so a filtered list keeps them. */
 const numbered = (block: LwBlock) => block.statements.map((statement, index) => ({ statement, number: index + 1 }));
 
+/** What the chat is asked to do with the issues of the block `tag`. */
+const analyzePrompt = (tag: string) =>
+  `Check the latest status of the issues in the statements block \`${tag}\`.
+Read the code each issue is about, as it is today: an issue that is fixed is removed, one that changed is corrected, one that still holds stays as it is.
+If any changed, update the block with \`flow tag put\` (the langit skill has the format). Change only its \`issues\`: everything else in the block stays exactly as it is.
+Then say in short what changed, or that nothing did.`;
+
+/** Has the chat check the block's issues against today's code. */
+function analyzeButton(tag: string, { host }: FenceRenderContext): HTMLElement {
+  const label = t`Check these issues against today's code and update them`;
+  const button = iconButton('fence-render-action lw-card-analyze', 'lw-analyze', label, CHAT_ICON, () => {
+    button.disabled = true;
+    void host.askChat?.(analyzePrompt(tag)).finally(() => (button.disabled = false));
+  });
+  button.append(t`Analyze`);
+  return button;
+}
+
 /** The Issues view: each violated statement, with its issues under it. */
 function issuesView(block: LwBlock, root: string | null, ctx: FenceRenderContext): HTMLElement {
   const rows = numbered(block)
@@ -277,7 +297,9 @@ function issuesView(block: LwBlock, root: string | null, ctx: FenceRenderContext
         number,
       ),
     );
-  return rowsSection(t`Issues`, rows);
+  const view = rowsSection(t`Issues`, rows);
+  if (ctx.host.askChat) view.firstElementChild!.append(analyzeButton(block.tag, ctx));
+  return view;
 }
 
 /** The References view: each statement that names files, with a chip per file. */

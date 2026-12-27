@@ -5932,6 +5932,7 @@ msgstr "analysis.json"
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Analyze"
 msgstr "ניתוח"
 
@@ -8953,6 +8954,10 @@ msgstr "בדקו ניתוב"
 msgid "Check the address, or try opening it in your browser."
 msgstr "בדקו את הכתובת, או נסו לפתוח אותה בדפדפן."
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Check these issues against today's code and update them"
+msgstr "בדיקת הבעיות האלה מול הקוד של היום ועדכונן"
+
 #: src/lib/publish-state.ts
 #: src/lib/publish-state.ts
 msgid "Check your connection and try again."
@@ -11295,6 +11300,10 @@ msgstr "לא ניתן היה לענות על הבקשה."
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Could not ask for help"
 msgstr "לא ניתן לפנות לעזרה"
+
+#: src/components/assets/editor/use-ask-doc-chat.ts
+msgid "Could not ask the chat"
+msgstr "לא ניתן היה לפנות לצ'אט"
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Could not assign"
@@ -41569,6 +41578,7 @@ msgstr "לא ניתן לפתוח את הסשן."
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "לסשן יש פעילות חדשה מאז הניתוח האחרון — הריצו ניתוח חדש (הניתוחים הקודמים נשמרים)"
 
+#: src/components/assets/editor/use-ask-doc-chat.ts
 #: src/navigation/NavigationActions.ts
 msgid "The session is no longer open."
 msgstr "הסשן כבר לא פתוח."
@@ -43702,6 +43712,7 @@ msgstr "ניסיון"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/use-ask-doc-chat.ts
 #: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
