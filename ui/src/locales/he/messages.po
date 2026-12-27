@@ -11091,6 +11091,10 @@ msgstr "העתיקו JSON של אירוע"
 msgid "Copy failed"
 msgstr "ההעתקה נכשלה"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Copy icon name"
+msgstr "העתיקו את שם הסמל"
+
 #: src/components/organization/budgets/EditableTitle.tsx
 msgid "Copy id"
 msgstr "העתיקו מזהה"

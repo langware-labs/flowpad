@@ -11091,6 +11091,10 @@ msgstr "نسخ JSON للحدث"
 msgid "Copy failed"
 msgstr "فشل النسخ"
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "Copy icon name"
+msgstr "نسخ اسم الأيقونة"
+
 #: src/components/organization/budgets/EditableTitle.tsx
 msgid "Copy id"
 msgstr "نسخ المعرّف"
