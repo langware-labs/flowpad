@@ -256,14 +256,19 @@ async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, 
     from flow_sdk.builtin import credential_service
     from flow_sdk.core.connections import specs
     from flow_sdk.core.oauth import provider_registry
+    from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec
 
     async def vault_read(_project, _names, _given=None):
         return {"values": {"KEY": "s3cret"}}
 
     async def listed():
-        return [SimpleNamespace(provider="google", connected=True)]
+        return [
+            ConnectionSpec(provider="google", display_name="Google", connected=True, group="drive"),
+            ConnectionSpec(provider="google", display_name="Google", connected=True, group="gmail", account_key="key-b"),
+        ]
 
-    async def token_for(_provider, **_kw):
+    async def token_for(provider, *, group, account):
+        assert (provider, group, account) == ("google", "gmail", "key-b")
         return "s3cret"
 
     monkeypatch.setattr(credential_service, "vault_read", vault_read)
@@ -280,7 +285,8 @@ async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, 
         (credentials_action, "credentials_action", "vault-read"),
         (oauth_action, "oauth_main", "google/token"),
     ):
-        info = SimpleNamespace(request=request, sub_path=sub_path, get_post_data=body)
+        params = {"group": "gmail", "account": "key-b"} if module is oauth_action else {}
+        info = SimpleNamespace(request=request, sub_path=sub_path, request_parameters=params, get_post_data=body)
         monkeypatch.setattr(module, "get_current_request_info", lambda info=info: info)
         answer = await getattr(module, main)()
         assert getattr(answer, "status_code", 200) == status, f"{sub_path}: {answer.message}"
