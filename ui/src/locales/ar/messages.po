@@ -462,6 +462,11 @@ msgstr "{0, plural, zero {# تغيير غير مُصدَر.} one {تغيير و�
 msgid "{0, plural, one {# change not released} other {# changes not released}}"
 msgstr "{0, plural, zero {# تغيير غير مُصدَر} one {تغيير واحد غير مُصدَر} two {تغييران غير مُصدَرين} few {# تغييرات غير مُصدَرة} many {# تغييرًا غير مُصدَر} other {# تغيير غير مُصدَر}}"
 
+#. placeholder {0}: links.length
+#: src/components/tabs/TabStrip.tsx
+msgid "{0, plural, one {# child tab} other {# child tabs}}"
+msgstr ""
+
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {# conversation} other {# conversations}}"
@@ -30211,6 +30216,10 @@ msgstr "المجلد الأب"
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Parent folder to clone into…"
 msgstr "المجلد الأب للاستنساخ فيه…"
+
+#: src/components/tabs/TabStrip.tsx
+msgid "Parent tab"
+msgstr ""
 
 #: src/components/assets/editor/task/ParentTaskBlock.tsx
 msgid "Parent task"

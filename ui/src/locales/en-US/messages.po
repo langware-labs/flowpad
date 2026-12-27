@@ -462,6 +462,11 @@ msgstr "{0, plural, one {# change is not released.} other {# changes are not rel
 msgid "{0, plural, one {# change not released} other {# changes not released}}"
 msgstr "{0, plural, one {# change not released} other {# changes not released}}"
 
+#. placeholder {0}: links.length
+#: src/components/tabs/TabStrip.tsx
+msgid "{0, plural, one {# child tab} other {# child tabs}}"
+msgstr "{0, plural, one {# child tab} other {# child tabs}}"
+
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {# conversation} other {# conversations}}"
@@ -30211,6 +30216,10 @@ msgstr "Parent folder"
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Parent folder to clone into…"
 msgstr "Parent folder to clone into…"
+
+#: src/components/tabs/TabStrip.tsx
+msgid "Parent tab"
+msgstr "Parent tab"
 
 #: src/components/assets/editor/task/ParentTaskBlock.tsx
 msgid "Parent task"
