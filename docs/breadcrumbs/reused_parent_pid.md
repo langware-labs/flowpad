@@ -23,17 +23,17 @@ proven: 2026-12-15 · FLOWPAD-2428
 statements:
   - text: The table holds parent pids as recorded, so the walk follows a child only after comparing start times.
     about:
-      - flow_sdk/builtin/agentic_process/worker_identity.py:149
+      - flow_sdk/builtin/agentic_process/worker_identity.py:151
   - text: A child that started before its parent is skipped, since that parent is a stranger holding a reused pid.
     about:
-      - flow_sdk/builtin/agentic_process/worker_identity.py:149
-  - text: A process not noted before is asked for its parent, so a stranger that took a just-freed pid is not noted.
-    about:
       - flow_sdk/builtin/agentic_process/worker_identity.py:151
+  - text: A child that started after the table was read is skipped, so a stranger that took a just-freed pid is not noted.
+    about:
+      - flow_sdk/builtin/agentic_process/worker_identity.py:153
   - text: A process whose start time cannot be read is skipped, and so is everything under it.
   - text: Parent pids come from one `parent_pids()` read per tick, and only processes under a live worker are looked at.
     about:
-      - flow_sdk/builtin/agentic_process/worker_identity.py:136
+      - flow_sdk/builtin/agentic_process/worker_identity.py:138
   - text: The regression test builds the circle from real Windows processes; a mocked psutil would only test the mock.
     about:
       - tests/long_tests/test_worker_scan_reused_parent_pid.py
@@ -42,9 +42,9 @@ statements:
 ## Expected behavior
 
 Every 5 s the recovery watchdog (`flow_sdk/server/pty_recovery.py:422`) calls `note_descendants()`
-(`flow_sdk/builtin/agentic_process/worker_identity.py:127`). It reads the process table once and walks down from
+(`flow_sdk/builtin/agentic_process/worker_identity.py:128`). It reads the process table once and walks down from
 each live worker. Whatever it finds goes into that worker's `NotedWorker.seen`. `kill_session` later ends those
-processes. The first scan took 0.02 s with 506 processes, and memory stays flat.
+processes. The first scan takes 0.03-0.06 s with about 520 processes, and memory stays flat.
 
 ## Internals
 
@@ -53,10 +53,10 @@ processes. The first scan took 0.02 s with 506 processes, and memory stays flat.
   macOS move an orphan to init/launchd instead, so the circle cannot form there, and CI (Linux) never sees it.
 - **The circle.** If the new holder of the dead pid is one of a worker's own tools, the recorded parents read
   `backend -> worker -> tool -> backend`.
-- **The walk** (`worker_identity.py:143-157`) has no visited set. Without the start check it pushes every child on
+- **The walk** (`worker_identity.py:145-159`) has no visited set. Without the start check it pushes every child on
   every pass, so on a circle it never ends. Each time round it pushes the backend's other children too (workers,
   MCP servers), so the stack grows by gigabytes.
-- **The rule** (`worker_identity.py:149`) follows a child only if it did not start before its parent. This is
+- **The rule** (`worker_identity.py:151`) follows a child only if it did not start before its parent. This is
   psutil's own `Process.parent()` test. Along followed edges the start times never go down, so a circle would
   need every process in it to start at the same instant.
 
