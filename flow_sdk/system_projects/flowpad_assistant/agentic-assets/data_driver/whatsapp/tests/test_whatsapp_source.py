@@ -11,9 +11,11 @@ import hmac
 import json
 import re
 import uuid
+from urllib.parse import urlencode
 
 import pytest
 from pydantic import SecretStr
+from starlette.requests import Request
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.data_driver import DataDriver
@@ -480,16 +482,17 @@ async def test_a_source_with_no_token_asks_for_one():
 # TestClient closed the DB out from under the app, and the route is two plain functions.
 
 
-class _Request:
+class _Request(Request):
     """Signed by Meta's rule unless ``headers`` says otherwise."""
 
     def __init__(self, *, query: dict | None = None, body: dict | None = None, headers: dict | None = None):
-        self.query_params = query or {}
-        self._raw = b"not json" if body is None else json.dumps(body).encode()
-        self.headers = {"x-hub-signature-256": sign(self._raw)} if headers is None else headers
-
-    async def body(self):
-        return self._raw
+        raw = b"not json" if body is None else json.dumps(body).encode()
+        headers = {"x-hub-signature-256": sign(raw)} if headers is None else headers
+        super().__init__({
+            "type": "http", "method": "POST", "scheme": "https", "server": ("hub.example", 443), "path": "/webhook/whatsapp",
+            "query_string": urlencode(query or {}).encode(), "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        })
+        self._body = raw
 
 
 async def _saved(**config) -> DataSource:

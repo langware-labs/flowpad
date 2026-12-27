@@ -198,12 +198,12 @@ export interface IDataDriver extends IEntity {
   /**
    * How a person starts a call on a source of this driver: `webrtc` (this browser's mic and
    * speakers), `clip` (a recorded sound file), `dial` (a number the agent calls). Empty: no calls.
-   * Mirrors `DataDriverSpec.calls`; the UI offers the matching control from this alone.
+   * Its class's `capabilities.calls`; the UI offers the matching control from this alone.
    */
   calls?: CallStart | '';
 }
 
-/** The ways a call starts on a source that takes calls (`DataDriverSpec.calls`). */
+/** The ways a call starts on a source that takes calls (the class's `capabilities.calls`). */
 export type CallStart = 'webrtc' | 'clip' | 'dial';
 
 // `implements IDataDriver` only checks the class; it contributes no members, so every

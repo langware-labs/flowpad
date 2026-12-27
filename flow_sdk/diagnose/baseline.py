@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
 
+from flow_sdk.log_writer import mask_keys
 from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisEnvironment
 from flow_sdk.schema.data_spec.logs_spec import LogTail
 
@@ -51,6 +52,7 @@ _HOME = re.compile(
 
 
 def redact(line: str) -> str:
+    line = mask_keys(line)
     for pattern, replacement in _REDACTIONS:
         line = pattern.sub(replacement, line)
     return line

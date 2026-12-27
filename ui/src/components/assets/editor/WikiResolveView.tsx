@@ -329,6 +329,7 @@ function WikiPlainMarkdown({
   return (
     <MarkdownEditor
       fsRef={editorRef}
+      editEntity={entity}
       chatTarget={chatTarget}
       fragment={fragment}
       reloadKey={reloadKey}

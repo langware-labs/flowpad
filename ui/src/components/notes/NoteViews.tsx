@@ -13,6 +13,7 @@ import {
   type NoteColorToken,
   notePaperStyle,
 } from './note-palette';
+import { NoteIcon } from './NoteIcon';
 import { StickyNoteShape } from './StickyNoteShape';
 import { useNoteWorker } from './useNoteWorker';
 
@@ -136,7 +137,7 @@ export function NoteRow({
         data-testid="note-row"
         className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-start"
       >
-        <StickyNoteShape color={note.data?.color as string | undefined} size={showEntity ? 16 : 18} />
+        <NoteIcon note={note} size={showEntity ? 16 : 18} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs text-foreground">{noteTitle(note)}</span>
           {showEntity && (

@@ -9,6 +9,7 @@ notice a provider's cursor key appearing in sync.py; this test will.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -136,6 +137,17 @@ async def test_the_next_pass_starts_from_the_stored_cursor(feed_server):
 
     assert _FEEDS[path]["seen"] == [None, "v1"]
     assert await _stored(src) == {"fresh"}
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_read_that_waited_starts_where_the_one_before_it_stopped(feed_server):
+    """A read by hand and a scheduled one overlap: the second holds the row from before the first."""
+    path = _feed([("v1", _rss(("a", RECENT)))])
+    src = await _rss_source(feed_server, path)
+
+    await asyncio.gather(sync_source(await _reread(src), now=NOW), sync_source(await _reread(src), now=NOW))
+
+    assert _FEEDS[path]["seen"] == [None, "v1"]
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval

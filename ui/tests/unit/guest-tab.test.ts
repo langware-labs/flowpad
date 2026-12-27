@@ -1,5 +1,5 @@
 /** A guest tab — content owned by another project than the tab — carries its projects, and opens in its own. */
-import { Tab } from '@sdk';
+import { dataManager, Tab } from '@sdk';
 import { isGuestTab, tabItem } from '@src/tabs/tab-row-item';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
@@ -30,6 +30,16 @@ describe('guest tab', () => {
   it('names both projects on the chip of a guest tab only', () => {
     expect(tabItem(docTab('5a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, B)).guest).toEqual({ projectId: B, homeProjectId: A });
     expect(tabItem(docTab('7a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, A)).guest).toBeUndefined();
+  });
+
+  it("stays a guest when clicked: the row's own update carries no owner and may name a stale project", () => {
+    const id = '8a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e';
+    const [tab] = Tab.fromResponse([Object.assign(docTab(id, A, B), { session_mode: 'vibe' })]);
+    dataManager.updateEntityFromJson({
+      type: 'tab', id, project_id: B, target_project_id: null, target_remote: false, session_mode: null, last_active_at: 5,
+    });
+    expect(tab).toMatchObject({ last_active_at: 5, session_mode: 'vibe' });
+    expect(tabItem(tab).guest).toEqual({ projectId: B, homeProjectId: A });
   });
 
   it('opens a project-presented guest in its own project', () => {

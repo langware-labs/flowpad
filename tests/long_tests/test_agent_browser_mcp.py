@@ -21,7 +21,8 @@ import uuid
 import psutil
 import pytest
 
-from flow_sdk.core import agent_browser
+from flow_sdk import browsers
+from flow_sdk.core import agent_browser, browser_drivers, own_browsers
 from tests.test_settings import test_service_config
 
 pytestmark = pytest.mark.skipif(
@@ -83,3 +84,41 @@ def test_mcp_server_answers_initialize_and_stays_up(tmp_path):
         state = tmp_path / "instances" / instance / "browser" / "state.json"
         if state.exists():
             _kill_tree(json.loads(state.read_text()).get("pid"))
+
+
+def test_two_browsers_run_side_by_side_and_a_session_works_only_in_its_own(tmp_path, monkeypatch):
+    if agent_browser.find_browser() is None:
+        pytest.skip("neither Chrome nor Edge is installed")
+    if shutil.which("npx") is None:
+        pytest.skip("npx (Node.js) is not installed")
+    monkeypatch.setenv("FLOW_HOME", str(tmp_path))
+    monkeypatch.setenv("FLOW_INSTANCE", f"test-{uuid.uuid4().hex[:8]}")
+    browser_drivers.write_config("chrome_debug", {"port": ""})  # its usual port may be another Flowpad's
+    first, second = own_browsers.main_browser("chrome_debug").id, browsers.create_browser("Burner").id
+    pages = {first: "data:text/html,<title>first</title>", second: "data:text/html,<title>second</title>"}
+
+    def tabs_seen_by_a_session_on(browser: str) -> str:
+        spec = agent_browser.mcp_spec(browser)
+        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "browser_tabs", "arguments": {"action": "list"}}}
+        server = subprocess.Popen([spec.command, *spec.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        try:
+            for message in (INITIALIZE, {"jsonrpc": "2.0", "method": "notifications/initialized"}, call):
+                server.stdin.write(json.dumps(message) + "\n")
+            server.stdin.flush()
+            return next(line for line in server.stdout if json.loads(line).get("id") == 2)
+        finally:
+            _kill_tree(server.pid)
+
+    try:
+        for browser, url in pages.items():
+            agent_browser.show_window(browser, url=url)
+        up = [agent_browser.status(browser) for browser in pages]
+        assert all(one.up for one in up) and up[0].port != up[1].port and up[0].pid != up[1].pid
+        for browser, other in ((first, second), (second, first)):
+            seen = tabs_seen_by_a_session_on(browser)
+            assert pages[browser] in seen and pages[other] not in seen
+        agent_browser.stop(first)
+        assert not agent_browser.status(first).up and agent_browser.status(second).up
+    finally:
+        for browser in pages:
+            agent_browser.stop(browser)

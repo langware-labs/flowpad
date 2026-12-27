@@ -12,8 +12,9 @@ serve (a nano-app opened as a file) cannot send the gate's cookie, so the local 
 that presents a key held here (``local_cookiegate_middleware.py``). It is enforced only on a local install (no hub
 assignment) and follows the gate's off switch, so dev runs and the test suite are untouched.
 
-Held in memory and mirrored to ``<instance_dir>/page_states.json`` so open tabs survive a restart. A
-key is a random string; nothing is signed and nothing is hashed — it only has to be unguessable.
+Held in memory and mirrored to ``<instance_dir>/page_states.json`` so open tabs survive a restart -- all but
+the key of a page the user let in (``page_access.py``), which ends with this process. A key is a random
+string; nothing is signed and nothing is hashed — it only has to be unguessable.
 """
 
 from __future__ import annotations
@@ -77,7 +78,8 @@ def _load() -> None:
 
 def _save() -> None:
     try:
-        write_json_atomic(_path(), {k: v.model_dump(mode="json") for k, v in _states.items()})
+        kept = {k: v.model_dump(mode="json") for k, v in _states.items() if v.grant != "approved"}
+        write_json_atomic(_path(), kept)
     except OSError as exc:
         logger.warning("page-state: cannot write %s: %s", _path(), exc)
 
@@ -106,6 +108,13 @@ def app_key() -> str:
         _load()
         held = next((k for k, v in _states.items() if v.grant == "app"), None)
     return held or mint(PageState(grant="app", title="Flowpad"))
+
+
+def forget(key: str) -> None:
+    """Take a key back: from now on it is one this server never minted."""
+    with _lock:
+        _states.pop(key, None)
+        _save()
 
 
 def machine_only(conn: Optional[HTTPConnection]) -> bool:
@@ -162,4 +171,4 @@ def state_of(conn: HTTPConnection) -> Optional[PageState]:
     return (conn.scope.get("state") or {}).get("page_state")
 
 
-__all__ = ["HEADER", "KEY_PATTERN", "QUERY", "app_key", "enforced", "key_of", "lookup", "machine_only", "may_mint", "mint", "presented_key", "state_of"]
+__all__ = ["HEADER", "KEY_PATTERN", "QUERY", "app_key", "enforced", "forget", "key_of", "lookup", "machine_only", "may_mint", "mint", "presented_key", "state_of"]

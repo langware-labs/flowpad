@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/c
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import type { IconComp } from '@src/components/graph-view/icons/IconWithBadge';
 import { isCustomIconName, lucideByName } from '@src/lib/lucide-by-name';
-import { VIEWER_REGISTRY, type ViewType } from '@src/types/ViewType';
+import { viewerIconName } from '@src/types/ViewType';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { displayFilePath, latestPerTarget } from './display-stack';
 import { FileText, FolderOpen, Globe, History } from 'lucide-react';
@@ -27,7 +27,7 @@ function entryLabel(entry: DisplayEntry): string {
 export function displayEntryIcon(entry: DisplayEntry): IconComp {
   if (entry.kind === 'app') return Globe;
   if (entry.type) return iconForType(entry.type);
-  const viewIcon = entry.view_type && VIEWER_REGISTRY[entry.view_type as ViewType]?.iconName;
+  const viewIcon = viewerIconName(entry.view_type, entry.pointer);
   return (viewIcon && isCustomIconName(viewIcon) && lucideByName(viewIcon)) || FileText;
 }
 

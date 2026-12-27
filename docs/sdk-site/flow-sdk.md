@@ -344,12 +344,12 @@ from flow_sdk.builtin.data_driver import DataDriver
 agent = Agent(name="front-desk", system_prompt="You answer Acme's phone. Be brief.")
 await agent.save()
 
-phone = await DataDriver.get("voice_phone")          # Twilio → OpenAI Realtime over SIP
+phone = await DataDriver.get("voice_phone")          # Twilio → OpenAI GPT-Live over SIP
 line = phone.create_source(
     phone.create_config(number="+14155550100", project="proj_acme"),
     name="Acme front desk",
     owner=agent,                                     # the agent answers every call on it
-    allowed_senders=["+972501234567"],               # who may call; kept on this machine
+    allowed_senders=["+972501234567"],               # who may call, and be called; kept on this machine
 )
 await line.save()
 (await line.verify())["ready"]                       # keys set, number on the Twilio account

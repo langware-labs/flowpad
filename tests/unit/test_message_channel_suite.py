@@ -10,7 +10,7 @@ import pytest
 
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import SourceStatus
-from flow_sdk.ingest.channel_suite import CASES, Subject
+from flow_sdk.ingest.channel_suite import CASES, Subject, line
 from flow_sdk.ingest.driver_registry import SHIPPED_ROOT, load_module
 from flow_sdk.ingest.sync import sync_source
 from flow_sdk.ingest.testing import make_data_source
@@ -43,7 +43,16 @@ def test_every_channel_ships_a_double_of_the_one_interface(name):
     assert isinstance(double, interface), f"{name}: tests/matrix.py Double is not a {interface.__name__}"
 
 
+async def _run_calls(name: str, case, monkeypatch) -> None:
+    async with load_module(SHIPPED_ROOT / name / "tests", "matrix").Double() as double:
+        monkeypatch.setattr(DataDriver.loaded(name), "credentials_for", double.credentials)
+        async with line(double) as subject:
+            await case.run(subject)
+
+
 async def _run(name: str, case, monkeypatch) -> None:
+    if DataDriver.loaded(name).cls.capabilities.calls is not Calls.NONE:
+        return await _run_calls(name, case, monkeypatch)
     with load_module(SHIPPED_ROOT / name / "tests", "matrix").Double() as double:
         driver = DataDriver.loaded(name)
         monkeypatch.setattr(driver, "credentials_for", double.credentials)

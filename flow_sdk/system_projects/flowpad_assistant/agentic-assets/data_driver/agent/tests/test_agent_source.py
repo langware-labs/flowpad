@@ -137,6 +137,19 @@ async def test_a_send_carries_the_thread_the_address_and_the_local_conversation(
     assert (out.external_id, out.status) == ("m-1", SendStatus.SENT)
 
 
+async def test_a_slack_reply_goes_to_the_channel_not_to_the_author(worker):
+    """Found live: the reply was addressed to the author, and Slack made it a private message."""
+    driver, slack = DataDriver.loaded("agent"), _row(connector="slack", mailbox="C0123ABCD")
+    said = SimpleNamespace(author_external_id="U0456EFGH", origin_namespace="me@x.com", thread_key="1725000000.000100",
+                           external_id="1725000000.000200", name="")
+    reply = driver.outbound_spec(slack).reply_to(said, body="hi")
+    assert (reply.to, reply.thread_key) == (["C0123ABCD"], "1725000000.000100")
+    assert driver.outbound_spec(_row()).reply_to(said, body="hi").to == ["U0456EFGH"], "an email answers its author"
+    # An address somebody chose is kept, thread or not: a private chat started here never moves to the channel.
+    await driver.send(slack, thread_key="1725000000.000300", to="U0456EFGH", text="hi")
+    assert worker.sends[0]["to"] == "U0456EFGH"
+
+
 async def test_a_draft_is_reported_as_a_draft_and_never_recorded(worker):
     worker.outcome = {"external_id": "r-1", "drafted": True, "item": None}
     out = await DataDriver.loaded("agent").send(_row(), thread_key="t-1", to="a@b.c", text="hi")
@@ -273,7 +286,7 @@ async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_id(worker)
 def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
+    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
     first = build([said, said])
     again = build([said, said, {**said, "time": "11:56 PM"}])
     assert [i["external_id"] for i in first] == [i["external_id"] for i in again[:2]]
@@ -284,9 +297,11 @@ def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
 def test_a_page_message_names_our_own_words_the_wordless_and_the_respaced():
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
+    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
     ours = build([{**said, "mine": True}, said], account="me-key")
     assert [i["author_external_id"] for i in ours] == ["me-key", "Dana Levi"]
+    with pytest.raises(SystemExit, match="who wrote 'שלום'"):  # found live: our reply, unmarked, was stored again as the contact's
+        build([{name: value for name, value in said.items() if name != "mine"}])
     spaced = build([{**said, "text": "a\n\n\n\n b"}, {**said, "text": "a\n\nb"}])
     assert build([{**said, "text": ""}])[0]["body"] == page_batch.NO_TEXT
     assert spaced[0]["external_id"].rsplit(":", 1)[0] == spaced[1]["external_id"].rsplit(":", 1)[0] and spaced[0]["body"] == "a\n\n b"
@@ -297,7 +312,7 @@ def test_media_a_worker_saved_moves_into_the_sources_folder_under_the_messages_n
     saved = tmp_path / "Downloads" / "li-3f9a.MP4"
     saved.parent.mkdir()
     saved.write_bytes(b"video")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "date": "2026-11-20", "time": "11:55 PM", "text": "", "files": [str(saved)]}
+    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "", "files": [str(saved)]}
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat", media=str(tmp_path / "files"))
     first, again = build([said])[0], build([said])[0]  # the second read finds nothing in Downloads
     assert first["files"] == again["files"] and Path(first["files"][0]).read_bytes() == b"video"
@@ -382,7 +397,7 @@ async def test_a_stopped_run_ends_its_worker(harness):
 
 # ── a channel whose account is a phone number ────────────────────────────────
 
-NUMBER = "972508426401"
+NUMBER = "972501234567"
 
 
 @pytest.fixture
@@ -419,10 +434,33 @@ def _whatsapp(identities=(), **more):
     return row
 
 
+async def test_a_slack_channel_is_one_account_however_the_reader_names_it(worker, stamps):
+    """Found live: one member named three ways in three reads, and every message of the channel stored again."""
+    row = _row(connector="slack", mailbox="C1")
+    for named in ("dana@acme.com (U0456EFGH)", "U0456EFGH", "Dana Levi (U0456EFGH)"):
+        worker.receipt = {"high_water": "", "account": named, "items": []}
+        await _read(row)
+    assert (row.account_key, row.account_identities) == ("dana@acme.com", ["dana@acme.com", "U0456EFGH"])
+    assert worker.fetches[-1]["reads"] == "U0456EFGH"
+
+    stamped_before = _row(connector="slack", mailbox="C1")
+    stamped_before.account_key, stamped_before.account_identities = "dana@acme.com", ["dana@acme.com"]
+    worker.receipt["account"] = "dana@acme.com (U0456EFGH)"
+    await _read(stamped_before)  # stamped by its address alone: still its own account
+
+    worker.receipt["account"] = "Dana Levi"  # no id: the read is used, and says nothing about whose it is
+    await _read(row)
+    assert row.account_identities == ["dana@acme.com", "U0456EFGH"]
+    worker.receipt["account"] = "Dana Levi (U0999ZZZZ)"
+    with pytest.raises(Exception) as caught:
+        await _read(row)
+    assert classify(caught.value)[1] == "account_changed"
+
+
 async def test_a_phone_channel_is_stamped_with_its_number_however_the_page_prints_it(worker, selected, stamps):
     row = _whatsapp()
     stamps.append(row)
-    worker.receipt = {"high_water": "", "account": "+972 50-842-6401", "items": []}
+    worker.receipt = {"high_water": "", "account": "+972 50-123-4567", "items": []}
     await _read(row)
     assert (row.account_key, row.account_identities) == ("whatsapp", [NUMBER]), "the key scopes ingested ids: it stays"
     assert worker.fetches[0]["reads"] == "", "the connector's name is nobody's account"
@@ -499,10 +537,10 @@ def test_our_own_messages_are_addressed_to_the_chats_contact():
     """What hid a chat from a search by name: every message in the window was ours, so no row said who it was with."""
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="whatsapp", kind="content.message.chat", account="whatsapp")
-    ours = {"conversation": "972508876298", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
-    theirs = {**ours, "sender": "בן חור", "mine": False, "title": "בן חור"}
-    named, bare, his = build([{**ours, "title": "בן חור"}])[0], build([ours])[0], build([theirs])[0]
-    assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"בן חור" <972508876298>'], [], [])
+    ours = {"conversation": "972501234567", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
+    theirs = {**ours, "sender": "איש קשר", "mine": False, "title": "איש קשר"}
+    named, bare, his = build([{**ours, "title": "איש קשר"}])[0], build([ours])[0], build([theirs])[0]
+    assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"איש קשר" <972501234567>'], [], [])
     assert named["external_id"] == bare["external_id"], "who it is to is not part of a message's identity: no second copy"
 
 
@@ -514,7 +552,7 @@ async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_messag
     src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
                      config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
     await src.save()
-    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "sender_id": "972541234567",
+    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "mine": False, "sender_id": "972541234567",
             "date": "2026-12-21", "time": "09:43", "text": "deployed",
             "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
     page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")

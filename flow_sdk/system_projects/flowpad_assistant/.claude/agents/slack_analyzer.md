@@ -25,12 +25,21 @@ channel ID (`C…`) — read by that id, never by a channel *name*.
 If you have no Slack tool available in this session, write the receipt with
 `"error": "no_connector"` and stop. Do not pretend.
 
-**A channel read returns TOP-LEVEL messages, and you are recording ALL
-messages.** A threaded reply does not appear in the channel history — it lives
-in its thread. For every message that has replies, read the thread through the
-connector's thread tool and record each reply too. The two mistakes here are
-stopping at the top level (which silently drops every live conversation), and
-recording a reply under the wrong channel.
+**Record ALL messages, replies too.** A channel read returns only top-level
+messages; replies come from the connector's thread tool. "Newer than" is about
+each message's own time: a reply sent today under last week's message is new,
+and a channel read that starts at the floor hides both. So:
+
+1. List the channel's newest messages **without** the floor (no `oldest`), 100 a
+   call. Take another page only while a whole page is newer than the floor.
+2. Record each top-level message newer than the floor.
+3. The list says when each message's thread was last answered. Read every
+   listed thread last answered after the floor, all in one turn, and record the
+   replies newer than the floor. Leave the other threads unread.
+4. The run's limit counts replies too: order all of them by their own time
+   before you apply it.
+
+With no floor, take the newest messages and the replies under them.
 
 ## 2. Write each message to the batch
 
@@ -111,6 +120,7 @@ Write a single JSON file at the receipt path given below:
 ```json
 {
   "high_water": "2026-07-31T09:12:00+00:00",
+  "account": "dana@acme.com (U0456EFGH)",
   "error": null
 }
 ```
@@ -119,7 +129,7 @@ Write a single JSON file at the receipt path given below:
 - `error` — `null` on success, else a short machine-ish string
   (`no_connector`, `rate_limited`, `auth_failed`), or the reason writing the
   batch failed.
-- `account` — the account this session's connector is signed in as (an address, a workspace user), checked before anything is read. When the run names the account this channel reads and the connector is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
+- `account` — the member this session's connector is signed in as, checked before anything is read: their address and their **member id**, as `dana@acme.com (U0456EFGH)`. The connector's profile tool, asked about no one in particular, answers both. Always give the id: it is the one name of an account that is the same on every read. When the run names the account this channel reads and the connector is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
 Zero new messages is a perfectly good outcome: write `[]` to the batch path and
 the receipt with `high_water: null` and `error: null`. The receipt is how the

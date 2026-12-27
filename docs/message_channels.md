@@ -75,7 +75,7 @@ statements:
   - text: One shared behavior suite runs every channel against the channel's own fake server; the cases a channel must pass are chosen by its capabilities value.
     basis: stated
     issues:
-      - The conformance kit (flow_sdk/sources/testing/conformance.py) checks shapes only; behavior cases are slack's own tests. flow_slack, flow_telegram, flow_whatsapp, flow_conversation, http_chat and the voice channels do not run the kit; agent skips its messaging checks.
+      - The conformance kit (flow_sdk/sources/testing/conformance.py) checks shapes only; behavior cases are slack's own tests. flow_slack, flow_telegram, flow_whatsapp, flow_conversation and http_chat do not run the kit; agent skips its messaging checks.
   - text: 'Every channel ships a fake server that implements one interface: post a message, post a reply to an old root, fail the next read, delete or edit a message, deliver a push.'
     basis: stated
     issues:
@@ -107,7 +107,7 @@ statements:
   - text: Voice channels are message channels whose capabilities value declares calls.
     basis: stated
     issues:
-      - Calling is detected with hasattr(start_call) (flow_sdk/server/routes/data_source_webhook.py:266) and declared a second time in the manifest's calls key; replies=False while reply() works.
+      - replies=False while reply() works.
 requirements:
   - text: The agent channel's capabilities are per connector.
   - text: Calling is checked by isinstance, and the manifest's calls key is read from the capabilities value.

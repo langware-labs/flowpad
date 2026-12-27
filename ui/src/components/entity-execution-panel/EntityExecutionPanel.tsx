@@ -292,14 +292,6 @@ interface EntityExecutionPanelProps {
   /** Extra creation context merged into the lazy `createProcess` call (e.g. the
    *  `instructions` describing the context a chat was opened on). */
   processContext?: Pick<AgenticContext, 'instructions' | 'contextData'>;
-  /**
-   * One line at the foot of a page: this node (an icon), then the composer. No header row; the conversation
-   * opens above the line once there is one.
-   */
-  docked?: React.ReactNode;
-  /** Runs before every send, queued ones too, once the process exists: the host's moment to tell it what is on
-   *  screen. A failure stops the send. */
-  beforeSend?: (process: AgenticProcess) => Promise<void>;
 }
 
 /**
@@ -361,8 +353,6 @@ export function EntityExecutionPanel({
   composerDisabled = false,
   contextKey,
   processContext,
-  docked,
-  beforeSend,
 }: EntityExecutionPanelProps) {
   const { t } = useLingui();
   const capabilityDefaultWorkerType = useDefaultWorkerType();
@@ -678,10 +668,8 @@ export function EntityExecutionPanel({
       // here because it needs a live process id (i.e. AFTER lazy-create). An
       // upload failure throws and aborts the send: silently dropping the files
       // the user attached would be worse than a retriable error.
-      const compose = async (proc: AgenticProcess): Promise<string> => {
-        await beforeSend?.(proc);
-        return appendUploadedFileRefs(proc.id, promptContext ? `${promptContext.text}\n\n${text}` : text, opts?.files);
-      };
+      const compose = (procId: string): Promise<string> =>
+        appendUploadedFileRefs(procId, promptContext ? `${promptContext.text}\n\n${text}` : text, opts?.files);
 
       // Mid-turn sends ENQUEUE instead of racing a second turn: the backend
       // owns the queue and auto-drains it as the worker frees up (the composer
@@ -691,7 +679,7 @@ export function EntityExecutionPanel({
       const turnBusy = !!activeProcess && isWorking(activeProcess.status);
       if (!mustCreateNew && activeProcess && (turnBusy || sendingHere)) {
         try {
-          await activeProcess.enqueue(await compose(activeProcess));
+          await activeProcess.enqueue(await compose(activeProcess.id));
           if (promptContext) onPromptContextConsumed?.();
         } catch (err) {
           console.error('[EntityExecutionPanel] enqueue failed', err);
@@ -771,7 +759,7 @@ export function EntityExecutionPanel({
 
         // One method, both transports: the backend's prompt action routes by the
         // process's `visible` flag (PTY-transcript poll vs print-mode stream).
-        await proc.prompt(await compose(proc));
+        await proc.prompt(await compose(proc.id));
         if (promptContext) onPromptContextConsumed?.();
       } catch (err) {
         console.error('[EntityExecutionPanel] prompt failed', err);
@@ -801,7 +789,6 @@ export function EntityExecutionPanel({
       inputHistory,
       contextKey,
       processContext,
-      beforeSend,
       t,
     ],
   );
@@ -851,7 +838,9 @@ export function EntityExecutionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per focused moment
   }, [focusAt, anchorIndex !== null]);
 
-  const showEmptyState = !activeProcess && !listLoading && !sending;
+  // A chat a Vibe button opened asks its own question (`VibeTask.ask`) until somebody writes in it.
+  const ask = activeProcess && !activeProcess.session_id && !items.length ? (activeProcess.context_data?.ask as string | undefined) : undefined;
+  const showEmptyState = !sending && (activeProcess ? !!ask : !listLoading);
 
   // ── Past-chats deletion ────────────────────────────────────────────────────
   // Two flows share a single ConfirmDialog: per-row trash (kind='one') and the
@@ -948,12 +937,9 @@ export function EntityExecutionPanel({
       </span>
     ) : null;
 
-  // Docked, an idle panel is its one line.
-  const streamOpen = !docked || sending || busy || activity.active || items.length > 0;
-
   return (
     <FileDropZone
-      className={cn('flex min-h-0 flex-col bg-background', !docked && 'h-full', className)}
+      className={cn('flex h-full min-h-0 flex-col bg-background', className)}
       data-testid="entity-execution-panel"
     >
       {headerLabel && (
@@ -964,7 +950,7 @@ export function EntityExecutionPanel({
           {headerLabel}
         </div>
       )}
-      {!docked && <ExecutionHistoryHeader
+      <ExecutionHistoryHeader
         processes={historyProcesses}
         workerHistoryByProcessId={workerHistoryByProcessId}
         activeId={activeProcess?.id ?? null}
@@ -1011,15 +997,10 @@ export function EntityExecutionPanel({
             />
           </>
         }
-      />}
+      />
       <LinkScope process={activeProcess} surface={linkSurface}>
-        {streamOpen && <AutoScrollContainer
-          ref={scrollRef}
-          className={cn('flex-1 overflow-y-auto', docked && '!py-1')}
-          rootClassName={docked ? 'h-52 max-h-[40vh] flex-none border-b text-sm [&_.leading-7]:text-sm [&_.leading-7]:leading-6' : undefined}
-          data-testid={docked ? 'docked-stream' : undefined}
-        >
-          {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{emptyStateText}</div>}
+        <AutoScrollContainer ref={scrollRef} className="flex-1 overflow-y-auto">
+          {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{ask ?? emptyStateText}</div>}
           {activeProcess && <EarlierHistoryButton process={activeProcess} />}
           {activeProcess && <AgentIntroMessage agent={launchingAgent} />}
           {selected ? (
@@ -1058,7 +1039,7 @@ export function EntityExecutionPanel({
               />
             ))
           )}
-        </AutoScrollContainer>}
+        </AutoScrollContainer>
         {/* A vibe switch held back while the agent works (see SurfaceSwitchWaitNotice). */}
         <SurfaceSwitchWaitNotice processId={activeProcess?.id} />
         {/* Pending interaction: the agent's question as a card with its options
@@ -1100,15 +1081,12 @@ export function EntityExecutionPanel({
         disabled={sendDisabled}
         running={busy}
         onStop={handleStop}
-        statusSlot={docked ? undefined : statusSlot}
-        inline={!!docked}
-        bare={!!docked}
+        statusSlot={statusSlot}
         placeholder={placeholder}
         onAttachFiles={attachFiles}
         allowAttachments={allowAttachments}
         leadingSlot={
-          <div className={cn('flex items-center gap-2', docked && 'h-8 shrink-0')}>
-            {docked}
+          <div className="flex items-center gap-2">
             {activeProcess && composerLeadingSlot?.(activeProcess)}
             <QueueChip process={activeProcess} />
             <BackgroundWorkChip process={activeProcess} />

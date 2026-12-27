@@ -5,6 +5,8 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { hubProjectAssetDock, isProjectGitSub } from '@src/lib/hub-page-url';
 import { HubProjectGitView } from './HubProjectGitView';
 import { ProjectHome } from '@src/components/project-home/ProjectHome';
+import { ProjectPlugins } from '@src/components/project-plugins/ProjectPlugins';
+import { useProjectPlugins } from '@src/components/project-plugins/use-plugin';
 import { AssetMode } from '@src/navigation/asset-doc-types';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -34,6 +36,7 @@ function HubProjectAssets({ projectId }: { projectId: string }) {
   const assets = queries
     .flatMap((query) => query.data ?? [])
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const { data: plugins } = useProjectPlugins(projectId);
   const isLoading = queries.some((query) => query.isLoading);
 
   if (isLoading)
@@ -43,7 +46,7 @@ function HubProjectAssets({ projectId }: { projectId: string }) {
       </p>
     );
   if (!assetTypes.length || !assets.length) {
-    return (
+    return plugins?.length ? null : (
       <p className="text-sm text-muted-foreground">
         <Trans>No published assets yet.</Trans>
       </p>
@@ -91,13 +94,15 @@ export function HubProjectPage() {
   if (isProjectGitSub(assetSubPointer)) {
     return <ProjectHome spawnProjectId={projectId} cloudContent={<HubProjectGitView projectId={projectId} />} />;
   }
-  // The project's own pages (Setup, Deployments) are pages of Project Home, as on the desk's AssetsPage —
+  // The project's own pages (Setup, Deployments, Plugins) are pages of Project Home, as on the desk's AssetsPage —
   // not asset editors: handed to the editor router they rendered "Invalid asset pointer".
   const setupPage = assetSubPointer === (AssetMode.PROJECT_SETUP as string);
   const deploymentsPage = assetSubPointer === (AssetMode.PROJECT_DEPLOYMENTS as string);
+  const pluginsPage = assetSubPointer === (AssetMode.PROJECT_PLUGINS as string);
   // Approved exception to "one view on the hub and the desktop" (2026-12-07): the People tab is the desktop's,
   // because stakeholders stay on a person's machine and the hub holds none. Its URL shows the project page here.
-  if (assetSubPointer && !setupPage && !deploymentsPage && assetSubPointer !== (AssetMode.PROJECT_PEOPLE as string)) {
+  const ownPage = setupPage || deploymentsPage || pluginsPage;
+  if (assetSubPointer && !ownPage && assetSubPointer !== (AssetMode.PROJECT_PEOPLE as string)) {
     return <AssetEditorRouter pointer={assetSubPointer} hubReflect />;
   }
   return (
@@ -105,7 +110,13 @@ export function HubProjectPage() {
       spawnProjectId={projectId}
       setupPage={setupPage}
       deploymentsPage={deploymentsPage}
-      cloudContent={<HubProjectAssets projectId={projectId} />}
+      pluginsPage={pluginsPage}
+      cloudContent={
+        <div className="flex flex-col gap-6">
+          <HubProjectAssets projectId={projectId} />
+          <ProjectPlugins projectId={projectId} />
+        </div>
+      }
     />
   );
 }

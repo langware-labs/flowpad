@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from typing import (
+    Awaitable,
     Callable,
     ClassVar,
     List,
@@ -456,25 +458,25 @@ class DBEntity(DBBaseRecord):
             op = OperationType.CREATE if self._inserted else OperationType.UPDATE
             # from_entity = the save's owner — rides the notification so the
             # unified-bus adapter can stamp containment scope (phase 3).
-            # Announced once the write is DURABLE. Inside a caller's transaction
-            # (``Entity.save`` holds one across the row and its record) that is at
-            # its commit — a listener reading the row on the announcement would
-            # otherwise read the snapshot before it. With none, it is now, as
-            # before. A copy rides, so what is announced is what was written.
+            # A copy rides, so what is announced is what was written.
             self_op = DataOpMessage(data=self.model_copy(), op=op, to_entity=self.typeid, from_entity=owner)
 
             async def announce() -> None:
                 await self.add_entity_op_notification(self_op)
                 self._notify_observers(self_op)
 
-            after_commit = getattr(self._db, "after_commit", None)
-            if after_commit is None:
-                await announce()
-            else:
-                await after_commit(announce)
+            await self._once_durable(announce)
         self._dirty = False
 
         return self
+
+    @classmethod
+    async def _once_durable(cls, announce: Callable[[], Awaitable[None]]) -> None:
+        """Announce a write once it is DURABLE. Inside a caller's transaction (``Entity.save`` holds one across the
+        row and its record) that is at its commit — a listener reading the row on the announcement would otherwise
+        read the snapshot before it. With none, it is now."""
+        after_commit = getattr(cls._db, "after_commit", None)
+        await (announce() if after_commit is None else after_commit(announce))
 
     def _after_persist(self) -> None:
         """The seam between the write and its announcement.
@@ -514,10 +516,10 @@ class DBEntity(DBBaseRecord):
 
     async def delete(self):
         try:
-            await self.notify_deleted(self.typeid)
             deleted_ids = await self._db.delete(self.typeid)
             if not deleted_ids:
                 raise DeletionFailedException(self.typeid, message="Deletion failed for entity.")
+            await self._once_durable(partial(self.notify_deleted, self.typeid))
             return deleted_ids
         except DeletionFailedException:
             raise
@@ -952,8 +954,8 @@ class DBEntity(DBBaseRecord):
         e_type = cls.get_type()
         typeid = TypeId(type=e_type, id=eid)
 
-        await cls.notify_deleted(typeid)
         deleted = await cls._db.delete_by_id(eid, e_type)
+        await cls._once_durable(partial(cls.notify_deleted, typeid))
         return deleted
 
     @classmethod

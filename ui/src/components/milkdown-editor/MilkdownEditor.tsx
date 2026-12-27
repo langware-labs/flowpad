@@ -24,7 +24,7 @@ import {
 } from '@milkdown/preset-commonmark';
 import { gfm, insertTableCommand } from '@milkdown/preset-gfm';
 import { tableBlock } from '@milkdown/components/table-block';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MarkdownFindBar, isFindShortcut } from './MarkdownFindBar';
 import { listener, listenerCtx } from '@milkdown/plugin-listener';
@@ -32,7 +32,7 @@ import { prism, prismConfig } from '@milkdown/plugin-prism';
 import { emoji } from '@milkdown/plugin-emoji';
 import { history } from '@milkdown/plugin-history';
 import { trailing } from '@milkdown/plugin-trailing';
-import { callCommand } from '@milkdown/utils';
+import { $prose, callCommand } from '@milkdown/utils';
 import type { MilkdownPlugin } from '@milkdown/ctx';
 import type { Ctx } from '@milkdown/ctx';
 import type { EditorState } from '@milkdown/prose/state';
@@ -75,12 +75,16 @@ import {
 import './milkdown.css';
 import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
-import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
+import { fenceRenderPlugins, fenceHostServicesCtx, type BlockLinks, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
-import { TagSelector } from '@src/components/tags/TagSelector';
+import { BlockSelector, TagSelector } from '@src/components/tags/TagSelector';
+import type { BlockIndex } from '@src/components/tags/block-index';
+import { useBlocks } from '@src/components/tags/use-blocks';
 import { docScroller, onNextAction } from './plugins/fence-render/on-screen';
 import { useLandAtTag } from './use-land-at-tag';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
+import { createTagMentionsPlugin, type TagMentions, type TagOffer } from './plugins/tag-mentions';
+import { TagMentionList } from './TagMentionList';
 import {
   commentSlot,
   commentWidgetsKey,
@@ -225,6 +229,8 @@ interface MilkdownEditorProps {
   changeMarks?: readonly ChangeMark[];
   /** The doc's comment threads, each drawn as a card after the passage it quotes. */
   commentLayer?: CommentLayer;
+  /** The document's own project, which need not be the open one (what its absence means): its blocks link there. */
+  projectId?: string | null;
   /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
   docTags?: DocTags;
   /** A block's tag was changed on its chip: the host keeps the file header's `tags` in step. Absent: a tag is only a label. */
@@ -1118,6 +1124,13 @@ function ChangeBox({
 
 // ── Editor inner ──────────────────────────────────────────────────────────────
 
+/** Reads the project's blocks for as long as it is rendered. */
+function BlockFeed({ project, onRead }: { project: string | null; onRead: (index: BlockIndex | undefined) => void }) {
+  const { data } = useBlocks({ project });
+  useEffect(() => onRead(data), [data, onRead]);
+  return null;
+}
+
 function MilkdownEditorInner({
   content,
   onChange,
@@ -1132,10 +1145,13 @@ function MilkdownEditorInner({
   editorRef,
   changeMarks,
   commentLayer,
+  projectId = null,
   docTags,
   onPickTag,
+  onPickBlock,
 }: MilkdownEditorProps & {
   onPickTag?: FenceHostServices['pickTag'];
+  onPickBlock: BlockLinks['pick'];
   onActiveStateChange?: (s: ActiveState) => void;
   onSelectionRectChange?: (r: SelectionRect | null) => void;
   editorRef?: React.MutableRefObject<Editor | null>;
@@ -1161,7 +1177,8 @@ function MilkdownEditorInner({
    * not a get-by-id), and firing a query per rendered block would be worse than
    * a clear "not open" reason on the button.
    */
-  const hostServicesRef = useRef<FenceHostServices>({
+  const hostServicesRef = useRef<FenceHostServices & { openBlock: BlockLinks['open'] }>({
+    openBlock: () => {},
     openFile: () => {},
     previewFile: () => {},
     documentProjectRoot: () => null,
@@ -1181,8 +1198,20 @@ function MilkdownEditorInner({
     documentProjectRoot: () => projectRootOf(dataContext.project),
     projectRootById: (projectId) => (dataContext.project?.id === projectId ? projectRootOf(dataContext.project) : null),
     // The list there is everything with the tag; it opens on the docs that say something about it.
-    openTag: (tag) => navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' })),
+    openTag: (tag) =>
+      navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' }).withOption('project', projectId)),
+    openBlock: (tag) => navigation.openDock(DockPointer.forBlockBrowser(tag).withOption('project', projectId)),
   };
+  // The project's blocks are read while a card on screen shows links.
+  const [showsLinks, setShowsLinks] = useState(false);
+  const blocksRef = useRef<{ index?: BlockIndex; watchers: Set<() => void> }>({ watchers: new Set() });
+  const onBlocksRead = useCallback((index: BlockIndex | undefined) => {
+    blocksRef.current.index = index;
+    blocksRef.current.watchers.forEach((redraw) => redraw());
+  }, []);
+
+  // The tags in the text, once there is one or one is being typed.
+  const [tagged, setTagged] = useState<{ view: EditorView; offer: TagOffer | null } | null>(null);
 
   const localRef = useRef<Editor | null>(null);
   const setEditor = (e: Editor | null) => {
@@ -1244,16 +1273,23 @@ function MilkdownEditorInner({
       spelledRef.current = { of: given, as: doc ? ctx.get(serializerCtx)(doc) : given };
     }
     if (markdown.trimEnd() === spelledRef.current.as.trimEnd()) return;
-    spelledRef.current = { of: markdown, as: markdown };
-    // Track Milkdown's emit verbatim for change detection vs displayContent (also
-    // markdown-link form). Reverse the transform only on the way out to onChange.
-    lastEmittedRef.current = markdown;
-    onChange?.(toSource(markdown));
+    // Kept as it comes back in displayContent: the file spells a link its own way (`my_page` for `my\_page`),
+    // and a difference there is someone else's edit.
+    const source = toSource(markdown);
+    lastEmittedRef.current = toDisplay(source);
+    spelledRef.current = { of: lastEmittedRef.current, as: markdown };
+    onChange?.(source);
   };
 
   const { get } = useEditor(
     (root) => {
-      const editor = Editor.make()
+      const editor = Editor.make();
+      // On the hub a tag stays a link: it has no tag browser. First: Enter and the arrows are its list's while it is open.
+      if (dataContext.caps.localFiles) {
+        const onTags = (view: EditorView, { wanted, offer }: TagMentions) => setTagged(wanted ? { view, offer } : null);
+        editor.use($prose(() => createTagMentionsPlugin(onTags)));
+      }
+      editor
         .config((ctx) => {
           ctx.set(rootCtx, root);
           ctx.set(defaultValueCtx, initialContentRef.current);
@@ -1274,6 +1310,22 @@ function MilkdownEditorInner({
             // Tags are a desktop feature: the hub has no tag browser and no tag names to list.
             openTag: dataContext.caps.localFiles ? (tag) => hostServicesRef.current.openTag?.(tag) : undefined,
             pickTag: dataContext.caps.localFiles ? onPickTag : undefined,
+            blocks: dataContext.caps.localFiles
+              ? {
+                  index: () => blocksRef.current.index,
+                  watch: (redraw) => {
+                    const { watchers } = blocksRef.current;
+                    watchers.add(redraw);
+                    setShowsLinks(true);
+                    return () => {
+                      watchers.delete(redraw);
+                      setShowsLinks(watchers.size > 0);
+                    };
+                  },
+                  open: (tag) => hostServicesRef.current.openBlock(tag),
+                  pick: onPickBlock,
+                }
+              : undefined,
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
@@ -1550,6 +1602,8 @@ function MilkdownEditorInner({
   return (
     <div ref={wrapperRef} className="milkdown-editor-wrapper h-full" dir={direction}>
       <Milkdown />
+      {showsLinks && <BlockFeed project={projectId} onRead={onBlocksRead} />}
+      {tagged && <TagMentionList {...tagged} onPick={() => onUserEdit?.()} />}
     </div>
   );
 }
@@ -1628,6 +1682,7 @@ export function MilkdownEditor({
   onCursorLineChange,
   initialLine,
   direction,
+  projectId = null,
   docTags,
   onBlockTagChange,
   scrollKey,
@@ -1635,11 +1690,13 @@ export function MilkdownEditor({
   onLanded,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
+  const { navigation } = useDockNavigation();
   const [activeState, setActiveState] = useState<ActiveState>(EMPTY_ACTIVE);
   const [selectionRect, setSelectionRect] = useState<SelectionRect | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupState | null>(null);
   const [changeBox, setChangeBox] = useState<ChangeBoxState | null>(null);
   const [tagPick, setTagPick] = useState<{ anchor: HTMLElement; tag: string; onPick: (tag: string) => void } | null>(null);
+  const [blockPick, setBlockPick] = useState<Omit<ComponentProps<typeof BlockSelector>, 'onClose'> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalEditorRef = useRef<Editor | null>(null);
   const editorRef = externalEditorRef ?? internalEditorRef;
@@ -1690,7 +1747,7 @@ export function MilkdownEditor({
       // View mode is wiki-style: no hover popup, clicks open directly.
       if (editorMode === 'view') return;
       const anchor = (e.target as HTMLElement).closest('a') as HTMLElement | null;
-      if (anchor) {
+      if (anchor && !anchor.querySelector('.tag-mention')) {
         const href = anchor.getAttribute('href');
         if (!href || href.startsWith('#')) return;
         cancelHide();
@@ -1718,13 +1775,16 @@ export function MilkdownEditor({
       if (!href) return;
       e.preventDefault();
       e.stopPropagation();
-      if (/^https?:\/\//.test(href)) {
+      const tag = anchor.querySelector<HTMLElement>('.tag-mention')?.dataset.tag;
+      if (tag) {
+        navigation.openDock(DockPointer.forTagBrowser(tag).withOption('project', projectId));
+      } else if (/^https?:\/\//.test(href)) {
         window.open(href, '_blank', 'noopener,noreferrer');
       } else {
         onLinkClick?.(href);
       }
     },
-    [onLinkClick],
+    [onLinkClick, navigation, projectId],
   );
 
   const handleOpenLink = useCallback(
@@ -1953,11 +2013,15 @@ export function MilkdownEditor({
             direction={direction}
             changeMarks={changeMarks}
             commentLayer={commentLayer}
+            projectId={projectId}
             docTags={docTags}
             onPickTag={
               onBlockTagChange &&
               ((anchor, tag, onPick) =>
                 setTagPick((open) => (open?.anchor === anchor ? null : { anchor, tag, onPick })))
+            }
+            onPickBlock={(anchor, tag, chosen, onPick) =>
+              setBlockPick((open) => (open?.anchor === anchor ? null : { anchor, tag, chosen, onPick }))
             }
           />
         </div>
@@ -1984,6 +2048,17 @@ export function MilkdownEditor({
             markEditIntent();
           }}
           onClose={() => setTagPick(null)}
+        />
+      )}
+      {blockPick && !isReadOnly && (
+        <BlockSelector
+          {...blockPick}
+          project={projectId}
+          onPick={(tag) => {
+            markEditIntent(); // before the edit: the menu is outside the document
+            blockPick.onPick(tag);
+          }}
+          onClose={() => setBlockPick(null)}
         />
       )}
       {linkPopup && (

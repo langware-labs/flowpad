@@ -418,6 +418,11 @@ class ProcessAssets:
         # Include CWD as well as context mounts: shared assets may have been
         # authored for another harness. Project first, so even a skill-only
         # process gets the assets mount when instruction layers are empty.
+        from flow_sdk.plugins import session as plugins  # noqa: PLC0415
+
+        # Read by the prompt layers and ``resolved_add_dirs`` below, so before both.
+        loaded = await plugins.load(self.process, self._process_assets_path() / "plugins")
+        self.process.__dict__["_plugins"] = loaded
         link_skills = getattr(self.process.driver, "link_mounted_skills", None)
         if link_skills is not None:
             directories = [*self.process.resolved_add_dirs]
@@ -460,7 +465,7 @@ class ProcessAssets:
             )
         return PreparedProcessAssets(
             instruction_assets=instructions,
-            hook_runtime=hook_runtime,
+            hook_runtime=plugins.add_to(hook_runtime, loaded),
             mcp_runtime=self._mcp_runtime(launch),
             browser=launch,
         )

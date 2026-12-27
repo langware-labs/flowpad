@@ -565,6 +565,11 @@ class ScanActionsMixin:
                 from flow_sdk.builtin.remote_worker_session import chat_scratch_workdir  # noqa: PLC0415
 
                 workdir = str(chat_scratch_workdir())
+            # A session that tries a plugin runs in a folder of its own, not among the project's files.
+            if (trying := context_data.get("plugin")) and not workdir:
+                from flow_sdk.plugins.session import try_folder  # noqa: PLC0415
+
+                workdir = str(try_folder(str(trying["id"])))
             # VFS path of the attached entity (trigger, markdown, …); stored on the process for the runs drawer / chat panel queries.
             target_typeid_str = context_data.pop("target_typeid_str", None)
             # Dock view the chat belongs to — the Flowpad Assistant keeps one chat per context.

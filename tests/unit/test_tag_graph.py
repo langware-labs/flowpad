@@ -37,7 +37,7 @@ def _edge_set(graph: dict) -> set[tuple[str, str, str]]:
 
 @pytest.mark.asyncio
 async def test_hierarchy_with_implied_intermediate_ghosts():
-    await Tag(name="--tg--.alpha.deep.leaf").save()
+    await Tag(name="--tg--.alpha.deep.leaf", color="#3589ab", icon_key="Star").save()
 
     graph = await build_tag_graph(root="--tg--")
     keys = _keys(graph)
@@ -46,6 +46,8 @@ async def test_hierarchy_with_implied_intermediate_ghosts():
 
     by_key = {f"{n['type']}-{n['id']}": n for n in graph["nodes"]}
     assert by_key["tag---tg--.alpha.deep.leaf"].get("is_ghost") is not True
+    props = by_key["tag---tg--.alpha.deep.leaf"]["properties"]
+    assert (props["color"], props["icon_key"]) == ("#3589ab", "Star")
     assert by_key["tag---tg--.alpha.deep"]["is_ghost"] is True  # implied
 
     edges = _edge_set(graph)

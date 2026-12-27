@@ -22,6 +22,16 @@
       }
     },
     {
+      "match": "@nodable/entities",
+      "file": "nodable-entities.txt",
+      "versions": {
+        "@nodable/entities@3.1.0": {
+          "source": "https://github.com/nodable/val-parsers/blob/ac48e7ea591da372be023a481875c747535812b3/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
       "match": "@radix-ui/*",
       "file": "radix-ui-primitives.txt",
       "versions": {
@@ -200,6 +210,16 @@
       }
     },
     {
+      "match": "@univerjs/protocol",
+      "file": "univer.txt",
+      "versions": {
+        "@univerjs/protocol@1.6.3": {
+          "source": "https://github.com/dream-num/univer/blob/v1.6.3/LICENSE",
+          "how": "tag v1.6.3"
+        }
+      }
+    },
+    {
       "match": "@xterm/*",
       "file": "xterm.js.txt",
       "versions": {
@@ -230,6 +250,16 @@
       "versions": {
         "embla-carousel-react@8.6.0": {
           "source": "https://github.com/davidjerleke/embla-carousel/blob/0fe65834136f1aa35e4c1a4a477e5ccb4bb5ee54/LICENSE",
+          "how": "npm gitHead"
+        }
+      }
+    },
+    {
+      "match": "franc-min",
+      "file": "franc.txt",
+      "versions": {
+        "franc-min@6.2.0": {
+          "source": "https://github.com/wooorm/franc/blob/3f9f0b51a96c5df32a407dad865a3011ac0fa2d1/license",
           "how": "npm gitHead"
         }
       }
@@ -336,6 +366,28 @@
       }
     },
     {
+      "match": "ot-json1",
+      "file": "ot-json1.txt",
+      "versions": {
+        "ot-json1@1.0.2": {
+          "source": "https://registry.npmjs.org/ot-json1/-/ot-json1-1.0.2.tgz",
+          "how": "README.md of the npm package",
+          "note": "No separate license file: this is the License section of the README that the npm package ships."
+        }
+      }
+    },
+    {
+      "match": "ot-text-unicode",
+      "file": "ot-text-unicode.txt",
+      "versions": {
+        "ot-text-unicode@4.0.0": {
+          "source": "https://registry.npmjs.org/ot-text-unicode/-/ot-text-unicode-4.0.0.tgz",
+          "how": "README.md of the npm package",
+          "note": "No separate license file: this is the License section of the README that the npm package ships. The package.json declares ISC, the README the MIT text."
+        }
+      }
+    },
+    {
       "match": "react-remove-scroll-bar",
       "file": "react-remove-scroll-bar.txt",
       "versions": {
@@ -373,6 +425,17 @@
         "survey-react-ui@2.5.5": {
           "source": "https://github.com/surveyjs/survey-library/blob/v2.5.5/LICENSE",
           "how": "tag v2.5.5"
+        }
+      }
+    },
+    {
+      "match": "unicount",
+      "file": "unicount.txt",
+      "versions": {
+        "unicount@1.1.0": {
+          "source": "https://registry.npmjs.org/unicount/-/unicount-1.1.0.tgz",
+          "how": "README.md of the npm package",
+          "note": "No separate license file: this is the License section of the README that the npm package ships."
         }
       }
     }

@@ -83,6 +83,23 @@ async def _tags_me(payload: dict) -> bool:
     return bool(tagged & await User.self_ids())
 
 
+def _announce_message(message: Any, fm_id: str, conversation_id: str) -> None:
+    """Announce a message to the automations, and to the sources that read its conversation (a help desk's queue). A
+    held one reaches the automations only on its release; the sources read it now, as their scheduled read would
+    minutes later. ``message`` is None for a Remote control conversation, which keeps no row here."""
+    from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
+
+    if held(message):
+        from flow_sdk.ingest.bus_sources import nudge_message_sources  # noqa: PLC0415
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        create_detached_task(nudge_message_sources(), name=f"held-nudge:{fm_id}")
+    else:
+        from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
+
+        emit_conversation_message_tag(fm_id, conversation_id)
+
+
 def _attachment_only_body(payload: dict) -> str:
     """The notification line for a message with no text. ``Sent you: <type>`` is a fixed
     sentence the UI matches and rebuilds in the person's language (``localizedBody``)."""
@@ -749,22 +766,10 @@ class HubWsBridge:
                     # projection have settled (never on the intermediate CREATE).
                     stream_inbox.touch("inbound-message")
 
-                    # Announce it to message automations — after the row landed, so the
-                    # rule's subject reads it. Our own echoes are refused by the subject.
-                    from flow_sdk.stream_inbox.trust import held
-
+                    # Announce it — after the row landed, so a rule's subject reads it. Our own
+                    # echoes are refused by the subject.
                     if not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")):
-                        if held(materialized):  # announced to automations on its release
-                            # The sources reading this conversation (a help desk's queue) still read it now:
-                            # their scheduled read takes it anyway, minutes later.
-                            from flow_sdk.ingest.bus_sources import nudge_message_sources
-                            from flow_sdk.request_context.detached import create_detached_task
-
-                            create_detached_task(nudge_message_sources(), name=f"held-nudge:{fm_id}")
-                        else:
-                            from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
-
-                            emit_conversation_message_tag(fm_id, conversation_id)
+                        _announce_message(materialized, fm_id, conversation_id)
 
                     # The new-message notification -- emitted HERE, after the row landed: the unread count is
                     # recomputed from persisted rows. Whether this message gets one (not our own echo, not
@@ -1009,22 +1014,10 @@ class HubWsBridge:
                 # next poll (a staff member's own reply, the moment the hub said "sent").
                 await FlowMessage._hydrate([persisted])
                 await _publish_server_managed_field_update(existing, persisted, last_field)
-                # A guest message that just passed screening is news to whoever serves the team conversation (its text
-                # only exists here from now on): announce it the way an arriving message is, so a source waiting on
-                # arrivals lists it.
+                # A guest message's text only exists here once it passed screening: that is its arrival.
                 guest_ref = data.get("guest_message")
-                from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
-
-                if (
-                    isinstance(guest_ref, dict)
-                    and guest_ref.get("status") == GuestMessageStatus.PASSED
-                    and not held(existing)   # a held message is announced on its release
-                ):
-                    from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
-
-                    emit_conversation_message_tag(
-                        str(existing.id), str(getattr(existing, "conversation_id", "") or parent_conv_id or "")
-                    )
+                if isinstance(guest_ref, dict) and guest_ref.get("status") == GuestMessageStatus.PASSED:
+                    _announce_message(existing, fm_id, str(existing.conversation_id or parent_conv_id or ""))
             # Body just landed on the hub — pull it now so asset chips become
             # clickable without a refresh. ``_maybe_eager_pull_bundle`` is a
             # no-op when the FM carries no asset TYPE_ID attachments.

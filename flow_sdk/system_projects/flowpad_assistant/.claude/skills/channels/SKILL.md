@@ -44,8 +44,8 @@ offer a wider `--since`; don't guess.
 
 - "Check my LinkedIn", "what's new on Gmail" → leave the text out: the newest messages.
 - "Check my messages" names no channel → those are Flowpad messages (`flowpad-assistance`), not a channel.
-- A name that finds nothing may be saved on the channel in another script (the contact is "בן חור", the
-  request says "Ben Hor"): list the newest with no text and read `author_display` and `recipients` for the
+- A name that finds nothing may be saved on the channel in another script (the contact is "דנה לוי", the
+  request says "Dana Levi"): list the newest with no text and read `author_display` and `recipients` for the
   same name in its other spelling, then search by that spelling or by its `thread_key`. Say which spelling
   matched; never pick a different person.
 - "Find Dana" → the name. "What did Dana say about the contract" → the name, then read her hits

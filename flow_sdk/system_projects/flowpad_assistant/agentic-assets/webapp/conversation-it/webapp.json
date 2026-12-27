@@ -1,0 +1,7 @@
+{
+  "name": "conversation-it",
+  "title": "Machines",
+  "description": "Beside an IT conversation: what each machine answered to each request, with a way to open or enable it.",
+  "kind": "application.web.conversation",
+  "build": "."
+}

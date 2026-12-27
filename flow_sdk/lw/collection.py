@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Iterable, Iterator, Optional
 
 from flow_sdk.assets.frontmatter import _extract_frontmatter, _yaml_load, merge_frontmatter
 from flow_sdk.assets.project_manifest import namespace_for, project_root_of
@@ -290,13 +290,25 @@ def _write(doc: Path, text: str, newline: str) -> None:
     atomic_write(doc, text.replace("\n", newline).encode("utf-8"))
 
 
+def _stated_lost(block: Block, kept: Iterable[Any] = ()) -> list[Problem]:
+    """Each ``stated`` statement of ``block`` that ``kept`` rewords, drops or no longer calls stated. It is
+    its owner's: they settle it by hand, in the app, so nothing here overrides it."""
+    stated = {s.text for s in kept if s.basis == "stated"}
+    return [
+        Problem(block.path, block.line, f'stated, so only its owner changes it, in the app: "{s.text}"')
+        for s in block.items
+        if s.basis == "stated" and s.text not in stated
+    ]
+
+
 def put(
     doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None, removed: Optional[list] = None
 ) -> list[Problem]:
     """Write one block into ``doc``: replace the block carrying ``tag``, or add it at the end, and
     list the tag in the doc's frontmatter ``tags``. The rest of the file is left as it is, line ends
     included. Nothing is written when the result has a problem in this doc; the problems are returned
-    instead. Two writers of one doc take turns. ``removed`` collects each exception the block held and
+    instead. A ``stated`` statement is never changed or lost here (:func:`_stated_lost`). Two writers of
+    one doc take turns. ``removed`` collects each exception the block held and
     the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said."""
     doc = Path(doc).resolve()
     if not doc.is_file():
@@ -313,6 +325,8 @@ def put(
         if current and current.kind != kind:
             return [Problem(doc, current.line, f"tag '{tag}' is a {current.kind} block here, not {kind}")]
         if current:
+            if lost := _stated_lost(current, spec.statements):
+                return lost
             lines = text.split("\n")
             rendered = [current.indent + line for line in render_block(spec).split("\n")]
             new_text = "\n".join(lines[:current.line - 1] + rendered + lines[current.end_line:])
@@ -331,7 +345,8 @@ def put(
 
 
 def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
-    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it."""
+    """Delete the block carrying ``tag`` from ``doc``. Refused while another block depends on it, or
+    while it holds a ``stated`` statement (:func:`_stated_lost`)."""
     doc = Path(doc).resolve()
     if not doc.is_file():
         return [Problem(doc, 1, f"no block has the tag '{tag}' in this doc")]
@@ -346,6 +361,8 @@ def remove(doc: Path, tag: str, root: Optional[Path] = None) -> list[Problem]:
         users = [b.tag for b in load(root or docs_root(doc)).blocks if tag in b.depends_on]
         if users:
             return [Problem(doc, current.line, f"still depended on by: {', '.join(users)}")]
+        if lost := _stated_lost(current):
+            return lost
         lines = text.split("\n")
         before, after = lines[:current.line - 1], lines[current.end_line:]
         while before and after and not before[-1].strip() and not after[0].strip():

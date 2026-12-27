@@ -40,6 +40,17 @@ export function dockForDisplayTarget(target: ShowTarget | null | undefined): Doc
   return dock && target?.state_key ? dock.withOption(STATE_KEY_PARAM, target.state_key) : dock;
 }
 
+/** The show target a screen has: what `flow show view` would leave for it. */
+export function showTargetForDock(dock: DockPointer): ShowTarget {
+  return {
+    kind: 'dock',
+    view_type: dock.viewType,
+    page: dock.page,
+    ...(dock.pointer ? { pointer: dock.pointer } : {}),
+    ...(dock.options && Object.keys(dock.options).length ? { options: dock.options } : {}),
+  };
+}
+
 function openableDock(target: ShowTarget | null | undefined): DockPointer | null {
   if (!target) return null;
   if (target.kind === 'url' && target.url) return DockPointer.forWebUrl(target.url);

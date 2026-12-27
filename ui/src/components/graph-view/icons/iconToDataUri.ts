@@ -35,18 +35,21 @@ export function iconDataUriForType(type: string): string {
     return res.url;
   }
 
-  const Icon = lucideByName(name);
+  const dataUri = iconDataUri(lucideByName(name), '#ffffff');
+  cache.set(type, dataUri);
+  return dataUri;
+}
+
+export function iconDataUri(Icon: ReturnType<typeof lucideByName>, color: string): string {
   const svgMarkup = renderToStaticMarkup(
     createElement(Icon, {
       size: 64,
-      color: '#ffffff',
+      color,
       strokeWidth: 2.2,
     }),
   );
 
-  const dataUri = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgMarkup)))}`;
-  cache.set(type, dataUri);
-  return dataUri;
+  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgMarkup)))}`;
 }
 
 export function clearIconCache(): void {

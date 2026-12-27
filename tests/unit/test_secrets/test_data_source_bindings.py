@@ -18,6 +18,7 @@ from flow_sdk.secrets import SecretStore
 from flow_sdk.sources.credentials import AuthShape
 from flow_sdk.sources.families import RecordSource
 from flow_sdk.dependencies.declared import dependencies_of_auth
+from tests.unit.test_secrets.conftest import git_init
 
 
 def _driver(auth):
@@ -127,6 +128,23 @@ async def test_env_names_load_from_the_bound_store_then_the_default_store_then_t
     row.secret_store = bound.ref
     resolved = await resolve_credentials(_driver(KEYED), row)
     assert resolved.shape == AuthShape.ENV and _value(resolved, "KEYED_API_KEY") == "from-vault"
+
+
+async def test_an_unbound_source_reads_its_own_project_before_the_one_that_is_open(in_project, source_types, tmp_path_factory):
+    """Found live: a phone line's keys, stored in its agent's project, were looked for in the project open at the time."""
+    from flow_sdk.builtin.credential_store import project_scope
+    from flow_sdk.builtin.project import Project
+
+    mount = tmp_path_factory.mktemp("own")
+    git_init(mount)
+    own = Project(name=str(mount), fs_storage_mount_path=str(mount))
+    await own.save()
+    row = make_data_source(_KeyedSource.provider, project_id=str(own.id))
+
+    await (await SecretStore.get()).save({"KEYED_API_KEY": "from-the-open-project"})
+    assert _value(await resolve_credentials(_driver(KEYED), row), "KEYED_API_KEY") == "from-the-open-project"
+    await SecretStore.from_ref(project_scope(own).env_file_ref()).save({"KEYED_API_KEY": "from-its-own-project"})
+    assert _value(await resolve_credentials(_driver(KEYED), row), "KEYED_API_KEY") == "from-its-own-project"
 
 
 async def test_outside_a_project_an_unbound_source_still_reads_the_environment(home, monkeypatch):

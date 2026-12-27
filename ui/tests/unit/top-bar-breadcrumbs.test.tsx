@@ -30,6 +30,7 @@ import * as ancestors from '@src/navigation/entity-ancestors';
 import * as subjectEditor from '@src/navigation/subject-editor';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { lucideByName } from '@src/lib/lucide-by-name';
 import { useEntityBreadcrumbs } from '@src/components/top-nav-bar/use-entity-breadcrumbs';
 import { resetWikiResolveResultsForTests, setWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 
@@ -293,6 +294,16 @@ describe('useEntityBreadcrumbs', () => {
     expect(result.current.crumbs).toHaveLength(2);
     expect(result.current.crumbs[1].label).toBeTruthy();
     expect(result.current.crumbs[1].pointer).toBeNull();
+  });
+
+  it('names the Tags tab by the browser on show, with its icon', () => {
+    vi.spyOn(Tab, 'resolveDockTarget').mockReturnValue(deferred<any>().promise);
+    const last = (at: DockPointer) => renderHook(() => useEntityBreadcrumbs(at)).result.current.crumbs.at(-1)!;
+    const tags = last(DockPointer.forTagBrowser('data.assets'));
+    const blocks = last(DockPointer.forBlockBrowser('data.assets'));
+    expect([tags.label, blocks.label]).toEqual(['Tags', 'Statements']);
+    expect(blocks.Icon).toBe(lucideByName('flowpad.statements'));
+    expect(tags.Icon).not.toBe(blocks.Icon);
   });
 
   it.each([

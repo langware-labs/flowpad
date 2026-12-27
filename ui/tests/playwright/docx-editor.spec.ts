@@ -7,8 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { expect, test, type Page } from '@playwright/test';
 import { makeDocx, readPart, REVIEWED_BODY } from '../utils/docx-fixture';
-
-const APP = process.env.FLOWPAD_UI_URL ?? 'http://localhost:4097';
+import { editorUrl, save, wordBox as findWord } from '../utils/office-page';
 
 test.use({ viewport: { width: 1512, height: 862 } });
 
@@ -19,36 +18,12 @@ const bodyText = async () => (await part('document')).replace(/<[^>]+>/g, '').tr
 test.beforeEach(async ({ page }) => {
   file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'docx-editor-')), 'review.docx');
   fs.writeFileSync(file, await makeDocx(REVIEWED_BODY, { comments: true }));
-  await page.goto(`${APP}/dock/assets/editor/docx/vfs/compute_node-%40local${encodeURI(file)}`);
+  await page.goto(editorUrl('docx', file));
   await expect(page.getByTestId('docx-comment')).toHaveCount(1);
   await expect.poll(() => wordBox(page, 'supplier')).not.toBeNull();
 });
 
-/** Where a word is painted on the page (the comments panel shows quotes of it too). */
-function wordBox(page: Page, word: string) {
-  return page.evaluate((text) => {
-    const walker = document.createTreeWalker(
-      document.querySelector('[data-testid="docx-editor"]')!,
-      NodeFilter.SHOW_TEXT,
-    );
-    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-      const start = node.data.indexOf(text);
-      if (start < 0 || node.parentElement!.closest('aside')) continue;
-      const range = document.createRange();
-      range.setStart(node, start);
-      range.setEnd(node, start + text.length);
-      const { left, right, top, height } = range.getBoundingClientRect();
-      return { left, right, middle: (left + right) / 2, y: top + height / 2 };
-    }
-    return null;
-  }, word);
-}
-
-async function save(page: Page) {
-  await expect(page.getByTestId('docx-save')).toBeEnabled();
-  await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByTestId('docx-save')).toBeDisabled();
-}
+const wordBox = (page: Page, word: string) => findWord(page, '[data-testid="docx-editor"]', word);
 
 /** Put a new paragraph and some text in front of the paragraph that holds this word. */
 async function typeBefore(page: Page, word: string, text: string) {
@@ -87,7 +62,7 @@ test('add, reply, resolve, reopen and delete comments, all kept in the file', as
   await expect(first.getByTestId('docx-comment-reply-item')).toHaveCount(2);
   await first.getByTestId('docx-comment-resolve').click();
   await expect(first).toHaveAttribute('data-resolved', 'true');
-  await save(page);
+  await save(page, 'docx');
   expect(await part('comments')).toContain('Which one? שלום');
   expect(await part('comments')).toContain('Agreed');
   expect(await part('commentsExtended')).toContain('w15:done="1"');
@@ -98,7 +73,7 @@ test('add, reply, resolve, reopen and delete comments, all kept in the file', as
   await expect(first).toHaveAttribute('data-resolved', 'false');
   await added.getByTestId('docx-comment-delete').click();
   await expect(added).toHaveCount(0);
-  await save(page);
+  await save(page, 'docx');
   expect(await part('comments')).not.toContain('Which one?');
   expect(await part('commentsExtended')).not.toContain('w15:done="1"');
   expect(await part('document')).toContain('<w:delText'); // the tracked deletion is still there
@@ -106,7 +81,7 @@ test('add, reply, resolve, reopen and delete comments, all kept in the file', as
 
 test('typing and new paragraphs keep each comment on its text', async ({ page }) => {
   await typeBefore(page, 'The', 'Note: ');
-  await save(page);
+  await save(page, 'docx');
   expect(await bodyText()).toContain('PrefaceNote: The supplier delivers within ten days of the order.');
   await page.reload();
   await expect(page.getByTestId('docx-comment')).toContainText('within ten days');
@@ -122,7 +97,7 @@ test('leaving with unsaved edits keeps them: back on the file they are there to 
   await expect(page.getByTestId('docx-comment')).toHaveCount(1);
   await expect.poll(() => wordBox(page, 'Preface')).not.toBeNull();
   expect(await bodyText()).not.toContain('Preface');
-  await save(page);
+  await save(page, 'docx');
   expect(await bodyText()).toContain('PrefaceNote: The supplier delivers within ten days of the order.');
 });
 
@@ -131,6 +106,23 @@ test('a comment stays on its words when the document is edited before it is subm
   await typeBefore(page, 'Closing', 'The ');
   await page.getByTestId('docx-comment-new-submit').click();
   await expect(page.getByTestId('docx-comment').filter({ hasText: 'Needed?' })).toContainText('Closing');
-  await save(page);
+  await save(page, 'docx');
   expect(await commentedText(-1)).toBe('Closing');
+});
+
+test('an agent changed the file meanwhile: Save asks, Discard shows its version to edit on', async ({ page }) => {
+  const agentsText = 'Written by the agent meanwhile.';
+  await typeBefore(page, 'The', 'Note: ');
+  fs.writeFileSync(file, await makeDocx(`<w:p><w:r><w:t>${agentsText}</w:t></w:r></w:p>`));
+  await page.getByTestId('docx-save').click();
+  await expect(page.getByTestId('file-conflict')).toBeVisible();
+  expect(await bodyText()).toBe(agentsText); // nothing written yet
+  await expect.poll(() => wordBox(page, 'Preface')).not.toBeNull();
+
+  await page.getByTestId('file-conflict-discard').click();
+  await expect.poll(() => wordBox(page, 'meanwhile')).not.toBeNull();
+  await expect(page.getByTestId('file-conflict')).toHaveCount(0);
+  await typeBefore(page, 'Written', 'Then: ');
+  await save(page, 'docx');
+  expect(await bodyText()).toBe(`PrefaceThen: ${agentsText}`);
 });

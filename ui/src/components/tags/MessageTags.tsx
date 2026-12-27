@@ -1,8 +1,7 @@
-import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
-  Conversation,
   dataManager,
   FlowMessage,
   QueryRequest,
@@ -30,20 +29,17 @@ import { tagChipStyle } from './tag-chip';
 import { TagBrowserButton } from './TagBrowserButton';
 import { TagInput } from './TagInput';
 import { TagOffIcon } from './TagOffIcon';
-import { messageTagContext, messageTagEditor, messageTagReturn } from './message-tag-navigation';
+import { messageTagContext, messageTagEditor, messageTagReturn, newMessageAutomation } from './message-tag-navigation';
 import { useMessagePanel } from './use-message-panel';
-import { AutomateCard, AutomateSessionChip } from '@src/components/conversation/AutomateMessage';
+import { AutomateSessionChip, automateMessageTask } from '@src/components/conversation/AutomateMessage';
+import { VibeButton } from '@src/components/vibe-button/VibeButton';
 import { automateMessageIds, automateState } from '@src/hooks/conversation/useMessageAutomationSessions';
-import { startAutomateSession } from '@src/components/conversation/useConversationSession';
-import { usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
-import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import { conversationMessagesRequest } from '@src/components/conversation/conversation-messages-query';
 import { dataContext } from '@sdk';
 import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
 
 export const streamInboxTagsQuery = new QueryRequest({ type: Tag.type, scope: [], name: 'tags:definitions' });
 export const classificationSettingsKey = ['tags', 'classification-settings'];
-const VibeIcon = MODE_ICONS.vibe;
 
 export function useTagDefinitions() {
   const live = useEntitiesQuery<Tag>(streamInboxTagsQuery);
@@ -217,6 +213,8 @@ export function TagTreeList({
   trailing,
   root,
   muted,
+  off,
+  iconOf,
   after,
   className = 'max-h-64 overflow-auto',
   'data-testid': testId,
@@ -228,6 +226,9 @@ export function TagTreeList({
   root?: string;
   /** A name no tag stands behind (the root, a level only its children define). */
   muted?: (name: string) => boolean;
+  /** A row that is there to be read, not picked. */
+  off?: (name: string) => false | 'plain' | 'faded';
+  iconOf?: (name: string) => ComponentType<{ className?: string; color?: string }>;
   /** What sits under a row (the editor's add-a-tag form). */
   after?: (name: string) => ReactNode;
   className?: string;
@@ -246,9 +247,11 @@ export function TagTreeList({
   return (
     <ul ref={list} className={className} data-testid={testId}>
       {all.map(({ name, depth }) => {
+        const Icon = iconOf?.(name) ?? TagIcon;
+        const isOff = off?.(name);
         const body = (
           <>
-            <TagIcon className="size-3 shrink-0" style={{ color: colors.get(name) ?? undefined }} />
+            <Icon className="size-3 shrink-0" color={colors.get(name) ?? undefined} />
             <span className={cn('min-w-0 truncate', muted?.(name) && 'italic text-muted-foreground')}>
               {name.split('.').at(-1)}
             </span>
@@ -273,11 +276,17 @@ export function TagTreeList({
               <div
                 ref={mode.selected === name ? selectedRow : undefined}
                 role="button"
-                tabIndex={0}
+                tabIndex={isOff ? -1 : 0}
+                aria-disabled={!!isOff || undefined}
                 data-testid={mode.rowTestId(name)}
-                onClick={() => mode.onSelect(name)}
-                onKeyDown={(e) => e.key === 'Enter' && mode.onSelect(name)}
-                className={cn(row, mode.selected === name ? 'bg-accent' : 'hover:bg-muted')}
+                onClick={() => !isOff && mode.onSelect(name)}
+                onKeyDown={(e) => e.key === 'Enter' && !isOff && mode.onSelect(name)}
+                className={cn(
+                  row,
+                  mode.selected === name ? 'bg-accent' : !isOff && 'hover:bg-muted',
+                  isOff && 'cursor-default',
+                  isOff === 'faded' && 'opacity-45',
+                )}
               >
                 {body}
               </div>
@@ -554,7 +563,7 @@ export function AutomationRunList({
         : DockPointer.forAutomations({ trigger: entry.trigger_id, ...context }),
     );
   return (
-    <ul className="max-h-64 overflow-auto pt-1" data-testid="conversation-automations">
+    <ul className="mt-2 max-h-64 overflow-auto pt-1" data-testid="conversation-automations">
       {[...new Set([...tags, ...entries.map((entry) => entry.tag)])].map((group) => (
         <Fragment key={group}>
           <li className="flex items-center gap-1 px-1 pt-1 text-[11px] text-muted-foreground" data-testid={`automation-tag-group-${group}`}>
@@ -633,49 +642,29 @@ function useTagChange(message: FlowMessage) {
 
 /** The quick menu around `children` (its trigger). Content mounts only while open. */
 function QuickMenu({ message, children }: { message: FlowMessage; children: ReactNode }) {
-  const { isOpen, setOpen, section, setSection } = useMessagePanel(message.id);
-  const automating = section === 'automate';
+  const { isOpen, setOpen } = useMessagePanel(message.id);
   return (
     <Popover open={isOpen('picker')} onOpenChange={(open) => setOpen('picker', open)}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent
-        // The menu opens with nothing focused; the card it turns into focuses its own field.
+        // The menu opens with nothing focused.
         onOpenAutoFocus={(e) => e.preventDefault()}
         align="end"
-        className={cn('p-3', automating ? 'w-96' : 'w-72')}
+        collisionPadding={8}
+        // Capped by the room on the LARGER side (24px: the gaps to the row and to the window's edge, on both sides).
+        // Capped by the side it is on, a menu that grows always fits there, so it never moves to where there is room.
+        className="flex max-h-[max(var(--radix-popover-content-available-height),var(--vvh)_-_var(--radix-popover-content-available-height)_-_var(--radix-popover-trigger-height)_-_24px)] flex-col p-3"
         data-testid="message-tags-picker"
       >
-        {automating ? (
-          <AutomateFromMenu message={message} onClose={() => setSection(null)} onStarted={() => setOpen('picker', false)} />
-        ) : (
-          <TagPicker message={message} onDone={() => setOpen('picker', false)} />
-        )}
+        <TagPicker message={message} onDone={() => setOpen('picker', false)} />
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** The wand: the same card a message has in its conversation, starting the same session. */
-function AutomateFromMenu({ message, onClose, onStarted }: { message: FlowMessage; onClose: () => void; onStarted: () => void }) {
-  const { t } = useLingui();
-  const worker = usePrimaryWorkerType();
-  return (
-    <AutomateCard
-      onAutomate={async (request) => {
-        const conversation = message.conversation_id ? await Conversation.getById(message.conversation_id) : null;
-        if (!conversation) throw new Error(t`This message is in no conversation`);
-        await startAutomateSession({ conversation, messageId: message.id, worker, request });
-      }}
-      onClose={onClose}
-      onStarted={onStarted}
-    />
   );
 }
 
 /** What a click on a message's tag is for: automating messages like it. The tags are one line; the automations
  *  they start are a line that opens in place; everything about the tags themselves waits under Advanced. */
 function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => void }) {
-  const { t } = useLingui();
   const { navigation, currentDock, section, setSection } = useMessagePanel(message.id);
   const rulesOf = useTagAutomations();
   const { error, change } = useTagChange(message);
@@ -696,7 +685,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
   const AdvancedChevron = advancedOpen ? ChevronDown : ChevronRight;
   return (
     <>
-      <div className="mb-2 flex min-h-6 flex-wrap items-center gap-1" data-testid="message-picker-tags">
+      <div className="mb-2 flex min-h-6 shrink-0 flex-wrap items-center gap-1" data-testid="message-picker-tags">
         {tags.length ? (
           tags.map((name) => (
             <AssignedTag key={name} message={message} name={name} onRemove={() => void mutate(name, true)} />
@@ -709,7 +698,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
         )}
       </div>
       {automationCount > 0 && (
-        <div className="mb-2">
+        <div className={cn('mb-2', listOpen && 'flex min-h-0 flex-col')}>
           <button
             type="button"
             aria-expanded={listOpen}
@@ -724,9 +713,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
             <ListChevron className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
           {listOpen && (
-            <div className="mt-2">
-              <AutomationRunList entries={automations.rows} onRun={automations.run} context={context} tags={tags} />
-            </div>
+            <AutomationRunList entries={automations.rows} onRun={automations.run} context={context} tags={tags} />
           )}
         </div>
       )}
@@ -735,32 +722,23 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
           size="sm"
           className="min-w-0 flex-1 gap-1.5"
           data-testid="message-tags-create-automation"
-          onClick={() =>
-            navigation.openDock(
-              DockPointer.forAutomations({ creating: 'message', ...(tags[0] ? { tag: tags[0] } : {}), ...context }),
-            )
-          }
+          onClick={() => navigation.openDock(newMessageAutomation(message, currentDock))}
         >
           <Plus className="size-3.5" />
           <Trans>Create new automation</Trans>
         </Button>
-        <button
-          type="button"
-          data-testid="message-tags-automate"
-          aria-label={t`Automate messages like this`}
-          title={t`Automate messages like this`}
-          onClick={() => setSection('automate')}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-violet-500/40 text-violet-500 hover:bg-violet-500/15"
-        >
-          <VibeIcon className="size-3.5" />
-        </button>
+        <VibeButton
+          {...automateMessageTask(message, currentDock)}
+          testId="message-tags-automate"
+          className="h-8 w-8 rounded-md border border-violet-500/40"
+        />
       </div>
       <button
         type="button"
         aria-expanded={advancedOpen}
         data-testid="message-tags-advanced"
         onClick={() => setSection(advancedOpen ? null : 'advanced')}
-        className="mt-2 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="mt-2 flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground"
       >
         <AdvancedChevron className="size-3.5" />
         <Trans>Advanced</Trans>

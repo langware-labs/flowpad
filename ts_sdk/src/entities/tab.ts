@@ -168,9 +168,10 @@ export interface ITab extends IEntity {
   status?: string | null;
   is_disabled?: boolean;
   target_remote?: boolean;
+  project_id?: string | null;
   /** The content target's own project (API-only); differs from `project_id` on a guest tab. */
   target_project_id?: string | null;
-  /** name / project_id / tab_order / last_active_at come from IEntity. */
+  /** name / tab_order / last_active_at come from IEntity. */
 }
 
 export interface IEnsureTabOpts {
@@ -354,6 +355,8 @@ export async function tabOwnerProject(dock: IDockPointer, target: TabProjectTarg
  * The project a dock's tab belongs to — THE rule order, mirrored by the backend's
  * `resolve_tab_project` (docs/tab-management.md §tab project):
  *
+ *   0. nested in a session's tab    → the session's project (`TabManager.resolveDockTarget`,
+ *                                     which knows the open tabs; a guest tab when ≠ the asset's)
  *   1. dependency home              → its consumer project
  *   2. Project target / landing     → that project
  *   3. presenting project in URL    → `/dock/project/<P>/…` (set only by `flow show`
@@ -425,8 +428,18 @@ export class Tab extends APIEntity<Tab> implements ITab {
   declare private_context_entity_data?: Record<string, Record<string, unknown>>;
   declare tabbed?: boolean;
 
-  /** A list started before a switch can arrive after its acknowledgement. */
   protected onEntityUpdate(data: Partial<ITab>): void {
+    // Resolved for the list only (`fromResponse`). One row's own update, which every click
+    // sends, carries what is stored: these empty, and maybe a stale project.
+    delete data.project_id;
+    delete data.target_project_id;
+    delete data.target_remote;
+    delete data.session_mode;
+    this.dropStaleLayout(data);
+  }
+
+  /** A list started before a switch can arrive after its acknowledgement. */
+  private dropStaleLayout(data: Partial<ITab>): void {
     if (data.workspace_revision != null && data.workspace_revision < this.workspace_revision) {
       delete data.pointer;
       delete data.workspace_revision;
@@ -726,16 +739,11 @@ export class Tab extends APIEntity<Tab> implements ITab {
    *  to reuse instances by id, preventing duplicate-registration warnings. */
   static fromResponse(data: ITab[]): Tab[] {
     return data.map((t) => {
-      const targetRemote =
-        typeof t.target_remote === 'boolean' ? t.target_remote : undefined;
-      const cached = Tab.getByIdFromCache<Tab>(t.id ?? '');
-      const tab = cached ?? new Tab(t);
-      const wire = { ...t };
-      tab.onEntityUpdate(wire);
-      Object.assign(tab, wire);
-      tab.target_remote = targetRemote;
-      tab.target_project_id = t.target_project_id ?? null;
-      return tab;
+      const tab = Tab.getByIdFromCache<Tab>(t.id ?? '') ?? new Tab(t);
+      // The wire drops nulls: a field it does not carry clears the cached one.
+      const wire: ITab = { project_id: null, target_project_id: null, target_remote: undefined, ...t };
+      tab.dropStaleLayout(wire);
+      return Object.assign(tab, wire);
     });
   }
 

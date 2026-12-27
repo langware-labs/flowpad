@@ -78,6 +78,7 @@ function readZip(buf) {
   const M = '[REDACTED]';
   ok(!redact('Authorization: Bearer abcdefghijklmnop123456').includes('abcdefghijklmnop123456'), 'bearer header masked');
   eq(redact('AZURE_CLIENT_SECRET=hunter2hunter2'), `AZURE_CLIENT_SECRET=${M}`, 'KEY=value secrets masked, key kept');
+  eq(redact(`http://localhost:9007/dock/shell?a=1&stateKey=${'k'.repeat(32)}#x`), `http://localhost:9007/dock/shell?a=1&stateKey=${M}#x`, 'a page access key in an address masked');
   eq(redact('password: "s3cret!"'), `password: "${M}"`, 'quoted password masked');
   ok(!redact('token ghp_abcdefghijklmnopqrstuvwx1234').includes('ghp_abcdefghij'), 'GitHub token masked');
   ok(!redact('key sk-abcdefghijklmnopqrstuvwxyz0123').includes('sk-abcdefghij'), 'sk- key masked');

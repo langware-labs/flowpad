@@ -58,6 +58,7 @@ id: 48f1b9e5-e1fd-4fee-ac01-3252d20cc05e
 MCP UI architecture in Vibe: the agent writes a .mcp.html file, the backend sandbox proxy hosts it, and the app's ui/message returns as a prompt.
 - [Ontology — type, subkind, kind](ontology.md) — Ontology of type, subkind and kind: closed EntityType registry, per-type subkind enums, and open dot-path kinds naming schemas across types.
 - [Playwright MCP — Usage & Debug](playwright-usage.md) — Using the Playwright MCP server: its .mcp.json config, the checks required before every use, common errors, and the operating rules.
+- [Plugins: a project that ships one](plugins.md) — Making and releasing a plugin from a project: plugin.json, the agent rules table, release branches and tags, places, install as a package, and plugins inside a session.
 - [Prompt Library — managed prompts, foldered, one click to queue](prompt-library.md) — The prompt record type and its foldered library in the terminal ribbon: markdown layout, entity-group folders, and one-click enqueue onto the prompt queue.
 - [Prompt Queue](prompt_queue.md) — Prompt queue: backend-owned per-AgenticProcess FIFO in prompt_queue.json, reflected queue field, four HTTP actions, launch riding the queue and draining.
 - [Terminal scrolling and the mouse wheel — issues, fixes, worker behavior](pty-scroll.md) — How a wheel tick scrolls a Flowpad terminal, a log of every wheel failure with its proof and fix, and per-worker terminal behavior like Claude Code fullscreen.

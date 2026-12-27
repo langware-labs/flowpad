@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import shutil
+from contextlib import suppress
 from typing import Any, Awaitable, Callable, ClassVar, Iterable, Mapping, Optional, TypeVar
 
 from pydantic import ConfigDict, Field, SecretStr
@@ -20,9 +21,11 @@ from pydantic import ConfigDict, Field, SecretStr
 from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryCheckSpec as Check
 from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec as Choice
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
+from flow_sdk.schema.data_spec.secret_vault_spec import OpenFailure
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError, StoreAccessDenied, StoreNeedsConnection, StoreToolMissing
-from flow_sdk.secrets.store import SecretStore, plain_values, register_store
+from flow_sdk.secrets.managers import ManagedStore
+from flow_sdk.secrets.store import plain_values, register_store
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +38,9 @@ _R = TypeVar("_R")
 FIELD = "credential"
 _NOT_FOUND = re.compile(r"isn't an item|not found|no item", re.I)
 _NO_VAULT = re.compile(r"isn't a vault|not found", re.I)
-_SIGNED_OUT = re.compile(r"not (currently )?signed in|sign ?in|session expired|authorization prompt dismissed|authorization timeout", re.I)
+_DISMISSED = re.compile(r"authorization prompt dismissed", re.I)
+_TIMED_OUT = re.compile(r"authorization timeout", re.I)
+_SIGNED_OUT = re.compile(rf"not (currently )?signed in|sign ?in|session expired|{_DISMISSED.pattern}|{_TIMED_OUT.pattern}", re.I)
 _DENIED = re.compile(r"permission|not authorized|access denied|forbidden", re.I)
 
 
@@ -65,7 +70,8 @@ class OnePasswordConfig(DataSpec):
 
 
 async def _run_op(args: list[str], stdin: Optional[str] = None) -> tuple[int, str, str]:
-    """Run ``op`` with ``args``; ``(exit code, stdout, stderr)``. Never logs stdout (it may be a value)."""
+    """Run ``op`` with ``args``; ``(exit code, stdout, stderr)``. Never logs stdout (it may be a value). Cancelled, it
+    stops the command: it may be waiting for the person."""
     if shutil.which("op") is None:
         raise OnePasswordCliMissing("the 1Password CLI (`op`) is not installed on this machine")
     # ``op`` reads a template only from a real pipe: asyncio's PIPE is a socket on macOS, which ``op``
@@ -84,12 +90,18 @@ async def _run_op(args: list[str], stdin: Optional[str] = None) -> tuple[int, st
     finally:
         if read_end is not None:
             os.close(read_end)
-    out, err = await proc.communicate()
+    try:
+        out, err = await proc.communicate()
+    except asyncio.CancelledError:
+        with suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        raise
     return proc.returncode or 0, out.decode(), err.decode()
 
 
 @register_store
-class OnePasswordStore(SecretStore):
+class OnePasswordStore(ManagedStore):
     type_name: ClassVar[str] = "onepassword"
     config_spec: ClassVar[type[DataSpec]] = OnePasswordConfig
     config: OnePasswordConfig
@@ -112,20 +124,20 @@ class OnePasswordStore(SecretStore):
         ``Project <name>`` — found, or created when the vault is saved (:meth:`prepare`). Asks nothing."""
         if shutil.which("op") is None:
             return ManagerDiscoverySpec(needs="install", checks=[
-                Check(id="cli", label="1Password CLI", state="missing", detail="not installed"),
-                Check(id="signin", label="Signed in", state="pending"), Check(id="vault", label="Vault", state="pending")])
+                Check(id="cli", label="Command line", state="missing"),
+                Check(id="signin", label="1Password account", state="pending"), Check(id="vault", label="Vault", state="pending")])
         (_, version, _), (code, out, _) = await asyncio.gather(
             cls.run(["--version"]), cls.run(["account", "list", "--format", "json"]))
-        checks = [Check(id="cli", label="1Password CLI", detail=version.strip())]
+        checks = [Check(id="cli", label="Command line", detail=f"op {version.strip()}")]
         accounts = _json_list(out) if code == 0 else []
         account = str(accounts[0].get("url") or "") if len(accounts) > 1 else ""
         code, out, err = await cls.run([*(["--account", account] if account else []), "vault", "list", "--format", "json"])
         if code != 0 or not accounts:
             detail = "" if _SIGNED_OUT.search(err) or not err.strip() else err.strip().splitlines()[-1]
             return ManagerDiscoverySpec(needs="sign_in", detail=detail,
-                                        checks=[*checks, Check(id="signin", label="1Password is locked", state="signed_out"),
-                                                Check(id="vault", label="Vault", state="pending", detail="continues when unlocked")])
-        checks.append(Check(id="signin", label="Signed in", detail=str(accounts[0].get("email") or "")))
+                                        checks=[*checks, Check(id="signin", label="1Password account", state="signed_out"),
+                                                Check(id="vault", label="Vault", state="pending")])
+        checks.append(Check(id="signin", label="1Password account", detail=str(accounts[0].get("email") or "")))
         vaults = [str(v.get("name") or "") for v in _json_list(out) if v.get("name")]
         target = f"Project {project_name}" if project_name else "Flowpad"
         checks.append(Check(id="vault", label="Vault", detail=target if target in vaults else f"{target} · created on save"))
@@ -151,10 +163,18 @@ class OnePasswordStore(SecretStore):
     def item(self, name: str) -> str:
         return f"{self.config.item_prefix}{name}"
 
+    def why_not_opened(self, err: str) -> OpenFailure:
+        if _DISMISSED.search(err):
+            return OpenFailure.DISMISSED
+        if _TIMED_OUT.search(err):
+            return OpenFailure.TIMED_OUT
+        # 1Password says of a vault this account is not a member of what it says of one that does not exist.
+        return OpenFailure.DENIED if _DENIED.search(err) or _NO_VAULT.search(err) else OpenFailure.OTHER
+
     def _raise_for(self, err: str) -> None:
         if _SIGNED_OUT.search(err):
             raise OnePasswordNotSignedIn()
-        if _DENIED.search(err):
+        if _DENIED.search(err) or _NO_VAULT.search(err):
             raise StoreAccessDenied(self.type_name, "1password", [], f"vault {self.config.vault}")
         raise SecretStoreError(f"op failed: {err.strip().splitlines()[-1] if err.strip() else 'no detail'}")
 

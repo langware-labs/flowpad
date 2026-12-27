@@ -117,7 +117,7 @@ def test_permissions_split_read_and_write_scopes_and_api_keys():
         "permissions": {
             "permission.google.drive.read": {"mechanism": "oauth", "oauth_scopes": ["r"]},
             "permission.google.drive.write": {"mechanism": "oauth", "oauth_scopes": ["w"], "writes": True},
-            "permission.openai.realtime": {"mechanism": "api_key", "api_key": "OPENAI_API_KEY"},
+            "permission.openai.voice": {"mechanism": "api_key", "api_key": "OPENAI_API_KEY"},
         },
     })
     deps = of_driver(driver)

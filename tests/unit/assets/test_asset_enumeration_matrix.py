@@ -47,21 +47,27 @@ def _write(root: Path, type_name: str, *, mount: str | None = None, name: str = 
     else:
         path = main = family / (next(iter(info.shape.names), None) or name + info.shape.ext)
     main.parent.mkdir(parents=True, exist_ok=True)
+    main.write_text(_body(type_name, main.suffix, name), encoding="utf-8")
+    return path
+
+
+def _body(type_name: str, suffix: str, name: str = "fixture") -> str:
     identity = mint_uuid()
-    if main.suffix == ".md":
+    if suffix == ".md":
         body = f"---\nid: {identity}\ntype: {type_name}\nname: {name}\ntitle: Fixture\n---\nBody\n"
-    elif main.suffix == ".js":
+    elif suffix == ".js":
         body = f"export const meta = {{id: '{identity}', name: '{name}'}};\n"
-    elif main.suffix == ".csv":
+    elif suffix == ".csv":
         body = "name,value\nfixture,1\n"
     elif type_name == "claude_session":
         body = json.dumps({"sessionId": identity}) + "\n"
     elif type_name == "codex_session":
         body = json.dumps({"type": "session_meta", "payload": {"id": identity}}) + "\n"
+    elif type_name == "agent_plugin":  # a manifest of another standard: told by its schema, never by its name alone
+        body = json.dumps({"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": name})
     else:
         body = json.dumps({"id": identity, "name": name})
-    main.write_text(body, encoding="utf-8")
-    return path
+    return body
 
 
 def test_every_registered_extractor_has_enumeration_coverage_or_explicit_exclusion():
@@ -87,7 +93,7 @@ def test_declared_family_is_enumerated_from_scope_container_and_family(tmp_path,
 ])
 def test_every_declared_fixed_filename_is_enumerated(tmp_path, type_name, filename):
     path = tmp_path / filename
-    path.write_text(f"---\nid: {mint_uuid()}\n---\nProvider instructions\n")
+    path.write_text(_body(type_name, path.suffix))
     assert [(a.typeid.type, a.path) for a in AssetFolder(path=tmp_path).assets()] == [(type_name, path.resolve())]
 
 

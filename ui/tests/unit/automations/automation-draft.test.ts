@@ -11,6 +11,7 @@ import {
   draftProblems,
   draftToCloudSchedule,
   draftToFields,
+  rebase,
   withRunsOn,
   scheduleExpr,
   scheduleFromWhen,
@@ -174,6 +175,16 @@ describe('recipes', () => {
     }
     expect(recipeById('morning-briefing')?.draft().schedule.preset).toBe('weekdays');
     expect(recipeById('nope')).toBeUndefined();
+  });
+});
+
+describe('an automation changed elsewhere while its form is open', () => {
+  it('updates what the person is not editing, and is the same form when nothing changed', () => {
+    const base = { ...defaultDraft('event'), name: 'Old', event: { pattern: 'a.*', target: '' } };
+    const form = { base, draft: { ...base, name: 'Typed by hand' } };
+    expect(rebase(form, { ...base })).toBe(form);
+    const read = { ...base, name: 'New', event: { pattern: 'b.*', target: '' } };
+    expect(rebase(form, read)).toEqual({ base: read, draft: { ...read, name: 'Typed by hand' } });
   });
 });
 

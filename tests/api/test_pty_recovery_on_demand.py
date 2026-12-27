@@ -34,8 +34,11 @@ import uuid
 
 import pytest
 
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.shell import Shell, ShellStatus
 from flow_sdk.server.pty_recovery import run_pty_recovery
+from flow_sdk.utils.serialization import now_epoch_ms
 
 
 def _compute_node_id(bootstrap_resp) -> str:
@@ -48,7 +51,7 @@ async def _bootstrap_cn(client) -> str:
     return _compute_node_id(resp)
 
 
-async def _make_running_shell(cn_id: str) -> Shell:
+async def _make_running_shell(cn_id: str, **fields) -> Shell:
     """A shell that DB-thinks it is running but has no live PTY — the exact state
     a restart leaves behind (RUNNING row + empty in-memory PTY registry)."""
     shell = Shell(
@@ -56,6 +59,7 @@ async def _make_running_shell(cn_id: str) -> Shell:
         name="orphan-shell",
         compute_node_id=cn_id,
         status=ShellStatus.RUNNING.value,
+        **fields,
     )
     await shell.save()
     return shell
@@ -103,3 +107,42 @@ async def test_recovery_does_not_globally_respawn_unloaded_shells(bootstrapped_c
         await _kill_pty(b)
         await a.delete()
         await b.delete()
+
+
+async def _attach(client, shell: Shell, **size) -> str:
+    """The client's re-attach after a restart; ``cols``/``rows`` only from the view on screen."""
+    resp = await client.post(
+        f"/api/v1/graph/compute_node/{shell.compute_node_id}/terminal-command/attach",
+        json={"shell_id": shell.id, "connection_id": str(uuid.uuid4()), **size},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["data"]["content"]["status"]
+
+
+@pytest.mark.asyncio
+async def test_attach_revives_the_terminal_on_screen(bootstrapped_client):
+    """After a restart the terminal someone is looking at works from its first attach, however long
+    it sat idle; the attach of a hidden one (no size) starts nothing and leaves it to the watchdog."""
+    cn_id = await _bootstrap_cn(bootstrapped_client)
+    shell = await _make_running_shell(cn_id, last_active_at=now_epoch_ms() - 2 * 3600 * 1000)
+    try:
+        assert await _attach(bootstrapped_client, shell) == "not_found"
+        assert await _attach(bootstrapped_client, shell, cols=100, rows=30) == "reattached"
+        assert await shell.has_attachable_pty() is True
+    finally:
+        await _kill_pty(shell)
+        await shell.delete()
+
+
+@pytest.mark.asyncio
+async def test_attach_never_starts_a_plain_shell_over_a_closed_session(bootstrapped_client):
+    """A closed agent session's shell row can still say running: looking at it starts nothing."""
+    shell = await _make_running_shell(await _bootstrap_cn(bootstrapped_client))
+    process = AgenticProcess(id=str(uuid.uuid4()), shell_id=shell.id, status=ss.CLOSED, pty_mode=True)
+    await process.save()
+    try:
+        assert await _attach(bootstrapped_client, shell, cols=100, rows=30) == "not_found"
+    finally:
+        await _kill_pty(shell)
+        await process.delete()
+        await shell.delete()

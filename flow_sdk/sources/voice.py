@@ -23,7 +23,9 @@ import os
 import secrets
 from typing import Any, ClassVar, Optional
 
+from flow_sdk.sources.errors import AccessDenied, NotFound, Unsupported
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.memory import check_outgoing
 from flow_sdk.sources.values.call import IncomingCall
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -90,8 +92,6 @@ class VoiceChannel(MessageSource):
             except Exception:  # noqa: BLE001 — a store that cannot be read has no key
                 key = ""
         if not key:
-            from flow_sdk.sources.errors import AccessDenied  # noqa: PLC0415
-
             raise AccessDenied("no OpenAI key for voice — set OPENAI_API_KEY or store one with `flow llm`")
         return key
 
@@ -104,7 +104,7 @@ class VoiceChannel(MessageSource):
     def client(self):
         """The one OpenAI client this source holds a call with — closed when its session closes."""
         if getattr(self, "_voice_client", None) is None:
-            from flow_sdk.external_apis.voice.realtime import client_for  # noqa: PLC0415
+            from flow_sdk.external_apis.voice.live import client_for  # noqa: PLC0415
 
             self._voice_client = client_for(self.api_key(), base_url=str(self.config.get("base_url") or "").strip())
         return self._voice_client
@@ -123,20 +123,22 @@ class VoiceChannel(MessageSource):
         return MessageData(text=text, conversation=self.thread(person)), None
 
     async def send(self, data: MessageData) -> MessageItem:
-        person = self._person_of(data)
-        return await self.say_to(person, data.text or "")
+        self._require_open()
+        check_outgoing(data, reply=False, support=self.files)
+        return await self.say_to(self._person_of(data), data.text or "")
 
     async def reply(self, origin: CloudOrigin, data: MessageData) -> MessageItem:
+        self._require_open()
+        check_outgoing(data, reply=True, support=self.files)
         base = f"{self.account}/{CALLS}/"
         person = origin.namespace[len(base):] if origin.namespace.startswith(base) else ""
         if not person:
-            raise ValueError(f"{origin!r} is not a sentence on this voice source")
-        return await self.say_to(person, data.text or "")
+            raise NotFound(f"{origin!r} is not a sentence on this voice source", origin=origin)
+        said = await self.say_to(person, data.text or "")
+        return said.model_copy(update={"data": said.data.model_copy(update={"in_reply_to": origin})})
 
     async def say_to(self, person: str, text: str) -> MessageItem:
         """Deliver ``text`` to ``person`` the way this transport can (dial them, speak it, write a clip)."""
-        from flow_sdk.sources.errors import Unsupported  # noqa: PLC0415
-
         raise Unsupported(f"{type(self).__name__} cannot say anything outside a call")
 
     def said(self, person: str, text: str, key: str, *, call: str = "", **extra: Any) -> MessageItem:
@@ -173,15 +175,34 @@ class VoiceChannel(MessageSource):
         await session.say(text)
         return self.said(person, text, f"say-{secrets.token_hex(6)}", call=call)
 
+    async def dial(self, person: str, *, brief: str = "") -> dict:
+        """Call *person* for *brief*, whoever wants it: the call button, a message, the agent. A call this line may
+        not place is refused here, before anybody's phone rings."""
+        from flow_sdk.builtin.agent_serve import call_refusal  # noqa: PLC0415
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        line = await DataSource.get_by_id(self.binding.source_id)
+        why = call_refusal(line, person) if line is not None else "the line is not saved"
+        if why:
+            raise AccessDenied(f"not calling: {why}")
+        return await self._dial(person, brief)
+
+    async def _dial(self, person: str, brief: str) -> dict:
+        """The transport's half of ``dial``: place the call. Never called directly, or nobody checks it."""
+        raise Unsupported(f"{type(self).__name__} cannot call anybody")
+
     def _person_of(self, data: MessageData) -> str:
-        if data.conversation is not None:
-            return data.conversation.key
-        if len(data.recipients) == 1:
+        thread = data.conversation
+        if thread is None:
+            if len(data.recipients) != 1:
+                raise Unsupported("a voice send is said to exactly one person")
             return data.recipients[0].address or data.recipients[0].origin.key
-        raise ValueError("a voice send is said to exactly one person")
+        if thread.namespace != f"{self.account}/{CALLS}":
+            raise NotFound(f"{thread!r} is not a call on this voice source", origin=thread)
+        return thread.key.partition("/")[0]
 
     # ── calls: every voice driver has them ──────────────────────────────────
-    async def start_call(self, offer: Any) -> "tuple[dict, Optional[IncomingCall]]":
+    async def start_call(self, offer: Any, *, instructions: str) -> "tuple[dict, Optional[IncomingCall]]":
         raise NotImplementedError
 
     async def accept(self, call: IncomingCall, *, instructions: str):

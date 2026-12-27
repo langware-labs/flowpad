@@ -84,9 +84,17 @@ For each chat:
    clock.
 
 `sender` is the contact's name as the chat's header prints it. Record your own
-messages too — they are part of the conversation — and mark each
-`"mine": true`: yours are the ones on the outgoing side, with check marks.
-For those, `sender` is `Me`.
+messages too — they are part of the conversation. Every message says whose it
+is: `"mine": true` for the signed-in account's, `"mine": false` for the
+contact's. **The page's text does not show this** — yours and theirs read the
+same there — so with the chat open ask the page, the one place a class name is
+read, and never guess:
+
+```js
+[...document.querySelectorAll('.bubble[data-mid]')].map(b => ({mine: b.classList.contains('is-out'), text: b.innerText}))
+```
+
+For yours, `sender` is `Me`.
 
 Text only. A message that is a photo, video, voice message, sticker, GIF,
 document, poll, location, contact or call: record its caption when it has one;
@@ -102,7 +110,7 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "123456789", "sender": "Dana Levi", "sender_id": "123456789",
+    {"conversation": "123456789", "sender": "Dana Levi", "sender_id": "123456789", "mine": False,
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly"},
     {"conversation": "123456789", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},

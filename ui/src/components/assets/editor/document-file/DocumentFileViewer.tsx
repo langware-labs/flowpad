@@ -1,32 +1,26 @@
-import { lazy, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import type { DocumentFile, FSRef } from '@sdk';
 import { AssetEditorHeader } from '../AssetEditorHeader';
-import { EDITOR_MODULES } from '../editor-modules';
+import { OFFICE_EDITORS } from '../office/office-editors';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { basename, dirname } from '@src/components/asset-manager/asset-row-helpers';
 
-const DocxAssetEditor = lazy(() => EDITOR_MODULES.docx().then((m) => ({ default: m.DocxAssetEditor })));
-
 interface DocumentFileViewerProps {
-  /** FSRef to the .docx / .txt file. */
+  /** FSRef to the file. */
   fsRef: FSRef;
   /** Resolved backing entity (from EntityResolutionGate). */
   documentFile: DocumentFile;
 }
 
-/** Picks what opens a document file by its format: the Word editor or the text view.
+/** Picks what opens a document file by its format: an Office editor or the text view.
  *  Both re-read when the entity's `updated_date` moves (the file changed on disk). */
 export function DocumentFileViewer({ fsRef, documentFile }: DocumentFileViewerProps) {
   const reloadKey = entityReloadKey((documentFile as { updated_date?: unknown }).updated_date);
-  if (documentFile.format !== 'docx') return <TextFileView fsRef={fsRef} reloadKey={reloadKey} />;
+  const OfficeEditor = OFFICE_EDITORS[documentFile.format ?? ''];
+  if (!OfficeEditor) return <TextFileView fsRef={fsRef} reloadKey={reloadKey} />;
   return (
-    <DocxAssetEditor
-      key={fsRef.path}
-      fsRef={fsRef}
-      reloadKey={reloadKey}
-      onUserEdit={() => documentFile.markEdit()}
-    />
+    <OfficeEditor key={fsRef.path} fsRef={fsRef} reloadKey={reloadKey} onUserEdit={() => documentFile.markEdit()} />
   );
 }
 
@@ -74,9 +68,7 @@ function TextFileView({ fsRef, reloadKey }: { fsRef: FSRef; reloadKey: ReturnTyp
             <Trans>Loading…</Trans>
           </div>
         ) : (
-          <pre className="mx-auto max-w-3xl whitespace-pre-wrap break-words px-8 py-6 font-sans text-sm">
-            {content}
-          </pre>
+          <pre className="mx-auto max-w-3xl whitespace-pre-wrap break-words px-8 py-6 font-sans text-sm">{content}</pre>
         )}
       </div>
     </div>

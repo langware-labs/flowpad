@@ -33,8 +33,8 @@ def test_the_ontology_walks_by_provider():
 
 
 def test_an_api_key_permission_names_the_variable_that_grants_it():
-    realtime = permissions.mapping("permission.openai.realtime")
-    assert (realtime.mechanism, realtime.api_key) == ("api_key", "OPENAI_API_KEY")
+    voice = permissions.mapping("permission.openai.voice")
+    assert (voice.mechanism, voice.api_key) == ("api_key", "OPENAI_API_KEY")
 
 
 def test_a_drivers_needs_come_from_its_own_manifest():

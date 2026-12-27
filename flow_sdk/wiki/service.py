@@ -180,6 +180,17 @@ async def _implicit_project_assets(project: Project, canonical: str) -> list[Typ
     return list(matches.values())
 
 
+async def page_words(project_id: str, words: list[str]) -> set[str]:
+    """Those of ``words`` that lead somewhere in the project's default Wiki, as ``resolve`` would answer for each:
+    a word bound there to a target that still exists, or the name of an asset stamped with the project."""
+    from .store import get_async_default_store  # noqa: PLC0415
+
+    entries = await WikiEntry.get_all({"parent_type_id": f"wiki-{default_wiki_id(project_id)}"})
+    bound = {entry.word for entry in entries if entry.word in words and await _existing_targets([entry])}
+    types = [entity_cls.get_type() for entity_cls in project_owner_classes()]
+    return bound | await get_async_default_store().words_in_project(project_id, types, words)
+
+
 async def resolve(wiki: Wiki, word: str) -> dict[str, Any]:
     """What ``word`` names in ``wiki``. ``--<ns>--.<word>`` is looked up in the default Wiki of the
     project that owns ``ns`` instead (``docs/llm_wiki.md``, "Another project's page")."""

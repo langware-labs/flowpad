@@ -133,7 +133,7 @@ async def _acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any
         await row.save()
         return row
     # Starting a browser and closing tabs wait on the browser: off the event loop.
-    port = (await asyncio.to_thread(agent_browser.ensure_running, driver=driver)).port
+    port = (await asyncio.to_thread(agent_browser.ensure_running, browser)).port
     if not port:
         raise RuntimeError(f"{browser} is not running")
     pages = _page_hosts(port)
@@ -164,7 +164,7 @@ async def create(browser: str, url: str = "", *, owner: str = "", name: str = ""
     driver = browser_drivers.driver_of(browser)
     if not _managed(driver):
         raise RuntimeError("Flowpad cannot open tabs in this browser")
-    port = (await asyncio.to_thread(agent_browser.ensure_running, driver=driver)).port
+    port = (await asyncio.to_thread(agent_browser.ensure_running, browser)).port
     target = await asyncio.to_thread(create_in_background, port, url or "about:blank") if port else ""
     if not target:
         raise RuntimeError(f"{browser} did not open the tab")
@@ -197,7 +197,7 @@ async def reopen(row: Any, browser: str) -> Any:
 
 def tabs_of(browser: str) -> list[dict]:
     """The browser's open tabs, ``{target, title, url, host}`` each; empty when it is not running."""
-    port = agent_browser.status(driver=browser_drivers.driver_of(browser)).port
+    port = agent_browser.status(browser).port
     if not port:
         return []
     return [{"target": str(p.get("id") or ""), "title": str(p.get("title") or ""), "url": str(p.get("url") or ""),
@@ -249,7 +249,7 @@ async def terminate(row: Any) -> None:
     row.state = "terminating"
     await row.save()
     if _managed(row.driver) and row.target:
-        port = agent_browser.status(driver=row.driver).port
+        port = agent_browser.status(row.browser).port
         if port:
             await asyncio.to_thread(_close, port, row.target)
     await row.delete()
@@ -271,8 +271,7 @@ async def let_go(row: Any) -> None:
 def target_of(browser: str, url: str, owner_target: str = "") -> Optional[str]:
     """The tab to show for ``url`` in a managed browser: the owner's own when it is still open, else the
     first one on the site; None when the site has no tab."""
-    driver = browser_drivers.driver_of(browser)
-    port = agent_browser.status(driver=driver).port
+    port = agent_browser.status(browser).port
     if not port:
         return None
     pages = _page_hosts(port)

@@ -8,7 +8,7 @@
  * top-level window does: a frame sharing that storage must not borrow the app's key.
  *
  * A refusal names its reason in `X-Flowpad-Gate: state=missing|unknown`; `showPageStateError` says it
- * inside the page, never as a toast.
+ * inside the page, never as a toast. A page Flowpad did not open then asks for a key (`page-access.ts`).
  */
 
 import { TypeId } from './models/TypeId';
@@ -49,7 +49,9 @@ function recall(): string | null {
   }
 }
 
+/** Keep the key for this window alone: a frame shares the storage and must not borrow it. */
 function remember(key: string): void {
+  if (!isTopLevel()) return;
   try {
     window.sessionStorage.setItem(STORE, key);
   } catch {
@@ -61,7 +63,7 @@ function remember(key: string): void {
 export function stateKey(): string | null {
   const injected = (globalThis as { __FLOWPAD_STATE_KEY__?: unknown }).__FLOWPAD_STATE_KEY__;
   if (typeof injected === 'string' && injected) {
-    if (isTopLevel()) remember(injected);
+    remember(injected);
     return injected;
   }
   const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -83,6 +85,25 @@ export function withStateKey(url: string, key: string | null | undefined = state
   return hash.length ? `${joined}#${hash.join('#')}` : joined;
 }
 
+/** Open this page again with the key it was just given. */
+export function reopenWith(key: string): void {
+  remember(key);
+  location.replace(addressWithKey(location, key));
+}
+
+/**
+ * A page's address, as it is, with `key` in place of the one it carried: `withStateKey` keeps that one. The origin is
+ * spelled out, because a path of `//host` alone leaves the site.
+ */
+export function addressWithKey(page: Pick<Location, 'origin' | 'pathname' | 'search' | 'hash'>, key: string): string {
+  const kept = page.search
+    .slice(1)
+    .split('&')
+    .filter((part) => part && ![STATE_QUERY, DOCK_STATE_QUERY].includes(part.split('=')[0]));
+  const query = [...kept, `${STATE_QUERY}=${encodeURIComponent(key)}`].join('&');
+  return `${page.origin}${page.pathname}?${query}${page.hash}`;
+}
+
 /** The reason a response says the key was refused, or null when it is some other answer. */
 export function stateRefusal(headers: unknown): Reason | null {
   const gate = String((headers as Record<string, unknown> | undefined)?.['x-flowpad-gate'] ?? '');
@@ -90,17 +111,37 @@ export function stateRefusal(headers: unknown): Reason | null {
   return found ? (found[1] as Reason) : null;
 }
 
-/** Say, inside the page, why it cannot use Flowpad. Idempotent: one notice per page. */
+const NOTICE = '[data-testid="flowpad-page-error"]';
+
+/** Say, inside the page, why it cannot use Flowpad. Idempotent: one notice per page, and what it says already stays. */
 export function showPageStateError(reason: Reason): void {
-  if (typeof document === 'undefined' || document.querySelector('[data-testid="flowpad-page-error"]')) return;
-  const notice = document.createElement('div');
-  notice.setAttribute('data-testid', 'flowpad-page-error');
-  notice.setAttribute('role', 'alert');
-  notice.textContent = MESSAGES[reason];
-  notice.style.cssText =
-    'position:fixed;inset:0 0 auto 0;z-index:2147483647;padding:12px 16px;font:14px/1.4 system-ui,sans-serif;' +
-    'background:#fff3cd;color:#664d03;border-bottom:1px solid #ffda6a';
-  (document.body ?? document.documentElement).prepend(notice);
+  if (typeof document === 'undefined' || document.querySelector(NOTICE)) return;
+  showNotice(MESSAGES[reason]);
+}
+
+/** The page's one notice, now saying `text`, with a button when there is something the person can do about it. */
+export function showNotice(text: string, action?: { label: string; run: () => void }): void {
+  let notice = document.querySelector<HTMLElement>(NOTICE);
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.setAttribute('data-testid', 'flowpad-page-error');
+    notice.setAttribute('role', 'alert');
+    notice.style.cssText =
+      'position:fixed;inset:0 0 auto 0;z-index:2147483647;padding:12px 16px;font:14px/1.4 system-ui,sans-serif;' +
+      'display:flex;gap:12px;align-items:center;background:#fff3cd;color:#664d03;border-bottom:1px solid #ffda6a';
+    (document.body ?? document.documentElement).prepend(notice);
+  }
+  const said = document.createElement('span');
+  said.textContent = text;
+  notice.replaceChildren(said);
+  if (!action) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = action.label;
+  button.style.cssText =
+    'flex:none;border:1px solid #664d03;border-radius:6px;background:none;color:inherit;cursor:pointer;padding:3px 10px;font:inherit';
+  button.onclick = action.run;
+  notice.append(button);
 }
 
 const OFFLINE = '[data-testid="flowpad-page-offline"]';
@@ -131,17 +172,27 @@ function hideOfflineTag(): void {
   if (typeof document !== 'undefined') document.querySelector(OFFLINE)?.remove();
 }
 
-/** Set once the tag follows a live connection (`offlineTagFollows`); single calls then say nothing about it. */
-let followsConnection = false;
+/**
+ * What the tag goes by: every call's answer; in the app, its live connection (`offlineTagFollows`); on a page that
+ * waits for permission, only that waiting (`page-access.ts`) — whatever else the page calls is refused meanwhile.
+ */
+let follows: 'calls' | 'connection' | 'asking' = 'calls';
 
 /** A call got an answer, so Flowpad is running. */
 export function callAnswered(): void {
-  if (!followsConnection) hideOfflineTag();
+  if (follows === 'calls') hideOfflineTag();
 }
 
 /** A call got no answer, so Flowpad may be down. */
 export function callUnanswered(): void {
-  if (!followsConnection) showOfflineTag();
+  if (follows === 'calls') showOfflineTag();
+}
+
+/** Flowpad answered the page's request for permission, or did not. */
+export function askingAnswered(answered: boolean): void {
+  follows = 'asking';
+  if (answered) hideOfflineTag();
+  else showOfflineTag();
 }
 
 interface ConnectionEvents {
@@ -153,9 +204,10 @@ interface ConnectionEvents {
  * (a drop that reconnects at once stays silent), and take it away when the connection opens.
  */
 export function offlineTagFollows(connection: ConnectionEvents): void {
-  followsConnection = true;
+  follows = 'connection';
   let said = false;
   connection.on('on_reconnect_failed', () => {
+    if (follows !== 'connection') return;
     if (!said) showOfflineTag();
     said = true;
   });

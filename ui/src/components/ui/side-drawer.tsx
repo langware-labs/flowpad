@@ -105,7 +105,7 @@ export interface TabDescriptor<TabId extends string = string> {
 }
 
 /**
- * ``SideDrawer`` + a top tab strip. Only the active tab's children are mounted.
+ * ``SideDrawer`` + a top tab strip. Only the active tab's children are mounted, and those of `keepMounted`.
  *
  * ``data-testid`` on each tab trigger follows ``${dataTestId}-tab-${id}`` if
  * ``data-testid`` is provided on the drawer (e.g. ``md-side-window-tab-chat``),
@@ -120,6 +120,9 @@ export interface TabbedSideDrawerProps<TabId extends string = string> extends Om
   onActiveTabChange: (tab: TabId) => void;
   /** Map of tabId → panel. Only the active one is rendered. */
   children: Partial<Record<TabId, ReactNode>>;
+  /** Tabs whose panel stays mounted, unseen, on another tab and while the drawer is closed: a page that runs
+   *  (an iframe loads again when it leaves the document). */
+  keepMounted?: readonly TabId[];
   /** Override the default tab-trigger testid prefix (see docstring). */
   tabTestIdPrefix?: string;
   /** Icon for the close button. Defaults to `X` (dismiss). Pass e.g.
@@ -149,6 +152,7 @@ export function TabbedSideDrawer<TabId extends string>({
   activeTab,
   onActiveTabChange,
   children,
+  keepMounted = [],
   tabTestIdPrefix,
   closeIcon: CloseIcon = X,
   closeLabel = 'Close',
@@ -158,12 +162,15 @@ export function TabbedSideDrawer<TabId extends string>({
   scrollableTabs = false,
   'data-testid': dataTestId,
 }: TabbedSideDrawerProps<TabId>) {
-  if (!open) return null;
+  if (!open && keepMounted.length === 0) return null;
 
   const triggerPrefix = tabTestIdPrefix ?? (dataTestId ? `${dataTestId}-tab` : undefined);
 
   return (
-    <div className={cn('flex shrink-0 flex-col border-s bg-background', width, className)} data-testid={dataTestId}>
+    <div
+      className={cn('flex shrink-0 flex-col border-s bg-background', width, className, !open && 'hidden')}
+      data-testid={open ? dataTestId : undefined}
+    >
       {/* Tab strip — the drawer header row. The tabs live in their own
           (optionally horizontally-scrolling) track; the close button is a
           shrink-0 sibling OUTSIDE that track so overflowing tabs can never push
@@ -250,7 +257,14 @@ export function TabbedSideDrawer<TabId extends string>({
           bounded height. As a plain block, `flex-1` is inert, the panel grows to
           its content height, and the surplus is clipped by `overflow-hidden`
           with no scrollbar (see dir_panel_scroll.md.ts). */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children[activeTab]}</div>
+      {keepMounted.map((tab) => (
+        <div key={tab} className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', tab !== activeTab && 'hidden')}>
+          {children[tab]}
+        </div>
+      ))}
+      {!keepMounted.includes(activeTab) && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{open && children[activeTab]}</div>
+      )}
     </div>
   );
 }

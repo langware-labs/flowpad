@@ -482,7 +482,7 @@ class DriverRuntime:
 
     def outbound_spec(self, row: Any) -> type["MessageSpec"]:
         """The spec class that knows WHO a reply on this channel is addressed to."""
-        declared = self.cls.outbound_spec() if self.can_send else None
+        declared = self.cls.outbound_spec_for(getattr(row, "config", None) or {}) if self.can_send else None
         if declared is not None:
             return declared
         from flow_sdk.builtin.source_item import EmailMessageSpec  # noqa: PLC0415
@@ -949,13 +949,14 @@ class DriverRuntime:
         return str(outcome.entity_id) if outcome.entity_id else None
 
     async def ingest_pushed(
-        self, row: Any, payload: Any, *, headers: Any = None, raw: bytes = b"", verified_by_hub: bool = False
+        self, row: Any, payload: Any, *, headers: Any = None, raw: bytes = b"", url: str = "", verified_by_hub: bool = False
     ) -> dict:
         """A provider's push delivery (a webhook body), as the records it carries, through the one
         ingestion chokepoint. Total: a payload carrying nothing we render ingests nothing.
 
         A class that can prove a delivery came from its provider (``webhook_authentic``) must: the
-        delivery is refused with ``Rejected`` before anything is read, whoever calls this."""
+        delivery is refused with ``Rejected`` before anything is read, whoever calls this. ``url``: the
+        address the provider called, which some sign."""
         # Whoever calls this: the route hands over case-insensitive headers, an in-process caller a plain
         # dict — a class that checks a signature reads them lowercased either way.
         headers = {str(k).lower(): v for k, v in dict(headers or {}).items()}
@@ -963,7 +964,7 @@ class DriverRuntime:
         # ``verified_by_hub``: the hub checked the vendor's signature at its edge and split the batch, so the
         # vendor's signature no longer covers these bytes (``/<source id>/webhook``, reached only from the hub).
         authentic = None if verified_by_hub else self.cls.webhook_authentic
-        if authentic is not None and not authentic(headers or {}, raw, credentials):
+        if authentic is not None and not authentic(headers or {}, raw, credentials, url):
             raise Rejected("the delivery's signature did not verify")
         source = await self.open(row, credentials=credentials)
         async with source:

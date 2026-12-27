@@ -50,7 +50,8 @@ export function AgentCredentialsSection() {
   const stateOf = useCredentialState();
   const { navigation, currentDock } = useDockNavigation();
   // The project the pane rides, as the MCP / Skills / Docs sections beside this one read it.
-  const projectId = dataContext.project?.typeId?.id ?? null;
+  // Its id, not its typeid's: that is `@local` for this machine's first project.
+  const projectId = dataContext.project?.id ?? null;
   const { status, templates, ready, refresh } = useCredentials(projectId);
   const scope = projectId ? 'project' : 'user';
   // The agent lists its own scope's credentials only — the user's personal ones are not its assets.

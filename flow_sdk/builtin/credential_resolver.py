@@ -55,17 +55,10 @@ class DeclaredVar:
 
 async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     """The credentials a process in ``project`` sees: user first, then project."""
-    from dataclasses import replace  # noqa: PLC0415
-
-    from flow_sdk.assets.placement import AssetClass, Scope  # noqa: PLC0415
-    from flow_sdk.builtin.asset_placement import root_for_scope  # noqa: PLC0415
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     user = user_scope()
-    # Credential folders are REPO assets, written under the REPO user root (the instance dir on
-    # non-prod, $HOME on prod); check containment there. Secrets (.env.local) stay at ``user.root``.
-    user_assets = replace(user, root=root_for_scope(Scope.USER, asset_class=AssetClass.REPO))
     proj = project_scope(project) if project is not None else None
     wanted = [ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_USER])]
     if proj is not None:
@@ -78,7 +71,7 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
         if spec.is_oauth:
             continue  # a sign-in kept as a Credential, from before: its file is refused, its row never read
         name = spec_scope_name(spec)
-        if name == SCOPE_USER and _declared_under(spec, user_assets):
+        if name == SCOPE_USER and _declared_under(spec, user):
             users.append((spec, user))
         elif (
             name == SCOPE_PROJECT

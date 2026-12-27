@@ -346,8 +346,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             data["config"] = config
             if not data.get("allowed_senders"):
                 data["allowed_senders"] = moved
-        if isinstance(data.get("allowed_senders"), (list, tuple)):
-            data["allowed_senders"] = [s for s in (str(x).strip() for x in data["allowed_senders"]) if s]
+        senders = data.get("allowed_senders")
+        if isinstance(senders, str):  # as typed (the CLI's ``--config``): split like any other list setting
+            from flow_sdk.sources.config import coerce_value  # noqa: PLC0415
+
+            senders = coerce_value(cls.model_fields["allowed_senders"], senders)
+        if isinstance(senders, (list, tuple)):
+            data["allowed_senders"] = [s for s in (str(x).strip() for x in senders) if s]
         return data
 
     @model_validator(mode="after")
@@ -686,6 +691,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             if project is not None:
                 for listener in _on_status_moved:
                     listener(str(project.id))
+
+    async def reload_runtime(self) -> None:
+        """Take what the engine last saved of this source (position, account, health): a copy held while
+        another read ran is older than the row."""
+        stored = await type(self).get_by_id(str(self.id)) if self.exist_in_db else None
+        for name in RUNTIME_FIELDS if stored is not None else ():
+            setattr(self, name, getattr(stored, name))
 
     async def _existing_account(self) -> "Optional[DataSource]":
         """The source this owner already has on the same account, if any — one source per (driver,

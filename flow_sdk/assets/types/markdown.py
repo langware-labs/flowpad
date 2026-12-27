@@ -52,6 +52,17 @@ def _derive(data: dict, root: Path, header_raw: dict, *, titled: bool) -> None:
 _HEADING_RE = re.compile(r"^# +(.+?)(?: +#+)? *$", re.MULTILINE)
 
 
+def _in_words(title: str) -> str:
+    """A title as it reads in a list: ``[[link]]`` as its words, a tag as its last part, like the editor draws them."""
+    from flow_sdk.tags.grammar import to_tag  # noqa: PLC0415
+
+    def words(link: re.Match[str]) -> str:
+        name, _, alias = link.group(1).partition("|")
+        return alias.strip() or (name.rpartition(".")[2] if to_tag(name) == name else name.strip())
+
+    return _WIKI_LINK_RE.sub(words, title)
+
+
 def statement_doc_of(body: str, root: Path) -> dict:
     """What the doc's row keeps about its ``statements`` blocks (``StatementDocSpec``). Always a value, never
     None: a None is dropped on the way to the row, and a doc whose last block was removed would keep it."""
@@ -73,7 +84,7 @@ def statement_doc_of(body: str, root: Path) -> dict:
         except ValueError:  # YAML the reader cannot build (a date like 2026-99-99) never costs the doc its row
             blocks.append(StatementBlockSummarySpec())
     heading = _HEADING_RE.search(body) if blocks else None
-    return StatementDocSpec(heading=heading.group(1) if heading else "", blocks=blocks).model_dump()
+    return StatementDocSpec(heading=_in_words(heading.group(1)) if heading else "", blocks=blocks).model_dump()
 
 
 def derive_markdown(data: dict, root: Path, header_raw: dict) -> None:

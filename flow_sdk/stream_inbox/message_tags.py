@@ -19,7 +19,7 @@ from flow_sdk.schema.data_spec.message_processing_spec import (
     MessageAutomationEntry, MessageClassificationSettings, MessageProcessing, TagAssignment,
 )
 from flow_sdk.stream_inbox._locks import new_registry, single_flight
-from flow_sdk.stream_inbox.trust import BLOCKED
+from flow_sdk.stream_inbox.trust import BLOCKED, held
 from flow_sdk.tags.grammar import tag_is_within, to_tags
 
 if TYPE_CHECKING:
@@ -473,7 +473,8 @@ async def process_message(message_id: str) -> None:
     from flow_sdk.builtin.trigger_arming import runs_here
 
     message = await FlowMessage.get_by_id(message_id)
-    if message is None or message.message_processing is None:
+    # A held message keeps what was queued on it: releasing it wakes this again.
+    if message is None or message.message_processing is None or held(message):
         return
     if message.message_processing.classification == "pending":
         await _classify(message)

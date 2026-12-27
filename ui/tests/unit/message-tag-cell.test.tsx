@@ -24,6 +24,7 @@ vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => 
 import { AutomationRunList, MessageTags, treeRows } from '@src/components/tags/MessageTags';
 import { AgenticProcess, FlowMessage, TypeId } from '@sdk';
 
+const M1 = '0b2f0c0e-6a3b-4a57-9d8e-5b6c7d8e9f01';
 const cell = (tags: string[]) => {
   render(<MessageTags message={{ id: 'm1', tags } as unknown as FlowMessage} compact />);
   return screen.getByTestId('message-tags-menu');
@@ -84,8 +85,8 @@ describe('the quick menu', () => {
   const rule = (id: string) => ({ id, enabled: true, when: { event: { message_tags: ['stream_inbox.support'] } } });
   const open = (tags: string[], section = '') => {
     cleanup();
-    dock.options = { message_tags: `m1:picker${section}` };
-    render(<MessageTags message={{ id: 'm1', conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags } as unknown as FlowMessage} compact />);
+    dock.options = { message_tags: `${M1}:picker${section}` };
+    render(<MessageTags message={{ id: M1, conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags } as unknown as FlowMessage} compact />);
     return within(screen.getByTestId('message-tags-picker'));
   };
   afterEach(() => {
@@ -99,7 +100,7 @@ describe('the quick menu', () => {
     const none = open(['stream_inbox.support']);
     expect(none.queryByTestId('message-tags-automations')).toBeNull();
     fireEvent.click(none.getByTestId('message-tags-create-automation'));
-    expect(openDock.mock.calls[0][0].options).toMatchObject({ creating: 'message', tag: 'stream_inbox.support', message: 'm1' });
+    expect(openDock.mock.calls[0][0].options).toMatchObject({ creating: 'message', tag: 'stream_inbox.support', message: M1 });
     rules.push(rule('r1'));
     expect(open(['stream_inbox.support']).getByTestId('message-tags-automations').textContent).toBe('You have 1 automation');
     rules.push(rule('r2'), rule('r3'));
@@ -113,7 +114,7 @@ describe('the quick menu', () => {
     const menu = open(['stream_inbox.support']);
     expect(menu.queryByTestId('message-tags-tree')).toBeNull();
     fireEvent.click(menu.getByTestId('message-tags-advanced'));
-    expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker:advanced');
+    expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', `${M1}:picker:advanced`);
     expect(open(['stream_inbox.support'], ':advanced').getByTestId('message-tags-tree')).toBeTruthy();
     // The tag opens the menu with no part of it open.
     cleanup();
@@ -122,12 +123,8 @@ describe('the quick menu', () => {
     expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker');
   });
 
-  it('turns into the prompt card on the wand', () => {
-    fireEvent.click(open(['stream_inbox.support']).getByTestId('message-tags-automate'));
-    expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker:automate');
-    const card = open(['stream_inbox.support'], ':automate');
-    expect(card.getByTestId('message-automate-request')).toBeTruthy();
-    expect(card.queryByTestId('message-tags-create-automation')).toBeNull();
+  it('has the Vibe button for automating messages like this one', () => {
+    expect(open(['stream_inbox.support']).getByTestId('message-tags-automate').getAttribute('aria-label')).toBe('Automate messages like this');
   });
 
   it('shows the session that automates the message beside its tag, until the automation is made', () => {
@@ -202,7 +199,7 @@ describe('AutomationRunList', () => {
       { id: 'e1', trigger_id: 't1', automation_name: 'Newsletter digest', tag: 'stream_inbox.newsletter', status: 'succeeded', run_id: 'r1' },
       { id: 'e2', trigger_id: 't2', automation_name: 'Archive later', tag: 'stream_inbox.newsletter', status: 'queued' },
     ] as const;
-    render(<AutomationRunList entries={[...entries]} context={{ message: 'm1' }} tags={['stream_inbox.newsletter', 'stream_inbox.receipts']} />);
+    render(<AutomationRunList entries={[...entries]} context={{ message: M1 }} tags={['stream_inbox.newsletter', 'stream_inbox.receipts']} />);
     const group = screen.getByTestId('automation-tag-group-stream_inbox.newsletter');
     expect(group.textContent).toBe('newsletter');
     expect(screen.getByTestId('automation-tag-group-stream_inbox.receipts')).toBeTruthy();   // a tag with none still has its +

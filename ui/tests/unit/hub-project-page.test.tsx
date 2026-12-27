@@ -52,7 +52,7 @@ vi.mock('@sdk', async (importOriginal) => {
   };
 });
 
-import { TypeId } from '@sdk';
+import { AgentPlugin, TypeId } from '@sdk';
 import { hubProjectAssetDock } from '@src/lib/hub-page-url';
 
 import { HubProjectPage } from '@src/pages/hub-project/HubProjectPage';
@@ -97,6 +97,16 @@ describe('HubProjectPage', () => {
     expect(h.openDock.mock.calls[0][0].toUrl()).toBe(
       `/dock/hub/project/${PROJECT_ID}/editor/markdown/typeid/markdown-${ASSET_ID}`,
     );
+  });
+
+  it('lists the plugins the project released, and does not call such a project empty', async () => {
+    h.query.mockResolvedValue([]);
+    vi.spyOn(AgentPlugin, 'listForProject').mockResolvedValue([
+      { id: ASSET_ID, name: 'support-kit', description: '', version: '1.4.0', state: 'live', changes: 0, to_fix: 0, counts: {}, created_at: null },
+    ]);
+    renderPage();
+    expect((await screen.findByTestId('project-plugin-row-support-kit')).textContent).toContain('1.4.0');
+    expect(screen.queryByText('No published assets yet.')).toBeNull();
   });
 
   it('routes a Project asset sub-pointer through the existing Hub-reflected editor', () => {

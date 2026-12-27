@@ -224,7 +224,10 @@ A ref naming a vault the project does not declare is ignored; a name the chosen 
 An agent that lacks a secret in its environment reads it from there (the rule is in
 `instructions/common.md`): `flow secrets run NAME[,NAME] -- <command>` hands the values to that one
 command and saves nothing (a value stored here for the project is used first, then the vault: the one read,
-`credential_service.load`, that a data source's values also come through); `flow credentials load <credential>` prints which names a Credential gives and
+`credential_service.load`, that a data source's values also come through). When the open vault holds **another**
+value for that name, the one here is still used and the command warns on stderr, by name (`conflicts`):
+`flow secrets fetch <credential>` takes the vault's, `flow secrets publish <credential> --vault <vault>` keeps this
+computer's. A locked vault is not asked, and a data source's poll does not compare. `flow credentials load <credential>` prints which names a Credential gives and
 that command, never a value; `flow secrets active` says which vault is in use and prints its manager's
 own instructions (`agentic-assets/secret_manager/<name>/instructions.md`) — the same text a session
 gets in its system prompt at launch (the `SECRET_MANAGER` layer, `docs/agent/system-prompt-layers.md`). `flow secrets vault default
@@ -232,17 +235,68 @@ gets in its system prompt at launch (the `SECRET_MANAGER` layer, `docs/agent/sys
 answer over HTTP. `GET …/credentials/vaults` lists a project's vaults described (`rows`), the `global` one
 and the `active` one in one answer; the footer's key chip (`useSecretManager`) renders it.
 
-### Open or sealed — a manager's access
+### Unlocked or locked — a manager's access
 
-A manager's access on a machine is **open** or **sealed** (`VaultAccess`, `flow_sdk/secrets/managers.py`):
-1Password seals itself a few minutes after the last approval, Google Cloud is open while its sign-in holds.
-It is part of every manager's own API, declared in its `secret_manager.json`: `status` (exits 0 while open,
-never prompts), `login` (opens it) and `close` (seals it; empty when the manager cannot). `access_of`,
-`open_access` and `close_access` run them and answer a `VaultAccessSpec` (`state`, `can_open`, `can_close`,
-`detail`). `flow secrets status|open|close [vault]` and `POST …/credentials/vault-access {vault, scope,
-change}` are the same three; with no vault they act on the active one, and `scope: global` names this
-instance's. The footer chip shows the state per vault with Open / Close. A read from a sealed vault is
-refused (`flow secrets run` exits `sealed`, naming `flow secrets open`).
+A manager's access on a machine is unlocked or locked. In code the two are `open` and `sealed` (`VaultAccess`; also
+`not_installed` and `unknown`), and so are the CLI's answers and codes; a sentence a person reads says unlocked and
+locked. 1Password locks itself 10 minutes after its last use, Google is unlocked while its sign-in holds. One value
+carries it through every layer, `VaultAccessSpec` (`flow_sdk/schema/data_spec/secret_vault_spec.py`): `state`,
+`can_open`, `can_close`, `detail`, and what a person needs to see beside the state:
+
+| field | says | ends when |
+|---|---|---|
+| `waiting` | an unlock runs, the person is being asked | it ends, or it is cancelled |
+| `failure` | why the last unlock did not work: `dismissed`, `timed_out`, `other` | the next unlock, or it opens |
+| `denied` | this account may not read **this** vault | a read works, another sign-in, a lock |
+| `account` | who is signed in, when the manager's cloud can say | sign-out |
+| `sessions` | how many sessions were refused a value since it locked | it opens, or the session ends |
+
+* **The store answers it.** Every `SecretStore` has `access()`, `open()` and `close()`; a local store is always
+  open. A manager's store extends `ManagedStore` (`flow_sdk/secrets/managers.py`), which runs the commands its
+  `secret_manager.json` declares: `status` (exits 0 while open, never prompts), `login` (opens it) and `close`
+  (locks it; empty when the manager cannot). Why a `login` failed is the manager's own knowledge
+  (`ManagedStore.why_not_opened`).
+* **`flow_sdk/secrets/access.py` keeps it.** `access_of(vault)` asks, `change_access(vault, change)` opens, closes
+  or cancels, `last_access(vault)` is the last answer and runs nothing. The answer is the sign-in's: vaults whose
+  `status` is the same command share it, except `denied`, which is each vault's own.
+* **One unlock at a time** (`flow_sdk/core/pending_change.py`, shared with [cloud accounts](cloud-drivers.md)): a
+  second one joins the first, closing the window that asked does not stop it, and `cancel` stops
+  waiting: a cloud's login is stopped, while a manager's own app keeps its question up, so its answer still counts and
+  the next unlock takes the same question up.
+* **A manager on a cloud has that cloud's one sign-in.** When `cloud_provider` names a cloud driver, unlocking the
+  vault is the driver's login and locking it is the driver's logout, so the two always agree. A command that can sign the machine in runs inside `using(vault)`, which
+  asks again after it, however it ended. When an answer changes, and when a vault is added, removed or picked, it
+  says `secrets.changed` once, and the app reads the vaults again.
+* **It is never polled**, because asking may count as a use and would hold 1Password open. A manager that locks
+  itself declares `idle_seconds`; it is asked once, just after that long without a use.
+* **Every description of a vault carries it.** `ActiveVaultSpec` has the manager's `icon` and `access`, the last
+  answer (null: nobody asked yet), so `flow secrets active`, `flow secrets vault list` and `GET …/credentials/vaults`
+  say the type and the state together.
+
+`flow secrets status|open|close [vault]` and `POST …/credentials/vault-access {vault, scope, change}` ask, unlock
+and lock (the route also takes `cancel`); with no vault they act on the active one, and `scope: global` names this instance's. When the person takes
+longer to approve than a request waits, `flow secrets open` answers `waiting` (exit 1), the backend goes on, and the
+footer turns when they approve. A read from a locked vault is refused (`flow secrets run` exits `sealed`, naming
+`flow secrets open`), and the session that asked is counted in `sessions` until it opens. Opening it does not
+continue that session by itself.
+
+**What a person sees.** `ui/src/components/credentials/access-look.ts` is the one table that turns a state into a
+dot, a word and at most one button, for vaults and cloud accounts alike:
+
+| state | word | button |
+|---|---|---|
+| not installed | Not installed | Install |
+| locked / signed out | Locked / Signed out, grey | Unlock / Sign in |
+| the same, and somebody waits | Locked · 1 session waits, amber | Unlock / Sign in, the main button |
+| waiting | Approve in 1Password / Finish in your browser | Cancel |
+| unlocked / signed in | Unlocked / Signed in, green | none |
+| denied | No access, and why | Request access |
+| failed | Did not unlock / Did not sign in, and why | Try again |
+
+One row draws it (`AccessRow`, as `VaultRow` or `CloudAccountRow`) in the footer's key menu, the credential page, a
+conversation's credential popover, the deploy dialog and its settings, and the project's Customize page. Everything
+else a vault can do is in the row's ⋯ menu. The footer icon is the active vault's manager: its logo in colour while
+unlocked, grey otherwise, with a dot when it needs the person, a key when no vault is set.
 
 **One holder per instance.** A manager's sign-in can belong to the process session that asked for it
 (1Password's CLI does this), so every call to a manager is made by the instance's backend: status, open,
@@ -256,9 +310,9 @@ wizard (`flow_sdk/core/compute/exec.py`), so its steps share one sign-in. Still 
 (`page_state.machine_only`). A page shown in Flowpad, and the app's own window, get a 403: they run with a key
 every other `/api` route accepts.
 
-The `gcp` manager reads this machine's Google **application default** credentials (`gcloud auth
-application-default login`), not the person's own `gcloud` login, so closing it
-(`application-default revoke`) leaves every other terminal signed in.
+The `gcp` manager reads with this machine's Google **application default** credentials. The one Google sign-in
+(`gcloud auth login --update-adc`) sets them together with the command line's own, replacing the ones that were there
+(a quota project included). Locking the vault signs both out, in every terminal.
 
 The `onepassword` secret manager (`agentic-assets/secret_manager/onepassword/store.py`) runs the `op` CLI as whoever is signed in
 on the machine; a value never rides its command line (writes go as a JSON template on stdin).
@@ -321,7 +375,9 @@ hub `flowpad/hub/builtin/device_key.py`. Tests: `tests/unit/test_secrets/test_se
    may not declare the same variable; saving refuses it.
 3. The machine's attachment map (`ComputeNode.attached_secrets`) filters the set.
 4. Each value is read from the store the process's deployment keeps it in;
-   failures are logged by name and skipped. Nothing declared — the common case —
+   failures are logged by name and skipped. A named instance (`oss`, `dev-1`) keeps the user scope's
+   `.env.local` in its own folder (`<instance_dir>/home/`) and only reads `~/.env.local` after it: a key stored
+   for a test never replaces the person's. Nothing declared — the common case —
    returns before any deployment lookup.
 5. An explicitly set process variable still wins (`setdefault`).
 

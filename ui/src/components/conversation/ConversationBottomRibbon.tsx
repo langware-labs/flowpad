@@ -1,42 +1,30 @@
-import { History, type LucideIcon } from 'lucide-react';
-import { GraphContext } from '@sdk';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 
-export type ConversationSideTab = 'runs' | 'context';
+export type ConversationSideTab = 'app' | 'runs' | 'context';
 
-interface RibbonTab {
+export interface ConversationSideTabInfo {
   id: ConversationSideTab;
+  label: string;
   icon: LucideIcon;
-  description: string;
   /** Optional small badge shown on top-right of the icon. */
   badge?: number;
 }
 
-interface ConversationBottomRibbonProps {
+/** The drawer's tabs as buttons under the conversation, in the drawer's own order. */
+export function ConversationBottomRibbon({
+  tabs,
+  activeSideTab,
+  onToggleSideTab,
+}: {
+  tabs: ConversationSideTabInfo[];
   /** Currently active tab when the drawer is open; null when the drawer is closed. */
   activeSideTab: ConversationSideTab | null;
   /** Click toggles open/close + sets active tab. */
   onToggleSideTab: (tab: ConversationSideTab) => void;
-  /** Hide the Runs button entirely (e.g. hub-direct conversations with no task). */
-  showRuns?: boolean;
-  runsBadge?: number;
-}
-
-export function ConversationBottomRibbon({
-  activeSideTab,
-  onToggleSideTab,
-  showRuns = true,
-  runsBadge,
-}: ConversationBottomRibbonProps) {
-  // Order matches the drawer's tab strip: Context, then Runs.
-  const tabs: RibbonTab[] = [{ id: 'context', icon: iconForType(GraphContext.type), description: 'Context' }];
-  if (showRuns) {
-    tabs.push({ id: 'runs', icon: History, description: 'Runs', badge: runsBadge });
-  }
-
+}) {
   return (
     <div className="flex items-center border-t bg-muted/30 px-2 py-1">
       <div className="ms-auto flex items-center gap-1">
@@ -65,7 +53,7 @@ export function ConversationBottomRibbon({
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="top" className="text-xs">
-                  {tab.description}
+                  {tab.label}
                 </TooltipContent>
               </Tooltip>
             );

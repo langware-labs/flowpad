@@ -141,8 +141,8 @@ describe('tab icon on the tab mark', () => {
 
   it('sets the icon and its colour beside the tab colour, and Reset clears only the icon', async () => {
     const m = mark({});
-    await setTabIcon(target, { icon: 'Rocket', icon_color: 'orange' }, m);
-    expect(tabMarkIcon(m)).toEqual({ icon: 'Rocket', icon_color: 'orange' });
+    await setTabIcon(target, { icon: 'Rocket', color: 'orange' }, m);
+    expect(tabMarkIcon(m)).toEqual({ icon: 'Rocket', color: 'orange' });
     expect(tabMarkColor(m)).toBe('pink');
     await setTabIcon(target, null, m);
     expect(tabMarkIcon(m)).toBeNull();

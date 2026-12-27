@@ -70,7 +70,7 @@ export function useAssetSearch(params: UseAssetSearchParams): UseAssetSearchResu
     timerRef.current = setTimeout(() => {
       const offset = (page - 1) * pageSize;
       const urlParams = new URLSearchParams();
-      // A section lists more than its own type (Documents: markdown + .docx / .txt).
+      // A section lists more than its own type (Documents: markdown + `document_file`).
       urlParams.set('record_type', sectionRecordTypes(recordType).join(','));
       urlParams.set('offset', String(offset));
       urlParams.set('limit', String(pageSize));

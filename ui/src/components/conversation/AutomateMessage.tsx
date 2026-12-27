@@ -1,130 +1,47 @@
 /**
- * "Automate messages like this", on a message: the Vibe icon beside its tags opens a card where the person says
- * what should happen with messages like it; a background session builds that automation (the auto-stream-inbox skill).
- * The message shows how it goes, and the chip opens the session in Vibe.
+ * "Automate messages like this", on a message: what its Vibe button opens (the automation page beside a chat that uses
+ * the auto-stream-inbox skill), and the chip that says how that chat goes.
  */
-import { useState, type KeyboardEvent } from 'react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { CircleAlert, Loader2 } from 'lucide-react';
-import type { AgenticProcess } from '@sdk';
-import { useMessagePanel } from '@src/components/tags/use-message-panel';
-import { Button } from '@src/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { Textarea } from '@src/components/ui/textarea';
+import { Conversation, FlowMessage, TypeId, type AgenticProcess } from '@sdk';
+import { newMessageAutomation } from '@src/components/tags/message-tag-navigation';
+import type { VibeTask } from '@src/components/vibe-button/open-vibe-task';
 import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import { automateState } from '@src/hooks/conversation/useMessageAutomationSessions';
-import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { AUTOMATE_ROLE } from './conversation-session-role';
 import { CHIP_LAYOUT } from './EntityChip';
+import { savedOrScratch } from './useConversationProject';
 
 const VibeIcon = MODE_ICONS.vibe;
 
-/** The card: what should happen with messages like this. `onAutomate` starts the session; the card stays open,
- *  text kept, when it fails. */
-export function AutomateCard({
-  onAutomate,
-  onClose,
-  onStarted = onClose,
-}: {
-  onAutomate: (request: string) => Promise<unknown>;
-  onClose: () => void;
-  onStarted?: () => void;
-}) {
-  const { t } = useLingui();
-  const [request, setRequest] = useState('');
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    if (!request.trim() || starting) return;
-    setStarting(true);
-    setError(null);
-    try {
-      await onAutomate(request.trim());
-      onStarted();
-    } catch (e) {
-      setError(errorMessage(e, t`Could not start the session`));
-    } finally {
-      setStarting(false);
-    }
+/** The Vibe button's task on a received message. `from`: the page it is on. Until its automation is saved, the
+ *  message has one such chat. */
+export function automateMessageTask(message: FlowMessage, from: DockPointer | null): VibeTask {
+  const messageId = new TypeId(FlowMessage.type, message.id);
+  const conversationId = message.conversation_id ? new TypeId(Conversation.type, message.conversation_id) : null;
+  return {
+    title: t`Automate messages like this`,
+    about: [messageId],
+    aboutData: { [messageId.toString()]: AUTOMATE_ROLE },
+    target: conversationId ?? undefined,
+    task: `Use the auto-stream-inbox skill to automate messages like ${messageId.toUrlString()}.`,
+    beside: newMessageAutomation(message, from),
+    ask: t`What should happen with messages like this?`,
+    chatKey: `automate:${message.id}`,
+    start: async () => {
+      const conversation = conversationId ? await Conversation.getById<Conversation>(conversationId.id) : null;
+      const choice = conversation ? await savedOrScratch({ conversation }).resolveProject({ allowScratch: true }) : null;
+      const title = conversation?.title?.trim();
+      return {
+        projectId: choice?.kind === 'project' ? choice.project.id : null,
+        name: title ? t`Automate: ${title}` : undefined,
+      };
+    },
   };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-    e.preventDefault();
-    void submit();
-  };
-
-  return (
-    <>
-      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-        <VibeIcon className="size-3.5 text-violet-500" />
-        <Trans>Automate messages like this</Trans>
-      </h3>
-      <Textarea
-        autoFocus
-        rows={3}
-        value={request}
-        onChange={(e) => setRequest(e.target.value)}
-        onKeyDown={onKeyDown}
-        aria-label={t`What should happen with messages like this?`}
-        placeholder={t`What should happen with messages like this?`}
-        data-testid="message-automate-request"
-      />
-      {error && (
-        <p
-          role="alert"
-          className="mt-2 rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
-        >
-          {error}
-        </p>
-      )}
-      <div className="mt-2 flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          <Trans>Cancel</Trans>
-        </Button>
-        <Button
-          size="sm"
-          disabled={!request.trim() || starting}
-          onClick={() => void submit()}
-          data-testid="message-automate-submit"
-        >
-          {starting && <Loader2 className="size-3.5 animate-spin" />}
-          <Trans>Automate</Trans>
-        </Button>
-      </div>
-    </>
-  );
-}
-
-/** The icon beside a message's tags in its conversation, and its card. */
-export function AutomateMessageButton({
-  messageId,
-  onAutomate,
-}: {
-  messageId: string;
-  onAutomate: (request: string) => Promise<unknown>;
-}) {
-  const { t } = useLingui();
-  const { isOpen, setOpen } = useMessagePanel(messageId);
-  return (
-    <Popover open={isOpen('automate')} onOpenChange={(open) => setOpen('automate', open)}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="message-automate-button"
-          aria-label={t`Automate messages like this`}
-          title={t`Automate messages like this`}
-          className="shrink-0 self-center rounded p-0.5 text-violet-500 hover:bg-violet-500/15"
-        >
-          <VibeIcon className="size-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 p-3" data-testid="message-automate-card">
-        <AutomateCard onAutomate={onAutomate} onClose={() => setOpen('automate', false)} />
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 /** How the session that automates messages like this one stands; a click opens it in Vibe. */

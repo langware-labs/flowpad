@@ -6,12 +6,13 @@ is that binding plus the deployment's ``environment``, and :func:`secret_store_r
 scope, a variable and a placement become a store config. A local store type with no config is
 completed per scope:
 
-    env_file → <scope root>/.env.local (development) or .env.<env>.local; a project's declared
-               env files (``project_manifest.json`` ``env_files``) are read after it, in development
+    env_file → <scope root>/.env.local (development) or .env.<env>.local; read after it, in development: a
+               project's declared env files (``project_manifest.json`` ``env_files``), a named instance's ~/.env.local
     vault    → prefix credential.[<env>.]user. / credential.[<env>.]project.<pid>.
 
 The scope root is the asset scope root Flowpad already has
-(``asset_placement.root_for_scope``): the project's mount, or the user's home.
+(``asset_placement.root_for_scope``): the project's mount, or the user's asset root — the home
+folder, and a named instance's own: a key stored for a test never replaces the person's.
 Everything past the config is the store's own verbs (``flow_sdk.secrets``).
 Values only flow out through :func:`read_values`, which the injection resolver
 uses.
@@ -29,6 +30,7 @@ from pydantic import SecretStr
 from flow_sdk.core.project_status import changes_status
 from flow_sdk.schema.data_spec.credential_contract import (
     DEFAULT_ENVIRONMENT,
+    ENV_LOCAL_FILENAME,
     SCOPE_PROJECT,
     SCOPE_SYSTEM,
     SCOPE_USER,
@@ -55,6 +57,8 @@ class CredentialScope:
     scope: str
     project_id: Optional[str]
     root: Optional[Path]
+    #: Read after the written env file in development, never written, and declared by no project.
+    read_only: tuple[Path, ...] = ()
 
     @property
     def key(self) -> tuple[str, Optional[str]]:
@@ -62,7 +66,7 @@ class CredentialScope:
 
     @cached_property
     def declared_env_files(self) -> tuple[tuple[Path, str], ...]:
-        """``(path, declared)`` for each env file a project lists in its manifest (``env_files``).
+        """``(path, declared)`` for the extra env files a project lists in its manifest (``env_files``).
         Read once per scope object, on first use — most callers (a vault, a write, a named
         environment) never need it. A path a symlink takes out of the project is skipped."""
         if self.scope != SCOPE_PROJECT or self.root is None:
@@ -75,13 +79,14 @@ class CredentialScope:
 
     def env_files(self, environment: str = DEFAULT_ENVIRONMENT) -> list[tuple[Optional[Path], Optional[str]]]:
         """``(path, declared)`` for every env file ``environment`` reads here, the written one first
-        (``declared`` None). The declared files are this computer's development files only: a
-        named environment's values must never fall back to a developer's local ones."""
+        (``declared`` None), a ``read_only`` one last (``declared`` empty). All but the first are this
+        computer's development files only: a named environment's values must never fall back to a
+        developer's local ones."""
         from flow_sdk.builtin.env_local_store import env_local_path  # noqa: PLC0415
 
         files: list[tuple[Optional[Path], Optional[str]]] = [(env_local_path(self.root, environment), None)]
         if environment == DEFAULT_ENVIRONMENT:
-            files += self.declared_env_files
+            files += [*self.declared_env_files, *((path, "") for path in self.read_only)]
         return files
 
     def env_file_ref(self, environment: str = DEFAULT_ENVIRONMENT) -> SecretStoreRef:
@@ -94,10 +99,16 @@ class CredentialScope:
 
 
 def user_scope() -> CredentialScope:
-    from flow_sdk.assets.placement import Scope  # noqa: PLC0415
+    from flow_sdk.assets.placement import AssetClass, Scope  # noqa: PLC0415
     from flow_sdk.builtin.asset_placement import root_for_scope  # noqa: PLC0415
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-    return CredentialScope(SCOPE_USER, None, root_for_scope(Scope.USER))
+    root = root_for_scope(Scope.USER, asset_class=AssetClass.REPO)
+    settings = get_instance_settings()
+    if settings.user_asset_root == settings.user_home:
+        return CredentialScope(SCOPE_USER, None, root)
+    root.mkdir(parents=True, exist_ok=True)  # a named instance's own: a scope with no folder refuses every save
+    return CredentialScope(SCOPE_USER, None, root, read_only=(settings.user_home / ENV_LOCAL_FILENAME,))
 
 
 def project_scope(project: "Project") -> CredentialScope:

@@ -85,6 +85,9 @@ class ChannelSpec(DataSpec):
     people: Literal["none", "recipients"] = "none"
     #: What a person can do to the whole conversation here (``Acting.actions``); empty when nothing.
     actions: list[ActionSpec] = []
+    #: The shipped conversation app that draws this channel's conversations (``ui/.../conversation-app/shipped.ts``);
+    #: empty for a plain one.
+    app: str = ""
 
 
 __all__ = ["ActionSpec", "ChannelSpec", "ChannelTransport"]

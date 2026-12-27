@@ -8,24 +8,6 @@ import { useEntitiesQuery, useEntity } from '../entity-hooks';
 
 export type AppRuntime = 'dev' | 'served';
 
-/**
- * The two tokens the app brands at RUNTIME rather than in its stylesheet:
- * `useColorPalette` writes them inline on `<html>` from the site config, so the
- * generated `/sdk/flowpad.css` cannot carry them and a white-labelled deployment
- * would show its brand everywhere except inside its own apps.
- *
- * Read live rather than cached — the palette is applied by an effect, so any
- * value captured during a first render is empty.
- */
-export function hostBrand(): { primary: string; primaryInk: string } {
-  if (typeof document === 'undefined') return { primary: '', primaryInk: '' };
-  const root = document.documentElement.style;
-  return {
-    primary: root.getPropertyValue('--primary').trim(),
-    primaryInk: root.getPropertyValue('--primary-foreground').trim(),
-  };
-}
-
 /** Append the dock's app-facing options to a base URL, preserving any it has. */
 function withQuery(base: string, query: string): string {
   if (!base || !query) return base;

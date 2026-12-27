@@ -180,3 +180,12 @@ def test_the_sdk_page_and_the_script_table_agree():
     documented = set(re.findall(r"^\| ([a-z0-9]+) \|", page, re.M)) - {"service"}
     in_script = {service for service, _, _ in cred_scan.SDK_IMPLICIT.values()}
     assert documented == in_script
+
+
+def test_its_secret_shapes_are_the_ones_flowpad_uses():
+    """The script runs under any python3, with no Flowpad to import: it holds a copy, and the two must not drift."""
+    from flow_sdk.utils import secret_scan
+
+    script = _load()
+    for name in ("SECRET_MARKERS", "SECRET_PATTERNS", "PLACEHOLDER", "LOCAL_HOSTS", "MAX_SECRET_LINE"):
+        assert getattr(script, name) == getattr(secret_scan, name), name

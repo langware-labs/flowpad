@@ -1,8 +1,8 @@
 # An automation from a message's tag — the walk
 
-The approved mock in a real browser, driven by `tag_to_automation.md.ts`. Messages come
+In a real browser, driven by `tag_to_automation.md.ts`. Messages come
 from the Telegram loopback double; the agent is scripted (`tests/utils/automation_helper_behavior.py`) but runs the
-skill's real commands, so what it proposes, creates and is refused is the product's answer. The coding CLIs are
+skill's real commands, so what it proposes, saves and switches is the product's answer. The coding CLIs are
 stand-ins that record any launch: a real agent starting fails the last test.
 
 ```
@@ -15,25 +15,38 @@ one of them failed; Noa's with no tag.
 ## 1. By hand
 - Tom's tag opens a menu with **Create new automation** and the wand. No "You have …" line. **Advanced** is closed.
 - Advanced holds Add tag, Classify, the tag list, Edit tags… and Done. Closing and opening the menu closes it again.
-- Create new automation → the tag is filled in, no step yet, the helper is one line at the bottom.
+- In a short window the menu goes where there is room: only the tag list scrolls, and Done is in view.
+- Create new automation → the tag is filled in, no step yet. No chat on the page, only **Open in Vibe**.
 - Add step lists Mark as read, Archive, Run a script, Run an agent, Prompt. Archive → Save.
 - Back in the Stream Inbox, the menu open, "You have 1 automation". It is on.
 - A new message with that tag leaves the Stream Inbox.
 
-## 2. With the wand
-- Wand → the prompt card in the same place → Automate: the menu closes, the row says "Automating…".
-- The chip goes when the automation is made. It is on.
+## 2. With the Vibe button
+- Wand (double click) → Vibe: one chat that asks "What should happen with messages like this?", and beside it a new
+  automation with the tag filled in. Nothing runs, and the row says nothing.
+- Back to the Stream Inbox: the row says nothing. The wand again → the same chat.
+- Ask for a reply and an archive: Stop is there, and the two steps fill in.
+- Type a condition while it works: it stays when the turn ends. "What does it do?" → the answer has it. Nothing is saved.
+- Reload → the same chat, the same page, the steps still there.
+- Save → still in the chat; the page is the saved automation, on; the row is quiet.
+- "Automations" at the top of the page, then Back: never out of the chat.
+- The automation's own page → **Open in Vibe** → the chat that made it.
 
-## 3. With the helper
-- Ask for a reply and an archive: the helper works where it is, Stop is there, the two steps fill in.
-- Nothing is saved. A reload keeps the steps and the chat.
-- "Save it for me" → it says to press Save; still nothing saved.
-- Save → the Stream Inbox. The automation's own page has the same chat.
+## 3. The chat can do what the page can
+- "Archive them. Save it and turn it on." While it works, the message's row says "Automating…".
+- Back in the chat: saved, on, and the page beside is the saved automation.
+- A new message with that tag is archived.
+- "Turn it off" → the switch on the page goes off.
 
 ## 4. A failed automation
 - Dana's menu: "You have 3 automations"; the list says which one failed, and opens its run, then the automation.
-- "Why did it fail?" → the script's own error, and a fix in the form. The saved automation has not changed.
-- Save: back in the Stream Inbox, with the menu of Dana's tag open.
+  In a short window this menu too stays whole and in view.
+- **Open in Vibe** → "Why did it fail?" → the script's own error, and a fix in the form. The saved automation has not
+  changed.
+- Save stays in the chat. "Back to message" → the Stream Inbox, with the menu of Dana's tag open.
 
-## 5. No tag
-- Noa's menu says "No tags yet". Create new automation → no tag filled in, the helper is there.
+## 5. No tag, from the message itself
+- Noa's menu says "No tags yet". The wand on the message → Vibe, no tag filled in. The ⋮ item → the same chat.
+
+## 6. The chat cannot start
+- It says why, and the wand works the next time.

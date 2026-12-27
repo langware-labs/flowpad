@@ -217,8 +217,10 @@ empty list, a statement with an id or requirements), a tag used twice, a depende
 nothing, and a dependency cycle.
 `put` replaces one block by its tag, or adds it at the end of the doc, and leaves the rest of the doc
 as it is, line ends and the block's indent included; a refused `put` writes nothing, and two writers
-of one doc take turns. An exception the old block held and the new one does not is printed in full, so
-one left out by mistake can be put back. `drop` is refused while another block depends on the one being removed.
+of one doc take turns. A `put` or a `drop` that would reword, remove or downgrade a `stated` statement is
+refused: its owner does that by hand, in the app. An exception the old block held
+and the new one does not is printed in full, so one left out by mistake can be put back. `drop` is
+refused while another block depends on the one being removed.
 `tree` lists a shared dependency under each block that uses it, with its own dependencies only the
 first time. Folders the indexer ignores (`node_modules`, dot folders, anything `.gitignore` names)
 are not read.
@@ -245,8 +247,8 @@ blocks it depends on in other projects. To link to another project's page, see
 ## Who writes it
 
 - The **`langit`** skill records an owner's design one statement at a time: it writes the statement,
-  lists what in today's code violates it, crosses it with the statements it depends on (a new
-  statement that contradicts an earlier one wins), and keeps the requirements that follow.
+  lists what in today's code violates it, crosses it with the statements it depends on, and keeps
+  the requirements that follow.
   `langit capture <topic>` starts from what is already built: it writes the rules the code and the docs
   already follow as `proposed` statements, in dependency order, and the owner decides them one after the other.
 - The **`tagit`** skill writes a proven root cause as a rules doc whose bound tests and invariants are one
@@ -257,6 +259,7 @@ blocks it depends on in other projects. To link to another project's page, see
 The editor draws each block as a card ([renderable-fences.md](renderable-fences.md)).
 
 - **Statements block.** The Statements tab lists each sentence and whether it was stated or proven.
+  Bold, italic and `code` in a statement or an exception are formatted; other markdown shows as typed.
   What violates the statements today is the block's **Issues** tab, and the files they are about its
   **References** tab, and what must be built its **Requirements** tab; each has a counter and is
   there only when the block has any. Each statement carries its number in the block, the same on
@@ -269,11 +272,12 @@ The editor draws each block as a card ([renderable-fences.md](renderable-fences.
   hover, and a click opens an empty form. An open list and half-typed text stay when the card is drawn
   again; if someone else changed the same exception meanwhile, the form says so. In a `test_debug`
   block they are read, not changed.
-- **Editing.** In Editor mode a click on a sentence makes it editable in place. A statement may run
+- **Editing.** In Editor mode a click on a sentence makes it editable in place, as its raw markdown. A statement may run
   over several lines: Enter is a new line, a click away or Cmd/Ctrl+Enter keeps the change, Escape
-  drops it, and the typed text goes into the block as it is. A click on a statement's badge changes its
+  drops it, and the typed text goes into the block as it is. A `proposed` statement whose sentence is edited
+  becomes `stated`. A click on a statement's badge changes its
   state (`stated`, `proven` or `proposed`). A row at the end of the Statements tab adds a
-  statement, a line with a plus between two statements (on hover) adds one there, and each statement has a delete control on hover (the last one stays; undo brings one back). A click on
+  statement, a line with a plus above, between or below the statements (on hover) adds one there, and each statement has a delete control on hover (the last one stays; undo brings one back). A click on
   the block's tag opens the tag tree; the tag picked replaces it in the block and in the header's `tags`, and
   a `depends_on` that names the old tag is left as it is (`flow tag check` reports it). Dependencies, issues and files are changed with `flow tag put` or on the Code tab.
 - **`test_debug` block.** Its bound tests and when it was proven first, then the rules with `pass` or

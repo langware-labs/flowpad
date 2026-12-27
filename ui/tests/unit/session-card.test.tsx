@@ -38,7 +38,7 @@ function renderCard(props: Partial<Parameters<typeof SessionCard>[0]> = {}) {
       onRun={props.onRun}
       resultText={props.resultText}
       onRunAgain={props.onRunAgain}
-      resultHeld={props.resultHeld}
+      onSendResult={props.onSendResult}
       promptText={props.promptText}
       runSummary={props.runSummary}
       lastTurn={props.lastTurn}
@@ -320,7 +320,7 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     expect(screen.getByTestId('session-card-disconnect').textContent).toBe('Cancel');
   });
 
-  it('done: the guest gets the update under the row; the host sees it was sent (auto only)', () => {
+  it('done: the guest gets the update under the row; the host sees it was sent', () => {
     renderCard({
       session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1 }),
       role: 'guest',
@@ -332,6 +332,7 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     renderCard({
       session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1, reply_policy: 'auto' }),
       role: 'host',
+      resultText: 'Darwin',
     });
     expect(screen.getByTestId('session-card-update-sent').textContent).toBe('✓ Update sent to Dana');
     cleanup();
@@ -357,6 +358,20 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     expect(screen.queryByTestId('live-session-open-chat')).toBeNull(); // the run lives on the host
   });
 
+  it('ran with Run: the answer reads "not sent" with Send now, and "sent" once it went out', async () => {
+    const ran = pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1, reply_policy: 'review' });
+    const onSendResult = vi.fn(async () => {});
+    renderCard({ session: ran, role: 'host', resultText: 'Darwin', onSendResult });
+    expect(screen.getByText('Your answer · not sent to Dana')).toBeTruthy();
+    expect(screen.queryByTestId('session-card-update-sent')).toBeNull();
+    await act(() => Promise.resolve(fireEvent.click(screen.getByRole('button', { name: 'Send now' }))));
+    expect(onSendResult).toHaveBeenCalledOnce();
+    cleanup();
+    renderCard({ session: ran, role: 'host', resultText: 'Darwin' });
+    expect(screen.queryByTestId('session-card-send')).toBeNull();
+    expect(screen.getByTestId('session-card-update-sent').textContent).toBe('✓ Update sent to Dana');
+  });
+
   it('done: the host can run it again too; the guest opens the run the host sent back', async () => {
     const done = pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1 });
     const onRunAgain = vi.fn(async () => {});
@@ -364,9 +379,6 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('session-card-run-again'))));
     expect(onRunAgain).toHaveBeenCalledOnce();
     expect(screen.queryByTestId('session-card-view-run')).toBeNull(); // the host has the run itself
-    cleanup();
-    renderCard({ session: done, role: 'host', resultText: 'Darwin', resultHeld: true }); // it ran with Run
-    expect(screen.getByTestId('session-card-update').textContent).toContain('Your answer · not sent to Dana yet');
     cleanup();
     const { onOpen } = renderCard({
       session: done,

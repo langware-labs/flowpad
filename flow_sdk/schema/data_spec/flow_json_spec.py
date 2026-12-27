@@ -51,6 +51,7 @@ from typing import ClassVar, Literal, Optional, Union
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
+from flow_sdk.schema.data_spec.agent_plugin_spec import PluginPackageSpec
 from flow_sdk.schema.data_spec.asset_setup_spec import LoadResult
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.data_spec.value_ref import parse_ref as parse_kind_id
@@ -390,6 +391,8 @@ class DependencyState(DataSpec):
     behind: int = 0
     #: Why the last "pull to latest" left this checkout where it was (local changes, no remote…).
     pull_error: Optional[str] = None
+    #: What it is, when it is the release of a plugin.
+    plugin: Optional[PluginPackageSpec] = None
 
 
 class DeclaredDependency(DataSpec):

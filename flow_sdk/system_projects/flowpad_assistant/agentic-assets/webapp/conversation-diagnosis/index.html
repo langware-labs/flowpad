@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>A help request and its diagnosis</title></head>
+  <body>
+    <main class="app"></main>
+    <script type="module">
+      import { conversationApp, h } from '/sdk/flowpad-sdk.js';
+      const app = await conversationApp.start();
+      const t = app.text;
+      const STATUS = {
+        diagnosing: ['warn', t('Diagnosing')],
+        open: ['warn', t('Open')],
+        fixing: ['warn', t('Fixing')],
+        fixed: ['good', t('Fixed')],
+        ok: ['good', t('No problem found')],
+        done: ['', t('Done')],
+      };
+      const AVAILABLE = {
+        not_requested: ['', t('Not requested')],
+        on_its_way: ['warn', t('On its way')],
+        ready: ['good', t('Ready')],
+        failed: ['', t('Could not run')],
+      };
+      const isRunning = () => state?.state === 'diagnosing' || state?.state === 'fixing';
+      let now = null;
+      /** Where the request stands (`help.state`) and what of it was not shared yet: not in the messages, so read. */
+      let state = null;
+      let held = { items: [], private: false };
+      const leftOut = new Set();
+      let again;
+
+      const chip = ([tone, words]) => h('span', { class: 'chip', 'data-tone': tone }, words);
+      const fact = (name, value) => value && h('div', { class: 'fact' }, h('span', {}, name), h('span', { class: 'pre', dir: 'auto' }, value));
+      /** One file that was not shared: its text to look at, and a way to leave it out of what is. */
+      const heldFile = ({ name, content }) =>
+        h('details', { class: 'item' },
+          h('summary', {}, name),
+          h('label', { class: 'row' },
+            h('input', { type: 'checkbox', checked: leftOut.has(name), onchange: ({ currentTarget: { checked } }) => {
+              if (checked) leftOut.add(name);
+              else leftOut.delete(name);
+              tell();
+            } }), t('Leave out')),
+          h('pre', { class: 'muted small pre' }, content));
+
+      function panel(mine) {
+        const d = state.diagnosis;
+        const env = d?.environment;
+        const bug = d?.bug && [[d.bug.package, d.bug.version].filter(Boolean).join(' '), d.bug.suspected].filter(Boolean).join('\n');
+        const more = d && [
+          fact(t('What happened'), d.symptoms || d.summary),
+          fact(t('Root cause'), d.rca),
+          fact(t('Whose it is'), d.cause_asset ? `${d.cause} — ${d.cause_asset}` : d.cause),
+          fact(t('Suspected bug'), bug),
+          fact(t('Also noticed'), (d.findings ?? []).map((f) => f.title).join('\n')),
+          fact(t('Environment'), env && [env.os, env.app_version && `Flowpad ${env.app_version}`, env.instance].filter(Boolean).join(' · ')),
+        ].filter(Boolean);
+        return [
+          h('section', { class: 'card' },
+            STATUS[state.state] && fact(t('Status'), chip(STATUS[state.state])),
+            fact(t('Issue'), state.request || state.issue),
+            state.availability && fact(t('Diagnosis'), chip(AVAILABLE[state.availability])),
+            fact(t('Root cause'), d ? d.title || d.summary : state.finding),
+            fact(d?.status === 'fixed' ? t('What was done') : t('Suggested fix'), d?.fix)),
+          more?.length && h('section', { class: 'card' }, h('h2', {}, t('Details')), ...more),
+          mine && held.items.length > 0 && h('section', { class: 'card list' }, h('h2', {}, t('Not shared')), ...held.items.map(heldFile)),
+          mine && state.desk && canAsk() && h('p', { class: 'muted small' }, t('Opens a support conversation with {desk}', { desk: state.desk })),
+          state.worker_process_id && h('button', { class: 'quiet', onclick: () => app.act('help.open_session', { process: state.worker_process_id }) }, t('Open the diagnosis worker')),
+        ].filter(Boolean);
+      }
+      const canAsk = () => !state.reported && ['open', 'fixed', 'ok'].includes(state.state);
+      const buttons = () => [
+        state.state === 'open' && state.diagnosis?.local_fix && state.worker_process_id && ['fix', t('Fix')],
+        canAsk() && ['ask', t('Ask for help')],
+        held.items.length > 0 && !held.private && ['share', t('Share')],
+        !isRunning() && state.state !== 'done' && ['done', t('Done')],
+      ].filter(Boolean).map(([id, label]) => ({ id, label, act: { name: `help.${id}`, args: { left_out: [...leftOut] } } }));
+
+      /** The message the request is: the first request, else the first diagnosis (one that was only received). */
+      const about = () => now.all.find((m) => m.kind === 'help_request') ?? now.all.find((m) => m.kind === 'diagnosis');
+      function draw() {
+        if (about() && state) document.querySelector('.app').replaceChildren(...panel(about().mine));
+        tell();
+      }
+      function tell() {
+        const request = about();
+        if (!request || !state) return app.show({});
+        app.show({
+          actions: request.mine ? { [request.id]: buttons() } : {},
+          panel: { title: t('Diagnosis') },
+          fold: now.all.filter((m) => m.kind === 'diagnosis' && m !== request).map((m) => m.id),
+        });
+      }
+      /** `whole`: what was not shared is read too; it moves with a press, a message or a new state. */
+      async function read(whole) {
+        clearTimeout(again);
+        const [was, said] = [state?.state, JSON.stringify([state, held])];
+        const readHeld = () => app.act('help.held').catch(() => ({ items: [] }));
+        const started = whole && about()?.mine ? readHeld() : null;
+        state = await app.act('help.state').catch(() => null);
+        if (started || (about()?.mine && state?.state !== was)) held = await (started ?? readHeld());
+        // Redrawn only when it says something new: a file opened below stays open.
+        if (JSON.stringify([state, held]) !== said) draw();
+        else tell();
+        // Nothing says when a run ends, so it is asked while one goes on.
+        if (isRunning()) again = setTimeout(read, 3000);
+      }
+      app.onMessages((update) => {
+        now = update;
+        // A new request, a diagnosis, or a file of one that landed: it may stand elsewhere now.
+        if (update.changed.some((m) => m.kind === 'help_request' || m.kind === 'diagnosis')) read(true);
+        else draw();
+      });
+      app.onAction(() => read(true));
+    </script>
+  </body>
+</html>

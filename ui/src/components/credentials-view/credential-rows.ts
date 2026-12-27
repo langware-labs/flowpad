@@ -76,8 +76,10 @@ export interface EnvFileEntry {
   projectId: string | null;
   path: string | null;
   exists: boolean;
-  /** As the project manifest declares it; null for the scope's own file. */
+  /** As the project manifest declares it; null for a file no project declares. */
   extraPath: string | null;
+  /** The home folder's own file. */
+  inHome: boolean;
   /** `.env.local` (`.env.<env>.local` for a named environment), or the declared path. */
   name: string;
   detected: DetectedEnvKey[];
@@ -86,14 +88,19 @@ export interface EnvFileEntry {
 /** A scope's env files in the order its store reads them: its own, then its fallbacks. */
 export function envFilesOf(file: CredentialScopeFile): EnvFileEntry[] {
   const scope = { scope: file.scope, projectId: file.project_id };
+  const ownName = credentialEnvFileName(file.environment);
+  const fallbacks = file.fallbacks ?? [];
+  // A named instance keeps the user's values in its own folder and falls back to the home file.
+  const inHome = file.scope === 'user' && fallbacks.every((f) => !!f.extra_path);
   return [
-    { ...scope, path: file.path, exists: file.exists, extraPath: null, name: credentialEnvFileName(file.environment), detected: file.detected },
-    ...(file.fallbacks ?? []).map((f) => ({
+    { ...scope, path: file.path, exists: file.exists, extraPath: null, inHome, name: ownName, detected: file.detected },
+    ...fallbacks.map((f) => ({
       ...scope,
       path: f.path,
       exists: f.exists,
-      extraPath: f.extra_path,
-      name: f.extra_path,
+      extraPath: f.extra_path || null,
+      inHome: !f.extra_path,
+      name: f.extra_path || ownName,
       detected: f.detected,
     })),
   ];

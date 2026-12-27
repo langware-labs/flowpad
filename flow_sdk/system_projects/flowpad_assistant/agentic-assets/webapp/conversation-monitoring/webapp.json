@@ -1,0 +1,7 @@
+{
+  "name": "conversation-monitoring",
+  "title": "Issues",
+  "description": "Beside a project's Monitoring conversation: its issues, the open ones first, with how each stands.",
+  "kind": "application.web.conversation",
+  "build": "."
+}
