@@ -14,10 +14,12 @@ from flow_sdk.builtin.agentic_process import worker_identity
 from flow_sdk.instances.procs import terminate_tree
 
 BUDGET_S = 0.5
-#: Starts one tool, and says its pid.
-_WORKER = """
+#: Several, so that a cost paid per new tool shows.
+TOOLS = 15
+#: Starts the tools, and says their pids.
+_WORKER = f"""
 import subprocess, sys, time
-print(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]).pid, flush=True)
+print(*[subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]).pid for _ in range({TOOLS})], flush=True)
 time.sleep(60)
 """
 
@@ -32,7 +34,7 @@ time.sleep(60)
 def test_the_first_worker_scan_takes_500_ms_at_most(monkeypatch) -> None:
     worker = subprocess.Popen([sys.executable, "-c", _WORKER], stdout=subprocess.PIPE, text=True)
     try:
-        tool = int(worker.stdout.readline())
+        tools = {int(pid) for pid in worker.stdout.readline().split()}
         noted = worker_identity.NotedWorker(worker_identity.identify(worker.pid, "p1"), {})
         monkeypatch.setattr(worker_identity, "_SEEN", {"p1": noted})
         psutil.process_iter.cache_clear()  # a backend that just started has looked at no process yet
@@ -44,5 +46,5 @@ def test_the_first_worker_scan_takes_500_ms_at_most(monkeypatch) -> None:
         terminate_tree([psutil.Process(worker.pid)])
         worker.wait()
 
-    assert tool in noted.seen
+    assert len(tools) == TOOLS and tools <= noted.seen.keys()
     assert took <= BUDGET_S, f"{len(psutil.pids())} processes took {took:.2f}s"

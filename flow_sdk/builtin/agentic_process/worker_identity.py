@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from typing import TYPE_CHECKING, NamedTuple
 
 import psutil
@@ -133,6 +134,7 @@ def note_descendants() -> None:
     if not _SEEN:
         return
     children: dict[int, list[int]] = {}
+    read_at = time.time()
     for pid, parent in parent_pids().items():
         children.setdefault(parent, []).append(pid)
     for ident, seen in _SEEN.values():
@@ -148,8 +150,8 @@ def note_descendants() -> None:
                     started = p.create_time()
                     if started < started_at[parent]:
                         continue  # older than its parent: Windows gave a dead parent's pid out again
-                    if (child not in seen or seen[child] != started) and p.ppid() != parent:
-                        continue  # a stranger that got the pid after the table was read
+                    if started > read_at:
+                        continue  # a stranger that got the pid after the table was read, or a tool for the next tick
                 except psutil.Error:
                     continue
                 seen[child] = started
