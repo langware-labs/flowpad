@@ -277,8 +277,10 @@ test('8. a second calendar', async ({ page }) => {
   const choice = dialog.getByTestId('ds-choice-calendar');
   const pick = async (shows: string) => {
     await choice.click();
-    await page.getByTestId(`ds-choice-calendar-${TEAM}`).click();
+    const option = page.getByTestId(`ds-choice-calendar-${TEAM}`);
+    await option.click();
     await expect(choice).toHaveText(shows);
+    await expect(option).toBeHidden(); // the list is a dialog of its own until it has closed
   };
   await pick('Team');
   await pick('Main calendar'); // picked again: cleared
