@@ -8368,6 +8368,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/quick-create/McpCreateDialog.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/share-to-conversation/GitignoredNotice.tsx
@@ -29135,6 +29136,11 @@ msgstr "فتح مشروعي"
 msgid "Open new tab menu"
 msgstr "فتح قائمة التبويب الجديد"
 
+#. placeholder {0}: device.label
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Open on {0}"
+msgstr "فتح على {0}"
+
 #: src/pages/entry/MessageLanding.tsx
 msgid "Open on any machine and use on-premise"
 msgstr "الفتح على أي جهاز والاستخدام محليًا (on-premise)"
@@ -33218,12 +33224,13 @@ msgstr "إزالة"
 
 #. placeholder {0}: asset.label
 #. placeholder {0}: c.label
-#. placeholder {0}: m.name || m.email || ''
+#. placeholder {0}: device.label
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ParticipantsLine.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
@@ -33243,10 +33250,12 @@ msgstr "إزالة {0} من {1}؟"
 #~ msgid "Remove {0} from the list"
 #~ msgstr ""
 
+#. placeholder {0}: device.label
 #. placeholder {0}: removing.name
 #. placeholder {0}: removing?.name || removing?.email || ''
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Remove {0}?"
 msgstr "إزالة {0}؟"
 
@@ -41448,6 +41457,7 @@ msgstr "الجزء قبل @. دائم بعد الإنشاء."
 msgid "The passkey was not created. Press Continue to try again."
 msgstr "لم يتم إنشاء مفتاح المرور. يُرجى الضغط على «متابعة» للمحاولة مجددًا."
 
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone must be signed in to Flowpad"
 msgstr "يجب تسجيل الدخول إلى Flowpad على الهاتف"

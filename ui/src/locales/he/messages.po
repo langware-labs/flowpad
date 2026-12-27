@@ -8368,6 +8368,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/quick-create/McpCreateDialog.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/components/share-to-conversation/GitignoredNotice.tsx
@@ -29135,6 +29136,11 @@ msgstr "פתחו את הפרויקט שלי"
 msgid "Open new tab menu"
 msgstr "פתחו תפריט כרטיסייה חדש"
 
+#. placeholder {0}: device.label
+#: src/components/remote-control/RemoteControlPanel.tsx
+msgid "Open on {0}"
+msgstr "פתיחה ב-{0}"
+
 #: src/pages/entry/MessageLanding.tsx
 msgid "Open on any machine and use on-premise"
 msgstr "פתיחה בכל מחשב ושימוש מקומי (on-premise)"
@@ -33218,12 +33224,13 @@ msgstr "הסרה"
 
 #. placeholder {0}: asset.label
 #. placeholder {0}: c.label
-#. placeholder {0}: m.name || m.email || ''
+#. placeholder {0}: device.label
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ParticipantsLine.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
@@ -33243,10 +33250,12 @@ msgstr "להסיר את {0} מ-{1}?"
 #~ msgid "Remove {0} from the list"
 #~ msgstr ""
 
+#. placeholder {0}: device.label
 #. placeholder {0}: removing.name
 #. placeholder {0}: removing?.name || removing?.email || ''
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
+#: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Remove {0}?"
 msgstr "להסיר את {0}?"
 
@@ -41448,6 +41457,7 @@ msgstr "החלק שלפני ה-@. קבוע אחרי היצירה."
 msgid "The passkey was not created. Press Continue to try again."
 msgstr "ה-passkey לא נוצר. יש ללחוץ על ״המשיכו״ כדי לנסות שוב."
 
+#: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone must be signed in to Flowpad"
 msgstr "הטלפון צריך להיות מחובר ל-Flowpad"

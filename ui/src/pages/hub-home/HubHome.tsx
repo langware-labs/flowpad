@@ -506,6 +506,10 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
   const [machineFilter, setMachineFilter] = useState<'active' | 'all'>('active');
   const activeSandboxes = machines.filter((d) => details[d.id]?.status !== ExecutionEnvironmentStatus.NOT_FOUND);
   const shownSandboxes = machineFilter === 'all' ? machines : activeSandboxes;
+  // The phone's list: the machine whose code was scanned (`node` on the address, `hubMachinesUrl`) comes first.
+  const scannedNode = currentDock?.options?.[NODE_PARAM];
+  const isScanned = (d: ComputeNode) => `compute_node-${d.id}` === scannedNode;
+  const phoneMachines = [...activeSandboxes].sort((a, b) => Number(isScanned(b)) - Number(isScanned(a)));
 
   // Multi-select. Only cards on screen count: `selectedNodes` is derived from
   // what is shown, so a filter change can never send a hidden card to a bulk action.
@@ -816,7 +820,7 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
 
               {phone ? (
                 <div className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="remote-machines">
-                  {activeSandboxes.map((d) => (
+                  {phoneMachines.map((d) => (
                     <PhoneMachineCard
                       key={d.id}
                       name={displayMachineName(cardName(d)) || t`Sandbox`}
