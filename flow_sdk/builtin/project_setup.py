@@ -200,7 +200,7 @@ class _Connection:
 @dataclass
 class _Needs:
     """What the project's roots need, before any credential row is looked at: credentials by name, connections
-    by provider, what nothing declares (gaps) — and the sources walked, for whoever reads on."""
+    by provider and group, what nothing declares (gaps) — and the sources walked, for whoever reads on."""
 
     packs: dict[str, list[RootRef]] = field(default_factory=dict)
     oauth: dict[tuple[str, str], _Connection] = field(default_factory=dict)
@@ -452,11 +452,12 @@ def _refused(req: SetupRequirementSpec, roots: list[RootRef], refused: dict[str,
 
 
 def _project_skip_key(req: SetupRequirementSpec) -> str:
-    """Where a local skip lives when it is kept in the PROJECT's own map: a dependency's under its name, a tool's
-    under ``tool:<name>``, a shipped template's under ``credential:<name>`` — the template's record is every
-    project's, so a mark there would skip it everywhere."""
+    """Project-local skip marks. Keep existing keys for ungrouped rows. A provider-wide mark cannot
+    tell us which named group was skipped, so never apply it to a named group."""
     if req.kind == REQUIREMENT_DEPENDENCY:
         return req.name
+    if req.is_oauth and req.group:
+        return f"connection:{req.connection_key}"
     return f"{REQUIREMENT_TOOL}:{req.name}" if req.kind == REQUIREMENT_TOOL else f"credential:{req.name}"
 
 
@@ -791,7 +792,7 @@ def compile_setup(
             checked_here = {"requirement_step": f"connection:{provider}:{req.group}:{','.join(req.scopes)}"}
             add(
                 {
-                    "name": f"connect-{provider}",
+                    "name": f"connect-{req.connection_key}",
                     "label": f"Connect {req.title or provider}",
                     "description": f"{provider} is connected and its grant covers what {', '.join(req.used_by)} need.",
                     "subkind": "cli",
@@ -1570,17 +1571,25 @@ class SkipRefused(ValueError):
     """A skip that cannot be done — the message says why, in the person's words."""
 
 
-async def requirement_of(project: "Project", typeid: str, name: str = "") -> SetupRequirementSpec:
-    """The requirement ``typeid`` (a dependency: the project's typeid and its ``name``) as the project's setup
-    lists it — what a skip may act on, and nothing else."""
+async def requirement_of(
+    project: "Project", typeid: str, name: str = "", group: Optional[str] = None
+) -> SetupRequirementSpec:
+    """Resolve one listed row. An explicit empty group selects the default connection. Older clients
+    omit the group, so their request is safe only when it identifies a single row."""
 
     def match(reqs: list[SetupRequirementSpec]) -> Optional[SetupRequirementSpec]:
-        # The typeid names it — save the ones that share one: a dependency (the project's) and a connection no
-        # template ships (the project's too), told apart by name.
-        return next((r for r in reqs if r.typeid == typeid and (not name or r.name == name)), None)
+        matches = [r for r in reqs if r.typeid == typeid and (not name or r.name == name)]
+        if group is not None:
+            matches = [r for r in matches if r.is_oauth and r.group == group]
+        if len(matches) > 1:
+            raise SkipRefused(f"More than one setup row matches {name or typeid}. Select a specific requirement.")
+        return matches[0] if matches else None
 
-    # The running ones (a live probe per web app) only when the declared ones do not name it.
-    if (req := match(await collect_requirements(project)) or match(await _running_here(project))) is not None:
+    # Connections are always declared. Only a missing source or web app needs a live probe.
+    req = match(await collect_requirements(project))
+    if req is None and group is None:
+        req = match(await _running_here(project))
+    if req is not None:
         return req
     raise SkipRefused(f"{name or typeid} is not something this project's setup lists")
 
@@ -1603,7 +1612,14 @@ async def _record_of(req: SetupRequirementSpec):
 
 
 async def skip_requirement(
-    project: "Project", typeid: str, *, scope: str = SKIP_LOCAL, name: str = "", note: str = "", by: str = ""
+    project: "Project",
+    typeid: str,
+    *,
+    scope: str = SKIP_LOCAL,
+    name: str = "",
+    group: Optional[str] = None,
+    note: str = "",
+    by: str = "",
 ) -> None:
     """Skip a requirement of ``project``'s setup.
 
@@ -1618,7 +1634,7 @@ async def skip_requirement(
     from flow_sdk.core.setup.derive import skip_detail  # noqa: PLC0415
     from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec  # noqa: PLC0415
 
-    req = await requirement_of(project, typeid, name)
+    req = await requirement_of(project, typeid, name, group)
     if scope == SKIP_ALWAYS:
         if not req.can_skip_always:
             raise SkipRefused(req.why_not_always or f"{req.name} cannot be removed from this project")
@@ -1651,7 +1667,7 @@ async def skip_asking(run: str, step: str, *, by: str = "") -> bool:
     req = next((r for r in await collect_requirements(project) if requirement_node_id(r) == step), None)
     if req is None:
         raise SkipRefused("the step asking is not one this project's setup lists")
-    await skip_requirement(project, req.typeid, name=req.name, by=by)
+    await skip_requirement(project, req.typeid, name=req.name, group=req.group if req.is_oauth else None, by=by)
     return True
 
 
@@ -1665,11 +1681,11 @@ def _skip_live(project: "Project", req: SetupRequirementSpec, detail: str) -> No
             control.skip(node_id, detail)
 
 
-async def unskip_requirement(project: "Project", typeid: str, *, name: str = "") -> None:
+async def unskip_requirement(project: "Project", typeid: str, *, name: str = "", group: Optional[str] = None) -> None:
     """Undo a local skip: the requirement is listed and counted again."""
     from flow_sdk.core.entity.setup_skip_mark import write_setup_skip  # noqa: PLC0415
 
-    req = await requirement_of(project, typeid, name)
+    req = await requirement_of(project, typeid, name, group)
     if _marks_project(req):
         key = _project_skip_key(req)
         await write_setup_skip(project, {k: v for k, v in (project.setup_skipped or {}).items() if k != key})

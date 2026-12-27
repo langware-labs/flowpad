@@ -235,6 +235,12 @@ class SetupRequirementSpec(DataSpec):
     def is_oauth(self) -> bool:
         return self.kind == REQUIREMENT_PACK and self.credential_kind == "oauth"
 
+    @property
+    def connection_key(self) -> str:
+        """One setup step per provider and scope group. Keep the original key for an unnamed group."""
+        provider = self.provider or self.name
+        return f"{provider}:{self.group}" if self.group else provider
+
 
 class ProjectReadinessSpec(DataSpec):
     """Is a project ready to run here — every MUST value set, every connection it needs held?"""
