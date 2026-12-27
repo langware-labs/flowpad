@@ -30,6 +30,8 @@ let project: Seeded;
 const apps: Record<string, App> = {};
 
 test.describe.configure({ mode: 'serial' });
+// Off here: a trace snapshots the DOM around every step, inside the timed windows these budgets measure.
+test.use({ trace: 'off' });
 
 test.beforeAll(async () => {
   test.skip(!instanceOk(INSTANCE), typeof INSTANCE === 'string' ? INSTANCE : '');
@@ -99,6 +101,8 @@ test('S2 dev-ok: warm return asks the backend nothing and shows the frame at onc
   await coldReport;
   await page.getByTestId('top-nav-home').click();
   await expect(page).not.toHaveURL(/\/dock\/app\//);
+  // The URL flips before Home has mounted: leave only once it has, or its mount lands inside the timing.
+  await expect(page.getByTestId('vibe-new-chat')).toBeVisible();
   const calls = countBackendCalls(page);
   calls.reset();
   const t0 = Date.now();
