@@ -44,6 +44,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 function gatewayWith(listAll: TabGateway['listAll']): TabGateway {
   return {
     listAll,
+    history: vi.fn(),
     newTab: vi.fn(),
     getFromDockPointer: vi.fn(),
     resolveDockTarget: vi.fn(),

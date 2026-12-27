@@ -512,6 +512,16 @@ async def delete_tabs_for_missing_project(project_id: str | None) -> int:
     return deleted
 
 
+def _target_is_gone(tab: Tab, target_map: dict, verified_types: "set[str]") -> bool:
+    """``tab`` shows a session or terminal that no longer exists. Only for a type ``_load_status_targets``
+    could read (``verified_types``): a failed read hides nothing."""
+    return bool(
+        tab.target_id
+        and tab.target_type in verified_types
+        and (tab.target_type, str(tab.target_id)) not in target_map
+    )
+
+
 async def _load_status_targets(
     tabs: list[Tab],
 ) -> "tuple[dict[tuple[str, str], object], set[str]]":
@@ -690,15 +700,7 @@ async def _reap_orphans(
     # not just agentic_process — is what finally drops that resurrected chip.
     # Per-type gate on ``verified_types`` keeps the fail-open: a type whose batch
     # load raised is omitted, so its tabs are left alone rather than mass-deleted.
-    target_orphans = [
-        t
-        for t in tabs
-        if t.id not in deleted_ids
-        and t.target_type in _DB_BACKED_TARGET_TYPES
-        and t.target_type in verified_types
-        and t.target_id
-        and (t.target_type, str(t.target_id)) not in target_map
-    ]
+    target_orphans = [t for t in tabs if t.id not in deleted_ids and _target_is_gone(t, target_map, verified_types)]
     reaped_target = await _delete_rows(target_orphans, deleted_ids)
 
     # Legacy DISPLAY rows: the display surface is no longer a Tab identity —
@@ -2466,8 +2468,9 @@ async def _http_list_all(cls):
     return ApiSuccessResponse(data=await asyncio.shield(inflight[1]))
 
 
-async def _compute_list_all() -> dict:
-    tabs, target_map = await _visible_tabs_sorted_with_targets()
+async def _resolved_rows(tabs: list[Tab], target_map: dict) -> dict:
+    """``tabs`` as the client reads them: project, status and target fields filled in. A row the client
+    already holds is overwritten by this answer, so every list that returns rows goes through here."""
     remote_target_map = await _load_remote_targets(tabs, target_map)
     await _resolve_tab_projects(tabs, remote_target_map)
     await _populate_tab_statuses(tabs, target_map)
@@ -2475,10 +2478,53 @@ async def _compute_list_all() -> dict:
     return {"tabs": [_serialize_row(t) for t in tabs]}
 
 
+async def _compute_list_all() -> dict:
+    return await _resolved_rows(*await _visible_tabs_sorted_with_targets())
+
+
 _action_registry.register(
     action_name="list_all",
     function_name="list_all",
     handler=_http_list_all,
+    methods="get",
+    types=["tab"],
+)
+
+
+async def _http_history(cls, limit: int):
+    """GET /graph/tab/history?limit=<n> — the tabs last used, newest first, open and closed alike.
+
+    A closed tab keeps its row (``visible=false``), so the list needs nothing stored beside it. Top-level tabs
+    only: a tab nested in a workspace is reached through its parent. A session or terminal that no longer
+    exists is left out — there is nothing to open."""
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+    from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
+
+    limit = max(1, min(int(limit), 200))
+    tabs = await Tab.get_all(
+        QueryFilter(
+            match=ExpressionNode(
+                op=QueryOp.AND,
+                operands=[
+                    ExpressionNode(op=QueryOp.IS_NOT_NULL, operands=["last_active_at"]),
+                    ExpressionNode(op=QueryOp.IS_NULL, operands=["parent_tab_id"]),
+                    ExpressionNode(op=QueryOp.IS_NULL, operands=["folded_into_tab_id"]),
+                ],
+            ),
+            order_by=[{"last_active_at": "desc"}, {"id": "asc"}],
+            # Room for the rows dropped below, so one read fills the list.
+            limit=limit * 2,
+        )
+    )
+    targets, verified = await _load_status_targets(tabs)
+    rows = [tab for tab in tabs if tab.pointer and not _target_is_gone(tab, targets, verified)]
+    return ApiSuccessResponse(data=await _resolved_rows(rows[:limit], targets))
+
+
+_action_registry.register(
+    action_name="history",
+    function_name="history",
+    handler=_http_history,
     methods="get",
     types=["tab"],
 )

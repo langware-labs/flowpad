@@ -62,6 +62,9 @@ vi.mock('@src/components/remote-control/RemoteControlPanel', () => ({
   RemoteControlTimeLeft: ({ until }: { until: string }) => <span>{until}</span>,
   RemoteControlPanel: () => <div data-testid="remote-control-section" />,
 }));
+vi.mock('@src/components/top-nav-bar/TabHistoryPanel', () => ({
+  TabHistoryPanel: () => <div data-testid="tab-history-section" />,
+}));
 vi.mock('@src/navigation/hub-runtime', () => ({ isHubOnly: () => false }));
 vi.mock('@src/components/graph-view/icons/iconRegistry', () => ({ iconForType: () => () => null }));
 // The context list itself is `context-menu-button.test.tsx`; here only that the menu opens it.
@@ -191,6 +194,15 @@ describe('TopBarMoreMenu', () => {
     bar({ targetTypeId: null, dock: PLAIN_DOCK });
     await userEvent.click(screen.getByTestId('top-nav-more'));
     expect((await screen.findByTestId('top-nav-more-remote-control')).textContent).toBe('Remote control');
+  });
+
+  it('History opens the list of the tabs last used under the menu button', async () => {
+    bar({ targetTypeId: null, dock: PLAIN_DOCK });
+    await userEvent.click(screen.getByTestId('top-nav-more'));
+    await userEvent.click(await screen.findByTestId('top-nav-more-history'));
+    const panel = await screen.findByTestId('top-nav-history-panel');
+    expect(panel.querySelector('[data-testid="tab-history-section"]')).toBeTruthy();
+    expect(screen.queryByTestId('top-nav-more-record')).toBeNull();
   });
 
   it('Remote control opens its panel under the menu button and does not navigate', async () => {

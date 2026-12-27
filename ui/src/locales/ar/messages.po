@@ -19637,6 +19637,9 @@ msgstr "تلميح"
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
 #: src/journey/JourneyViewer.tsx
 msgid "History"
 msgstr "السجل"
@@ -22971,6 +22974,7 @@ msgstr "جاري التحميل..."
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/project-quick-open.tsx
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
 #: src/components/value-viewer/ValueViewer.tsx
 #: src/components/wiki-tip/HubWikiMarkdown.tsx
 #: src/pages/discover-page/discover-page.tsx
@@ -26275,6 +26279,10 @@ msgstr "لا توجد سجلات يتيمة حالياً. انقروا لإعا�
 #: src/components/conversation/MessageComposer.tsx
 msgid "No other participant's machine in this conversation to run on"
 msgstr "لا يوجد في هذه المحادثة جهاز لمشارك آخر للتشغيل عليه"
+
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+msgid "No other tabs yet. A tab you open is listed here, also after you close it."
+msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "No page asked to use Flowpad."
@@ -41189,6 +41197,10 @@ msgstr "ملفات مكتب المساعدة مفقودة. يُرجى فتح م�
 #: src/components/helpdesk/HelpdeskPortalPage.tsx
 msgid "The help desk is not set up on this machine yet."
 msgstr "لم يتم إعداد مركز المساعدة على هذا الجهاز بعد."
+
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+msgid "The history could not be read. Close this and open it again."
+msgstr ""
 
 #: src/components/conversation/SessionCard.tsx
 msgid "the host"

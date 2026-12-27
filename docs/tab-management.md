@@ -57,6 +57,14 @@ app waits for that transaction, so no file read and no wait belongs in it, nor a
 fields. A tab that is open and needs no change is answered without the writer
 (documents always take it: their aliases fold).
 
+## History (the tabs last used)
+
+The top bar's More menu has **History**: the last 30 top-level tabs by `last_active_at`, newest first, open
+and closed alike, each with its name, project and how long ago (`TabHistoryPanel`, `TAB_HISTORY_LIMIT`). A
+row opens its tab; a closed one comes back, because a close keeps the row. One read, `GET
+/graph/tab/history?limit=<n>` (`Tab.history`), each time the list opens; it leaves out a session or terminal
+that no longer exists. Absent on the hub, which stores no tabs.
+
 ## Host tabs (nested tabs, one level deep)
 
 A tab is either a LEAF or a HOST. A host draws its own nested strip of child tabs

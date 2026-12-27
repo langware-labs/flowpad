@@ -19637,6 +19637,9 @@ msgstr "Hint"
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+#: src/components/top-nav-bar/TopBarMoreMenu.tsx
 #: src/journey/JourneyViewer.tsx
 msgid "History"
 msgstr "History"
@@ -22971,6 +22974,7 @@ msgstr "Loading..."
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/project-quick-open.tsx
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
 #: src/components/value-viewer/ValueViewer.tsx
 #: src/components/wiki-tip/HubWikiMarkdown.tsx
 #: src/pages/discover-page/discover-page.tsx
@@ -26275,6 +26279,10 @@ msgstr "No orphans right now. Click to re-scan and confirm."
 #: src/components/conversation/MessageComposer.tsx
 msgid "No other participant's machine in this conversation to run on"
 msgstr "No other participant's machine in this conversation to run on"
+
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+msgid "No other tabs yet. A tab you open is listed here, also after you close it."
+msgstr "No other tabs yet. A tab you open is listed here, also after you close it."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "No page asked to use Flowpad."
@@ -41189,6 +41197,10 @@ msgstr "The help desk files are missing. Open the help desk again to download th
 #: src/components/helpdesk/HelpdeskPortalPage.tsx
 msgid "The help desk is not set up on this machine yet."
 msgstr "The help desk is not set up on this machine yet."
+
+#: src/components/top-nav-bar/TabHistoryPanel.tsx
+msgid "The history could not be read. Close this and open it again."
+msgstr "The history could not be read. Close this and open it again."
 
 #: src/components/conversation/SessionCard.tsx
 msgid "the host"
