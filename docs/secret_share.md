@@ -358,6 +358,9 @@ and picks **Secured transfer** or **Secret manager** (above). Secured transfer n
   share time (`credentials/sealed/track` → `sent.json`, `route: "vault"`); both sides name it by
   `vault_transfer_id` — a digest of conversation + credential, so the hub never sees the name. A receiver on an
   older Flowpad sends only `filled`: shown "Delivered · not reported".
+- **When the card is read again** — each read fetches the conversation's whole message list from the hub, so an open
+  card reads only on open, on `sealed_values.changed` and when the hub or this page's connection is back
+  (`credentialsService.onSealedChanged`, `cloudManager.onHubBack`); an ordinary message never makes it read.
 - **CLI**: `flow credentials secure [--on|--off] [--rotate]` — receiving on this install and its key (id only).
   Sharing, filling in and getting values are clicks in Flowpad, never the CLI.
 

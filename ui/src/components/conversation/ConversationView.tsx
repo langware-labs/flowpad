@@ -1918,7 +1918,6 @@ export function ConversationView({
       <ConversationEndedLine endedAt={conversation?.ended_at} />
       <SealedValuesPanel
         conversationId={conversationId}
-        version={conversation?.updated_date ? String(conversation.updated_date) : null}
         members={memberRoster}
         projectId={attachmentProjectId}
       />
