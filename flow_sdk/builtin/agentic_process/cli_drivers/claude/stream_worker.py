@@ -32,11 +32,14 @@ Prompt delivery / cancel semantics:
   was still running. While that work runs the worker is *parked* (``parked``):
   alive, idle, and able to take a new user message on the same stdin
   (``claim_for_message`` + ``write_user_message``) — see ``worker_turns``. A CLI
-  that never reports its state is closed at ``result``, as before.
+  that never reports its state is closed at ``result``.
 - A job the CLI's own scheduler holds (``CronCreate``, a ``ScheduleWakeup``
   wakeup) keeps the worker parked the same way: it fires only while the process
   lives, and ``background_tasks_changed`` never lists it, so the worker tracks
   it from the tool calls (``_observe_cron_jobs``).
+- The session title a first turn asks for is made beside the turn and dropped when
+  stdin closes, so an answered turn's worker is parked until the CLI answers that
+  request too (``parked_for_title``). The turn does not wait for it.
 - A user-requested cancel is NOT an error: after ``close_session()``, the
   interrupted turn's ``result`` (which the CLI reports as ``is_error``) is
   reclassified to ``outcome=aborted`` and the worker emits the canonical
@@ -209,6 +212,10 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._schedule_calls: dict[str, tuple[str, dict]] = {}
         #: The self-paced /loop's one pending wakeup (``scheduledFor``, epoch seconds), or None.
         self._pending_wakeup: float | None = None
+        #: Id of the session-title request the CLI has not answered yet, or None.
+        self._title_request_id: str | None = None
+        #: The mode the CLI was started in; it cannot change while the process lives.
+        self.permission_mode: str | None = None
         self._result_seen = False
         self._result_ok = False  # the turn's result came back without is_error
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=40)
@@ -220,7 +227,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
 
     @property
     def parked(self) -> bool:
-        """Idle between turns, kept alive only because background work or a scheduled job remains.
+        """Idle between turns, kept alive for background work, a scheduled job or the session title.
 
         The CLI answered and went ``idle`` but its stdin is still open: the one state
         in which a NEW user message can be written to this same process and answered
@@ -237,11 +244,16 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             and not self._cancel_requested
         )
 
+    @property
+    def parked_for_title(self) -> bool:
+        """Parked, and only the session title is still to come: nothing the agent started is running."""
+        return self.parked and self._only_title_left
+
     async def stop_parked(self) -> bool:
-        """End a parked worker and the background work it is waiting on. False if it was not parked.
+        """End a parked worker and whatever it is waiting on. False if it was not parked.
 
         There is no turn to interrupt: the CLI is idle, alive only for work the agent left running
-        (a dev server, a watcher). Ending it means ending the process, so the process tree goes
+        (a dev server, a watcher) or for the session title. Ending it means ending the process, so the process tree goes
         with it — SIGTERM first, as the CLI documents, then the usual escalation.
         """
         if not self.parked:
@@ -303,6 +315,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._cron_jobs = await self._restored_cron_jobs(context)
         self._schedule_calls = {}
         self._pending_wakeup = None
+        self._title_request_id = None
+        self.permission_mode = context.permission_mode
         self._result_seen = self._result_ok = False
         self._auth_failure, self._failure_taken = None, False
         self._stderr_tail.clear()
@@ -445,7 +459,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
                 # terminated in the chat grouping (same shape as the durable
                 # sidecar marker replay).
                 yield abort_status_frame()
-            elif self._proc and self._proc.returncode != 0:
+            elif self._proc and self._proc.returncode != 0 and not self._only_title_left:
+                # (A process that dies after its answer, waiting for the title, failed no turn.)
                 yield status_frame(
                     "exit-error",
                     f"claude exited with code {self._proc.returncode}",
@@ -462,7 +477,12 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         returns. Escalates to the legacy SIGTERM → grace → SIGKILL only when
         the CLI doesn't wind down within the existing ``CANCEL_GRACE_SECONDS``
         (the same budget the kill path already used — no new/raised timeout).
+
+        A worker parked for its title has no turn to interrupt: its process just ends.
         """
+        if self.parked_for_title:
+            self._cancelled_gracefully = await self.stop_parked()
+            return
         self._cancel_requested = True
         proc = self._proc
         if proc is not None and proc.returncode is not None:
@@ -638,9 +658,10 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             # a headless first turn leaves no ``ai-title`` row while a PTY one does).
             # The Agent SDK host asks for it with this control request; ``persist``
             # makes the CLI append the native ``ai-title`` row the naming adapter reads.
+            self._title_request_id = f"session-title-{uuid4().hex[:8]}"
             CTRL_REQUEST_GENERATE_SESSION_TITLE = {
                 "type": "control_request",
-                "request_id": f"session-title-{uuid4().hex[:8]}",
+                "request_id": self._title_request_id,
                 "request": {"subtype": "generate_session_title", "description": prompt, "persist": True},
             }
             stdin_payload += json.dumps(CTRL_REQUEST_GENERATE_SESSION_TITLE) + "\n"
@@ -736,6 +757,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         if event.get("type") == "result":
             self._result_seen = True
             self._result_ok = not event.get("is_error")
+        elif event.get("type") == "control_response":
+            self._observe_control_response(event)
         self._fail_auth(classify_auth(event))
         subtype = event.get("subtype")
         if subtype == "session_state_changed":
@@ -749,6 +772,12 @@ class ClaudeCLIStreamWorker(AgenticWorker):
                     task["task_id"] for task in tasks if isinstance(task, dict) and task.get("task_id")
                 }
         self._observe_cron_jobs(event)
+
+    def _observe_control_response(self, event: dict) -> None:
+        """The session-title request was answered: the title is saved, or the CLI could not make one."""
+        response = event.get("response")
+        if isinstance(response, dict) and response.get("request_id") == self._title_request_id:
+            self._title_request_id = None
 
     def _observe_cron_jobs(self, event: dict) -> None:
         """Track the jobs the CLI's scheduler holds (CronCreate / CronDelete / ScheduleWakeup).
@@ -800,6 +829,17 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         """What the CLI still has to do with no turn running: background work or a scheduled job."""
         return bool(self._background_task_ids or self._cron_jobs or self._pending_wakeup is not None)
 
+    @property
+    def _awaits_title(self) -> bool:
+        """The answered turn's session title is still to come. A failed turn waits for none: its process
+        ends, so a retry starts a new one that reads the credentials again."""
+        return self._title_request_id is not None and self._result_ok
+
+    @property
+    def _only_title_left(self) -> bool:
+        """The CLI is idle and has nothing left to do but the title."""
+        return self._session_state == "idle" and self._awaits_title and not self._keeps_alive
+
     @staticmethod
     async def _restored_cron_jobs(context: AgenticContext) -> dict[str, ClaudeCronJob]:
         """The cron jobs ``--resume`` brings back for this session; none for a fresh one."""
@@ -815,8 +855,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
 
         Streaming-input mode keeps the CLI alive after a turn, waiting for more
         stdin; closing it is what makes the process exit and the stream reach EOF.
-        With the CLI's state events that moment is ``idle`` with no background work
-        left — NOT the turn's ``result``: the CLI prints ``result`` while a
+        With the CLI's state events that moment is ``idle`` with no work left — NOT the turn's ``result``: the CLI prints ``result`` while a
         background command it started is still running, and a process that exits
         then takes that command (and the report the agent owes the user when it
         ends) with it. While work is running the process is parked instead — see
@@ -826,14 +865,18 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         fires only while the process lives, and a closed stdin exits the CLI at once —
         the hourly check that fired once and never again (2026-10-15).
 
-        A CLI that never reports its state is closed at ``result``, as before. A
-        stop that was asked for closes at ``idle`` whatever is still running.
+        The session title counts too: the CLI makes it beside the turn, and one that
+        exits first never writes the ``ai-title`` row.
+
+        A CLI that never reports its state cannot be parked, so it is closed at
+        ``result``. A stop that was asked for closes at ``idle`` whatever is still running.
         """
         if not self._result_seen:
             return
+        work_left = self._keeps_alive or self._awaits_title
         if self._session_state is None:
             self._close_stdin()
-        elif self._session_state == "idle" and (self._cancel_requested or not self._keeps_alive):
+        elif self._session_state == "idle" and (self._cancel_requested or not work_left):
             self._close_stdin()
 
     def _close_stdin(self) -> None:

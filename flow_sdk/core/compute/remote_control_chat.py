@@ -264,7 +264,8 @@ def _untold(ap) -> AsyncIterator[str]:
 
 async def session_live(ap) -> bool:
     """Whether the session's worker still lives: in a turn, parked on background work it will report on, or --
-    after an app restart -- still running as the process the row names."""
+    after an app restart -- still running as the process the row names. A worker that only waits for its
+    session's title has nothing more to say."""
     from flow_sdk.builtin.agentic_process import (
         AgenticProcess,  # noqa: PLC0415
         worker_identity,  # noqa: PLC0415
@@ -272,6 +273,8 @@ async def session_live(ap) -> bool:
     from flow_sdk.builtin.agentic_process import agentic_process as ap_module  # noqa: PLC0415
 
     pid = str(ap.id)
+    if ap_module.prompt_worker_finishing(pid):
+        return False
     if pid in ap_module._PROMPT_ADMISSIONS or pid in ap_module._PROMPT_WORKERS:
         return True
     fresh = await AgenticProcess.get_by_id(ap.id) or ap
