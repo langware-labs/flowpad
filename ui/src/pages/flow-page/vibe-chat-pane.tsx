@@ -1,5 +1,6 @@
 import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
 import { SettingsCheckbox } from '@src/components/entity-execution-panel/ExecutionSettingsPopover';
+import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
 import { SessionRunsAsSwitch } from '@src/components/terminal/interactive-terminal/SessionRunsAsSwitch';
 import { useVibeSwitch } from '@src/components/view-mode/use-vibe-switch';
 import { startAgentSession } from '@src/components/agents/use-agent-launcher';
@@ -231,7 +232,13 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
         defaultProjectId={project?.id ?? null}
         defaultWorkdir={project?.fs_storage_mount_path ?? null}
         defaultWorkerType={defaultWorkerType}
-        composerLeadingSlot={(active) => <SessionRunsAsSwitch process={active} />}
+        composerTrailingSlot={({ process: active, send, lastPrompt }) => (
+          <>
+            {/* No worker dot: a chat has a worker only during a turn, and its status is right here. */}
+            <QuickPromptsMenu projectId={active.project_id} lastPromptText={lastPrompt} onSend={send} />
+            <SessionRunsAsSwitch process={active} />
+          </>
+        )}
         modelSelectSlot={({ value, disabled, onChange, activeProcess }) => (
           <SessionModelSelect
             value={value}

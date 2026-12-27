@@ -35,8 +35,8 @@ const EXPANDED_KEY = 'flowpad.quickPrompts.expanded';
 const LEAF_TYPES = [Annotation.type];
 
 /**
- * The terminal bar's quick prompts: saved notes (yours, and this project's) that one click types into
- * the session and submits. A Popover, not a tooltip — the inline box must survive the pointer leaving.
+ * The quick prompts of the terminal bar and of Vibe's composer: saved notes (yours, and this project's)
+ * that one click types into the session and submits. A Popover, not a tooltip — the inline box must survive the pointer leaving.
  * Folders, moving and the manual order all come from the generic groups layer (`groupRoot`).
  */
 export function QuickPromptsMenu({
@@ -48,8 +48,8 @@ export function QuickPromptsMenu({
   projectId?: string | null;
   /** The session's last prompt — offered at the bottom to save as a quick prompt (never sent from there). */
   lastPromptText?: string | null;
-  /** The worker's status, kept as a dot on the button (it replaced the status LED). */
-  isActive: boolean;
+  /** The worker's status, kept as a dot on the button (it replaced the status LED). Left out: no dot. */
+  isActive?: boolean;
   onSend: (text: string) => void;
 }) {
   const { t } = useLingui();
@@ -111,9 +111,11 @@ export function QuickPromptsMenu({
           className="relative inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
         >
           <StickyNoteShape size={14} />
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
-          />
+          {isActive !== undefined && (
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
+            />
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent

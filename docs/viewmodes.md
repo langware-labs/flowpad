@@ -303,7 +303,7 @@ Notes:
   embedded terminal) and on no chat.
 - Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
   segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
-  has no ribbon, in the composer). New chats use the separate new-session preference.
+  has no ribbon, both sit before Send in the composer). New chats use the separate new-session preference.
   New in Vibe starts a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
