@@ -780,6 +780,16 @@ Forwarded to the clients (`FORWARDED_TAG_PATTERNS`), but only for an entity some
 `tags/ws_forward.py`): a mail sync links messages by the thousand. `onContextChanged(typeId, …)` in the
 TypeScript SDK has a list read `context-relations` again, on this event and after a reconnect. A save that leaves the links as they were says nothing.
 
+## `sealed_values.changed` — a conversation's sealed values changed
+
+| site | tag | target | data |
+|---|---|---|---|
+| `secrets/sealed_transfer.py` `sealed_changed`: a sealed message arrived, was sent or answered here or from another of this person's computers, or was withdrawn | `sealed_values.changed` | `conversation:<id>` | `{}` — no name, no value |
+
+Forwarded to the app (`FORWARDED_TAG_PATTERNS`): `credentialsService.onSealedChanged` has the conversation's card read
+again, on this event and after a reconnect. The conversation itself is not announced, so nothing else reads. See
+[secret_share](secret_share.md).
+
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 
 | site | tag | target | data |

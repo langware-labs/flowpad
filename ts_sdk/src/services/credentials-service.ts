@@ -11,6 +11,7 @@
  */
 import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
+import { targetOf } from '../tags/EventBus';
 import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
 import { CLOUD_DRIVER_CHANGED_TAG } from '../entities/selectable-driver';
@@ -255,6 +256,9 @@ export interface ActiveVault {
 
 /** A vault was opened or sealed, or which vaults there are changed (`CHANGED_TAG`, `flow_sdk/secrets/access.py`). */
 export const SECRETS_CHANGED_TAG = 'secrets.changed';
+
+/** A conversation's sealed values changed (`CHANGED_TAG`, `flow_sdk/secrets/sealed_transfer.py`). */
+export const SEALED_CHANGED_TAG = 'sealed_values.changed';
 
 /** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/schema/data_spec/secret_vault_spec.py`). */
 export enum VaultAccess {
@@ -790,6 +794,12 @@ export class CredentialsService {
     if (signal) action.abortSignal = signal;
     const res = await dataManager.callAction<unknown, { incoming?: SealedCard[]; sent?: SealedSent[] }>(action);
     return { incoming: res?.incoming ?? [], sent: res?.sent ?? [] };
+  }
+
+  /** Call `handler` whenever `sealedState` must be read again, whoever made the change: a sealed value arrived, was
+   *  sent or answered from any window here, or was withdrawn; or this page's connection came back. */
+  onSealedChanged(conversationId: string, handler: () => void): () => void {
+    return onNews(SEALED_CHANGED_TAG, handler, targetOf('conversation', conversationId));
   }
 
   /** This device's cards in the conversation — what was sealed for it, names only. */

@@ -608,7 +608,7 @@ class HubWsBridge:
         parent_conv_id: Optional[str] = None,
     ) -> None:
         """CREATE → materialize locally + auto-ack delivery. UPDATE → status sync."""
-        from flow_sdk.builtin.flow_message import FlowMessage
+        from flow_sdk.builtin.flow_message import FlowMessage, FlowMessageKind
         from flow_sdk.builtin.user import User
 
         if op == "create":
@@ -710,15 +710,14 @@ class HubWsBridge:
                             conversation_id,
                         )
                         return
-                    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
-                    from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
-
                     if FlowMessageKind.hub_only(str(payload.get("kind") or "")):
-                        # Never a local row (materialize refuses it); the conversation's sealed-values card re-reads.
+                        # Never a local row (materialize refuses it): only the conversation's sealed-values card reads again.
                         from flow_sdk.secrets.sealed_transfer import on_sealed_arrival  # noqa: PLC0415
 
                         await on_sealed_arrival(conversation_id)
                         return
+                    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
+
                     materialized = await materialize_flow_message(
                         payload,
                         conversation_id=conversation_id,
@@ -831,6 +830,12 @@ class HubWsBridge:
                         fm_id,
                         _err,
                     )
+                    # The hub says it once, and a message that was not stored is listed nowhere here: read the
+                    # conversation from the hub now, not at the next reconnect.
+                    if not self.conversation_materialization_suppressed(conversation_id):
+                        from flow_sdk.app.actions.flow_message_action import _fetch_conversation_messages
+
+                        await _fetch_conversation_messages(conversation_id, someone_typeid)
 
             persist = asyncio.create_task(_persist_inbound())
             self._inbound_persists[fm_id] = persist
@@ -878,6 +883,14 @@ class HubWsBridge:
             return
 
         if op == "update":
+            if FlowMessageKind.hub_only(str(data.get("kind") or "")):
+                # What this person sent, from here or from another of their computers: the hub confirms a send to
+                # all of them with an UPDATE, and gives them no CREATE.
+                if parent_conv_id:
+                    from flow_sdk.secrets.sealed_transfer import sealed_changed  # noqa: PLC0415
+
+                    sealed_changed(parent_conv_id)
+                return
             pending = self._inbound_persists.get(fm_id)
             if pending is not None and not pending.done():
                 # The CREATE is still persisting. Dropping this UPDATE lost the
@@ -944,7 +957,7 @@ class HubWsBridge:
                 data = {**data, "issue_reply": issue}
                 fields = (*fields, "issue_reply", *(("text",) if isinstance(data.get("text"), str) else ()))
             # A guest message is screened and a steer is delivered on the hub: their metadata moves with them.
-            from flow_sdk.builtin.flow_message import FlowMessageKind, hub_refs  # noqa: PLC0415
+            from flow_sdk.builtin.flow_message import hub_refs  # noqa: PLC0415
             from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus  # noqa: PLC0415
 
             for kind, ref in hub_refs(data).items():
@@ -1077,6 +1090,9 @@ class HubWsBridge:
             return
 
         if op == "delete":
+            from flow_sdk.secrets.sealed_transfer import on_message_removed  # noqa: PLC0415
+
+            on_message_removed(fm_id)
             existing = await FlowMessage.get_one({"id": fm_id})
             conv_id = parent_conv_id or (getattr(existing, "conversation_id", None) if existing is not None else None)
             if existing is not None:

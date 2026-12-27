@@ -210,10 +210,11 @@ and the report of the work finishing could not reach them live.
    (TranscriptDurabilityGate.result_proves_durability), not at process exit.
 3. The CLI reports `idle`. Decision, on EVERY report (stdin is the CLI's input; closing it is what
    lets the process exit):
-       idle and no background tasks  -> close stdin: the process exits (the ordinary one-turn case)
+       idle and nothing left         -> close stdin: the process exits (the ordinary one-turn case)
        idle and tasks running        -> keep stdin open: the worker is PARKED
+       idle and the title is pending -> the same (see "The session title parks the worker too")
        a stop was requested          -> close stdin whatever is running
-   A CLI that never reports its state is closed at `result`, as before.
+   A CLI that never reports its state is closed at `result`.
 4. PARKED: the turn is over. WorkerTurns.end() closes that turn's response stream, releases the
    prompt lock and runs the turn-end tail (which also drains the prompt queue). `busy` is false;
    the entity says `background_work: true`. The process stays registered.
@@ -249,6 +250,22 @@ a fire                     -> a turn the scheduler starts (`command_lifecycle` `
 The stdin rule of step 3 reads "idle and no background tasks *and no scheduled job*". A cron job
 holds its worker until it is deleted or expires (7 days). `stop-background` ends the process, but the job
 comes back at the next `--resume` unless it was deleted.
+
+**The session title parks the worker too.** A first turn asks the CLI for the session's title
+(`generate_session_title`), which it makes beside the turn and drops when stdin closes. The turn ends at
+`idle` whatever the title does; the process stays until the CLI answers that request, with a title or a
+refusal, then stdin closes. There is no time limit: the CLI may retry its model call for minutes.
+Such a worker (`parked_for_title`) holds no work, so it differs from one parked on background work:
+
+* `background_work` is false, `stop-background` and `cancel-prompt` have nothing to stop, closing the tab asks
+  nothing, and it does not keep an idle machine awake;
+* a switch to the terminal, or any PTY start, ends it instead of being refused;
+* a message in another permission mode ends it and starts its own worker; any other goes to it as usual;
+* a failed turn does not wait for its title: the process exits, and a retry starts a new one.
+
+The late title reaches the name by the `ai-title` transcript event and again when the process exits
+(`WorkerTurns.finish` runs the turn-end tail, which reconciles the name). A process ended early keeps its
+first-prompt name.
 
 `WorkerTurns.route()` reads the worker's CURRENT state, not the frame in hand: a state frame can be
 handled after a delivered message already started the next turn, and the previous turn's `idle` must

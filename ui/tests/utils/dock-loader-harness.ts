@@ -114,16 +114,21 @@ interface FakeTabRow {
   tab_order: number;
 }
 
-/** An in-memory `/graph/tab` backend: `new_tab` is get-or-create by pointer, `list_all` lists. */
+/** An in-memory `/graph/tab` backend: `new_tab` is get-or-create by pointer, `list_all` lists.
+ *  A closed tab is a row with `visible: false`: no list has it, and `new_tab` shows it again (`created: false`). */
 export function fakeTabStore(): Responder & { rows: FakeTabRow[] } {
   const rows: FakeTabRow[] = [];
+  const listed = () => rows.filter((r) => r.visible).map((r) => ({ ...r }));
   const respond: Responder = (req) => {
-    if (req.method === 'GET' && req.path.endsWith('/graph/tab/list_all')) return { tabs: rows.map((r) => ({ ...r })) };
+    if (req.method === 'GET' && req.path.endsWith('/graph/tab/list_all')) return { tabs: listed() };
     if (req.method === 'POST' && req.path.endsWith('/graph/tab/new_tab')) {
       const body = (req.body ?? {}) as Partial<FakeTabRow>;
       const pointer = String(body.pointer ?? '');
       let created = false;
-      if (!rows.some((r) => r.pointer === pointer)) {
+      const known = rows.find((r) => r.pointer === pointer);
+      if (known) {
+        known.visible = true;
+      } else {
         created = true;
         rows.push({
           id: crypto.randomUUID(),
@@ -140,7 +145,7 @@ export function fakeTabStore(): Responder & { rows: FakeTabRow[] } {
           tab_order: rows.length,
         });
       }
-      return { tabs: rows.map((r) => ({ ...r })), created };
+      return { tabs: listed(), created };
     }
     if (req.method === 'POST' && FIRE_AND_FORGET.some((re) => re.test(req.path))) return {};
     return undefined;

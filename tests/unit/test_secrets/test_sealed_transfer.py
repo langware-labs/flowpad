@@ -781,3 +781,75 @@ async def test_conversation_message_sync_skips_hub_only_sealed_kinds(home, monke
         assert await FlowMessage.get_one({"id": ids[key]}) is None
     note = await FlowMessage.get_one({"id": ids["note"]})
     assert note is not None and note.kind == st.NOTE_KIND
+
+
+@pytest.fixture
+def card_reads():
+    """The conversations whose card every open window was told to read again."""
+    from flow_sdk.tags import on_tag
+
+    heard: list[str] = []
+    off = on_tag(st.CHANGED_TAG, lambda event: heard.append(event.target))
+    yield heard
+    off()
+
+
+async def test_every_send_and_answer_here_has_the_card_read_again(world, monkeypatch, card_reads):
+    hub, inst = world
+    for who in ("alice", "bob"):
+        await publish(inst[who], monkeypatch)
+    here = f"conversation:{CONV}"
+
+    await share(world, monkeypatch)
+    assert card_reads == [here]
+    card_reads.clear()
+    await share(world, monkeypatch, recipients=("carol",))  # no key yet: a promise
+    assert card_reads == [here]
+    card_reads.clear()
+
+    with inst["bob"].acting(monkeypatch):
+        (card,) = await st.incoming(CONV)
+        assert card_reads == []  # reading says nothing: it would never end
+        await st.decline(CONV, card["message_id"])
+    assert card_reads == [here]
+    card_reads.clear()
+
+    st.on_message_removed("an-ordinary-message")
+    assert card_reads == []
+    st.on_message_removed(card["message_id"])  # the sender withdrew it: the hub names the message alone
+    assert card_reads == [here]
+
+
+async def test_the_hub_bridge_has_the_card_read_again_and_leaves_the_conversation_alone(home, monkeypatch, card_reads):
+    """A sealed value that arrives, and one this person sent from another of their computers (an UPDATE, no CREATE),
+    and one its sender withdraws."""
+    from uuid import uuid4
+
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.cloud_client.hub_bridge import HubWsBridge
+
+    conv = await Conversation(title="sealed-live", remote=True).save()
+    announced: list[str] = []
+
+    async def announce(self, *_a, **_k):
+        announced.append(self.id)
+
+    monkeypatch.setattr(Conversation, "notify_updated", announce)
+    bridge = HubWsBridge()
+    for op, kind in (("create", st.SEALED_KIND), ("update", st.ACK_KIND)):
+        fm_id = str(uuid4())
+        await bridge._handle_flow_message_op(op, fm_id, {"id": fm_id, "kind": kind, "sender_id": "u-ann"}, conv.id)
+        for persist in list(bridge._inbound_persists.values()):
+            await persist
+    assert card_reads == [f"conversation:{conv.id}"] * 2 and announced == []
+
+    monkeypatch.setitem(st._drawn_from, fm_id, conv.id)  # the card was drawn from it; its sender withdraws it
+    await bridge._handle_flow_message_op("delete", fm_id, {"id": fm_id}, conv.id)
+    assert card_reads == [f"conversation:{conv.id}"] * 3
+
+
+async def test_the_signal_reaches_the_page_under_the_name_it_listens_for():
+    from flow_sdk.tags.ws_forward import FORWARDED_TAG_PATTERNS
+
+    client = (Path(__file__).parents[3] / "ts_sdk/src/services/credentials-service.ts").read_text(encoding="utf-8")
+    assert f"SEALED_CHANGED_TAG = '{st.CHANGED_TAG}'" in client and st.CHANGED_TAG in FORWARDED_TAG_PATTERNS

@@ -320,6 +320,10 @@ async def _finalize_install(
     await _cross_link_installed_siblings(ma)
     if (ent := await installed_entity(ma)) is not None:
         await ent.on_installed()
+    if ma.conversation_id:
+        from flow_sdk.app.actions.flow_message_action import link_installed_shared_docs  # noqa: PLC0415
+
+        await link_installed_shared_docs(ma.conversation_id, someone_typeid)
     _tell_asset_lines(ma)
     return ApiSuccessResponse(data={"entity": ma})
 

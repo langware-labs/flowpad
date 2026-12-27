@@ -56,6 +56,7 @@ import { isAdoptableChildDock, isWorkspaceAnchorDock } from './adoptable-child-d
 import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
+import { opensOutsideWorkspace } from './open-active-display';
 import { withHomePage } from '@src/project-home-page/home-page-state';
 import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
@@ -147,6 +148,9 @@ interface PendingDockNavigation {
 }
 
 let pendingDockNavigation: PendingDockNavigation | null = null;
+
+/** The router's promise for the last navigation: done once its loaders ran and the URL moved. */
+let lastNavigation: Promise<void> = Promise.resolve();
 
 // View types whose dock adopts the current project's scope when opened without an
 // explicit one (see openDock). These are the project-aware browser surfaces: the
@@ -391,6 +395,19 @@ export class NavigationActions {
     );
   }
 
+  /**
+   * Resolves once the navigation in flight, and any that replaced it meanwhile, has
+   * moved the browser URL. For work that must not run while a refresh would still
+   * reload the page being left.
+   */
+  static async whenSettled(): Promise<void> {
+    let awaited: Promise<void>;
+    do {
+      awaited = lastNavigation;
+      await awaited;
+    } while (awaited !== lastNavigation);
+  }
+
   private commitBrowserNavigation(
     target: DockPointer,
     fullUrl: string,
@@ -419,14 +436,14 @@ export class NavigationActions {
       // A hand-written pushState/popstate updates useLocation but can bypass
       // data-router revalidation, leaving the new URL rendered against stale
       // context. Every dock transition therefore enters through navigate().
-      void this.navigate(routerUrl, {
+      lastNavigation = Promise.resolve(this.navigate(routerUrl, {
         ...(opts?.replace ? { replace: true } : {}),
         ...(opts?.viewModeSwitch ? { state: VIEW_MODE_SWITCH_STATE } : {}),
         // Into or out of Vibe: the session window moves between layouts (`.session-window`, index.css).
         ...(opts?.viewModeSwitch && animatesModeSwitch(NavigationActions.currentBrowserDock().viewMode, target.viewMode)
           ? { viewTransition: true }
           : {}),
-      });
+      }));
     }
   }
 
@@ -465,6 +482,7 @@ export class NavigationActions {
 
   static resetPendingNavigationForTests(): void {
     pendingDockNavigation = null;
+    lastNavigation = Promise.resolve();
   }
 
   /**
@@ -933,10 +951,17 @@ export class NavigationActions {
     }
   }
 
-  /** The link in `process`'s Display — the `flow show` channel, so it lands in the Display history too. */
+  /**
+   * The link in `process`'s Display — the `flow show` channel, so it lands in the Display history too.
+   * A project or another session has no place in a Display: a show only adds its tab, so the click
+   * that asked for it goes there.
+   */
   async showLinkInDisplay(link: string, process: AgenticProcess): Promise<void> {
     try {
-      await process.show({ link: appLinkPath(link, window.location.origin) ?? link });
+      const target = appLinkPath(link, window.location.origin) ?? link;
+      await process.show({ link: target });
+      const dock = dockForDisplayTarget(await process.resolveDisplayTarget(target));
+      if (dock && opensOutsideWorkspace(dock)) this.openDock(dock);
     } catch (error) {
       notifyLinkError(error);
     }
@@ -949,6 +974,15 @@ export class NavigationActions {
         await this.resolveLinkDock(link, source),
         process.project_id ?? source?.project_id,
       );
+      // The session's tab becomes its Vibe tab first: beside a tab still saved as a chat, the
+      // workspace address is stale and `SessionTransportSync` takes the link out of it.
+      if (dataContext.caps.terminals) {
+        if (!tabManager.sessionTab(process.id)) {
+          await presentDockTab(DockPointer.forVibeSession(process.id), { projectId: process.project_id });
+        }
+        const tab = tabManager.sessionTab(process.id);
+        if (tab && tab.vibe_mode !== 'on') await tabManager.transition(tab, ViewMode.Vibe, 'switch');
+      }
       this.openDock(dock.nestedInVibe(process.typeId.toString()));
     } catch (error) {
       notifyLinkError(error);

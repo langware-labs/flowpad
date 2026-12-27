@@ -22,6 +22,7 @@ import { useIncomingProjectStore } from '@src/store/use-incoming-project-store';
 import { useProjects } from '@src/hooks/use-projects';
 import { notify } from '@src/notifications';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { NavigationActions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import {
   dockForGlobalEntry,
@@ -598,9 +599,14 @@ export function useProjectListMenu({
   const closeScope = async (rowId: string, leave: (() => DockPointer | Promise<DockPointer>) | null, close: TabProjectBucket['closeAll']) => {
     setClosingId(rowId);
     try {
-      await close(async () => {
-        if (leave) navigation.openDock(await leave());
-      });
+      await close(
+        leave
+          ? async () => {
+              navigation.openDock(await leave());
+              await NavigationActions.whenSettled();
+            }
+          : undefined,
+      );
     } catch (error) {
       notify.error({
         title: t`Couldn't close the tabs`,

@@ -581,7 +581,11 @@ class ClaudeDriver:
 
         async def _after_turn() -> None:
             await _strip_materialised_fork()
-            await _fill_resolved_model_slug(process, self.transcript_path(process))
+            if not process.resolved_model_slug:
+                # The CLI can outlive its turn, so the row may have changed since ``process`` was read.
+                stored = await type(process).get_by_id(process.id) or process
+                await _fill_resolved_model_slug(stored, self.transcript_path(process))
+                process.resolved_model_slug = stored.resolved_model_slug
 
         # The three non-default arguments are claude's documented divergences;
         # each is explained once, on run_headless_turn's own docstring.
