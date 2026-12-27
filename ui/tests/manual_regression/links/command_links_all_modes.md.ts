@@ -482,6 +482,11 @@ for (const surface of SURFACES) {
     });
 
     test('click runs in chat by default: real Claude Code shell mode runs it, no new tab', async () => {
+      // The approval dialog is the previous test's subject. Saved here too, so this test can run on its own.
+      await page.evaluate(async (sdkModule) => {
+        const sdk = await import(sdkModule);
+        sdk.instancePreferences.set(sdk.PrefKey.COMMAND_LINK_CONFIRM, false);
+      }, sdkModule);
       if (!surface.here) {
         // Print mode has no shell mode: the same click runs it in a Flowpad terminal instead.
         for (const form of surface.forms) {
