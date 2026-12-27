@@ -86,6 +86,18 @@ What is saved is a lucide name (`Rocket`) or a full tag (`brands.slack`). Both
 resolve through `resolveIcon`, so whatever stores an icon must accept both. A
 `tintable: false` icon keeps its colours, so the colour swatches are off for it.
 
+## A tab's icon and color
+
+The look somebody gave a tab is one `Annotation` row on the thing the tab shows: `data.tab_color: true`, with `data.icon`
+(and its `data.icon_color`) and `data.color`, the tab's own color. A row that says neither is deleted.
+
+- **Two writers**: the pickers in the app (`ui/src/hooks/use-entity-notes.ts`), and `mark_tab` in the backend
+  (`flow_sdk/builtin/tab_mark.py`), which Icon Builder also uses.
+- **A session sets its own**: `flow tab icon <name>` and `flow tab color <color>`, `--none` to reset, no name to read (the
+  `tab-mark` action). An icon or a color that does not exist is refused. The icon's own color is set only in the app.
+- **The picker names the current icon** above its list, by the name the list has for it (`IconGrid`'s `unpicked`).
+- The colors are the note colors; `tests/unit/test_tab_mark.py` keeps `TAB_COLORS` equal to `NOTE_COLOR_TOKENS`.
+
 ## The two shapes
 
 `IconSpec` and `IconPackSpec` (`flow_sdk/schema/data_spec/icon_spec.py`) are

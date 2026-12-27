@@ -75,6 +75,7 @@ export function IconColorPicker({
         action={action}
         gridClassName={WIDE_ICON_GRID}
         color={color ? noteSwatchHex(color) : undefined}
+        unpicked={typeTitle}
       />
       <div className="mt-2 border-t border-border pt-1.5">
         <button

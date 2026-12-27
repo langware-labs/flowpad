@@ -286,6 +286,19 @@ automations` is wrong and will fail.
 
 Do not invent a TypeId and do not ask the user — that is what those actions are for.
 
+## Your tab's icon and color
+
+Both act on the tab of the session you run in, never on another one; when to change it is in the app instructions
+(`instructions/common_ui.md`):
+
+```bash
+flow tab icon rocket         # a lucide name, a tag (`brands.slack`) or an emoji; --none = its normal icon
+flow tab color blue          # a wrong one is refused with the list; --none = no color
+flow tab icon                # no name: what the tab has now, icon and color
+```
+
+Exit 2 = no such icon or color, and nothing changed. An icon that has to be drawn is the **icon-maker** skill.
+
 ## Closing your own tab
 
 `flow tab close --asked "<their words>"` — only on an explicit "close yourself"; the rule is

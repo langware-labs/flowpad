@@ -31,7 +31,7 @@ Error contract (parsed by the agent — keep stable):
 from __future__ import annotations
 
 import os
-from typing import NoReturn, Optional
+from typing import Optional
 
 import typer
 from typing_extensions import Annotated
@@ -46,6 +46,7 @@ from flow_sdk.cli.commands._common import (
     ok,
     post_graph_json,
     project_for_path,
+    refused,
     server_error,
 )
 
@@ -78,13 +79,6 @@ def _target(process: Optional[str]) -> tuple[int, str, str]:
     return port, project_id, process_id
 
 
-def _refused(status_code: int, body: dict) -> NoReturn:
-    """A 4xx is the caller's argument (an unknown browser, no such session); anything else the server's."""
-    if 400 <= status_code < 500:
-        fail(EXIT_INVALID_ARG, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
-    server_error(status_code, body)
-
-
 def _status(process: Optional[str], target: Optional[tuple[int, str, str]] = None) -> dict:
     port, project_id, process_id = target or _target(process)
     params = {"process_id": process_id} if process_id else None
@@ -96,7 +90,7 @@ def _do(process: Optional[str], action: str, payload: dict, *, needs_session: bo
     if needs_session and not process_id:
         fail(EXIT_INVALID_ARG, "NO_PROCESS", "Run inside a session or pass --process")
     body = {**payload, "process_id": process_id} if needs_session else payload
-    ok(post_graph_json(graph_url(port, f"project/{project_id}/{action}"), body, on_error=_refused))
+    ok(post_graph_json(graph_url(port, f"project/{project_id}/{action}"), body, on_error=refused))
 
 
 BrowserArg = Annotated[str, typer.Argument(help="A browser's id (`flow browser list`).")]

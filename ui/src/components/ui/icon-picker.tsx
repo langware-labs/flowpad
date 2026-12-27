@@ -46,6 +46,8 @@ interface IconGridProps extends GridProps {
   gridClassName?: string;
   /** Colour the glyphs are drawn in. */
   color?: string;
+  /** What shows while no icon is picked. With it, a line above the icons names the current one. */
+  unpicked?: string;
 }
 
 export interface IconPickerProps extends GridProps {
@@ -58,7 +60,7 @@ const cell = (selected: boolean) =>
   cn('flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted', selected && 'ring-2 ring-ring bg-muted');
 
 /** The searchable icon grid — the "Icons" tab, reusable on its own. Before a search, the icons stand in groups. */
-export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, action, gridClassName, color }) => {
+export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, action, gridClassName, color, unpicked }) => {
   const { t } = useLingui();
   const [query, setQuery] = useState('');
   const packs = useIconPacks();
@@ -84,6 +86,16 @@ export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, action, gri
         />
         {action}
       </div>
+      {unpicked && (
+        <div className="flex gap-1.5 px-1 text-[11px]" data-testid="icon-current">
+          <span className="shrink-0 text-muted-foreground">
+            <Trans>Current</Trans>
+          </span>
+          <span className="truncate" title={value || undefined}>
+            {value ? (icons.find((icon) => icon.tag === selected)?.name ?? value) : unpicked}
+          </span>
+        </div>
+      )}
       <div
         role="listbox"
         aria-label={t`Icon`}

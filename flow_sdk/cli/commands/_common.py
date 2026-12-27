@@ -321,6 +321,13 @@ def server_error(status_code: int, body: dict) -> NoReturn:
     fail(EXIT_CONNECTION_ERROR, "SERVER_ERROR", str(body.get("message") or f"HTTP {status_code}"))
 
 
+def refused(status_code: int, body: dict) -> NoReturn:
+    """An ``on_error`` for a command whose 4xx is the caller's argument (an unknown name); anything else is the server's."""
+    if 400 <= status_code < 500:
+        fail(EXIT_INVALID_ARG, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
+    server_error(status_code, body)
+
+
 def data_source_create_path(port: int, project_id: "str | None" = None, provider: str = "") -> str:
     """Where a new data source is POSTed (under ``/graph/``).
 

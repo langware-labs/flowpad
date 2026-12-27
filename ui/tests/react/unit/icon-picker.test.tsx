@@ -72,4 +72,14 @@ describe('IconGrid: every icon pack', () => {
     render(<IconGrid value={value} onChange={vi.fn()} />);
     expect(screen.getAllByRole('option', { selected: true }).map((o) => o.title)).toEqual(['Github']);
   });
+
+  it.each([
+    ['rocket', 'Rocket'],
+    ['brands.googledrive', 'Google Drive'],
+    ['🚀', '🚀'],
+    [null, 'Agentic Process'],
+  ])('names the current icon: %s is %s', (value, name) => {
+    render(<IconGrid value={value} onChange={vi.fn()} unpicked="Agentic Process" />);
+    expect(screen.getByTestId('icon-current').textContent).toBe(`Current${name}`);
+  });
 });

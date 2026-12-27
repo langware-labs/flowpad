@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from flow_sdk.actions.action_registry import action
 from flow_sdk.app.actions.context_relations_action import display_name
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.tab_mark import set_tab_look
 from flow_sdk.core import Entity
 from flow_sdk.icons import icons
 from flow_sdk.icons.drafts import add_drafts, save_draft, undo_draft
@@ -70,6 +71,17 @@ async def post_icon_set(self: Entity) -> ApiResponse:
     except (ValueError, OSError) as exc:
         return _refused(exc)
     return ApiSuccessResponse(data=None)
+
+
+@action.post(action_name="tab-mark", types=["agentic_process"])
+async def post_tab_mark(self: AgenticProcess) -> ApiResponse:
+    """Give this session's tab an icon or a color. Body: ``{icon?, color?}``; empty = as it was before anybody chose one.
+    Answers what the tab has now, which is all an empty body does."""
+    body = await get_current_request_info().get_post_data() or {}
+    try:
+        return ApiSuccessResponse(data=await set_tab_look(self, icon=body.get("icon"), color=body.get("color")))
+    except ValueError as exc:
+        return _refused(exc)
 
 
 @action.post(action_name="icon-drafts", types=["agentic_process"])

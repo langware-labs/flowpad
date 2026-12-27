@@ -36,7 +36,9 @@ serialized pointer verbatim and only normalizes it for id stability. Fields:
 `pointer`, `target_type`/`target_id` (denormalized off the pointer for reverse
 lookup), `visible` (membership — non-null so a close broadcasts), `name` (label),
 `icon_key` + `worktree` (CREATE-only display primitives so a chip draws without
-fetching its backing entity), `tab_order`, `last_active_at`, `project_id`.
+fetching its backing entity), `tab_order`, `last_active_at`, `project_id`. The icon
+and color somebody gave a tab are not on it: they are a mark on the thing it shows
+([icons.md](icons.md), "A tab's icon and color").
 
 **Identity is the canonical pointer hash.** `ensure_tab(pointer, …)` reuses the
 canonical `id == tab_id_for(pointer)` row, and soft-hides any foreign-id strays
