@@ -1,7 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+
+import { bootApp } from './helpers';
 
 const backendUrl = process.env.Q_BACKEND_URL;
 const uiUrl = process.env.Q_UI_URL;
@@ -28,6 +30,10 @@ async function graph(path: string, init?: RequestInit) {
 
 test.describe('Q publish and cloud asset-editor flow', () => {
   let fixture: QFixture;
+  let page: Page;
+  let indexed: Promise<void>;
+  const standardFsWrites: string[] = [];
+  const entityUpdates: string[] = [];
 
   test.beforeAll(async () => {
     if (!uiUrl || !backendUrl) throw new Error('Q_UI_URL and Q_BACKEND_URL are required');
@@ -54,16 +60,10 @@ test.describe('Q publish and cloud asset-editor flow', () => {
     fixture = { projectId, agentId: String(agent.data.id), agentDir, root };
   });
 
-  test.afterAll(async () => {
-    if (!fixture) return;
-    await graph(`agent/${fixture.agentId}`, { method: 'DELETE' }).catch(() => undefined);
-    await graph(`project/${fixture.projectId}`, { method: 'DELETE' }).catch(() => undefined);
-    await rm(fixture.root, { recursive: true, force: true });
-  });
-
-  test('publishes Q, renders its profile/avatar, and saves through entity VFS', async ({ page }) => {
-    const standardFsWrites: string[] = [];
-    const entityUpdates: string[] = [];
+  // The editor's cold load is setup, in a hook with its own budget. The listeners and stubs below have
+  // to be on the page before it loads, so the page is made here rather than taken from the fixture.
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
     page.on('request', (request) => {
       const url = request.url();
       if (url.includes(`/graph/agent/${fixture.agentId}`) && request.method() === 'PUT') entityUpdates.push(url);
@@ -116,7 +116,7 @@ test.describe('Q publish and cloud asset-editor flow', () => {
     // Opening the editor selects the fixture's project, whose auto-index records the agent's
     // folder (``asset_occurrences``) and broadcasts the row. The share is stubbed, so that row
     // still says ``remote: false``: a click before it lands is reverted by it. Publish after it.
-    const indexed = new Promise<void>((resolve) => {
+    indexed = new Promise<void>((resolve) => {
       page.on('websocket', (ws) =>
         ws.on('framereceived', ({ payload }) => {
           const text = String(payload);
@@ -125,7 +125,22 @@ test.describe('Q publish and cloud asset-editor flow', () => {
         }),
       );
     });
-    await page.goto(`${uiUrl}/dock/assets/editor/agent/typeid/agent-${fixture.agentId}`);
+    await bootApp(
+      page,
+      `${uiUrl}/dock/assets/editor/agent/typeid/agent-${fixture.agentId}`,
+      page.getByTestId('asset-cloud-publish'),
+    );
+  });
+
+  test.afterAll(async () => {
+    await page?.close();
+    if (!fixture) return;
+    await graph(`agent/${fixture.agentId}`, { method: 'DELETE' }).catch(() => undefined);
+    await graph(`project/${fixture.projectId}`, { method: 'DELETE' }).catch(() => undefined);
+    await rm(fixture.root, { recursive: true, force: true });
+  });
+
+  test('publishes Q, renders its profile/avatar, and saves through entity VFS', async () => {
     await indexed;
     await page.getByTestId('asset-cloud-publish').click();
     await expect(page.getByTestId('asset-cloud-publish')).toHaveAttribute('data-state', 'published');
