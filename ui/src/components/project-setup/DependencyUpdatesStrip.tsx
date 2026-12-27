@@ -10,12 +10,12 @@ import { cn } from '@src/lib/utils';
 
 /** The branch a `git+<url>#<branch>` source asks for, if it names one. */
 function branchOf(source: string): string {
-  const hash = source.lastIndexOf('#');
+  const hash = source.startsWith('git+') ? source.lastIndexOf('#') : -1; // a folder's own name may hold a '#'
   return hash >= 0 ? source.slice(hash + 1) : '';
 }
 
 /**
- * The top of the setup dialog while dependencies Flowpad cloned have updates waiting: one row per
+ * The top of the setup dialog while dependencies (cloned by Flowpad, or Local) have updates waiting: one row per
  * dependency (how far behind, or why the last pull left it where it was) and one button that pulls
  * them all — the project's `resolve-dependencies` with `update`. Updates never block the project,
  * so this sits above the requirements, not among them. Absent when nothing is behind.

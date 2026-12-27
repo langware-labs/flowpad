@@ -8,7 +8,18 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent, Deployment, Project, credentialsService, type AgentReadiness, type AgentReadinessItem } from '@sdk';
+import {
+  Agent,
+  Deployment,
+  OAuthEventType,
+  OAuthStatus,
+  Project,
+  credentialsService,
+  dataManager,
+  oauthService,
+  type AgentReadiness,
+  type AgentReadinessItem,
+} from '@sdk';
 import * as hubRuntime from '@sdk/utils/hub-runtime';
 
 vi.mock('@src/notifications', () => ({
@@ -16,13 +27,15 @@ vi.mock('@src/notifications', () => ({
 }));
 
 vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', () => ({
-  AgentDeployChecklist: () => <div data-testid="mock-checklist" />,
+  AgentDeployChecklist: () => null,
+  LaunchAlso: () => null,
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
 vi.mock('@src/hooks/use-deploy-providers', () => ({
   useDeployProviders: () => ({ providers: ['e2b', 'gcp_vm'], isLoading: false }),
 }));
 
+import { notify } from '@src/notifications';
 import { NewDeploymentDialog } from '@src/components/assets/editor/agent-profile/NewDeploymentDialog';
 import { AgentPlaceSecrets } from '@src/components/assets/editor/agent-profile/AgentPlaceSecrets';
 import { DeploymentSecretsGate } from '@src/components/assets/editor/agent-profile/DeploymentSecretsGate';
@@ -57,6 +70,8 @@ function item(name: string, extra: Partial<AgentReadinessItem> = {}): AgentReadi
     vars: [],
     missing: [],
     connection: '',
+    group: '',
+    scopes: [],
     fix: `flow credentials set ${name} --stdin`,
     remedy: 'use_mine',
     ...extra,
@@ -129,7 +144,7 @@ describe('the deploy gate', () => {
     expect(screen.queryByTestId('deployment-secret-use-mine-stripe')).toBeNull();
   });
 
-  it('missing model funding is a warning beside the real blockers, never a red cross', () => {
+  it('everything missing is a warning, never a red cross: it can be published without', () => {
     const gmail = item('gmail', { requirement: { ...item('gmail').requirement, kind: 'connection' } });
     const funding = item('model funding', {
       requirement: { ...item('model funding').requirement, kind: 'funding' },
@@ -149,7 +164,7 @@ describe('the deploy gate', () => {
     const row = screen.getByTestId('deployment-secret-model funding');
     expect(screen.getByTestId('deployment-secret-warning-model funding')).toBeInTheDocument();
     expect(row.querySelector('.text-destructive')).toBeNull();
-    expect(screen.getByTestId('deployment-secret-gmail').querySelector('.text-destructive')).not.toBeNull();
+    expect(screen.getByTestId('deployment-secret-warning-gmail')).toBeInTheDocument();
     expect(row).toHaveTextContent('cost_usd_total');
   });
 
@@ -177,22 +192,36 @@ describe('the deploy gate', () => {
     await waitFor(() => expect(authorize).toHaveBeenCalledWith('google', ['permission.google.drive.read']));
   });
 
-  it('a connection not held on this computer is connected right here', () => {
-    const gmail = item('google', {
-      requirement: { ...item('x').requirement, kind: 'connection', name: 'google', group: 'gmail' },
-      connection: 'google',
-      fix: 'flow connections connect google --group gmail',
-      remedy: '',
-    });
+  it('a connection not held on this computer is connected right here, once for all it grants', async () => {
+    const connect = vi.spyOn(oauthService, 'connect').mockResolvedValue(null);
+    const slack = {
+      connection: 'slack',
+      scopes: ['chat:write'],
+      fix: 'flow connections connect slack',
+      remedy: '' as const,
+    };
+    const permission = { ...item('x').requirement, kind: 'permission' as const, name: 'permission.slack.chat.write' };
     render(
       <DeploymentSecretsGate
         project={agent()}
         deployment={new Deployment(DEPLOYMENT as never)}
-        readiness={readiness([gmail])}
+        readiness={readiness([item('slack_channel', slack), item('x', { ...slack, requirement: permission })])}
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('deployment-secret-connect-google')).toBeInTheDocument();
+    // One row for all of it, said in words: a terminal command is no help on a screen.
+    expect(screen.getByTestId('deployment-secret-slack_channel')).toHaveTextContent('Slack is not connected');
+    expect(screen.queryByTestId('deployment-secret-permission.slack.chat.write')).toBeNull();
+    fireEvent.click(screen.getByTestId('deployment-secret-connect-slack_channel'));
+    await waitFor(() => expect(connect).toHaveBeenCalled());
+    const { requester, scopes } = connect.mock.calls[0][3]!;
+    expect(scopes).toEqual(['chat:write']);
+
+    // Allowed at Slack, then lost on the way back: the screen says so.
+    dataManager.emit(OAuthEventType.OAUTH_FLOW_COMPLETE, { provider: 'slack', status: OAuthStatus.ERROR, requester });
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(expect.objectContaining({ message: 'The sign-in did not finish.' })),
+    );
   });
 });
 
@@ -293,45 +322,47 @@ describe('the new deployment dialog', () => {
         await userEvent.click(screen.getByRole('option', { name: /Another name/ }));
       },
     ],
-  ])(
-    'a Launch refused as not ready lists what is missing and keeps Launch off until %s changes',
-    async (_what, change) => {
-      const a = agent();
-      const refusal = {
-        response: {
-          status: 409,
+  ])('a Launch refused as not ready lists what is missing, until %s changes', async (_what, change) => {
+    const a = agent();
+    const refusal = {
+      response: {
+        status: 409,
+        data: {
           data: {
-            data: {
-              code: 'not_ready',
-              readiness: readiness([item('stripe', { vars: ['STRIPE_KEY'], missing: ['STRIPE_KEY'] })]),
-              deployment: DEPLOYMENT,
-            },
+            code: 'not_ready',
+            readiness: readiness([item('stripe', { vars: ['STRIPE_KEY'], missing: ['STRIPE_KEY'] })]),
+            deployment: DEPLOYMENT,
           },
         },
-      };
-      const deploy = vi.spyOn(a, 'deploy').mockRejectedValue(refusal);
-      const onLaunched = vi.fn();
+      },
+    };
+    const deploy = vi.spyOn(a, 'deploy').mockRejectedValue(refusal);
+    const onLaunched = vi.fn();
 
-      renderInQuery(<NewDeploymentDialog project={a} open onOpenChange={vi.fn()} onLaunched={onLaunched} />);
-      fireEvent.click(screen.getByTestId('new-deployment-size-sm'));
-      fireEvent.click(screen.getByTestId('new-deployment-next'));
-      fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    renderInQuery(<NewDeploymentDialog project={a} open onOpenChange={vi.fn()} onLaunched={onLaunched} />);
+    fireEvent.click(screen.getByTestId('new-deployment-size-sm'));
+    fireEvent.click(screen.getByTestId('new-deployment-next'));
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
 
-      expect(await screen.findByTestId('deployment-secret-stripe')).toHaveTextContent('flow credentials set stripe');
-      expect(deploy).toHaveBeenCalledWith({
-        environment: 'production',
-        provider: 'e2b',
-        tokenAllocation: null,
-        machineSize: 'sm',
-        sourceKind: 'commit',
-        sourceRef: null,
-        mainAgentId: null,
-      });
-      expect(screen.getByTestId('new-deployment-launch')).toBeDisabled();
-      expect(onLaunched).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('deployment-secret-stripe')).toHaveTextContent('not set');
+    expect(deploy).toHaveBeenCalledWith({
+      environment: 'production',
+      provider: 'e2b',
+      machineSize: 'sm',
+      idlePauseSeconds: 900,
+      sourceKind: 'commit',
+      sourceRef: null,
+      mainAgentId: null,
+    });
+    expect(onLaunched).not.toHaveBeenCalled();
 
-      await change();
-      expect(screen.queryByTestId('deployment-secrets-gate')).toBeNull();
-    },
-  );
+    expect(screen.getByTestId('new-deployment-launch')).toHaveTextContent('Publish anyway');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(2));
+    expect(deploy.mock.calls[1][0]).toMatchObject({ acceptMissing: true, deploymentId: DEPLOYMENT.id });
+
+    await waitFor(() => expect(screen.getByTestId('new-deployment-launch')).toBeEnabled());
+    await change();
+    expect(screen.queryByTestId('deployment-secrets-gate')).toBeNull();
+  });
 });

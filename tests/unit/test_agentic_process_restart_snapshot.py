@@ -87,11 +87,7 @@ def test_codex_snapshot_treats_null_and_missing_optional_cli_keys_the_same():
         session_id=None,
         model=None,
     ).to_json()
-    cli_config_missing_nulls = {
-        key: value
-        for key, value in cli_config_with_nulls.items()
-        if value is not None
-    }
+    cli_config_missing_nulls = {key: value for key, value in cli_config_with_nulls.items() if value is not None}
 
     p_nulls = AgenticProcess(
         worker_type="codex",
@@ -186,6 +182,29 @@ def test_pty_mode_changes_codex_launch_shape_but_never_restart_hash():
     claude_headless = AgenticProcess(worker_type="claude_code", pty_mode=False)
     claude_pty = AgenticProcess(worker_type="claude_code", pty_mode=True)
     assert claude_headless._restart_snapshot() == claude_pty._restart_snapshot()
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.terminal_chat_flags.rules: FAILING? a terminal is getting the
+#       chat's output flags - read this tag's rules before touching ClaudeDriver.cli_options
+#       or TRANSPORT_DERIVED_WORKER_FIELDS
+# flowpad:endcapsule tag
+def test_a_claude_chat_opened_in_a_terminal_drops_the_chat_output_flags():
+    chat_config = {"output_format": "stream-json", "verbose": True}
+    chat = AgenticProcess(worker_type="claude_code", pty_mode=False, cli_config=chat_config)
+    terminal = AgenticProcess(worker_type="claude_code", pty_mode=True, cli_config=chat_config)
+
+    assert "--output-format stream-json" in chat.cmd_line and "--verbose" in chat.cmd_line
+    assert "--output-format" not in terminal.cmd_line and "--verbose" not in terminal.cmd_line
+    # The switch itself must not light the Restart glow.
+    assert chat._restart_snapshot() == terminal._restart_snapshot()
+
+    # A verbose the caller asked for is not the chat's: the terminal keeps it.
+    asked = AgenticProcess(worker_type="claude_code", pty_mode=True, cli_config={"verbose": True})
+    assert "--verbose" in asked.cmd_line
 
 
 @pytest.mark.asyncio

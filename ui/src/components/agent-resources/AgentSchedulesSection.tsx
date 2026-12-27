@@ -57,7 +57,7 @@ export function AgentSchedulesSection({ agentTypeId }: { agentTypeId: TypeId }) 
         action={
           <IconButton
             icon={Plus}
-            label={selected ? t`Add schedule` : t`Deploy the agent first — a schedule runs on a deployment`}
+            label={selected ? t`Add schedule` : t`Publish the agent first — a schedule runs where it is published`}
             onClick={() => selected && setAdding(true)}
             disabled={!selected}
             testId="agent-resource-add-schedule"
@@ -77,7 +77,10 @@ export function AgentSchedulesSection({ agentTypeId }: { agentTypeId: TypeId }) 
               key={row.id}
               icon={CalendarClock}
               label={row.name}
-              detail={[describeSchedule(when.expr, when.sched_trigger_type, when.timezone, labels), badge(placeOf(row)).label]
+              detail={[
+                describeSchedule(when.expr, when.sched_trigger_type, when.timezone, labels),
+                badge(placeOf(row)).label,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
               muted={!row.enabled}

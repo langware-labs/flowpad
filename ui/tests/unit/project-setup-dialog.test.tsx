@@ -96,14 +96,16 @@ describe('ProjectSetupDialog', () => {
     vi.spyOn(Project, 'setupRun')
       .mockResolvedValueOnce({ run: RUN, running: false, tree: null })
       .mockResolvedValue({ run: RUN, running: true, tree: null });
-    h.get.mockImplementation(async (path: string) =>
-      path === '/api/v1/ask' ? { questions: [{ id: 'q1', run: RUN }] } : path === '/api/v1/ask/q1' ? QUESTION : null,
+    h.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/api/v1/ask' ? { questions: [{ id: 'q1', run: RUN }] } : path === '/api/v1/ask/q1' ? QUESTION : null,
+      ),
     );
 
     render(<ProjectSetupDialog projectId="p1" projectName="acme" open onOpenChange={() => undefined} />);
 
     expect(await screen.findByTestId('project-setup-req-google-cloud')).toHaveTextContent('Service account key');
-    await act(async () => fireEvent.click(screen.getByTestId('project-setup-start')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-start'))));
 
     expect(start).toHaveBeenCalledWith('p1', '');
     await waitFor(() => expect(screen.getByTestId('ask-input-value-file')).toBeInTheDocument());
@@ -120,6 +122,15 @@ describe('ProjectSetupDialog', () => {
 });
 
 describe('ProjectSetupDialog — skipping', () => {
+  it('closes itself once all is set up, but not while package updates wait', async () => {
+    const ready: ProjectReadiness = { project_id: 'p1', ready: true, to_do: [], gaps: [] };
+    await open({ ...ready, updates: 1 });
+    expect(screen.queryByTestId('project-setup-close')).toBeNull();
+    cleanup();
+    await open({ ...ready, updates: 0 });
+    expect(screen.getByTestId('project-setup-close')).toBeInTheDocument();
+  });
+
   it('Skip is one click: it skips on this machine and the dialog takes the readiness that follows', async () => {
     await open(NOT_READY);
     const after: ProjectReadiness = {
@@ -134,7 +145,7 @@ describe('ProjectSetupDialog — skipping', () => {
     // The row's Skip opens Locally | Always | Cancel inline in the row, not the selection bar.
     expect(screen.queryByTestId('project-setup-selection-bar')).toBeNull();
     expect(screen.getByTestId('project-setup-skip-always-google-cloud')).toBeInTheDocument();
-    await act(async () => fireEvent.click(screen.getByTestId('project-setup-skip-local-google-cloud')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-skip-local-google-cloud'))));
 
     expect(skip).toHaveBeenCalledWith('p1', GCP_TYPEID, 'local', { name: 'google-cloud' });
     const toggle = await screen.findByTestId('project-setup-skipped-toggle');
@@ -163,7 +174,7 @@ describe('ProjectSetupDialog — skipping', () => {
     expect(screen.getByTestId('project-setup-selection-bar')).toHaveTextContent('2 selected');
     expect(screen.queryByTestId('project-setup-skip-google-cloud')).toBeNull();
     expect(screen.queryByTestId('project-setup-skip-mapbox')).toBeNull();
-    await act(async () => fireEvent.click(screen.getByTestId('project-setup-skip-local-selected')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-skip-local-selected'))));
     expect(skip.mock.calls).toEqual([
       ['p1', GCP_TYPEID, 'local', { name: 'google-cloud' }],
       ['p1', mapbox.typeid, 'local', { name: 'mapbox' }],
@@ -214,7 +225,7 @@ describe('ProjectSetupDialog — skipping', () => {
     await open({ ...NOT_READY, to_do: [], ready: true, skipped: [req({ skipped: mark })] });
     const unskip = vi.spyOn(Project, 'unskipSetup').mockResolvedValue(NOT_READY);
     fireEvent.click(screen.getByTestId('project-setup-skipped-toggle'));
-    await act(async () => fireEvent.click(screen.getByTestId('project-setup-undo-google-cloud')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-undo-google-cloud'))));
     expect(unskip).toHaveBeenCalledWith('p1', GCP_TYPEID, 'google-cloud');
   });
 
@@ -384,7 +395,7 @@ describe('ProjectSetupDialog — controlling a run', () => {
     expect(screen.getByTestId('setup-tree-progress')).toHaveTextContent('0 of 1 set up');
     expect(screen.getByTestId('project-setup-skip-google-cloud')).toBeInTheDocument();
     expect(screen.getByTestId('project-setup-select-google-cloud')).toBeInTheDocument();
-    await act(async () => fireEvent.click(screen.getByTestId('project-setup-stop')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-stop'))));
     expect(stop).toHaveBeenCalledWith('p1', '');
   });
 
@@ -468,9 +479,16 @@ describe('ProjectSetupDialog — recommended automations', () => {
   };
 
   it('a recommended automation is a choice in its own section: Turn on decides it here, and there is nothing to Start', async () => {
-    vi.spyOn(Project, 'setupRequirements').mockResolvedValue({ project_id: 'p1', ready: false, to_do: [RULE], gaps: [] });
+    vi.spyOn(Project, 'setupRequirements').mockResolvedValue({
+      project_id: 'p1',
+      ready: false,
+      to_do: [RULE],
+      gaps: [],
+    });
     vi.spyOn(Project, 'setupRun').mockResolvedValue({ run: RUN, running: false, tree: null });
-    const decide = vi.spyOn(Project, 'decideAutomation').mockResolvedValue({ project_id: 'p1', ready: true, to_do: [], gaps: [] });
+    const decide = vi
+      .spyOn(Project, 'decideAutomation')
+      .mockResolvedValue({ project_id: 'p1', ready: true, to_do: [], gaps: [] });
     render(<ProjectSetupDialog projectId="p1" projectName="acme" open onOpenChange={vi.fn()} />);
 
     const section = await screen.findByTestId('project-setup-automations');
@@ -486,15 +504,32 @@ describe('ProjectSetupDialog — recommended automations', () => {
 
 describe('ProjectSetupDialog — a package is one step', () => {
   const STEP: ProjectSetupRequirement = {
-    kind: 'automation', name: 'Team code review', title: 'Team code review', typeid: 'agent-8caeb94a-84d7-4d78-9f4b-0e41226380f4',
-    used_by: ['project'], note: '', needed_for: 'Reviews PRs.', required: true, skipped: null, can_skip_always: false,
-    why_not_always: '', vars: [], satisfied: false,
+    kind: 'automation',
+    name: 'Team code review',
+    title: 'Team code review',
+    typeid: 'agent-8caeb94a-84d7-4d78-9f4b-0e41226380f4',
+    used_by: ['project'],
+    note: '',
+    needed_for: 'Reviews PRs.',
+    required: true,
+    skipped: null,
+    can_skip_always: false,
+    why_not_always: '',
+    vars: [],
+    satisfied: false,
   };
 
   it('has one Turn on / Keep off and nothing to expand; Turn on decides the whole package here', async () => {
-    vi.spyOn(Project, 'setupRequirements').mockResolvedValue({ project_id: 'p1', ready: false, to_do: [STEP], gaps: [] });
+    vi.spyOn(Project, 'setupRequirements').mockResolvedValue({
+      project_id: 'p1',
+      ready: false,
+      to_do: [STEP],
+      gaps: [],
+    });
     vi.spyOn(Project, 'setupRun').mockResolvedValue({ run: RUN, running: false, tree: null });
-    const decide = vi.spyOn(Project, 'decideAutomation').mockResolvedValue({ project_id: 'p1', ready: true, to_do: [], gaps: [] });
+    const decide = vi
+      .spyOn(Project, 'decideAutomation')
+      .mockResolvedValue({ project_id: 'p1', ready: true, to_do: [], gaps: [] });
     render(<ProjectSetupDialog projectId="p1" projectName="acme" open onOpenChange={vi.fn()} />);
 
     await screen.findByTestId('project-setup-automations');
@@ -507,8 +542,18 @@ describe('ProjectSetupDialog — a package is one step', () => {
 
 describe('ProjectSetupDialog — connecting', () => {
   it('an unconnected sign-in row has its own Connect button; a connected one does not', async () => {
-    const gmail = req({ name: 'google', title: 'Gmail', credential_kind: 'oauth', group: 'gmail', satisfied: false, typeid: '' });
-    await open({ ...NOT_READY, to_do: [gmail, req({ name: 'slack', credential_kind: 'oauth', satisfied: true, typeid: '' })] });
+    const gmail = req({
+      name: 'google',
+      title: 'Gmail',
+      credential_kind: 'oauth',
+      group: 'gmail',
+      satisfied: false,
+      typeid: '',
+    });
+    await open({
+      ...NOT_READY,
+      to_do: [gmail, req({ name: 'slack', credential_kind: 'oauth', satisfied: true, typeid: '' })],
+    });
 
     expect(screen.getByTestId('project-setup-connect-google')).toBeInTheDocument();
     expect(screen.queryByTestId('project-setup-connect-slack')).toBeNull();

@@ -1,5 +1,6 @@
 """Where a message channel's hub claims hand their messages, and who answers them — pure reads over claim dicts,
 split out of ``data_source.py``. The hub calls that fetch the claims stay with ``DataSource``."""
+
 from __future__ import annotations
 
 from typing import Optional
@@ -11,13 +12,22 @@ def _claims_for(claims: list[dict], source_id: str) -> list[dict]:
     return sorted(found, key=lambda c: (float(c.get("proven_at") or 0), str(c.get("id") or "")))
 
 
+#: What a cloud route place is named by on the hub: its machine, or a private deployment (it has none of its own).
+_CLOUD_PLACE = ("node_typeid", "deployment_typeid")
+
+
 def _place_of(claim: dict, places: list[dict], instance: str) -> Optional[dict]:
-    """The route place ``claim`` delivers to (``this`` computer, or the cloud place whose node it targets), or None
+    """The route place ``claim`` delivers to (``this`` computer, or the cloud place it targets), or None
     when it is none of them (another computer, nowhere yet)."""
     if _routed(claim, instance) == "this":
         return next((p for p in places if p["key"] == "this"), None)
-    node = str((claim.get("target") or {}).get("node_typeid") or "")
-    return next((p for p in places if node and p.get("node_typeid") == node), None)
+    target = claim.get("target") or {}
+    # Its deployment first, as the hub delivers it: that deployment's machine now. The machine it named may be gone.
+    placed = str(target.get("deployment_typeid") or "").removeprefix("deployment-")
+    node = target.get("node_typeid")
+    return next((p for p in places if placed and p["key"] == placed), None) or next(
+        (p for p in places if node and p.get("node_typeid") == node), None
+    )
 
 
 def answered_by(source) -> str:

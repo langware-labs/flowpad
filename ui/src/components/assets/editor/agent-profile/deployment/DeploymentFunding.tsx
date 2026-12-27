@@ -21,7 +21,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useLlmEndpointChain } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { endpointIdFromTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 
-import { useModelSizes } from '../AgentModelSizeField';
+import { useModelSizes } from '../use-model-sizes';
 import {
   allocationFromChain,
   TokenAllocationField,

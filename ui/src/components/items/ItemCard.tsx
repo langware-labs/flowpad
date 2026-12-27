@@ -13,6 +13,10 @@ export interface ItemAction {
   onSelect: () => void;
   allowed?: boolean;
   primary?: boolean;
+  /** Drawn, and not to be pressed right now. */
+  disabled?: boolean;
+  /** What else it does, on hover. */
+  title?: string;
 }
 
 /**
@@ -119,8 +123,11 @@ export function ItemActions({
         <button
           key={a.key}
           type="button"
+          disabled={a.disabled}
+          title={a.title}
           onClick={a.onSelect}
           className={cn(
+            'disabled:opacity-50',
             size === 'sm'
               ? 'rounded-md border px-2 py-0.5 text-xs hover:text-foreground'
               : 'rounded-md px-3 py-1.5 text-sm',

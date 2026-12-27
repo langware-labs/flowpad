@@ -6,7 +6,7 @@
  */
 
 import { CopyButton } from '@src/components/ui/copy-button';
-import { AgenticProcess, dataContext, NATIVE_MODEL, openTerminalFromComputeNode, Shell } from '@sdk';
+import { AgenticProcess, dataContext, HarnessField, NATIVE_MODEL, openTerminalFromComputeNode, Shell } from '@sdk';
 import { ClaudeSessionRecord } from '@sdk/resource_management/fs_records/claude/claude-session.js';
 import { Popover, PopoverContent } from '@src/components/ui/popover';
 import { SquareTerminal } from 'lucide-react';
@@ -153,6 +153,8 @@ function SessionInfoBody({
     };
   }, [process.session_id, workdir]);
 
+  const enforced = process.context_data?.agent_enforced;
+  const modelEnforced = Array.isArray(enforced) && enforced.includes(HarnessField.Model);
   // Build a copy-paste-into-terminal-and-run command using each vendor's resume
   // syntax. Prefix with `cd <workdir>` so the displayed command is self-contained.
   const resumeCommand = buildSessionResumeCommand({
@@ -162,7 +164,7 @@ function SessionInfoBody({
     chrome,
     debug,
     worktree,
-    pinnedModel: process.context_data?.agent_model === requestedModel ? requestedModel : null,
+    pinnedModel: modelEnforced && process.context_data?.agent_model === requestedModel ? requestedModel : null,
     pendingModel: process.restart_changes.some((change) => change.field === 'model') ? requestedModel : null,
   });
   // Single-quote the path so spaces/metachars are safe; escape any embedded ' as '\''.

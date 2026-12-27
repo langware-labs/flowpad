@@ -14,6 +14,7 @@ from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError, Git
 from flow_sdk.assets.hub_repo_sync import (
     HubRepoMirror,
     git_source_state,
+    push_failure,
     sync_asset_with_hub,
     sync_project_with_hub,
 )
@@ -128,6 +129,67 @@ async def test_old_snapshot_commits_are_replaced_but_a_hub_edit_is_not(world, tm
         await _publish(mirror, project)
     assert raised.value.code is AssetPublishCode.ASSET_CONFLICT
     assert _git(hub, "log", "-1", "--format=%s", "main") == "edited on the hub"
+
+
+async def test_a_push_the_hub_refuses_says_why_and_is_not_called_a_conflict(world):
+    hub, project, mirror = world
+    hook = hub / "hooks" / "update"
+    hook.write_text("#!/bin/sh\necho no workflow files here\nexit 1\n")
+    hook.chmod(0o755)
+
+    with pytest.raises(AssetPublishError) as raised:
+        await _publish(mirror, project)
+
+    assert raised.value.code is AssetPublishCode.HUB_REJECTED
+    assert str(raised.value) == "The hub refused the project's files: hook declined"
+    assert "no workflow files here" in raised.value.data["detail"]
+
+
+async def test_a_hub_that_moves_during_the_push_is_a_conflict(world, tmp_path, monkeypatch):
+    hub, project, mirror = world
+    synced = mirror.sync
+
+    async def sync_then_the_hub_moves():
+        await synced()
+        other = tmp_path / "other"
+        _git(tmp_path, "clone", "-q", str(hub), str(other))
+        _git(other, "commit", "-qm", "someone else", "--allow-empty")
+        _git(other, "push", "-q", "origin", "HEAD:main")
+
+    monkeypatch.setattr(mirror, "sync", sync_then_the_hub_moves)
+
+    with pytest.raises(AssetPublishError) as raised:
+        await _publish(mirror, project)
+
+    assert raised.value.code is AssetPublishCode.ASSET_CONFLICT
+    assert _git(hub, "log", "-1", "--format=%s", "main") == "someone else"
+
+
+@pytest.mark.parametrize(
+    ("detail", "code", "message"),
+    [
+        (
+            " ! [remote rejected] 1a2b3c -> main (refusing to allow a GitHub App to create or update workflow "
+            "`.github/workflows/ci.yml` without `workflows` permission)\nerror: failed to push some refs to 'https://hub'",
+            AssetPublishCode.HUB_REJECTED,
+            "The hub refused the project's files: refusing to allow a GitHub App to create or update workflow "
+            "`.github/workflows/ci.yml` without `workflows` permission",
+        ),
+        (
+            " ! [remote rejected] 1a2b3c -> main (cannot lock ref 'refs/heads/main': is at 1 but expected 2)",
+            AssetPublishCode.ASSET_CONFLICT,
+            "The project repository moved while publishing; publish again",
+        ),
+        (
+            "fatal: unable to access 'https://hub/': Could not resolve host: hub",
+            AssetPublishCode.HUB_PUBLISH_FAILED,
+            "The upload to the hub failed: fatal: unable to access 'https://hub/': Could not resolve host: hub",
+        ),
+    ],
+)
+def test_push_failure_reads_what_git_said(detail, code, message):
+    failure = push_failure(detail)
+    assert (failure.code, str(failure)) == (code, message)
 
 
 async def test_after_the_history_push_an_unchanged_asset_pushes_nothing(world):

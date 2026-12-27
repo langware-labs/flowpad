@@ -106,8 +106,11 @@ class ReadinessItemSpec(DataSpec):
     vars: list[str] = Field(default_factory=list)
     #: Which of ``vars`` the store lacks — what "use mine" copies; a value already there is never replaced.
     missing: list[str] = Field(default_factory=list)
-    #: The connection that grants it — what a cloud deployment's owner authorizes for its machine.
+    #: The connection that grants it — what a cloud deployment's owner authorizes for its machine — with its scope
+    #: group at the provider and the scopes a sign-in must cover.
     connection: str = ""
+    group: str = ""
+    scopes: list[str] = Field(default_factory=list)
     #: The one step that fixes a missing item, as a sentence.
     fix: str = ""
     #: The same step as a verb a screen or a CLI acts on: ``use_mine`` (copy this computer's value into

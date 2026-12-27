@@ -4,6 +4,7 @@ import { allScope, projectScope } from '@src/lib/scope-filter';
 import { tabHostFor } from '@src/navigation/tab-hosts';
 import { VIEWER_REGISTRY, ViewType } from '@src/types/ViewType';
 import {
+  AgenticProcess,
   childrenOfTab,
   ContextEntitiesEnum,
   dataContext,
@@ -11,6 +12,7 @@ import {
   tabHasRecency,
   tabInProject,
   tabManager,
+  tabOwnerProject,
   topLevelTabsForProject,
   type Tab,
 } from '@sdk';
@@ -19,6 +21,22 @@ import {
  *  browse surfaces that translate across projects by swapping the scope. */
 function isScopeKeyedView(viewType: string | null | undefined): viewType is ViewType {
   return !!viewType && !!VIEWER_REGISTRY[viewType as ViewType]?.scopeKeyed;
+}
+
+/**
+ * Whether resuming `tab` would leave the project being entered: a chat of another
+ * project, presented in this strip. The shell loader redirects it to the chat's own
+ * project. Read off the chat — the tab list reports no `target_project_id` for sessions.
+ */
+async function resumesElsewhere(tab: Tab, projectId: string | null): Promise<boolean> {
+  const dock = tab.dockPointer;
+  // Inside a Vibe tab the chat resumes nested in its host, which keeps the project.
+  if (!dock?.presentedIn || tab.parent_tab_id || tab.target_type !== AgenticProcess.type || !tab.target_id)
+    return false;
+  const process =
+    AgenticProcess.getByIdFromCache<AgenticProcess>(tab.target_id) ??
+    (await AgenticProcess.getById<AgenticProcess>(tab.target_id).catch(() => null));
+  return !!process && (await tabOwnerProject(dock, process)) !== projectId;
 }
 
 /**
@@ -31,7 +49,8 @@ function isScopeKeyedView(viewType: string | null | undefined): viewType is View
  *   1. The scope's KNOWN last-active tab — only tabs that carry a
  *      `last_active_at` stamp count (every tab landing stamps it, see
  *      `setupTab`). No recency stamp anywhere means "we don't know", never
- *      "guess by strip order".
+ *      "guess by strip order". A tab that would leave the scope is skipped
+ *      ({@link resumesElsewhere}).
  *   2. No known tab: when the CURRENT view is scope-keyed (Assets/Explorer/
  *      Desktop), stay on that view re-scoped to the destination — switching
  *      projects from a browse surface keeps you on that surface.
@@ -43,7 +62,9 @@ export async function dockForScopeEntry(
   fallback?: DockPointer,
 ): Promise<DockPointer> {
   const tabs = (await tabManager.snapshotOrRefresh()).filter((t) => tabInProject(t, projectId));
-  const next = tabManager.resolveNext(tabs.filter(tabHasRecency));
+  const known = tabs.filter(tabHasRecency);
+  const elsewhere = await Promise.all(known.map((t) => resumesElsewhere(t, projectId)));
+  const next = tabManager.resolveNext(known.filter((_, i) => !elsewhere[i]));
   // A Vibe sub-tab resumes inside its Vibe tab, not as a bare top-level page.
   const host = next?.parent_tab_id ? tabs.find((t) => t.id === next.parent_tab_id) : null;
   const dock = resumeDock(host ?? next, tabs);
@@ -77,7 +98,10 @@ export function resumeDock(tab: Tab | null | undefined, tabs: readonly Tab[]): D
   const dock = tabDock(tab);
   if (!tab || !dock?.pointer || !tabHostFor(dock.viewType)) return dock;
   const at = (t: Tab) => Number(t.last_active_at) || Date.parse(String(t.last_active_at)) || 0;
-  const child = childrenOfTab(tabs, tab.id).reduce<Tab | null>((best, c) => (at(c) > (best ? at(best) : at(tab)) ? c : best), null);
+  const child = childrenOfTab(tabs, tab.id).reduce<Tab | null>(
+    (best, c) => (at(c) > (best ? at(best) : at(tab)) ? c : best),
+    null,
+  );
   const childDock = tabDock(child);
   return childDock ? childDock.nestedInVibe(dock.pointer) : dock;
 }

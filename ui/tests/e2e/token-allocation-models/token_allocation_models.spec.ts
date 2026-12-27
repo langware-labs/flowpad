@@ -15,7 +15,6 @@ const BE = `http://localhost:${process.env.TAM_BE_PORT || '6004'}`;
 const AGENT_ID = process.env.TAM_AGENT_ID?.trim() ?? '';
 const SOURCE_ID = process.env.TAM_SOURCE_ID?.trim() ?? '';
 
-const AGENT_PATH = `/dock/assets/editor/agent/typeid/agent-${AGENT_ID}`;
 const MODELS_URL = `${BE}/api/v1/graph/llm_endpoint/${SOURCE_ID}/models`;
 
 test.beforeAll(async () => {
@@ -44,10 +43,9 @@ test('the model is picked from a searchable list of the models the source offers
   expect(relayed.status, 'the desk answers for a hub endpoint').toBe(200);
   const offered = [...new Set(((await relayed.json()).data as { id: string }[]).map((m) => m.id))].sort();
 
-  await page.goto(AGENT_PATH);
-  // Deploy opens the wizard; its Cloud machine tile opens New deployment over the agent page, with this agent preset.
-  await page.getByTestId('agent-deploy').click();
-  await page.getByTestId('new-deployment-kind-machine').click();
+  // The project's deployments page opens Publish with this agent preset, and keeps the Settings an agent's page hides.
+  const agent = await (await fetch(`${BE}/api/v1/graph/agent/${AGENT_ID}`)).json();
+  await page.goto(`/dock/project/${agent.data.project_id}/project-deployments?deploy_main_agent=${AGENT_ID}`);
   const dialog = page.getByTestId('new-deployment-dialog');
   await dialog.getByTestId('new-deployment-size-sm').click();
   await dialog.getByTestId('new-deployment-next').click();

@@ -40,6 +40,32 @@ async def owning_project(entity):
     return await Project.get_one({"id": project_id}) if project_id else None
 
 
+def _publishes_its_project(entity) -> bool:
+    """An agent runs inside its project: publishing it puts the whole project folder in the hub's repo."""
+    return entity.get_type() == "agent"
+
+
+async def is_edited_here(entity) -> bool:
+    """Whether ``entity``'s files are edited in its folder on this computer, though the hub holds a published copy.
+
+    True for an agent in its author's project folder: each publish makes the hub's copy a copy of that folder, so an
+    edit made only on the hub would be lost at the next one. A member's checkout of the hub's repo is not that folder.
+    """
+    from flow_sdk.utils.git import git_remote_url  # noqa: PLC0415
+
+    ref = getattr(entity, "asset_ref", None)
+    if not ref or not _publishes_its_project(entity):
+        return False
+    project = await owning_project(entity)
+    mount = Path(getattr(project, "fs_storage_mount_path", None) or "")
+    folder = SchemaRegistry.get(entity.get_type()).storage_root_for(Path(str(ref)))
+    if not mount.is_absolute() or not folder.is_dir() or not folder.resolve().is_relative_to(mount.resolve()):
+        return False
+    if not (mount / ".git").exists():
+        return True
+    return "/git_repo/" not in await asyncio.to_thread(git_remote_url, str(mount))
+
+
 def actor_author(actor: TypeId | None) -> GitAuthor:
     from flow_sdk.assets.hub_repo_sync import SNAPSHOT_AUTHOR  # noqa: PLC0415
 
@@ -105,10 +131,10 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
     if rel_path is None or ".git" in PurePosixPath(rel_path).parts:
         raise AssetPublishError(AssetPublishCode.NOT_GIT_BACKED, "Asset path is not publishable")
 
-    # An agent runs inside its project: to stand it up on another machine the hub needs the
-    # project's files, not only the agent's own folder. Here, where every way of publishing an
-    # agent ends up, so no button can publish one that cannot be launched.
-    if entity.get_type() == "agent":
+    # To stand an agent up on another machine the hub needs the project's files, not only the
+    # agent's own folder. Here, where every way of publishing an agent ends up, so no button
+    # can publish one that cannot be launched.
+    if _publishes_its_project(entity):
         await project.publish_files_to_hub()
 
     token = resolve_hub_api_key(require_live=True)

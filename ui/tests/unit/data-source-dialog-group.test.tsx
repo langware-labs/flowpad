@@ -138,12 +138,12 @@ describe('a driver group', () => {
   });
 
   it('names a new source the way its card said — the one name the driver gives what it creates', async () => {
-    vi.spyOn(DataDriver.prototype, 'profile').mockImplementation(function (this: DataDriver) {
+    const profile = vi.spyOn(DataDriver.prototype, 'profile').mockImplementation(function (this: DataDriver) {
       return Promise.resolve(this.name === 'own' ? { available: true, default_name: "Eran's inbox" } : {});
     });
     open();
     fireEvent.click(screen.getByTestId('provider-group-Chat'));
-    await waitFor(() => expect(DataDriver.prototype.profile).toHaveBeenCalled());
+    await waitFor(() => expect(profile).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0)); // the card's profile has landed
 
     fireEvent.click(screen.getByTestId('group-member-own'));
@@ -164,11 +164,14 @@ describe('a driver group', () => {
   });
 });
 
-
 it('offers no "Open to all" in the form', () => {
   hoisted.specs = [spec({ name: 'bot' })];
   const source = new DataSource({ name: 'Bot', provider: 'bot' });
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
+  render(
+    <TooltipProvider>
+      <DataSourceDialog open editing={source} onOpenChange={vi.fn()} />
+    </TooltipProvider>,
+  );
   expect(screen.queryByLabelText('Open to all')).toBeNull();
 });
 

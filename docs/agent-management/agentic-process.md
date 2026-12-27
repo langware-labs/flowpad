@@ -596,7 +596,7 @@ For Claude, `ClaudeAgentOptions` supports:
 | `debug`                               | `--debug`                                                                                 |
 | `worktree`                            | `--worktree`                                                                              |
 | `verbose`                             | `--verbose`                                                                               |
-| `output_format`                       | `--output-format <value>`                                                                 |
+| `output_format`                       | `--output-format <value>`; a terminal (`pty_mode`) drops `stream-json` and its `--verbose` |
 | `session_id`                          | `--session-id <session_id>`                                                               |
 | `resume` + `session_id`               | `--resume <session_id>`                                                                   |
 | `fork_session_id`                     | `--resume <source> --fork-session --session-id <new>`                                     |

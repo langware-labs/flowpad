@@ -207,7 +207,7 @@ class _Needs:
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
     tools: dict[str, list[RootRef]] = field(default_factory=dict)
     sources: list[Any] = field(default_factory=list)
-    #: Dependencies Flowpad cloned that are behind their remote — updates waiting, never a to-do.
+    #: Dependencies (cloned by Flowpad, or Local) that are behind their remote — updates waiting, never a to-do.
     updates: int = 0
     #: A package that is not on this machine may be the one that needs a derived credential.
     unsure: bool = False
@@ -324,7 +324,9 @@ def _own_needs(mount: str) -> dict[str, Any]:
     """The entries of the project's ``flow.json`` that name a need, not a folder to fetch (an id or a location)."""
     from flow_sdk.assets import flow_json  # noqa: PLC0415
 
-    return {name: dep for name, dep in flow_json.read(Path(mount) if mount else None).declared().items() if not dep.located}
+    return {
+        name: dep for name, dep in flow_json.read(Path(mount) if mount else None).declared().items() if not dep.located
+    }
 
 
 async def _tool_rows(project: "Project", needs: _Needs, skips: dict) -> list[SetupRequirementSpec]:
@@ -515,7 +517,11 @@ async def _connections(
             credential_kind="oauth",
             name=provider,
             requirement=RequirementSpec(
-                kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(conn.scopes), optional=conn.optional
+                kind=REQUIREMENT_CONNECTION,
+                name=provider,
+                group=group,
+                scopes=list(conn.scopes),
+                optional=conn.optional,
             ),
             declared=False,
             # Optional for every root that needs it: a suggestion, listed after what is required, never counted.

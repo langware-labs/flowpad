@@ -67,9 +67,14 @@ export async function prepareAgentSession(processId: string): Promise<AgenticPro
  * A NEW session of `agent` acting in `projectId`, ready and started: `use()` with its auto
  * prompt queued, then `prepareAgentSession`. Returns the process id; the caller opens it.
  * For an opener that was asked to START one (the launcher, a launch link) — never a resume.
+ * `workerType` is the person's own choice of worker; `autoPrompt: false` leaves turn 1 to the caller.
  */
-export async function startAgentSession(agent: Agent, projectId: string | null): Promise<string> {
-  const { process_id } = await agent.use(projectId, true);
+export async function startAgentSession(
+  agent: Agent,
+  projectId: string | null,
+  { workerType, autoPrompt = true }: { workerType?: string; autoPrompt?: boolean } = {},
+): Promise<string> {
+  const { process_id } = await agent.use(projectId, autoPrompt, workerType);
   await prepareAgentSession(process_id);
   return process_id;
 }

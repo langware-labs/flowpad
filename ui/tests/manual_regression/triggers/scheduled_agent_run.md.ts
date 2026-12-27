@@ -95,8 +95,7 @@ test('a scheduled agent run: create, fire, open trigger, edit, disable, delete',
   // (ProjectDeploymentsPage closeDialog → openDock), so one step back is still Deployments.
   await page.goto(agentEditorPath);
   await expect(page).toHaveURL(agentEditorUrl);
-  await page.getByTestId('agent-tab-deployments').click();
-  await expect(page.getByTestId('agent-places-list')).toBeVisible();
+  await expect(page.getByTestId('agent-published')).toBeVisible();
 
   // The schedules manager for this computer: the menu section's `+`.
   const openManager = async () => {

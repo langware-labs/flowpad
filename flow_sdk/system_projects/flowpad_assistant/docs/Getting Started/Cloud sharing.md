@@ -9,6 +9,6 @@ title: Cloud sharing
 
 Sharing selected assets can publish their content into the project's hub-hosted repository. **Send files to cloud** is a separate action that publishes the project folder. Linking, sharing assets, and sending the whole folder are different operations.
 
-After linking, sharing offers a [[Project roles]] for each recipient who is not already a member. Guest is the default; None sends without a new membership. Existing roles remain unchanged. Guest does not allow opening the project under the current permissions. Choose Member when the recipient needs to see the project. Membership is added only when you click Share, not Link.
+**Sharing a thing shares that thing only.** Nobody is added to the project it lives in, and the dialog does not offer it. To give someone the project, share the project itself or add them in its Members list, with one of the [[Project roles]].
 
 **Don't ask again** skips the link reminder on this instance; it neither links projects automatically nor changes permissions. Reset it in Preferences → Notifications → Cloud link prompt when sharing.

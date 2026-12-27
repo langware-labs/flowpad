@@ -14,6 +14,8 @@ from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS, BLOCK_SPECS
 
 #: A fence line as CommonMark reads it: up to three spaces of indent, then the marker and the info string.
 _FENCE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+#: The tag line of a block's body, readable even when the body is not.
+_TAG_LINE = re.compile(r"""^tag:[ \t]*["']?([^\s"'#]+)""", re.MULTILINE)
 
 
 @dataclass
@@ -27,6 +29,7 @@ class Block:
     spec: Optional[Any] = None
     problems: list[str] = field(default_factory=list)
     indent: str = ""  # what the fence is indented by (a block inside a list item)
+    written_tag: str = ""  # the tag as the body spells it, also when the block is not valid
 
     @property
     def tag(self) -> str:
@@ -99,9 +102,11 @@ def parse_blocks(text: str, path: Path) -> list[Block]:
     for fence in scan_fences(text, BLOCK_KINDS):
         try:
             spec, problems = validate(fence.info, yaml.safe_load(fence.body))
-        except yaml.YAMLError as exc:
+        except (yaml.YAMLError, ValueError) as exc:  # ValueError: a date that does not exist
             spec, problems = None, [f"invalid YAML: {str(exc).splitlines()[0]}"]
-        blocks.append(Block(path, fence.line, fence.end_line, fence.info, spec, problems, fence.indent))
+        tag_line = _TAG_LINE.search(fence.body)
+        blocks.append(Block(path, fence.line, fence.end_line, fence.info, spec, problems, fence.indent,
+                            tag_line.group(1) if tag_line else ""))
     return blocks
 
 

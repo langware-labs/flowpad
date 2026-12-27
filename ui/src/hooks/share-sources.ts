@@ -89,8 +89,8 @@ export interface ShareSource {
    *  project invitation whose accept materializes and clones it. */
   accessGrantRef?: TypeId;
   /** Sharing a thing (an asset, artifact, file or folder): a new conversation
-   *  titled "<Name> has shared <thing>", git or copy by project membership, and
-   *  an invite link at the end. */
+   *  titled "<Name> has shared <thing>", and an invite link at the end. It shares
+   *  that thing only — nobody is added to the project it lives in. */
   shareAsThing?: boolean;
   /** The entity whose type may need a step before the share (``pre_share`` action: a credential
    *  needs its project's secret manager). The dialog asks the backend first and shows that step

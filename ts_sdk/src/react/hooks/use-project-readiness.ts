@@ -18,7 +18,7 @@ export function useProjectSetupLeft(projectId: string | null | undefined): numbe
     : 0;
 }
 
-/** How many of `projectId`'s dependencies Flowpad cloned are behind their remote — updates waiting,
+/** How many of `projectId`'s dependencies (cloned by Flowpad, or Local) are behind their remote — updates waiting,
  *  never "setup required". 0 when none, unknown, or the answer is another project's. */
 export function useProjectUpdatesPending(projectId: string | null | undefined): number {
   const readiness = useProjectReadiness();

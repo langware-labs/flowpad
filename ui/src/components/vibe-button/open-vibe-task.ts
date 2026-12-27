@@ -86,7 +86,7 @@ async function newChat(task: VibeTask, from: DockPointer | null): Promise<Agenti
   };
   const agent = task.agent ? await shippedAgent(task.agent) : null;
   if (agent) {
-    const { process_id } = await agent.use(projectId, false, {
+    const { process_id } = await agent.use(projectId, false, undefined, {
       name: name ?? task.title,
       instructions: vibeTaskInstructions(task, from),
       context_key: task.chatKey,

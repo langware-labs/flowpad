@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,6 +89,29 @@ def test_markdown_projection_is_db_free_and_drops_local_or_unknown_fields(tmp_pa
     assert "/Users/alice/private" not in str(projection.model_dump(mode="json"))
 
 
+def test_a_setting_removed_from_agent_json_travels_as_cleared(tmp_path: Path) -> None:
+    """Enforced turned off, a model cleared: the key leaves the file, and the hub must drop its value too."""
+    _git(tmp_path, "init", "-q")
+    asset_id = mint_uuid()
+    bot = tmp_path / "agentic-assets" / "agent" / "bot"
+    bot.mkdir(parents=True)
+
+    def fields(**settings) -> dict:
+        document = {"type": "agent", "id": asset_id, "title": "Bot", **settings}
+        (bot / "agent.json").write_text(json.dumps(document), encoding="utf-8")
+        origin = _origin("agentic-assets/agent/bot")
+        return project_asset_tree(
+            entity_type="agent", expected_id=asset_id, checkout_root=tmp_path, origin=origin
+        ).fields
+
+    held = fields(model="claude-sonnet-5-6", enforced=["model"])
+    assert (held["model"], held["enforced"]) == ("claude-sonnet-5-6", ["model"])
+    cleared = fields()
+    assert "model" in cleared and cleared["model"] is None
+    assert "enforced" in cleared and cleared["enforced"] is None
+    assert "identity_typeid" not in cleared, "what the document does not own is never cleared"
+
+
 def test_filesystem_reader_needs_no_entity_resolution_and_does_not_write(tmp_path: Path, monkeypatch) -> None:
     _git(tmp_path, "init", "-q")
     asset_id = mint_uuid()
@@ -153,5 +177,7 @@ def test_an_agent_whose_system_prompt_links_outside_the_checkout_is_refused(tmp_
     (bot / "system_prompt.md").unlink()
     (bot / "shared.md").write_text("You are Bot.\n")
     (bot / "system_prompt.md").symlink_to("shared.md")  # a link that stays inside the checkout is fine
-    fields = project_asset_tree(entity_type="agent", expected_id=asset_id, checkout_root=repo, origin=_origin("agents/bot")).fields
+    fields = project_asset_tree(
+        entity_type="agent", expected_id=asset_id, checkout_root=repo, origin=_origin("agents/bot")
+    ).fields
     assert fields.get("system_prompt", "").strip() == "You are Bot."

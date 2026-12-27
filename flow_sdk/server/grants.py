@@ -36,6 +36,7 @@ from flow_sdk.server.service_proxy import (
     TICKET_MAX_AGE,
     Grant,
     sign_grant,
+    signed_at,
 )
 from flow_sdk.server.service_proxy import (
     check_grant as _check_signed,
@@ -69,9 +70,11 @@ def _grant_key(secret: str, nonce: str) -> str:
 def check_ticket(
     value: Optional[str], *, audience: Optional[str] = None, secret: Optional[str] = None, now: Optional[int] = None
 ) -> tuple[str, Optional[Grant]]:
-    """THE ticket rule: ``(reason, grant)``, signed with the gate secret, a minute old at most, for *audience*
-    (any door when None). The reason is words for the Forbidden page; it names no secret."""
+    """THE ticket rule: ``(reason, grant)``, signed with the gate secret, a minute old at most, not from before a
+    revocation, for *audience* (any door when None). The reason is words for the Forbidden page; it names no secret."""
     reason, grant = _check_signed(value, secret or _secret(), now=int(now or time.time()), max_age=TICKET_MAX_AGE)
+    if value and grant is not None and is_revoked(grant, issued=signed_at(value)):
+        return "revoked", None
     return _at_door(reason, grant, audience)
 
 
@@ -96,10 +99,11 @@ def check_cookie(
     moment = int(now or time.time())
     key = _grant_key(secret, _BOOT_NONCE) if secret else None
     # The browser returns the cookie exactly as it was set: percent-encoded (``set_cookie_header``).
-    reason, grant = _check_signed(unquote(value) if value else value, key, now=moment, max_age=GRANT_MAX_AGE)
+    value = unquote(value) if value else value
+    reason, grant = _check_signed(value, key, now=moment, max_age=GRANT_MAX_AGE)
     if reason == "bad-signature":
         return "bad-signature (from before a restart, or another box)", None
-    if grant is not None and is_revoked(grant, now=moment):
+    if value and grant is not None and is_revoked(grant, issued=signed_at(value)):
         return "revoked", None
     return _at_door(reason, grant, audience)
 
@@ -160,25 +164,27 @@ def exchange(ticket: Optional[str], *, audience: str, landing: str, conn: HTTPCo
 
 # ── what the hub revoked since ───────────────────────────────────────────────
 
-#: ``(caller or None, endpoint id) → until``. None = every caller on that endpoint, the visitor's too.
-_revoked: dict[tuple[Optional[str], str], float] = {}
+#: ``(caller or None, endpoint id) → when``. None = every caller on that endpoint, the visitor's too.
+_revoked: dict[tuple[Optional[str], str], int] = {}
 
 
 def revoke(caller: Optional[str], endpoints: Iterable[str], *, now: Optional[float] = None) -> int:
-    """Refuse *caller*'s grants (everyone's when None) on *endpoints* for as long as any could still be valid."""
-    moment = float(now or time.time())
+    """Refuse what *caller* (everyone when None) holds on *endpoints* as of now. Whoever the hub lets in again -- a
+    changed role, a new invitation -- comes back with a later ticket, and that one is good."""
+    moment = int(now or time.time())
     endpoints = [str(endpoint) for endpoint in endpoints]
     for endpoint in endpoints:
-        _revoked[(caller, endpoint)] = moment + GRANT_MAX_AGE
-    for key in [k for k, until in _revoked.items() if until <= moment]:
+        _revoked[(caller, endpoint)] = moment
+    # A grant from before it has expired by itself by then.
+    for key in [k for k, when in _revoked.items() if when + GRANT_MAX_AGE <= moment]:
         _revoked.pop(key, None)
     return len(endpoints)
 
 
-def is_revoked(grant: Grant, *, now: Optional[float] = None) -> bool:
-    moment = float(now or time.time())
+def is_revoked(grant: Grant, *, issued: int) -> bool:
+    """Whether the hub closed *grant*'s door on its caller at or after the second it was *issued* in."""
     return any(
-        (until := _revoked.get(key)) is not None and until > moment
+        (when := _revoked.get(key)) is not None and issued <= when
         for key in ((grant.caller, grant.endpoint), (None, grant.endpoint))
     )
 

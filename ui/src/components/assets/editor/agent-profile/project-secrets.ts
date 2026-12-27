@@ -1,13 +1,13 @@
 /**
  * The agent's credentials as its Settings, the deploy dialog and a deployment's Settings show them — names only.
  *
- * Names are project Credentials the agent requires (`agent.json` → `requirements`, kind `credential`); values live
+ * Names are project Credentials the agent requires (its requirements of kind `credential`); values live
  * in the project's hub store (`project/<id>/env-var`, write-only), which answers only which names are set. A
  * deployment may override a value on top of the project's.
  *
  * Pure and React-free: the joins are what the tests pin.
  */
-import type { AgentRequirement, CredentialsStatus, DeploymentSecretsInventory } from '@sdk';
+import type { Agent, AgentRequirement, CredentialsStatus, DeploymentSecretsInventory } from '@sdk';
 
 /** `set`: the project store holds every variable. `missing`: not yet. `undeclared`: the project declares no such Credential. */
 export type SecretStatus = 'set' | 'missing' | 'undeclared';
@@ -38,6 +38,17 @@ export function requiredCredentials(requirements: AgentRequirement[] | null | un
     out.set(req.name, [...new Set([...(out.get(req.name) ?? []), ...(req.vars ?? [])])]);
   }
   return [...out].map(([name, vars]) => ({ name, vars }));
+}
+
+/** The agent's `dependencies` with that credential among them; an entry under its name for something else stays. */
+export function withCredential(
+  dependencies: Agent['dependencies'] | null | undefined,
+  { name, vars }: DeclaredCredential,
+): Agent['dependencies'] {
+  const own = dependencies ?? {};
+  if (Object.values(own).some((need) => need.credential === name)) return own;
+  const handle = name in own ? `${name}-credential` : name;
+  return { ...own, [handle]: { credential: name, vars: Object.fromEntries(vars.map((v) => [v, v])) } };
 }
 
 /** The Credentials the project itself declares, from `credentialsService.status(projectId)`. */
@@ -95,15 +106,4 @@ export interface OverrideRow {
 export function overrideRows(required: DeclaredCredential[], inventory: DeploymentSecretsInventory): OverrideRow[] {
   const own = new Set(inventory.secrets.map((s) => s.name));
   return required.map((c) => ({ name: c.name, vars: c.vars, overridden: c.vars.some((v) => own.has(v)) }));
-}
-
-/** The deploy dialog's Secrets line: one mark per required credential, ✓ only when the project holds every value. */
-export interface DeploySecretMark {
-  name: string;
-  ok: boolean;
-}
-
-export function deploySecretMarks(rows: SecretRow[]): { marks: DeploySecretMark[]; missing: number } {
-  const marks = rows.map((r) => ({ name: r.name, ok: r.status === 'set' }));
-  return { marks, missing: marks.filter((m) => !m.ok).length };
 }

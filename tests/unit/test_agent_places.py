@@ -10,6 +10,7 @@ import json
 import subprocess
 import uuid
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -371,6 +372,7 @@ async def test_publish_force_republishes_an_agent_already_on_the_hub(tmp_path, m
 
     monkeypatch.setattr(asset_publishing, "publish_git_asset", _publish)
     monkeypatch.setattr(asset_publishing, "owning_project", _no_project)
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", AsyncMock(return_value={}))
     agent = await _agent(tmp_path, "places-publish")
     agent.remote = True
     actor = TypeId(type="user", id="11111111-2222-4333-8444-555555555555")

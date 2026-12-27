@@ -10,7 +10,6 @@ import re
 from typing import ClassVar, Optional
 
 from flow_sdk._compat import StrEnum
-from flow_sdk.schema.data_spec.phone_spec import phone_digits
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -30,6 +29,12 @@ def fold_address(address: Optional[str]) -> str:
     """Compare-form of an address or handle: trimmed, lower-case — the rule ``normalize_email`` applies to
     an email, for any handle. The one fold: the projection recognises our own addresses with it too."""
     return (address or "").strip().lower()
+
+
+def phone_digits(text: object) -> str:
+    """The digits of a whole number however it is written (``+972 50-000-0000``); ``""`` when it is not one."""
+    digits = re.sub(r"[\s\-().]", "", str(text or "")).removeprefix("+")
+    return digits if digits.isascii() and digits.isdigit() else ""
 
 
 def person_key(kind: AddressKind, channel: str, address: Optional[str]) -> str:

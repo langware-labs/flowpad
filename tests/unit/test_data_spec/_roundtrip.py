@@ -24,11 +24,10 @@ from flow_sdk.fs_store.serializer.fields import asset_class as _asset_class
 from flow_sdk.fs_store.serializer.fields import unwrap_annotation as _unwrap
 from flow_sdk.schema.data_spec import DataSpec
 from flow_sdk.schema.data_spec._form import is_shape_form
-from flow_sdk.schema.data_spec.dock_pointer_spec import DockPointerSpec
-from flow_sdk.schema.data_spec.io.native import Binary, FreeForm, Text
-from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 from flow_sdk.schema.data_spec.credential_spec import SignInMethodSpec
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
+from flow_sdk.schema.data_spec.dock_pointer_spec import DockPointerSpec
+from flow_sdk.schema.data_spec.io.native import Binary, FreeForm, Text
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
 
@@ -44,8 +43,6 @@ def sample(name: str, annotation: Any, default: Any) -> Any:
     if is_shape_form(annotation):
         # A ``ShapeForm`` field holds the authoring FORM, not a class.
         return {f"{name}_k": "string", f"{name}_n": ["int"]}
-    if ann is PhoneNumberSpec:  # validated digits: a "<name>-v" placeholder is not a number
-        return PhoneNumberSpec(country_code="972", number="500000000")
     if ann is DockPointerSpec:  # a real tab: the view must be one, and the file named by its project
         return DockPointerSpec(viewType="project", pointer="p/editor/html/vfs/project-p/a.html")
     if ann is RequirementSpec:  # a closed `kind`: the sampler names one
@@ -53,7 +50,9 @@ def sample(name: str, annotation: Any, default: Any) -> Any:
     if ann is SignInMethodSpec:  # exactly one of values or a connection: the sampler names a connection
         return SignInMethodSpec(label=f"{name}-label", connection={"provider": f"{name}-provider"})
     if ann is DependencySpec:  # exactly one target: the sampler names one
-        return DependencySpec(kind=f"{name}-kind", match={f"{name}_field": f"{name}-v"}, optional=True, why=f"{name}-why")
+        return DependencySpec(
+            kind=f"{name}-kind", match={f"{name}_field": f"{name}-v"}, optional=True, why=f"{name}-why"
+        )
     if isinstance(ann, type) and issubclass(ann, DataSpec):  # a field whose VALUE is a shape
         # `OVERRIDES` is keyed by class everywhere else (``populate``'s own top-level
         # loop); a shape reached only THROUGH another field's annotation — never
@@ -125,8 +124,11 @@ def sample(name: str, annotation: Any, default: Any) -> Any:
         from flow_sdk.schema.data_spec.webapp_spec import WebappProxyServing  # noqa: PLC0415
 
         return WebappProxyServing(
-            type="proxy", start_cmd=f"{name}-v --port {{port}}", health=f"/{name}-h",
-            ports={"local": {"port": 4321, "required": False}}, install_check=f"{name}-deps",
+            type="proxy",
+            start_cmd=f"{name}-v --port {{port}}",
+            health=f"/{name}-h",
+            ports={"local": {"port": 4321, "required": False}},
+            install_check=f"{name}-deps",
         )
     if getattr(ann, "__name__", "") == "TypeId":
         return ann(f"skill-{mint_uuid()}")
@@ -238,15 +240,17 @@ def _register_builtin_defaults() -> None:
         "data_source": None,
         "path": None,
         "spec": DatasetSpec.parse({"rows": [{"input": "file_ref", "output": "file_ref"}]}),
-        "rows": [row_cls(
-            kind=RowKind.EVAL,
-            input=FileRef(path="input.txt"),
-            output=[FileRef(path="output-1.txt"), FileRef(path="output-2.txt")],
-            # `kind` rides in row.json.metadata and is lifted-but-preserved on read
-            # (the grammar's reserved-keys rule), so an authored row carries it too.
-            metadata={"note": 1, "kind": "eval", "input.json": {"metadata": {"pages": 3}, "data": {}}},
-            data={"x": 1},
-        )],
+        "rows": [
+            row_cls(
+                kind=RowKind.EVAL,
+                input=FileRef(path="input.txt"),
+                output=[FileRef(path="output-1.txt"), FileRef(path="output-2.txt")],
+                # `kind` rides in row.json.metadata and is lifted-but-preserved on read
+                # (the grammar's reserved-keys rule), so an authored row carries it too.
+                metadata={"note": 1, "kind": "eval", "input.json": {"metadata": {"pages": 3}, "data": {}}},
+                data={"x": 1},
+            )
+        ],
     }
     # the written dir is named 0001, which re-mints the row id and sets its key — compare rows without them
     COMPARE[Dataset] = {
