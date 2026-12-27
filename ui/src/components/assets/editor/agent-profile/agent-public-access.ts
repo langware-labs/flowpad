@@ -1,4 +1,5 @@
 import {
+  clearPublicAccess,
   cloudManager,
   getPublicAccess,
   setPublicAccess,
@@ -10,6 +11,27 @@ import { useEffect, useRef, useState } from 'react';
 
 /** The visitor stamp `visitor-sandbox` is reached through on the hub. */
 const VISITOR_RUNNER_ROLE = 'runner';
+
+const rolesOf = (role: string | null) =>
+  (role ?? '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter(Boolean);
+
+/** Whether the visitor stamp lets anyone with the link view the agent: `runner` alone is what link and codes need. */
+export const linkCanView = (role: string | null) => rolesOf(role).some((r) => r !== VISITOR_RUNNER_ROLE);
+
+/**
+ * Nobody views the agent by its link any more. Answers the visitor stamp as it is now. It is read again first: sharing
+ * a deployment writes `runner` into the same stamp, and that stays.
+ */
+export async function stopLinkView(agent: Agent): Promise<string | null> {
+  const { roles } = await getPublicAccess(agent.typeId, 'visitor');
+  const access = roles.includes(VISITOR_RUNNER_ROLE)
+    ? await setPublicAccess(agent.typeId, 'visitor', [VISITOR_RUNNER_ROLE])
+    : await clearPublicAccess(agent.typeId, 'visitor');
+  return access.roles.join(', ') || null;
+}
 
 /** What sharing starts on: each person's budget, and how many machines may be open at once. */
 export const DEFAULT_CAP_USD = 2;
@@ -87,10 +109,7 @@ export async function turnOnPublicDeployments(
     ...(api_source ? { api_source, api_limits } : {}),
   };
   await agent.enablePublicDeployments({ ...kept, ...setup });
-  const held = (role ?? '')
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean);
+  const held = rolesOf(role);
   if (held.includes(VISITOR_RUNNER_ROLE)) return role;
   const access = await setPublicAccess(agent.typeId, 'visitor', [...held, VISITOR_RUNNER_ROLE]);
   return access.roles.join(', ') || null;

@@ -25,6 +25,7 @@ import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
+import { AgentViewers } from './AgentViewers';
 import { ShareDeploymentDialog } from './ShareDeploymentDialog';
 import { SharePeopleDialog } from './SharePeopleDialog';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
@@ -110,6 +111,7 @@ export function AgentPublished({
         </div>
       )}
       <SharedBefore agent={agent} />
+      <AgentViewers agent={agent} />
       {sharing &&
         (sharing.agent_mode === AgentMode.Private ? (
           <ShareDeploymentDialog agent={agent} deployment={sharing} onClose={() => setSharing(null)} />

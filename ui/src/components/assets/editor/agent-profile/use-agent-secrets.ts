@@ -2,13 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataContext } from '@sdk';
 import { credentialsService, Project, type Agent, type AgentRequirement } from '@sdk';
 
-import {
-  projectCredentials,
-  requiredCredentials,
-  secretRows,
-  type DeclaredCredential,
-  type SecretRow,
-} from './project-secrets';
+import { projectCredentials, requiredCredentials, secretRows, type SecretRow } from './project-secrets';
 
 export interface AgentSecrets {
   /** The agent's project, or null for an agent in no project (nothing to set then). */
@@ -19,7 +13,7 @@ export interface AgentSecrets {
   setNames: Set<string>;
   /** Of those, the ones the agent requires, by a credential or by name: what each of its machines is given. */
   given: string[];
-  /** The store could not be read: `setNames` and `given` are empty and say nothing. */
+  /** `given` is not all of it: the store, or what a credential needed by name brings, could not be read. */
   unread: boolean;
   reload: () => Promise<void>;
 }
@@ -89,21 +83,27 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
       setRows([]);
       return;
     }
-    const [held, declared] = await Promise.all([
+    const [held, known] = await Promise.all([
       project.secretNames().catch(() => null),
       !dataContext.caps.localFiles || required.length === 0
-        ? Promise.resolve<DeclaredCredential[] | null>(null)
+        ? null
         : credentialsService
             .status(project.id)
-            .then(projectCredentials)
+            // A credential needed by its name alone brings the variables it is declared with, here or by the user.
+            .then((status) => ({
+              declared: projectCredentials(status),
+              brought: status.credentials
+                .filter((c) => required.some((r) => r.name === c.name))
+                .flatMap((c) => c.vars.map((v) => v.env_var)),
+            }))
             .catch(() => null),
     ]);
     if (read !== reads.current) return;
     const names = held ?? [];
     setSetNames(new Set(names));
-    setGiven(requiredVars(needs).filter((v) => names.includes(v)));
-    setUnread(held === null);
-    setRows(secretRows(required, declared, names));
+    setGiven([...new Set([...requiredVars(needs), ...(known?.brought ?? [])])].filter((v) => names.includes(v)));
+    setUnread(held === null || (!known && required.some((r) => r.vars.length === 0)));
+    setRows(secretRows(required, known && known.declared, names));
   }, []);
 
   useEffect(() => {

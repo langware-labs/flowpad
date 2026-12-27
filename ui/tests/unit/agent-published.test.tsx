@@ -24,6 +24,15 @@ vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
     isLoading: false,
   }),
 }));
+const removeMember = vi.hoisted(() => vi.fn());
+vi.mock('@src/hooks/use-members', () => ({
+  useMembers: (typeId: { type: string } | null) => ({
+    members: (typeId && rosters[typeId.type]) ?? [],
+    ready: true,
+    removeMember,
+    refresh: () => Promise.resolve(),
+  }),
+}));
 
 import { AgentPublished } from '@src/components/assets/editor/agent-profile/AgentPublished';
 import { __resetActivityStoreForTest, handleActivitySnapshot } from '@src/store/activity-store';
@@ -57,7 +66,18 @@ const running = (mode: AgentMode) => {
 let settings: Record<string, unknown> | null;
 let calls: [string, Record<string, unknown>][];
 let namesRefused: boolean;
+let requirements: object[];
+/** The visitor stamp, and the rosters of the agent and of its project. */
+let stamp: string[];
+let rosters: Record<string, object[]>;
 beforeEach(() => {
+  stamp = ['reader'];
+  rosters = {};
+  requirements = [
+    // Half set, and one asked for by name: both reach the machine all the same.
+    { kind: 'credential', name: 'stripe', vars: ['STRIPE_KEY', 'STRIPE_HOOK'] },
+    { kind: 'variable', name: 'PLAIN' },
+  ];
   settings = null;
   namesRefused = false;
   calls = [];
@@ -71,15 +91,12 @@ beforeEach(() => {
     if (action === 'rename_public_code' && namesRefused) return Promise.reject(new Error('the hub is offline'));
     if (action === 'add_public_codes')
       return Promise.resolve({ codes: [{ id: 'c1', code: 'ABCD-EFGH', last4: 'EFGH', name: '' }] });
-    if (action === 'requirements')
-      return Promise.resolve([
-        // Half set, and one asked for by name: both reach the machine all the same.
-        { kind: 'credential', name: 'stripe', vars: ['STRIPE_KEY', 'STRIPE_HOOK'] },
-        { kind: 'variable', name: 'PLAIN' },
-      ]);
+    if (action === 'requirements') return Promise.resolve(requirements);
+    if (action === 'visitor' && info.method === 'PUT') stamp = body.roles as string[];
+    if (action === 'visitor' && info.method === 'DELETE') stamp = [];
     if (action === 'secrets') return Promise.resolve({ secrets: [{ name: 'OWN_KEY' }] });
     if (action === 'public_deployments') return Promise.resolve({ settings, codes: [], deployments: [] });
-    return Promise.resolve({ audience: 'visitor', roles: ['reader'] });
+    return Promise.resolve({ audience: 'visitor', roles: stamp });
   });
 });
 afterEach(() => {
@@ -178,7 +195,64 @@ describe('Shared before it had a deployment to share from', () => {
   });
 });
 
+describe('Shared as an agent, before its deployments were', () => {
+  const confirm = async (row: string) => {
+    fireEvent.click(await screen.findByTestId(`agent-viewer-remove-${row}`));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  };
+
+  it('names who was added to it, not whoever sees it through the project, and takes them out', async () => {
+    const roles = ['reader'];
+    const team = { user_id: 'u-team', name: 'Teammate', roles };
+    rosters = {
+      agent: [{ user_id: 'u-noa', name: 'Noa', roles }, team, { user_id: 'u-own', name: 'Owner', roles: ['owner'] }],
+      project: [team],
+    };
+    stamp = [];
+    show();
+    const list = await screen.findByTestId('agent-viewers');
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual(['Noa']);
+    await confirm('u-noa');
+    await waitFor(() => expect(removeMember).toHaveBeenCalledWith('u-noa'));
+  });
+
+  it('closes the link to viewers, and keeps what a deployment shared since opened by the same link', async () => {
+    show();
+    await screen.findByTestId('agent-viewer-remove-link');
+    stamp = ['reader', 'runner'];
+    await confirm('link');
+    await waitFor(() => expect(screen.queryByTestId('agent-viewers')).toBeNull());
+    expect(stamp).toEqual(['runner']);
+  });
+
+  it('a link with nothing else on it is closed whole', async () => {
+    show();
+    await confirm('link');
+    await waitFor(() => expect(screen.queryByTestId('agent-viewers')).toBeNull());
+    expect(stamp).toEqual([]);
+  });
+});
+
 describe('Share a private deployment', () => {
+  it('names the keys of a credential the agent needs by its name alone', async () => {
+    requirements = [{ kind: 'credential', name: 'jira', vars: [] }];
+    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue(['JIRA_TOKEN', 'UNUSED']);
+    const jira = { name: 'jira', scope: 'user', vars: [{ env_var: 'JIRA_TOKEN' }] };
+    const status = vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [jira] } as never);
+    show(deployment(AgentMode.Private));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('JIRA_TOKEN, OWN_KEY'));
+    cleanup();
+    status.mockRejectedValue(new Error('offline'));
+    show(deployment(AgentMode.Private));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('could not be read'));
+  });
+
   it('says which keys everyone let in can read, before anyone is', async () => {
     vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue(['STRIPE_KEY', 'PLAIN', 'UNUSED']);
     vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);

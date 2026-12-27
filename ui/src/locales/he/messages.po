@@ -6179,6 +6179,7 @@ msgid "Anyone with access can open this {entityType} directly via the link below
 msgstr "כל אחד עם גישה יכול לפתוח את {entityType} ישירות דרך הקישור למטה."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Anyone with the link"
 msgstr "כל מי שיש לו את הקישור"
@@ -8179,6 +8180,10 @@ msgstr "יכול לפענח"
 #~ msgid "Can view"
 #~ msgstr "יכול לצפות"
 
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
+msgid "Can view this agent, from when it was shared directly:"
+msgstr "יכולים לצפות בסוכן הזה, מאז ששותף ישירות:"
+
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Can’t find what you need? Send us a question and a person will get back to you."
 msgstr "לא מצאתם את מה שחיפשתם? שלחו לנו שאלה ומישהו יחזור אליכם."
@@ -8225,6 +8230,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
@@ -12140,6 +12146,7 @@ msgstr "לא ניתן היה לדחות את ההודעה"
 msgid "Could not release the message"
 msgstr "לא ניתן היה לשחרר את ההודעה"
 
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
@@ -33084,6 +33091,7 @@ msgstr "סשן עובד מרוחק"
 msgid "remote: {remote}"
 msgstr "remote: {remote}"
 
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/conversation/MessageBubble.tsx
@@ -33111,6 +33119,7 @@ msgstr "הסרה"
 #. placeholder {0}: c.label
 #. placeholder {0}: m.name || m.email || ''
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/conversation/ParticipantsLine.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
@@ -33133,7 +33142,9 @@ msgstr "להסיר את {0} מ-{1}?"
 #~ msgid "Remove {0} from the list"
 #~ msgstr ""
 
+#. placeholder {0}: removing.name
 #. placeholder {0}: removing?.name || removing?.email || ''
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 msgid "Remove {0}?"
 msgstr "להסיר את {0}?"
@@ -39392,6 +39403,10 @@ msgstr "עדיין עובד — ממתין לענן. זה עשוי לקחת דק
 msgid "Stop"
 msgstr "עצרו"
 
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
+msgid "Stop access by link?"
+msgstr "להפסיק את הגישה דרך הקישור?"
+
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Stop background work"
 msgstr "עצרו עבודת רקע"
@@ -41815,6 +41830,10 @@ msgstr ""
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 msgid "They are still in the list — Execute to try again."
 msgstr "הם עדיין ברשימה — יש ללחוץ על «הרצה» כדי לנסות שוב."
+
+#: src/components/assets/editor/agent-profile/AgentViewers.tsx
+msgid "They can no longer view this agent. To give access again, share one of its deployments."
+msgstr "לא תהיה להם יותר אפשרות לצפות בסוכן הזה. כדי לתת גישה שוב, אפשר לשתף אחת מהפריסות שלו."
 
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "They get the invitation as a message."
