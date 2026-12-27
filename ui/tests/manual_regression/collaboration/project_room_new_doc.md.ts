@@ -115,7 +115,8 @@ test.describe('Project doc creation — entity API', () => {
 
     const firstRow = page.locator('tr:has(td)').first();
     if (await firstRow.isVisible({ timeout: adjusted(10_000) }).catch(() => false)) {
-      await firstRow.click();
+      // The Name cell, not the row: a narrow row's centre is the Scope badge, which opens the folder instead.
+      await firstRow.locator('td').first().click();
       // markdown has an editor → an asset_ref-backed row click navigates to the editor route.
       // Preserve this navigation oracle's existing callback and polling budget.
       // eslint-disable-next-line @typescript-eslint/require-await
