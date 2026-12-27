@@ -228,6 +228,10 @@ const atXtermPoint = async (page: Page, form: Form, act: (point: Point) => Promi
       .poll(
         async () => {
           const now = await screen.innerText();
+          // The reply turn's spinner and timer repaint every second for as long as the model takes.
+          // Its answer is not under test: stop it, so the screen can settle.
+          if (now.includes('esc to interrupt'))
+            await page.locator('.xterm:visible .xterm-helper-textarea').first().press('Escape');
           const same = now === last;
           last = now;
           return same;
@@ -316,7 +320,7 @@ test.beforeAll(async () => {
   await mkdir(join(root, '.claude'), { recursive: true });
   await writeFile(
     join(root, '.claude', 'settings.json'),
-    JSON.stringify({ permissions: { deny: ['Bash', 'Edit', 'Write', 'NotebookEdit'] } }),
+    JSON.stringify({ permissions: { deny: ['Bash', 'Edit', 'Write', 'NotebookEdit', 'Read', 'Glob', 'Grep'] } }),
   );
   await setWorkdirTrust(root, true);
   const rq = await apiContext();
