@@ -126,10 +126,19 @@ export interface PublicDeploymentSettings {
   wrong_code_limit_per_hour: number;
   llm_source: string | null;
   cap_usd: number | null;
+  /** The project whose help desk answers the people it is shared with. */
+  helpdesk_project_id?: string | null;
+  /** The `api_endpoint` each person gets an allocation of, and its ceiling: together or not at all. */
+  api_source?: string | null;
+  api_limits?: Record<string, number | null> | null;
 }
 
-/** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. */
-export interface PublicDeploymentSetup {
+/** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. The hub stores it
+ *  whole: a setting left out is cleared. */
+export interface PublicDeploymentSetup extends Pick<
+  PublicDeploymentSettings,
+  'helpdesk_project_id' | 'api_source' | 'api_limits'
+> {
   mode: PublicDeploymentMode;
   /** The private deployment being shared: every machine it opens is a copy of this one. */
   deployment_id?: string;

@@ -532,6 +532,11 @@ msgstr ""
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {חבילה אחת לא מעודכנת} other {# חבילות לא מעודכנות}}"
 
+#. placeholder {0}: sharedWith.length
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+msgid "{0, plural, one {# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
+msgstr "{0, plural, one {אדם # נוסף בשם, והגישה שלו נשמרת גם כשהשיתוף כבוי. אפשר להסיר אותו בכפתור שתפו, בעמוד הסוכן.} other {# אנשים נוספו בשם, והגישה שלהם נשמרת גם כשהשיתוף כבוי. אפשר להסיר אותם בכפתור שתפו, בעמוד הסוכן.}}"
+
 #. placeholder {0}: people.length
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -2183,6 +2188,10 @@ msgstr ""
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "{name} shows this code."
 msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added"
+msgstr "{name} נוסף"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but another desk answers first"
@@ -7739,6 +7748,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/chart/ExcalidrawChartView.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
@@ -9130,6 +9140,7 @@ msgstr "מתבצע שכפול של המאגר ואינדוקס שלו."
 msgid "Cloning…"
 msgstr "משבוט…"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -11931,6 +11942,7 @@ msgstr "לא ניתן להגדיר את Git"
 msgid "Could not set up vault {vault}"
 msgstr "לא ניתן היה להגדיר את הכספת {vault}"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not share"
@@ -15885,9 +15897,13 @@ msgid "Everyone you add works with the same agent, on the same machine. Their in
 msgstr "כל מי שתוסיפו עובד עם אותו סוכן, על אותה מכונה. ההזמנה שלהם פותחת איתו שיחה."
 
 #. placeholder {0}: keys.join(', ')
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
 msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
 msgstr "כל מי שיקבל גישה יוכל לקרוא את המפתחות האלה במכונה שלו: <0>{0}</0>"
+
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
+msgid "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
+msgstr "כל מי שיקבל גישה יוכל לקרוא את המפתחות של הסוכן הזה במכונה שלו. לא ניתן היה לקרוא את רשימת המפתחות."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -20263,6 +20279,10 @@ msgstr "לא נדרשים פרטי גישה."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "הסוכן יופעל שוב בפעם הבאה שהפרויקט ייפתח."
+
+#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
+msgid "It runs on your own machine."
+msgstr "הוא רץ על המכונה שלכם."
 
 #: src/components/conversation/it-reply.ts
 msgid "IT session · done"
@@ -27075,6 +27095,10 @@ msgstr "רק קבצים כמו"
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "כאן מוצגים רק ערכי רתמה — יש להפעיל את \"Show all\" כדי לראות את הכול."
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "Only its owner can share it"
+msgstr "רק הבעלים יכול לשתף"
+
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
 msgstr "רק השורה שלו נמצאת ב-hub: הפרויקט המפרסם עדיין לא מקושר לענן."
@@ -29160,6 +29184,11 @@ msgstr "אנשים יכולים לפתוח עותק משלהם של הסוכן �
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
 #~ msgstr "אנשים מחוץ לפרויקט יכולים להריץ אותו מקישור ההפעלה רק עם פריסה ציבורית. כל אחד מקבל מכונה משלו, במימון של עד ${DEFAULT_CAP_USD} מ-{0}."
+
+#. placeholder {0}: people.join(', ')
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "People who already have their own machine of {0} keep it without this variable. New machines get it from the next version you publish."
+msgstr "מי שכבר קיבל מכונה משלו של {0} ממשיך בלי המשתנה הזה. מכונות חדשות יקבלו אותו החל מהגרסה הבאה שתפרסמו."
 
 #: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 msgid "People who write to it on {title} reach this agent."
@@ -31650,6 +31679,7 @@ msgstr "סשן עובד מרוחק"
 msgid "remote: {remote}"
 msgstr "remote: {remote}"
 
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageFormCard.tsx
@@ -31696,6 +31726,11 @@ msgstr "להסיר את {0} מ-{1}?"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Remove {0} from the list"
 #~ msgstr ""
+
+#. placeholder {0}: removing?.name || removing?.email || ''
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
+msgid "Remove {0}?"
+msgstr "להסיר את {0}?"
 
 #: src/components/agents/AllowedSendersEditor.tsx
 msgid "Remove {a}"
@@ -36505,6 +36540,10 @@ msgstr "יש להתחבר כדי לראות למי יש גישה."
 msgid "Sign in to see who's a member"
 msgstr "התחברו כדי לראות מי החברים"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "Sign in to share this agent"
+msgstr "התחברו כדי לשתף את הסוכן הזה"
+
 #: src/components/conversation/task-it.tsx
 msgid "Sign in to share this task."
 msgstr ""
@@ -39458,6 +39497,10 @@ msgstr "ההתקנה במכונה שלכם נכשלה."
 #~ msgid "The internal agent"
 #~ msgstr "הסוכן הפנימי"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "The invitation was not sent. Try again."
+msgstr "ההזמנה לא נשלחה. נסו שוב."
+
 #: src/components/conversation/ItOperationChip.tsx
 msgid "The IT operation: every send under this name lands in this conversation."
 msgstr "פעולת ה-IT: כל שליחה בשם הזה נכנסת לשיחה הזו."
@@ -39780,6 +39823,10 @@ msgstr "ההעלאה של השולח לא הושלמה. בקשו מ-{firstName} 
 msgid "The server now runs v{runningVersion}; this page is still v{pageVersion}."
 msgstr "השרת רץ כעת בגרסה v{runningVersion}; הדף הזה עדיין בגרסה v{pageVersion}."
 
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "The session could not be opened."
+msgstr "לא ניתן לפתוח את הסשן."
+
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "לסשן יש פעילות חדשה מאז הניתוח האחרון — הריצו ניתוח חדש (הניתוחים הקודמים נשמרים)"
@@ -39958,6 +40005,10 @@ msgstr ""
 msgid "The worker exited immediately after launch, so auto-relaunch is paused. Retry to launch it again."
 msgstr "העובד יצא מיד לאחר ההפעלה, ולכן ההפעלה מחדש האוטומטית מושהית. נסו שוב כדי להפעיל אותו מחדש."
 
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
+msgid "Their machine is deleted, with everything on it. This cannot be undone."
+msgstr "המכונה שלהם נמחקת, עם כל מה שיש בה. אי אפשר לבטל את זה."
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/automations/IfThenGraphic.tsx
@@ -40067,6 +40118,10 @@ msgstr ""
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "They reported"
 msgstr "הם דיווחו"
+
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "They were added before, and could not be given access again."
+msgstr "הם נוספו בעבר, ולא ניתן היה לתת להם גישה שוב."
 
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "They were sent before this Flowpad could receive them — get them now, it takes a moment."

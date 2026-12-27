@@ -532,6 +532,11 @@ msgstr "{0, plural, one {# new message since} other {# new messages since}}"
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {# package is behind} other {# packages are behind}}"
 
+#. placeholder {0}: sharedWith.length
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+msgid "{0, plural, one {# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
+msgstr "{0, plural, one {# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
+
 #. placeholder {0}: people.length
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -2183,6 +2188,10 @@ msgstr "{name} not found"
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "{name} shows this code."
 msgstr "{name} shows this code."
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added"
+msgstr "{name} was added"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but another desk answers first"
@@ -7739,6 +7748,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/chart/ExcalidrawChartView.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
@@ -9130,6 +9140,7 @@ msgstr "Cloning the repo and indexing it."
 msgid "Cloning…"
 msgstr "Cloning…"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -11931,6 +11942,7 @@ msgstr "Could not set up Git"
 msgid "Could not set up vault {vault}"
 msgstr "Could not set up vault {vault}"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not share"
@@ -15885,9 +15897,13 @@ msgid "Everyone you add works with the same agent, on the same machine. Their in
 msgstr "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
 
 #. placeholder {0}: keys.join(', ')
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
 msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
 msgstr "Everyone you let in can read these keys on their machine: <0>{0}</0>"
+
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
+msgid "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
+msgstr "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -20263,6 +20279,10 @@ msgstr "It needs no credentials."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "It runs again the next time the project opens."
+
+#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
+msgid "It runs on your own machine."
+msgstr "It runs on your own machine."
 
 #: src/components/conversation/it-reply.ts
 msgid "IT session · done"
@@ -27075,6 +27095,10 @@ msgstr "Only files like"
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "Only harness entries here — enable “Show all” to view them."
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "Only its owner can share it"
+msgstr "Only its owner can share it"
+
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
 msgstr "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
@@ -29160,6 +29184,11 @@ msgstr "People can open their own copy of this agent."
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
 #~ msgstr "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
+
+#. placeholder {0}: people.join(', ')
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "People who already have their own machine of {0} keep it without this variable. New machines get it from the next version you publish."
+msgstr "People who already have their own machine of {0} keep it without this variable. New machines get it from the next version you publish."
 
 #: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 msgid "People who write to it on {title} reach this agent."
@@ -31650,6 +31679,7 @@ msgstr "Remote Worker Session"
 msgid "remote: {remote}"
 msgstr "remote: {remote}"
 
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageFormCard.tsx
@@ -31696,6 +31726,11 @@ msgstr "Remove {0} from {1}?"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Remove {0} from the list"
 #~ msgstr "Remove {0} from the list"
+
+#. placeholder {0}: removing?.name || removing?.email || ''
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
+msgid "Remove {0}?"
+msgstr "Remove {0}?"
 
 #: src/components/agents/AllowedSendersEditor.tsx
 msgid "Remove {a}"
@@ -36505,6 +36540,10 @@ msgstr "Sign in to see who has access."
 msgid "Sign in to see who's a member"
 msgstr "Sign in to see who's a member"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "Sign in to share this agent"
+msgstr "Sign in to share this agent"
+
 #: src/components/conversation/task-it.tsx
 msgid "Sign in to share this task."
 msgstr "Sign in to share this task."
@@ -39458,6 +39497,10 @@ msgstr "The install on your machine failed."
 #~ msgid "The internal agent"
 #~ msgstr "The internal agent"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "The invitation was not sent. Try again."
+msgstr "The invitation was not sent. Try again."
+
 #: src/components/conversation/ItOperationChip.tsx
 msgid "The IT operation: every send under this name lands in this conversation."
 msgstr "The IT operation: every send under this name lands in this conversation."
@@ -39780,6 +39823,10 @@ msgstr "The sender's upload didn't complete. Ask {firstName} to resend."
 msgid "The server now runs v{runningVersion}; this page is still v{pageVersion}."
 msgstr "The server now runs v{runningVersion}; this page is still v{pageVersion}."
 
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "The session could not be opened."
+msgstr "The session could not be opened."
+
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
@@ -39958,6 +40005,10 @@ msgstr "The worker cannot use {name}"
 msgid "The worker exited immediately after launch, so auto-relaunch is paused. Retry to launch it again."
 msgstr "The worker exited immediately after launch, so auto-relaunch is paused. Retry to launch it again."
 
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
+msgid "Their machine is deleted, with everything on it. This cannot be undone."
+msgstr "Their machine is deleted, with everything on it. This cannot be undone."
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/automations/IfThenGraphic.tsx
@@ -40067,6 +40118,10 @@ msgstr "They get the invitation as a message."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "They reported"
 msgstr "They reported"
+
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "They were added before, and could not be given access again."
+msgstr "They were added before, and could not be given access again."
 
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "They were sent before this Flowpad could receive them — get them now, it takes a moment."

@@ -4,6 +4,7 @@ import {
   Agent,
   AgentMode,
   ComputeNodeSize,
+  LLM_MODEL_SIZES,
   QueryRequest,
   ComputeProviderType,
   type AgentChannel,
@@ -29,6 +30,7 @@ import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
+import { normalizeVibeModelTier } from '@src/pages/flow-page/vibe-model-select';
 
 import { AgentModeFields } from './AgentModeFields';
 import { AutoPauseField, DEFAULT_IDLE_SECONDS } from './AutoPauseField';
@@ -84,8 +86,13 @@ enum SetupTab {
   Values = 'values',
 }
 
-/** What a person's own budget runs when the agent names no model: the source's medium size. */
+/** What a person's own budget runs when the agent names no size: the source's medium one. */
 const DEFAULT_PERSON_MODEL = 'md';
+
+/** The size a person's own budget runs. Never another name: that pins the budget to it, and the hub refuses one its
+ *  source does not list. */
+const personModel = (agentModel: Agent['model']) =>
+  LLM_MODEL_SIZES.find((size) => size === normalizeVibeModelTier(agentModel)) ?? DEFAULT_PERSON_MODEL;
 
 /** The pick-list row for "no main agent" — a web-only deployment. */
 const NO_AGENT = '__none__';
@@ -203,7 +210,7 @@ export function NewDeploymentDialog({
     return {
       source: endpointTypeId(personSource.id),
       cost_usd_per_day: DEFAULT_CAP_USD,
-      model: mainAgent?.model || DEFAULT_PERSON_MODEL,
+      model: personModel(mainAgent?.model),
     };
   }, [chosenAllocation, newPrivate, personSource, mainAgent?.model]);
   // The Setup step by topic. Every section stays mounted — the checklist reports readiness for Launch

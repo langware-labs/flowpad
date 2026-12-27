@@ -1,4 +1,11 @@
-import { cloudManager, getPublicAccess, setPublicAccess, type Agent, type PublicDeploymentSetup } from '@sdk';
+import {
+  cloudManager,
+  getPublicAccess,
+  setPublicAccess,
+  type Agent,
+  type PublicDeploymentSettings,
+  type PublicDeploymentSetup,
+} from '@sdk';
 import { useEffect, useRef, useState } from 'react';
 
 /** The visitor stamp `visitor-sandbox` is reached through on the hub. */
@@ -63,13 +70,23 @@ export function openPcLink(agent: Agent): string | null {
  * Turn invites on (or update their settings). Visitors reach `visitor-sandbox` only through the `runner` stamp
  * (hub policies.json, agent role `runner`): keep whatever the owner already stamped (e.g. public `reader`) and add
  * `runner`. Answers the visitor stamp as it is now.
+ *
+ * `stored`: the settings as they were read. The hub replaces them whole, so what these screens do not show (the help
+ * desk, the API budget, the wrong-code limit) is sent back as it was.
  */
 export async function turnOnPublicDeployments(
   agent: Agent,
   setup: PublicDeploymentSetup,
+  stored: PublicDeploymentSettings | null | undefined,
   role: string | null,
 ): Promise<string | null> {
-  await agent.enablePublicDeployments(setup);
+  const { helpdesk_project_id, api_source, api_limits, wrong_code_limit_per_hour } = stored ?? {};
+  const kept = {
+    ...(wrong_code_limit_per_hour != null ? { wrong_code_limit_per_hour } : {}),
+    ...(helpdesk_project_id ? { helpdesk_project_id } : {}),
+    ...(api_source ? { api_source, api_limits } : {}),
+  };
+  await agent.enablePublicDeployments({ ...kept, ...setup });
   const held = (role ?? '')
     .split(',')
     .map((r) => r.trim())

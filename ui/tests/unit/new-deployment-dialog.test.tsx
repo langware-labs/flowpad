@@ -103,9 +103,14 @@ const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const OTHER_AGENT_ID = '44444444-4444-4444-8444-444444444444';
 const other = () => new Agent({ id: OTHER_AGENT_ID, name: 'other', enabled: true });
 
-function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null, fromAgent = false) {
+function renderDialog(
+  presetMainAgentId: string | null = null,
+  recommended: string | null = null,
+  fromAgent = false,
+  model?: string,
+) {
   const project = new Project({ id: PROJECT_ID, name: 'proj' } as never);
-  projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true }), ...projectAgents.extra];
+  projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true, model }), ...projectAgents.extra];
   const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment: { id: 'dep-1' } } as never);
   vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue(projectAgents.deployed as never);
   vi.spyOn(project, 'deployDefaults').mockResolvedValue({
@@ -585,6 +590,25 @@ describe('New deployment', () => {
       ),
     );
   });
+
+  it.each([
+    ['haiku', 'sm'],
+    ['claude-opus-5-5', 'md'],
+  ])(
+    "each person's budget is a size, never the agent's %s: the hub refuses a name it does not list",
+    async (model, size) => {
+      const { deploy } = renderDialog(AGENT_ID, null, false, model);
+      pick('hourly', 'sm');
+      fireEvent.click(screen.getByTestId('new-deployment-audience-private'));
+      await waitFor(() => expect(screen.getByTestId('new-deployment-launch')).toBeEnabled());
+      fireEvent.click(screen.getByTestId('new-deployment-launch'));
+      await waitFor(() =>
+        expect(deploy).toHaveBeenCalledWith(
+          expect.objectContaining({ tokenAllocation: expect.objectContaining({ model: size }) }),
+        ),
+      );
+    },
+  );
 
   it('publishing again shows what the deployment has, and sends only what was changed here', async () => {
     projectAgents.deployed = [

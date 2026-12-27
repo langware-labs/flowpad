@@ -793,6 +793,7 @@ function RequirementRow({
             <ConnectButton
               provider={req.provider || req.name}
               group={req.group || undefined}
+              scopes={req.scopes}
               size="sm"
               className="h-6 px-2 text-xs"
               testId={`project-setup-connect-${rowId}`}

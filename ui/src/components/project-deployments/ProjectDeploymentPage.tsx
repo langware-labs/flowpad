@@ -411,9 +411,9 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
         <div className="min-h-0 flex-1 overflow-y-auto border-t px-6 py-5">
           {deployment && <DeploymentSettings project={project} deployment={deployment} mainAgent={agent} />}
         </div>
-      ) : tab === PageTab.People && agent ? (
+      ) : tab === PageTab.People && agent && deployment ? (
         <div className="min-h-0 flex-1 overflow-y-auto border-t px-6 py-5">
-          <DeploymentPeople agent={agent} deploymentId={deploymentId} />
+          <DeploymentPeople agent={agent} deployment={deployment} />
         </div>
       ) : paused ? (
         <div
@@ -457,7 +457,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
           </section>
           <section className="flex min-h-0 flex-col border-t lg:border-s lg:border-t-0" aria-label={t`Conversation`}>
             {chatting && deployment ? (
-              <DeployedAgentChatPanel agent={agent} deployment={deployment} />
+              <DeployedAgentChatPanel key={deployment.id} agent={agent} deployment={deployment} />
             ) : deployment && selected ? (
               <ThreadPane deployment={deployment} thread={selected} view={view} focusAt={focusAt} onView={setView} />
             ) : (
@@ -482,11 +482,11 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
 }
 
 /** A private deployment's people: who it was shared with, then everyone who has talked to it. */
-function DeploymentPeople({ agent, deploymentId }: { agent: Agent; deploymentId: string }) {
+function DeploymentPeople({ agent, deployment }: { agent: Agent; deployment: Deployment }) {
   const wired = useAgentChannels(agent);
   return (
     <div className="flex w-full max-w-4xl flex-col gap-6" data-testid="deployment-people">
-      <AgentAutoLaunchTab agent={agent} deploymentId={deploymentId} />
+      <AgentAutoLaunchTab agent={agent} deployment={deployment} />
       {wired && <AgentPeopleList people={wired.people ?? []} />}
     </div>
   );

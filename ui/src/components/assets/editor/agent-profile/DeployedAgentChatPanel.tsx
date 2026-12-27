@@ -135,7 +135,12 @@ export function DeployedAgentChatPanel({ agent, deployment }: { agent: Agent; de
   };
 
   const openSession = async () => {
-    void navigation.enterVibe({ processId: await startDeploymentSession(agent, deployment.id) });
+    setError(null);
+    try {
+      void navigation.enterVibe({ processId: await startDeploymentSession(agent, deployment.id) });
+    } catch (err) {
+      setError(errorMessage(err, t`The session could not be opened.`));
+    }
   };
 
   return (

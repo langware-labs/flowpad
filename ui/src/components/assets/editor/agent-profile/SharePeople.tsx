@@ -5,16 +5,19 @@
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, X } from 'lucide-react';
+import { useState } from 'react';
 
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { Button } from '@src/components/ui/button';
+import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 
 import type { SharePeopleState } from './use-share-people';
 
 export function SharePeople({ people }: { people: SharePeopleState }) {
   const { t } = useLingui();
-  const { selected, setSelected, excludeUserId, busy, problems, sharedWith, add, remove } = people;
+  const { selected, setSelected, excludeUserId, busy, problems, sharedWith, ownMachines, add, remove } = people;
+  const [removing, setRemoving] = useState<(typeof sharedWith)[number] | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -54,7 +57,7 @@ export function SharePeople({ people }: { people: SharePeopleState }) {
                 size="icon"
                 className="h-8 w-8 shrink-0 text-muted-foreground"
                 disabled={busy}
-                onClick={() => void remove(m.user_id!)}
+                onClick={() => (ownMachines ? setRemoving(m) : void remove(m.user_id!))}
                 aria-label={t`Remove ${m.name || m.email || ''}`}
                 data-testid={`share-people-remove-${m.user_id}`}
               >
@@ -64,6 +67,18 @@ export function SharePeople({ people }: { people: SharePeopleState }) {
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={t`Remove ${removing?.name || removing?.email || ''}?`}
+        description={t`Their machine is deleted, with everything on it. This cannot be undone.`}
+        confirmLabel={t`Remove`}
+        cancelLabel={t`Cancel`}
+        variant="destructive"
+        onConfirm={() => void remove(removing!.user_id!)}
+        testId="share-people-remove-confirm"
+      />
 
       {problems.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-xs text-destructive" role="alert">

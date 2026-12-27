@@ -2,7 +2,7 @@
  * Share a shared deployment: the people added talk to the same agent, on its one machine. A private one, where each
  * person gets a machine of their own, is shared in `ShareDeploymentDialog`.
  */
-import type { Deployment } from '@sdk';
+import { ComputeProviderType, type Deployment } from '@sdk';
 import { Trans } from '@lingui/react/macro';
 
 import {
@@ -19,6 +19,7 @@ import { useSharePeople } from './use-share-people';
 
 export function SharePeopleDialog({ deployment, onClose }: { deployment: Deployment; onClose: () => void }) {
   const people = useSharePeople(deployment);
+  const onOwnMachine = deployment.target.provider === (ComputeProviderType.USER_MACHINE as string);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -32,6 +33,12 @@ export function SharePeopleDialog({ deployment, onClose }: { deployment: Deploym
               Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation
               with it.
             </Trans>
+            {onOwnMachine && (
+              <>
+                {' '}
+                <Trans>It runs on your own machine.</Trans>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <SharePeople people={people} />

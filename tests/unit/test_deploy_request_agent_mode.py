@@ -118,6 +118,10 @@ async def test_a_new_private_deployment_gives_each_person_a_budget_when_the_depl
     assert await sent("private", allocation=None) is None, "released on purpose"
     assert await sent("private", deployment_id="d") is _UNSET, "one that exists keeps its budget"
     assert await sent("shared") is _UNSET
+    # A budget pinned to another name is refused by the hub, and nobody gets a machine.
+    for named, size in (("lg", "lg"), ("haiku", "sm"), ("sonnet", "md"), ("claude-opus-5-5", "md"), ("na", "md")):
+        agent.model = named
+        assert (await sent("private")).model == size, named
 
 
 async def test_planning_a_private_row_again_names_no_desks_and_says_only_what_was_asked(monkeypatch):

@@ -11,8 +11,10 @@ const llmEndpoints: { current: unknown[] } = { current: [] };
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpoints: () => ({ endpoints: llmEndpoints.current }),
 }));
+const members = vi.hoisted(() => ({ roster: [] as object[] }));
+vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: members.roster }) }));
 
-const { Agent, cloudManager, dataManager } = await import('@sdk');
+const { Agent, cloudManager, dataManager, Deployment } = await import('@sdk');
 const { AgentAutoLaunchTab } = await import('@src/components/assets/editor/agent-profile/AgentAutoLaunchTab');
 
 const AGENT_ID = '11111111-2222-4333-8444-555555555555';
@@ -168,6 +170,71 @@ describe('AgentAutoLaunchTab', () => {
     expect(await screen.findByTestId('agent-autolaunch-allow')).toBeDisabled();
     answer({ audience: 'visitor', roles: ['reader'] });
     await waitFor(() => expect(screen.getByTestId('agent-autolaunch-allow')).toBeEnabled());
+  });
+
+  it('saving keeps the help desk, the API budget and the wrong-code limit it does not show', async () => {
+    const kept = {
+      wrong_code_limit_per_hour: 7,
+      helpdesk_project_id: '44444444-4444-4444-8444-444444444444',
+      api_source: 'api_endpoint-55555555-5555-4555-8555-555555555555',
+      api_limits: { cost_usd_total: 1 },
+    };
+    const settings = { ...PAYLOAD.settings, ...kept, llm_source: 'llm_endpoint-a', cap_usd: 2 };
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info) => {
+      urls.push(info.fullActionUrl);
+      bodies.push((info.bodyParameters ?? {}) as Record<string, unknown>);
+      return Promise.resolve(
+        info.fullActionUrl.endsWith('/public_deployments')
+          ? { ...PAYLOAD, settings }
+          : { audience: 'visitor', roles: ['runner'] },
+      );
+    });
+    render(tab());
+    fireEvent.click(await screen.findByTestId('agent-invite-edit-settings'));
+    fireEvent.change(screen.getByTestId('agent-autolaunch-max'), { target: { value: '9' } });
+    await waitFor(() => expect(screen.getByTestId('agent-autolaunch-update')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('agent-autolaunch-update'));
+    await waitFor(() => expect(urls.some((u) => u.endsWith('/enable_public_deployments'))).toBe(true));
+    expect(bodies[urls.findIndex((u) => u.endsWith('/enable_public_deployments'))]).toMatchObject({
+      ...kept,
+      max_deployments: 9,
+    });
+  });
+
+  it("another deployment's codes are not managed here, even while its sharing is off; people by name are said", async () => {
+    const shared = (settings: object, codes = PAYLOAD.codes) => {
+      const next = { ...PAYLOAD, codes, deployments: [], settings: { ...PAYLOAD.settings, ...settings } };
+      vi.spyOn(dataManager, 'callAction').mockImplementation((info) =>
+        Promise.resolve(
+          info.fullActionUrl.endsWith('/public_deployments')
+            ? next
+            : info.fullActionUrl.endsWith('/secrets')
+              ? { secrets: [{ name: 'OWN_KEY' }] }
+              : { audience: 'visitor', roles: [] },
+        ),
+      );
+    };
+    const deployment = new Deployment({
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'mine',
+      target: { provider: 'e2b', scope: 'machine' },
+    } as never);
+    const here = () => <AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />;
+    members.roster = [{ user_id: 'u2', email: 'ozzie@example.com', roles: ['runner'] }];
+    const off = { allow_visitor_deployment: false, deployment_id: '66666666-6666-4666-8666-666666666666' };
+
+    shared(off);
+    render(here());
+    expect(await screen.findByTestId('agent-autolaunch-elsewhere')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-invite-lines')).toBeNull();
+    cleanup();
+
+    // Nothing of it is left: sharing can start here, and says who has access without it and which keys they read.
+    shared(off, []);
+    render(here());
+    expect(await screen.findByTestId('agent-autolaunch-allow')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-named-people')).toHaveTextContent('1 person was added by name, and keeps access');
+    expect(await screen.findByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY');
   });
 
   it('an unused code has only Revoke to offer', async () => {

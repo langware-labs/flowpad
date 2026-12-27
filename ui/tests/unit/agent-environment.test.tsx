@@ -46,7 +46,7 @@ it('a variable the project already holds is used as it is, or replaced only when
   const update = vi.fn().mockResolvedValue({});
   const inventory = () => Promise.resolve({ secrets: [], authorizations: [] });
   const machine = { isLocal: false, computeNodeId: 'n1', secretsInventory: inventory, update };
-  const ofEach = { ...machine, computeNodeId: null, agent_mode: AgentMode.Private };
+  const ofEach = { ...machine, name: 'crm-each', computeNodeId: null, agent_mode: AgentMode.Private };
   vi.spyOn(agent, 'deployments').mockResolvedValue([machine, { ...machine }, ofEach] as never);
   vi.spyOn(credentialsService, 'status').mockResolvedValue({
     credentials: [{ name: 'stripe', scope: 'project', vars: [{ env_var: 'STRIPE_KEY' }] }],
@@ -79,6 +79,8 @@ it('a variable the project already holds is used as it is, or replaced only when
   // Its machines run without it: they are offered, though the variable was not in the list before.
   expect(await screen.findByTestId('agent-env-machines-dialog')).toHaveTextContent('Which machines get it?');
   expect(screen.getByTestId('agent-env-update-all')).toHaveTextContent('Update all machines (2)');
+  // Not the private deployment's: its people keep the machines they have, which is said.
+  expect(screen.getByRole('dialog')).toHaveTextContent('their own machine of crm-each keep it without this variable');
   expect(onRequire).toHaveBeenCalledWith({ name: 'stripe', vars: ['STRIPE_KEY'] });
   expect(setSecret).not.toHaveBeenCalled();
 
@@ -89,6 +91,28 @@ it('a variable the project already holds is used as it is, or replaced only when
   type();
   fireEvent.click(await screen.findByTestId('agent-env-add-replace'));
   await waitFor(() => expect(setSecret).toHaveBeenCalledWith('STRIPE_KEY', 'mine', true));
+});
+
+it('only private deployments: adding a variable says who stays without it, with nothing to choose', async () => {
+  const agent = new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'crm' });
+  vi.spyOn(agent, 'deployments').mockResolvedValue([
+    { name: 'crm-each', isLocal: false, computeNodeId: null, agent_mode: AgentMode.Private },
+  ] as never);
+  vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);
+  vi.spyOn(credentialsService, 'save').mockResolvedValue(undefined as never);
+  const project = { id: 'p1', setSecret: vi.fn(), secretNames: () => Promise.resolve([]) };
+  const secrets = { project, rows: [], setNames: new Set(), reload: vi.fn().mockResolvedValue(undefined) };
+  render(
+    <TooltipProvider>
+      <AgentEnvironment agent={agent} secrets={secrets as never} onRequire={() => Promise.resolve(true)} />
+    </TooltipProvider>,
+  );
+  fireEvent.click(screen.getByTestId('agent-env-add'));
+  fireEvent.change(screen.getByTestId('agent-env-add-name'), { target: { value: 'STRIPE_KEY' } });
+  fireEvent.change(screen.getByTestId('agent-env-add-value'), { target: { value: 'mine' } });
+  fireEvent.click(screen.getByTestId('agent-env-add-save'));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('crm-each keep it without this variable');
+  expect(screen.queryByTestId('agent-env-update-all')).toBeNull();
 });
 
 it('a read asked for before the variable was added does not take its row away', async () => {

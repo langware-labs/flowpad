@@ -72,7 +72,11 @@ beforeEach(() => {
     if (action === 'add_public_codes')
       return Promise.resolve({ codes: [{ id: 'c1', code: 'ABCD-EFGH', last4: 'EFGH', name: '' }] });
     if (action === 'requirements')
-      return Promise.resolve([{ kind: 'credential', name: 'stripe', vars: ['STRIPE_KEY'] }]);
+      return Promise.resolve([
+        // Half set, and one asked for by name: both reach the machine all the same.
+        { kind: 'credential', name: 'stripe', vars: ['STRIPE_KEY', 'STRIPE_HOOK'] },
+        { kind: 'variable', name: 'PLAIN' },
+      ]);
     if (action === 'secrets') return Promise.resolve({ secrets: [{ name: 'OWN_KEY' }] });
     if (action === 'public_deployments') return Promise.resolve({ settings, codes: [], deployments: [] });
     return Promise.resolve({ audience: 'visitor', roles: ['reader'] });
@@ -176,11 +180,21 @@ describe('Shared before it had a deployment to share from', () => {
 
 describe('Share a private deployment', () => {
   it('says which keys everyone let in can read, before anyone is', async () => {
-    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue(['STRIPE_KEY']);
+    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue(['STRIPE_KEY', 'PLAIN', 'UNUSED']);
     vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);
     show(deployment(AgentMode.Private));
     fireEvent.click(await screen.findByTestId('item-action-share'));
-    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY'));
+    await waitFor(() =>
+      expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('STRIPE_KEY, PLAIN, OWN_KEY'),
+    );
+  });
+
+  it('keys that could not be read are still said to be readable', async () => {
+    vi.spyOn(Project.prototype, 'secretNames').mockRejectedValue(new Error('offline'));
+    vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);
+    show(deployment(AgentMode.Private));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('could not be read'));
   });
 
   it('names the hub refuses do not hold the person on the codes: a second Done leaves without them', async () => {

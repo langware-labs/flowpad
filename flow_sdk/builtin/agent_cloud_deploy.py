@@ -333,6 +333,7 @@ async def _person_allocation(ctx: DeployContext, deployment_id: Optional[str]) -
     """The budget a plan sends. A new private deployment asked for without one (the CLI) gets the publish dialog's
     default for each person, from the first budget the caller may allocate from: without it everyone spends the
     owner's own default budget, and one person can use it up for all. One that exists keeps what it has."""
+    from flow_sdk.builtin.agentic_process.model_tiers import CLAUDE_CLI_ALIASES, is_model_tier  # noqa: PLC0415
     from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
 
     private = ctx.agent is not None and ctx.mode_fields.get("agent_mode") == AgentMode.PRIVATE
@@ -341,8 +342,12 @@ async def _person_allocation(ctx: DeployContext, deployment_id: Optional[str]) -
     source = next((e for e in await fetch_hub_llm_endpoints() if e.enabled and e.can_allocate), None)
     if source is None:
         return _UNSET
+    # Always a size: any other name pins the budget to it, and the hub refuses one its source does not list.
+    size = CLAUDE_CLI_ALIASES.get(ctx.agent.model, ctx.agent.model)
     return TokenAllocationSpec(
-        source=str(source.typeid), cost_usd_per_day=PERSON_CAP_USD_PER_DAY, model=ctx.agent.model or PERSON_MODEL
+        source=str(source.typeid),
+        cost_usd_per_day=PERSON_CAP_USD_PER_DAY,
+        model=size if is_model_tier(size) else PERSON_MODEL,
     )
 
 

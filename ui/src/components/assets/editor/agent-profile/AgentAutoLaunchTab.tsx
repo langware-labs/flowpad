@@ -1,6 +1,7 @@
 import {
   LLMEndpoint,
   type Agent,
+  type Deployment,
   type PublicDeployment,
   type PublicDeploymentMode,
   type PublicDeploymentOp,
@@ -8,7 +9,7 @@ import {
   type PublicDeploymentsState,
   type PublicInviteCode,
 } from '@sdk';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ExternalLink, Loader2, Mail, MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -45,7 +46,9 @@ import {
 } from './agent-public-access';
 import { InviteCodesDialog } from './InviteCodesDialog';
 import { ItMessageDialog } from './ItMessageDialog';
+import { KeysTheyCanRead } from './KeysTheyCanRead';
 import { machineSizeName, useMachineSizeLine } from './MachineSizeChips';
+import { useSharedWith } from './use-share-people';
 
 const POLL_MS = 10_000;
 
@@ -92,15 +95,31 @@ export function inviteLines(state: PublicDeploymentsState): InviteLine[] {
   return lines;
 }
 
+/** The switch is the link and the codes only: whoever was added by name stays in when it is off. */
+function NamedPeople({ deploymentId }: { deploymentId: string }) {
+  const { sharedWith } = useSharedWith(deploymentId);
+  if (sharedWith.length === 0) return null;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="agent-named-people">
+      <Plural
+        value={sharedWith.length}
+        one="# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page."
+        other="# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page."
+      />
+    </p>
+  );
+}
+
 /** Who the agent is open to, and what they were given: its link and codes, the machines they opened, and the limits. */
 export function AgentAutoLaunchTab({
   agent,
-  deploymentId,
+  deployment,
 }: {
   agent: Agent;
   /** The private deployment it is shared from; absent for sharing that was set up before one was named. */
-  deploymentId?: string;
+  deployment?: Deployment;
 }) {
+  const deploymentId = deployment?.id;
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
   const modeLabel = useModeLabel();
@@ -199,7 +218,9 @@ export function AgentAutoLaunchTab({
 
   const enabled = state.settings?.allow_visitor_deployment === true;
   const from = state.settings?.deployment_id;
-  if (enabled && deploymentId && from && from !== deploymentId) {
+  const lines = inviteLines(state);
+  // Off there with codes or machines left is still that deployment's: Revoke and Reset here would act on them.
+  if (deploymentId && from && from !== deploymentId && (enabled || lines.length > 0)) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="agent-autolaunch-elsewhere">
         <Trans>
@@ -214,7 +235,6 @@ export function AgentAutoLaunchTab({
   const source = draft.source || (sources[0] ? endpointTypeId(sources[0].id) : '');
   const ready = roleKnown && Boolean(source) && draft.capUsd !== null && draft.capUsd > 0;
   const link = openPcLink(agent);
-  const lines = inviteLines(state);
   const activeCodes = lines.filter((l) => l.code).length;
   const nameOf = (code: PublicInviteCode) => names[code.id] ?? code.name ?? '';
   const saveName = async (code: PublicInviteCode) => {
@@ -256,11 +276,10 @@ export function AgentAutoLaunchTab({
         mode: draft.mode,
         ...(deploymentId ? { deployment_id: deploymentId } : {}),
         max_deployments: draft.max,
-        ...(state.settings ? { wrong_code_limit_per_hour: state.settings.wrong_code_limit_per_hour } : {}),
         llm_source: source,
         cap_usd: draft.capUsd as number,
       };
-      const stamped = await turnOnPublicDeployments(agent, setup, role);
+      const stamped = await turnOnPublicDeployments(agent, setup, state.settings, role);
       if (stamped !== role) setRole(stamped);
       setEditing(false);
       await load();
@@ -625,6 +644,8 @@ export function AgentAutoLaunchTab({
           </div>
         </div>
       )}
+      {deployment && <NamedPeople deploymentId={deployment.id} />}
+      <KeysTheyCanRead agent={agent} deployment={deployment} />
       <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
         <Trans>
           Each visitor gets a copy of this agent&apos;s project in their own sandbox. Review the Git history before

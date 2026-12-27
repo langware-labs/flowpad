@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, dataContext, type Agent, type Deployment, type Project } from '@sdk';
+import { AgentMode, credentialsService, dataContext, type Agent, type Deployment, type Project } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import {
@@ -49,9 +49,10 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
   const [editing, setEditing] = useState<string | null>(null);
   const [typed, setTyped] = useState<Record<string, string>>({});
   // After a value changed, or a variable was added: which machines get it. `machines`: 0 when that was not read.
-  const [changed, setChanged] = useState<Pick<MachinesDialogProps, 'name' | 'vars' | 'machines' | 'added'> | null>(
-    null,
-  );
+  const [changed, setChanged] = useState<Pick<
+    MachinesDialogProps,
+    'name' | 'vars' | 'machines' | 'added' | 'people'
+  > | null>(null);
 
   // Read again as the tab opens: a channel connected since the page did may need a credential of its own.
   useEffect(() => {
@@ -87,10 +88,13 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
   };
 
   /** A variable the agent did not have is part of its next version, which its machines take with an update: one that
-   *  does not know the variable refuses its value. */
+   *  does not know the variable refuses its value. A person's own machine of a private deployment takes no update. */
   const askWhoUpdates = async (row: SecretRow, vars: string[]) => {
-    const added = (await agent.deployments().catch(() => [])).filter((d) => takesUpdates(d) && d.computeNodeId);
-    if (added.length > 0) setChanged({ name: row.name, vars, machines: added.length, added });
+    const all = await agent.deployments().catch(() => []);
+    const added = all.filter((d) => takesUpdates(d) && d.computeNodeId);
+    const people = all.filter((d) => !d.isLocal && d.agent_mode === AgentMode.Private).map((d) => d.name);
+    if (added.length > 0 || people.length > 0)
+      setChanged({ name: row.name, vars, machines: added.length, added, people });
   };
 
   const act = async (key: string, run: () => Promise<unknown>) => {
@@ -284,6 +288,8 @@ interface MachinesDialogProps {
   machines: number;
   /** The agent did not have this variable: the deployments that run without it, not on an old value. */
   added?: Deployment[];
+  /** With `added`: the private deployments, whose people's machines stay on the version they started with. */
+  people?: string[];
   onClose: () => void;
 }
 
@@ -295,8 +301,16 @@ async function updateAll([first, ...rest]: Deployment[]) {
 
 /** A value changed: re-place it on every machine (paused ones at their next start), or only on new ones. A variable
  *  that was added reaches a machine with the agent's new version. */
-export function MachinesDialog({ project, name, vars, machines, added, onClose }: MachinesDialogProps) {
+export function MachinesDialog({ project, name, vars, machines, added, people = [], onClose }: MachinesDialogProps) {
   const { t } = useLingui();
+  // Only private deployments: there is nothing to choose, only something to know.
+  const told = added?.length === 0;
+  const stay = people.length > 0 && (
+    <Trans>
+      People who already have their own machine of {people.join(', ')} keep it without this variable. New machines get
+      it from the next version you publish.
+    </Trans>
+  );
   const [busy, setBusy] = useState(false);
   const pick = async (scope: 'all' | 'new') => {
     setBusy(true);
@@ -320,32 +334,47 @@ export function MachinesDialog({ project, name, vars, machines, added, onClose }
       <DialogContent data-testid="agent-env-machines-dialog">
         <DialogHeader>
           <DialogTitle>
-            {added ? t`${name} was added. Which machines get it?` : t`New value for ${name}. Which machines get it?`}
+            {told
+              ? t`${name} was added`
+              : added
+                ? t`${name} was added. Which machines get it?`
+                : t`New value for ${name}. Which machines get it?`}
           </DialogTitle>
           <DialogDescription>
-            {added
-              ? t`The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes.`
-              : machines === 0
-                ? t`Its machines may have the old value. Paused ones get it when they next start.`
-                : machines === 1
-                  ? t`1 machine has the old value. A paused one gets it when it next starts.`
-                  : t`${machines} machines have the old value. Paused ones get it when they next start.`}
+            {told
+              ? stay
+              : added
+                ? t`The machines it already runs on do not have it. Updating them publishes this version of the agent, and commits and pushes your changes.`
+                : machines === 0
+                  ? t`Its machines may have the old value. Paused ones get it when they next start.`
+                  : machines === 1
+                    ? t`1 machine has the old value. A paused one gets it when it next starts.`
+                    : t`${machines} machines have the old value. Paused ones get it when they next start.`}
           </DialogDescription>
+          {!told && stay && <p className="text-sm text-muted-foreground">{stay}</p>}
         </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void pick('new')}
-            data-testid="agent-env-only-new"
-          >
-            <Trans>Only new machines</Trans>
-          </Button>
-          <Button size="sm" disabled={busy} onClick={() => void pick('all')} data-testid="agent-env-update-all">
-            {machines === 0 ? t`Update all machines` : t`Update all machines (${machines})`}
-          </Button>
-        </DialogFooter>
+        {told ? (
+          <DialogFooter>
+            <Button size="sm" onClick={onClose} data-testid="agent-env-told-close">
+              <Trans>Close</Trans>
+            </Button>
+          </DialogFooter>
+        ) : (
+          <DialogFooter className="gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void pick('new')}
+              data-testid="agent-env-only-new"
+            >
+              <Trans>Only new machines</Trans>
+            </Button>
+            <Button size="sm" disabled={busy} onClick={() => void pick('all')} data-testid="agent-env-update-all">
+              {machines === 0 ? t`Update all machines` : t`Update all machines (${machines})`}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

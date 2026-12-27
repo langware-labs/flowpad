@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataContext } from '@sdk';
-import { credentialsService, Project, type Agent } from '@sdk';
+import { credentialsService, Project, type Agent, type AgentRequirement } from '@sdk';
 
 import {
   projectCredentials,
@@ -17,6 +17,10 @@ export interface AgentSecrets {
   rows: SecretRow[] | null;
   /** Variable names the project's hub store holds a value for. */
   setNames: Set<string>;
+  /** Of those, the ones the agent requires, by a credential or by name: what each of its machines is given. */
+  given: string[];
+  /** The store could not be read: `setNames` and `given` are empty and say nothing. */
+  unread: boolean;
   reload: () => Promise<void>;
 }
 
@@ -42,6 +46,11 @@ export function useAgentProjectId(agent: Agent | null): string | null {
   return own ?? (repo ? fromRepo : null);
 }
 
+/** Every variable the agent requires: its credentials', and each one asked for by name. */
+const requiredVars = (needs: AgentRequirement[] | null | undefined): string[] => [
+  ...new Set((needs ?? []).flatMap((r) => (r.kind === 'credential' ? r.vars : r.kind === 'variable' ? [r.name] : []))),
+];
+
 /**
  * The agent's credentials joined with the project's Credentials and the project's hub store — names only.
  * The project's own declarations are read on this computer; the hub page cannot, so nothing reads as undeclared there.
@@ -55,6 +64,8 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
   );
   const [rows, setRows] = useState<SecretRow[] | null>(null);
   const [setNames, setSetNames] = useState<Set<string>>(new Set());
+  const [given, setGiven] = useState<string[]>([]);
+  const [unread, setUnread] = useState(false);
 
   // Read for the agent as it is NOW, and only the newest read is shown: a caller that just added one holds a `reload`
   // from before it, whose answer would hide the added row.
@@ -73,11 +84,13 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
     const required = requiredCredentials(needs);
     if (!project || !(required.length > 0 || needs?.some((r) => r.kind === 'variable'))) {
       setSetNames(new Set());
+      setGiven([]);
+      setUnread(false);
       setRows([]);
       return;
     }
-    const [names, declared] = await Promise.all([
-      project.secretNames().catch(() => [] as string[]),
+    const [held, declared] = await Promise.all([
+      project.secretNames().catch(() => null),
       !dataContext.caps.localFiles || required.length === 0
         ? Promise.resolve<DeclaredCredential[] | null>(null)
         : credentialsService
@@ -86,7 +99,10 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
             .catch(() => null),
     ]);
     if (read !== reads.current) return;
+    const names = held ?? [];
     setSetNames(new Set(names));
+    setGiven(requiredVars(needs).filter((v) => names.includes(v)));
+    setUnread(held === null);
     setRows(secretRows(required, declared, names));
   }, []);
 
@@ -94,5 +110,5 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
     void reload();
   }, [reload, project, agent?.id, agent?.updated_date, agent?.requirements]);
 
-  return { project, rows, setNames, reload };
+  return { project, rows, setNames, given, unread, reload };
 }

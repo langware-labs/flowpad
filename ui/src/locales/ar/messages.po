@@ -532,6 +532,11 @@ msgstr ""
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, zero {لا حزم غير محدَّثة} one {حزمة واحدة غير محدَّثة} two {حزمتان غير محدَّثتين} few {# حزم غير محدَّثة} many {# حزمة غير محدَّثة} other {# حزمة غير محدَّثة}}"
 
+#. placeholder {0}: sharedWith.length
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+msgid "{0, plural, one {# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
+msgstr "{0, plural, one {أُضيف شخص # بالاسم، ويبقى وصوله حتى عند إيقاف المشاركة. يمكن إزالته بزر مشاركة في صفحة الوكيل.} other {أُضيف # أشخاص بالاسم، ويبقى وصولهم حتى عند إيقاف المشاركة. يمكن إزالتهم بزر مشاركة في صفحة الوكيل.}}"
+
 #. placeholder {0}: people.length
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -2183,6 +2188,10 @@ msgstr ""
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "{name} shows this code."
 msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added"
+msgstr "تمت إضافة {name}"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but another desk answers first"
@@ -7739,6 +7748,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/chart/ExcalidrawChartView.tsx
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
@@ -9130,6 +9140,7 @@ msgstr "جاري استنساخ المستودع وفهرسته."
 msgid "Cloning…"
 msgstr "جارِ الاستنساخ…"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
@@ -11931,6 +11942,7 @@ msgstr "تعذر إعداد Git"
 msgid "Could not set up vault {vault}"
 msgstr "تعذّر إعداد الخزنة {vault}"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/conversation/DiagnosisCard.tsx
 msgid "Could not share"
@@ -15885,9 +15897,13 @@ msgid "Everyone you add works with the same agent, on the same machine. Their in
 msgstr "كل من تضيفه يعمل مع الوكيل نفسه، على الجهاز نفسه. دعوته تفتح محادثة معه."
 
 #. placeholder {0}: keys.join(', ')
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
 msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
 msgstr "يمكن لكل من تمنحه الوصول قراءة هذه المفاتيح على جهازه: <0>{0}</0>"
+
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
+msgid "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
+msgstr "يمكن لكل من تمنحه الوصول قراءة مفاتيح هذا الوكيل على جهازه. تعذّرت قراءة قائمة المفاتيح."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -20263,6 +20279,10 @@ msgstr "لا يحتاج إلى بيانات اعتماد."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "سيُشغَّل مجدداً في المرة القادمة التي يُفتح فيها المشروع."
+
+#: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
+msgid "It runs on your own machine."
+msgstr "يعمل على جهازكم."
 
 #: src/components/conversation/it-reply.ts
 msgid "IT session · done"
@@ -27075,6 +27095,10 @@ msgstr "الملفات المشابهة فقط لـ"
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "توجد هنا إدخالات Harness فقط — يمكن تفعيل \"عرض الكل\" لعرضها."
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "Only its owner can share it"
+msgstr "يمكن للمالك فقط مشاركته"
+
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "Only its row is on the hub: the publishing project isn't linked to the cloud yet."
 msgstr "الصف فقط موجود على المركز: المشروع الناشر غير مربوط بالسحابة بعد."
@@ -29160,6 +29184,11 @@ msgstr "يمكن للأشخاص فتح نسختهم الخاصة من هذا ا�
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "People outside the project can run it from the Launch link only with a public deployment. Each gets a machine of their own, funded up to ${DEFAULT_CAP_USD} from {0}."
 #~ msgstr "لا يمكن للأشخاص من خارج المشروع تشغيله من رابط التشغيل إلا بنشر عام. يحصل كل منهم على جهاز خاص به، بتمويل يصل إلى ${DEFAULT_CAP_USD} من {0}."
+
+#. placeholder {0}: people.join(', ')
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "People who already have their own machine of {0} keep it without this variable. New machines get it from the next version you publish."
+msgstr "من لديه بالفعل جهازه الخاص من {0} يستمر من دون هذا المتغير. ستحصل عليه الأجهزة الجديدة بدءًا من الإصدار التالي الذي تنشره."
 
 #: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
 msgid "People who write to it on {title} reach this agent."
@@ -31650,6 +31679,7 @@ msgstr "جلسة العامل البعيد"
 msgid "remote: {remote}"
 msgstr "remote: {remote}"
 
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/task/TaskAttachments.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageFormCard.tsx
@@ -31696,6 +31726,11 @@ msgstr "إزالة {0} من {1}؟"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "Remove {0} from the list"
 #~ msgstr ""
+
+#. placeholder {0}: removing?.name || removing?.email || ''
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
+msgid "Remove {0}?"
+msgstr "إزالة {0}؟"
 
 #: src/components/agents/AllowedSendersEditor.tsx
 msgid "Remove {a}"
@@ -36505,6 +36540,10 @@ msgstr "يُرجى تسجيل الدخول لمعرفة من لديه صلاحي
 msgid "Sign in to see who's a member"
 msgstr "تسجيل الدخول لرؤية الأعضاء"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "Sign in to share this agent"
+msgstr "سجّل الدخول لمشاركة هذا الوكيل"
+
 #: src/components/conversation/task-it.tsx
 msgid "Sign in to share this task."
 msgstr ""
@@ -39458,6 +39497,10 @@ msgstr "فشل التثبيت على جهازك."
 #~ msgid "The internal agent"
 #~ msgstr "الوكيل الداخلي"
 
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "The invitation was not sent. Try again."
+msgstr "لم تُرسل الدعوة. حاول مرة أخرى."
+
 #: src/components/conversation/ItOperationChip.tsx
 msgid "The IT operation: every send under this name lands in this conversation."
 msgstr "عملية IT: كل إرسال بهذا الاسم يصل إلى هذه المحادثة."
@@ -39780,6 +39823,10 @@ msgstr "لم يكتمل رفع المُرسِل. اطلبوا من {firstName} �
 msgid "The server now runs v{runningVersion}; this page is still v{pageVersion}."
 msgstr "يعمل الخادم الآن بالإصدار v{runningVersion}؛ وما زالت هذه الصفحة بالإصدار v{pageVersion}."
 
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "The session could not be opened."
+msgstr "تعذّر فتح الجلسة."
+
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "توجد أنشطة جديدة في الجلسة منذ آخر تحليل — يمكن إجراء تحليل جديد (وتبقى التحليلات السابقة محفوظة)"
@@ -39958,6 +40005,10 @@ msgstr ""
 msgid "The worker exited immediately after launch, so auto-relaunch is paused. Retry to launch it again."
 msgstr "خرج العامل فور تشغيله، لذا أُوقفت إعادة التشغيل التلقائي مؤقتًا. أعيدوا المحاولة لتشغيله مرة أخرى."
 
+#: src/components/assets/editor/agent-profile/SharePeople.tsx
+msgid "Their machine is deleted, with everything on it. This cannot be undone."
+msgstr "يُحذف جهازهم مع كل ما عليه. لا يمكن التراجع عن ذلك."
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/automations/IfThenGraphic.tsx
@@ -40067,6 +40118,10 @@ msgstr ""
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "They reported"
 msgstr "أبلغوا"
+
+#: src/components/assets/editor/agent-profile/use-share-people.ts
+msgid "They were added before, and could not be given access again."
+msgstr "أُضيفوا من قبل، وتعذّر منحهم الوصول مرة أخرى."
 
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "They were sent before this Flowpad could receive them — get them now, it takes a moment."

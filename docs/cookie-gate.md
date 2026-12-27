@@ -146,8 +146,10 @@ handed a ticket for another door answers 403.
 `{"caller": "<typeid>" | null, "endpoints": ["<id>", …]}`, presented with the gate secret as the
 machine header — a grant holder cannot revoke anybody. The hub posts it the moment someone's standing
 narrows (a member removed, a role lowered, a public stamp withdrawn, a placement deleted); the named
-caller's grants on those endpoints (everyone's, when `null`) are refused from then on. The denylist
-lives in the process: it only has to outlive the grants it refuses, and those die with the boot nonce.
+caller's grants on those endpoints (everyone's, when `null`), and a ticket not traded yet, are refused if
+they were issued up to that second. One issued later is good: whoever the hub lets in again (a changed
+role, a new invitation) comes back with a new ticket. The denylist lives in the process: it only has to
+outlive the grants it refuses, and those die with the boot nonce.
 
 ## Cookie attributes
 
