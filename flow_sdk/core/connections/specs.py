@@ -98,6 +98,8 @@ async def _account_rows(row, user, base: ConnectionSpec) -> list[ConnectionSpec]
                 "credential_ref": name or "",
                 "granted_scopes": await granted_scopes(row.name, user, name=name) if held else (),
             }
+        if account.get("needs_reauth"):
+            update |= {"state": ConnectionState.NEEDS_REAUTH, "connected": False}
         out.append(base.model_copy(update=update))
     return out
 

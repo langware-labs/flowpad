@@ -467,6 +467,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                     "provider": provider,
                     "oauth_request_id": request_id,
                     "group": scope_group.name,
+                    "account_key": scope_group.account or None,
                     "status": OAuthMessageStatus.SUCCESS.value,
                 }
             )
@@ -648,6 +649,7 @@ async def _handle_wait_callback(provider: str, state: str) -> ApiResponse:
             code=result.code or None,
             message=result.detail or None,
             identity=result.identity or None,
+            account_key=result.account_key or None,
         )
     return ApiSuccessResponse(data=data)
 
@@ -668,6 +670,7 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
     async def produce() -> Optional["AuthFlowResult"]:
         hub = await hub_wait_auth(provider, flow_id)
         status = str(hub.get("status") or "error").lower()
+        account = str(hub.get("account_key") or "")
         if status in {"pending", "polling"}:
             return None
         if status == "success":
@@ -675,7 +678,6 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
             from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
 
             known = flows.get_flow(flow_id)
-            account = str(hub.get("account_key") or "")
             stored_as = str(hub.get("credentials_name") or "")
             invalidate_hub_providers()
             names = await resolve_group(provider, known.group if known is not None else "", account)
@@ -703,6 +705,7 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
             status=flow_status,
             provider=provider,
             identity=str(hub.get("identity") or ""),
+            account_key=account,
             code=str(hub.get("code") or ""),
             detail=str(hub.get("message") or ""),
         )

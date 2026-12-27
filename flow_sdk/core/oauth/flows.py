@@ -95,6 +95,7 @@ class AuthFlowResult(DataSpec):
     status: AuthFlowStatus
     provider: str
     identity: str = ""
+    account_key: str = ""
     #: Machine-readable reason for a non-success (``access_denied``, ``timeout`` …).
     code: str = ""
     detail: str = ""
@@ -286,6 +287,7 @@ def _message_for(flow_id: str, result: AuthFlowResult) -> str:
         message=result.detail or None,
         provider=result.provider,
         identity=result.identity or None,
+        account_key=result.account_key or None,
         code=result.code or None,
     )
     return message.model_dump_json()
