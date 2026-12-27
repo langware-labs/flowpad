@@ -192,7 +192,10 @@ test('3. a mark narrows to ONE source; clicking it again restores', async ({ pag
   // (Chips draw once each row's channel resolves: wait for all of them before reading each.)
   await expect(rows.locator('[data-chip-type="source"]')).toHaveCount(PER_SOURCE);
   for (const chip of await rows.locator('[data-chip-type="source"]').all()) await expect(chip).toHaveText('Slack');
-  for (const sender of await rows.getByTestId('stream-inbox-row-sender').all()) await expect(sender).toHaveText('Bob');
+  // The name alone: the sender cell also carries the trust chip of an untrusted contact.
+  const senders = rows.getByTestId('stream-inbox-row-sender-name');
+  await expect(senders).toHaveCount(PER_SOURCE);
+  for (const sender of await senders.all()) await expect(sender).toHaveText('Bob');
   await expect(rows.filter({ hasText: /Subject \d+/ })).toHaveCount(0);
 
   // Clicking the only lit mark lights every mark again: the first page of both sources.
