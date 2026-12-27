@@ -145,7 +145,7 @@ describe('ConnectionsManager', () => {
     h.providers = [{ name: 'google', display_name: 'Google', icon: undefined }];
     h.grants = { google: 'held' };
     h.statuses = { google: 'AVAILABLE' };
-    const gmail = { provider: 'google', group: 'gmail', kind: 'oauth', display_name: 'Google — Gmail', scopes: [] };
+    const gmail = { provider: 'google', group: 'gmail', kind: 'oauth', display_name: 'Google — Gmail', scopes: ['mail.read'] };
     h.connections = [
       { provider: 'google', group: 'drive', kind: 'oauth', state: 'connected', connected: true, display_name: 'Google', scopes: [] },
       { ...gmail, state: 'connected', connected: true, identity: 'work@example.com', account_key: 'id-work' },
@@ -155,15 +155,20 @@ describe('ConnectionsManager', () => {
 
     expect(screen.getByTestId('connection-account-google:gmail').textContent).toBe('work@example.com');
     expect(screen.getByTestId('connection-account-google:gmail:id-home').textContent).toBe('home@example.com');
-    // A further account's sign-in names it; the group's first is the one read when none is named.
+    // Connect requests this group's scopes for the selected account.
     await userEvent.click(screen.getByTestId('connection-connect-google:gmail:id-home'));
     expect(h.connect).toHaveBeenLastCalledWith('google:gmail:id-home', 'google', undefined, {
       group: 'gmail',
       account: 'id-home',
+      scopes: ['mail.read'],
     });
     await userEvent.click(screen.getByTestId('connection-more-google:gmail'));
     await userEvent.click(await screen.findByTestId('connection-add-account-google:gmail'));
-    expect(h.connect).toHaveBeenLastCalledWith('google:gmail', 'google', undefined, { addAccount: true, group: 'gmail' });
+    expect(h.connect).toHaveBeenLastCalledWith('google:gmail', 'google', undefined, {
+      addAccount: true,
+      group: 'gmail',
+      scopes: ['mail.read'],
+    });
     h.connections = null;
   });
 

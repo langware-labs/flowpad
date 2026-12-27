@@ -11,6 +11,7 @@ import {
   ConnectionStatus,
   OAuthStatus,
   oauthService,
+  type OAuthConnectOptions,
   type OAuthDetachResult,
   type OAuthProvider,
   type OAuthTestResult,
@@ -50,7 +51,7 @@ interface UseOAuthConnectionReturn {
     connectionId: string,
     provider: string,
     sharedEntityVarName?: string,
-    options?: { reauthorize?: boolean; group?: string; account?: string; addAccount?: boolean },
+    options?: OAuthConnectOptions,
   ) => Promise<void>;
   /** `targetEntity` defaults to the hook's project. Pass it to attach a project
    *  that is NOT the selected one — the usage popover grants access without
@@ -283,7 +284,7 @@ export const useOAuthConnection = ({
       connectionId: string,
       provider: string,
       sharedEntityVarName?: string,
-      options: { reauthorize?: boolean; group?: string; account?: string; addAccount?: boolean } = {},
+      options: OAuthConnectOptions = {},
     ) => {
       try {
         setConnectingConnectionId(connectionId);

@@ -70,6 +70,10 @@ async def test_the_connections_list_has_a_row_per_account(monkeypatch):
     assert specs.match_provider([work, home], "google", "gmail") is work
     assert specs.match_provider([work, home], "google", "gmail", "nobody@example.com") is None
 
+    row.oauth_accounts[1]["needs_reauth"] = True
+    work, home = await specs._account_rows(row, None, base)
+    assert work.connected and not home.connected and home.state is ConnectionState.NEEDS_REAUTH
+
 
 async def test_a_source_reads_with_the_account_it_was_bound_to(monkeypatch):
     asked = []
