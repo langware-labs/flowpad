@@ -97,18 +97,15 @@ class ConversationsSource(HubConversationSource):
         Runs on sign-in, start and a deployment's start (``ensure_driver_sources``). Returns how many were made."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
+        from flow_sdk.ingest.health import ACCESS_DENIED  # noqa: PLC0415
 
         agent = await try_resolve_login_agent()
         if agent is None:
             return 0
         if await HubProxy.try_call("GET", "conversation", strict=True) is None:
             return 0
-        for held in await DataSource.get_all({"provider": cls.provider}) or []:
-            # The hub just listed the Identity's conversations, so a source parked because the login could not
-            # read is no longer a configuration error.
-            if held.health == SourceHealth.CONFIG_ERROR.value and held.error_code in (ACCESS_DENIED, REJECTED):
-                await held.poll_now()
+        # The hub just listed the Identity's conversations: a source parked because the login could not read can now.
+        await DataSource.wake_refused(cls.provider, codes=(ACCESS_DENIED, REJECTED))
         return await cls._ensure_agent_source(agent)
 
     @classmethod

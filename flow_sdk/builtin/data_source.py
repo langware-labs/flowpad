@@ -21,7 +21,7 @@ import logging
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from math import ceil
-from typing import TYPE_CHECKING, Any, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional
 
 from pydantic import computed_field, field_validator, model_validator
 
@@ -948,6 +948,21 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             # ``follow_up``: a poll already in flight may have read before the news landed — it makes one more pass.
             create_detached_task(poll_source(row, follow_up=True), name=f"source-nudge-{row.id}")
         return len(rows)
+
+    @classmethod
+    async def wake_refused(
+        cls,
+        provider: str,
+        *,
+        codes: tuple[str, ...] = (ACCESS_DENIED,),
+        reads: Callable[["DataSource"], bool] = lambda source: True,
+    ) -> None:
+        """Make due the sources of ``provider`` that a refused login parked, once that login works again. Whoever owns
+        them: every source on a machine reads with its one login, a person's and an agent's alike. ``reads`` keeps it
+        to the ones the login may read."""
+        for source in await cls.get_all({"provider": provider}) or []:
+            if source.health == SourceHealth.CONFIG_ERROR.value and source.error_code in codes and reads(source):
+                await source.poll_now()
 
     @core_action.post(action_name="request_poll")
     async def request_poll_action(self) -> ApiResponse:

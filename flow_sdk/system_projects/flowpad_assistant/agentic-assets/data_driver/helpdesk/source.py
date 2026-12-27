@@ -76,6 +76,11 @@ class HelpdeskConfig(SourceConfig):
     desk_project_id: Union[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)], ChoiceEntry]
 
 
+def _desks_in(projects: list[dict]) -> dict[str, dict]:
+    """The hub projects whose help desk is on, by id."""
+    return {str(p["id"]): p for p in projects if p.get("id") and (p.get("helpdesk") or {}).get("enabled")}
+
+
 class HelpdeskSource(HubConversationSource):
     Config = HelpdeskConfig
     provider = "helpdesk"
@@ -131,8 +136,7 @@ class HelpdeskSource(HubConversationSource):
 
     @property
     def desk(self) -> str:
-        entry = self.config.get("desk_project_id") or ""
-        return str((entry.get("id") if isinstance(entry, dict) else entry) or "").strip()
+        return choice_id(self.config.get("desk_project_id"))
 
     @property
     def root(self) -> str:
@@ -176,7 +180,7 @@ class HelpdeskSource(HubConversationSource):
         if not known:
             return []
         walk = await HubProxy.walk("project")
-        reachable = {str(p.get("id") or "") for p in walk.rows if (p.get("helpdesk") or {}).get("enabled")}
+        reachable = _desks_in(walk.rows)
         return [
             Choice(id=key, name=name, detail=detail if not walk.complete or key in reachable else NOT_ON_DESK)
             for key, name, detail in known
@@ -196,25 +200,24 @@ class HelpdeskSource(HubConversationSource):
         if try_read_agent_login():
             # An agent's own box: the agent's source on its desk came with its deploy. The box is no staffer, and a
             # source of its own here would read the same desk twice.
-            await cls._retry_refused()
+            await DataSource.wake_refused(cls.provider)
             return 0
         walk = await HubProxy.walk("project")
         driver = DataDriver.loaded(cls.provider)
         if not walk.complete or driver is None:
             return 0
-        await cls._retry_refused({str(p.get("id") or "") for p in walk.rows if (p.get("helpdesk") or {}).get("enabled")})
+        desks = _desks_in(walk.rows)
+        await DataSource.wake_refused(
+            cls.provider, reads=lambda source: choice_id(source.config.get(cls.identity_config_key)) in desks
+        )
         made = 0
-        for project in walk.rows:
-            desk = project.get("helpdesk") or {}
-            desk_id = str(project.get("id") or "").strip()
-            if not desk.get("enabled") or not desk_id:
-                continue
+        for desk_id, project in desks.items():
             # The staffer's own source: a desk agent's source on the same desk is the agent's, not theirs.
             owner = await default_owner()
             held = await DataSource.find_for_account(cls.provider, cls.identity_config_key, desk_id, owner=owner)
             if held is not None:
                 continue
-            name = str(desk.get("display_name") or project.get("name") or desk_id)
+            name = str(project["helpdesk"].get("display_name") or project.get("name") or desk_id)
             config = driver.create_config(**{cls.identity_config_key: desk_id})
             try:
                 await driver.create_source(config, name=name, owner=owner).save()
@@ -224,19 +227,6 @@ class HelpdeskSource(HubConversationSource):
                 await driver.create_source(config, name=f"{name} ({desk_id[:8]})", owner=owner).save()
             made += 1
         return made
-
-    @classmethod
-    async def _retry_refused(cls, desks: set[str] | None = None) -> None:
-        """Wake the sources a 401 parked (the hub restarted, the login lapsed, a read before the sign-in was
-        complete): the sign-in that just succeeded is the news they waited for. Whoever owns them: a desk agent
-        served on its staffer's machine reads with the same login. *desks* narrows it to those the login staffs."""
-        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-        from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
-
-        for source in await DataSource.get_all({"match": {"provider": cls.provider}}):
-            refused = source.error_code == ACCESS_DENIED and source.health == SourceHealth.CONFIG_ERROR
-            if refused and (desks is None or choice_id(source.config.get(cls.identity_config_key)) in desks):
-                await source.poll_now()
 
     # ── read: the desk ──────────────────────────────────────────────────────
     def require_ready(self) -> None:
