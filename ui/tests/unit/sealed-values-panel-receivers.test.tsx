@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { ConnectionManager, credentialsService, dataContext, type SealedCard } from '@sdk';
+import { cloudManager, ConnectionManager, credentialsService, dataContext, EventBus, type SealedCard } from '@sdk';
 import { SealedValuesPanel } from '@src/components/conversation/SealedValuesPanel';
 
 afterEach(() => {
@@ -46,7 +46,7 @@ describe('SealedValuesPanel — the sender sees Sent → Delivered → Validated
     expect(byName['Noa'].textContent).toContain('Not reported'); // an older Flowpad: delivered, no test state
   });
 
-  it('reloads live on conversation update op even when version does not change and aborts stale reads', async () => {
+  it('reads again when a sealed value arrives, not on an ordinary conversation update, and aborts stale reads', async () => {
     vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ localFiles: true } as never);
     let resolveFirst!: (v: { incoming: SealedCard[]; sent: [] }) => void;
     const signals: Array<AbortSignal | undefined> = [];
@@ -75,20 +75,20 @@ describe('SealedValuesPanel — the sender sees Sent → Delivered → Validated
 
     const convId = '11111111-1111-4111-8111-111111111111';
     const otherId = '22222222-2222-4222-8222-222222222222';
-    render(<SealedValuesPanel conversationId={convId} version="2026-12-14T10:00:00Z" members={MEMBERS} />);
+    render(<SealedValuesPanel conversationId={convId} members={MEMBERS} />);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(signals[0]?.aborted).toBe(false);
 
-    // Unrelated conversation update is ignored.
+    // An ordinary message updates the conversation, and another conversation's values change: neither is read for.
     act(() => {
-      ConnectionManager.getInstance().emit('on_data_op', `conversation-${otherId}`, 'update', undefined);
+      ConnectionManager.getInstance().emit('on_data_op', `conversation-${convId}`, 'update', undefined);
+      EventBus.emit('sealed_values.changed', `conversation:${otherId}`);
     });
     expect(spy).toHaveBeenCalledTimes(1);
 
-    // Live update for this conversation (as emitted by on_sealed_arrival -> conv.notify_updated())
-    // aborts the stale in-flight read and fetches fresh state even though `version` is unchanged.
+    // This conversation's values changed: the stale in-flight read is aborted and the state read afresh.
     act(() => {
-      ConnectionManager.getInstance().emit('on_data_op', `conversation-${convId}`, 'update', undefined);
+      EventBus.emit('sealed_values.changed', `conversation:${convId}`);
     });
     expect(spy).toHaveBeenCalledTimes(2);
     expect(signals[0]?.aborted).toBe(true);
@@ -103,5 +103,16 @@ describe('SealedValuesPanel — the sender sees Sent → Delivered → Validated
       await Promise.resolve();
     });
     expect(screen.getByTestId('sealed-card').dataset.state).toBe('pending');
+  });
+
+  it('reads again when the hub is back: a value sent while it was away is announced to nobody', () => {
+    vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ localFiles: true } as never);
+    const read = vi.spyOn(credentialsService, 'sealedState').mockResolvedValue({ incoming: [], sent: [] });
+    render(<SealedValuesPanel conversationId="c-1" members={MEMBERS} />);
+    const reads = (status: string) => {
+      act(() => void cloudManager.emit('connection_status_changed', { status, error: null }));
+      return read.mock.calls.length;
+    };
+    expect(['connected', 'verified', 'connecting', 'verified'].map(reads)).toEqual([2, 2, 2, 3]);
   });
 });
