@@ -64,8 +64,8 @@ def _open(port: int, url: str) -> str:
 _LOADED = 'new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r()))'
 
 
-def _ask(ws, method: str, **params) -> dict:
-    ws.send(json.dumps({"id": 1, "method": method, "params": params}))
+def _ask(ws, method: str, session: str = "", **params) -> dict:
+    ws.send(json.dumps({"id": 1, "method": method, "params": params, **({"sessionId": session} if session else {})}))
     return next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1 or "Crashed" in m.get("method", ""))
 
 
@@ -147,6 +147,31 @@ def test_a_run_with_its_own_tab_sees_only_that_tab(window):
         ws.send(json.dumps({"id": 1, "method": "Target.getTargets"}))
         pages = next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1)["result"]["targetInfos"]
     assert [p["targetId"] for p in pages if p["type"] == "page"] == [mine]
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+@pytest.mark.parametrize("quiet", [True, False])
+def test_a_quiet_run_s_page_sees_nobody_at_it(window, quiet):
+    """The page asks as it loads and then listens, the way a messenger decides whether an open chat is being read. A
+    click reaches it all the same. The control is what a run that is not quiet gets."""
+    from websockets.sync.client import connect
+
+    mine = _open(window, "data:text/html,<script>had = [document.hasFocus()];"
+                 "for (const t of ['mousemove', 'keydown', 'click']) addEventListener(t, () => had.push(t), {once: true})</script>")
+    with connect(f"ws://127.0.0.1:{window}/devtools/page/{mine}") as ws:
+        while _ask(ws, "Runtime.evaluate", expression="typeof had")["result"]["result"].get("value") != "object":
+            time.sleep(0.02)  # still the blank page every tab starts on
+    with connect(agent_browser._endpoint(window, mine + (agent_browser.QUIET if quiet else ""))) as run:
+        session = _ask(run, "Target.attachToTarget", targetId=mine, flatten=True)["result"]["sessionId"]
+        _ask(run, "Emulation.setFocusEmulationEnabled", session, enabled=True)
+        _ask(run, "Page.reload", session)
+        _ask(run, "Runtime.evaluate", session, expression=_LOADED, awaitPromise=True)
+        _ask(run, "Input.dispatchMouseEvent", session, type="mouseMoved", x=20, y=20)
+        _ask(run, "Input.dispatchKeyEvent", session, type="keyDown", key="Escape")
+        for press in ("mousePressed", "mouseReleased"):
+            _ask(run, "Input.dispatchMouseEvent", session, type=press, x=20, y=20, button="left", clickCount=1)
+        had = _ask(run, "Runtime.evaluate", session, expression="had", returnByValue=True)["result"]["result"]["value"]
+    assert had == ([False, "click"] if quiet else [True, "mousemove", "keydown", "click"])
 
 
 @pytest.mark.long  # ~1s: starts a real browser

@@ -60,14 +60,23 @@ floor: the newest ones), top down, until the message limit in your run details
 is reached. Below the pinned rows the list is newest first: stop at the first
 unpinned row that is clearly older than the floor.
 
-Opening a chat marks it as read on Telegram. So open only the chats you are
-going to record, one at a time, and never open one twice. If a chat you opened
-turns out to be a group, record nothing from it and go on.
+Look at a chat's row BEFORE you open it: the unread badge says how many of the
+contact's messages the account's owner has not read. The newest that many of the contact's
+messages get `"read": false`, the contact's older ones `"read": true`; no badge
+→ all `true`, a badge with no number → the newest one is `false`. Your own
+messages get no `read`. Never mark a chat as read or unread yourself.
+
+Open only the chats you are going to record, one at a time, and never open one
+twice. If a chat you opened turns out to be a group, record nothing from it and
+go on.
+
+Never press a key in the page, not even Escape: close a menu or a panel with its
+own button, or by clicking outside it.
 
 For each chat:
 
 1. Open it by going to `https://web.telegram.org/k/#<id>` in your tab — no
-   need to return to the list between chats. The chat's id is the row's number, digits only — `#123456789` is
+   need to return to the list between chats: note every row's badge before the first. The chat's id is the row's number, digits only — `#123456789` is
    `123456789`. Never use the name as the id, never guess one.
 2. Read the messages the page already shows, oldest to newest; do not scroll
    up to load older ones unless the floor is older than the first message
@@ -110,7 +119,7 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "123456789", "sender": "Dana Levi", "sender_id": "123456789", "mine": False,
+    {"conversation": "123456789", "sender": "Dana Levi", "sender_id": "123456789", "mine": False, "read": False,
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly"},
     {"conversation": "123456789", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},

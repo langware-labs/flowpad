@@ -103,7 +103,7 @@ that are set up — so the internal browser is never offered. The source's confi
 - The worker reports `no_browser` or `signed_out` when a person must act; both park the source.
 - A connector whose profile names no send persona is read only (WhatsApp Web): a send is refused
   before a worker is spent. Its reader opens one-to-one chats only, keys each by the contact's phone
-  number in digits (the API WhatsApp driver's key), and a chat it opens becomes read on WhatsApp.
+  number in digits (the API WhatsApp driver's key).
 - Telegram Web reads and sends one-to-one chats. Each chat is keyed by the peer id its chat-list row
   links to (`#<id>`: the Bot API `chat_id`, the `telegram` driver's key), so groups (negative ids)
   are skipped unopened, and Telegram's own service chat (`777000`, login codes) is never opened.
@@ -128,6 +128,14 @@ Its life is `open` → `init` → `ready` → `terminating`, and one module move
 - **Show tab** on the channel's line shows that tab (`target`), and the line reads the row's `state`.
 - One run at a time per tab: `takes_turns_on` is `<browser> tab on <site>`. Runs that ask at once (a read and a reply)
   still get the one tab: `acquire` answers one at a time per browser.
+- **A read keeps chats unread** (`keeps_unread` on the connector's profile: WhatsApp Web and Telegram Web). These sites mark an
+  open chat as read once somebody is at the page: it has focus (Playwright tells every page it has), or, on Telegram, the
+  mouse moves or a key is pressed. A reading run gets its tab `quiet`: `one_tab_cdp` tells the page nobody is at it (no
+  focus, no mouse movement, no keys; clicks work), before the page's own code runs (it is loaded once for that; told
+  later is too late). A run whose tab cannot be made quiet does not read. LinkedIn's reads mark chats as read, and so does any read
+  in the person's own browser, which Flowpad cannot tell anything.
+- **After every run** of such a channel, a send too, the tab goes back to the channel's page (`put_back`): a chat left open would have
+  the messages that arrive in it marked as read before the next read sees them.
 - **Terminating** closes the tab and deletes the row. A tab that died between runs is re-found or opened
   again on the next run.
 - A browser of the person's own (the extension driver) cannot be reached from here: its row only records

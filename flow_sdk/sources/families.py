@@ -109,6 +109,12 @@ class Channel(RecordSource):
         cls._take_capabilities(caps)
 
     @classmethod
+    def capabilities_for(cls, config: Mapping[str, Any]) -> CapabilitiesSpec:
+        """What a source with this ``config`` can do. A driver that serves several services states here what differs
+        between them; its class value holds what is true of every one."""
+        return cls.capabilities
+
+    @classmethod
     def _take_capabilities(cls, caps: Any) -> None:
         """Set the class attributes this kind of channel reads off ``capabilities``."""
 

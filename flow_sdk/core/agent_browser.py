@@ -385,9 +385,13 @@ def mcp_spec(browser: Optional[str] = None):
 TAB_FILE_ENV = "FLOWPAD_BROWSER_TAB_FILE"
 
 
+#: Beside the tab in its file: the run only looks (``OneTab``'s ``quiet``).
+QUIET = " quiet"
+
+
 def current_tab() -> Optional[str]:
-    """The run's tab now: None when the run was never given a tab (no file: it sees the whole browser, as
-    before tabs had owners), "" when its tab was taken away."""
+    """The run's tab now, ``QUIET`` after it when it is: None when the run was never given a tab (no file: it sees the
+    whole browser, as before tabs had owners), "" when its tab was taken away."""
     path = os.environ.get(TAB_FILE_ENV, "")
     try:
         return Path(path).read_text().strip() if path else None
@@ -420,18 +424,23 @@ def _load_if_dead(port: int, target: str) -> None:
 
 def _endpoint(port: int, target: str = "") -> str:
     """Where Playwright MCP attaches: the whole browser, or — for a run that has its own tab — an
-    endpoint that shows it only that tab (``one_tab_cdp``), so it never selects, and so never raises, another."""
+    endpoint that shows it only that tab (``one_tab_cdp``), so it never selects, and so never raises, another. ``target``
+    is what ``current_tab`` says: a quiet tab that cannot be made so is refused, never used as it is."""
     if not target:
         return f"http://127.0.0.1:{port}"
     from flow_sdk.core.one_tab_cdp import OneTab  # noqa: PLC0415
 
+    quiet, target = target.endswith(QUIET), target.removesuffix(QUIET)
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as resp:  # noqa: S310 -- our own port
             upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
     except (OSError, ValueError, KeyError):  # no browser on the port (the tools probe): nothing to show
         return f"http://127.0.0.1:{port}"
     _load_if_dead(port, target)
-    return f"ws://127.0.0.1:{OneTab(upstream, target).start()}/"
+    served = OneTab(upstream, target, quiet=quiet).start()
+    if not served:
+        raise AgentBrowserError("TAB_NOT_READY: this run's tab could not be got ready")
+    return f"ws://127.0.0.1:{served}/"
 
 
 def _spawn_playwright(port: int, target: str = "") -> subprocess.Popen:
@@ -528,7 +537,7 @@ def _refusal(browser: Optional[str], tab: str) -> str:
     if not tab:
         return NO_TAB
     port = status(browser).port
-    return TAB_GONE if not port or _missing(port, {tab}) else ""
+    return TAB_GONE if not port or _missing(port, {tab.removesuffix(QUIET)}) else ""
 
 
 def serve(inp, out, browser: Optional[str] = None) -> None:

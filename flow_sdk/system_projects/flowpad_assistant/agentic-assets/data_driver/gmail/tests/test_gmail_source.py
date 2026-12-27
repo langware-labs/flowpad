@@ -178,6 +178,8 @@ class _Imap:
         parts = []
         for uid, thread, raw in entries:
             if uid in wanted:
+                if not self.readonly and ("RFC822" in query or "BODY[" in query):  # IMAP: fetching a body reads it
+                    self.g.flag(uid, True)
                 body = raw if "RFC822" in query else raw.split(b"\n\n", 1)[0] + b"\r\n\r\n"
                 labels = '("\\\\Inbox")' if uid in {e[0] for e in self.g.boxes["INBOX"]} else "()"
                 named = f" X-GM-LABELS {labels}" if "X-GM-LABELS" in query else ""

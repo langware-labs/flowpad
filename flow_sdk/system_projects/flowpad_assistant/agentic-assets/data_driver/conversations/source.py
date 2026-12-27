@@ -24,7 +24,17 @@ from __future__ import annotations
 from typing import Optional
 
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.errors import Rejected
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
@@ -64,6 +74,8 @@ class ConversationsSource(HubConversationSource):
         reactions_out=False,
         reactions_per_actor=0,
         read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
         edits=Seen.NEVER,
         deletes=Seen.NEVER,
         echoes_sends=True,

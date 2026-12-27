@@ -38,7 +38,17 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Iterator, Mappi
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources.base import on_stop, positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, addresses, calendar_part
@@ -170,6 +180,8 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         reactions_out=False,
         reactions_per_actor=0,
         read_marking=True,
+        read_state=ReadState.FOLLOWED,
+        keeps_unread=True,
         edits=Seen.NEVER,
         deletes=Seen.POLL,
         echoes_sends=False,

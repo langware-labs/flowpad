@@ -41,6 +41,15 @@ class Failing(Protocol):
 
 
 @runtime_checkable
+class Reading(Protocol):
+    """The owner's own read state at the provider. A channel that polls, keeps messages unread and says what is read
+    has it."""
+
+    def read(self, external_id: str) -> None: ...
+    def unread(self, external_id: str) -> bool: ...
+
+
+@runtime_checkable
 class Removing(Protocol):
     """Somebody deletes a message, or an event, at the provider. A channel that sees deletes has it."""
 
@@ -170,6 +179,7 @@ __all__ = [
     "Failing",
     "Moving",
     "Outside",
+    "Reading",
     "Removing",
     "Repeating",
     "Taking",

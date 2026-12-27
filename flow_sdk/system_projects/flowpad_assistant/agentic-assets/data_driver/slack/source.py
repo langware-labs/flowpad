@@ -78,7 +78,17 @@ from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import ChoiceEntry, Sharing, SourceConfig, config_field
 from flow_sdk.sources.errors import (
     AccessDenied,
@@ -250,6 +260,8 @@ class SlackSource(MessageSource):
         reactions_out=True,
         reactions_per_actor=0,
         read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
         edits=Seen.PUSH,
         deletes=Seen.PUSH,
         echoes_sends=True,

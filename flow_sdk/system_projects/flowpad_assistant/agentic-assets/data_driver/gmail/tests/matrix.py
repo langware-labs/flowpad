@@ -288,6 +288,17 @@ class Double:
             self.mailbox.deliver(message.as_bytes(), thrid)
         return {"external_id": str(message["Message-ID"]), "thread": thrid}
 
+    def _uid(self, external_id: str) -> int:
+        return next(uid for uid, _, raw in self.mailbox.boxes[ALL_MAIL] if f"Message-ID: {external_id}".encode() in raw)
+
+    def read(self, external_id: str) -> None:
+        with self.lock:
+            self.mailbox.flag(self._uid(external_id), True)
+
+    def unread(self, external_id: str) -> bool:
+        with self.lock:
+            return self._uid(external_id) not in self.mailbox.seen
+
     def _thread_of(self, thread: Optional[str]) -> str:
         if thread and thread.startswith("<"):
             parent = next((t for _, t, r in self.mailbox.boxes[ALL_MAIL] if f"Message-ID: {thread}".encode() in r), None)

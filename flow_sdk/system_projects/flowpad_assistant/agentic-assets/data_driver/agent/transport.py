@@ -32,11 +32,20 @@ from flow_sdk.builtin.agentic_process.launch_health import (
 from flow_sdk.ingest.driver_runtime import ingest_run_context, message_files_root
 from flow_sdk.ingest.health import SourceError
 from flow_sdk.sources import BrowserRefused, MessageItem, ReactionItem, report_progress
-from flow_sdk.sources.errors import AccountShared
+from flow_sdk.sources.errors import AccountShared, SourceUnavailable
 from flow_sdk.sources.errors import SourceError as ContractError
 from flow_sdk.sources.values.items import ReactionData
 
-from .source import NOT_SELECTED, PERSON_FIXES, RUN_ITEMS, MachineBrowsers, browser_of, pinned_browser, profile_of
+from .source import (
+    NOT_SELECTED,
+    PERSON_FIXES,
+    RUN_ITEMS,
+    MachineBrowsers,
+    browser_of,
+    keeps_unread,
+    pinned_browser,
+    profile_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -125,9 +134,10 @@ class HarnessWorker:
         if harness:
             options["worker_type"] = harness
         proc = await deployment.create_process("", **options)
+        tab = ""
         if browser:
             browser = await require_browser(proc, pinned)
-            await give_tab(proc, browser, source_id, name, config)
+            tab = await give_tab(proc, browser, source_id, name, config, reading=True)
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
@@ -143,6 +153,7 @@ class HarnessWorker:
         finally:
             # However the run ends — finished, failed, or stopped by the engine — its worker ends with it.
             await _exit_quietly(proc)
+            await put_back(browser, tab, config)
         receipt = read_receipt(receipt_path)
         if not receipt.get("error"):
             receipt["items"] = await read_batch(batch_path, source_id)
@@ -179,12 +190,13 @@ class HarnessWorker:
         if harness:
             options["worker_type"] = harness
         proc = await deployment.create_process("", **options)
+        tab = ""
         if browser:
             try:
-                got = await require_browser(proc, pinned)
+                browser = await require_browser(proc, pinned)
             except ContractError as exc:
                 raise LaunchError.config(LaunchErrorCode.UNKNOWN, exc.message, str(harness or "")) from exc
-            await give_tab(proc, got, source_id, "", config)
+            tab = await give_tab(proc, browser, source_id, "", config)
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / SEND_RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
@@ -200,6 +212,7 @@ class HarnessWorker:
             await proc.wait()
         finally:
             await _exit_quietly(proc)
+            await put_back(browser, tab, config)
             if outbox:  # the page has the bytes now; the copies were only for its upload
                 await asyncio.to_thread(shutil.rmtree, outbox, True)
         receipt = read_receipt(receipt_path)
@@ -239,23 +252,39 @@ _REFUSALS = {
 }
 
 
-async def give_tab(proc: Any, browser: str, source_id: str, name: str, config: Mapping[str, Any]) -> None:
+async def give_tab(proc: Any, browser: str, source_id: str, name: str, config: Mapping[str, Any], *, reading: bool = False) -> str:
     """The channel's one tab in ``browser`` (its ``BrowserTab``), made ready before the worker starts and
     handed to the run's session: its browser tools see only that tab, so the run never picks a tab and
-    never raises the window. A browser that cannot give it leaves the run as before (it finds its tab)."""
+    never raises the window. A browser that cannot give it leaves the run as before (it finds its tab). A
+    ``reading`` run that keeps messages unread gets it quiet, and does not run without it. Answers the tab to
+    ``put_back`` after the run ("": none)."""
     from flow_sdk.core import browser_tabs  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
-    page = profile_of(config).page
+    page, keeps = profile_of(config).page, keeps_unread(config, browser)
+    quiet = reading and keeps
     if not page:
-        return
+        return ""
+    target = ""
     try:
         tab = await browser_tabs.acquire(browser, str(TypeId(type="data_source", id=source_id)), page, name=name)
+        target = tab.target if tab.state == "ready" else ""
     except Exception:  # noqa: BLE001 -- a run without its own tab still runs, as it did before tabs had owners
         logger.info("ingest/agent: no tab of its own for %s", source_id, exc_info=True)
-        return
-    if tab.target and tab.state == "ready":
-        browser_tabs.hand_to(proc, tab.target)
+    if target:
+        browser_tabs.hand_to(proc, target, quiet=quiet)
+    elif quiet:
+        raise SourceUnavailable("the browser did not open this channel's tab")
+    return target if keeps else ""
+
+
+async def put_back(browser: str, tab: str, config: Mapping[str, Any]) -> None:
+    """However a run ended, the tab of a channel that keeps messages unread goes back to the channel's page: a chat left
+    open there would be marked read with every message that arrives in it, before a read ever sees them."""
+    from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+    if tab:
+        await asyncio.to_thread(browser_tabs.rest, browser, tab, profile_of(config).page)
 
 
 async def require_browser(proc: Any, pinned: str) -> str:
@@ -498,7 +527,8 @@ def read_receipt(path: Path) -> dict[str, Any]:
 
 async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionItem]:
     """The worker's batch as items: each row lifted the way the write route lifts one, so a message
-    keeps the identity it had when the worker recorded it itself. No batch is nothing read."""
+    keeps the identity it had when the worker recorded it itself. No batch is nothing read. ``read`` is no field of
+    a row: it is state on the message (``MessageData.read``), and goes there."""
     from flow_sdk.ingest.ingestor import lift_page  # noqa: PLC0415
     from flow_sdk.schema.data_spec.source_item_spec import SourceItemSpec  # noqa: PLC0415
 
@@ -512,10 +542,18 @@ async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionI
         rows = json.loads(raw)
         if not isinstance(rows, list):
             raise ValueError("not a JSON list")
+        reads = [row.pop("read", None) for row in rows]
         specs = [SourceItemSpec.model_validate({**row, "data_source_id": source_id}) for row in rows]
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, AttributeError) as exc:
         raise SourceError.transient("bad_batch", f"the worker's batch is not valid: {exc}") from exc
-    return [(ReactionItem if isinstance(spec.data, ReactionData) else MessageItem)(origin=spec.origin, data=spec.data) for spec in await lift_page(specs)]
+    items = []
+    for spec, read in zip(await lift_page(specs), reads, strict=True):
+        if isinstance(spec.data, ReactionData):
+            items.append(ReactionItem(origin=spec.origin, data=spec.data))
+        else:
+            data = spec.data.model_copy(update={"read": read}) if isinstance(read, bool) else spec.data
+            items.append(MessageItem(origin=spec.origin, data=data))
+    return items
 
 
 def send_result_from(receipt: dict) -> dict:
