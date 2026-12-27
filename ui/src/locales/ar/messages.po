@@ -2384,8 +2384,8 @@ msgid "{name} has no account to sign into — it runs on an LLM key or endpoint.
 msgstr "لا يملك {name} حسابًا لتسجيل الدخول إليه، فهو يعمل بمفتاح LLM أو بنقطة نهاية."
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
-msgid "{name} is added. It needs <0>one thing from you</0> before it can bring messages in."
-msgstr "تمت إضافة {name}. يحتاج <0>أمرًا واحدًا منكم</0> قبل أن يتمكن من جلب الرسائل."
+msgid "{name} is added. It needs <0>one thing from you</0> before it can start."
+msgstr "تمت إضافة {name}. يحتاج <0>أمرًا واحدًا منكم</0> قبل أن يتمكن من البدء."
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is added. Setting it up…"

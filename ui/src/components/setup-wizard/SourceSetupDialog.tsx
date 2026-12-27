@@ -149,8 +149,7 @@ export function SourceSetupPanel({
         <p className="text-sm text-foreground" data-testid="source-setup-lead">
           {signIn ? (
             <Trans>
-              {name} is added. It needs <span className="font-medium">one thing from you</span> before it can
-              bring messages in.
+              {name} is added. It needs <span className="font-medium">one thing from you</span> before it can start.
             </Trans>
           ) : (
             <Trans>{name} is added. Setting it up…</Trans>
