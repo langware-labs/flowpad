@@ -84,7 +84,6 @@ def test_a_tool_holding_its_workers_dead_parent_pid_does_not_loop_the_scan(tmp_p
     )
     worker = psutil.Process(int(launched.stdout))
     try:
-        list(psutil.process_iter(["ppid", "create_time"]))  # psutil's first look at a process is slow; the tick's is not
         deadline = time.monotonic() + 20
         while not status.exists() and time.monotonic() < deadline:
             time.sleep(0.2)
