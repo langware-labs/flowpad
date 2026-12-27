@@ -9,7 +9,7 @@ from flow_sdk.core.connections import specs
 from flow_sdk.core.entity.entity_env.env_types import EnvVar
 from flow_sdk.core.oauth import hub_oauth
 from flow_sdk.ingest import credentials
-from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec, ConnectionState
+from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec, ConnectionState, ConnectionTestResult
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(5)]  # do not increase timeout without approval
 
@@ -69,6 +69,37 @@ async def test_the_connections_list_has_a_row_per_account(monkeypatch):
     assert specs.match_provider([work, home], "google", "gmail", "home@example.com") is home
     assert specs.match_provider([work, home], "google", "gmail") is work
     assert specs.match_provider([work, home], "google", "gmail", "nobody@example.com") is None
+
+
+async def test_cli_probe_uses_the_account_selected_from_the_catalogue():
+    work, home = _account("work@example.com", GMAIL), _account("home@example.com", HOME)
+    provider = EnvVar(name="google", ref_name="GOOGLE_OAUTH_USER_TOKEN", oauth_accounts=[work, home])
+    gmail = ConnectionSpec(
+        provider="google", group="gmail", display_name="Gmail", state=ConnectionState.CONNECTED, connected=True
+    )
+    catalogue = [
+        gmail.model_copy(update={"identity": a["identity"], "account_key": a["account_key"]})
+        for a in provider.oauth_accounts
+    ]
+    rows = [ConnectionSpec.from_wire(row.model_dump(mode="json")) for row in catalogue]
+    selected = specs.match_provider(rows, "google", "gmail", home["identity"])
+    probe = hub_oauth._of_account(hub_oauth.ScopeGroup(name="gmail"), "google", provider, selected.account_key)
+    assert probe.identity == home["identity"]
+
+
+async def test_scope_check_follows_the_tested_account_across_a_fresh_list():
+    work = ConnectionSpec(
+        provider="google", group="gmail", display_name="Gmail", state=ConnectionState.CONNECTED, connected=True,
+        account_key="work", identity="work@example.com", granted_scopes=("read", "send"),
+    )
+    home = work.model_copy(update={"account_key": "home", "identity": "home@example.com", "granted_scopes": ("read",)})
+    tested = ConnectionTestResult(ok=True, account_key=home.account_key, identity=home.identity)
+    assert specs.coverage([work, home], "google", ["send"], "gmail", tested=tested) == ("partial", ["send"])
+    assert specs.coverage([work, home], "google", ["read"], "gmail", home.identity, tested=tested) == ("connected", [])
+    replaced = work.model_copy(update={"identity": home.identity})
+    assert specs.coverage([replaced], "google", ["send"], "gmail", home.identity, tested=tested) == ("missing", [])
+    stale = home.model_copy(update={"state": ConnectionState.NEEDS_REAUTH, "connected": False})
+    assert specs.coverage([work, stale], "google", ["send"], "gmail", tested=tested) == ("needs_reauth", [])
 
 
 async def test_a_source_reads_with_the_account_it_was_bound_to(monkeypatch):

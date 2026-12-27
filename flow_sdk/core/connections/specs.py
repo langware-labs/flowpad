@@ -12,6 +12,7 @@ from flow_sdk.schema.data_spec.connection_spec import (
     ConnectionSpec,
     ConnectionStage,
     ConnectionState,
+    ConnectionTestResult,
     ConnectionTokenResult,
     ConnectionTokenStatus,
 )
@@ -247,9 +248,8 @@ class _Named(Protocol):
 _Row = TypeVar("_Row", bound=_Named)
 
 
-def match_provider(rows: Iterable[_Row], provider: str, group: str = "", account: str = "") -> Optional[_Row]:
-    """The row naming ``provider`` (and its scope ``group``; none: the provider's default, its first row; and
-    ``account``, by its key or its address; none: the group's first) — the one normalised match every lookup uses."""
+def _matching_rows(rows: Iterable[_Row], provider: str, group: str, account: str) -> list[_Row]:
+    """Resolve the default group before narrowing it to an account by key or address."""
     wanted = (provider or "").strip().lower()
     mine = [row for row in rows if row.provider.strip().lower() == wanted]
     if group:
@@ -260,14 +260,32 @@ def match_provider(rows: Iterable[_Row], provider: str, group: str = "", account
         who = account.strip().lower()
         names = lambda row: (getattr(row, "account_key", "").lower(), getattr(row, "identity", "").lower())  # noqa: E731
         mine = [row for row in mine if who in names(row)]
-    return next(iter(mine), None)
+    return mine
 
 
-def coverage(rows: Iterable[ConnectionSpec], provider: str, scopes: Iterable[str], group: str = "") -> tuple[str, list[str]]:
+def match_provider(rows: Iterable[_Row], provider: str, group: str = "", account: str = "") -> Optional[_Row]:
+    """The named account, or the first account of the selected group."""
+    matches = _matching_rows(rows, provider, group, account)
+    return matches[0] if matches else None
+
+
+def coverage(
+    rows: Iterable[ConnectionSpec],
+    provider: str,
+    scopes: Iterable[str],
+    group: str = "",
+    account: str = "",
+    *,
+    tested: ConnectionTestResult | None = None,
+) -> tuple[str, list[str]]:
     """THE answer to "is this connection connected, and does it cover these scopes": ``(state, missing)``,
     state one of ``connected`` / ``partial`` / ``needs_reauth`` / ``missing``. Scopes are checked against what
     the provider granted, else (a grant recorded before grants were kept) what the connect asked."""
-    row = match_provider(rows, provider, group)
+    matches = _matching_rows(rows, provider, group, account)
+    row = matches[0] if matches else None
+    # A fresh list can be reordered. Only a single anonymous grant has no identity to check.
+    if tested and row and (len(matches) > 1 or row.account_key or row.identity):
+        row = next((r for r in matches if tested.matches_account(r)), None)
     if row is not None and row.state is ConnectionState.NEEDS_REAUTH:
         return "needs_reauth", []
     if row is None or not row.connected:
