@@ -949,6 +949,15 @@ export class NavigationActions {
         await this.resolveLinkDock(link, source),
         process.project_id ?? source?.project_id,
       );
+      // The session's tab becomes its Vibe tab first: beside a tab still saved as a chat, the
+      // workspace address is stale and `SessionTransportSync` takes the link out of it.
+      if (dataContext.caps.terminals) {
+        if (!tabManager.sessionTab(process.id)) {
+          await presentDockTab(DockPointer.forVibeSession(process.id), { projectId: process.project_id });
+        }
+        const tab = tabManager.sessionTab(process.id);
+        if (tab && tab.vibe_mode !== 'on') await tabManager.transition(tab, ViewMode.Vibe, 'switch');
+      }
       this.openDock(dock.nestedInVibe(process.typeId.toString()));
     } catch (error) {
       notifyLinkError(error);
