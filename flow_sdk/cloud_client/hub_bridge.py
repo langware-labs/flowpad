@@ -830,6 +830,12 @@ class HubWsBridge:
                         fm_id,
                         _err,
                     )
+                    # The hub says it once, and a message that was not stored is listed nowhere here: read the
+                    # conversation from the hub now, not at the next reconnect.
+                    if not self.conversation_materialization_suppressed(conversation_id):
+                        from flow_sdk.app.actions.flow_message_action import _fetch_conversation_messages
+
+                        await _fetch_conversation_messages(conversation_id, someone_typeid)
 
             persist = asyncio.create_task(_persist_inbound())
             self._inbound_persists[fm_id] = persist

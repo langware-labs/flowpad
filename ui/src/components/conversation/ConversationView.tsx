@@ -58,6 +58,7 @@ import { useRemoteControlMachine } from '@src/components/remote-control/useRemot
 import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { SealedNoteLine, SealedValuesPanel } from './SealedValuesPanel';
+import { useConversationMessageSync } from './useConversationMessageSync';
 
 const HUB_ONLY_KINDS = new Set(['sealed_value', 'sealed_ack', 'sealed_pending', 'sealed_request']);
 /** A message the feed draws as a line (or not at all), never as a bubble. */
@@ -513,21 +514,9 @@ export function ConversationView({
     return last?.handling_by || last?.sender_name?.trim() || null;
   }, [conversation?.members, conversationMessages, memberRoster]);
 
-  // Pull this conversation's hub messages once per open (and whenever the
-  // pointer set changes — a new reply landed). The backend syncs only the
-  // new/changed messages in a single request (LWW by updated_date); the live
-  // `messagesById` query above renders whatever lands, so no per-message
-  // backfill loop or remount-keying is needed.
-  useEffect(() => {
-    // The hub page reads the hub itself; there is no local copy to pull into.
-    if (!conversationId || isHubOnly()) return;
-    void syncConversationMessages(conversationId, agentId ?? undefined).catch(() => {
-      // Hub offline / not configured — the local query still renders what we
-      // already have; avoid surfacing transient sync failures to the user.
-    });
-    // Re-sync when the pointer set changes so brand-new replies pull through.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, conversationId, pointers.map((p) => p.id).join(',')]);
+  // Pull this conversation's hub messages on open, and again only when it lists one that is not here. The live
+  // `messagesById` query above renders whatever lands.
+  useConversationMessageSync(conversationId, agentId ?? undefined, pointers, messagesLoaded ? conversationMessages : null);
 
   // Implement Plan lifecycle — spawn + watch + open. See `useImplementPlan.ts`
   // for the full lifecycle docs. The hook returns `runImplementPlan` to wire
