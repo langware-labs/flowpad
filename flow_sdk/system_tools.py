@@ -602,6 +602,17 @@ async def clear_all_data() -> ClearAllResult:
             await fsop_watcher.stop()
             await seed_service_entities()
             await fsop_watcher.start(catch_up=False)
+
+            # The other built-in rows only startup makes: the shipped tags, and the
+            # person's own Tasks channel and calendar. Both sources come back empty:
+            # what they held was rows, and the wipe deleted those.
+            from flow_sdk.builtin.tag import seed_system_tags  # noqa: PLC0415
+            from flow_sdk.stream_inbox.event_invites import ensure_user_calendar  # noqa: PLC0415
+            from flow_sdk.tasks.cos import ensure_user_tasks_channel  # noqa: PLC0415
+
+            await seed_system_tags()
+            await ensure_user_tasks_channel()
+            await ensure_user_calendar()
         except Exception as e:  # noqa: BLE001
             logger.warning(f"clear_all_data: failed to re-install service rows (non-fatal): {e}")
 
