@@ -95,6 +95,7 @@ async def hub_start_auth(
     scopes: "list[str] | tuple[str, ...]" = (),
     group: str = "",
     add_account: bool = False,
+    account: str = "",
 ) -> Optional[dict[str, Any]]:
     """Ask the hub to open an OAuth session for ``provider``.
 
@@ -103,7 +104,7 @@ async def hub_start_auth(
     asked for on top of the group's own set (what the use point needs); the hub refuses
     one its manifest does not list as optional. ``group`` names a non-default scope group
     (``resolve_group``): its consent and its token are its own. ``add_account`` makes the provider ask
-    which account, so a second one can be signed in beside the first.
+    which account. ``account`` pins a reconnect to the account already selected.
 
     Returns the hub's ``OauthClientRequestInfo`` payload, or ``None`` when the
     hub is unreachable / not logged in / does not know the provider — callers
@@ -128,7 +129,11 @@ async def hub_start_auth(
         "oauth",
         f"{provider}/auth",
         params=_params(
-            return_to=return_to, scopes=" ".join(scopes), group=group, add_account="1" if add_account else ""
+            return_to=return_to,
+            scopes=" ".join(scopes),
+            group=group,
+            account=account,
+            add_account="1" if add_account else "",
         ),
     )
     if not data.get("auth_url"):

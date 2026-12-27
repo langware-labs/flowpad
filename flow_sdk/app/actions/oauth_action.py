@@ -472,6 +472,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
             )
         from flow_sdk.cli.auth.cloud_urls import desktop_oauth_complete_url  # noqa: PLC0415
 
+        expected_account = "" if add_account else scope_group.account
         try:
             hub_payload = await hub_start_auth(
                 provider,
@@ -479,6 +480,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                 scopes=extra,
                 group=group,
                 add_account=add_account,
+                account=expected_account,
             )
         except Exception as exc:  # noqa: BLE001
             from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -517,6 +519,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                     flow_id=str(hub_payload.get("oauth_request_id") or ""),
                     initiator_connection_id=getattr(request_info, "initiator_connection_id", "") or "",
                     group=group,
+                    account=expected_account,
                 )
                 # Name the grant, so the client knows where it completes.
                 # ``CODE`` already means exactly this one — "authorization code,
@@ -672,13 +675,23 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
             from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
 
             known = flows.get_flow(flow_id)
-            # The hub says which account signed in; its token is that account's own. The catalogue read
-            # before the sign-in does not list it yet.
             account = str(hub.get("account_key") or "")
+            stored_as = str(hub.get("credentials_name") or "")
             invalidate_hub_providers()
             names = await resolve_group(provider, known.group if known is not None else "", account)
-            if names.refusal:  # a hub that names the account but does not list it yet: the group's own token
-                names = await resolve_group(provider, known.group if known is not None else "")
+            # An older single-account hub may omit both fields. Never substitute the group's first token.
+            if (
+                names.refusal
+                or names.account != account
+                or (known and known.account and known.account != account)
+                or ((account or stored_as) and names.hub_name != stored_as)
+            ):
+                return flows.AuthFlowResult(
+                    status=flows.AuthFlowStatus.ERROR,
+                    provider=provider,
+                    code="account_mismatch",
+                    detail="Could not match this sign-in to the selected account. Please reconnect.",
+                )
             await _adopt_hub_credential(
                 provider, names.local_name, names.hub_name, names.sent, names.account, names.further
             )
