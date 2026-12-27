@@ -39,6 +39,7 @@ async def test_a_writer_asks_for_drive_and_another_source_never_changes_a_reader
 
 async def test_a_source_holding_a_datasets_rows_asks_for_its_row_permission(monkeypatch):
     from flow_sdk.builtin.dataset import Dataset
+    from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source
 
     bucket = await _saved("gcs", name="rows-bucket", config={"bucket": "acme"})
     assert await scopes_for_source("google", str(bucket.id)) == [], "a bucket only read asks for nothing"
@@ -48,6 +49,7 @@ async def test_a_source_holding_a_datasets_rows_asks_for_its_row_permission(monk
 
     monkeypatch.setattr(Dataset, "get_all", kept_here)
     assert await scopes_for_source("google", str(bucket.id)) == [STORAGE_RW]
+    assert ("google", [STORAGE_RW]) in [connection_of(r) for r in await requirements_of_source(bucket)]
 
 
 async def test_a_dataset_kept_in_drive_asks_to_write_there(monkeypatch):

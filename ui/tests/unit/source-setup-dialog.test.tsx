@@ -185,7 +185,20 @@ describe('pendingConnection', () => {
     const needs = [{ kind: 'connection', name: 'google', title: 'Google', why: 'List and read the files of the configured folder.', group: 'gmail' }];
     // A refused sign-in's need names its group: Reconnect asks for that one, not the driver's default.
     expect(pendingConnection(signInTree, needs)).toEqual({
-      provider: 'google', title: 'Google', why: 'List and read the files of the configured folder.', group: 'gmail',
+      nodeId: 'connection:google', provider: 'google', title: 'Google',
+      why: 'List and read the files of the configured folder.', group: 'gmail',
+    });
+  });
+
+  it('uses the group the step checks when two sign-ins share a provider', () => {
+    const root = signInTree.root!;
+    const id = 'connection:google:calendar';
+    const grouped = { ...signInTree, root: { ...root, children: [{ ...root.children[0], id }] } };
+    const needs = ['drive', 'calendar'].map((group) => ({
+      kind: 'connection', name: 'google', title: 'Google', group, why: group,
+    }));
+    expect(pendingConnection(grouped, needs)).toMatchObject({
+      nodeId: id, provider: 'google', group: 'calendar', why: 'calendar',
     });
   });
 

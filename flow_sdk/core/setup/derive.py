@@ -8,7 +8,7 @@ places that answered these questions one at a time cannot disagree:
 | ``project-<id>`` (root) | its dependencies, connections and credentials nobody below uses, its sources, its web apps, what is declared for it | — |
 | ``dependency:<name>`` | — | ``flow dep sync`` ✓ ``flow dep check`` (``project_setup.compile_setup``) |
 | ``tool:<name>`` | — | this install's ``<name>-on-path`` op (same) |
-| ``connection:<provider>`` | — | ``flow connections connect`` ✓ ``connections test`` (same) |
+| ``connection:<provider>[:<group>]`` | — | ``flow connections connect`` ✓ ``connections test`` (same) |
 | ``credential:<name>`` | — | ask each missing value → ``credentials set`` ✓ ``credentials check`` (same) |
 | ``data_source-<id>`` | the connections and credentials it needs, then its last setup stage | with no stages: its Verify, which holds unless a setup is owed |
 | ``stage:<source>:<wizard>`` | the stage before it (a stage is never set up before the one it follows) | the driver's stage wizard, FOR the source — recorded where the stage list reads it |
@@ -479,39 +479,20 @@ class SourceTree(ProjectTree):
 
     async def load(self) -> "SourceTree":
         from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-        from flow_sdk.builtin.source_requirements import (  # noqa: PLC0415
-            connection_of,
-            credential_sign_in,
-            requirements_of_source,
-        )
+        from flow_sdk.builtin.source_requirements import source_sign_in  # noqa: PLC0415
         from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
             REQUIREMENT_PACK,
             SetupRequirementSpec,
         )
 
-        auth = getattr(await self._driver(self.source.provider or ""), "auth", None)
-        provider = str(getattr(auth, "connector", "") or "")
-        group, scopes = str(getattr(auth, "group", "") or ""), {}
-        # A driver that names a Credential (Gmail): the connection that Credential offers to sign in with.
-        if not provider and (way := await credential_sign_in(self.source)) is not None:
-            provider, group, scopes = way[0], way[1], dict.fromkeys(way[2])
         needs = []
-        if provider:
-            from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
-                REQUIREMENT_CONNECTION,
-                RequirementSpec,
-            )
-
-            grants = [g for r in await requirements_of_source(self.source) if (g := connection_of(r)) is not None]
-            scopes = scopes or dict.fromkeys(s for name, wanted in grants if name == provider for s in wanted)
+        if connection := await source_sign_in(self.source):
             req = SetupRequirementSpec(
                 kind=REQUIREMENT_PACK,
                 credential_kind="oauth",
-                name=provider,
-                requirement=RequirementSpec(
-                    kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes)
-                ),
-                title=await _provider_title(provider),
+                name=connection.name,
+                requirement=connection,
+                title=await _provider_title(connection.name),
                 used_by=[str(self.source.name or self.source.provider)],
             )
             needs = [self._requirement_node(req)]
@@ -538,7 +519,7 @@ def requirement_node_id(req) -> str:
     if req.kind in (REQUIREMENT_SOURCE, REQUIREMENT_WEBAPP):
         return str(req.typeid)
     if req.is_oauth:
-        return f"connection:{req.provider or req.name}"
+        return f"connection:{req.provider or req.name}" + (f":{req.group}" if req.group else "")
     if req.kind == REQUIREMENT_DEPENDENCY:
         return f"dependency:{req.name}"
     if req.kind == REQUIREMENT_TOOL:
