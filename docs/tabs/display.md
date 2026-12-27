@@ -152,8 +152,14 @@ identity, its own durable row, and the replaceable one is left alone.
 `restoreDisplayRedirect` (`ui/src/routes/loaders/load-shell.ts`) redirects a
 landing on a Vibe process URL (`/dock/vibe/<process>`, whose address states the mode
 — the effective mode is not settled at loader time) to the display it left off on,
-`replace()`, **unconditionally, every time** — there is no once-per-session memory
-any more. `NavigationActions.openDock`'s same-URL no-op is what stops it looping.
+`replace()`, on every visit. A display the user closed or moved out stays that way: when
+the session already had a tab and the display's tab is not open inside it, there is no
+redirect. The dock loader opens the session's tab before this check and passes `newTab`,
+the backend's `created`: true only when this navigation created the tab, so none of its
+children was ever closed and the display is restored. A closed tab is a hidden row, so
+reopening the session is not `newTab`: only the children that closed together with it come
+back, and something shown while it was closed is not opened.
+`NavigationActions.openDock`'s same-URL no-op stops the redirect from looping.
 
 An earlier version required the workspace's active-display Tab row to be visible,
 as a record that the user still HAS a display. It does not work: the row is minted
