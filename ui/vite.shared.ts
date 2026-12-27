@@ -54,3 +54,11 @@ export function sharedAliases(uiDir: string) {
     '@sdk': path.resolve(uiDir, '../ts_sdk/src'),
   };
 }
+
+/** The backend address the dev page is given: a `127.0.0.1` one is spelled `localhost`, the host this server serves
+ *  the page on. A session cookie belongs to one host name, so the other spelling gets API calls and the WebSocket
+ *  sent without it, and the hub page redirects to login forever. */
+export function devApiUrl(apiUrl: string): string {
+  const url = URL.canParse(apiUrl) ? new URL(apiUrl) : null;
+  return url?.hostname === '127.0.0.1' ? `${url.protocol}//localhost${url.port && `:${url.port}`}` : apiUrl;
+}
