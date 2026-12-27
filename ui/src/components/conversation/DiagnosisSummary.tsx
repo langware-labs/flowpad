@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { DiagnosisAvailability, type HelpRequestDiagnosis } from '@sdk';
 import { Badge } from '@src/components/ui/badge';
-import { CardLine, DetailsList, DetailsToggle } from './StatusCard';
 
 const TONE: Record<DiagnosisAvailability, 'warning' | 'success' | 'muted'> = {
   [DiagnosisAvailability.NOT_REQUESTED]: 'muted',
@@ -10,6 +10,16 @@ const TONE: Record<DiagnosisAvailability, 'warning' | 'success' | 'muted'> = {
   [DiagnosisAvailability.READY]: 'success',
   [DiagnosisAvailability.FAILED]: 'muted',
 };
+
+/** A label and its value in a line. */
+function CardLine({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <span className="w-24 shrink-0 text-muted-foreground">{name}</span>
+      <span className="min-w-0 text-foreground">{children}</span>
+    </div>
+  );
+}
 
 /** Whether there is a diagnosis, one is coming, or none will come. */
 export function DiagnosisAvailabilityLine({ availability }: { availability: DiagnosisAvailability | null }) {
@@ -31,24 +41,10 @@ export function DiagnosisAvailabilityLine({ availability }: { availability: Diag
 }
 
 /**
- * A help request's diagnosis — the issue as the person wrote it, in full, the root cause and the fix; the rest
- * folded under Details. The one rendering of it: the card on the request's message adds its status and buttons
- * around it, the help task's page shows it as the task's context.
+ * A help request's diagnosis as its help task's page shows it — the issue as the person wrote it, in full, the root
+ * cause and the fix; the rest folded under Details. Beside the conversation the Diagnosis app shows it.
  */
-export function DiagnosisSummary({
-  state,
-  lead,
-  beside,
-  moreRows = [],
-}: {
-  state: HelpRequestDiagnosis;
-  /** A line above the issue (the card's status). */
-  lead?: ReactNode;
-  /** Sits beside the Details toggle. */
-  beside?: ReactNode;
-  /** Rows only this host has, after the diagnosis' own. */
-  moreRows?: [string, ReactNode][];
-}) {
+export function DiagnosisSummary({ state }: { state: HelpRequestDiagnosis }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const d = state.diagnosis;
@@ -68,12 +64,10 @@ export function DiagnosisSummary({
       t`Environment`,
       env ? [env.os, env.app_version && `Flowpad ${env.app_version}`, env.instance].filter(Boolean).join(' · ') : '',
     ],
-    ...moreRows,
   ];
   return (
     <>
       <div className="space-y-1 break-words">
-        {lead}
         <CardLine name={t`Issue`}>
           <span dir="auto" className="block whitespace-pre-wrap" data-testid="diagnosis-issue">
             {state.request || state.issue}
@@ -83,11 +77,28 @@ export function DiagnosisSummary({
         {rootCause && <CardLine name={t`Root cause`}>{rootCause}</CardLine>}
         {d?.fix && <CardLine name={d.status === 'fixed' ? t`What was done` : t`Suggested fix`}>{d.fix}</CardLine>}
       </div>
-      <div className="flex items-center gap-2">
-        <DetailsToggle open={open} onToggle={() => setOpen((v) => !v)} testId="diagnosis-details-toggle" />
-        {beside}
-      </div>
-      {open && <DetailsList rows={rows} testId="diagnosis-details" />}
+      <button
+        type="button"
+        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        data-testid="diagnosis-details-toggle"
+      >
+        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+        {t`Details`}
+      </button>
+      {open && (
+        <dl className="break-words rounded-md border bg-muted/30 px-2.5 py-2 text-xs" data-testid="diagnosis-details">
+          {rows
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className="mb-1 last:mb-0">
+                <dt className="font-medium text-foreground">{k}</dt>
+                <dd className="whitespace-pre-wrap text-muted-foreground">{v}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
     </>
   );
 }

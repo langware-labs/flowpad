@@ -8,7 +8,20 @@ import { useEffect, useMemo, useRef } from 'react';
  *  viewer (and whatever the person opened in it) as it is. `within` is the asset that keeps the
  *  value (a typeid): references inside it (`<kind>.id.<uuid>`) are read from there. An entity a
  *  viewer links to opens through the app's navigation. */
-export function KindValue({ kind, value, within, testId }: { kind: string; value: unknown; within?: string; testId?: string }) {
+export function KindValue({
+  kind,
+  value,
+  within,
+  foreign = false,
+  testId,
+}: {
+  kind: string;
+  value: unknown;
+  within?: string;
+  /** Somebody else wrote it: it is only looked at, so none of its buttons can call this computer. */
+  foreign?: boolean;
+  testId?: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const { navigation } = useDockNavigation();
   const nav = useRef(navigation);
@@ -17,6 +30,7 @@ export function KindValue({ kind, value, within, testId }: { kind: string; value
     () =>
       createViewerContext({
         within,
+        ...(foreign ? { act: null } : {}),
         navigate: (typeid) => {
           if (!isTypeId(typeid)) return;
           const tid = new TypeId(typeid);
@@ -24,7 +38,7 @@ export function KindValue({ kind, value, within, testId }: { kind: string; value
           if (pointer) nav.current.openDock(pointer);
         },
       }),
-    [within],
+    [within, foreign],
   );
   const content = useMemo(() => JSON.stringify(value), [value]);
   useEffect(() => {

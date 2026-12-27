@@ -25,6 +25,11 @@ describe('tag browser pointers', () => {
     expect(DockPointer.parseTagPointer(dock.pointer)).toEqual({ sub: 'browse', tag: name });
     expect(dock.tabHash).toBe(DockPointer.forTagGraph().tabHash);
     expect(tagGraphCodec.parseFocus(dock.pointer)).toBeNull();
+
+    const blocks = DockPointer.forBlockBrowser(name);
+    expect(blocks.toUrl('/')).toBe(`/dock/tag/blocks/${name}`);
+    expect(DockPointer.parseTagPointer(blocks.pointer)).toEqual({ sub: 'blocks', tag: name });
+    expect(blocks.tabHash).toBe(dock.tabHash);
   });
 });
 
@@ -41,7 +46,8 @@ describe('forTagGraph / parseTagPointer', () => {
       tag: null,
     });
     expect(DockPointer.parseTagPointer('list/whatever')).toBeNull();
-    expect(DockPointer.parseTagPointer(undefined)).toBeNull();
+    // The shared Tags tab stores no page.
+    expect(DockPointer.parseTagPointer('')).toEqual({ sub: 'browse', tag: null });
   });
 
   it('view=tree rides options and survives via carry', () => {

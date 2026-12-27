@@ -168,11 +168,22 @@ async def tag_context(request: Request):
 
 
 @router.get("/api/v1/tags/names")
-async def tag_names_route():
-    """Every tag name worth suggesting where a person types one: blessed and in use."""
+async def tag_names_route(project: Optional[str] = None):
+    """Every tag name worth suggesting where a person types one: blessed and in use. With ``project``, the ones
+    ``[[name]]`` means in a doc of that project: a page with the same name wins, so it is left out."""
     from flow_sdk.tags.bindings import tag_names  # noqa: PLC0415
 
-    return ApiSuccessResponse(data={"names": await tag_names()})
+    return ApiSuccessResponse(data={"names": await tag_names(mentioned_in=project)})
+
+
+@router.get("/api/v1/tags/blocks")
+async def project_blocks_route(project: Optional[str] = None):
+    """Every ``statements`` block of a project (``PlacedBlockSpec``), and the links between them that lead nowhere:
+    the links on a block and the block browser. Without ``project``: the blocks of docs that belong to none."""
+    from flow_sdk.tags.bindings import project_blocks  # noqa: PLC0415
+
+    blocks, missing = await project_blocks(project)
+    return ApiSuccessResponse(data={"blocks": [block.model_dump() for block in blocks], "missing": missing})
 
 
 @router.post("/api/v1/tags/relay")

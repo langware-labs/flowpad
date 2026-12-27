@@ -27,8 +27,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 DISPLAY_CONTEXT_KEY = "display_context"
-#: What a helper docked at the automation page proposed for its form. A session carries the key from its
-#: start only when it is docked there, so the key is also what says "this session works on an open form".
+#: What a chat proposed for the automation page beside it.
 AUTOMATION_FORM_KEY = "automation_form"
 
 #: Every ``context_data`` key ``on_show`` owns: the show history, the newest
@@ -72,10 +71,6 @@ DISPLAY_TARGET_KEYS = (
 
 class NothingShown(ValueError):
     """``set-display-context`` with no ``last_shown`` — there is no page to speak for."""
-
-
-class NoFormOpen(ValueError):
-    """A proposal from a session that is not docked at an automation's form."""
 
 
 class DisplayContextTooLarge(ValueError):
@@ -138,17 +133,20 @@ def with_display_context(context_data: Any, data: dict, *, now: Optional[datetim
     return context
 
 
-def with_proposed_form(context_data: Any, fields: Optional[dict]) -> dict:
+def with_proposed_form(context_data: Any, fields: Optional[dict], automation: Optional[str] = None) -> dict:
     """``context_data`` with ``fields`` put over what was proposed for the form before; ``None`` drops it all.
 
-    ``{"form", "at", "version"}``: ``at`` is the version each field was last proposed in, so a page applies
+    ``{"automation", "form", "at", "version"}``: ``automation`` is whose form it is (None: a new one's), and a
+    proposal for another starts afresh. ``at`` is the version each field was last proposed in, so a page applies
     only what is new and a field the person changed since stays theirs."""
     context = dict(context_data) if isinstance(context_data, dict) else {}
-    before = context.get(AUTOMATION_FORM_KEY)
-    if not isinstance(before, dict):
-        raise NoFormOpen("no automation form is open beside this session")
+    before = context.get(AUTOMATION_FORM_KEY) or {}
     version = int(before.get("version") or 0) + 1
-    context[AUTOMATION_FORM_KEY] = {"form": {}, "at": {}, "version": version} if fields is None else {
+    if fields is None or before.get("automation") != automation:
+        before = {}
+    fields = fields or {}
+    context[AUTOMATION_FORM_KEY] = {
+        "automation": automation,
         "form": {**(before.get("form") or {}), **fields},
         "at": {**(before.get("at") or {}), **dict.fromkeys(fields, version)},
         "version": version,

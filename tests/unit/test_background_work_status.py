@@ -10,16 +10,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_cache
-from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcessContextKey
+from flow_sdk.builtin.agentic_process import session_status as ss
+from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS, AgenticProcessContextKey
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.fs_store.fs_record import record_sync_guard
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from tests.utils.session_status import live_worker, set_status
 
 # The ``background_tasks`` of a real ``Stop`` payload (claude 2.1.332, interactive).
 RUNNING = [
@@ -132,3 +135,24 @@ async def test_a_hook_and_a_whole_save_of_the_session_keep_each_others_news():
     await hooked.on_hook(_stop(str(process.id), []))
     stored = await AgenticProcess.get_by_id(process.id)
     assert stored.context_data == process.context_data  # the key is gone, the rest untouched
+
+
+@pytest.mark.long  # 1.1s: the flush's 1s debounce
+@pytest.mark.asyncio
+async def test_work_reported_while_the_flush_waits_keeps_the_session_off_the_list():
+    """The transcript change that arms the flush loads its copy of the session before the turn ends; the
+    ``Stop`` hook reports the running work on another copy during the wait (RCA 2026-12-24)."""
+    process = AgenticProcess(worker_type="claude_code", pty_mode=True, visible=True)
+    process.enable_worker_report_hooks()
+    set_status(process, ss.WORKING)
+    live_worker(process)
+    await process.save(notify=False)
+    pid = str(process.id)
+
+    with patch.object(AgenticProcess, "_discover_status_from_transcript", return_value=WorkerStatus.COMPLETE):
+        await process.on_transcript_change(Path("/tmp/x.jsonl"), [])
+        await (await AgenticProcess.get_by_id(pid)).on_hook(_stop(pid, RUNNING))
+        await _DEBOUNCE_TASKS[pid]
+
+    stored = await AgenticProcess.get_by_id(pid)
+    assert (stored.status, stored.needs_you) == (ss.READY_BACKGROUND, False)

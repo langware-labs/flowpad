@@ -37,6 +37,11 @@ class MessageRef(NamedTuple):
     landed_at: Optional[datetime]
 
 
+#: The sidecar on a conversation's private context entry that marks the web app it is shown through on this
+#: computer (``Conversation.set_app``). Mirrors the frontend's ``Conversation.appTypeId``.
+APP_ROLE = {"role": "app"}
+
+
 def _ref_sort_key(ref: "MessageRef") -> tuple:
     """Total order over message refs, oldest-first, that cannot raise.
 
@@ -217,7 +222,8 @@ class Conversation(ProjectedFields, Entity):
     # page render the same badge; a hub row that never had one answers ``null``, which the mirror
     # skips, so it never blanks this. A conversation that stays on this machine keeps its own.
     # ``channel_source_id`` is a row in OUR database the conversation belongs to -- its data source, or (on the
-    # Automations channel) its automation's ``trigger-<id>`` -- so it is PRIVATE.
+    # Automations channel) its automation's ``trigger-<id>``; ``page-access`` there is the one conversation of no
+    # automation (``server/page_access.py``) -- so it is PRIVATE.
     channel: str = APIField(default=HOME_CHANNEL)
     channel_source_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE)
     # The driver behind the channel — two drivers can speak one channel (WhatsApp's Cloud API and an
@@ -1485,6 +1491,32 @@ class Conversation(ProjectedFields, Entity):
                 await stored.save(owner)
         with self._projection_write():
             self.archived_at = at
+
+    @property
+    def app(self) -> Optional[TypeId]:
+        """The web app THIS computer shows the conversation through (``set_app``), or None. Read from the private
+        side alone: an app somebody shared into the conversation is only a thing in it."""
+        data = self.private_context_entity_data or {}
+        return next(
+            (t for t in self.context_of_type("micro_app", bucket="private") if (data.get(str(t)) or {}).get("role") == APP_ROLE["role"]),
+            None,
+        )
+
+    async def set_app(self, app: "Entity | TypeId | str | None", owner: Optional[TypeId | str] = None) -> None:
+        """Show this conversation through ``app``, a web app whose page is a conversation app
+        (``ts_sdk/src/apps/conversation-app.ts``), on this computer only; None shows it plainly. A kind or a channel
+        that comes with an app of its own keeps it."""
+        chosen = None if app is None else TypeId(str(getattr(app, "typeid", app)))
+        if chosen is not None and chosen.type != "micro_app":
+            raise ValueError(f"a conversation is shown through a web app, not a {chosen.type}")
+        async with type(self).held(str(self.id)) as stored:
+            for row in filter(None, (stored, self)):
+                if row.app is not None:
+                    row.remove_private_context_entities(row.app)
+                if chosen is not None:
+                    row.add_private_context_entities(chosen, data=APP_ROLE)
+            if stored is not None:
+                await stored.save(owner)
 
     def is_archived(self) -> bool:
         """Conversation-level archive with auto-revive (see ``archived_at``):

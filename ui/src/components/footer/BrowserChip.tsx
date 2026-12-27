@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Switch } from '@src/components/ui/switch';
+import { useBrowserNews } from '@src/components/data-sources/use-channel-browser';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useCurrentDock, useNavigationActions } from '@src/navigation/useDockNavigation';
@@ -15,9 +16,8 @@ import { formatDay, formatTimeAgo } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
 import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil, TriangleAlert } from 'lucide-react';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 
-const POLL_MS = 5000;
 /** A browser call this recent counts as "in use". */
 const LIVE_MS = 15000;
 
@@ -35,28 +35,14 @@ function useBrowserStatus(processId: string | undefined) {
   const { project } = useProjectLocation();
   const started = useAfterPrimaryContent();
   const [status, setStatus] = useState<BrowserStatus | null>(null);
+  const asked = useRef(0);
   const refresh = useCallback(async () => {
-    if (!project) return setStatus(null);
-    try {
-      setStatus(await project.browserStatus(processId));
-    } catch {
-      setStatus(null);
-    }
+    const mine = ++asked.current;
+    const next = project ? await project.browserStatus(processId).catch(() => null) : null;
+    // An answer asked for before a change never replaces the one asked for after it.
+    if (mine === asked.current) setStatus(next);
   }, [project, processId]);
-  useEffect(() => {
-    if (!started) return;
-    void refresh();
-    // A hidden tab shows nothing: skip its polls, catch up when it is shown again.
-    const tick = () => {
-      if (!document.hidden) void refresh();
-    };
-    const id = window.setInterval(tick, POLL_MS);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [refresh, started]);
+  useBrowserNews(refresh, started);
   return { project, processId, status, refresh };
 }
 
@@ -548,8 +534,7 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
                 await refresh();
               }}
               onHide={(hidden) => void change(() => project.hideBrowser(b.id, hidden))}
-              // The setup page opens inside that browser: it names it there and marks it with its id;
-              // the list's own poll picks up the name.
+              // The setup page opens inside that browser: it names it there and marks it with its id.
               onOpen={() => void openSetup(b.id)}
               onSetUp={() => void openSetup(b.id)}
               onReset={() => void change(() => project.resetBrowser(b.id))}

@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react-swc';
 import { lingui } from '@lingui/vite-plugin';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
+import { nanoGuestPlugin } from './nano-guest-plugin';
 import { SHARED_DEDUPE, sdkVersion, sharedAliases } from './vite.shared';
 import crypto from 'crypto';
 import type { Plugin } from 'vite';
@@ -111,6 +112,7 @@ export default defineConfig(({ mode }) => {
       // `import { messages } from './locales/<locale>/messages.po'` works in
       // dev and build without a separate `lingui compile` step in dev.
       lingui(),
+      nanoGuestPlugin(),
       // Workaround for Chromium's 2 MiB Mojo DataPipe allocation on HTTP 304
       // responses under `--disable-dev-shm-usage`: when Vite answers hundreds of
       // cached dev module revalidations with `304 Not Modified` (no Content-Length),
@@ -172,6 +174,8 @@ export default defineConfig(({ mode }) => {
           path.resolve(__dirname, '../ts_sdk'),
           // Vendor marks the landing pages bundle (they render on the hub, which serves no icon packs).
           path.resolve(__dirname, '../flow_sdk/server/icons/brands/assets'),
+          // The conversation apps Flowpad ships (`components/conversation-app/shipped.ts`).
+          path.resolve(__dirname, '../flow_sdk/system_projects/flowpad_assistant/agentic-assets/webapp'),
           path.resolve(env.HOME || '~', 'pty_sync/src/pty-sync'),
         ],
       },
@@ -266,9 +270,15 @@ export default defineConfig(({ mode }) => {
       })(),
     },
     optimizeDeps: {
-      // The .docx editor's core and fonts find their .wasm and font files next to their own
-      // module, which pre-bundling moves away. Their CommonJS dependencies still need it.
-      exclude: ['playwright-core', 'playwright', '@docx-editor.dev/core', '@docx-editor.dev/fonts'],
+      // The .docx and .pptx editors' cores and fonts find their .wasm and font files next to their
+      // own module, which pre-bundling moves away. Their CommonJS dependencies still need it.
+      exclude: [
+        'playwright-core',
+        'playwright',
+        '@docx-editor.dev/core',
+        '@docx-editor.dev/fonts',
+        '@pptx-editor.dev/core',
+      ],
       include: [
         'axios',
         'uuid',
@@ -289,6 +299,10 @@ export default defineConfig(({ mode }) => {
         '@docx-editor.dev/core > utif2',
         '@docx-editor.dev/core > bidi-js',
         '@docx-editor.dev/core > harfbuzzjs',
+        '@pptx-editor.dev/core > bidi-js',
+        '@pptx-editor.dev/core > emf-converter',
+        '@pptx-editor.dev/core > fast-xml-parser',
+        '@pptx-editor.dev/core > fflate',
       ],
       // The .docx editor's shaping library uses top-level await.
       esbuildOptions: { target: 'es2022' },

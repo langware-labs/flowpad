@@ -85,6 +85,24 @@ describe('tag browser', () => {
     expect(statementsAt({ type: 'markdown', id: 'notes' }, 'spec')).toBeNull();
   });
 
+  it('lists the tags of a doc in its order when the counts are equal; the top level stays A–Z', () => {
+    const blocks = ['b.name', 'b.find.first', 'b.attach', 'a.x'].map((tag) => ({ tag }));
+    const doc = { type: 'markdown', id: 'rules', properties: { statement_doc: { heading: 'The rules', blocks } } };
+    const names = ['b', 'a', 'a.x', 'b.attach', 'b.find', 'b.find.first', 'b.name', 'b.about'];
+    const { tags } = indexTags({
+      nodes: [...names.map(tag), doc],
+      edges: [
+        ...names.filter((n) => n.includes('.')).map((n) => child(n.slice(0, n.lastIndexOf('.')), n)),
+        ...names.filter((n) => !n.includes('.')).map((n) => child('', n)),
+        ...[...blocks.map((block) => block.tag), 'b.about'].map((to) => ({ kind: 'bound', from: doc, to: tag(to) })),
+      ],
+    });
+    const listed = (name: string, sort: string) => tagList(tags.get(name)!, '', sort).map((t) => t.name);
+    expect(listed('b', 'items')).toEqual(['b.name', 'b.find', 'b.attach', 'b.about']);
+    expect(listed('b', 'name')).toEqual(['b.about', 'b.attach', 'b.find', 'b.name']);
+    expect(listed('', 'name')).toEqual(['a', 'b']);
+  });
+
   it('keeps the Documents filter when every tagged document is shown as Statements', () => {
     const doc = { type: 'markdown', id: 'rules', properties: { shown_as: 'statement_doc' } };
     const { tags, types } = indexTags({

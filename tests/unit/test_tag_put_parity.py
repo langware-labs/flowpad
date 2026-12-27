@@ -114,7 +114,7 @@ async def test_the_first_put_creates_the_doc_and_a_stale_one_is_refused(tmp_path
     assert set((await tag.statements_action(project.id)).data.model_dump().values()) == {None}
     first = (await put(ONE)).data
     assert [Path(d["asset_ref"]) for d in await all_doc_bindings(tag.name)] == [Path(first.path)]
-    second = (await put({"statements": [{"text": "Two."}]}, first.revision)).data
+    second = (await put({"statements": [*ONE["statements"], {"text": "Two."}]}, first.revision)).data
     written = Path(second.path).read_bytes()
     for stale in (first.revision, None):
         refused = await put(ONE, stale)
@@ -122,7 +122,7 @@ async def test_the_first_put_creates_the_doc_and_a_stale_one_is_refused(tmp_path
     assert Path(second.path).read_bytes() == written
     read = (await tag.statements_action(project.id)).data
     assert (read.kind, read.path, read.revision) == ("statements", second.path, second.revision)
-    assert [s.text for s in read.block.statements] == ["Two."]
+    assert [s.text for s in read.block.statements] == ["One id.", "Two."]
 
 
 async def test_a_new_doc_does_not_hide_blocks_kept_outside_docs(tmp_path):

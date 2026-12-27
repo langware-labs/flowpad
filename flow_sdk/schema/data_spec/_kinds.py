@@ -62,6 +62,7 @@ def register_builtin_kinds() -> None:
 
     native.register()  # ``Text`` renders as ``string``; ``binary`` is its own form
     import flow_sdk.schema.data_spec.activity_spec  # noqa: F401  — registers ``activity.progress`` / ``activity.error``
+    import flow_sdk.schema.data_spec.agent_plugin_spec  # noqa: F401  — registers ``plugin.*``
     import flow_sdk.schema.data_spec.agent_spec  # noqa: F401  — agent.json's schema
     import flow_sdk.schema.data_spec.api_endpoint_spec  # noqa: F401  — registers ``api_endpoint.offer``
     import flow_sdk.schema.data_spec.asset_setup_spec  # noqa: F401  — registers ``asset.setup`` / ``setup.skip`` / ``setup.node`` / ``setup.tree``
@@ -143,7 +144,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.session_spec  # noqa: F401  — registers ``session.start``
     import flow_sdk.schema.data_spec.setup_stage_spec  # noqa: F401  — registers ``setup.stage`` / ``setup.stage_state``
     import flow_sdk.schema.data_spec.source_item_spec  # noqa: F401  — registers ``ingest.source_item``
-    import flow_sdk.schema.data_spec.statement_doc_spec  # noqa: F401  — registers ``lw.statement_doc`` / ``lw.statement_doc.block``
+    import flow_sdk.schema.data_spec.statement_doc_spec  # noqa: F401  — registers ``lw.statement_doc`` / ``lw.statement_doc.block`` / ``lw.statement_doc.placed``
     import flow_sdk.schema.data_spec.status_spec  # noqa: F401  — registers ``status`` / ``status.harness`` / ``status.key`` / ``status.hub`` / ``status.account``
     import flow_sdk.schema.data_spec.stream_inbox_classification_spec  # noqa: F401  — registers ``stream_inbox.classification`` (+ ``.conversation`` / ``.tree_change``)
     import flow_sdk.schema.data_spec.tag_classification_spec  # noqa: F401  — registers ``tags.classification`` / ``stream_inbox.message.context``

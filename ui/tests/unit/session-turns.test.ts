@@ -2,8 +2,8 @@ import type { FlowMessage } from '@sdk';
 import { describe, expect, it } from 'vitest';
 import {
   failedPromptOf,
-  heldResultOf,
   lastAnsweredTurnOf,
+  newestReplyOf,
   pendingPromptOf,
   sentRunSummaryOf,
   sessionEventOf,
@@ -105,9 +105,10 @@ describe('sentRunSummaryOf', () => {
     expect(sentRunSummaryOf([prompt('p1', 'go'), answer('r1', sent), answer('r2', { steps: [] }, true)])).toEqual(sent);
     expect(sentRunSummaryOf([prompt('p1', 'go'), answer('r1', null)])).toBeNull();
     expect(sentRunSummaryOf([prompt('p1', 'go')])).toBeNull();
-    // The host's own view of an answer it has not sent: held while a draft, not once it went out.
-    expect(heldResultOf([prompt('p1', 'go'), answer('r1', null, true)])).toBe('ok');
-    expect(heldResultOf([prompt('p1', 'go'), answer('r1', null)])).toBeNull();
+    // The host's own view: its newest answer, also while it is a draft it has not sent.
+    const held = [prompt('p1', 'go'), answer('r1', null), answer('r2', null, true)];
+    expect(newestReplyOf(held)?.id).toBe('r2');
+    expect(newestReplyOf(held, true)?.id).toBe('r1');
   });
 });
 

@@ -71,7 +71,7 @@ export function preloadDockModules(requestUrl: URL): void {
       void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
       void import('@src/components/assets/AssetsNavigator').catch(swallow);
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
-      if (pathname.includes('/project-deployments') || /\/project\/[^/]+\/?$/.test(pathname)) {
+      if (/\/project-(deployments|plugins)/.test(pathname) || /\/project\/[^/]+\/?$/.test(pathname)) {
         void import('@src/components/project-home/ProjectHome').catch(swallow);
       }
     }
@@ -79,8 +79,10 @@ export function preloadDockModules(requestUrl: URL): void {
   }
 
   if (topView === 'tag') {
-    if (subview === 'browse') {
+    if (!subview || subview === 'browse') {
       void import('@src/components/tags/TagBrowserView').catch(swallow);
+    } else if (subview === 'blocks') {
+      void import('@src/components/tags/BlockBrowserView').catch(swallow);
     } else {
       void import('@src/components/graph-view/TagGraphView').catch(swallow);
     }

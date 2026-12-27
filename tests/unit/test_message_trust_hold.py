@@ -1,11 +1,15 @@
 """A message from a sender the user has not trusted is held: no classification, no automation, no
 announcement — until the user runs it once or trusts the sender."""
+import asyncio
+
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
+from flow_sdk.builtin import trigger_callbacks
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.builtin.user import User
 from flow_sdk.stream_inbox import message_tags as processing
 from flow_sdk.stream_inbox import trust
@@ -54,6 +58,28 @@ async def test_a_message_from_an_untrusted_sender_is_held_until_run_once(woken, 
     assert not await User.sender_trusted(held.sender), "the sender stays untrusted"
     assert (await arrive(conversation_id, sender_id)).message_processing.classification == "blocked"
     assert await trust.release(str(held.id)) is None, "a released message is not released twice"
+
+
+@async_context
+async def test_tagging_a_held_message_runs_the_tags_automation_only_once_it_is_released(announced, monkeypatch):
+    async def nothing_to_classify():
+        return []
+
+    monkeypatch.setattr(processing, "ontology", nothing_to_classify)
+    tag, ran = f"qa.{mint_uuid()}", []
+    trigger_callbacks.register(tag)(lambda *_args: ran.append(tag))
+    await Trigger(name=tag, trigger_type="tag", scope="system", tag_pattern="stream_inbox.*.message.projected",
+                  message_tags=[tag], actions=[{"action_type": "callback", "callback_name": tag}]).save()
+    held = await arrive(str(mint_uuid()), str(mint_uuid()))
+
+    await held.add_tag(tag)
+    await asyncio.gather(*processing._tasks)   # the worker the tag woke
+    waiting = (await FlowMessage.get_by_id(held.id)).message_processing
+    assert ran == [] and [entry.status for entry in waiting.queue] == ["queued"]
+
+    await trust.release(str(held.id))
+    await asyncio.gather(*processing._tasks)
+    assert ran == [tag], "the user let the message run, so its tag's automation runs"
 
 
 @async_context

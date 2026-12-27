@@ -29,6 +29,7 @@ export const RESERVED_TAG_ROOTS: ReadonlySet<string> = new Set([
 
 export interface ITag extends IEntity {
   color?: string | null;
+  icon_key?: string | null;
   stream_inbox?: boolean;
   /** Canonical dot-separated tag name (the natural key — id is uuid5 of it). */
   name?: string | null;
@@ -123,6 +124,7 @@ export interface Tag extends EntityMerge<ITag> {}
 @registerEntity
 export class Tag extends APIEntity<Tag> implements ITag {
   color: string | null = null;
+  icon_key: string | null = null;
   stream_inbox = false;
   title: string | null = null;
   description: string | null = null;
@@ -177,6 +179,7 @@ export class Tag extends APIEntity<Tag> implements ITag {
   constructor(entity: Partial<ITag> = {}) {
     super(entity);
     this.color = entity.color ?? null;
+    this.icon_key = entity.icon_key ?? null;
     this.stream_inbox = entity.stream_inbox ?? false;
     this.title = entity.title ?? null;
     this.description = entity.description ?? null;

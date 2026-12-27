@@ -23,6 +23,7 @@ import {
   useAutomation,
   useAutomationRuns,
   useAutomationTrigger,
+  useFollowAutomation,
   useDeleteAutomation,
   useDiscoverRules,
   useRuleCode,
@@ -43,6 +44,7 @@ import {
   draftProblems,
   draftToCloudSchedule,
   draftToFields,
+  rebase,
   withRunsOn,
   type AutomationDraft,
 } from './automation-draft';
@@ -73,6 +75,8 @@ import { ThenLine, ThenSteps } from './ThenSteps';
 export function AutomationPage({ route }: { route: AutomationsRoute }) {
   const triggerId = route.trigger ?? null;
   const triggerQuery = useAutomationTrigger(triggerId);
+  // Changed from a chat beside it or another window: the page follows, whichever page it is.
+  useFollowAutomation(triggerId);
   // The message classifier is Flowpad's own rule, with a page that only switches it and opens the tag tree.
   if (triggerId && triggerQuery.data?.isMessageClassifier) return <ClassifierPage triggerId={triggerId} />;
   // A rule on messages arriving has its own two-box screen (docs/snippets/stream-inbox-automations.md).
@@ -120,6 +124,13 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
       base = draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule, onHub);
     if (base) setLoaded({ key: loadKey, base, draft: base });
   }, [loadKey, loaded?.key, isNew, route.creating, route.recipe, route.tag, triggerQuery.data, automation, onHub]);
+  // Changed elsewhere: what the person is not editing follows.
+  const read = triggerQuery.data;
+  const schedule = automation?.when.schedule;
+  useEffect(() => {
+    if (read && automation) setLoaded((l) => (l?.key === `id:${read.id}` ? rebase(l, draftFromTrigger(read as ITrigger, schedule, onHub)) : l));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the list is polled: only what the draft reads of it counts
+  }, [read, !automation, JSON.stringify(schedule), onHub]);
 
   const draft = loaded?.draft ?? null;
   const setDraft = (next: AutomationDraft) => setLoaded((l) => (l ? { ...l, draft: next } : l));
@@ -569,11 +580,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={t`Delete this automation?`}
-        description={
-          automation?.asset_ref
-            ? t`Its folder is removed too. Past runs stay in the history.`
-            : t`Past runs stay in the history.`
-        }
+        description={words.deleteNote(automation)}
         confirmLabel={t`Delete`}
         variant="destructive"
         onConfirm={() =>

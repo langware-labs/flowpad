@@ -266,7 +266,7 @@ These take a pointer; without one they are an error, not a landing. Get the id f
 | Skill apps | `apps/<id>` | — |
 | Spec | `spec/<id>` | — |
 | Subgraph | `subgraph/<id>` | — |
-| Tags | `tag/browse[/<name>] or graph[/<name>]` | tag browser, tag graph, taxonomy |
+| Tags | `tag/browse[/<name>], blocks[/<name>] or graph[/<name>]` | tag browser, block browser, tag graph, taxonomy |
 | Vibe | `vibe/<id>` | vibe session, vibe workspace |
 | WorldView | `worldview/<id>` | world, org graph |
 

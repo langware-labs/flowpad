@@ -10,6 +10,7 @@ import { IEntity, EntityMerge } from '../IEntity';
 import type { EvalRow, EvalRun, EvalTrace } from '../evals/types';
 import { ExpressionNode, type MatchMap, type OrderByType } from '../FlowSync/query';
 import { EventBus, targetOf } from '../tags/EventBus';
+import { onReconnected } from '../tags/on-news';
 import { startTagBridge } from '../tags/ws-bridge';
 import { ConnectionManager } from '../websocket';
 
@@ -186,20 +187,6 @@ export interface DatasetSyncResult {
   misfit?: { key: string; details: CheckDetail[] }[];
   /** `mirror` only: link ids no row holds, left out of the row. */
   unlinked?: { key: string; field: string; value: string }[];
-}
-
-/** Every row listener's catch-up, run when the socket is back. ONE listener on the connection however
- *  many datasets a page listens to — a page over a dozen datasets is ordinary, and a listener each
- *  trips the connection's listener-count warning. */
-const catchUps = new Set<() => void>();
-let reconnectHooked = false;
-function onReconnected(connection: ConnectionManager, catchUp: () => void): () => void {
-  if (!reconnectHooked) {
-    reconnectHooked = true;
-    connection.on('on_reconnected', () => catchUps.forEach((run) => run()));
-  }
-  catchUps.add(catchUp);
-  return () => void catchUps.delete(catchUp);
 }
 
 /** The tag a row write emits (`flow_sdk/builtin/dataset.py` `Dataset.ROWS_CHANGED`). */

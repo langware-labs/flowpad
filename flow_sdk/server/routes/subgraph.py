@@ -13,7 +13,7 @@ untouched — this is the reusable seam future features register into.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 
@@ -36,8 +36,11 @@ async def get_subgraph(projection: str, request: Request):
             data={"known": known_projections()},
         )
     try:
-        return ApiSuccessResponse(data=await builder(dict(request.query_params)))
+        result = ApiSuccessResponse(data=await builder(dict(request.query_params)))
     except (TypeError, ValueError) as exc:
         # Builder param validation (e.g. a malformed tag name) is a client
         # error, not a server fault.
         return ApiFailResponse(message=f"invalid subgraph params: {exc}")
+    # Serialize once. FastAPI's generic encoder otherwise walks every endpoint
+    # of every edge again after ApiResponse.model_dump has already encoded it.
+    return Response(result.model_dump_json(exclude_none=True), media_type="application/json")

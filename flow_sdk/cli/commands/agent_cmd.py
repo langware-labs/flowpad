@@ -22,7 +22,6 @@ exits; so does ``--provider local``, which has no machine to wait for. Names onl
 from __future__ import annotations
 
 import json
-import os
 import sys
 from typing import NoReturn, Optional
 
@@ -40,6 +39,7 @@ from flow_sdk.cli.commands._common import (
     post_graph_json,
     run_async,
 )
+from flow_sdk.cli.env_loader import caller_env
 from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
@@ -84,13 +84,14 @@ def _agent_row(port: int, agent: str) -> dict:
 
 def _values_from_env(specs: list[str]) -> dict[str, dict[str, str]]:
     values: dict[str, dict[str, str]] = {}
+    given = caller_env()
     for spec in specs:
         credential, _, variable = spec.partition(".")
         if not credential or not variable:
             fail(int(ExitCode.REFUSED), "BAD_VALUE", f"--value {spec!r} is not CREDENTIAL.VARIABLE")
-        if variable not in os.environ:
+        if variable not in given:
             fail(int(ExitCode.REFUSED), "VALUE_NOT_IN_ENV", f"environment variable {variable} is not set")
-        values.setdefault(credential, {})[variable] = os.environ[variable]
+        values.setdefault(credential, {})[variable] = given[variable]
     return values
 
 

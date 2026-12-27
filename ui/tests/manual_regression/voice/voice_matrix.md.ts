@@ -3,7 +3,7 @@
  * stream inbox, each watched LIVE in the conversation while it happens. The runbook is
  * `voice_matrix.md`.
  *
- * Real end to end: OpenAI Realtime carries the audio (browser WebRTC; Twilio → SIP for the phone),
+ * Real end to end: OpenAI GPT-Live carries the audio (browser WebRTC; Twilio → SIP for the phone),
  * OpenAI transcribes and speaks the sound files, and the agent is a real worker answering from facts
  * only it holds — so a spoken answer that names them proves the voice delegated to the agent.
  *
@@ -195,8 +195,8 @@ test('2. browser mic + speakers — a live call the agent answers, heard back, w
   await openNewConversation(page, before);
   // The voice speaks first; the person (Chromium's microphone playing VOICE_MIC_WAV, whose question
   // starts after a pause) answers the greeting.
-  const greeted = await watch(page, (m) => /help/i.test(m.text.split(/Call with/).slice(1).join(' ')), 30_000);
-  expect(greeted.at(-1)!.text, 'the voice never greeted the caller').toMatch(/help/i);
+  const greeted = await watch(page, (m) => /AI assistant/i.test(m.text.split(/Call with/).slice(1).join(' ')), 30_000);
+  expect(greeted.at(-1)!.text, 'the voice never greeted the caller').toMatch(/AI assistant/i);
 
   const timeline = await watch(page, (m) => ANSWERED.test(m.text.split(/design review/i).slice(1).join(' ')), 90_000);
   // The microphone carried the question: sound energy left through the peer.

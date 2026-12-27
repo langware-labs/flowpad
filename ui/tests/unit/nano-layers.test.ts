@@ -1,0 +1,34 @@
+/** Nano-app → conversation app → shipped apps: each layer may import only what is under it. */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const UI = resolve(__dirname, '../../src');
+const APPS = resolve(__dirname, '../../../ts_sdk/src/apps');
+/** What a file imports at run time: a type is gone by then. */
+const imports = (path: string) =>
+  [...readFileSync(path, 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+'([^']+)'/gms)].map((m) => m[1]);
+const folder = (name: string) => readdirSync(join(UI, 'components', name)).map((file) => join(UI, 'components', name, file));
+
+describe('the layers of a conversation app', () => {
+  it('what runs inside a locked frame reaches no SDK', () => {
+    expect(imports(join(APPS, 'nano-protocol.ts'))).toEqual([]);
+    expect(imports(join(APPS, 'nano-core.ts'))).toEqual(['./nano-protocol']);
+    expect(imports(join(APPS, 'conversation-app.ts'))).toEqual([]);
+    expect(imports(join(APPS, 'guest.ts')).sort()).toEqual(['../utils/duration', '../viewers/dom', './conversation-app', './nano-core', './nano-protocol']);
+    for (const file of ['../viewers/dom.ts', '../utils/duration.ts']) expect(imports(join(APPS, file))).toEqual([]);
+  });
+
+  it('the frame of a nano-app knows no message and no conversation', () => {
+    for (const file of ['NanoFrame.tsx', 'locked-document.ts', 'skin.ts'])
+      for (const from of imports(join(UI, 'components/nano-app', file)))
+        expect(from, `${file} imports ${from}`).not.toMatch(/conversation|entities|^@sdk$/);
+  });
+
+  it('a conversation app knows no screen that shows it, and only one file names the shipped ones', () => {
+    for (const path of folder('conversation-app')) {
+      for (const from of imports(path)) expect(from, `${path} imports ${from}`).not.toMatch(/components\/conversation\//);
+      if (!path.endsWith('shipped.ts')) expect(readFileSync(path, 'utf8'), path).not.toMatch(/agentic-assets/);
+    }
+  });
+});

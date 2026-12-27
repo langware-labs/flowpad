@@ -20,6 +20,7 @@
     {"from": "ready.background", "event": "turn_started", "to": "working", "label": "background work wakes the worker"},
     {"from": "ready.background", "event": "turn_ended", "to": "ready.done", "label": "background work ended without a wake"},
     {"from": "ready.background", "event": "turn_ended", "facts": {"background_work": true}, "to": "ready.background"},
+    {"from": "ready.done", "event": "turn_ended", "facts": {"background_work": true}, "to": "ready.background", "label": "the worker's report of its running work came after the turn read as done"},
     {"from": "working", "event": "turn_interrupted", "to": "ready.interrupted", "label": "no known cause"},
     {"from": "working", "event": "turn_interrupted", "facts": {"cause": "user"}, "to": "ready.interrupted.user"},
     {"from": "working", "event": "turn_interrupted", "facts": {"cause": "app_closed"}, "to": "ready.interrupted.app_closed"},

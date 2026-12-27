@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Issues of a project</title></head>
+  <body>
+    <main class="app"></main>
+    <script type="module">
+      import { conversationApp, h, humanizeSeconds } from '/sdk/flowpad-sdk.js';
+      const app = await conversationApp.start();
+      const t = app.text;
+      const STATUS = {
+        open: ['bad', t('Open')],
+        seen: ['warn', t('Seen')],
+        in_progress: ['info', t('In progress')],
+        resolved: ['good', t('Resolved')],
+        closed: ['', t('Closed')],
+      };
+      const MOVES = { progress: 'in_progress', close: 'closed', reopen: 'open' };
+      const isActive = (status) => status !== 'resolved' && status !== 'closed';
+      /** A status the person set here, until the hub's own word about that issue arrives. */
+      const moved = new Map();
+      let now = null;
+
+      const took = (from, to) => (from && to >= from ? humanizeSeconds(to - from) : '');
+      function standing(issue, status) {
+        const lasted = took(issue.opened_at, issue.resolved_at);
+        if (status === 'resolved') return lasted ? t('Resolved by itself after {took}', { took: lasted }) : t('Resolved by itself');
+        if (status === 'closed') return lasted ? t('Closed after {took}', { took: lasted }) : t('Closed');
+        const open = took(issue.opened_at, Date.now() / 1000);
+        return open ? t('{status} for {took}', { status: STATUS[status][1], took: open }) : STATUS[status][1];
+      }
+      const card = ({ id, issue, status }) =>
+        h('section', { class: 'card', 'data-tone': STATUS[status][0], 'data-issue': status },
+          h('div', { class: 'row' },
+            h('button', { class: 'link grow', onclick: () => app.act('issue.open', { message: id }) }, issue.title),
+            issue.count > 1 && h('span', { class: 'chip', 'aria-label': t('Happened {count} times', { count: issue.count }) }, `×${issue.count}`),
+            h('span', { class: 'chip', 'data-tone': STATUS[status][0] }, STATUS[status][1])),
+          issue.detail && issue.detail !== issue.title && h('p', { class: 'muted' }, issue.detail),
+          (issue.machine || issue.cause) && h('div', { class: 'row wrap' },
+            issue.machine && (issue.fix?.pointer
+              ? h('button', { class: 'chip', onclick: () => app.act('issue.fix', { message: id }) }, issue.machine)
+              : h('span', { class: 'chip' }, issue.machine)),
+            issue.cause && h('code', { class: 'muted' }, issue.cause)),
+          h('div', { class: 'muted small' }, issue.severity === 'warning' ? t('Warning') : t('Error'), ' · ', standing(issue, status)));
+
+      function buttons({ id, issue, status }) {
+        const set = (move, label) => ({ id: move, label, act: { name: 'issue.set_status', args: { message: id, status: MOVES[move] } } });
+        const own = issue.issue_typeid.startsWith('issue-');
+        return [
+          isActive(status) && issue.fix?.pointer && { id: 'fix', label: issue.fix.label, act: { name: 'issue.fix', args: { message: id } } },
+          own && isActive(status) && status !== 'in_progress' && set('progress', t('Mark in progress')),
+          own && isActive(status) && set('close', t('Close')),
+          own && status === 'closed' && set('reopen', t('Reopen')),
+        ].filter(Boolean);
+      }
+      function draw() {
+        const about = now.all.filter((m) => m.issue);
+        const issues = about.filter((m) => !m.issue.follow_up)
+          .map((m) => ({ id: m.id, issue: m.issue, status: moved.get(m.id) ?? m.issue.status }));
+        const active = issues.filter((i) => isActive(i.status)).reverse();
+        const over = issues.filter((i) => !isActive(i.status)).reverse();
+        document.querySelector('.app').replaceChildren(
+          ...active.map(card), ...(over.length ? [h('h2', {}, t('Over')), ...over.map(card)] : []));
+        app.show({
+          actions: Object.fromEntries(issues.map((i) => [i.id, buttons(i)])),
+          panel: issues.length ? { title: t('Issues'), badge: active.length } : null,
+          fold: about.filter((m) => m.issue.follow_up).map((m) => m.id),
+        });
+      }
+      app.onMessages((update) => {
+        now = update;
+        update.changed.forEach((m) => moved.delete(m.id));
+        draw();
+      });
+      app.onAction(({ id, messageId }) => {
+        if (MOVES[id]) draw(moved.set(messageId, MOVES[id]));
+      });
+    </script>
+  </body>
+</html>

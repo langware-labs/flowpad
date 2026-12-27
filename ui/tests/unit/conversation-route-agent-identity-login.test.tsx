@@ -21,8 +21,10 @@ vi.mock('@src/navigation/useDockNavigation', async () => {
   };
 });
 // The conversation is not cached on this box: the page is at its gate, before any conversation chrome.
+const cached = vi.hoisted(() => ({ conversation: null as object | null }));
 vi.mock('@src/components/conversation/useConversation', () => ({
-  useConversation: () => ({ conversation: null, task: null, senderName: null, taskMissing: false }),
+  // A missing task stops the page right after its gate.
+  useConversation: () => ({ ...cached, task: null, senderName: null, taskMissing: !!cached.conversation }),
 }));
 
 const { cloudManager, dataContext } = await import('@sdk');
@@ -49,6 +51,20 @@ const AGENT_IDENTITY = {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe('a conversation page, signed out', () => {
+  afterEach(() => void (cached.conversation = null));
+
+  it.each([
+    ['opens what Flowpad keeps on this computer', { transport: 'flowpad', needs_cloud_login: false }, false],
+    ['asks to log in for a chat', { transport: 'flowpad', needs_cloud_login: true }, true],
+    ['asks to log in for a source channel', { transport: 'source', needs_cloud_login: false }, true],
+  ])('%s', (_, channel_spec, asks) => {
+    cached.conversation = { channel_spec, project_id: 'p' };
+    render(<ConversationRoute />, { wrapper: Shell });
+    expect(!!screen.queryByTestId('login-required-overlay')).toBe(asks);
+  });
 });
 
 // flowpad:capsule tag

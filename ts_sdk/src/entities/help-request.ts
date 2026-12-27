@@ -164,7 +164,6 @@ export interface HelpRequestDiagnosis {
   pass_on: string;
   /** The context worker that ran the diagnosis on this machine; '' when none. */
   worker_process_id: string;
-  worker_process_name: string;
 }
 
 /** Fix: the session that diagnosed it applies the fix it suggested (offered when `diagnosis.local_fix`). */
@@ -193,7 +192,6 @@ export async function helpRequestDiagnosis(conversationId: string): Promise<Help
       desk: '',
       pass_on: '',
       worker_process_id: '',
-      worker_process_name: '',
     }
   );
 }

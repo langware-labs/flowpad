@@ -1037,13 +1037,18 @@ async def ensure_tab_created(
     target = await Entity.load_by_type(target_type, target_id)
     if target is not None and is_named_id(target_id):
         target_id = str(target.id)
+    known = await Tab.get_one({"id": tid})
+    # No hint (``None``) keeps the row in the session it is already nested in.
+    parent_id = parent_tab_id if parent_tab_id is not None or known is None else known.parent_tab_id
+    host_project = await _host_project(parent_id, target_type, pointer)
     resolved_project = await resolve_tab_project(
         pointer,
         target_type,
         target_id,
-        owner=await tab_owner_project(pointer, target_type, target_id, target=target),
+        owner=None if host_project else await tab_owner_project(pointer, target_type, target_id, target=target),
         target_exists=target is not None,
         opened_in=None if project_id is _UNSET else project_id,
+        host_project=host_project,
     )
     # No client hint and nothing resolved: keep the row's stamp (``_UNSET``) rather
     # than clearing it — only an explicit hint or a resolved answer overwrites.
@@ -1053,7 +1058,6 @@ async def ensure_tab_created(
     # Initialize legacy authority before inserting a new tab with a UI hint.
     if target_type == "agentic_process":
         name = None
-    known = await Tab.get_one({"id": tid})
     if known is None:
         await _visible_tabs_sorted()  # reaps, so the new tab's slot is counted among live tabs
     named = target if target is not None or known is None else await known._target_entity()
@@ -1678,6 +1682,8 @@ async def reconcile_tab_project(target_type: str, target_id: str, project_id: st
     existing = await _existing_projects(_pointer_project_candidates(tabs))
     # A projectless target falls back to its path (step 6): one mount snapshot.
     mounts = None if project_id else await load_project_mounts()
+    parents = await _tabs_matching_ids("id", {t.parent_tab_id for t in tabs if t.parent_tab_id})
+    host_projects = {t.id: t.project_id for t in parents}
     for tab in tabs:
         # The one rule order: a scope-keyed / dependency-home / presenting row keeps
         # the project its pointer names; others follow the target's new project.
@@ -1690,6 +1696,7 @@ async def reconcile_tab_project(target_type: str, target_id: str, project_id: st
             target_exists=True,
             opened_in=tab.project_id,
             existing_projects=existing,
+            host_project=host_projects.get(tab.parent_tab_id),
         )
         if tab.project_id != resolved_project:
             tab.project_id = resolved_project
@@ -2069,6 +2076,14 @@ async def tab_owner_project(
     return None
 
 
+async def _host_project(parent_tab_id: str | None, target_type: str | None, pointer: str) -> str | None:
+    """The project of the open session a tab is nested in; ``None`` for a top-level tab."""
+    if not parent_tab_id or target_type in _PARENT_FORBIDDEN_TARGET_TYPES or not _pointer_is_adoptable_child(pointer):
+        return None
+    host = await Tab.get_one({"id": parent_tab_id})
+    return host.project_id if host is not None and host.visible else None
+
+
 async def resolve_tab_project(
     pointer: str | None,
     target_type: str | None,
@@ -2078,10 +2093,13 @@ async def resolve_tab_project(
     target_exists: bool,
     opened_in: str | None = None,
     existing_projects: "set[str] | None" = None,
+    host_project: str | None = None,
 ) -> str | None:
     """THE project a tab belongs to — one rule order, mirrored by the frontend's
     ``resolveTabProject`` (ts_sdk/src/entities/tab.ts; docs/tab-management.md):
 
+      0. nested in a session's tab    → the session's project (``host_project``); a
+                                        guest tab when ≠ the target's own project
       1. dependency home              → its consumer project
       2. Project target / landing     → that project
       3. presenting project in URL    → ``/dock/project/<P>/…`` (``flow show``; a
@@ -2098,6 +2116,8 @@ async def resolve_tab_project(
     ``target_exists`` says whether the target row resolved. ``existing_projects``
     is a batched project-existence answer (``_existing_projects``).
     """
+    if host_project:
+        return host_project
     consumer = _pointer_consumer_project(pointer)
     if consumer and await _project_known(consumer, existing_projects):
         return consumer
@@ -2145,7 +2165,10 @@ async def _resolve_tab_projects(
     stamps = {str(pid) for t in target_map.values() if (pid := getattr(t, "project_id", None))}
     existing = await _existing_projects(_pointer_project_candidates(tabs) | stamps)
     mounts = await load_project_mounts()
-    for tab in tabs:
+    by_id = {t.id: t for t in tabs}
+    # Top-level tabs first: a nested tab takes its host's resolved project.
+    for tab in sorted(tabs, key=lambda t: bool(t.parent_tab_id)):
+        host = by_id.get(tab.parent_tab_id)
         key = (tab.target_type, str(tab.target_id)) if tab.target_type and tab.target_id else None
         target = target_map.get(key) if key else None
         if target is None and key and not tab.project_id and tab.target_type not in _DB_BACKED_TARGET_TYPES:
@@ -2164,6 +2187,7 @@ async def _resolve_tab_projects(
             target_exists=target is not None,
             opened_in=tab.project_id,
             existing_projects=existing,
+            host_project=host.project_id if host is not None else None,
         )
 
 

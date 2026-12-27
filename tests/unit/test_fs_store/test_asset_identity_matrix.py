@@ -36,7 +36,7 @@ INDEXED_TYPES = {
     "project", "project_manifest", "prompt", "skill", "spec", "spreadsheet",
     "task", "todo_file", "trigger", "usage_report", "chart", "wizard", "workflow_run", "icon_pack",
     "qa_phase", "qa_test_file", "qa_test_case", "qa_cycle", "qa_iteration", "qa_test_execution", "rca",
-    "secret_manager", "browser_driver", "cloud_driver", "monitor",
+    "secret_manager", "browser_driver", "cloud_driver", "monitor", "agent_plugin",
 }
 
 FRONTMATTER_PORTABLE = ("subagent", "claude_md", "markdown")
@@ -61,6 +61,9 @@ JSON_PORTABLE = (
     "agent", "asset_setup", "compute_op", "data_source", "data_schema",
     "qa_phase", "qa_test_file", "qa_test_case", "qa_cycle", "qa_iteration", "qa_test_execution", "rca",
 )
+#: A manifest another standard owns (``plugin.json``): the id is in Flowpad's block of its ``extensions``
+#: (``JsonExtension``). Its own cases are in ``test_plugins/test_agent_plugin_type.py``.
+JSON_EXTENSION = ("agent_plugin",)
 
 
 def _info(type_name: str):
@@ -107,7 +110,7 @@ def test_every_registered_extractor_has_one_identity_backend() -> None:
 
 def test_exact_capsule_native_derived_partition_and_parser_contract() -> None:
     capsule_types = set(FRONTMATTER_ALL) | set(FOLDER_CAPSULE)
-    native_types = set(JSON_STABLE) | set(JSON_PORTABLE)
+    native_types = set(JSON_STABLE) | set(JSON_PORTABLE) | set(JSON_EXTENSION)
     derived_types = INDEXED_TYPES - capsule_types - native_types
     # Capsule: base's 17 + `mcp` + `wizard` + `project_manifest` +
     # `credential` (an asset we AUTHOR carries its own v4; the shipped
@@ -117,8 +120,8 @@ def test_exact_capsule_native_derived_partition_and_parser_contract() -> None:
     # whose webapp.json carries no id — so it still owes an install-independent
     # key. See `test_shipped_asset_declares_an_install_independent_key`.
     # Native JSON: the three reports + the entity documents `agent`, `asset_setup`, `compute_op`,
-    # `data_source`, `data_schema`, the six QA types and `rca`, which carry their ids.
-    assert (len(capsule_types), len(native_types), len(derived_types)) == (24, 15, 21)
+    # `data_source`, `data_schema`, the six QA types and `rca`, which carry their ids, + `agent_plugin`.
+    assert (len(capsule_types), len(native_types), len(derived_types)) == (24, 16, 21)
 
     for name in sorted(INDEXED_TYPES):
         info = _info(name)

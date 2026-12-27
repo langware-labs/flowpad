@@ -9,8 +9,9 @@ browser's local time; it becomes UTC here, not in a model's head.
 
     python page_batch.py --source <data_source_id> --provider <p> --kind <k> [--account <a>] [--media <dir>] --in observed.json --out batch.json
 
-``observed.json`` is a list of ``{conversation, sender, date: "YYYY-MM-DD", time: "11:55 PM" | "23:55", text}``
-in page order, with optional ``mine`` (the signed-in account wrote it), ``sender_id``, ``title`` (what
+``observed.json`` is a list of ``{conversation, sender, mine, date: "YYYY-MM-DD", time: "11:55 PM" | "23:55", text}``
+in page order: ``mine`` says whether the signed-in account wrote it, and is never assumed -- our own message
+taken for the contact's is stored twice and read as one to answer. Optional: ``sender_id``, ``title`` (what
 the page calls the conversation: a chat's contact -- who our own messages there were written to, kept as
 their recipient, so a chat is found by its contact's name whoever wrote in it),
 ``permalink``, ``reactions`` — ``[{emoji, mine}]`` under the message, each one batch row of kind
@@ -54,6 +55,8 @@ def items(observed: list[dict], *, source: str, provider: str, kind: str, accoun
     for row in observed:
         conversation, sender = (str(row[k]).strip() for k in ("conversation", "sender"))
         text = _body(str(row.get("text") or ""))
+        if not isinstance(row.get("mine"), bool):
+            raise SystemExit(f'"mine" is missing: look on the page who wrote {text[:60]!r}, and say true or false for every message')
         at = minute_utc(str(row["date"]), str(row["time"])).isoformat()
         key = (conversation, sender, at, " ".join(text.split()))
         seen[key] += 1
@@ -61,9 +64,9 @@ def items(observed: list[dict], *, source: str, provider: str, kind: str, accoun
         message = {
             "data_source_id": source, "provider": provider, "kind": kind,
             "external_id": f"{conversation}:{digest}", "name": "", "body": text, "occurred_at": at,
-            "author_display": sender, "author_external_id": account if account and row.get("mine") else str(row.get("sender_id") or sender),
+            "author_display": sender, "author_external_id": account if account and row["mine"] else str(row.get("sender_id") or sender),
             "thread_key": conversation, "permalink": row.get("permalink") or None,
-            "recipients": [_addressed(title, conversation)] if (title := str(row.get("title") or "").strip()) and row.get("mine") else [],
+            "recipients": [_addressed(title, conversation)] if (title := str(row.get("title") or "").strip()) and row["mine"] else [],
             "files": [home for n, path in enumerate(row.get("files") or ()) if (home := _keep(Path(path), media, f"{digest}-{n}"))],
         }
         out.append(message)

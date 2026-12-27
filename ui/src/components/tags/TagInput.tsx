@@ -6,7 +6,7 @@ import apiClient from '@sdk/client';
 import { toTag } from '@sdk/tags/grammar';
 import { Command, CommandItem, CommandList } from '@src/components/ui/command';
 
-const MAX_SUGGESTIONS = 8;
+export const MAX_SUGGESTIONS = 8;
 
 /**
  * Tags as chips, plus a field that adds one. What is typed is converted to a

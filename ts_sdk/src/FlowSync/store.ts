@@ -37,6 +37,7 @@ import { emitEntityTag } from './entity.onTag';
 import { ExpansionType } from './expand';
 import { EntityFactory } from '../schema/factory';
 import { SubscriptionMap, TypeIdMap, WatchMap, WatchQueryMap } from './map';
+import { readAnew, shareRead } from './shared-reads';
 import { ExpansionRequest, QueryRequest, WatchedQuery } from './query';
 import { ActionType, JSONSchemaParser, TypeInfo } from './schema';
 import { ptyOrphanBuffer } from '../services/shell/ptyOrphanBuffer';
@@ -281,7 +282,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
   isPopupOpen = false;
   dataOpQueryInvalidation = false;
   private subscriptions: SubscriptionMap<T> = new SubscriptionMap<T>();
-  private _inFlightGets: Map<string, Promise<unknown>> = new Map();
   private watches: WatchMap = new WatchMap();
   /** The `/watch` request open for a key, if any (see `postWatch`). */
   private watchPosts = new TypeIdMap<Promise<void>>();
@@ -1863,23 +1863,15 @@ export class DataManager<T extends Manageable> extends EventEmitter {
 
     // In-flight dedup for GETs: share a pending request with concurrent callers
     // (e.g. StrictMode double-invoke, or multiple components mounting at once).
-    // Safe because GETs are idempotent. Mutations (POST/PUT/PATCH/DELETE) are never deduped.
+    // Safe because GETs are idempotent. Mutations (POST/PUT/PATCH/DELETE) are never deduped, and end the sharing.
     const method = actionInfo.method ?? 'GET';
     const isDedupable = method === 'GET' && !actionInfo.abortSignal;
     if (isDedupable) {
       const key = actionInfo.keepEnvelope ? `envelope:${endpoint}` : endpoint;
-      const pending = this._inFlightGets.get(key);
-      if (pending) return pending as Promise<Res>;
-      const promise = (async () => {
-        try {
-          const raw = (await apiClient.get<Res>(endpoint, requestConfig)) as unknown as Res;
-          return actionInfo.castResponse ? (this.castAndDeepAssign(raw) as unknown as Res) : raw;
-        } finally {
-          this._inFlightGets.delete(key);
-        }
-      })();
-      this._inFlightGets.set(key, promise);
-      return promise;
+      return shareRead(key, async () => {
+        const raw = (await apiClient.get<Res>(endpoint, requestConfig)) as unknown as Res;
+        return actionInfo.castResponse ? (this.castAndDeepAssign(raw) as unknown as Res) : raw;
+      });
     }
 
     let response: Res;
@@ -1909,6 +1901,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         response = (await apiClient.get<Res>(endpoint, requestConfig)) as unknown as Res;
         break;
     }
+    if (method !== 'GET') readAnew();
     return actionInfo.castResponse ? (this.castAndDeepAssign(response) as unknown as Res) : response;
   }
 

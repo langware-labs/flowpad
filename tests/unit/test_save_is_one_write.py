@@ -67,6 +67,28 @@ async def test_the_announcement_comes_after_the_commit(monkeypatch):
     assert seen and seen[0] is not None and seen[0].id == process.id, "the row was announced before it existed"
 
 
+@pytest.mark.parametrize("by_id", [False, True])
+@async_context
+async def test_a_delete_is_announced_after_the_commit(monkeypatch, by_id):
+    """A list that reads again on the announcement must not still find the row."""
+    from flow_sdk.builtin.tag import Tag
+    from flow_sdk.db import db_entity, session
+
+    tag = await Tag(name="gone.soon").save()
+    found: list[object] = []
+
+    async def read():
+        async with session(write=False):
+            found.append(await Tag.get_by_id(tag.id))
+
+    async def announce(op_message, notify_immediately=False):
+        await asyncio.create_task(read(), context=contextvars.Context())  # it sees only what is committed
+
+    monkeypatch.setattr(db_entity.DBEntity, "add_entity_op_notification", staticmethod(announce))
+    await (Tag.delete_by_id(tag.id) if by_id else tag.delete())
+    assert found == [None]
+
+
 @async_context
 async def test_seeding_the_capabilities_is_one_writer_acquisition(monkeypatch):
     """The first capability lookup on a fresh instance writes every row. It did

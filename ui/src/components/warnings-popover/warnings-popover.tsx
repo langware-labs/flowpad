@@ -120,7 +120,7 @@ const useDismissedWarnings = create<{ keys: ReadonlyMap<string, string>; dismiss
  *  like the request line in the conversation does. */
 function DiagnosisStatusLine({ conversationId }: { conversationId: string }) {
   const { t } = useLingui();
-  const [state] = useHelpRequestDiagnosis(conversationId);
+  const state = useHelpRequestDiagnosis(conversationId);
 
   const d = state?.diagnosis;
   let status: 'diagnosing' | 'replied' | 'reported' | 'fixed' | 'report' | 'diagnosed' | 'failed';

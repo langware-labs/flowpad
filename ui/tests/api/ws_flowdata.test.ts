@@ -16,6 +16,8 @@ async function waitForConnection(manager: ConnectionManager) {
   expect(manager.connected).toBe(true);
 }
 
+const deleteOverRest = (bookmark: Bookmark) => apiClient.delete(`${GRAPH_API_PREFIX}/${Bookmark.type}/${bookmark.id}`);
+
 describe('WebSocket FlowData Stream Test', () => {
   const info = getTestSignupInfo();
 
@@ -71,8 +73,9 @@ describe('WebSocket FlowData Stream Test', () => {
       received.push(data);
     });
 
-    // Delete entity - backend sends FlowData notification before delete
-    await bookmark.delete();
+    // Deleted over REST, as by another window: a window's own `delete()` drops the entity as soon as it is
+    // answered, and the announcement, sent once the delete is committed, may come after that.
+    await deleteOverRest(bookmark);
 
     // Validate FlowData arrived
     await vi.waitFor(
@@ -120,7 +123,7 @@ describe('WebSocket FlowData Stream Test', () => {
     });
 
     // Delete bookmark1 - should only affect bookmark1's stream
-    await bookmark1.delete();
+    await deleteOverRest(bookmark1);
 
     await vi.waitFor(
       () => {

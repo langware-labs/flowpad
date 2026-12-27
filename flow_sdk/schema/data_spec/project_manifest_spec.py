@@ -139,7 +139,7 @@ class PublishedAssetSpec(DataSpec):
 
 class CloudLinkSpec(DataSpec):
     """The cloud project a Flowpad project is linked to — a provider and its project id, never a credential.
-    Google Cloud Secret Manager takes its project from it; a machine may hold one as its default
+    Google Secret Manager takes its project from it; a machine may hold one as its default
     (``credential_service.cloud_link``)."""
 
     spec_kind: ClassVar[str] = "project.cloud_link"

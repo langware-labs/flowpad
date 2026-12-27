@@ -719,6 +719,7 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     AgentOptions.env_vars because those are persisted and rendered.
     """
     from flow_sdk.builtin.mcp_credentials import apply_credential_env  # noqa: PLC0415
+    from flow_sdk.request_context.calling_process import called_by  # noqa: PLC0415
 
     process.__dict__["_spawn_api_auth"] = None  # Failed/not-yet-bound, never reuse an older launch.
     process.resolved_llm_endpoint_typeid = None
@@ -731,7 +732,8 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     # Deployment keeps them, else this computer. An explicitly-set env var wins —
     # except one an MCP server's ``${VAR}`` names: its credential (vault first) is
     # the authority there. The CLI expands ``${VAR}``; no config file gets a value.
-    await apply_credential_env(env, project, process=process)
+    with called_by(process.id):  # a sealed vault says this session waits for it
+        await apply_credential_env(env, project, process=process)
     if phone := await _agent_phone(process):
         env.setdefault(AGENT_PHONE_ENV, phone)
 

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { FSRef, Spreadsheet } from '@sdk';
 import { AssetEditorHeader } from '../AssetEditorHeader';
+import { FileConflictNotice } from '../file-conflict';
 import { Badge } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
@@ -55,6 +56,7 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
   const xlsxRef = useRef<UniverXlsxEditorHandle | null>(null);
   const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const onSave = useCallback(() => {
     void xlsxRef.current?.save();
   }, []);
@@ -100,6 +102,12 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
         onRevealInFinder={onRevealInFinder}
         actions={xlsxActions}
       />
+      {conflict && (
+        <FileConflictNotice
+          onDiscard={() => xlsxRef.current?.discard()}
+          onOverwrite={() => void xlsxRef.current?.save(true)}
+        />
+      )}
       <div className="min-h-0 flex-1">
         {format === 'csv' ? (
           <CsvGrid fsRef={fsRef} reloadKey={reloadKey} onDirtyChange={setDirty} onUserEdit={markSpreadsheetEdited} />
@@ -112,6 +120,7 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
             onUserEdit={markSpreadsheetEdited}
             onReadOnlyReason={setReadOnlyReason}
             onSaveError={setSaveError}
+            onConflict={setConflict}
           />
         )}
       </div>

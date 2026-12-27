@@ -36,8 +36,7 @@ interface CompactExecutionInputProps {
   onStop?: () => void | Promise<void>;
   /** Drop the container's top border + background so it nests inside another ribbon. */
   bare?: boolean;
-  /** One rounded row — attach, text, Send — for a composer at the foot of a card. With a `leadingSlot` that starts
-   *  the row and attach moves beside Send; `bare`, the row draws no border of its own. */
+  /** One rounded row — attach, text, Send — for a composer at the foot of a card. */
   inline?: boolean;
   /** Optional node rendered at the start of the row (e.g. a mode pill). */
   leadingSlot?: ReactNode;
@@ -441,15 +440,9 @@ export function CompactExecutionInput({
         onRemoveAt={picker.removeAt}
       />
       {inline ? (
-        <div
-          className={cn(
-            'flex items-end gap-2 bg-background px-3 py-1.5',
-            !bare && 'rounded-xl border transition-colors focus-within:border-primary',
-          )}
-        >
-          {leadingSlot ?? attachButton}
+        <div className="flex items-end gap-2 rounded-xl border bg-background px-3 py-1.5 transition-colors focus-within:border-primary">
+          {attachButton}
           {textarea}
-          {leadingSlot && attachButton}
           {sendControls}
         </div>
       ) : (

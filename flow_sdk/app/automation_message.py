@@ -10,6 +10,7 @@ conversation of the message that fired it, as a private message, or that same Au
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any, Optional
@@ -21,6 +22,7 @@ from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.automation_spec import AutomationRef, AutomationResult, AutomationResultStatus
 
 logger = logging.getLogger(__name__)
+_own_conversation_lock = asyncio.Lock()
 
 
 class Upload:
@@ -83,18 +85,26 @@ async def post_message(
 
 async def automation_conversation(automation: AutomationRef, someone: str) -> Conversation:
     """The automation's own conversation on the Automations channel -- found by its trigger, or written."""
-    found = await find_automation_conversation(automation.trigger_id)
-    if found is not None:
-        return found
-    conv = Conversation(title=automation.name or "Automation")
-    conv.channel = AUTOMATIONS.name
-    conv.channel_source_id = f"trigger-{automation.trigger_id}"
-    return await conv.save(someone)
+    return await own_conversation(f"trigger-{automation.trigger_id}", automation.name or "Automation", someone)
+
+
+async def own_conversation(source_id: str, title: str, someone: str) -> Conversation:
+    """One of Flowpad's own conversations on the Automations channel -- found by its source id, or written. One
+    caller at a time: two messages that arrive together open one conversation."""
+    where = {"channel": AUTOMATIONS.name, "channel_source_id": source_id}
+    async with _own_conversation_lock:
+        found = await Conversation.get_one(where)
+        if found is not None:
+            return found
+        conv = Conversation(title=title)
+        conv.channel, conv.channel_source_id = AUTOMATIONS.name, source_id
+        return await conv.save(someone)
 
 
 def trigger_id_of(conv: Any) -> str:
     """The automation (trigger id) a conversation on the Automations channel belongs to; "" for any other."""
-    return str(getattr(conv, "channel_source_id", "") or "").removeprefix("trigger-")
+    source_id = str(getattr(conv, "channel_source_id", "") or "")
+    return source_id.removeprefix("trigger-") if source_id.startswith("trigger-") else ""
 
 
 async def find_automation_conversation(trigger_id: str) -> Optional[Conversation]:

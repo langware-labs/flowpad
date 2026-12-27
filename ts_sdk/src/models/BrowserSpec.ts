@@ -3,6 +3,9 @@
  * (flow_sdk/schema/data_spec/browser_driver_spec.py). Every state here is decided on the backend.
  */
 
+/** This computer's browsers, or the selected one, changed (`CHANGED_TAG`, `flow_sdk/core/browser_drivers.py`). */
+export const BROWSERS_CHANGED_TAG = 'browsers.changed';
+
 /** One word for a browser on this machine. `connected` only ever comes from proof. */
 export const BrowserRowState = {
   SetupRequired: 'setup_required',

@@ -89,6 +89,10 @@ environment. Whoever asks for a store resolves the path or prefix and hands it
 over — or takes the default. A misspelled config key is refused, and another
 type registers with `register_store(cls)`.
 
+**Is it open?** `await store.access()` says whether this machine can read the store now (`VaultAccessSpec`), and
+`open()` / `close()` change it. `env_file` and `vault` are always open; `onepassword` and `gcp` ask their manager's
+own command line ([secret_share](../secret_share.md#unlocked-or-locked--a-managers-access)).
+
 **The connecting key is the environment variable name.** Every store is keyed by
 `ENV_VAR_NAME`; how a store spells that key internally (a file line, a vault
 entry) is its own business. `load` returns a dict of names and `save` takes one,
@@ -194,7 +198,7 @@ variable and a deployment become a config:
 
 | store (no config)       | config it passes to `SecretStore.get`                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `env_file`              | `env_file_path`: the scope root's `.env.local` (`development`) or `.env.<env>.local`; in `development`, `fallback_paths`: the project's declared `env_files` |
+| `env_file`              | `env_file_path`: the scope root's `.env.local` (`development`) or `.env.<env>.local`; in `development`, `fallback_paths`: the project's declared `env_files`, or, for the user scope of a named instance, `~/.env.local` |
 | `vault`                 | `prefix`: `credential.project.<pid>.` / `credential.user.`, with `<env>.` after `credential.` for a named environment |
 | any, + `lm_provider`    | `entries`: the one `lm_api.<provider>` entry, whatever the variable is called                                         |
 
@@ -281,7 +285,8 @@ async with await source.open() as live:  # open() loads `names` from the bound s
 
 What a source reads, per shape of the dependency it signs in with — its driver's first entry, or its own entry of the same name (`declared_dependencies.sign_in_of`, then `ingest/credentials.resolve_credentials`). A driver file that still writes `auth` is refused; the names below are the shapes a dependency takes:
 
-* **an inline Credential of plain variables** — the names, from the bound store. Unbound: the default store
+* **an inline Credential of plain variables** — the names, from the bound store. Unbound: the source's own project
+  (its owning agent's, else the one it was created in), then the default store
   (`SecretStore.get()`, when there is a current project), then the process
   environment for any name still missing.
 

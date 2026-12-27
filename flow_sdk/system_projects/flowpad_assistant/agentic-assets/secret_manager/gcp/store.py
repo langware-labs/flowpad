@@ -33,7 +33,8 @@ from flow_sdk.schema.data_spec.secret_manager_spec import DiscoveryChoiceSpec as
 from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import SecretStoreError, StoreAccessDenied, StoreNeedsConnection
-from flow_sdk.secrets.store import SecretStore, plain_values, register_store
+from flow_sdk.secrets.managers import ManagedStore
+from flow_sdk.secrets.store import plain_values, register_store
 
 if TYPE_CHECKING:
     from flow_sdk.connections import Connection
@@ -50,9 +51,8 @@ _PAGE_SIZE = 250
 _CONCURRENCY = 8
 
 async def gcloud_token() -> Optional[str]:
-    """An access token for this machine's Google application default credentials (``gcloud auth
-    application-default login``), or None (no CLI, or not signed in). Those and not the person's own
-    ``gcloud`` login: closing the vault revokes them and leaves every other terminal signed in. Never logged."""
+    """An access token for this machine's Google application default credentials (``gcloud auth login
+    --update-adc`` signs them in with the command line), or None (no CLI, or not signed in). Never logged."""
     if shutil.which("gcloud") is None:
         return None
     proc = await asyncio.create_subprocess_exec(
@@ -76,7 +76,7 @@ async def _run_gcloud(args: list[str]) -> tuple[int, str, str]:
 def gcloud_not_signed_in(store: str, providers: list[str]) -> StoreNeedsConnection:
     """No bound connection and nobody signed in to ``gcloud`` here: what the person does next."""
     error = StoreNeedsConnection(store, providers)
-    SecretStoreError.__init__(error, "GCP needs a sign-in: run `gcloud auth application-default login` (or bind a google connection)")
+    SecretStoreError.__init__(error, "Google needs a sign-in: run `gcloud auth login --update-adc` (or bind a google connection)")
     return error
 
 
@@ -97,7 +97,7 @@ class GcpVaultConfig(DataSpec):
 
 
 @register_store
-class GcpVaultStore(SecretStore):
+class GcpVaultStore(ManagedStore):
     type_name: ClassVar[str] = "gcp"
     config_spec: ClassVar[type[DataSpec]] = GcpVaultConfig
     connection_scopes: ClassVar[Mapping[str, tuple[str, ...]]] = {"google": (CLOUD_PLATFORM,)}
@@ -121,22 +121,22 @@ class GcpVaultStore(SecretStore):
         projects are listed and the pick links the Flowpad project. Prefix: the Flowpad project's name."""
         if shutil.which("gcloud") is None:
             return ManagerDiscoverySpec(needs="install", checks=[
-                Check(id="cli", label="Google Cloud CLI", state="missing", detail="not installed"),
-                Check(id="signin", label="Signed in", state="pending"), Check(id="project", label="Project", state="pending")])
+                Check(id="cli", label="Command line", state="missing"),
+                Check(id="signin", label="Google account", state="pending"), Check(id="project", label="Cloud project", state="pending")])
         # Three independent CLI starts: run together, decide after.
         (_, out, _), token, (_, account, _) = await asyncio.gather(
             cls.run(["version", "--format=json"]), cls.token(), cls.run(["config", "get", "account"]))
         version = str(_json(out, {}).get("Google Cloud SDK") or "")
-        checks = [Check(id="cli", label="Google Cloud CLI", detail=version)]
+        checks = [Check(id="cli", label="Command line", detail=f"gcloud {version}")]
         if not token:
             return ManagerDiscoverySpec(needs="sign_in", checks=[
-                *checks, Check(id="signin", label="Not signed in", state="signed_out"),
-                Check(id="project", label="Project", state="pending", detail="continues after sign-in")])
-        checks.append(Check(id="signin", label="Signed in", detail=account.strip()))
+                *checks, Check(id="signin", label="Google account", state="signed_out"),
+                Check(id="project", label="Cloud project", state="pending")])
+        checks.append(Check(id="signin", label="Google account", detail=account.strip()))
         if cloud is not None and getattr(cloud, "provider", "") == "gcp":
             project = cloud.project_id
             prefix = re.sub(r"[^A-Za-z0-9_-]", "_", project_name) + "_" if project_name else ""
-            checks.append(Check(id="project", label="Project", detail=f"{project} · linked to this project"))
+            checks.append(Check(id="project", label="Cloud project", detail=project))
             return ManagerDiscoverySpec(checks=checks, name=project, config={"project": project, **({"prefix": prefix} if prefix else {})})
         choices = await cls._projects()
         label = f"Cloud project for {project_name}" if project_name else "Cloud project"
@@ -348,6 +348,7 @@ class LegacyGcpSecretManagerStore(GcpVaultStore):
     """A ref saved under the old SDK type name keeps resolving to the same store."""
 
     type_name: ClassVar[str] = "gcp_secret_manager"
+    manager: ClassVar[str] = "gcp"
 
 
 def _json(text: str, empty: Any) -> Any:

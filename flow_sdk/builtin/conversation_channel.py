@@ -34,6 +34,7 @@ CHAT_API = ChannelSpec(
     title="Chat API",
     icon_name="Braces",
     transport=ChannelTransport.FLOWPAD,
+    needs_cloud_login=True,
 )
 
 #: A diagnosis Flowpad runs for a warning or an error (Diagnose & fix): one channel for the diagnosis and, once
@@ -49,6 +50,7 @@ DIAGNOSIS = ChannelSpec(
     replies=True,
     quotes=True,
     needs_cloud_login=True,
+    app="conversation-diagnosis",
 )
 
 #: What Flowpad's automations answer (the Daily usage summary): one private conversation per automation, its
@@ -60,6 +62,7 @@ AUTOMATIONS = ChannelSpec(
     home=True,
     transport=ChannelTransport.FLOWPAD,
     accepts_attachments=True,
+    app="conversation-automations",
 )
 
 #: Remote control: the owner talking to the Flowpad Assistant on this machine from another device
@@ -112,6 +115,8 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         answers_invites=isinstance(cls, type) and issubclass(cls, InviteAnswering),
         people=caps.people.value if caps is not None else "none",
         actions=list(actions_of(cls)),
+        # A channel with verbs is one people decide things in: what each decided is shown beside it.
+        app="conversation-actions" if actions_of(cls) else "",
     )
 
 

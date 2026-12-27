@@ -399,8 +399,8 @@ class AutomationCheck(DataSpec):
 
 
 class AutomationForm(DataSpec):
-    """The message automation page's form, or the part of it a helper proposes: a field not given is not touched.
-    On/off is not here -- turning an automation on is the person's."""
+    """The message automation page's form, or the part of it a chat proposes: a field not given is not touched.
+    On/off is not a field of the form."""
 
     spec_kind: ClassVar[str] = "automation.form"
 

@@ -82,7 +82,7 @@ moved file or renamed doc can't leave a dangling edge.
 | an entity's `tags` field | EVERY entity type | the entity to what it is about |
 | a statements block's `tag` | a doc's text ([lw.md](lw.md)) | the doc to what the block states |
 | `tag` capsule (line-comment block) | a source file | code to the subjects it implements |
-| `[[dot.tag.name]]` | any wiki body | a mention (blessed tags resolve by canonical name) |
+| `[[dot.tag.name]]` | any wiki body | a mention, drawn as the tag in the markdown editor ([below](#a-tag-in-the-text-of-a-doc)); it does not tag the doc |
 
 ### An entity's `tags` — the one classification field
 
@@ -137,6 +137,28 @@ files as ghost nodes. It is served through the generic entity-subgraph route
 to its parent. Dashed lines show other paths ending in the same name. Select
 one to switch paths, or open the graph to see the selection in Atlas.
 
+**Map** opens the full hierarchy at `/dock/tag/browse?view=map`. It shares the
+tag browser’s data, search, filters and sort order. Zoom in to read crowded
+branches, or search for a full path. Click a tag to open it in **Tags**.
+Back and Forward restore the previous position and zoom. Clicking **Map**
+from **Tags** centres the selected tag.
+
+### A tag in the text of a doc
+
+`[[crm.lead]]` or `[[crm.lead|the new customer]]` in a title, a heading or plain text is an ordinary wiki link in
+the file, and stays one in the editor's document. The markdown editor only DRAWS it as the tag (its last part, the
+whole name on hover) when its name is a tag; a click opens the tag browser on it.
+
+- **A page wins.** A name that is both a page of the project and a tag is a page: `GET /api/v1/tags/names?project=<id>`
+  leaves it out, and that list decides both what is drawn as a tag and what is offered.
+- **Writing one**: `#` and a letter offers the tags (Enter or a click picks), or the toolbar's "Add tag". `# ` is still
+  a heading; nothing is offered in code, inside a link or for `#123`.
+- **It is one piece**: the caret steps over it, and removing a part removes it all.
+- **It is a mention.** The doc is not tagged by it, and the tag browser does not list the doc for it.
+
+Code: `ui/src/components/milkdown-editor/plugins/tag-mentions.ts`, `TagMentionList.tsx`, `tags/use-tag-names.ts`.
+Desktop only, like the tag browser.
+
 ### Statements: a document shown as its own type
 
 A document with at least one statements block is shown as **Statements** (`statement_doc`) in the side list, its
@@ -149,6 +171,25 @@ leaves these out. The hub still shows them as Documents.
 A block's tag opens the browser there, filtered to Statements; the pencil beside it (Editor only) changes the tag.
 A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
 once there, so Back returns to the reading place.
+
+### What statements depend on and what uses them
+
+A block names the tags it builds on (`depends_on`, [lw.md](lw.md)). What uses it is never written: it is read from
+the other blocks. `GET /api/v1/tags/blocks?project=<id>` answers with every block of one project with its document,
+and the links that lead nowhere (`missing`); the index says which files hold blocks, the files say what is in them. A
+link to another project (`--<package>--.<tag>`) is never called missing. `useBlocks` reads it once per project and
+again when a document with blocks is saved. `ui/src/components/tags/block-index.ts` derives the links and totals.
+
+- **On the block:** "Depends on" and "Used by". In Editor, **+** adds a block, **×** takes one off, and a click on a
+  link marked "not found" picks another in its place. A block that uses this one, directly or through others, cannot
+  be added: that would be a loop.
+- **Statements** at `/dock/tag/blocks[/<tag>]` shows a tag’s statements between **Depends on** and **Used by**.
+  A parent tag with no statements of its own shows the individual statement count across its descendants.
+  **Base statements** lists the tags that depend on none of the others shown.
+- **Whose blocks**: the document's project, whatever project it is open in. Both browsers keep it in their address,
+  `?project=<id>` (absent: the open project), and the window stays in the project it is in.
+- **Tags**, **Statements** and **Map** keep the same tag in one tab. Statements belong to one project.
+  Tags and Map cover all projects. On the hub a block shows its dependencies as plain labels.
 
 ## Incoming message classification and automations
 
@@ -186,13 +227,13 @@ tag went is cancelled, as on any removal).
 **The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
 automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). Adding a
 tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
-the URL: `message_tags=<message id>:picker[:advanced|:automations|:automate]`. An automation page opened from a list
+the URL: `message_tags=<message id>:picker[:advanced|:automations]`. An automation page opened from a list
 carries that list as `back`, so Save returns to it with the menu open.
 
 **Automate messages like this.** The Vibe wand in that menu, beside a received message's tags, and in its ⋮
-menu, opens a card where the person says what should happen with such messages. It starts a background session
-on the `auto-stream-inbox` skill, which settles the tag, chooses a design and builds the automation
-(`docs/automations.md`, "Built from a message").
+menu, is a Vibe button: it opens a new automation's page, with the message's tag, beside a chat that asks what should
+happen with such messages. The chat uses the `auto-stream-inbox` skill, which settles the tag, chooses a design and
+fills in the form (`docs/automations.md`, "Built from a message").
 
 Only new incoming messages enter classification. Historical imports and reads do
 not backfill work, and outgoing/own-automation messages are excluded. A failed

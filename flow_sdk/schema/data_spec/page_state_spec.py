@@ -4,15 +4,19 @@ A page that runs in Flowpad (a shown HTML file, a mock, an MCP UI, a served app)
 key on every call it makes to the local server; the key names this value. ``context`` is what the
 page was opened about, as named typed ids: ``process`` (the session it was shown beside,
 ``agentic_process-<id>``) and ``message`` (the app message a nano-app was opened on, ``flow_message-<id>``). ``grant`` is ``app`` for the app's own shell (the only
-holder that may mint more keys) and ``page`` for everything it opens.
+holder that may mint more keys), ``page`` for everything it opens, and ``approved`` for a page Flowpad
+did not open that the user let in (``flow_sdk/server/page_access.py``).
 
 The value is immutable: a different context is a different key. Live data a page reports about
 itself goes through ``setDisplayContext``, not here.
+
+``PageAccessRequest`` is such a page's request, as its card shows it; ``PageAccessAnswer`` is what the
+page itself is told.
 """
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, Optional
 
 from pydantic import Field
 
@@ -23,9 +27,29 @@ class PageState(DataSpec):
     spec_kind: ClassVar[str] = "page.state"
 
     context: dict[str, str] = Field(default_factory=dict)
-    grant: Literal["app", "page"] = "page"
+    grant: Literal["app", "page", "approved"] = "page"
     #: What the Allow card and the logs call the page.
     title: str = ""
 
 
-__all__ = ["PageState"]
+class PageAccessRequest(DataSpec):
+    spec_kind: ClassVar[str] = "page.access_request"
+
+    id: str
+    #: Who asks, as the browser named it (``http://localhost:5099``) -- never as the page did.
+    origin: str
+    #: The page's own path. The page says it, so it is shown as plain text and decides nothing.
+    path: str = ""
+    status: Literal["open", "approved", "rejected", "expired", "removed"] = "open"
+
+
+class PageAccessAnswer(DataSpec):
+    """What a page is told. ``allowed``: it holds a key already. ``busy``: too many pages wait for an answer.
+    ``unknown``: this server never heard of its ticket (it restarted), so the page may ask again."""
+
+    status: Literal["allowed", "waiting", "approved", "declined", "blocked", "busy", "expired", "unknown"]
+    ticket: Optional[str] = None
+    key: Optional[str] = None
+
+
+__all__ = ["PageAccessAnswer", "PageAccessRequest", "PageState"]

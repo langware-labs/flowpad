@@ -12,6 +12,12 @@ export function messageTagContext(message: FlowMessage, from?: DockPointer | nul
   };
 }
 
+/** A new automation started from this message: its first tag is filled in. */
+export function newMessageAutomation(message: FlowMessage, from?: DockPointer | null): DockPointer {
+  const tag = message.tags?.[0];
+  return DockPointer.forAutomations({ creating: 'message', ...(tag ? { tag } : {}), ...messageTagContext(message, from) });
+}
+
 export function tagReturnContext(options?: Record<string, string>): Record<string, string> {
   return Object.fromEntries(['message', 'conversation', 'back', 'origin_tag'].flatMap((key) => options?.[key] ? [[key, options[key]]] : []));
 }

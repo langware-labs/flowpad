@@ -110,23 +110,25 @@ export function DeploymentEnvironmentTable({
   if (rows.length === 0) return null;
   if (editing) {
     return (
-      <SetValuePanel
-        row={editing}
-        projectId={projectId}
-        typed={typed[editing.variable] ?? ''}
-        ref_={refs[editing.variable] ?? null}
-        onCancel={() => setEditing(null)}
-        onSave={(value) => {
-          if (value.mode === ValueSource.Direct) {
-            onRef(editing.variable, null);
-            onTyped(editing.variable, value.value);
-          } else {
-            onTyped(editing.variable, '');
-            onRef(editing.variable, value.ref);
-          }
-          setEditing(null);
-        }}
-      />
+      <div className="mt-1 border-t pt-3">
+        <SetValuePanel
+          row={editing}
+          projectId={projectId}
+          typed={typed[editing.variable] ?? ''}
+          ref_={refs[editing.variable] ?? null}
+          onCancel={() => setEditing(null)}
+          onSave={(value) => {
+            if (value.mode === ValueSource.Direct) {
+              onRef(editing.variable, null);
+              onTyped(editing.variable, value.value);
+            } else {
+              onTyped(editing.variable, '');
+              onRef(editing.variable, value.ref);
+            }
+            setEditing(null);
+          }}
+        />
+      </div>
     );
   }
   return (

@@ -16,10 +16,11 @@ PTY at startup mass-allocated ptys and exhausted the OS pty device pool
 sweep runs periodically (``start_recovery_task``), so a worker that dies
 *mid-session* (a claude crash while an open UI keeps watching) is also
 respawned; at boot nothing is watched yet, so restart recovery lands on the
-first tick after a client re-watches, not before. Connection membership
-(attach/detach on WS connect/disconnect) is a separate, fully backend-owned
-FSM in ``pty_session_manager.PtyRegistry``; this module only handles a dead
-*worker*.
+first tick after a client re-watches, not before — except the terminal on
+screen, which its own attach respawns at once (``recover_on_screen``).
+Connection membership (attach/detach on WS connect/disconnect) is a separate,
+fully backend-owned FSM in ``pty_session_manager.PtyRegistry``; this module only
+handles a dead *worker*.
 
 Recovered process ids are recorded for as long as the respawned worker is the
 process's current one, so the distinct ``recovered`` event is delivered when a
@@ -226,16 +227,27 @@ async def run_pty_recovery() -> None:
     agent, a project, a conversation — so each pass asks the database only for the
     rows it can act on (live PTY-transport processes; watched running shells) and
     never enumerates a table."""
+    # Only a watched process or shell can be recovered; a watch on anything else
+    # (or none at all — the common idle tick) needs no query.
+    watched = {key for key in _watched_keys() if key.startswith(("agentic_process:", "shell:"))}
+    if watched:
+        await _recover(watched)
+
+
+async def recover_on_screen(shell_id: str) -> None:
+    """The same pass for the one terminal a client is attaching to on screen, now: until the
+    watchdog's next tick the person would type into a dead terminal. However long it sat idle —
+    being on screen is the proof the recency window stands in for."""
+    toplog.log("pty", "recover_on_screen shell=%s", shell_id)
+    await _recover({f"shell:{shell_id}"}, idle_limit=False)
+
+
+async def _recover(watched: set[str], *, idle_limit: bool = True) -> None:
+    """Respawn the dead PTYs among the ``watched`` process/shell keys, one by one."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.agentic_process.agentic_process import NOT_ON_PTY_TRANSPORT
     from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES, STARTING
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
-
-    # Only a watched process or shell can be recovered; a watch on anything else
-    # (or none at all — the common idle tick) needs no query.
-    watched = {key for key in _watched_keys() if key.startswith(("agentic_process:", "shell:"))}
-    if not watched:
-        return
 
     # Only a live (RUNNING/STARTING), watched process can be respawned: query just those rows.
     live = [*LIVE_STATUSES, STARTING]
@@ -311,7 +323,7 @@ async def run_pty_recovery() -> None:
         except Exception:
             logger.exception("pty-recovery: failed to recover %s", getattr(proc, "id", "?"))
 
-    await _recover_bare_shells(watched)
+    await _recover_bare_shells(watched, idle_limit=idle_limit)
 
 
 # A bare terminal (no agentic worker) is just a Shell with worker_pid=None, so
@@ -323,7 +335,7 @@ async def run_pty_recovery() -> None:
 _BARE_SHELL_RECOVERY_WINDOW_SECONDS = 3600
 
 
-async def _recover_bare_shells(watched: set[str]) -> None:
+async def _recover_bare_shells(watched: set[str], *, idle_limit: bool) -> None:
     from datetime import datetime, timezone
 
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -377,7 +389,7 @@ async def _recover_bare_shells(watched: set[str]) -> None:
             # terminal the user plausibly still has open. A missing/unparseable
             # last_active_at (ts is None) falls through and is treated as recent.
             ts = Shell._as_datetime(getattr(shell, "last_active_at", None))
-            if ts and (now - ts).total_seconds() > _BARE_SHELL_RECOVERY_WINDOW_SECONDS:
+            if idle_limit and ts and (now - ts).total_seconds() > _BARE_SHELL_RECOVERY_WINDOW_SECONDS:
                 continue
             try:
                 attachable = await shell.has_attachable_pty()

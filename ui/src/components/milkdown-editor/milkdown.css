@@ -40,6 +40,12 @@
   max-width: 100%;
 }
 
+/* What ProseMirror asks of the text it edits: without it the browser types a space as a non-breaking one beside
+   an element or at the end of a line, and drops one that is there already. */
+.milkdown-editor-wrapper .ProseMirror[contenteditable='true'] :is(p, h1, h2, h3, h4, h5, h6) {
+  white-space: pre-wrap;
+}
+
 .milkdown-editor-wrapper .ProseMirror:focus {
   outline: none;
 }
@@ -162,6 +168,45 @@
   /* Override the UA rule a:any-link:read-write { cursor: text } that fires
      inside the contenteditable root; anchor clicks are intercepted and open. */
   cursor: pointer;
+}
+
+/* A link to a tag (`plugins/tag-mentions.ts`): the tag's last part, in the size and weight of the text around it. */
+.milkdown-editor-wrapper .ProseMirror a:has(> .tag-mention, > * > .tag-mention) {
+  color: inherit;
+  text-decoration: none;
+}
+
+.milkdown-editor-wrapper .tag-mention {
+  padding: 0.05em 0.42em;
+  border: 1px solid hsl(var(--muted-foreground) / 0.35);
+  border-radius: 999px;
+  background: hsl(var(--muted) / 0.45);
+  font-size: 0.875em;
+  white-space: pre;
+}
+
+.milkdown-editor-wrapper .tag-mention:hover {
+  border-color: hsl(var(--muted-foreground) / 0.6);
+}
+
+.milkdown-editor-wrapper .tag-mention::before {
+  content: '';
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-inline-end: 0.28em;
+  vertical-align: -0.08em;
+  background: currentColor;
+  mask: var(--tag-icon) center / contain no-repeat;
+}
+
+/* The path before it. Not `display: none`: the caret is measured on it. */
+.milkdown-editor-wrapper .tag-mention-path {
+  font-size: 0;
+}
+
+.milkdown-editor-wrapper :is(h1, h2, h3) .tag-mention {
+  font-size: 0.8em;
 }
 
 .milkdown-editor-wrapper .ProseMirror hr {

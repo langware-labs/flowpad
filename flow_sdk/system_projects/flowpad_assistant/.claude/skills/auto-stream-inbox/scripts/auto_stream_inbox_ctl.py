@@ -13,13 +13,18 @@ Output: one JSON object, ``{"ok": true, ...}`` or ``{"ok": false, "error": ...}`
   create FILE --message MESSAGE      check it, then save it, switched on
   update ID FILE --message MESSAGE   check it, then change the automation ID to it
 
-Beside an automation a person has open (its page's helper): they save, so define, tag, create and update refuse.
+With the automation page beside the chat, everything the page can do:
 
   form                               the form on their screen, unsaved edits included; the saved automation; what is
                                      missing or wrong in it; its last runs, with their errors
-  run RUN                            one of those runs, step by step
-  decide [--message MESSAGE]         would the form catch MESSAGE (default: the one they came from), and why
   propose FILE                       put FILE's fields in the form: only those change, and nothing is saved
+  save                               the page's Save: the form as it is on their screen
+  on | off                           the page's Enabled switch
+  decide [--message MESSAGE]         would the form catch MESSAGE (default: the one they came from), and why
+  try                                which recent messages the saved automation would catch
+  run RUN                            one of its runs, step by step
+  run-existing [--yes]               how many messages that already have its tag it would run on; --yes runs it
+  delete [--yes]                     which automation would be deleted; --yes deletes it
 """
 
 from __future__ import annotations
@@ -182,42 +187,35 @@ def cmd_check(args) -> dict:
     return _check(_rule(args.file), _id(args.message))
 
 
-def _save(args, method: str, path: str, known: str | None = None) -> dict:
+def _store(rule: dict, known: str | None) -> str:
+    """Saves the rule, and says so to this session: its message's chip turns "ready", its page becomes the saved one."""
+    row = _call("PUT", f"/graph/trigger/{known}", rule) if known else _call("POST", "/graph/trigger", rule)
+    trigger = known or row["id"]
+    if process := _session():
+        _call("POST", f"/graph/trigger/{trigger}/link-chat", {"process_id": process})
+    return trigger
+
+
+def _save(args, known: str | None = None) -> dict:
     rule = _rule(args.file)
     checked = _check(rule, _id(args.message))
     if not checked["works"]:
         raise ValueError("not saved: " + " ".join(checked["problems"]))
-    row = _call(method, path, rule) or {}
-    trigger = known or row["id"]
-    _link(trigger)
-    return {"id": trigger, "name": rule["name"], "on": True}
-
-
-def _link(trigger: str) -> None:
-    """Put the automation in this session's context: the message's chip reads "ready" from it."""
-    if process := _session():
-        _call("POST", f"/graph/agentic_process/{process}/share-context", {"typeid": f"trigger-{trigger}"})
+    return {"id": _store(rule, known), "name": rule["name"], "on": True}
 
 
 def cmd_create(args) -> dict:
-    return _save(args, "POST", "/graph/trigger")
+    return _save(args)
 
 
 def cmd_update(args) -> dict:
-    known = _id(args.id)
-    return _save(args, "PUT", f"/graph/trigger/{known}", known)
+    return _save(args, _id(args.id))
 
 
 def _session() -> str:
     from flow_sdk.cli.commands._common import current_process_id  # noqa: PLC0415
 
     return current_process_id() or ""
-
-
-def _proposed() -> dict | None:
-    """What was proposed for the form beside this session (``form``, ``at``, ``version``); None = beside no form."""
-    process = _session()
-    return ((_call("GET", f"/graph/agentic_process/{process}") or {}).get("context_data") or {}).get("automation_form") if process else None
 
 
 def _page() -> dict:
@@ -227,19 +225,18 @@ def _page() -> dict:
     if not data or "form" not in data:
         raise ValueError("no automation is open beside this session")
     # The page takes a proposal a moment after it is made. Until it says so (``took``), the form is both.
-    proposed, took = _proposed() or {}, data.pop("took", 0)
-    new = {f: v for f, v in (proposed.get("form") or {}).items() if (proposed.get("at") or {}).get(f, 0) > took}
+    proposed = ((_call("GET", f"/graph/agentic_process/{process}") or {}).get("context_data") or {}).get("automation_form") or {}
+    took = data.pop("took", 0)
+    here = proposed.get("automation") == (data.get("automation") or {}).get("id")
+    new = {f: v for f, v in (proposed.get("form") or {}).items() if here and (proposed.get("at") or {}).get(f, 0) > took}
     return {**data, "form": {**data["form"], **new}, "unsaved": sorted({*(data.get("unsaved") or []), *new})}
 
 
-def _person_saves(fn):
-    """A verb that writes. Beside an open automation the person presses Save, so there it refuses."""
-    def verb(args) -> dict:
-        if _proposed() is not None:
-            raise ValueError("not here: the person has this automation open and saves it themselves. "
-                             "Use propose, then tell them to press Save.")
-        return fn(args)
-    return verb
+def _saved_id() -> str:
+    known = (_page().get("automation") or {}).get("id")
+    if not known:
+        raise ValueError("this automation is not saved yet")
+    return known
 
 
 def cmd_form(_args) -> dict:
@@ -279,23 +276,68 @@ def cmd_propose(args) -> dict:
     about = {area for field, area in (("then", "then"), ("condition", "if")) if given.get(field)}
     if broken := [f["message"] for f in found if f["area"] in about]:
         raise ValueError("not put in the form: " + " ".join(broken))
-    _call("POST", "/graph/trigger/propose", {"process_id": _session(), "form": given})
+    _call("POST", "/graph/trigger/propose", {"process_id": _session(), "automation": (page.get("automation") or {}).get("id"), "form": given})
     return {"in_the_form": sorted(given), "saved": False, "problems": [f["message"] for f in found]}
 
 
+def cmd_save(_args) -> dict:
+    page = _page()
+    form, known, on = page["form"], (page.get("automation") or {}).get("id"), page.get("on", True)
+    row = {k: v for k, v in _row(form).items() if k != "enabled" and not (k == "then" and v is None)}
+    if not form.get("message_tags") and not form.get("condition"):
+        raise ValueError("not saved: say what it catches, a tag or a condition")
+    if broken := [f["message"] for f in _findings(row) if f["area"] in ("if", "then")]:
+        raise ValueError("not saved: " + " ".join(broken))
+    return {"saved": True, "id": _store(row if known else {**row, "enabled": on}, known), "name": row["name"], "on": on}
+
+
+def _switch(on: bool) -> dict:
+    trigger = _saved_id()
+    _call("PUT", f"/graph/trigger/{trigger}", {"enabled": on})
+    return {"id": trigger, "on": on}
+
+
+def cmd_try(_args) -> dict:
+    rows = _call("GET", f"/graph/trigger/{_saved_id()}/decide_on_recent?limit=20") or []
+    return {"recent": [{"message": r["state"].get("message_id"), "subject": r["state"].get("subject"), "from": r["state"].get("sender"),
+                        "would_catch": bool(r["verdict"].get("met")), "why": r["verdict"].get("unavailable") or r["verdict"].get("reason")}
+                       for r in rows]}
+
+
+def cmd_run_existing(args) -> dict:
+    path = f"/graph/trigger/{_saved_id()}/run-existing"
+    if args.yes:
+        return {"queued": _call("POST", path)["queued"]}
+    return {"would_run_on": _call("GET", path)["count"], "ran": False}
+
+
+def cmd_delete(args) -> dict:
+    trigger = _saved_id()
+    if args.yes:
+        _call("DELETE", f"/graph/trigger/{trigger}")
+    return {"id": trigger, "deleted": args.yes}
+
+
 _MESSAGE = ("--message", {"required": True})
+_YES = ("--yes", {"action": "store_true"})
 VERBS = {
     "ground": (cmd_ground, [("message", {})]),
     "classify": (cmd_classify, [("message", {})]),
-    "define": (_person_saves(cmd_define), [("tag", {}), ("--meaning", {"required": True})]),
-    "tag": (_person_saves(cmd_tag), [("message", {}), ("tag", {}), ("--instead", {})]),
+    "define": (cmd_define, [("tag", {}), ("--meaning", {"required": True})]),
+    "tag": (cmd_tag, [("message", {}), ("tag", {}), ("--instead", {})]),
     "check": (cmd_check, [("file", {}), _MESSAGE]),
-    "create": (_person_saves(cmd_create), [("file", {}), _MESSAGE]),
-    "update": (_person_saves(cmd_update), [("id", {}), ("file", {}), _MESSAGE]),
+    "create": (cmd_create, [("file", {}), _MESSAGE]),
+    "update": (cmd_update, [("id", {}), ("file", {}), _MESSAGE]),
     "form": (cmd_form, []),
-    "run": (cmd_run, [("run", {})]),
-    "decide": (cmd_decide, [("--message", {})]),
     "propose": (cmd_propose, [("file", {})]),
+    "save": (cmd_save, []),
+    "on": (lambda _args: _switch(True), []),
+    "off": (lambda _args: _switch(False), []),
+    "decide": (cmd_decide, [("--message", {})]),
+    "try": (cmd_try, []),
+    "run": (cmd_run, [("run", {})]),
+    "run-existing": (cmd_run_existing, [_YES]),
+    "delete": (cmd_delete, [_YES]),
 }
 
 

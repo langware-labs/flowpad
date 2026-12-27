@@ -1,0 +1,140 @@
+/** The apps Flowpad ships, each run from its own file: the rules every app follows, then what is only its own. */
+import { cleanup, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { SHIPPED_APPS } from '@src/components/conversation-app/shipped';
+import { shippedWords } from '@src/components/conversation-app/shipped-words';
+import { conformsAsConversationApp, openApp, type AppUnderTest } from '../support/conversation-app-kit';
+import { ME, message, OTHER, uuid } from '../support/conversation-screen';
+import { AUTOMATIONS, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, MONITORING, PULL_REQUEST, type ConversationType } from '../support/conversation-types';
+
+const files = Object.fromEntries(
+  await Promise.all(Object.entries(SHIPPED_APPS).map(async ([name, load]) => [name, await load()] as const)),
+);
+const underTest = ({ app, conversation, answers = {} }: ConversationType, over: Record<string, unknown> = {}): AppUnderTest => ({
+  html: files[app],
+  conversation,
+  onCall: (name) => Promise.resolve({ ...answers, ...over }[name] ?? null),
+});
+const labels = (actions?: { label: string }[]) => actions?.map((a) => a.label);
+
+describe('the files of the shipped apps', () => {
+  it('say only words that have a translation, and none is translated for nothing', () => {
+    const said = Object.values(files).flatMap((html) => [...html.matchAll(/\bt\('([^']+)'/g)].map((m) => m[1]));
+    expect([...new Set(said)].sort()).toEqual(Object.keys(shippedWords()).sort());
+    // In English a word is what the file says, its `{name}`s included.
+    for (const [english, word] of Object.entries(shippedWords())) expect(word).toBe(english);
+  });
+  it('never write what they were given as HTML', () => {
+    for (const html of Object.values(files)) expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  });
+});
+
+for (const type of Object.values(CONVERSATION_TYPES)) conformsAsConversationApp(type.app, underTest(type), type.messages);
+
+describe('Automations', () => {
+  it('has the latest result beside the chat, and the earlier ones under it', async () => {
+    const earlier = message(uuid(100), 'You used 1M tokens', { kind: 'automation_result', sent_at: '2025-12-31T09:00:00Z' });
+    const app = await openApp(underTest(AUTOMATIONS), [earlier, ...AUTOMATIONS.messages()]);
+    await waitFor(() => expect(app.page.body.textContent).toContain('14 today'));
+    expect([...app.page.querySelectorAll('.line')]).toHaveLength(1);
+    expect(app.calls.filter((c) => c.name === 'automation.state'), 'one question for all of them').toHaveLength(1);
+    expect(app.shown().actions).toEqual({ [uuid(101)]: [expect.objectContaining({ label: 'Ask about this' })] });
+  });
+  it('goes back to the session a result was already asked about in', async () => {
+    const app = await openApp(underTest(AUTOMATIONS, { 'automation.state': { asked: [`spec-${uuid(92)}`] } }), AUTOMATIONS.messages());
+    await waitFor(() => expect(labels(app.shown().actions?.[uuid(101)])).toEqual(['Back to the session']));
+  });
+});
+
+describe('Decisions', () => {
+  const marked = (n: number, key: string, tone: string) => message(uuid(n), key, { mark: { key, label: key, tone } });
+  it('has what each person decided last, and leaves the buttons to the channel', async () => {
+    const app = await openApp(underTest(PULL_REQUEST), [marked(210, 'Changes requested', 'negative'), marked(211, 'Approved', 'positive')]);
+    expect(app.page.body.textContent).toContain('Approved');
+    expect(app.page.body.textContent).not.toContain('Changes requested');
+    expect(app.shown().toolbar).toBeUndefined();
+  });
+  it('has no panel while nobody decided', async () => {
+    expect((await openApp(underTest(PULL_REQUEST), [message(uuid(212), 'Please review')])).shown().panel).toBeNull();
+  });
+});
+
+describe('Monitoring', () => {
+  it('moves an issue when Flowpad did what the button says, and until the hub says otherwise', async () => {
+    const app = await openApp(underTest(MONITORING), MONITORING.messages());
+    expect(labels(app.shown().actions?.[uuid(401)])).toEqual(['Refill', 'Mark in progress', 'Close']);
+    app.press({ id: 'close', messageId: uuid(401) });
+    await waitFor(() => expect(labels(app.shown().actions?.[uuid(401)])).toEqual(['Reopen']));
+    expect(app.shown().panel).toEqual({ title: 'Issues', badge: undefined });
+  });
+});
+
+describe('Diagnosis', () => {
+  it('shares what the person did not leave out', async () => {
+    const app = await openApp(underTest(DIAGNOSIS), DIAGNOSIS.messages());
+    const share = () => app.shown().actions?.[uuid(501)]?.find((a) => a.id === 'share')?.act;
+    await waitFor(() => expect(share()?.args).toEqual({ left_out: [] }));
+    app.page.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    await waitFor(() => expect(share()?.args).toEqual({ left_out: ['server.log'] }));
+  });
+  it('offers nothing on a request another person wrote, and says nothing before there is one', async () => {
+    const theirs = DIAGNOSIS.messages().map((m) => ({ ...m, sender_id: OTHER }));
+    const app = await openApp(underTest(DIAGNOSIS), theirs);
+    await waitFor(() => expect(app.shown().panel?.title).toBe('Diagnosis'));
+    expect(app.shown().actions).toEqual({});
+    app.hears([message(uuid(510), 'Hi', { sender_id: ME })]);
+    await waitFor(() => expect(app.shown().panel).toBeNull());
+  });
+  const said = async (state: object) => {
+    const app = await openApp(underTest(DIAGNOSIS, { 'help.state': { ...DIAGNOSIS_STATE, ...state } }), DIAGNOSIS.messages());
+    await waitFor(() => expect(app.page.body.textContent).toContain('Issue'));
+    return { text: app.page.body.textContent, offered: labels(app.shown().actions?.[uuid(501)]) };
+  };
+  it('says where it stands, and offers only what applies there', async () => {
+    const asked = await said({ state: 'help_requested', reported: true });
+    expect(asked.text, 'the task bar says it from here on').not.toContain('Status');
+    expect(asked.offered).toEqual(['Share', 'Done']);
+    cleanup();
+    const noLocalFix = await said({ diagnosis: { ...DIAGNOSIS_STATE.diagnosis, local_fix: false } });
+    expect(noLocalFix.offered).toEqual(['Ask for help', 'Share', 'Done']);
+    cleanup();
+    const none = await said({ availability: 'failed', diagnosis: null });
+    expect(none.text).toContain('Could not run');
+    expect(none.text).not.toContain('Root cause');
+    cleanup();
+    expect((await said({ diagnosis: null, finding: 'This is a Flowpad bug' })).text).toContain('This is a Flowpad bug');
+  });
+  it("reads it again when the diagnosis's file lands", async () => {
+    const [request] = DIAGNOSIS.messages();
+    const carries = (here: boolean) => {
+      const file = { attachment_type: 'file', data: 'data/diagnosis.value.json' };
+      return [{ ...request, attachment: [file], body_downloaded: true, body_missing_attachments: here ? [] : [file] }];
+    };
+    const app = await openApp(underTest(DIAGNOSIS), carries(false));
+    const reads = () => app.calls.filter((c) => c.name === 'help.state').length;
+    await waitFor(() => expect(reads()).toBe(1));
+    app.hears(carries(true));
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+  it('takes no press while it runs', async () => {
+    const app = await openApp(underTest(DIAGNOSIS, { 'help.state': { ...DIAGNOSIS_STATE, state: 'fixing' } }), DIAGNOSIS.messages());
+    await waitFor(() => expect(labels(app.shown().actions?.[uuid(501)])).toEqual(['Share']));
+  });
+});
+
+describe('IT', () => {
+  it('keeps an answer of anyone but the agent that was asked out of the request', async () => {
+    const [ask, , off] = IT.messages();
+    const app = await openApp(underTest(IT), [ask, { ...off, sender_id: OTHER }]);
+    expect(app.shown().fold).toEqual([]);
+    expect(app.shown().actions?.[uuid(601)]).toBeUndefined();
+  });
+  it('shows a machine once, by its latest answer', async () => {
+    const [ask, , off] = IT.messages();
+    const ran = message(uuid(620), '12 GB free', { sender_id: off.sender_id, metadata: { it: { ...(off.metadata as { it: object }).it, state: 'done' } } });
+    const app = await openApp(underTest(IT), [ask, off, ran]);
+    expect(app.page.querySelectorAll('[data-machine]')).toHaveLength(1);
+    expect(app.page.body.textContent).toContain('12 GB free');
+    expect(app.shown().fold).toEqual([uuid(612), uuid(620)]);
+  });
+});

@@ -18,6 +18,12 @@ export function assistantContextKey(dock: DockPointer | null): string {
   return VIEWER_REGISTRY[dock.viewType]?.scopeKeyed ? `${tab}|${dock.pointer ?? ''}` : tab;
 }
 
+/** A page as an agent is told it: the view, its address, and the entity it shows. */
+export function dockAddressLine(dock: DockPointer): string {
+  const target = dock.targetTypeId?.toString();
+  return `View: \`${dock.viewType}\`; address: \`${dock.toUrl()}\`${target ? `; entity: \`${target}\`` : ''}.`;
+}
+
 /**
  * The standing direction a chat is created with (its system-prompt append):
  * what the user had open when the chat started. Fixed for the chat's life —
@@ -35,12 +41,11 @@ export function assistantContextInstructions(
       .map((c) => c.label)
       .filter(Boolean)
       .join(' › ') || dock.viewType;
-  const target = dock.targetTypeId?.toString();
   // Where the shown thing lives on disk — without it the worker goes looking.
   const onDisk = crumbs.find((c) => c.path)?.path;
   return [
     `This Flowpad Assistant chat belongs to the Flowpad page the user has open: ${where}.`,
-    `View: \`${dock.viewType}\`; address: \`${dock.toUrl()}\`${target ? `; entity: \`${target}\`` : ''}.`,
+    dockAddressLine(dock),
     ...(onDisk ? [`It lives on disk at \`${onDisk}\` — read it there; do not search for it.`] : []),
     'Treat that page as the subject of the conversation — "this" and "it" refer to it. ' +
       'Run `flow context list` if you need the live state of the page.',

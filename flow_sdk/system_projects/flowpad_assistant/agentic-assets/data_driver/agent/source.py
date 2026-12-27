@@ -66,11 +66,14 @@ class ConnectorProfile:
     send_subagent: str = ""
     #: Read through a browser rather than a connector: the source's config names the browser driver.
     browser: bool = False
-    #: How the channel's own account is named: ``"phone"`` = its number, digits only. A page prints one
-    #: account many ways (a profile name, "You", the number); only the number is the same on every read.
+    #: How the channel's own account is named (``ACCOUNT_FORMS``): ``"phone"`` = its number, digits only;
+    #: ``"member"`` = its Slack member id. A reader prints one account many ways (a profile name, "You", an
+    #: address, the number); only this one is the same on every read.
     account_form: str = ""
     #: The files its sender attaches; ``None``: it sends text only, and a file is refused before a worker.
     send_files: Optional[FileSupport] = None
+    #: A thread lives in the mailbox (a Slack channel): a reply goes there, not to the author as a private message.
+    threads_in_mailbox: bool = False
     #: A browser channel's page: where its one tab (``BrowserTab``) is opened, and the site that tab stays on.
     page: str = ""
 
@@ -92,6 +95,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "slack": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="channel", default_mailbox="",
         agent="slack-summarizer", subagent="slack_analyzer", send_agent="slack-poster", send_subagent="slack_sender",
+        threads_in_mailbox=True, account_form="member",
     ),
     "linkedin": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
@@ -143,31 +147,45 @@ PASSING = {"no_browser", "no_account"}
 
 
 def phone_of(value: Any) -> str:
-    """A phone number as its digits (``+972 50-842-6401`` is ``972508426401``), or "" for anything that
+    """A phone number as its digits (``+972 50-123-4567`` is ``972501234567``), or "" for anything that
     is not one: a name, "You", a number too short or too long to be a phone's."""
     text = str(value or "").strip()
     digits = re.sub(r"\D", "", text)
     return digits if 7 <= len(digits) <= 15 and not any(c.isalpha() for c in text) else ""
 
 
+def member_of(value: Any) -> str:
+    """The Slack member id in ``dana@acme.com (U0456EFGH)``, or "" when none is named."""
+    found = re.search(r"\b[UW][A-Z0-9]{7,}\b", str(value or ""))
+    return found.group() if found else ""
+
+
+#: Each ``ConnectorProfile.account_form``: how that name is read out of what a receipt says.
+ACCOUNT_FORMS = {"phone": phone_of, "member": member_of}
+
+
 def account_named(config: Mapping[str, Any], reported: Any) -> str:
     """The account a worker's receipt names, in the one form this connector's account is known by. A
-    ``phone`` connector's is its number: a receipt that names anything else is a read that did not find
-    out who it is, never another account -- so it is retried, and the channel is not parked."""
-    if profile_of(config).account_form != "phone":
+    receipt that does not name it that way is a read that did not find out who it is, never another
+    account: in a browser, where anyone may have signed in, it is retried and the channel is not parked;
+    through a connection it is used, its account unchecked ("")."""
+    profile = profile_of(config)
+    form = ACCOUNT_FORMS.get(profile.account_form)
+    if form is None:
         return str(reported or "")
-    if number := phone_of(reported):
-        return number
-    raise SourceUnavailable(PERSON_FIXES["no_account"])
+    if not (named := form(reported)) and profile.browser:
+        raise SourceUnavailable(PERSON_FIXES["no_account"])
+    return named
 
 
 def account_read(binding: SourceBinding) -> str:
-    """What a worker is told this channel reads: the number a ``phone`` connector was stamped with ("" until
-    its first read -- its ``account_key`` is the connector's name, which is nobody's account), else the
-    account key."""
-    if profile_of(binding.config).account_form != "phone":
+    """What a worker is told this channel reads: the account in its connector's one form ("" until a read
+    stamped it -- a browser channel's ``account_key`` is the connector's name, which is nobody's account),
+    else the account key."""
+    form = ACCOUNT_FORMS.get(profile_of(binding.config).account_form)
+    if form is None:
         return binding.account_key
-    return next((n for n in map(phone_of, binding.account_identities) if n), "")
+    return next((n for n in map(form, binding.account_identities) if n), "")
 
 
 def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
@@ -366,6 +384,23 @@ class AgentSource(MessageSource):
         return AgentSendData(text=text, subject=subject or None, thread_key=thread_key, to=to, conversation_id=conversation_id), None
 
     @classmethod
+    def outbound_spec_for(cls, config: Mapping[str, Any]) -> Optional[type]:
+        """Email's rule (answer the author), except where threads live in the mailbox: there a reply goes to the
+        mailbox. It is named from the config because an item read by a worker does not name its channel."""
+        if not profile_of(config).threads_in_mailbox:
+            return cls.outbound_spec()
+        from flow_sdk.builtin.source_item import ChannelMessageSpec  # noqa: PLC0415
+
+        mailbox = str(config.get("mailbox") or "").strip()
+
+        class InMailbox(ChannelMessageSpec):
+            @classmethod
+            def reply_to(cls, m, *, body: str, files=()) -> "InMailbox":
+                return super().reply_to(m, body=body, files=files).model_copy(update={"to": [mailbox]})
+
+        return InMailbox
+
+    @classmethod
     async def choices_for(cls, row: Any, field: str) -> list:
         """The browser a channel reads through: Default (the browser selected on this computer, by its
         name) first, then this machine's browsers that can be used now -- the footer menu's list. One
@@ -467,12 +502,14 @@ class AgentSource(MessageSource):
                 raise (SourceUnavailable if reported in PASSING else AccessDenied)(fix)
             raise SourceUnavailable(f"the ingest agent reported: {reported}")
         # Who the page is signed in as, checked before a single message is used: two accounts never mix.
-        account = account_named(self.config, receipt.get("account"))
-        if account and profile_of(self.config).account_form:
+        account, profile = account_named(self.config, receipt.get("account")), profile_of(self.config)
+        if account and profile.browser and profile.account_form:
             from .transport import refuse_same_account  # noqa: PLC0415 -- the application's rows
 
             await refuse_same_account(self.binding.source_id, self.config, account)
-        await reads_as(account)
+        # An address beside a member id is the same account: a channel stamped with that alone stays its own.
+        address = re.search(r"[^\s()<>]+@[^\s()<>]+", str(receipt.get("account"))) if account and profile.account_form == "member" else None
+        await reads_as(address.group() if address else "", account)
         items = tuple(receipt.get("items") or ())
         stamps = [item.data.sent_at for item in items if isinstance(item, MessageItem) and item.data.sent_at is not None]
         # A forward run that filled its limit stopped mid-way: the next one starts at the last message it

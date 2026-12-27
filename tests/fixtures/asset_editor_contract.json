@@ -32,6 +32,7 @@
     "audio",
     "pdf",
     "docx",
+    "pptx",
     "archive",
     "ics",
     "value"
@@ -120,6 +121,7 @@
     "audio": [],
     "pdf": [],
     "docx": [],
+    "pptx": [],
     "archive": [],
     "ics": [],
     "value": []

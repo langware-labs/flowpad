@@ -6,9 +6,8 @@
   "channel_icon_names": {
     "voice": "Phone"
   },
-  "description": "A phone number the agent answers and calls from. Twilio carries the line to OpenAI Realtime over SIP; the agent answers as itself and every sentence lands in the conversation. OpenAI and Twilio must be able to reach this instance.",
+  "description": "A phone number the agent answers and calls from. Twilio carries the line to OpenAI GPT-Live over SIP; the agent answers as itself and every sentence lands in the conversation. OpenAI and Twilio must be able to reach this instance.",
   "kind": "datasource.api.voice.phone",
-  "calls": "dial",
   "dependencies": {
     "voice_phone-env": {
       "credential": {
@@ -40,16 +39,16 @@
         }
       },
       "permissions": [
-        "permission.openai.realtime",
+        "permission.openai.voice",
         "permission.twilio.voice"
       ]
     }
   },
   "permissions": {
-    "permission.openai.realtime": {
+    "permission.openai.voice": {
       "mechanism": "api_key",
       "api_key": "OPENAI_API_KEY",
-      "why": "Speak with the caller through the Realtime API."
+      "why": "Speak with the caller through OpenAI GPT-Live."
     },
     "permission.twilio.voice": {
       "mechanism": "api_key",
@@ -71,6 +70,17 @@
       "placeholder": "proj_…",
       "hint": "The project whose key calls run on. Its SIP connector webhook points at this instance: /api/v1/data_source/webhook/voice_phone."
     },
+    "allowed_senders": {
+      "type": "lines",
+      "label": "Allowed people",
+      "placeholder": "+972501234567",
+      "hint": "Who may call this line, and whom the agent may call. Phone numbers with + and country code, one per line. Empty allows nobody."
+    },
+    "open_dialer": {
+      "type": "bool",
+      "label": "The agent may call anyone",
+      "hint": "On: it can call any number, at your cost. Off: it calls only the allowed people."
+    },
     "voice": {
       "type": "text",
       "advanced": true,
@@ -80,8 +90,8 @@
     "model": {
       "type": "text",
       "advanced": true,
-      "label": "Realtime model",
-      "placeholder": "gpt-realtime-2.1"
+      "label": "Voice model",
+      "placeholder": "gpt-live-1.2"
     },
     "base_url": {
       "type": "text",

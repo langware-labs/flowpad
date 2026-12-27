@@ -19,7 +19,7 @@ export enum AssetEditor {
   DECK_TEMPLATE = 'deck_template',
   DECK = 'deck',
   SPREADSHEET = 'spreadsheet', // CSV grid / XLSX workbook editor — entity-backed
-  DOCUMENT_FILE = 'document_file', // .docx editor / .txt view — entity-backed
+  DOCUMENT_FILE = 'document_file', // .docx / .pptx editor, .txt view — entity-backed
   AGENT_TRACE = 'agent_trace',
   DYNAMIC_WORKFLOW = 'dynamic_workflow',
   USAGE_REPORT = 'usage_report',
@@ -55,6 +55,7 @@ export enum AssetEditor {
   AUDIO = 'audio',
   PDF = 'pdf', // native browser render of a .pdf via <iframe>/<embed>
   DOCX = 'docx', // any .docx by path, in the Word editor
+  PPTX = 'pptx', // any .pptx by path, in the PowerPoint editor
   ARCHIVE = 'archive', // a .zip, browsed as the folder it extracts to (a temp copy)
   ICS = 'ics', // an iCalendar file (a meeting invite), shown as its events
   // A `.value.json`: one DataSpec value carrying its own `spec_kind`, shown by that kind's
@@ -156,6 +157,7 @@ export const EDITOR_TYPES: Record<AssetEditor, RecordType[]> = {
   [AssetEditor.AUDIO]: [],
   [AssetEditor.PDF]: [],
   [AssetEditor.DOCX]: [],
+  [AssetEditor.PPTX]: [],
   [AssetEditor.ARCHIVE]: [],
   [AssetEditor.ICS]: [],
   [AssetEditor.VALUE]: [],
@@ -198,6 +200,7 @@ export const PREVIEW_EDITORS: ReadonlySet<AssetEditor> = new Set([
   AssetEditor.AUDIO,
   AssetEditor.PDF,
   AssetEditor.DOCX,
+  AssetEditor.PPTX,
   AssetEditor.ARCHIVE,
   AssetEditor.ICS,
   AssetEditor.VALUE,
@@ -287,7 +290,7 @@ export function spreadsheetExtensions(): string[] {
 }
 
 /** Static document-file extensions — the fallback when the registry is unbound. */
-const STATIC_DOCUMENT_FILE_EXTENSIONS = ['docx', 'txt'];
+const STATIC_DOCUMENT_FILE_EXTENSIONS = ['docx', 'pptx', 'txt'];
 
 /** Extensions of the `document_file` type (listed in the Documents
  *  tree beside markdown) — same derivation as markdown. */
@@ -313,6 +316,7 @@ const STATIC_EXT_TO_EDITOR: Record<string, AssetEditor> = {
   ogg: AssetEditor.AUDIO,
   pdf: AssetEditor.PDF,
   docx: AssetEditor.DOCX,
+  pptx: AssetEditor.PPTX,
   zip: AssetEditor.ARCHIVE,
   ics: AssetEditor.ICS,
 };

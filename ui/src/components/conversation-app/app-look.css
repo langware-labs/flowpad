@@ -1,0 +1,44 @@
+/* The look of a conversation app: what its panel is built from, over the colours and controls every app page
+   starts with (`styles/app-page.css`). It is written in before the app's own styles, so those win. */
+
+.app { display: grid; gap: 0.75rem; padding: 0.75rem; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+h2 { margin: 0; font-size: 12px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+p { margin: 0; }
+code { font-family: var(--font-mono); font-size: 12px; }
+summary { cursor: pointer; }
+
+.card { display: grid; gap: 0.4rem; padding: 0.65rem 0.75rem; border: 1px solid hsl(var(--border)); border-radius: var(--radius-lg); background: hsl(var(--card)); }
+.card.list { gap: 0; padding-block: 0.25rem; }
+.card.list > * { padding-block: 0.4rem; }
+.card.list > * + .item, .card.list > * + .line { border-top: 1px solid hsl(var(--border) / 0.6); }
+.item { display: grid; gap: 0.35rem; }
+.row { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.row.wrap { flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.fact { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.6rem; }
+.fact > :first-child, .muted { color: hsl(var(--muted-foreground)); }
+.small { font-size: 11.5px; }
+.pre { white-space: pre-wrap; }
+
+/* A chip inside a toned card has its own tone or none: it never takes the card's. */
+.chip { --tone: initial; }
+/* `data-tone`: good, warn, bad, info. The words keep the text colour; the tone is the tint and the edge. */
+[data-tone='good'] { --tone: 152 60% 42%; }
+[data-tone='warn'] { --tone: 38 92% 50%; }
+[data-tone='bad'] { --tone: 0 72% 51%; }
+[data-tone='info'] { --tone: 200 90% 48%; }
+.card[data-tone] { border-inline-start: 3px solid hsl(var(--tone, var(--border))); }
+.chip { flex: none; max-width: 100%; padding: 0.05rem 0.5rem; border: 1px solid hsl(var(--tone, var(--border)) / 0.5); border-radius: 999px; background: hsl(var(--tone, var(--muted)) / 0.14); color: hsl(var(--foreground)); font-size: 11px; font-weight: 500; }
+
+/* A name, a chip or a button moves to the next line whole; it is never cut in two. */
+.row > :is(code:first-child, .chip, .quiet) { white-space: nowrap; }
+.row > .quiet { margin-inline-start: auto; }
+button.quiet { padding: 0.15rem 0.6rem; border-color: hsl(var(--input)); background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 12px; }
+button.link, button.line { padding-inline: 0; border-radius: 0; background: none; color: inherit; text-align: start; }
+button.link { padding-block: 0; }
+button.link:hover { text-decoration: underline; }
+button.line { display: flex; align-items: center; gap: 0.4rem; width: 100%; font-weight: 400; }
+button.quiet:hover, button.line:hover, button.chip:hover { background: hsl(var(--accent)); }
+
+.error { padding: 0.3rem 0.5rem; border: 1px solid hsl(0 72% 51% / 0.6); border-radius: var(--radius-sm); background: hsl(0 72% 51% / 0.1); }
+[hidden] { display: none !important; }

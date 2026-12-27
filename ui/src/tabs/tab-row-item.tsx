@@ -43,7 +43,7 @@ import type { NoteTarget } from '@src/hooks/use-entity-notes';
 import { EntityCard, UrlTabCard } from '@src/components/entity-card/EntityCard';
 import { offersDocChat } from '@src/navigation/content-asset-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { ViewType, VIEWER_REGISTRY, viewerTitle } from '@src/types/ViewType';
+import { ViewType, VIEWER_REGISTRY, viewerIconName, viewerTitle } from '@src/types/ViewType';
 import { FileText, FolderGit2, Sparkles } from 'lucide-react';
 import React, { useCallback, useMemo } from 'react';
 
@@ -348,7 +348,9 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         if (item.guest && tab.dockPointer) {
           const { dockPointer } = tab;
           const { projectId } = item.guest;
-          item.guest.open = () => navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId));
+          // Top-level: carried into the session it is shown in, it would stay in the session's project.
+          item.guest.open = () =>
+            navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId), undefined, { topLevel: true });
         }
         if (key === currentDock?.tabHash && activeAssetTitle) {
           item.title = activeAssetTitle;
@@ -357,9 +359,13 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         // endpoints view: LLM or Cloud APIs). A chip that carries another name (one the user gave) keeps it.
         // Matched by view, not by key: such a view has one chip, and a hub page spells its key differently.
         if (currentDock?.viewType && tab.dockPointer?.viewType === currentDock.viewType) {
-          const base = viewerTitle(currentDock.viewType);
-          const shown = viewerTitle(currentDock.viewType, currentDock.pointer);
-          if (shown && shown !== base && item.title === base) item.title = shown;
+          const { viewType, pointer } = currentDock;
+          if (item.title === viewerTitle(viewType)) item.title = viewerTitle(viewType, pointer) ?? item.title;
+          const iconName = viewerIconName(viewType, pointer);
+          if (iconName !== viewerIconName(viewType)) {
+            const Icon = lucideByName(iconName);
+            item.icon = <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />;
+          }
         }
         // The ACTIVE Assets tab follows the asset on screen: its icon, tooltip and card.
         if (key === currentDock?.tabHash && currentDock.viewType === ViewType.ASSETS) {

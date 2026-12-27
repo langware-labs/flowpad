@@ -30,7 +30,8 @@ import { MarkdownView } from '@src/components/markdown-view';
 export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () => void }) {
   const { t } = useLingui();
   const stateOf = useCredentialState();
-  const projectId = dataContext.project?.typeId?.id ?? null;
+  // Its id, not its typeid's: that is `@local` for this machine's first project.
+  const projectId = dataContext.project?.id ?? null;
   const { status, ready, refresh } = useCredentials(projectId);
   const row = useMemo(() => buildCredentialRows(status).find((r) => r.typeid === typeid) ?? null, [status, typeid]);
   const [draft, setDraft] = useState<CredentialDraft | null>(null);
@@ -172,9 +173,9 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
             title={row.title}
             projectId={projectId}
             projectName={dataContext.project?.name || t`This project`}
-            vaults={status?.secret_vaults ?? []}
-            refs={source.vars.filter(holdsValue).map((v) => ({ env_var: v.env_var, vault: v.secret_ref?.vault ?? null }))}
-            missing={source.vars.some((v) => holdsValue(v) && !v.present)}
+            refs={source.vars
+              .filter(holdsValue)
+              .map((v) => ({ env_var: v.env_var, vault: v.secret_ref?.vault ?? null, present: v.present }))}
             onChanged={refresh}
           />
         )}

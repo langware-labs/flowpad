@@ -33,10 +33,11 @@ class SecretManager(Entity):
     grant: str = APIField(default="")
     status: str = APIField(default="")
     close: str = APIField(default="")
+    idle_seconds: int = APIField(default=0)
     env: dict[str, str] = APIField(default_factory=dict)
     login_help: str = APIField(default="")
     sign_in: OsCommandsSpec = APIField(default_factory=OsCommandsSpec)
-    sign_in_label: str = APIField(default="")
+    vendor: str = APIField(default="")
     choice_field: str = APIField(default="")
     cloud_provider: str = APIField(default="")
 

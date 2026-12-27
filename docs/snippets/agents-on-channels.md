@@ -117,8 +117,9 @@ or to one session per customer, see `agent-deployment.md` §6 — the same loop 
 ## 4. A phone agent
 
 The same shape on a phone line — every channel is: a source the agent owns, saved, verified. The
-`voice_phone` driver carries the line on Twilio and the voice on OpenAI Realtime over SIP; no audio
-passes through Flowpad, only the call's control channel. Its four keys (`OPENAI_API_KEY`,
+`voice_phone` driver carries the line on Twilio and the voice on OpenAI GPT-Live over SIP; no audio
+passes through Flowpad, only the call's control channel. The voice talks and listens; every answer is
+the agent's, said as the agent wrote it. Its four keys (`OPENAI_API_KEY`,
 `OPENAI_WEBHOOK_SECRET`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`) come from the project's secrets or
 the environment, never config.
 
@@ -129,12 +130,12 @@ from flow_sdk.builtin.data_driver import DataDriver
 agent = Agent(name="front-desk", system_prompt="You answer Acme's phone. Be brief.")
 await agent.save()
 
-phone = await DataDriver.get("voice_phone")          # Twilio → OpenAI Realtime over SIP
+phone = await DataDriver.get("voice_phone")          # Twilio → OpenAI GPT-Live over SIP
 line = phone.create_source(
     phone.create_config(number="+14155550100", project="proj_acme"),
     name="Acme front desk",
     owner=agent,                                     # the agent answers every call on it
-    allowed_senders=["+972501234567"],               # who may call; kept on this machine
+    allowed_senders=["+972501234567"],               # who may call, and be called; kept on this machine
 )
 await line.save()
 (await line.verify())["ready"]                       # keys set, number on the Twilio account
@@ -148,9 +149,11 @@ A call — one the agent places (`line.start`) or one made to the number — is 
 the note that placed it, every sentence either side said, and its end (`ended_at` once the line is
 down), with `address` naming who it is with. While it is live `call.send("…")` speaks into it; after, a
 send places a new call — a new Conversation. Point Twilio's voice
-webhook for the number and the OpenAI project's SIP webhook at
-`https://<this instance>/api/v1/data_source/webhook/voice_phone`; a caller not on `allowed_senders` is
-refused before anything is said.
+webhook for the number and the OpenAI project's webhook (event `live.transport.incoming`) at
+`https://<this instance>/api/v1/data_source/webhook/voice_phone`; both are taken only with their
+signature, and a caller not on `allowed_senders` is refused before anything is said. The agent calls only
+the people on that list too: anybody else is refused before a phone rings, unless the line is an open
+dialer (`open_dialer=True` in its config, "The agent may call anyone" in the form).
 
 ## 5. How to use it
 

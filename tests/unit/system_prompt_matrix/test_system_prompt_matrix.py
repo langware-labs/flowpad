@@ -62,6 +62,7 @@ MARKERS: dict[L, str] = {
     L.BROWSER: "# Browser control",
     L.CREDENTIALS: "Credentials:\n",
     L.SECRET_MANAGER: "1Password — vault `team`",
+    L.PLUGINS: "# The support-kit plugin",
     L.SUBJECT: "The user opened this chat from the file `/w/docs/report/index.html`.",
 }
 PERSONA_HEADER = "# You are the '{name}' agent"
@@ -149,6 +150,8 @@ class Row:
     persona: str | None = None
     #: The flow_sdk files whose process-creation sites this row stands for.
     sites: tuple[str, ...] = ()
+    #: The agents this row is for; empty: all of them.
+    only: tuple[str, ...] = ()
 
     def __post_init__(self):
         # Every session is told its browser, or that it has none: every row carries the block.
@@ -253,6 +256,18 @@ async def _project_always_use_skills(e: Env) -> AgenticProcess:
     return await AgenticProcess(worker_type=e.worker_type, workdir=str(workdir), pty_mode=False).save()
 
 
+async def _try_plugin(e: Env) -> AgenticProcess:
+    from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
+    from tests.utils import support_kit  # noqa: PLC0415
+
+    project = await e.project()
+    plugin = await AgentPlugin.index_file(support_kit.write_plugin(support_kit.write_project(Path(project.fs_storage_mount_path))), project.id)
+    process = await AgenticProcess(worker_type=e.worker_type, workdir=e.workdir(), project_id=project.id, pty_mode=False,
+                                   context_data={"plugin": {"id": plugin.id, "name": plugin.name}}).save()
+    await process.prepare_process_assets()
+    return process
+
+
 async def _ts_sdk_script(e: Env) -> AgenticProcess:
     return await e.create_from_app({"output_format": "stream-json", "process_type": "chat"}, surface=False)
 
@@ -349,6 +364,8 @@ ROWS: tuple[Row, ...] = (
     Row("project_credentials", _project_credentials, (L.COMMON, L.CREDENTIALS)),
     Row("project_secret_vault", _project_secret_vault, (L.COMMON, L.SECRET_MANAGER)),
     Row("project_always_use_skills", _project_always_use_skills, (L.COMMON, L.ALWAYS_USE_SKILLS)),
+    # Told in words only to the agent that cannot load a plugin for one session (``flow_sdk/plugins/session.py``).
+    Row("try_plugin", _try_plugin, (L.COMMON, L.PLUGINS), only=("codex",)),
     Row("ts_sdk_script", _ts_sdk_script, (L.COMMON,), sites=("flow_sdk/builtin/faas/scan_actions.py",)),
     Row("app_vibe", _app_vibe, (L.COMMON, L.COMMON_UI, L.AGENTS), persona="vibe"),
     Row("app_doc_chat", _app_doc_chat, (L.COMMON, L.COMMON_UI, L.AGENTS, L.SUBJECT), persona="vibe"),
@@ -455,7 +472,7 @@ def assert_layers(text: str, row: Row, where: str) -> None:
             assert marker not in text, f"{where}: unexpected layer {layer.value!r} ({marker!r}) in:\n{text}"
 
 
-CELLS = [pytest.param(row, vendor, id=f"{row.name}-{vendor.key}") for row in ROWS for vendor in VENDORS]
+CELLS = [pytest.param(row, vendor, id=f"{row.name}-{vendor.key}") for row in ROWS for vendor in VENDORS if vendor.key in (row.only or (vendor.key,))]
 
 
 @pytest.mark.parametrize(("row", "vendor"), CELLS)

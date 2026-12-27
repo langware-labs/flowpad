@@ -57,8 +57,9 @@ the message limit in your run details is reached. For each:
    clock. The page shows minutes only, so the floor's own minute is read again
    every run; a message recorded before keeps its id and changes nothing.
 
-Record your own messages too — they are part of the conversation — and mark
-each `"mine": true`. Yours are the ones the signed-in account wrote: the page
+Record your own messages too — they are part of the conversation. Every message
+says whose it is: `"mine": true` for yours, `"mine": false` for anyone else's.
+Yours are the ones the signed-in account wrote: the page
 names that account in its profile menu ("Me"), and a thread prints that name
 above them.
 
@@ -100,11 +101,11 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi",
+    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi", "mine": False,
      "date": "2026-11-20", "time": "11:55 PM", "text": "the message text, copied exactly"},
     {"conversation": "2-MmUx…XzEwMA==", "sender": "My Own Name", "mine": True,
      "date": "2026-11-20", "time": "11:58 PM", "text": "a message the signed-in account wrote"},
-    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi",
+    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi", "mine": False,
      "date": "2026-11-20", "time": "11:59 PM", "text": "", "files": ["~/Downloads/li-3f9a1c0b77de.mp4"]},
 ]
 json.dump(observed, open("/tmp/li_observed.json", "w"), ensure_ascii=False)

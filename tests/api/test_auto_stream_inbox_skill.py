@@ -102,16 +102,15 @@ async def test_a_misspelled_field_is_refused(ctl, tmp_path):
         await ctl("check", file=str(file), message="flow_message/x")
 
 
-# ── Beside an automation a person has open ────────────────────────────────────
+# ── With the automation page beside the chat ─────────────────────────────────
 
 
 @pytest_asyncio.fixture
 async def page(client, monkeypatch):
-    """``await page(form, automation=…, message=…)``: a session docked at the automation page, which said this."""
+    """``await page(form, automation=…, message=…)``: a chat with the automation page beside it, which said this."""
     async def open_page(form: dict, **state) -> str:
-        shown = {"kind": "dock", "view_type": "automations"}
-        pid = await create_agentic_process(client, visible=False, pty_mode=False,
-                                           context_data={"last_shown": shown, "automation_form": {}})
+        shown = {"kind": "dock", "view_type": "automations", "page": "desk", "options": {"creating": "message", "back": "/dock/stream_inbox"}}
+        pid = await create_agentic_process(client, visible=False, pty_mode=False, context_data={"last_shown": shown})
         said = await client.post(f"/api/v1/graph/agentic_process/{pid}/set-display-context", json={"data": {"form": form, **state}})
         assert said.status_code == 200, said.text
         monkeypatch.setenv("FLOWPAD_EXECUTION_SCOPE", json.dumps([{"type": "agentic_process", "id": pid}]))
@@ -174,18 +173,37 @@ async def test_a_proposal_changes_only_its_fields_and_saves_nothing(client, ctl,
     stale.context_data = {**stale.context_data, "automation_form": {}}
     await stale.save()
     assert await _proposed(client, pid) == proposed
+    # Another automation's form gets none of it.
+    assert (await stale.propose_form({"name": "Other"}, str(uuid.uuid4())))["form"] == {"name": "Other"}
 
-    cleared = await client.post("/api/v1/graph/trigger/propose", json={"process_id": pid, "form": None})
-    assert cleared.status_code == 200 and (await _proposed(client, pid))["form"] == {}
 
+async def test_the_chat_saves_the_form_on_screen_and_switches_it_as_the_page_does(client, ctl, page, tmp_path):
+    name = f"Archive intros {uuid.uuid4().hex[:6]}"
+    pid = await page({"name": name, "message_tags": [TAG], "condition": "typed by hand", "report_to": "conversation"}, automation=None, on=True)
+    with pytest.raises(ValueError, match="does nothing yet"):
+        await ctl("save")
+    await ctl("propose", file=_file(tmp_path, then=ARCHIVE))
+    stale = await AgenticProcess.get_by_id(pid)
+    saved = await ctl("save")
+    row = await Trigger.get_by_id(saved["id"])
+    assert row.enabled and row.gate["sentence"] == "typed by hand" and row.message_tags == [TAG]
 
-async def test_beside_an_open_automation_only_the_person_saves(client, ctl, page, tmp_path):
-    await page({"message_tags": [TAG]})
-    file = _file(tmp_path, name="x", message_tags=[TAG], then=ARCHIVE)
-    for verb, args in (("create", {"file": file, "message": "m"}), ("update", {"id": "t", "file": file, "message": "m"}),
-                       ("tag", {"message": "m", "tag": TAG, "instead": None}), ("define", {"tag": TAG, "meaning": "x"})):
-        with pytest.raises(ValueError, match="press Save"):
-            await ctl(verb, **args)
+    # The chat is this automation's now, its proposal is spent, and the saved automation is what is beside it. A
+    # turn that held the row from before the save does not undo that.
+    await stale.save()
+    chat = await get_agentic_process(client, pid)
+    assert chat["context_key"] == f"automation:{row.id}" and chat["context_data"]["automation_form"]["form"] == {}
+    assert chat["context_data"]["last_shown"]["options"] == {"trigger": row.id, "back": "/dock/stream_inbox"}
+
+    said = {"form": {"name": name, "message_tags": [TAG], "condition": "changed", "then": ARCHIVE}, "automation": {"id": row.id}, "on": True}
+    await client.post(f"/api/v1/graph/agentic_process/{pid}/set-display-context", json={"data": said})
+    await ctl("off")
+    assert (await ctl("save"))["id"] == row.id, "saved again: the same automation"
+    row = await Trigger.get_by_id(row.id)
+    assert row.gate["sentence"] == "changed" and row.enabled is False, "Save leaves the switch alone"
+    assert (await ctl("run-existing", yes=False)) == {"would_run_on": 0, "ran": False}
+    assert (await ctl("delete", yes=False))["deleted"] is False and await Trigger.get_by_id(row.id)
+    assert (await ctl("delete", yes=True))["deleted"] is True and await Trigger.get_by_id(row.id) is None
 
 
 async def test_decide_says_what_keeps_the_form_from_catching_the_message(client, ctl, page):
@@ -195,10 +213,9 @@ async def test_decide_says_what_keeps_the_form_from_catching_the_message(client,
     assert answer["would_run"] is False and any("No qualifying message tag" in why for why in answer["why_not"])
 
 
-async def test_a_session_with_no_form_beside_it_cannot_propose(client, ctl, monkeypatch, tmp_path):
+async def test_a_chat_with_no_automation_beside_it_cannot_propose(client, ctl, monkeypatch, tmp_path):
     pid = await create_agentic_process(client, visible=False, pty_mode=False)
-    refused = await client.post("/api/v1/graph/trigger/propose", json={"process_id": pid, "form": {"name": "x"}})
-    assert refused.status_code == 409
     monkeypatch.setenv("FLOWPAD_EXECUTION_SCOPE", json.dumps([{"type": "agentic_process", "id": pid}]))
-    with pytest.raises(ValueError, match="no automation is open"):
-        await ctl("form")
+    for verb, args in (("form", {}), ("save", {}), ("propose", {"file": _file(tmp_path, name="x")})):
+        with pytest.raises(ValueError, match="no automation is open"):
+            await ctl(verb, **args)

@@ -1,0 +1,149 @@
+/** The rules between a conversation and its app: what it is sent, what it may show, fold and do, and which one it is. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AppAction } from '@sdk/apps/conversation-app';
+import { Conversation, type IConversation } from '@sdk/entities/conversation';
+import { FlowMessage } from '@sdk/entities/flow-message';
+import { runAction, type ActionContext } from '@src/components/conversation-app/actions';
+import { activeAppOf } from '@src/components/conversation-app/active-app';
+import { AppFeed } from '@src/components/conversation-app/feed';
+import { foldFeed, isFoldedRun, mayFold } from '@src/components/conversation-app/fold';
+import { SHIPPED_APPS } from '@src/components/conversation-app/shipped';
+import { readShown } from '@src/components/conversation-app/shown';
+import { ME, message, OTHER, uuid } from '../support/conversation-screen';
+
+const row = (n: number, text = `text ${n}`, over = {}) => new FlowMessage(message(uuid(n), text, over) as never);
+const talk = (over: Partial<IConversation> = {}) =>
+  new Conversation({ id: '33333333-3333-4333-8333-333333333333', title: 'A talk', ...over } as never);
+const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '', entitiesOf: () => [] };
+
+describe('what an app is sent', () => {
+  it('500 messages at once, then only what moved', () => {
+    const feed = new AppFeed();
+    const messages = Array.from({ length: 500 }, (_, i) => row(i));
+    const first = feed.next(talk(), messages, viewer)!;
+    expect([first.reset, first.changed.length, first.removed]).toEqual([true, 500, []]);
+    expect(feed.next(talk(), messages, viewer), 'nothing moved').toBeNull();
+    messages[7].delivered_at = '2026-01-02T00:00:00Z';
+    expect(feed.next(talk(), messages, viewer), 'a receipt is nothing to an app').toBeNull();
+    messages[7].text = 'edited';
+    const next = feed.next(talk(), [...messages.slice(1), row(900)], viewer)!;
+    expect(next.reset).toBe(false);
+    expect(next.changed.map((m) => m.id)).toEqual([uuid(7), uuid(900)]);
+    expect(next.removed).toEqual([uuid(0)]);
+    expect(feed.next(talk({ title: 'Renamed' }), [...messages.slice(1), row(900)], viewer)?.conversation.title).toBe('Renamed');
+    feed.reset();
+    expect(feed.next(talk(), messages, viewer)).toMatchObject({ reset: true, changed: { length: 500 } });
+  });
+
+  it('named fields only: who, when and what, never the row', () => {
+    const [mine, theirs] = new AppFeed().next(talk(), [row(1, 'hi', { sender_id: ME }), row(2)], viewer)!.changed;
+    expect([mine.mine, theirs.mine, theirs.sender_name]).toEqual([true, false, 'Dana']);
+    expect(Object.keys(mine).sort()).toEqual([
+      'at', 'entities', 'files', 'id', 'issue', 'it_reply', 'it_request', 'kind', 'mark', 'mine', 'sender_id', 'sender_name', 'text',
+    ]);
+  });
+});
+
+describe('what an app may show', () => {
+  const approve = { id: 'approve', label: 'Approve', icon_name: '', confirm: 'Approve this?', needs_text: false, destructive: false, when: 'open', done_mark: '' };
+  const rules = { messages: new Set(['m1']), shipped: false, channelActions: [approve as never] };
+
+  it.each([null, 'text', 5, [], undefined])('nothing usable in %s', (raw) => expect(readShown(raw, rules)).toBeNull());
+
+  it('drops every part of the wrong shape and keeps the rest', () => {
+    const shown = readShown(
+      {
+        toolbar: [{ id: 'ok', label: ' Go ' }, { id: 'ok', label: 'twice' }, { label: 'no id' }, 'x', { id: 'y', label: 7 }],
+        actions: { m1: [{ id: 'a', label: 'A' }], unknown: [{ id: 'b', label: 'B' }] },
+        panel: { title: 'x'.repeat(200), badge: 'many' },
+        fold: ['m1', 'm1', 'unknown', 3],
+      },
+      rules,
+    )!;
+    expect(shown.toolbar!.map((a) => [a.id, a.label])).toEqual([['ok', 'Go']]);
+    expect(Object.keys(shown.actions!)).toEqual(['m1']);
+    expect([shown.panel?.title.length, shown.panel?.badge, shown.fold]).toEqual([40, undefined, ['m1']]);
+    expect(readShown({ toolbar: Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, label: 'x' })) }, rules)!.toolbar!.length).toBe(8);
+  });
+
+  it('leaves the toolbar to the channel unless it names one, and has no tab without a title', () => {
+    expect(readShown({}, rules)).toMatchObject({ toolbar: undefined, panel: null });
+    expect(readShown({ toolbar: [], panel: { badge: 3 } }, rules)).toMatchObject({ toolbar: [], panel: null });
+  });
+
+  it("draws a channel's verb as the channel says it, and refuses any other act to an app that is not shipped", () => {
+    const asks = (act: unknown): AppAction[] =>
+      readShown({ toolbar: [{ id: 'more', label: 'Read more', act }] }, rules)!.toolbar!;
+    expect(asks({ name: 'channel.act', args: { action: 'approve' } })[0]).toMatchObject({ label: 'Approve', confirm: 'Approve this?' });
+    expect(asks({ name: 'channel.act', args: { action: 'merge' } })).toEqual([]);
+    expect(asks({ name: 'issue.fix' })).toEqual([]);
+    expect(asks({ name: 'message.show' })[0].label, 'what any app may do').toBe('Read more');
+    const under = { m1: [{ id: 'more', label: 'Go', act: { name: 'channel.act', args: { action: 'approve' } } }] };
+    expect(readShown({ actions: under }, rules)!.actions, 'a verb of the whole conversation, under one message').toEqual({});
+    expect(readShown({ toolbar: [{ id: 'f', label: 'Fix', act: { name: 'issue.fix' } }] }, { ...rules, shipped: true })!.toolbar!.length).toBe(1);
+  });
+});
+
+describe('what may be folded', () => {
+  const never = () => false;
+  it('what others wrote, and a diagnosis this computer wrote', () => {
+    expect(mayFold(row(1), [ME], never)).toBe(true);
+    expect(mayFold(row(1, 'x', { sender_id: ME, kind: 'diagnosis' }), [ME], never)).toBe(true);
+  });
+  it.each([
+    ['my own', { sender_id: ME }],
+    ['an agent of mine', { sender_id: `agent:${OTHER}` }],
+    ['an invitation', { kind: 'invitation' }],
+    ['a sealed value', { kind: 'sealed_note' }],
+    ['a kind this build does not know', { kind: 'new_kind' }],
+    ['a draft', { delivery_status: 'draft' }],
+    ['a prompt to approve', { attachment: [{ attachment_type: 'prompt', data: 'x' }] }],
+    ['a prompt it carries', { attachment: [{ attachment_type: 'type_id', data: `prompt-${OTHER}` }] }],
+    ['an app', { attachment: [{ attachment_type: 'file', data: 'files/app.html' }] }],
+  ])('never %s', (_, over) => {
+    expect(mayFold(row(1, 'x', over), [ME], never)).toBe(false);
+  });
+  it('never what waits for an answer', () => expect(mayFold(row(1), [ME], (id) => id === uuid(1))).toBe(false));
+
+  it('neighbours are one line, in place', () => {
+    const items = ['a', 'b', 'C', 'd', 'E', 'f', 'g'].map((key) => ({ key }));
+    const feed = foldFeed(items, ({ key }) => key === key.toLowerCase());
+    expect(feed.map((x) => (isFoldedRun(x) ? x.folded.map((i) => i.key).join('') : x.key))).toEqual(['ab', 'C', 'd', 'E', 'fg']);
+  });
+});
+
+describe('which app a conversation is shown through', () => {
+  const chosen = `micro_app-${OTHER}`;
+  /** The app is in one of the conversation's two context lists, marked or not. */
+  const has = (list: 'private' | 'shared', data: Record<string, unknown> = {}) =>
+    talk({ [`${list}_context_entities`]: [chosen], [`${list}_context_entity_data`]: { [chosen]: data } } as never);
+  afterEach(() => void delete SHIPPED_APPS.fake);
+
+  it('the channel says, before what this computer chose', () => {
+    SHIPPED_APPS.fake = () => Promise.resolve('');
+    const conversation = has('private', { role: 'app' });
+    expect(activeAppOf(conversation)).toMatchObject({ key: chosen, shipped: false });
+    vi.spyOn(conversation, 'channel_spec', 'get').mockReturnValue({ app: 'fake' } as never);
+    expect(activeAppOf(conversation)).toMatchObject({ key: 'fake', shipped: true });
+  });
+  it('none for a plain conversation, and never one that was only shared into it', () => {
+    expect(activeAppOf(talk())).toBeNull();
+    expect(activeAppOf(has('private'))).toBeNull();
+    expect(activeAppOf(has('shared', { role: 'app' })), 'even marked').toBeNull();
+  });
+});
+
+describe('what an app may do', () => {
+  const act = vi.fn(() => Promise.resolve());
+  const context = { conversation: { act }, message: () => row(1), showMessage: vi.fn() } as unknown as ActionContext;
+
+  it('a verb of the channel only on a press', async () => {
+    await expect(runAction({ shipped: true, pressed: false }, context, 'channel.act', { action: 'approve' })).rejects.toThrow('may not');
+    expect(act).not.toHaveBeenCalled();
+    await runAction({ shipped: false, pressed: true }, context, 'channel.act', { action: 'approve', text: 'ok' });
+    expect(act).toHaveBeenCalledWith('approve', 'ok');
+  });
+  it.each(['nope', 'constructor', '__proto__'])('nothing by the name %s', async (name) => {
+    await expect(runAction({ shipped: true, pressed: true }, context, name)).rejects.toThrow('may not');
+  });
+});

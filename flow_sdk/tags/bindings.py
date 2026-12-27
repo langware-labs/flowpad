@@ -73,6 +73,7 @@ def _binding(row_type: str, row_id: str, data: dict[str, Any], name: Optional[st
         "id": row_id,
         "title": data.get("title") or data.get("name") or "",
         "asset_ref": data.get("asset_ref") or "",
+        "project_id": data.get("project_id"),
         "tags": matched,
     }
     if blocks:
@@ -116,6 +117,8 @@ async def all_entity_bindings(
                         "id": row_id,
                         "title": data.get("title"),
                         "description": data.get("description"),
+                        "color": data.get("color"),
+                        "icon_key": data.get("icon_key"),
                         "system": bool(data.get("system")),
                     }
                 )
@@ -124,10 +127,57 @@ async def all_entity_bindings(
     return {"tags": tags, "entities": _by_title(entities)}
 
 
-async def tag_names() -> list[str]:
+def _read_blocks(docs: list[dict[str, Any]]) -> list[tuple[dict[str, Any], Any]]:
+    """The valid ``statements`` blocks of each doc, read from its file: ``[(doc, block spec), ...]``."""
+    from flow_sdk.lw.blocks import parse_blocks  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.lw_spec import STATEMENTS  # noqa: PLC0415
+
+    found = []
+    for doc in docs:
+        path = Path(doc["asset_ref"])
+        try:
+            blocks = parse_blocks(path.read_text(encoding="utf-8", errors="replace"), path)
+        except (OSError, ValueError):  # gone since it was indexed, or YAML the reader cannot build
+            continue
+        found += [(doc, block.spec) for block in blocks if block.kind == STATEMENTS and block.spec]
+    return found
+
+
+async def project_blocks(project_id: Optional[str]) -> tuple[list[Any], list[str]]:
+    """Every ``statements`` block of one project (``PlacedBlockSpec``), and the ``depends_on`` tags that lead nowhere.
+
+    The index says which docs hold blocks; what they say is read from the files, so a link just saved counts
+    before its doc is indexed again. A link may name a block or a doc's own tag. One to another project
+    (``--<ns>--``) is not looked up here, so it is never called missing.
+    """
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.schema.data_spec.statement_doc_spec import PlacedBlockSpec  # noqa: PLC0415
+    from flow_sdk.tags.grammar import split_namespace  # noqa: PLC0415
+
+    docs = [doc for doc in await all_doc_bindings() if doc["project_id"] == project_id]
+    placed = await asyncio.to_thread(_read_blocks, [doc for doc in docs if doc.get("statement_doc")])
+    # A doc's row also lists its blocks' tags, as they were when it was indexed: only its own tags count.
+    known = {spec.tag for _, spec in placed}
+    for doc in docs:
+        known.update(set(doc["tags"]) - {block["tag"] for block in (doc.get("statement_doc") or {}).get("blocks", [])})
+    links = {tag for _, spec in placed for tag in spec.depends_on}
+    return (
+        [
+            PlacedBlockSpec(doc_id=doc["id"], doc_title=doc["statement_doc"].get("heading") or doc["title"], block=spec)
+            for doc, spec in placed
+        ],
+        sorted(tag for tag in links - known if not split_namespace(tag)[0]),
+    )
+
+
+async def tag_names(*, mentioned_in: Optional[str] = None) -> list[str]:
     """Every tag name worth suggesting where a person classifies something: the ones in
     use and the ones a person blessed. The shipped system vocabulary is left out — it is
-    mostly event names (``entity.created``), which nobody tags a thing with."""
+    mostly event names (``entity.created``), which nobody tags a thing with.
+
+    ``mentioned_in``: the names ``[[name]]`` means as a tag in a doc of that project. A page of the project with
+    the same name wins, so its name is left out."""
     from sqlalchemy import text  # noqa: PLC0415
 
     from flow_sdk.db import session as _session  # noqa: PLC0415
@@ -147,7 +197,13 @@ async def tag_names() -> list[str]:
     )
     async with _session(write=False) as s:
         rows = (await s.execute(text(f"{in_use} UNION {in_blocks} UNION {blessed}"))).all()
-    return to_tags([name for (name,) in rows])
+    names = to_tags([name for (name,) in rows])
+    if not mentioned_in:
+        return names
+    from flow_sdk.wiki.service import page_words  # noqa: PLC0415
+
+    pages = await page_words(mentioned_in, names)
+    return [name for name in names if name not in pages]
 
 
 def scan_code_capsules(root: Path, name: Optional[str] = None) -> list[dict[str, Any]]:

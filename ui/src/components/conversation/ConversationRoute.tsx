@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, EllipsisVertical, FolderOpen, Loader2 } from 'lucide-react';
-import { Agent, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
+import { Agent, ChannelTransport, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
 import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus, useProject } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -28,7 +28,6 @@ import { ConversationAttachmentsButton } from '@src/components/stream-inbox-view
 import { ConversationTasksButton } from './ConversationTasksButton';
 import { initialsFromLabel } from './participant-display';
 import { ConversationPanel, EditableConversationTitle } from './ConversationPanel';
-import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { TicketHeaderChips } from './TicketHeaderChips';
@@ -262,14 +261,12 @@ export function ConversationRoute() {
       {conversation?.id && <ConversationAutomationChip conversationId={String(conversation.id)} />}
       {/* Roster fetch is pointless under the logged-out overlay — skip it. */}
       {/* A channel's people are on the channel — no roster to fetch, nobody to invite. */}
-      {conversation?.isChannel ? (
-        !staffTicket && <ChannelParticipants conversation={conversation} />
-      ) : (
-        // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
-        cloudUser && convTypeId && !isHelpdeskKind(conversation?.kind) && (
-          <MembersAvatarStack typeId={convTypeId} showInviteButton />
-        )
-      )}
+      {conversation?.isChannel
+        ? !staffTicket && <ChannelParticipants conversation={conversation} />
+        : // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
+          cloudUser &&
+          convTypeId &&
+          !isHelpdeskKind(conversation?.kind) && <MembersAvatarStack typeId={convTypeId} showInviteButton />}
     </>
   );
   const contextChips = (
@@ -282,7 +279,6 @@ export function ConversationRoute() {
         title={conversation?.title}
         onShowMessage={handleMessageNavigate}
       />
-      <ItOperationChip conv={conversation ?? null} />
       <ConversationMarkChips marks={conversation?.marks} />
     </>
   );
@@ -392,7 +388,10 @@ export function ConversationRoute() {
   // Signed out → don't get stuck on "Loading conversation…" (the hub fetch
   // 401s and never resolves). Show the standard chrome with a Login CTA
   // overlay instead, regardless of whether the conversation is cached locally.
-  if (!signedIn) {
+  // What Flowpad keeps on this computer (an automation's answer, a page asking for access) needs no sign-in.
+  const spec = conversation?.channel_spec;
+  const staysHere = spec?.transport === ChannelTransport.Flowpad && spec.needs_cloud_login === false;
+  if (!signedIn && !staysHere) {
     return (
       <div className="relative flex h-full flex-col">
         <LoginRequiredOverlay

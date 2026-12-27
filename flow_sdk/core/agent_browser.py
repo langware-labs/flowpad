@@ -1,18 +1,15 @@
-"""A managed browser window: one per instance and browser driver, on a profile of Flowpad's own.
+"""The window of one of Flowpad's own browsers: one per browser, on a profile of Flowpad's own.
 
-Every MANAGED browser driver (``agentic-assets/browser_driver/<name>/``, ``managed: true``) runs
-through this module; its config (``browser_drivers.read_config``) says which app, which of
-Flowpad's own profiles and which debugging port — none of the user's sign-ins, and the ones made
-there are kept.
+A browser of Flowpad's own (``own_browsers``) is named by its id, everywhere here (``browser``; None = the
+internal one). It says which app the window runs, on which of Flowpad's own profiles and on which debugging
+port — none of the user's sign-ins, and the ones made there are kept. Two browsers are two windows, side by side.
 
-The internal driver (``agent``) keeps ``~/.flow/instances/<instance>/browser/`` (``state.json``:
-``{mode, browser, pid, port}``); any other driver has a folder of its own under
-``browser/drivers/<name>/``. This module is the ONE writer of that state: the real-browser skill
-reaches the same window through ``flow browser window`` (start | status | front | stop), never by
-reading or writing the files itself.
+Its folder holds the window's ``state.json`` (``{mode, browser, pid, port}``), start lock and log. This module
+is the ONE writer of that state: the real-browser skill reaches the internal window through ``flow browser
+window`` (start | status | front | stop), never by reading or writing the files itself.
 
 A session gets ONE MCP server whose command is this module (``python -m
-flow_sdk.core.agent_browser mcp --driver <name>``): a small stdio proxy that answers
+flow_sdk.core.agent_browser mcp --browser <id>``): a small stdio proxy that answers
 ``initialize`` and ``tools/list`` itself (the tool list is cached per instance), and starts (or
 reuses) the window only on the FIRST ``tools/call`` — then pipes everything to Playwright MCP
 attached over CDP. A session that never browses never opens a window.
@@ -31,9 +28,10 @@ import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from flow_sdk.core import browser_drivers
+from flow_sdk.core import browser_drivers, own_browsers
 from flow_sdk.core.app_ports import free_port
-from flow_sdk.instances.paths import instance_dir
+from flow_sdk.core.own_browsers import OwnBrowser
+from flow_sdk.instances.atomic import locked, read_json, write_json_atomic
 from flow_sdk.pid_probe import pid_is_alive
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -50,49 +48,17 @@ class AgentBrowserStatus(DataSpec):
     browser: str = ""
 
 
-def _instance() -> str:
-    return os.environ.get("FLOW_INSTANCE") or "prod"
+def _own(browser: Optional[str]) -> Optional[OwnBrowser]:
+    """The browser an id names (None: the internal one), when it is Flowpad's own and is on this computer."""
+    return own_browsers.main_browser(browser_drivers.INTERNAL) if browser is None else own_browsers.find(browser)
 
 
-def _base_dir(instance: str | None = None) -> Path:
-    return instance_dir(instance or _instance()) / "browser"
+def _read_state(own: OwnBrowser) -> dict:
+    return read_json(own.folder / "state.json")
 
 
-def _driver_dir(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> Path:
-    """The driver's own folder: the internal driver keeps the shared ``browser/`` one."""
-    base = _base_dir(instance)
-    return base if driver == browser_drivers.INTERNAL else base / "drivers" / driver
-
-
-def _profile_dir(base: Path, profile: str) -> Path:
-    """A profile of Flowpad's own; ``default`` is the folder the window always used."""
-    return base / "profile" if profile in ("", "default") else base / "profiles" / profile
-
-
-def profile_dir(driver: str = browser_drivers.INTERNAL, instance: str | None = None) -> Path:
-    """Where the driver's window keeps its profile on this machine."""
-    return _profile_dir(_driver_dir(instance, driver), browser_drivers.read_config(driver).get("profile") or "")
-
-
-def _state_path(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> Path:
-    return _driver_dir(instance, driver) / "state.json"
-
-
-def _read_state(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> dict:
-    try:
-        return json.loads(_state_path(instance, driver).read_text())
-    except (OSError, ValueError):
-        return {}
-
-
-def _write_state(state: dict, instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> None:
-    _state_path(instance, driver).write_text(json.dumps(state, indent=2))
-
-
-def _fixed_port(driver: str) -> Optional[int]:
-    """The port the driver's config pins, or None when it takes a free one."""
-    port = browser_drivers.read_config(driver).get("port") or ""
-    return int(port) if port.isdigit() else None
+def _write_state(own: OwnBrowser, state: dict) -> None:
+    write_json_atomic(own.folder / "state.json", state)
 
 
 def cdp_up(port: object) -> bool:
@@ -167,15 +133,13 @@ def _bring_to_front(port: int, url: str = "") -> None:
                                 f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).activateWithOptions(3)'])
 
 
-def show_window(
-    instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "", front: bool = True, tab: str = ""
-) -> AgentBrowserStatus:
-    """What a person's Open does: start the driver's window when it is not running, and (``front``) put
+def show_window(browser: Optional[str] = None, *, url: str = "", front: bool = True, tab: str = "") -> AgentBrowserStatus:
+    """What a person's Open does: start the browser's window when it is not running, and (``front``) put
     it in front of them. With ``url``, the page already open on that site is shown — a second page on a
     site that allows one (WhatsApp Web) would end the first — and a page is opened only when none is.
     ``tab`` (an owner's ``BrowserTab`` target) is shown first when it is still open.
     A session's own start (:func:`ensure_running`) never steals focus."""
-    current = ensure_running(instance, driver)
+    current = ensure_running(browser)
     port: int = current.port  # type: ignore[assignment]
     target = tab if tab and tab in {str(p.get("id") or "") for p in _pages(port)} else (page_on(port, url) if url else "")
     if target:
@@ -210,9 +174,9 @@ def _missing(port: Optional[int], targets: set[str]) -> set[str]:
     return set() if pages is None else targets - {str(t.get("id")) for t in pages}
 
 
-def gone(driver: str, targets: set[str]) -> set[str]:
-    """:func:`_missing`, for the driver's window."""
-    return _missing(status(driver=driver).port, targets) if targets else set()
+def gone(browser: str, targets: set[str]) -> set[str]:
+    """:func:`_missing`, for the browser's window."""
+    return _missing(status(browser).port, targets) if targets else set()
 
 
 def _host(url: str) -> str:
@@ -236,9 +200,9 @@ def activate_page(port: int, target: str) -> bool:
         return False
 
 
-def tabs(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> list[dict[str, str]]:
-    """The pages open in the driver's window now, ``{host, title}`` each; empty when it is not up."""
-    port = status(instance, driver).port
+def tabs(browser: str) -> list[dict[str, str]]:
+    """The pages open in the browser's window now, ``{host, title}`` each; empty when it is not up."""
+    port = status(browser).port
     if not port:
         return []
     return [{"host": _host(str(t.get("url") or "")), "title": str(t.get("title") or "")} for t in _pages(port)]
@@ -256,17 +220,22 @@ def open_page(port: int, url: str) -> str:
         return ""
 
 
-def status(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> AgentBrowserStatus:
-    """What is running now. Never starts anything."""
-    state = _read_state(instance, driver)
+def status(browser: Optional[str] = None) -> AgentBrowserStatus:
+    """What is running now. Never starts anything. Not up for a browser this computer does not have."""
+    own = _own(browser)
+    return status_of(own) if own is not None else AgentBrowserStatus()
+
+
+def status_of(own: OwnBrowser) -> AgentBrowserStatus:
+    """:func:`status`, for a caller that already found the browser."""
+    state = _read_state(own)
     pid = state.get("pid") if isinstance(state.get("pid"), int) else None
-    pinned = _fixed_port(driver)
-    if pinned is not None:
+    if own.port is not None:
         # A pinned port is the window whoever started it: a browser the person launched on it counts.
-        up, port = cdp_up(pinned), pinned
+        up, port = cdp_up(own.port), own.port
         pid = pid if pid_is_alive(pid) else None
     else:
-        ours = driver != browser_drivers.INTERNAL or state.get("mode") == "agent"
+        ours = own.driver != browser_drivers.INTERNAL or state.get("mode") == "agent"
         port = state.get("port")
         up = bool(ours and pid and cdp_up(port))
         if up and not pid_is_alive(pid):
@@ -275,9 +244,9 @@ def status(instance: str | None = None, driver: str = browser_drivers.INTERNAL) 
             # the pid so the next call does not probe and scan again.
             found = _window_process(port)  # type: ignore[arg-type]
             _, folder, live = found or ("", "", None)
-            up = bool(found) and Path(folder) == profile_dir(driver, instance)
+            up = bool(found) and Path(folder) == own.profile
             pid = live if up else None
-            _write_state({**state, "pid": pid}, instance, driver)
+            _write_state(own, {**state, "pid": pid})
     return AgentBrowserStatus(
         up=up,
         pid=pid if up else None,
@@ -286,9 +255,9 @@ def status(instance: str | None = None, driver: str = browser_drivers.INTERNAL) 
     )
 
 
-def open_urls(instance: str | None = None) -> set[str]:
+def open_urls() -> set[str]:
     """The addresses of the pages open in the agent browser now (no fragment); empty when it is not up."""
-    port = status(instance).port
+    port = status().port
     if not port:
         return set()
     return {str(tab.get("url") or "").split("#")[0] for tab in _pages(port)}
@@ -318,60 +287,44 @@ class AgentBrowserError(RuntimeError):
     pass
 
 
-def app_for(driver: str = browser_drivers.INTERNAL) -> str:
-    """The browser app the driver's window runs, by ``browser_profiles`` id: the one its config
-    names, else the first of its ``apps`` installed here, else the first it could run."""
+def executable_for(own: OwnBrowser) -> Optional[str]:
+    """The program the browser's window runs. None when it is not installed."""
     from flow_sdk.core.browser_profiles import app_binary  # noqa: PLC0415
 
-    spec = browser_drivers.get(driver)
-    if spec is None:
-        return ""
-    chosen = browser_drivers.read_config(driver).get("app") or ""
-    return chosen or next((app for app in spec.apps if app_binary(app)), "") or next(iter(spec.apps), "")
-
-
-def executable_for(driver: str = browser_drivers.INTERNAL) -> Optional[str]:
-    """The program the driver's window runs (:func:`app_for`). None when it is not installed."""
-    from flow_sdk.core.browser_profiles import app_binary  # noqa: PLC0415
-
-    if browser_drivers.get(driver) is None:
-        return None
-    if driver == browser_drivers.INTERNAL and not browser_drivers.read_config(driver).get("app") and (found := find_browser()):
+    if own.driver == browser_drivers.INTERNAL and not browser_drivers.read_config(own.driver).get("app") and (found := find_browser()):
         return found
-    app = app_for(driver)
-    return app_binary(app) if app else None
+    return app_binary(own.app) if own.app else None
 
 
-def ensure_running(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> AgentBrowserStatus:
-    """Start the driver's window, or reuse the one running. Raises ``AgentBrowserError``."""
-    from filelock import FileLock  # noqa: PLC0415
-
-    current = status(instance, driver)
+def ensure_running(browser: Optional[str] = None) -> AgentBrowserStatus:
+    """Start the browser's window, or reuse the one running. Raises ``AgentBrowserError``."""
+    own = _own(browser)
+    if own is None:
+        raise AgentBrowserError(f"UNKNOWN_BROWSER: {browser!r} is not one of Flowpad's own browsers on this computer")
+    current = status_of(own)
     if current.up:
         return current
-    base = _driver_dir(instance, driver)
-    base.mkdir(parents=True, exist_ok=True)
     # Every session's browser server is a process of its own: one of them starts the window, the others that
     # asked meanwhile find it up (a second browser on the same profile never answers).
-    with FileLock(str(base / "start.lock")):
-        current = status(instance, driver)
-        return current if current.up else _start(instance, driver)
+    with locked(own.folder / "start.lock"):
+        current = status_of(own)
+        if current.up:
+            return current
+        started = _start(own)
+    browser_drivers.changed()
+    return started
 
 
-def _start(instance: str | None, driver: str) -> AgentBrowserStatus:
-    """A new window for the driver, up and recorded. One at a time: :func:`ensure_running` holds the lock."""
-    exe = executable_for(driver)
+def _start(own: OwnBrowser) -> AgentBrowserStatus:
+    """A new window for the browser, up and recorded. One at a time: :func:`ensure_running` holds the lock."""
+    exe = executable_for(own)
     if not exe:
-        spec = browser_drivers.get(driver)
-        wanted = browser_drivers.read_config(driver).get("app") or ", ".join(spec.apps if spec else ())
-        raise AgentBrowserError(f"NO_BROWSER: none of these is installed: {wanted}")
-    base = _driver_dir(instance, driver)
-    profile = profile_dir(driver, instance)
-    profile.mkdir(parents=True, exist_ok=True)
-    port = _fixed_port(driver) or free_port()
-    with open(base / "browser.log", "w") as log:
+        raise AgentBrowserError(f"NO_BROWSER: {own.app or 'a browser it can run'} is not installed")
+    own.profile.mkdir(parents=True, exist_ok=True)
+    port = own.port or free_port()
+    with open(own.folder / "browser.log", "w") as log:
         child = subprocess.Popen(
-            [exe, f"--remote-debugging-port={port}", *_profile_args(profile),
+            [exe, f"--remote-debugging-port={port}", *_profile_args(own.profile),
              "--no-first-run", "--no-default-browser-check", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
@@ -383,29 +336,43 @@ def _start(instance: str | None, driver: str) -> AgentBrowserStatus:
             break
         time.sleep(0.2)
     if not up:
-        raise AgentBrowserError(f"BROWSER_DID_NOT_START: the agent profile may be open elsewhere ({profile})")
-    state = _read_state(instance, driver)
-    state.update({"mode": "agent", "browser": exe, "pid": child.pid, "port": port})
-    _write_state(state, instance, driver)
+        raise AgentBrowserError(f"BROWSER_DID_NOT_START: the agent profile may be open elsewhere ({own.profile})")
+    _write_state(own, {**_read_state(own), "mode": "agent", "browser": exe, "pid": child.pid, "port": port})
     return AgentBrowserStatus(up=True, pid=child.pid, port=port, browser=Path(exe).name)
 
 
-def stop(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> bool:
-    """Close the window THIS module started for the driver. False when there is none of ours:
-    a browser the person launched on a pinned port is theirs to close."""
-    pid = _read_state(instance, driver).get("pid")
+def stop(browser: Optional[str] = None) -> bool:
+    """Close the window THIS module started for the browser, and return once it is closed. False when there is
+    none of ours: a browser the person launched on a pinned port is theirs to close. Raises
+    ``AgentBrowserError`` for one that stays open (it is asking the person something)."""
+    import psutil  # noqa: PLC0415
+
+    own = _own(browser)
+    if own is None:
+        return False
+    pid = _read_state(own).get("pid")
     if not isinstance(pid, int) or not pid_is_alive(pid):
         return False
     try:
-        os.kill(pid, 15)
-    except OSError:
+        window = psutil.Process(pid)
+        window.terminate()
+        # A browser saves its profile on the way out: closed means the process ended.
+        window.wait(timeout=10)
+    except psutil.NoSuchProcess:
+        pass
+    except psutil.TimeoutExpired as exc:
+        raise AgentBrowserError(f"BROWSER_STILL_OPEN: {own.id} did not close") from exc
+    except psutil.Error:
         return False
+    _write_state(own, {**_read_state(own), "pid": None})  # nothing of ours is left to ask on that port
+    browser_drivers.changed()
     return True
 
 
-def mcp_spec(driver: str = browser_drivers.INTERNAL):
-    """The driver's server for a session — its manifest's ``mcp``, run by this interpreter."""
-    return browser_drivers.mcp_spec_for(driver)
+def mcp_spec(browser: Optional[str] = None):
+    """The browser's server for a session — its driver's manifest's ``mcp``, run by this interpreter."""
+    own = _own(browser)
+    return browser_drivers.mcp_spec_for(own.id) if own is not None else None
 
 
 #: A file holding the run's own tab (``BrowserTab.target``; "" = no tab), named on the session's browser
@@ -483,7 +450,7 @@ def _handshake(child: subprocess.Popen, init: dict) -> None:
 def _tools(init: dict) -> list:
     """Playwright MCP's tool list, cached per instance. Probed against a port where
     nothing listens: Playwright MCP connects on a tool call, not on list, so no window."""
-    cache = _base_dir() / "tools.json"
+    cache = own_browsers.base_dir() / "tools.json"
     try:
         cached = json.loads(cache.read_text())
         if cached.get("server") == PLAYWRIGHT_MCP:
@@ -502,9 +469,9 @@ def _tools(init: dict) -> list:
     return tools
 
 
-def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL, target: str = "") -> subprocess.Popen:
+def _start_playwright(init: dict, out, browser: Optional[str] = None, target: str = "") -> subprocess.Popen:
     """The window (started or reused), then Playwright MCP on it (on ``target`` alone when given), its replies piped to ``out``."""
-    child = _spawn_playwright(ensure_running(driver=driver).port, target)
+    child = _spawn_playwright(ensure_running(browser).port, target)
     _handshake(child, init)
 
     def pump() -> None:
@@ -528,19 +495,19 @@ def _tab_change(msg: dict, tab: Optional[str]) -> bool:
     return tab is not None and str(params.get("name", "")).endswith("browser_tabs") and action in ("new", "select", "close")
 
 
-def _refusal(driver: str, tab: str) -> str:
+def _refusal(browser: Optional[str], tab: str) -> str:
     """Why a run whose tab is ``tab`` cannot use the browser now; "" when it can. A tab lives in a running
     window: with none, starting one here could not bring it back."""
     if not tab:
         return NO_TAB
-    port = status(driver=driver).port
+    port = status(browser).port
     return TAB_GONE if not port or _missing(port, {tab}) else ""
 
 
-def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
+def serve(inp, out, browser: Optional[str] = None) -> None:
     """The lazy proxy: no window and no Playwright until the first ``tools/call``."""
-    spec = browser_drivers.get(driver)
-    server_name = spec.mcp.name if spec is not None and spec.mcp is not None else driver
+    server = mcp_spec(browser)
+    server_name = server.name if server is not None else "browser"
     init: dict = {"jsonrpc": "2.0", "method": "initialize", "params": {}}
     child: Optional[subprocess.Popen] = None
     on_tab = ""
@@ -555,7 +522,7 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
             continue
         if tab is not None:
             # The run's tab is read on every call: a switch (or a removal) takes effect on the next one.
-            refused = _refusal(driver, tab)
+            refused = _refusal(browser, tab)
             if child is not None and (refused or tab != on_tab):
                 child.stdin.close()
                 child.kill()
@@ -578,7 +545,7 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
                                  "serverInfo": {"name": server_name, "version": "1"}})
         elif method == "tools/call":
             try:
-                child = _start_playwright(init, out, driver, on_tab)
+                child = _start_playwright(init, out, browser, on_tab)
             except (AgentBrowserError, OSError) as exc:
                 _reply(out, msg_id, {"isError": True, "content": [{"type": "text", "text": str(exc)}]})
                 continue
@@ -600,10 +567,14 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
         child.wait()
 
 
-def _driver_arg(argv: list[str]) -> str:
-    """``mcp [--driver NAME]`` — the internal driver when none is named."""
-    return argv[argv.index("--driver") + 1] if "--driver" in argv[:-1] else browser_drivers.INTERNAL
+def _browser_arg(argv: list[str]) -> Optional[str]:
+    """``mcp [--browser ID]`` — None, the internal browser, when none is named. ``--driver NAME`` is how a session
+    launched before browsers were named by id asks for the one its driver comes with."""
+    if "--driver" in argv[:-1]:
+        own = own_browsers.main_browser(argv[argv.index("--driver") + 1])
+        return own.id if own is not None else ""
+    return argv[argv.index("--browser") + 1] if "--browser" in argv[:-1] else None
 
 
 if __name__ == "__main__":
-    serve(sys.stdin, sys.stdout, _driver_arg(sys.argv[1:]))
+    serve(sys.stdin, sys.stdout, _browser_arg(sys.argv[1:]))

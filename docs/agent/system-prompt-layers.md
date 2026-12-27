@@ -32,6 +32,7 @@ Most general first. A layer is present only when its scope applies and it has te
 | 11 | `CREDENTIALS` | `cli_worker_base_driver.credentials_prompt_block` — the project's credentials by name, never a value | projects that declare a credential |
 | 12 | `SECRET_MANAGER` | the active vault's manager, `agentic-assets/secret_manager/<name>/instructions.md` filled with the vault's config (`managers.instructions_for`) | a vault is active for the project (`secrets/active.py`) |
 | 13 | `SUBJECT` | `system_prompt.subject_layer` | app chats keyed to a local file (`target_typeid_str` = `compute_node-@local/<path>`, "Chat about this file") |
+| 14 | `PLUGINS` | `flow_sdk/plugins/session.layer`: the skills of the plugins the session has, each with its file | an agent that cannot load a plugin for one session (Codex); the others get the plugin itself |
 
 `common.md` / `common_ui.md` ship with the wheel (the `system_projects/**/*`
 package-data glob). Their frontmatter (`id`, `title`) is stripped; a missing or empty

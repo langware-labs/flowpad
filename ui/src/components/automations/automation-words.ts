@@ -24,6 +24,8 @@ export interface AutomationWords {
   status: (status: RunStatus) => string;
   /** How a rule ended — "Done", "Ended", "Cancelled" — and nothing while it still runs. */
   ended: (reason: AutomationSummary['ended_reason']) => string;
+  /** What deleting a rule takes with it, for the confirmation. */
+  deleteNote: (a: Pick<AutomationSummary, 'asset_ref'> | null | undefined) => string;
   why: (run: AutomationRun) => string;
   /** "today 09:00", "yesterday 18:12", "tomorrow 09:00", "Mon 12 Oct 09:00". `bareToday`: today is the time alone. */
   at: (iso: string | null | undefined, options?: { bareToday?: boolean }) => string;
@@ -284,7 +286,11 @@ export function useAutomationWords(): AutomationWords {
 
     const ended = (reason: AutomationSummary['ended_reason']): string =>
       reason === 'max_runs' ? t`Done` : reason === 'expired' ? t`Ended` : reason === 'cancelled' ? t`Cancelled` : '';
-    return { kind, kindPlural, kindShort, when, schedule, howOften, then, status, ended, why, at, duration, classifier };
+    const deleteNote: AutomationWords['deleteNote'] = (a) =>
+      a?.asset_ref
+        ? t`Its folder is removed too. Past runs stay in the history.`
+        : t`Past runs stay in the history.`;
+    return { kind, kindPlural, kindShort, when, schedule, howOften, then, status, ended, deleteNote, why, at, duration, classifier };
   }, [t, i18n.locale]);
 }
 

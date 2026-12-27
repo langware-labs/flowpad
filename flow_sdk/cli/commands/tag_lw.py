@@ -130,7 +130,9 @@ def put_block(
     body: Annotated[str, typer.Option("--json", help='The whole block: {"depends_on": [...], "<kind>": [{"text": ...}]}')],
     root: _Root = None,
 ) -> None:
-    """Write one block: replace the block with this tag, or add it at the end of the doc."""
+    """Write one block: replace the block with this tag, or add it at the end of the doc.
+
+    Refused when it would reword, drop or downgrade a stated statement: its owner does that in the app."""
     from flow_sdk.lw.collection import put, short  # noqa: PLC0415
     from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS  # noqa: PLC0415
 
@@ -161,7 +163,7 @@ def remove_block(
     tag: Annotated[str, typer.Option("--tag", help="The block's tag.")],
     root: _Root = None,
 ) -> None:
-    """Delete one block. Refused while another block depends on it."""
+    """Delete one block. Refused while another block depends on it, or while it holds a stated statement."""
     from flow_sdk.lw.collection import remove, short  # noqa: PLC0415
 
     problems = remove(doc, tag, root)

@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { IBrowser } from '@sdk';
 import { apiContext } from '../_shared/api';
+import { flow } from '../_shared/control-plane';
 import { adjusted } from '../../adjustableTimeout';
 
 // The footer's browser menu: one row per browser profile, each in a typed state.
@@ -17,7 +18,7 @@ const row = (page: Page, id: string, part = '') => page.locator(`[data-testid="b
 async function status() {
   const api = await apiContext();
   const projects = (await (await api.get('/api/v1/graph/project')).json()).data;
-  const project = (Array.isArray(projects) ? projects : projects.items)[0].id as string;
+  const { id: project, fs_storage_mount_path: folder } = (Array.isArray(projects) ? projects : projects.items)[0] as Record<string, string>;
   const read = async () =>
     (await (await api.get(`/api/v1/graph/project/${project}/browser-status`)).json()).data as {
       browsers: IBrowser[];
@@ -25,7 +26,7 @@ async function status() {
       session: { browser: string; reason: string };
     };
   const post = (action: string, body: Record<string, unknown>) => api.post(`/api/v1/graph/project/${project}/${action}`, { data: body });
-  return { read, post, api };
+  return { read, post, api, folder };
 }
 
 /** Forget a name this test gave one of the person's browsers. The app has no way to: a name is
@@ -79,7 +80,7 @@ test.describe('Footer browser menu', () => {
     try {
       await openMenu(page);
       await row(page, target!.id, '-setup').click();
-      await expect.poll(() => asked).toEqual({ browser: target!.id, setup: true, url: '' });
+      await expect.poll(() => asked).toEqual({ browser: target!.id, setup: true, url: '', front: true, tab: '' });
       // The page the profile would show: a plain SDK page; serving it marks the browser with its id.
       const setup = await api.get(`/api/v1/browser-setup?browser=${encodeURIComponent(target!.id)}`);
       expect(await setup.text()).toContain('/sdk/flowpad-sdk.js');
@@ -144,6 +145,33 @@ test.describe('Footer browser menu', () => {
       expect((await post('set-browser', { browser: 'chrome:agent-default' })).status()).toBe(400);
     } finally {
       await post('set-browser', { browser: selected });
+    }
+  });
+
+  test('a browser made, renamed and deleted outside the menu shows at once', async ({ page }) => {
+    const { read, post, folder } = await status();
+    // As in a person's own terminal: in the project's folder, and in no session.
+    const run = (...args: string[]) => flow(['browser', ...args], undefined, { cwd: folder, env: { FLOWPAD_EXECUTION_SCOPE: '' } });
+    const before = await read();
+    const name = `QA made ${Date.now()}`;
+    let id = '';
+    // The menu's own 5-second check runs on the page's clock: stopped, only the change itself can move a row.
+    await page.clock.install();
+    await openMenu(page);
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    try {
+      const made = await post('browser-create', { name });
+      expect(made.status()).toBe(200);
+      id = (await made.json()).data.browser.id;
+      await expect(row(page, id)).toContainText(name);
+      await expect(row(page, id, '-open')).toBeVisible();
+      expect(run('rename', id, 'QA phone')).toMatchObject({ code: 0 });
+      await expect(row(page, id)).toContainText('QA phone');
+      expect(run('delete', id, '--yes')).toMatchObject({ code: 0 });
+      await expect(row(page, id)).toHaveCount(0);
+      expect((await read()).selected).toBe(before.selected);
+    } finally {
+      if (id) await post('browser-delete', { browser: id });
     }
   });
 });
