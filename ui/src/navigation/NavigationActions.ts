@@ -56,6 +56,7 @@ import { isAdoptableChildDock, isWorkspaceAnchorDock } from './adoptable-child-d
 import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
+import { opensOutsideWorkspace } from './open-active-display';
 import { withHomePage } from '@src/project-home-page/home-page-state';
 import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
@@ -933,10 +934,17 @@ export class NavigationActions {
     }
   }
 
-  /** The link in `process`'s Display — the `flow show` channel, so it lands in the Display history too. */
+  /**
+   * The link in `process`'s Display — the `flow show` channel, so it lands in the Display history too.
+   * A project or another session has no place in a Display: a show only adds its tab, so the click
+   * that asked for it goes there.
+   */
   async showLinkInDisplay(link: string, process: AgenticProcess): Promise<void> {
     try {
-      await process.show({ link: appLinkPath(link, window.location.origin) ?? link });
+      const target = appLinkPath(link, window.location.origin) ?? link;
+      await process.show({ link: target });
+      const dock = dockForDisplayTarget(await process.resolveDisplayTarget(target));
+      if (dock && opensOutsideWorkspace(dock)) this.openDock(dock);
     } catch (error) {
       notifyLinkError(error);
     }
