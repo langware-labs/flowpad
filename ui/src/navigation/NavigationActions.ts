@@ -149,6 +149,9 @@ interface PendingDockNavigation {
 
 let pendingDockNavigation: PendingDockNavigation | null = null;
 
+/** The router's promise for the last navigation: done once its loaders ran and the URL moved. */
+let lastNavigation: Promise<void> = Promise.resolve();
+
 // View types whose dock adopts the current project's scope when opened without an
 // explicit one (see openDock). These are the project-aware browser surfaces: the
 // minted Tab attaches to the active project (project tab) or stays global. SHELL
@@ -392,6 +395,19 @@ export class NavigationActions {
     );
   }
 
+  /**
+   * Resolves once the navigation in flight, and any that replaced it meanwhile, has
+   * moved the browser URL. For work that must not run while a refresh would still
+   * reload the page being left.
+   */
+  static async whenSettled(): Promise<void> {
+    let awaited: Promise<void>;
+    do {
+      awaited = lastNavigation;
+      await awaited;
+    } while (awaited !== lastNavigation);
+  }
+
   private commitBrowserNavigation(
     target: DockPointer,
     fullUrl: string,
@@ -420,14 +436,14 @@ export class NavigationActions {
       // A hand-written pushState/popstate updates useLocation but can bypass
       // data-router revalidation, leaving the new URL rendered against stale
       // context. Every dock transition therefore enters through navigate().
-      void this.navigate(routerUrl, {
+      lastNavigation = Promise.resolve(this.navigate(routerUrl, {
         ...(opts?.replace ? { replace: true } : {}),
         ...(opts?.viewModeSwitch ? { state: VIEW_MODE_SWITCH_STATE } : {}),
         // Into or out of Vibe: the session window moves between layouts (`.session-window`, index.css).
         ...(opts?.viewModeSwitch && animatesModeSwitch(NavigationActions.currentBrowserDock().viewMode, target.viewMode)
           ? { viewTransition: true }
           : {}),
-      });
+      }));
     }
   }
 
@@ -466,6 +482,7 @@ export class NavigationActions {
 
   static resetPendingNavigationForTests(): void {
     pendingDockNavigation = null;
+    lastNavigation = Promise.resolve();
   }
 
   /**
