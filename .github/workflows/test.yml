@@ -253,6 +253,8 @@ jobs:
           tests/unit/test_version_install_compat.py
           tests/unit/test_project_delete_readonly_git.py
           tests/unit/test_flowpad_git.py
+          tests/unit/test_parent_pids.py
+          tests/unit/test_worker_scan_speed.py
         shell: bash
 
   e2e-tests:
