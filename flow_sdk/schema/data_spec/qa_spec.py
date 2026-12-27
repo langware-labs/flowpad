@@ -108,3 +108,4 @@ class QATestExecutionSpec(_QAChildDocument):
     process_id: Optional[str] = None
     attachment_ids: list[str] = []
     rca_id: Optional[str] = None
+    commit: Optional[str] = None

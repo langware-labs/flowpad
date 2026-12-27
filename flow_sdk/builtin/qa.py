@@ -184,4 +184,6 @@ class QATestExecution(QAEntity):
     attachment_ids: list[str] = APIField(default_factory=list)
     #: The ``Rca`` that explains why it did not pass, by id; one analysis may explain several executions.
     rca_id: Optional[str] = APIField(default=None)
+    #: The commit that fixed the test.
+    commit: Optional[str] = APIField(default=None)
 
