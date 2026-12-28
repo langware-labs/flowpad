@@ -1,9 +1,12 @@
 import {
+  AgentMode,
   clearPublicAccess,
   cloudManager,
+  ComputeProviderType,
   getPublicAccess,
   setPublicAccess,
   type Agent,
+  type Deployment,
   type PublicDeploymentSettings,
   type PublicDeploymentSetup,
 } from '@sdk';
@@ -32,6 +35,14 @@ export async function stopLinkView(agent: Agent): Promise<string | null> {
     : await clearPublicAccess(agent.typeId, 'visitor');
   return access.roles.join(', ') || null;
 }
+
+/** Whether people let into this deployment join its one machine, rather than each getting a machine of their own. */
+export const joinsOneMachine = (deployment: Deployment | undefined): boolean =>
+  deployment?.agent_mode === AgentMode.Shared;
+
+/** Whether a link or a code can let people in: a deployment on a computer of its owner is shared by name only. */
+export const opensByLink = (deployment: Deployment): boolean =>
+  !deployment.isLocal && deployment.target.provider !== (ComputeProviderType.USER_MACHINE as string);
 
 /** What sharing starts on: each person's budget, and how many machines may be open at once. */
 export const DEFAULT_CAP_USD = 2;
@@ -80,6 +91,13 @@ export function useVisitorRole(
 
   return [role, setRole, known];
 }
+
+/**
+ * The link that carries one code. The code rides the fragment: it never reaches a server's log. `join` tells the page,
+ * which asks the hub nothing before Open, that the code opens a conversation and not a sandbox.
+ */
+export const codeLink = (link: string, code: string, joins: boolean): string =>
+  `${link}#code=${encodeURIComponent(code)}${joins ? '&join=1' : ''}`;
 
 /** `<hub>/open-pc/<agent id>` — the page visitors open; served by the hub's app origin. */
 export function openPcLink(agent: Agent): string | null {

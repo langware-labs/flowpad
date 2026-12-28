@@ -1,21 +1,23 @@
 /**
  * `/open-pc/<agent id>`: the no-code probe decides between opening straight away (link mode) and asking for
- * an invite code; a code is sent without cookies, and each refusal reads as what the visitor can do about it.
+ * an invite code; a code is sent without cookies, and each refusal reads as what the visitor can do about it. Of an
+ * agent everybody shares, whoever is signed in joins, and whoever is not signs in first.
  */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { dataManager } = await import('@sdk');
 const { default: apiClient } = await import('@sdk/client');
 const { default: OpenPcLanding } = await import('@src/pages/entry/OpenPcLanding');
 
 const AGENT_ID = '11111111-2222-4333-8444-555555555555';
 const URL = 'https://box.example/gate?x=1';
 
-const hubError = (status: number, message: string, reason?: string) =>
+const hubError = (status: number, message: string, reason?: string, joins?: boolean) =>
   Object.assign(new Error(`Request failed with status code ${status}`), {
-    response: { status, data: { message, ...(reason ? { data: { reason } } : {}) } },
+    response: { status, data: { message, ...(reason || joins ? { data: { reason, joins } } : {}) } },
   });
 
 let assign: ReturnType<typeof vi.fn>;
@@ -30,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
 });
@@ -112,5 +115,64 @@ describe('OpenPcLanding', () => {
     expect(await screen.findByTestId('open-pc-error')).toHaveTextContent(shown);
     expect(screen.getByTestId('open-pc-code')).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe('OpenPcLanding of an agent everybody shares', () => {
+  const LANDING = 'https://app.flowpad.ai/deployment/22222222-2222-4222-8222-222222222222';
+  const signIn = hubError(401, 'sign in to talk to this agent', 'sign_in', true);
+  /** Who is signed in decides the join, by the cookies the anonymous knock leaves out. */
+  const joining = (answer: () => Promise<unknown>) => vi.spyOn(dataManager, 'callAction').mockImplementation(answer);
+  const at = (hash: string) =>
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, origin: 'https://app.flowpad.ai', pathname: `/open-pc/${AGENT_ID}`, hash, assign },
+    });
+
+  it('the public link takes a signed-in person where an invitation does', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValue(signIn);
+    const join = joining(() => Promise.resolve({ redirect_url: LANDING }));
+    renderPage();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(LANDING));
+    expect(join.mock.calls[0][0].bodyParameters).toEqual({ agent_id: AGENT_ID });
+    expect(screen.getByTestId('open-pc-what')).toHaveTextContent(
+      'A conversation with this agent, in your Flowpad account.',
+    );
+  });
+
+  it('signed out: a code goes on by itself after the sign-in, and is not in the address it comes back to', async () => {
+    at('#code=ZN4T-JZR8&join=1');
+    vi.spyOn(apiClient, 'post').mockRejectedValue(signIn);
+    const join = joining(() => Promise.reject(hubError(401, 'Authentication required')));
+    renderPage();
+    expect(screen.getByTestId('open-pc-what')).toHaveTextContent(
+      'A conversation with this agent, in your Flowpad account.',
+    );
+    fireEvent.click(screen.getByTestId('open-pc-open'));
+    fireEvent.click(await screen.findByTestId('open-pc-sign-in'));
+    const login = decodeURIComponent(assign.mock.calls[0][0] as string);
+    expect(login).toContain(`https://app.flowpad.ai/open-pc/${AGENT_ID}`);
+    expect(login).not.toContain('ZN4T');
+
+    cleanup();
+    at('');
+    join.mockImplementation(() => Promise.resolve({ redirect_url: LANDING }));
+    renderPage();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(LANDING));
+    expect(join.mock.lastCall?.[0].bodyParameters).toEqual({ agent_id: AGENT_ID, code: 'ZN4T-JZR8' });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('a code somebody else used says so, and lets another be typed', async () => {
+    vi.spyOn(apiClient, 'post').mockImplementation((_path: string, body?: unknown) =>
+      Promise.reject(
+        (body as { code?: string })?.code ? signIn : hubError(401, 'invite code required', undefined, true),
+      ),
+    );
+    joining(() => Promise.reject(hubError(409, 'this code was already used by someone else', 'code_used')));
+    renderPage();
+    await submitCode();
+    expect(await screen.findByTestId('open-pc-error')).toHaveTextContent('Someone else already used this code.');
+    expect(screen.getByTestId('open-pc-code')).toBeEnabled();
   });
 });

@@ -1,7 +1,8 @@
 /**
- * Share a private deployment: whoever is let in gets their own machine, a copy of this one. People are added by name or
- * email; anyone else comes in by invite codes the owner hands out, or by one public link. All may be on together. The
- * codes and the link are managed on the deployment's page.
+ * Share a deployment. People are added by name or email; anyone else comes in by invite codes the owner hands out, or by
+ * one public link. All may be on together. What whoever is let in gets is the deployment's mode: their own machine, a
+ * copy of this one (private), or a conversation with the one agent everybody shares (shared). The codes and the link are
+ * managed on the deployment's page.
  */
 import { Deployment, type Agent, type NewPublicInviteCode, type PublicDeploymentsState } from '@sdk';
 import { Trans, Plural, useLingui } from '@lingui/react/macro';
@@ -21,9 +22,12 @@ import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import {
+  codeLink,
   DEFAULT_CAP_USD,
   DEFAULT_MAX_DEPLOYMENTS,
+  joinsOneMachine,
   openPcLink,
+  opensByLink,
   turnOnPublicDeployments,
   useVisitorRole,
 } from './agent-public-access';
@@ -57,6 +61,8 @@ export function ShareDeploymentDialog({
   const { navigation } = useDockNavigation();
   const { copied, copy } = useCopied();
   const people = useSharePeople(deployment);
+  const joins = joinsOneMachine(deployment);
+  const byLink = opensByLink(deployment);
   const [step, setStep] = useState(ShareStep.Choose);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
   const [role, setRole, roleKnown] = useVisitorRole(agent, true);
@@ -89,7 +95,9 @@ export function ShareDeploymentDialog({
       setError(errorMessage(e, t`Could not read how this agent is shared.`));
     }
   }, [agent, deployment.id, t]);
-  useEffect(() => void read(), [read]);
+  useEffect(() => {
+    if (byLink) void read();
+  }, [byLink, read]);
 
   const { endpoints, isLoading: endpointsLoading } = useLlmEndpoints();
   const settings = state?.settings ?? null;
@@ -101,7 +109,8 @@ export function ShareDeploymentDialog({
   const asked = ownCodes.codes.length || count || 0;
 
   const limitsOk = (max === null || max >= 1) && cap !== null && cap > 0;
-  const ready = !!state && roleKnown && !!source && !!link && limitsOk && !busy;
+  // Nobody who joins the one machine is given one to pay for.
+  const ready = !!state && roleKnown && !!link && (joins || (!!source && limitsOk)) && !busy;
   const codesOk = asked >= 1 && asked <= MAX_CODES;
 
   /** One change at a time; a refusal is said here, in the dialog it happened in. */
@@ -124,9 +133,7 @@ export function ShareDeploymentDialog({
       {
         mode,
         deployment_id: deployment.id,
-        max_deployments: max,
-        llm_source: source,
-        cap_usd: cap as number,
+        ...(joins ? {} : { max_deployments: max, llm_source: source, cap_usd: cap as number }),
       },
       settings,
       role,
@@ -157,8 +164,7 @@ export function ShareDeploymentDialog({
       t`Could not make the codes.`,
     );
 
-  // The code rides the fragment: it never reaches a server's log.
-  const codeLink = (code: NewPublicInviteCode) => `${link}#code=${encodeURIComponent(code.code)}`;
+  const linkOf = (code: NewPublicInviteCode) => codeLink(link ?? '', code.code, joins);
   const nameOf = (code: NewPublicInviteCode) => (names[code.id] ?? code.name ?? '').trim();
 
   /** Leave the codes: the names typed beside them are kept first. */
@@ -183,7 +189,7 @@ export function ShareDeploymentDialog({
       setStep(ShareStep.Choose);
     });
 
-  const limits = (
+  const limits = !joins && (
     <>
       <NumberField
         label={t`Machines at once, at most`}
@@ -228,11 +234,33 @@ export function ShareDeploymentDialog({
               <Trans>Invite codes</Trans>
             )}
           </DialogTitle>
-          <DialogDescription className={step === ShareStep.Link || step === ShareStep.Codes ? undefined : 'sr-only'}>
+          <DialogDescription
+            className={
+              step === ShareStep.Link || step === ShareStep.Codes || (joins && step === ShareStep.Choose)
+                ? undefined
+                : 'sr-only'
+            }
+          >
             {step === ShareStep.Link ? (
-              <Trans>Anyone with the link can open it, and gets their own machine.</Trans>
-            ) : (
+              joins ? (
+                <Trans>Anyone with the link can sign in and talk to it.</Trans>
+              ) : (
+                <Trans>Anyone with the link can open it, and gets their own machine.</Trans>
+              )
+            ) : !joins ? (
               <Trans>Each code opens its own machine. Give one code to each user.</Trans>
+            ) : step === ShareStep.Choose ? (
+              <Trans>
+                Everyone you let in works with the same agent, on the same machine, in their own conversation.
+              </Trans>
+            ) : (
+              <Trans>Each code lets one person sign in and talk to it. Give one code to each user.</Trans>
+            )}
+            {step === ShareStep.Choose && !byLink && (
+              <>
+                {' '}
+                <Trans>It runs on your own machine.</Trans>
+              </>
             )}
           </DialogDescription>
         </div>
@@ -240,11 +268,11 @@ export function ShareDeploymentDialog({
         {step === ShareStep.Choose && (
           <div className="flex flex-col gap-3">
             <p className="text-sm font-medium">
-              <Trans>Who can open it</Trans>
+              {joins ? <Trans>Who can talk to it</Trans> : <Trans>Who can open it</Trans>}
             </p>
             <SharePeople people={people} />
-            <KeysTheyCanRead agent={agent} deployment={deployment} />
-            {elsewhere ? (
+            {!joins && <KeysTheyCanRead agent={agent} deployment={deployment} />}
+            {!byLink ? null : elsewhere ? (
               <p className="text-sm" data-testid="share-elsewhere">
                 <Trans>
                   This agent is already shared from{' '}
@@ -269,7 +297,7 @@ export function ShareDeploymentDialog({
                 />
                 <Choice
                   title={t`Public link`}
-                  text={t`Anyone with the link can open it.`}
+                  text={joins ? t`Anyone with the link can talk to it.` : t`Anyone with the link can open it.`}
                   disabled={!state}
                   onClick={() => setStep(ShareStep.Link)}
                   testId="share-choose-link"
@@ -286,7 +314,7 @@ export function ShareDeploymentDialog({
 
         {step === ShareStep.Link && (
           <>
-            <div className="flex gap-3">{limits}</div>
+            {limits && <div className="flex gap-3">{limits}</div>}
             <Input
               readOnly
               className="h-8 text-xs text-muted-foreground"
@@ -344,7 +372,7 @@ export function ShareDeploymentDialog({
           </>
         )}
 
-        {(step === ShareStep.Link || step === ShareStep.Codes) && state && !endpointsLoading && !source && (
+        {(step === ShareStep.Link || step === ShareStep.Codes) && !joins && state && !endpointsLoading && !source && (
           <p className="text-xs text-destructive" data-testid="share-no-source">
             <Trans>Add an LLM endpoint you administer first (LLM Endpoints): each person is paid for from it.</Trans>
           </p>
@@ -375,12 +403,12 @@ export function ShareDeploymentDialog({
                       data-testid="share-code-name"
                     />
                     {/* A long address gives way; the code that tells the links apart never does. */}
-                    <span className="flex min-w-0 flex-1 font-mono text-xs" dir="ltr" title={codeLink(c)}>
+                    <span className="flex min-w-0 flex-1 font-mono text-xs" dir="ltr" title={linkOf(c)}>
                       <span className="truncate">{link?.replace(/^https?:\/\//, '')}</span>
-                      <span className="shrink-0">{codeLink(c).slice(link?.length)}</span>
+                      <span className="shrink-0">{linkOf(c).slice(link?.length)}</span>
                     </span>
                     <CopyButton
-                      value={codeLink(c)}
+                      value={linkOf(c)}
                       title={t`Copy the link of ${c.code}`}
                       label={<Trans>Copy</Trans>}
                       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs hover:bg-accent"
@@ -397,7 +425,7 @@ export function ShareDeploymentDialog({
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void copy(codes.map((c) => [nameOf(c), codeLink(c)].filter(Boolean).join('  ')).join('\n'))
+                  void copy(codes.map((c) => [nameOf(c), linkOf(c)].filter(Boolean).join('  ')).join('\n'))
                 }
                 data-testid="share-copy-all"
               >

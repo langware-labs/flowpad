@@ -11,10 +11,12 @@ const llmEndpoints: { current: unknown[] } = { current: [] };
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpoints: () => ({ endpoints: llmEndpoints.current }),
 }));
-const members = vi.hoisted(() => ({ roster: [] as object[] }));
-vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: members.roster }) }));
+const members = vi.hoisted(() => ({ roster: [] as object[], refresh: vi.fn() }));
+vi.mock('@src/hooks/use-members', () => ({
+  useMembers: () => ({ members: members.roster, refresh: members.refresh }),
+}));
 
-const { Agent, cloudManager, dataManager, Deployment } = await import('@sdk');
+const { Agent, AgentMode, cloudManager, dataManager, Deployment } = await import('@sdk');
 const { AgentAutoLaunchTab } = await import('@src/components/assets/editor/agent-profile/AgentAutoLaunchTab');
 
 const AGENT_ID = '11111111-2222-4333-8444-555555555555';
@@ -99,6 +101,60 @@ const rowMenu = (row: HTMLElement) => {
 describe('AgentAutoLaunchTab', () => {
   afterEach(() => {
     llmEndpoints.current = [];
+  });
+
+  it('on a shared deployment: who each code let in, and nothing about machines', async () => {
+    const DEPLOYMENT_ID = '22222222-2222-4222-8222-222222222222';
+    const [used, , unused] = PAYLOAD.codes;
+    const answer = {
+      settings: { ...PAYLOAD.settings, deployment_id: DEPLOYMENT_ID },
+      codes: [{ ...used, node_typeid: null, used_by: 'noa@x.com' }, unused],
+      deployments: [],
+    };
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info) => {
+      urls.push(info.fullActionUrl);
+      bodies.push((info.bodyParameters ?? {}) as Record<string, unknown>);
+      return Promise.resolve(
+        info.fullActionUrl.endsWith('/public_deployments') ? answer : { audience: 'visitor', roles: ['runner'] },
+      );
+    });
+    const deployment = new Deployment({
+      id: DEPLOYMENT_ID,
+      name: 'brief-1',
+      agent_mode: AgentMode.Shared,
+      target: { provider: 'e2b', scope: 'machine' },
+      status: { sync_state: 'current', provider_state: 'running' },
+    } as never);
+    render(<AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />);
+
+    expect(await screen.findByTestId('agent-invite-used-by')).toHaveTextContent('noa@x.com');
+    expect(screen.getByTestId('agent-invite-count')).toHaveTextContent('2 codes');
+    expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent(/^Only with a codeEdit$/);
+    for (const id of ['agent-autolaunch-consent', 'agent-autolaunch-no-source', 'invite-machine-size'])
+      expect(screen.queryByTestId(id)).toBeNull();
+
+    // Opening it to anyone with the link needs no budget.
+    fireEvent.click(screen.getByTestId('agent-invite-edit-settings'));
+    expect(screen.queryByTestId('agent-autolaunch-cap')).toBeNull();
+    fireEvent.click(screen.getByTestId('agent-autolaunch-mode-link'));
+    await waitFor(() => expect(screen.getByTestId('agent-autolaunch-update')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('agent-autolaunch-update'));
+    await waitFor(() => expect(urls.some((u) => u.endsWith('/enable_public_deployments'))).toBe(true));
+    expect(bodies[urls.findIndex((u) => u.endsWith('/enable_public_deployments'))]).toEqual({
+      mode: 'link',
+      deployment_id: DEPLOYMENT_ID,
+      wrong_code_limit_per_hour: 100,
+    });
+
+    // A revoke puts the person out: the roster behind "can talk to it" is read again.
+    members.refresh.mockClear();
+    answer.codes = [unused];
+    const usedRow = screen.getByTestId('agent-invite-used-by').closest('li') as HTMLElement;
+    await rowMenu(usedRow);
+    fireEvent.click(screen.getByTestId('agent-invite-revoke'));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('can no longer talk to the agent');
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    await waitFor(() => expect(members.refresh).toHaveBeenCalled());
   });
 
   it('offers the endpoints this account may allocate from, not the ones it only reads or administers', async () => {
@@ -217,6 +273,7 @@ describe('AgentAutoLaunchTab', () => {
     const deployment = new Deployment({
       id: '22222222-2222-4222-8222-222222222222',
       name: 'mine',
+      agent_mode: AgentMode.Private,
       target: { provider: 'e2b', scope: 'machine' },
     } as never);
     const here = () => <AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />;

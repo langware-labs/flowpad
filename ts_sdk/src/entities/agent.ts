@@ -120,7 +120,8 @@ export type PublicDeploymentMode = 'link' | 'code';
 export interface PublicDeploymentSettings {
   allow_visitor_deployment: boolean;
   mode: PublicDeploymentMode;
-  /** The private deployment people get their machines from; absent on a setup made before one was named. */
+  /** The deployment people are let into (shared: its one machine; private: a machine each, copied from it); absent on a
+   *  setup made before one was named. */
   deployment_id?: string | null;
   max_deployments: number | null;
   wrong_code_limit_per_hour: number;
@@ -134,19 +135,19 @@ export interface PublicDeploymentSettings {
 }
 
 /** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. The hub stores it
- *  whole: a setting left out is cleared. */
+ *  whole: a setting left out is cleared. A shared deployment needs no limits: nobody gets a machine to pay for. */
 export interface PublicDeploymentSetup extends Pick<
   PublicDeploymentSettings,
   'helpdesk_project_id' | 'api_source' | 'api_limits'
 > {
   mode: PublicDeploymentMode;
-  /** The private deployment being shared: every machine it opens is a copy of this one. */
+  /** The deployment being shared. */
   deployment_id?: string;
-  max_deployments: number | null;
+  max_deployments?: number | null;
   wrong_code_limit_per_hour?: number;
-  /** Required: every public box is funded, so a visitor is never asked for a token source. */
-  llm_source: string;
-  cap_usd: number;
+  /** Required for a private deployment: every machine is funded, so a visitor is never asked for a token source. */
+  llm_source?: string;
+  cap_usd?: number;
 }
 
 /** One invite code, as the owner sees it: never the code itself, only its last four characters. */
@@ -157,6 +158,8 @@ export interface PublicInviteCode {
   name?: string;
   state: 'unused' | 'in_use' | 'revoked';
   node_typeid: string | null;
+  /** The email of whoever it let into a shared deployment. */
+  used_by?: string | null;
   created_at: string;
   last_used_at: string | null;
   /** The size its machine runs (or will run) at: the code's own, else the agent's. */
@@ -770,7 +773,7 @@ export class Agent extends APIEntity<Agent> {
     await this.publicDeploymentsCall('rename_public_code', 'POST', { code_id: codeId, name });
   }
 
-  /** Revoke a code: its sandbox is deleted and it stops working. */
+  /** Revoke a code: it stops working, and its sandbox is deleted, or whoever it let into a shared deployment is out. */
   async revokePublicCode(codeId: string): Promise<void> {
     await this.publicDeploymentsCall('revoke_public_code', 'POST', { code_id: codeId });
   }

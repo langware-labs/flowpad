@@ -114,7 +114,10 @@ export interface InviteLink {
  * Expiry and domain allowlist are left to the hub (it defaults, and clamps
  * expiry to ``invitation_max_expiry_days``).
  */
-export async function mintInviteLink(typeId: TypeId, roles: string[] | string = typeId.type === 'conversation' ? ['reader', 'runner'] : ['reader']): Promise<InviteLink> {
+export async function mintInviteLink(
+  typeId: TypeId,
+  roles: string[] | string = typeId.type === 'conversation' ? ['reader', 'runner'] : ['reader'],
+): Promise<InviteLink> {
   const info = new ActionInfo('members', typeId.type, typeId.id, 'POST');
   info.subpath = 'link';
   info.hubReflect = true; // links are hub-owned — reflect to the hub
@@ -134,9 +137,21 @@ export async function mintInviteLink(typeId: TypeId, roles: string[] | string = 
  * bounce). Returns the server-chosen, open-redirect-validated landing URL.
  */
 export async function redeemInviteLink(token: string): Promise<{ redirect_url: string }> {
+  return await redeem({ token });
+}
+
+/**
+ * Join the shared deployment an agent's public link or invite code opens: the same redeem, naming the agent (and the
+ * code) in place of a token. The answer lands where an invitation to that deployment does.
+ */
+export async function joinSharedAgent(agentId: string, code?: string): Promise<{ redirect_url: string }> {
+  return await redeem({ agent_id: agentId, ...(code ? { code } : {}) });
+}
+
+async function redeem(body: Record<string, string>): Promise<{ redirect_url: string }> {
   const info = new ActionInfo('members', null, null, 'POST');
   info.subpath = 'redeem';
   info.hubReflect = true; // links are hub-owned — reflect to the hub
-  info.bodyParameters = { token };
+  info.bodyParameters = body;
   return await dataManager.callAction<unknown, { redirect_url: string }>(info);
 }

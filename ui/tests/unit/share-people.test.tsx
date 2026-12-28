@@ -1,14 +1,18 @@
-/** Sharing a shared deployment by name: what is sent to the hub, and what the dialog says about each address. */
+/** Sharing a deployment by name: what is sent to the hub, and what the dialog says about each address. */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AgentMode, dataManager, Deployment } from '@sdk';
-import { SharePeopleDialog } from '@src/components/assets/editor/agent-profile/SharePeopleDialog';
+import { Agent, AgentMode, dataManager, Deployment } from '@sdk';
+import { ShareDeploymentDialog } from '@src/components/assets/editor/agent-profile/ShareDeploymentDialog';
 
 vi.mock('@sdk/react/hooks', async (original) => ({
   ...(await original<object>()),
   useAuth: () => ({ currentUser: { id: 'u1', email: 'me@example.com' } }),
+}));
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
+  useLlmEndpoints: () => ({ endpoints: [], isLoading: false }),
 }));
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({
   ContactPicker: (p: { onChange: (v: unknown[]) => void; testId?: string; trailing?: React.ReactNode }) => (
@@ -35,6 +39,7 @@ const deployment = (provider = 'e2b') =>
     status: { sync_state: 'current', provider_state: 'running' },
   } as never);
 
+const agent = new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'brief' } as never);
 const onClose = vi.fn();
 let refuse: Record<string, Error>;
 /** What the hub answers when the roster is read again. */
@@ -55,7 +60,7 @@ beforeEach(() => {
     const refusal = refuse[body.recipient_email];
     return refusal ? Promise.reject(refusal) : Promise.resolve([]);
   });
-  render(<SharePeopleDialog deployment={deployment()} onClose={onClose} />);
+  render(<ShareDeploymentDialog agent={agent} deployment={deployment()} onClose={onClose} />);
 });
 afterEach(() => {
   cleanup();
@@ -67,7 +72,7 @@ const add = () => {
   fireEvent.click(screen.getByTestId('share-people-submit'));
 };
 
-describe('SharePeopleDialog', () => {
+describe('Sharing by name', () => {
   it('lets each person use this deployment, and nothing on the agent', async () => {
     add();
     await waitFor(() => expect(members.refresh).toHaveBeenCalled());
@@ -130,24 +135,27 @@ describe('SharePeopleDialog', () => {
       { user_id: 'u3', email: 'reader@example.com', roles: ['reader'] },
       { user_id: 'u2', email: 'ozzie@example.com', roles: ['reader', 'runner'] },
     ];
-    render(<SharePeopleDialog deployment={deployment()} onClose={onClose} />);
+    render(<ShareDeploymentDialog agent={agent} deployment={deployment()} onClose={onClose} />);
     expect(screen.getByTestId('share-people-members').querySelectorAll('li')).toHaveLength(1);
     fireEvent.click(screen.getByTestId('share-people-remove-u2'));
     await waitFor(() => expect(members.removeMember).toHaveBeenCalledWith('u2'));
   });
 
-  it('says so when the agent runs on your own machine', () => {
+  it('says so when the agent runs on your own machine, which no link or code opens', () => {
     expect(screen.queryByText(/your own machine/)).toBeNull();
+    expect(screen.getByTestId('share-choose-link')).toBeTruthy();
     cleanup();
-    render(<SharePeopleDialog deployment={deployment('user_machine')} onClose={onClose} />);
+    render(<ShareDeploymentDialog agent={agent} deployment={deployment('user_machine')} onClose={onClose} />);
     expect(screen.getByText(/your own machine/)).toBeTruthy();
+    expect(screen.queryByTestId('share-choose-link')).toBeNull();
+    expect(screen.queryByTestId('share-choose-codes')).toBeNull();
   });
 
   it('of a private deployment: removing a person deletes their machine, so it is asked first', async () => {
     cleanup();
     members.roster = [{ user_id: 'u2', email: 'ozzie@example.com', roles: ['runner'] }];
     const own = Object.assign(deployment(), { agent_mode: AgentMode.Private });
-    render(<SharePeopleDialog deployment={own} onClose={onClose} />);
+    render(<ShareDeploymentDialog agent={agent} deployment={own} onClose={onClose} />);
     fireEvent.click(screen.getByTestId('share-people-remove-u2'));
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('Their machine is deleted');
     expect(members.removeMember).not.toHaveBeenCalled();
