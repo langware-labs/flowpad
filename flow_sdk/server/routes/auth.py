@@ -12,6 +12,7 @@ The handler validates the api-key, finalizes the login, and either redirects to
 ``next`` (same-origin path only) or renders the success page.
 """
 
+import html
 import logging
 import os
 from secrets import compare_digest
@@ -350,7 +351,7 @@ async def login_callback(
 
         user_id = user_info.get("id", "Unknown")
         detail_html = (
-            f'<div class="detail-box"><strong>Account Details:</strong><br>User ID: {user_id}</div>'
+            f'<div class="detail-box"><strong>Account Details:</strong><br>User ID: {html.escape(str(user_id))}</div>'
         )
         return _render_result_page(
             title="Login Successful",
@@ -371,7 +372,8 @@ async def login_callback(
             state.finish_cloud_login_session(oauth_request_id, success=False, detail=str(e))
         await _broadcast_oauth_error(str(e))
 
-        detail_html = f'<div class="detail-box"><strong>Error Details:</strong><br>{e}</div>'
+        # The reason can quote the link's own key (the HTTP client does, for a key it will not send): text, never markup.
+        detail_html = f'<div class="detail-box"><strong>Error Details:</strong><br>{html.escape(str(e))}</div>'
         return _render_result_page(
             title="Login Failed",
             heading="Login Failed",
