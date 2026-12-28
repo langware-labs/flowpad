@@ -132,7 +132,7 @@ async def test_a_project_folder_need_not_be_a_git_repo(client, tmp_path, monkeyp
 
 
 async def test_a_hub_repo_conflict_is_reported_with_its_remedy(client, tmp_path, monkeypatch):
-    from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError
+    from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError, publish_failure
 
     async def _conflict(entity, actor):
         raise AssetPublishError(AssetPublishCode.ASSET_CONFLICT, "changed on the hub and here")
@@ -145,4 +145,4 @@ async def test_a_hub_repo_conflict_is_reported_with_its_remedy(client, tmp_path,
     payload = await _share(client, typeid=f"skill-{skill['id']}")
 
     assert _code(payload) == "ASSET_CONFLICT"
-    assert any("hub" in step for step in payload["data"]["remediation"])
+    assert payload["data"]["remediation"] == [publish_failure(AssetPublishCode.ASSET_CONFLICT).remedy]

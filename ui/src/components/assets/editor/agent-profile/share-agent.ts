@@ -2,7 +2,7 @@
  * Sharing an agent shares its project: an agent is files of its project, so there is no having one without the other.
  * The people join the project with a role on all of it, and the message they get names the agent and opens it there.
  */
-import { isHubOnly, roleCapabilities, type Agent, type Project, type TypeId } from '@sdk';
+import { dataContext, roleCapabilities, type Agent, type Project, type TypeId } from '@sdk';
 
 import { withVersionChoice } from '@src/components/version-choice/version-choice';
 
@@ -28,7 +28,7 @@ type Shared = Pick<Project, 'id' | 'inviteMember' | 'addGroupMember' | 'fetchMem
 
 /** What is sent to people is the project as it is on this computer now. On the hub it is the published one already. */
 export async function publishForSharing(agent: Agent, commitChanges: boolean): Promise<void> {
-  if (!isHubOnly()) await withVersionChoice(() => agent.publishForSharing({ commitChanges }));
+  if (dataContext.caps.localFiles) await withVersionChoice(() => agent.publishForSharing({ commitChanges }));
 }
 
 /** Invite *people* (emails, or hub user ids) and grant *teams*, each on its own: one refusal never stops the rest. */
