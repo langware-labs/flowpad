@@ -86,13 +86,17 @@ def _is_cors_preflight(scope: Scope, conn: HTTPConnection) -> bool:
 
 
 def _is_direct_open(scope: Scope, conn: HTTPConnection) -> bool:
-    """A top-level page load the user started themselves, on a loopback host.
+    """A top-level page load the user started themselves, on a loopback host, from this machine.
 
     ``Sec-Fetch-*`` are set by the browser and cannot be set by a page, and
     ``Sec-Fetch-Site: none`` is what a typed URL, a bookmark or an OS launch
     sends — never a page's own navigation or fetch. Missing headers (curl, old
     browsers) never qualify. The Host check keeps a DNS-rebound name such as
     ``evil.example`` (resolving to 127.0.0.1) from being handed the cookie.
+
+    Headers and Host are whatever the caller wrote, so the connection itself must
+    come from this machine too: a backend that listens beyond loopback would
+    otherwise hand the cookie to any network peer that names ``localhost``.
     """
     headers = conn.headers
     return (
@@ -102,6 +106,8 @@ def _is_direct_open(scope: Scope, conn: HTTPConnection) -> bool:
         and headers.get("sec-fetch-mode") == "navigate"
         and headers.get("sec-fetch-dest") == "document"
         and is_loopback(conn.url.hostname)
+        and conn.client is not None
+        and is_loopback(conn.client.host)
     )
 
 

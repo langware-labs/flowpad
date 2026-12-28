@@ -68,7 +68,9 @@ browser SDK under `/sdk/` (below). Every other legitimate caller can present a c
 - A **direct open**: `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document` and
   a loopback Host. Browsers set these headers and pages cannot, and `none` is what a user-started
   load sends (typed URL, bookmark, OS launch), never another site's page or link. The response sets
-  the cookie. The Host check stops a DNS-rebound name from being handed it.
+  the cookie. The Host check stops a DNS-rebound name from being handed it. Headers and Host are the
+  caller's own words, so the connection must also come from this machine (a loopback peer address): a
+  backend that listens beyond loopback does not hand the cookie to a network peer naming `localhost`.
 - A **CORS preflight** (`OPTIONS` with `Origin` and `Access-Control-Request-Method`): browsers never
   attach cookies to one and no route runs; the request it clears is gated.
 - A request that presents a **state key this backend holds** (`X-Flowpad-State`, or `?state=`; HTTP and
