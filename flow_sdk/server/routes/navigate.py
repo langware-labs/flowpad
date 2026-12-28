@@ -11,7 +11,7 @@ NOT_FOUND, REFUSED. Only malformed input is an HTTP error.
 
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -19,6 +19,7 @@ from flow_sdk.core.display_target import resolve_display_target
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.type_id import TypeId, is_named_id
 from flow_sdk.responses.response import ApiSuccessResponse
+from flow_sdk.server import page_state
 
 from .websocket import (
     get_active_connection_info,
@@ -26,6 +27,16 @@ from .websocket import (
 )
 
 router = APIRouter()
+
+
+def _on_this_computer(request: Request) -> None:
+    """Showing a page mints its state key, and a page's key never mints: only a caller on this computer
+    (the CLI, an agent) steers the UI. A page that holds a key is refused, as the mint route refuses it."""
+    if not page_state.may_mint(request):
+        raise HTTPException(status_code=403, detail="Only Flowpad on this computer may show a page.")
+
+
+_steers_the_ui = [Depends(_on_this_computer)]
 
 
 class NavigateEntityRequest(BaseModel):
@@ -102,7 +113,7 @@ def _answer(result) -> ApiSuccessResponse:
     return ApiSuccessResponse(data=result.model_dump(mode="json"))
 
 
-@router.post("/api/v1/agent/navigate/entity")
+@router.post("/api/v1/agent/navigate/entity", dependencies=_steers_the_ui)
 async def navigate_entity(req: NavigateEntityRequest):
     """Navigate the active (or named) browser tab to an entity's view; answers a
     ``NavigateResult`` (``flow_sdk.core.navigate``)."""
@@ -134,7 +145,7 @@ class NavigateFileRequest(BaseModel):
     connection_id: Optional[str] = None
 
 
-@router.post("/api/v1/agent/navigate/file")
+@router.post("/api/v1/agent/navigate/file", dependencies=_steers_the_ui)
 async def navigate_file(req: NavigateFileRequest):
     """Navigate the active browser tab to a file by path — the indexed asset's own
     editor when an entity owns it, else a raw VFS open (``resolve_display_target``,
@@ -161,7 +172,7 @@ class NavigateViewRequest(BaseModel):
     connection_id: Optional[str] = None
 
 
-@router.post("/api/v1/agent/navigate/view")
+@router.post("/api/v1/agent/navigate/view", dependencies=_steers_the_ui)
 async def navigate_view(req: NavigateViewRequest):
     """Navigate the active browser tab to a dock address (a screen). Validated against
     the ``dock_address`` table first: a malformed address is a 400 the agent can act

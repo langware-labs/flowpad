@@ -491,3 +491,24 @@ async def test_navigate_view_forwards_a_retired_view():
             # `dock.pointer` on a blank pane (see RETIRED_DOCK_VIEWS —
             # "one hop, one table").
             assert msg["pointer"] == "connections"
+
+
+@pytest.mark.parametrize("route, body", [("file", {"path": "x.html"}), ("entity", {"typeid": "x"}), ("view", {"view": "events"})])
+async def test_a_page_that_holds_only_a_key_cannot_steer_the_ui(app, local_gate, tmp_path, monkeypatch, route, body):
+    """Showing a page mints its state key, so a key holder asking to be shown one would mint by proxy."""
+    from flow_sdk.schema.data_spec.page_state_spec import PageState
+    from flow_sdk.server import page_state
+
+    local_gate.parent.mkdir(parents=True, exist_ok=True)
+    local_gate.write_text("gate-token", encoding="utf-8")  # gate on: keys are enforced, as in production
+    monkeypatch.setattr(page_state, "_path", lambda: tmp_path / "page_states.json")
+    page_state.reset_for_tests()
+    key = page_state.mint(PageState(grant="page", title="a page"))
+
+    with TestClient(app) as client:
+        as_page = client.post(f"/api/v1/agent/navigate/{route}", json=body, headers={page_state.HEADER: key, "sec-fetch-mode": "cors"})
+        as_cli = client.post(f"/api/v1/agent/navigate/{route}", json=body, headers={"X-Cookie-Gate": "gate-token"})
+
+    assert as_page.status_code == 403
+    assert as_cli.status_code != 403
+    page_state.reset_for_tests()
