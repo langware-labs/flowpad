@@ -328,13 +328,15 @@ async def credentials_status(
     """``sign_ins=False``: a ``cli`` variable's check (a process) is not run and it reads as not signed
     in — for a reader that lists what a store can hand over, which a sign-in never is. ``pairs``: the
     project's ``credentials_in_scope``, when the caller read it already."""
+    from flow_sdk.builtin.credential_service import rewrite_older_files, with_inline_credentials  # noqa: PLC0415
+
+    # Before anything is read: a file written an older way is rewritten here, so it is read below.
+    refused = await rewrite_older_files(project)
     placement = await placement_for_deployment(deployment_id)
     environment = placement.environment
     pairs = pairs if pairs is not None else await credentials_in_scope(project)
     declared_count = len(pairs)
     if inline:
-        from flow_sdk.builtin.credential_service import with_inline_credentials  # noqa: PLC0415
-
         pairs = with_inline_credentials(project, pairs, inline)
     declared = declare(pairs)
     (vault_enabled, vault_names), deployments = await asyncio.gather(
@@ -518,6 +520,7 @@ async def credentials_status(
         ],
         vault_enabled=vault_enabled,
         credentials=rows,
+        refused=refused,
         files=[head for head, _ in files],
     )
 

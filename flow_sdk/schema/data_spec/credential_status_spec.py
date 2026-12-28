@@ -298,8 +298,8 @@ class DeploymentChoiceSpec(DataSpec):
 
 
 class CredentialFileRefusedSpec(DataSpec):
-    """A ``credential.json`` that is not read: where it is and why (``credential_service.refused_files``).
-    ``flow credentials rewrite <name>`` writes it as it is written today; ``reason`` is then empty."""
+    """A ``credential.json`` written an older way that could not be rewritten (``credential_service.rewrite_older_files``):
+    where it is and why. ``flow credentials rewrite <name>`` tries again; ``reason`` is then empty."""
 
     model_config = ConfigDict(frozen=True)
 

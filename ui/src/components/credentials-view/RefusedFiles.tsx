@@ -4,8 +4,8 @@ import { useRefreshCredentials } from '@src/components/credentials/use-credentia
 import { Button } from '@src/components/ui/button';
 import React, { useState } from 'react';
 
-/** Credential files that are not read because they are written an older way: one row each, with the
- *  Rewrite that writes the file as it is written today (or moves a sign-in out of the Credentials). */
+/** Credential files written an older way that Flowpad could not rewrite by itself (it rewrites them whenever
+ *  it reads a project's credentials): one row each, with why, and a Try again. */
 export const RefusedFiles: React.FC<{ refused: CredentialFileRefused[]; projectId: string | null }> = ({
   refused,
   projectId,
@@ -37,24 +37,18 @@ export const RefusedFiles: React.FC<{ refused: CredentialFileRefused[]; projectI
         >
           <div className="min-w-0 flex-1">
             <p>
-              {file.signin ? (
-                <Trans>
-                  <span className="font-medium">{file.name}</span> is not read: a sign-in is no longer kept as a
-                  Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json.
-                </Trans>
-              ) : (
-                <Trans>
-                  <span className="font-medium">{file.name}</span> is not read: its file lists its sign-in the older
-                  way. Rewrite updates the file; its variables and values stay.
-                </Trans>
-              )}
+              <Trans>
+                <span className="font-medium">{file.name}</span> is not read: its file is written an older way and
+                could not be rewritten.
+              </Trans>{' '}
+              {failed[file.path] ?? file.reason}
             </p>
             <p className="truncate text-xs text-muted-foreground" title={file.path}>
-              {failed[file.path] ?? file.path}
+              {file.path}
             </p>
           </div>
           <Button size="sm" variant="outline" disabled={busy === file.path} onClick={() => void rewrite(file)}>
-            <Trans>Rewrite</Trans>
+            <Trans>Try again</Trans>
           </Button>
         </li>
       ))}

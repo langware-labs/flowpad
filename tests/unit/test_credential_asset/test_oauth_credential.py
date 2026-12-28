@@ -33,15 +33,11 @@ async def test_rewrite_moves_the_projects_own_sign_in_into_its_flow_json_and_a_d
 
     own = _signin_file(project, "chat", scopes=["chat:write"], needed_for="Posts to the team channel.")
     derived = _signin_file(project, "slack", derived=True)
-    refused = {r.name: r for r in await credential_service.refused_files(project)}
-    assert set(refused) == {"chat", "slack"} and refused["chat"].signin
-    assert "flow credentials rewrite chat" in refused["chat"].reason
 
-    await credential_service.rewrite_file("chat", str(project.id))
-    await credential_service.rewrite_file("slack", str(project.id))
+    await credential_service.rewrite_file("chat", str(project.id))  # by hand: `flow credentials rewrite chat`
+    assert await credential_service.rewrite_older_files(project) == []  # the rest, with nobody asked
 
     assert not own.parent.exists() and not derived.parent.exists()
-    assert await credential_service.refused_files(project) == []
     (name, need), = flow_json.read(Path(project.fs_storage_mount_path)).declared().items()
     assert (name, need.connection.provider, need.connection.scopes, need.why) == (
         "chat", "slack", ["chat:write"], "Posts to the team channel.")

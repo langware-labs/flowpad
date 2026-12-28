@@ -42,7 +42,6 @@ async def credentials_action() -> ApiResponse:
         delete_credential,
         get_project,
         load_credential,
-        refused_files,
         rewrite_file,
         save_credential,
         set_credential_by_name,
@@ -70,7 +69,6 @@ async def credentials_action() -> ApiResponse:
                 status = await credentials_status(project, params.get("deployment_id") or "")
             except ValueError as e:
                 return ApiFailResponse(message=str(e))
-            status = status.model_copy(update={"refused": await refused_files(project)})
             return ApiSuccessResponse(data=status.model_dump(mode="json"))
         if sub_path.startswith("managers/") or sub_path.startswith("cloud/") or sub_path == "cloud-link":
             from flow_sdk.builtin import credential_service as svc  # noqa: PLC0415

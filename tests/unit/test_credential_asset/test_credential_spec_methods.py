@@ -125,3 +125,30 @@ async def test_google_sign_in_excludes_saved_gmail_app_password_fields(home):
     mailbox = source._mailbox()
     assert source.credentials.choice == "signin" and mailbox.token
     assert (mailbox.address, sorted(source.credentials.values)) == (grant["email"], [])
+
+
+@pytest.mark.asyncio
+async def test_reading_the_credentials_rewrites_an_older_file_and_reports_only_one_it_could_not(home, monkeypatch):
+    from flow_sdk.builtin import credential_service as svc
+    from flow_sdk.builtin.credential_status import credentials_status
+    from flow_sdk.builtin.credential_store import user_scope
+
+    old = {"schema": 2, "name": "mail", "vars": {
+        "GOOGLE": {"required": "ONE_OF", "kind": "oauth", "provider": "google", "secret": False},
+        "PASSWORD": {"required": "ONE_OF"}}}
+    await save_credential(manifest=MAIL, scope="user", require_setup=False)
+    file = await svc._credential_folders(user_scope()) / "mail" / "credential.json"
+    file.write_text(json.dumps(old))  # the same credential, as an older Flowpad wrote it
+
+    status = await credentials_status(None, sign_ins=False)
+    assert status.refused == [] and json.loads(file.read_text())["schema"] == 3
+    assert "mail" in [row.name for row in status.credentials], "rewritten before the read, so it is read"
+
+    file.write_text(json.dumps(old))
+
+    async def fails(*_):
+        raise svc.CredentialError("cannot be written")
+
+    monkeypatch.setattr(svc, "_rewrite_one", fails)
+    [left] = (await credentials_status(None, sign_ins=False)).refused
+    assert (left.name, left.reason, left.path) == ("mail", "cannot be written", str(file))

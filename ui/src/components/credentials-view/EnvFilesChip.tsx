@@ -29,12 +29,16 @@ export function envFileList(status: CredentialsStatus): EnvFileEntry[] {
 }
 
 /**
- * The env files the credentials table reads, as ONE chip: the first file and a count.
- * A lone file with nothing to manage opens on click; otherwise the chip opens the list —
- * name, full path, scope — where a project adds and removes the env files it declares
- * (rules: `ProjectManifestSpec.env_files`).
+ * The env files a project reads, on ONE line: "Env files:", a chip per file named by whose it is
+ * (`owner`), and a `…` that is always there. A chip opens its file; what does not fit the line is cut,
+ * and `…` opens the whole list — name, owner, full path — where a project adds and removes the env
+ * files it declares (rules: `ProjectManifestSpec.env_files`).
  */
-export function EnvFilesChip({ status, project }: { status: CredentialsStatus; project: Project | undefined }) {
+export function EnvFilesLine({ status, project, owner }: {
+  status: CredentialsStatus;
+  project: Project | undefined;
+  owner: (entry: EnvFileEntry) => string;
+}) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const refresh = useRefreshCredentials();
@@ -47,11 +51,6 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
   const files = envFileList(status);
   const declared = files.flatMap((entry) => (entry.extraPath ? [entry.extraPath] : []));
   if (!files.length && !declares) return null;
-
-  const first = files[0];
-  const lone = files.length === 1 && !declares;
-  const scopeLabel = (entry: EnvFileEntry) =>
-    entry.scope === 'user' ? t`User` : entry.extraPath ? t`Project · added` : t`Project`;
 
   const openFile = (entry: EnvFileEntry) => {
     setOpen(false);
@@ -78,32 +77,40 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
     if (path && (await save([...declared, path]))) setDraft('');
   };
 
-  const chip = (
-    <Button
-      variant="outline"
-      size="sm"
-      className="h-6 gap-1 rounded-full px-2 font-mono text-[11px] font-normal"
-      title={first?.path ?? undefined}
-      onClick={lone ? () => openFile(first) : undefined}
-      data-testid="credentials-env-files"
-    >
-      <FileKey className="h-3 w-3" />
-      {first ? envFileLabel(first) : t`Env files`}
-      {files.length > 1 && (
-        <span
-          className="ms-0.5 rounded-full bg-muted px-1.5 font-sans text-[10px] text-muted-foreground"
-          data-testid="credentials-env-files-count"
-        >
-          {files.length}
-        </span>
-      )}
-    </Button>
-  );
-  if (lone) return chip;
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{chip}</PopoverTrigger>
+    <div className="mb-3 flex max-w-5xl items-center gap-2" data-testid="credentials-env-files">
+      <span className="shrink-0 text-xs text-muted-foreground">
+        <Trans>Env files:</Trans>
+      </span>
+      <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+        {files.map((entry) => (
+          <Button
+            key={entry.path}
+            variant="outline"
+            size="sm"
+            className="h-6 shrink-0 gap-1 rounded-full px-2 font-mono text-[11px] font-normal"
+            title={entry.path ?? undefined}
+            disabled={!entry.exists}
+            onClick={() => openFile(entry)}
+          >
+            <FileKey className="h-3 w-3" />
+            {owner(entry)}
+          </Button>
+        ))}
+      </div>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 shrink-0 rounded-full px-2 text-[11px]"
+            aria-label={t`All env files`}
+            title={t`All env files`}
+            data-testid="credentials-env-files-all"
+          >
+            …
+          </Button>
+        </PopoverTrigger>
       <PopoverContent className="w-[28rem] p-1" align="start" data-testid="credentials-env-files-list">
         <ul>
           {files.map((entry) => (
@@ -119,9 +126,7 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
                 <div className="flex items-center gap-2">
                   <FileKey className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate font-mono text-xs">{envFileLabel(entry)}</span>
-                  <span className="shrink-0 rounded border px-1 text-[10px] text-muted-foreground">
-                    {scopeLabel(entry)}
-                  </span>
+                  <span className="shrink-0 rounded border px-1 text-[10px] text-muted-foreground">{owner(entry)}</span>
                 </div>
                 <div className="truncate ps-5 font-mono text-[10px] text-muted-foreground">{entry.path}</div>
               </button>
@@ -170,6 +175,7 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
           </form>
         )}
       </PopoverContent>
-    </Popover>
+      </Popover>
+    </div>
   );
 }

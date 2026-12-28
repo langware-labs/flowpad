@@ -299,6 +299,12 @@ and setup's connection row shows it.
 button on the Credentials page, one row per refused file) writes the file as schema 3 with `signin_methods`; variable
 names, labels and stored values are untouched. A form edit that sends only variables keeps the file's sign-in methods.
 
+9.3 done (approved 2026-12-28): both rewrites run with nobody asked, whenever a project's credentials are read
+(`credential_service.rewrite_older_files`, called by `credentials_status`). The Credentials page lists only a file
+that could not be rewritten, with why and a Try again; `flow credentials rewrite <name>` stays as the retry by hand.
+The page has two tabs: Connections (sign-ins and credentials, one table) and Environment (the env files a project
+reads as one line of chips, and every variable in them as one table); the hub has Connections only.
+
 9.3 done: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`
 (`data_source` imports them back; the hub calls that fetch claims stay, tests patch them there). A source's sign-in
 need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`, and the two boot sweeps

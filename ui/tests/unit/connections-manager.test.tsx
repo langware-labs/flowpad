@@ -539,45 +539,19 @@ describe('ConnectionsManager — adding a credential', () => {
     expect(screen.getByTestId('credential-save').hasAttribute('disabled')).toBe(true);
   });
 
-  it('auto setup saves edited details and preserves blank values without a selection dialog', async () => {
+  it('shows no environment variables — they are on the Environment tab', () => {
     h.status = statusWith({
       files: [
         {
           scope: 'user', project_id: null, path: '/h/.env.local', exists: true, blocked: false,
-          block_code: null, block_reason: null,
-          detected: [
-            { key: 'QA_A', line: 1 },
-            { key: 'QA_B', line: 2 },
-          ],
+          block_code: null, block_reason: null, detected: [{ key: 'QA_A', line: 1 }],
         },
       ],
     });
     render(<ConnectionsManager projectTypeId={PROJECT} />);
 
-    expect(screen.getByText('Environment variables')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Open QA_B in .env.local at line 2' }));
-    expect(h.openFile).toHaveBeenCalledWith('/h/.env.local', { line: 2 });
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    await userEvent.type(screen.getByLabelText('Value for QA_A'), 'new-value');
-    await userEvent.click(screen.getByRole('button', { name: 'Details for QA_A' }));
-    await userEvent.type(screen.getByLabelText('Label'), 'Account token');
-    await userEvent.type(screen.getByLabelText('Hint'), 'Copy from settings');
-    await userEvent.keyboard('{Escape}');
-    await userEvent.click(screen.getByRole('button', { name: 'Add variable' }));
-    await userEvent.type(screen.getByLabelText('New variable name 1'), 'NEW_KEY');
-    await userEvent.type(screen.getByLabelText('New variable value 1'), 'new-secret');
-    await userEvent.click(screen.getByRole('button', { name: 'Save details' }));
-
-    await waitFor(() => expect(h.save).toHaveBeenCalledTimes(3));
-    expect(h.save.mock.calls[0][0]).toMatchObject({
-      scope: 'user', auto_declare: true, manifest: { name: '', vars: { QA_A: { label: 'Account token', hint: 'Copy from settings' } } }, values: { QA_A: 'new-value' },
-    });
-    expect(h.save.mock.calls[1][0]).toMatchObject({
-      scope: 'user', auto_declare: true, manifest: { name: '', vars: { QA_B: {} } }, values: {},
-    });
-    expect(h.save.mock.calls[2][0]).toMatchObject({
-      auto_declare: true, manifest: { name: '', vars: { NEW_KEY: {} } }, values: { NEW_KEY: 'new-secret' },
-    });
+    expect(screen.queryByText('Environment variables')).toBeNull();
+    expect(screen.queryByText('QA_A')).toBeNull();
   });
 });
 

@@ -602,20 +602,6 @@ def _scopes(project: Optional["Project"]) -> list[CredentialScope]:
     return ([project_scope(project)] if project is not None else []) + [user_scope()]
 
 
-async def refused_files(project: Optional["Project"]) -> list[CredentialFileRefusedSpec]:
-    """The Credential files in scope that are not read because they are written an older way."""
-    from flow_sdk.schema.data_spec.credential_spec import is_signin_kind, refusal_of  # noqa: PLC0415
-
-    return [
-        CredentialFileRefusedSpec(
-            name=name, path=str(file), scope=scope.scope, reason=refusal_of(held).replace("<name>", name),
-            signin=is_signin_kind(held),
-        )
-        for scope in _scopes(project)
-        for name, (file, held) in (await _older_files(scope)).items()
-    ]
-
-
 async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> None:
     """A sign-in kept as a Credential goes. One the project declared itself becomes an entry of its ``flow.json``
     naming the connection; one a source installed (``derived``), or a person's own, is only removed — the source
@@ -640,29 +626,59 @@ async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> No
     await reindex_paths([str(file)])
 
 
-async def rewrite_file(name: str, project_id: Optional[str] = None) -> CredentialFileRefusedSpec:
-    """``flow credentials rewrite``: write ``name``'s older ``credential.json`` as it is written today (the
-    project's first, else the user's) and read it again. Variables, labels and values are untouched. A file
-    that keeps a sign-in as a Credential is moved out instead (``_move_signin_out``)."""
+async def _rewrite_one(file: Path, held: dict, scope: CredentialScope) -> None:
+    """Write one older ``credential.json`` as it is written today and read it again. Variables, labels and
+    values are untouched. A file that keeps a sign-in as a Credential is moved out instead (``_move_signin_out``)."""
     from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, is_signin_kind, rewritten  # noqa: PLC0415
 
+    if is_signin_kind(held):
+        await _move_signin_out(file, held, scope)
+        return
+    new = rewritten(held)
+    try:
+        CredentialSpec.model_validate(new)
+    except ValidationError as e:
+        raise CredentialError("; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())) from e
+    await asyncio.to_thread(file.write_text, json.dumps(new, indent=2) + "\n", "utf-8")
+    await reindex_paths([str(file)])
+
+
+async def rewrite_file(name: str, project_id: Optional[str] = None) -> CredentialFileRefusedSpec:
+    """``flow credentials rewrite``: ``name``'s older file (the project's first, else the user's), rewritten."""
     for scope in _scopes(await get_project(project_id)):
         if (found := (await _older_files(scope)).get(name)) is None:
             continue
-        file, held = found
-        if is_signin_kind(held):
-            await _move_signin_out(file, held, scope)
-            return CredentialFileRefusedSpec(name=name, path=str(file), scope=scope.scope)
-        new = rewritten(held)
-        try:
-            CredentialSpec.model_validate(new)
-        except ValidationError as e:
-            raise CredentialError("; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())) from e
-        await asyncio.to_thread(file.write_text, json.dumps(new, indent=2) + "\n", "utf-8")
-        await reindex_paths([str(file)])
-        return CredentialFileRefusedSpec(name=name, path=str(file), scope=scope.scope)
+        await _rewrite_one(*found, scope)
+        return CredentialFileRefusedSpec(name=name, path=str(found[0]), scope=scope.scope)
     raise CredentialError(f"no credential named {name!r} is written the older way here")
+
+
+#: Two readers of one project's credentials never rewrite the same file at once.
+_REWRITE_LOCK = asyncio.Lock()
+
+
+async def rewrite_older_files(project: Optional["Project"]) -> list[CredentialFileRefusedSpec]:
+    """Every Credential file in scope that is written an older way is rewritten, with nobody asked: an older
+    file is not read, so leaving it is leaving a credential out. Answers the files that could NOT be
+    rewritten, each with why — the only ones a person is shown."""
+    from flow_sdk.schema.data_spec.credential_spec import is_signin_kind  # noqa: PLC0415
+
+    left: list[CredentialFileRefusedSpec] = []
+    for scope in _scopes(project):
+        if not await _older_files(scope):
+            continue  # the usual read: one look at the folder, no lock held
+        async with _REWRITE_LOCK:
+            for name, (file, held) in (await _older_files(scope)).items():  # again: another reader may have won
+                try:
+                    await _rewrite_one(file, held, scope)
+                except (CredentialError, OSError) as exc:
+                    left.append(
+                        CredentialFileRefusedSpec(
+                            name=name, path=str(file), scope=scope.scope, reason=str(exc), signin=is_signin_kind(held)
+                        )
+                    )
+    return left
 
 
 async def declare_credential(manifest: dict[str, Any], *, project_id: str, require_setup: bool = True) -> "Credential":
