@@ -1,5 +1,5 @@
 import { VISIBILITY_MESSAGE, VISIBILITY_PLEASE_MESSAGE } from '@sdk/apps/host';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
 interface PersistentIframeProps {
   src: string;
@@ -10,8 +10,6 @@ interface PersistentIframeProps {
   allow?: string;
   className?: string;
   testId?: string;
-  onLoad?: () => void;
-  onError?: (error: Error) => void;
 }
 
 export interface PersistentIframeHandle {
@@ -60,8 +58,6 @@ class IframeRegistry {
   private static instance: IframeRegistry;
   private iframes = new Map<string, HTMLIFrameElement>();
   private containers = new Map<string, HTMLDivElement>();
-  private loadingStates = new Map<string, boolean>();
-  private errorStates = new Map<string, boolean>();
   private ownerTargets = new Map<string, Map<IframeOwner, HTMLElement>>();
   private activeOwners = new Map<string, IframeOwner>();
   private resizeObservers = new Map<string, ResizeObserver>();
@@ -131,13 +127,7 @@ class IframeRegistry {
 
   getOrCreateIframe(
     src: string,
-    config: {
-      onLoad?: () => void;
-      onError?: (error: Error) => void;
-      testId?: string;
-      sandbox?: string;
-      allow?: string;
-    },
+    config: { testId?: string; sandbox?: string; allow?: string },
   ): { iframe: HTMLIFrameElement; container: HTMLDivElement } {
     const key = src;
 
@@ -156,33 +146,6 @@ class IframeRegistry {
       iframe.setAttribute('sandbox', config.sandbox ?? APP_SANDBOX);
       const allow = config.allow ?? APP_ALLOW;
       if (allow) iframe.allow = allow;
-
-      // Set initial loading state
-      this.loadingStates.set(key, true);
-      this.errorStates.set(key, false);
-
-      const loadTimeout = setTimeout(() => {
-        console.warn('iframe load timeout', key);
-        this.loadingStates.set(key, false);
-        this.errorStates.set(key, true);
-        config.onError?.(new Error(`Failed to load iframe: ${src}`));
-      }, 20000);
-
-      // Add event listeners
-      iframe.onload = () => {
-        clearTimeout(loadTimeout);
-        this.loadingStates.set(key, false);
-        this.errorStates.set(key, false);
-        config.onLoad?.();
-      };
-
-      iframe.onerror = () => {
-        console.warn('iframe error', key);
-        clearTimeout(loadTimeout);
-        this.loadingStates.set(key, false);
-        this.errorStates.set(key, true);
-        config.onError?.(new Error(`Failed to load iframe: ${src}`));
-      };
 
       iframe.src = src;
 
@@ -348,14 +311,6 @@ class IframeRegistry {
     }
   }
 
-  getLoadingState(src: string): boolean {
-    return this.loadingStates.get(src) ?? false;
-  }
-
-  getErrorState(src: string): boolean {
-    return this.errorStates.get(src) ?? false;
-  }
-
   cleanup(src: string): void {
     this.ownerTargets.delete(src);
     this.activeOwners.delete(src);
@@ -368,8 +323,6 @@ class IframeRegistry {
 
     this.containers.delete(src);
     this.iframes.delete(src);
-    this.loadingStates.delete(src);
-    this.errorStates.delete(src);
     this.loadedKeys.delete(src);
   }
 
@@ -439,13 +392,9 @@ export function repositionActiveFrames(): void {
 }
 
 const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProps>(
-  ({ src, cacheKey, sandbox, allow, testId, onLoad, onError }, ref) => {
+  ({ src, cacheKey, sandbox, allow, testId }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const ownerRef = useRef<IframeOwner>(Symbol('persistent-iframe-owner'));
-    const [, forceUpdate] = useState({});
-
-    // Force re-render to get updated loading/error states
-    const triggerUpdate = useCallback(() => forceUpdate({}), []);
 
     // NOTE: there used to be a pre-flight availability probe here --
     // `fetch(src, { redirect: 'manual' })`, treating `status >= 400` as "not
@@ -454,8 +403,7 @@ const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProp
     // alive or refusing connections. It therefore reported "available"
     // unconditionally, and its `catch` for connection-refused was unreachable.
     // Availability is decided by the app's lifecycle record (`useAppLifecycle`), which the backend keeps
-    // from its own probes. This component is purely the
-    // mechanism: it mounts a frame and reports load state.
+    // from its own probes.
     const refreshIframe = useCallback(() => {
       registry.refresh(src);
     }, [src]);
@@ -475,61 +423,17 @@ const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProp
       registry.syncKey(src, cacheKey);
     }, [cacheKey, src]);
 
-    // Get current iframe states
-    const isIframeLoading = registry.getLoadingState(src);
-    const isIframeError = registry.getErrorState(src);
-
-    const showIframe = useCallback(() => {
-      if (containerRef.current && !isIframeError) {
-        registry.showIframeAt(src, containerRef.current, ownerRef.current);
-        triggerUpdate();
-      }
-    }, [src, isIframeError, triggerUpdate]);
-
-    const hideIframe = useCallback(() => {
-      registry.hideIframe(src, ownerRef.current);
-      triggerUpdate();
-    }, [src, triggerUpdate]);
-
     // Initialize iframe when component mounts
     useEffect(() => {
-      const config = {
-        onLoad: () => {
-          onLoad?.();
-          triggerUpdate();
-        },
-        onError: (error: Error) => {
-          onError?.(error);
-          triggerUpdate();
-        },
-        testId,
-        sandbox,
-        allow,
-      };
+      registry.getOrCreateIframe(src, { testId, sandbox, allow });
+    }, [src, testId, sandbox, allow]);
 
-      registry.getOrCreateIframe(src, config);
-    }, [src, onLoad, onError, testId, sandbox, allow, triggerUpdate]);
-
-    // Auto-show iframe when ready and container is available
+    // Shown from the start, loaded or not: waiting for the load left a page hidden when another display opened its frame.
     useEffect(() => {
-      if (!isIframeError && !isIframeLoading && containerRef.current) {
-        showIframe();
-      }
-    }, [isIframeError, isIframeLoading, showIframe]);
-
-    // Hide iframe when there's an error
-    useEffect(() => {
-      if (isIframeError) {
-        hideIframe();
-      }
-    }, [isIframeError, hideIframe]);
-
-    // Handle component unmount
-    useEffect(() => {
-      return () => {
-        hideIframe();
-      };
-    }, [hideIframe]);
+      const owner = ownerRef.current;
+      registry.showIframeAt(src, containerRef.current!, owner);
+      return () => registry.hideIframe(src, owner);
+    }, [src]);
 
     // Renders nothing of its own: this component is the MECHANISM (a registry-
     // parked iframe positioned over this slot), not a surface. Loading and error
