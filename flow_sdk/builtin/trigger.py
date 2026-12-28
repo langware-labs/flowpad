@@ -425,7 +425,7 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
     #: arrived in a file is indexed off and ``decided=False`` until the person here chooses. Both
     #: are kept in the record metadata (Persist.TRUE), so a full index rebuild keeps the choice.
     enabled: bool = APIField(True, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
-    #: False only for a rule that came in a file and nobody here has turned on or off yet.
+    #: False only for a rule that came in a file or from the hub and nobody here has turned on or off yet.
     decided: bool = APIField(True, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     #: Who gets each agent run's result, in a new conversation per run (email or hub user id). Never in the
     #: trigger's file: that is committed to git, and the address is one person's. Empty = nobody.
@@ -613,6 +613,11 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
 
         gate = self.gate
         return DecisionOp.model_validate(gate) if gate and gate.get("questions") else None
+
+    @classmethod
+    def arrived_from_hub(cls) -> dict:
+        """Off and undecided, as a rule that arrived in a file: only the person here turns it on."""
+        return {"enabled": False, "decided": False}
 
     @model_validator(mode="before")
     @classmethod

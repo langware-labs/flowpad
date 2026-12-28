@@ -2948,6 +2948,11 @@ class Entity(DBEntity):
                 # ``flow_message_action`` → ``merge_hub_payload``): hub-owned fields
                 # move, locally-authoritative ones stay.
                 sanitized = cls.merge_hub_payload(existing, sanitized)
+            else:
+                # A new row: what the hub may never set is not taken from it, and the row starts as
+                # one that arrived, not as one made here.
+                refused = cls.fields_not_accepted_from_hub()
+                sanitized = {k: v for k, v in sanitized.items() if k not in refused} | cls.arrived_from_hub()
             with lenient_entity_load():
                 ent = cls.model_validate(sanitized)
             if "remote" in cls.model_fields:
@@ -3045,6 +3050,11 @@ class Entity(DBEntity):
         if local_dt is None:
             return True
         return hub_dt > local_dt
+
+    @classmethod
+    def arrived_from_hub(cls) -> Dict[str, Any]:
+        """Field values of a row the hub created here, where they differ from a row made here."""
+        return {}
 
     @classmethod
     def merge_hub_payload(cls, local: "Entity", hub_payload: Dict[str, Any]) -> Dict[str, Any]:
