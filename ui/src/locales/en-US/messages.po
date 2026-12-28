@@ -42706,6 +42706,8 @@ msgid "This project doesn't exist or is no longer available."
 msgstr "This project doesn't exist or is no longer available."
 
 #: src/components/home-tiles/HomeTiles.tsx
+#: src/components/project-deployments/DeploymentRow.tsx
+#: src/components/project-deployments/DeploymentRow.tsx
 msgid "This project has no agents."
 msgstr "This project has no agents."
 
@@ -46054,6 +46056,10 @@ msgstr "Which {0} account?"
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Which agent is this?"
 msgstr "Which agent is this?"
+
+#: src/components/project-deployments/DeploymentRow.tsx
+msgid "Which agent runs here?"
+msgstr "Which agent runs here?"
 
 #: src/i18n/pref-labels.ts
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."

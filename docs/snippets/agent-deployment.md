@@ -309,6 +309,8 @@ The **This computer** switch on the project's Deployments page is `run_locally()
 process. It answers every channel that names no place (and those that name it). Running it again —
 after a pause — starts the same deployment, never a second. It gets its `chat` endpoint — an HTTP
 message channel (`subkind` `agent`) — at launch.
+The agent is the project's recommendation, else its only one; with several and no recommendation the switch
+asks. It is on only while an agent is placed here: the row a web app makes has none, and answers nobody.
 
 ```python
 from flow_sdk.builtin.agent import Agent

@@ -65,8 +65,8 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
     () => new QueryRequest({ type: Agent.type, scope: [project.typeId], name: 'ProjectDeploymentsPage.agents' }),
     [project.typeId],
   );
-  const { data: agents = [] } = useEntitiesQuery<Agent>(agentsRequest);
-  const agentName = (d: Deployment) => agents.find((a) => a.id === d.mainAgentId)?.displayName ?? null;
+  const { data: agents } = useEntitiesQuery<Agent>(agentsRequest);
+  const agentName = (d: Deployment) => agents?.find((a) => a.id === d.mainAgentId)?.displayName ?? null;
   // A deployment whose agent owns a help-desk channel names that desk.
   const deskSources = useDeskSources(!hub);
 
@@ -128,8 +128,9 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
         <ul className="flex flex-col divide-y rounded-md border" data-testid="project-deployments-list">
           {!hub && (
             <LocalDeploymentRow
-              deploy={(opts) => project.deploy(opts)}
+              project={project}
               local={local}
+              agents={agents}
               mainAgentId={localMainAgent}
               context={local ? contextOf(local) : undefined}
               onOpen={() => local && go({ deploymentId: local.id })}
