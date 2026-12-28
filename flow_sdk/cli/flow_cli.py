@@ -201,10 +201,10 @@ def ping(
 
     # Send ping to local server
     try:
-        from flow_sdk.cli.commands._common import local_get
+        from flow_sdk.cli.commands._common import local_post
 
-        url = f"http://127.0.0.1:{port}/ping"
-        response = local_get(url, params={"ping_str": ping_str}, timeout=5)
+        url = f"http://127.0.0.1:{port}/api/v1/ping"
+        response = local_post(url, params={"ping_str": ping_str}, timeout=5)
 
         if response.status_code == 200:
             typer.echo(f"Ping sent successfully: {ping_str}")
