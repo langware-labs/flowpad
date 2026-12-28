@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 
 from flow_sdk.builtin import trigger_callbacks
@@ -169,6 +170,16 @@ async def test_a_repeating_callback_past_its_end_time_never_runs():
     await _tick(trigger)
 
     assert status(await Trigger.get_by_id(trigger.id)) == "expired" and process.queue.read()["entries"] == []
+
+
+@async_context
+async def test_an_update_cannot_take_the_end_off_a_repeating_callback(app):
+    trigger = await _repeating(await _session())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as api:
+        answer = await api.put(f"/api/v1/graph/trigger/{trigger.id}", json={"max_runs": None, "expires_at": None})
+        assert answer.status_code == 422 and "needs an end" in answer.text
+        assert (await Trigger.get_by_id(trigger.id)).max_runs == 3
+        assert (await api.put(f"/api/v1/graph/trigger/{trigger.id}", json={"max_runs": 5})).status_code == 200
 
 
 @async_context

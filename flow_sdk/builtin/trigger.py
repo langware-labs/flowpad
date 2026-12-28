@@ -295,6 +295,7 @@ _FIRING: set[str] = set()
 
 #: How many callbacks a session may have waiting at once.
 MAX_PENDING_CALLBACKS = 20
+NEEDS_AN_END = "A repeating callback needs an end: a number of runs or an end time."
 
 
 async def _fire_schedule_job(trigger_id: str) -> None:
@@ -824,6 +825,13 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
             return None
         return await AgenticProcess.get_by_typeid(target)
 
+    def repeats_without_end(self) -> bool:
+        """A repeating callback into a session with no number of runs and no end time. Asked on
+        create AND on update: an edit must not leave what a create refuses."""
+        one_shot = (self.sched_trigger_type or "cron") == "date"
+        repeats = self.trigger_type == TriggerType.SCHEDULE and not one_shot
+        return self.calls_back() and repeats and not (self.max_runs or self.expires_at)
+
     async def bind_callback(self) -> Optional[str]:
         """Before the first save of a callback: take the session's project, and answer why it can't
         be saved, in words — or None (also for a rule that is not a callback)."""
@@ -832,8 +840,8 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
         waits_for_reply = self.trigger_type == TriggerType.TAG and bool(self.awaits_reply)
         one_shot = self.trigger_type == TriggerType.SCHEDULE and (self.sched_trigger_type or "cron") == "date"
         repeats = self.trigger_type == TriggerType.SCHEDULE and not one_shot
-        if repeats and not (self.max_runs or self.expires_at):
-            return "A repeating callback needs an end: a number of runs or an end time."
+        if self.repeats_without_end():
+            return NEEDS_AN_END
         if not (waits_for_reply or one_shot or repeats):
             return (
                 "A callback into a session runs at a set time, on a repeat with an end, or when a message is answered."
@@ -1220,8 +1228,8 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
             self.action = TriggerAction(**action_data) if isinstance(action_data, dict) else action_data
         if self.trigger_type == "schedule":
             problem = _schedule_problem(self.expr or "", self.sched_trigger_type, self.timezone)
-            if problem:
-                return ApiFailResponse(message=problem, status_code=422)
+            if problem or self.repeats_without_end():
+                return ApiFailResponse(message=problem or NEEDS_AN_END, status_code=422)
         if self.trigger_type == "fsop" and "watch_path" in body:
             try:
                 _validate_watch_path(self.watch_path)
