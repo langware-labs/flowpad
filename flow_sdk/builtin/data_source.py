@@ -136,6 +136,8 @@ _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 _PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_status", default=False)
 
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
+#: What a source waits for when its driver is a project's own code that has not run on this machine.
+PROJECT_CODE_SETUP_DETAIL = "This source runs code that came with its project — press Verify to let it run here."
 #: Why a source's own Set up cannot start: the setup tree is a project's.
 #: One whose driver only needs a sign-in has its own (``project_setup.start_source_setup``).
 NO_SETUP_PROJECT = "This source belongs to no project, so there is no setup to run for it — press Verify."
@@ -1273,8 +1275,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             # can the file writer, which leaves out what the class declares private (``file_value``). A
             # loaded driver costs the poller's per-tick re-save nothing.
             from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+            from flow_sdk.ingest.driver_registry import a_person_asked  # noqa: PLC0415
 
-            await DataDriver.find(self.provider or "")
+            if self.exist_in_db:
+                await DataDriver.find(self.provider or "")
+            else:
+                with a_person_asked():  # adding a source is the yes to its driver; a file's row never comes here
+                    await DataDriver.find(self.provider or "")
             if self.status == SourceStatus.NEW.value:
                 self._apply_create_rules()
         driver = self._driver()
@@ -1299,15 +1306,19 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         return await super().save(*args, **kwargs)
 
     async def resolve_new(self) -> None:
-        """Settle a row the indexer left NEW because its driver was not loaded: load it, decide, save
-        the row alone. Called by the poller's tick, where importing a driver is legal. A no-op for a
-        row that is no longer NEW."""
+        """Settle a row the indexer left NEW because its driver was not loaded: decide, save the row
+        alone. Called by the poller's tick, which nobody asked for — so it never runs a project's own
+        driver for the first time: that source waits in SETUP for a person's Verify. A no-op for a row
+        that is no longer NEW."""
         if self.status != SourceStatus.NEW.value:
             return
-        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.ingest.driver_registry import waits_for_a_person  # noqa: PLC0415
 
-        await DataDriver.find(self.provider or "")
-        self._apply_create_rules()
+        if await waits_for_a_person(self.provider or ""):
+            self.status = SourceStatus.SETUP.value
+            self.setup_detail = PROJECT_CODE_SETUP_DETAIL
+        else:
+            self._apply_create_rules()
         await self.save_runtime()
 
     def _apply_create_rules(self) -> None:
@@ -1960,8 +1971,10 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         if self.status == SourceStatus.ACTIVE.value:
             return
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.ingest.driver_registry import a_person_asked  # noqa: PLC0415
 
-        driver = await DataDriver.find(self.provider or "")  # an authored driver loads on first use
+        with a_person_asked():  # turning it on is the person's yes to a project's own driver
+            driver = await DataDriver.find(self.provider or "")
         owes_check = driver is not None and driver.has_setup
         in_setup = owes_check and bool(self.setup_detail or self.setup_needs)
         self.status = SourceStatus.SETUP.value if in_setup else SourceStatus.ACTIVE.value
@@ -2059,8 +2072,10 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         waits — it is one round trip per layer.
         """
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.ingest.driver_registry import a_person_asked  # noqa: PLC0415
 
-        await DataDriver.find(self.provider or "")  # an authored driver loads on first use, as in ``get``
+        with a_person_asked():  # Verify is the person's yes to a project's own driver
+            await DataDriver.find(self.provider or "")
         driver = self._driver()
         if driver is None:
             return None
