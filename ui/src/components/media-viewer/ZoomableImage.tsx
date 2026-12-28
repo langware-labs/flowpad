@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import { Maximize, Minus, MoveHorizontal, MoveVertical, Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ImgHTMLAttributes } from 'react';
 
 /** `scale` 1 is the image fitted to the viewer; `x`/`y` move its centre, in screen pixels. */
 export interface View {
@@ -41,7 +41,17 @@ export function zoomAt(view: View, scale: number, px: number, py: number, frame:
   return clampView({ scale: next, x: px - (px - view.x) * ratio, y: py - (py - view.y) * ratio }, frame, maxScale);
 }
 
-const BUTTON = 'flex h-7 w-7 items-center justify-center rounded hover:bg-accent disabled:opacity-40';
+function ToolButton({ label, ...props }: { label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className="flex h-7 w-7 items-center justify-center rounded hover:bg-accent disabled:opacity-40"
+      title={label}
+      aria-label={label}
+      {...props}
+    />
+  );
+}
 
 /**
  * An image that zooms and pans: pinch or Ctrl/⌘ + wheel zooms at the pointer, the wheel or a drag
@@ -69,31 +79,30 @@ export function ZoomableImage({ className, ...img }: ImgHTMLAttributes<HTMLImage
     return { frame, natural, maxScale: natural * MAX_OVER_NATURAL, rect: area.getBoundingClientRect() };
   };
 
-  /** Change the view through the latest measurements. */
+  /** Change the view through the latest measurements, kept over the area. */
   const change = (next: (view: View, m: NonNullable<ReturnType<typeof measure>>) => View) => {
     const m = measure();
-    if (m) setView((current) => next(current, m));
+    if (m) setView((current) => clampView(next(current, m), m.frame, m.maxScale));
   };
-  const zoomBy = (factor: number, clientX?: number, clientY?: number) =>
+  /** Zoom to a scale at the pointer, or at the middle of the area. */
+  const zoomTo = (scale: (view: View, natural: number) => number, at?: { clientX: number; clientY: number }) =>
     change((current, m) => {
-      const px = clientX === undefined ? 0 : clientX - m.rect.left - m.rect.width / 2;
-      const py = clientY === undefined ? 0 : clientY - m.rect.top - m.rect.height / 2;
-      return zoomAt(current, current.scale * factor, px, py, m.frame, m.maxScale);
+      const px = at ? at.clientX - m.rect.left - m.rect.width / 2 : 0;
+      const py = at ? at.clientY - m.rect.top - m.rect.height / 2 : 0;
+      return zoomAt(current, scale(current, m.natural), px, py, m.frame, m.maxScale);
     });
-
-  const fit = (to: (frame: Frame) => View) => change((_, m) => clampView(to(m.frame), m.frame, m.maxScale));
+  const panBy = (dx: number, dy: number) => change((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+  const fit = (to: (frame: Frame) => View) => change((_, m) => to(m.frame));
 
   // React's wheel listener is passive; stopping the page zoom needs a real one.
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
   wheelRef.current = (e) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      zoomBy(Math.exp(-e.deltaY / 100), e.clientX, e.clientY);
+      zoomTo((v) => v.scale * Math.exp(-e.deltaY / 100), e);
     } else if (view.scale > 1) {
       e.preventDefault();
-      change((current, m) =>
-        clampView({ ...current, x: current.x - e.deltaX, y: current.y - e.deltaY }, m.frame, m.maxScale),
-      );
+      panBy(-e.deltaX, -e.deltaY);
     }
   };
   useEffect(() => {
@@ -108,7 +117,7 @@ export function ZoomableImage({ className, ...img }: ImgHTMLAttributes<HTMLImage
   useEffect(() => {
     const area = areaRef.current;
     if (!area) return;
-    const ro = new ResizeObserver(() => change((current, m) => clampView(current, m.frame, m.maxScale)));
+    const ro = new ResizeObserver(() => change((current) => current));
     ro.observe(area);
     return () => ro.disconnect();
     // `change` reads only refs and the state setter.
@@ -133,22 +142,15 @@ export function ZoomableImage({ className, ...img }: ImgHTMLAttributes<HTMLImage
       onPointerMove={(e) => {
         const from = drag.current;
         if (!from) return;
-        const dx = e.clientX - from.x;
-        const dy = e.clientY - from.y;
         drag.current = { x: e.clientX, y: e.clientY };
-        change((current, mm) => clampView({ ...current, x: current.x + dx, y: current.y + dy }, mm.frame, mm.maxScale));
+        panBy(e.clientX - from.x, e.clientY - from.y);
       }}
       onPointerUp={() => (drag.current = null)}
       onPointerCancel={() => (drag.current = null)}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest('button')) return;
-        change((current, mm) => {
-          if (current.scale > 1) return FIT;
-          const px = e.clientX - mm.rect.left - mm.rect.width / 2;
-          const py = e.clientY - mm.rect.top - mm.rect.height / 2;
-          // Real size; an image already shown at real size or larger doubles instead.
-          return zoomAt(current, mm.natural > 1 ? mm.natural : 2, px, py, mm.frame, mm.maxScale);
-        });
+        // Real size; an image already shown at real size or larger doubles instead.
+        zoomTo((v, natural) => (v.scale > 1 ? 1 : natural > 1 ? natural : 2), e);
       }}
     >
       <img
@@ -163,62 +165,39 @@ export function ZoomableImage({ className, ...img }: ImgHTMLAttributes<HTMLImage
           className="absolute bottom-2 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border bg-background/90 p-0.5 text-xs text-foreground opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
           data-testid="media-viewer-zoom"
         >
-          <button
-            type="button"
-            className={BUTTON}
-            title={t`Zoom out`}
-            aria-label={t`Zoom out`}
-            disabled={!zoomed}
-            onClick={() => zoomBy(1 / STEP)}
-          >
+          <ToolButton label={t`Zoom out`} disabled={!zoomed} onClick={() => zoomTo((v) => v.scale / STEP)}>
             <Minus className="h-4 w-4" />
-          </button>
+          </ToolButton>
           <span className="min-w-10 text-center tabular-nums" data-testid="media-viewer-zoom-percent">
             {percent}%
           </span>
-          <button
-            type="button"
-            className={BUTTON}
-            title={t`Zoom in`}
-            aria-label={t`Zoom in`}
+          <ToolButton
+            label={t`Zoom in`}
             disabled={!!m && view.scale >= m.maxScale}
-            onClick={() => zoomBy(STEP)}
+            onClick={() => zoomTo((v) => v.scale * STEP)}
           >
             <Plus className="h-4 w-4" />
-          </button>
+          </ToolButton>
           <span className="mx-0.5 h-4 w-px bg-border" />
-          <button
-            type="button"
-            className={BUTTON}
-            title={t`Fit width`}
-            aria-label={t`Fit width`}
+          <ToolButton
+            label={t`Fit width`}
             data-testid="media-viewer-fit-width"
             // Starts at the top of the image.
             onClick={() => fit((f) => ({ scale: f.areaWidth / f.width, x: 0, y: Infinity }))}
           >
             <MoveHorizontal className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            className={BUTTON}
-            title={t`Fit height`}
-            aria-label={t`Fit height`}
+          </ToolButton>
+          <ToolButton
+            label={t`Fit height`}
             data-testid="media-viewer-fit-height"
             // Starts at the left of the image.
             onClick={() => fit((f) => ({ scale: f.areaHeight / f.height, x: Infinity, y: 0 }))}
           >
             <MoveVertical className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            className={BUTTON}
-            title={t`Fit screen`}
-            aria-label={t`Fit screen`}
-            data-testid="media-viewer-fit-screen"
-            onClick={() => setView(FIT)}
-          >
+          </ToolButton>
+          <ToolButton label={t`Fit screen`} data-testid="media-viewer-fit-screen" onClick={() => setView(FIT)}>
             <Maximize className="h-4 w-4" />
-          </button>
+          </ToolButton>
         </div>
       )}
     </div>

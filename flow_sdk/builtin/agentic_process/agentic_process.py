@@ -949,6 +949,22 @@ _SHELL_COMMAND_LOCKS = new_registry()
 _last_shell_command: dict[str, tuple[str, float]] = {}
 
 
+def _resolve_transcript(process: Any) -> "tuple[Path | None, Any, Any]":
+    """``(path, format, descriptor)`` of a process's transcript as its driver names it now, for a stream that
+    follows it. The format picks the right parser of a vendor that has two; the descriptor carries the session id
+    a PTY worker may mint after Flowpad's own launch id, and ``derived``. The path may not exist yet."""
+    try:
+        desc = process.driver.transcript_descriptor(process)
+    except Exception:
+        desc = None
+    if desc is not None:
+        return desc.path, desc.format, desc
+    try:
+        return process.driver.transcript_path(process), None, None
+    except Exception:
+        return None, None, None
+
+
 class AgenticProcess(Entity):
     _api_visible = True
     type: str = APIField(default="agentic_process")
@@ -5621,25 +5637,6 @@ class AgenticProcess(Entity):
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         worker_type = self.driver.name
 
-        # ── Transcript resolution + parsing strategy ────────────────────────
-        # Resolve (path, format, descriptor) via the driver so the right vendor
-        # parser is used (claude=jsonl, codex=rollout/stream,
-        # copilot=events/stream — a missing format hint silently picks the
-        # wrong parser for the dual-format vendors). Preserve the descriptor:
-        # its provider session id is also the authoritative identity that a
-        # PTY worker may mint after Flowpad's provisional launch id.
-        def _resolve_transcript() -> "tuple[Path | None, Any, Any]":
-            try:
-                desc = self.driver.transcript_descriptor(self)
-            except Exception:
-                desc = None
-            if desc is not None:
-                return desc.path, desc.format, desc
-            try:
-                return self.driver.transcript_path(self), None, None
-            except Exception:
-                return None, None, None
-
         transcript = FollowedTranscript(worker_type, self.session_id or "")
 
         # The vendor writes an assistant message to its transcript only once that
@@ -5678,7 +5675,7 @@ class AgenticProcess(Entity):
         # Watermark BEFORE routing the message: a resumed/booted session already
         # has entries on disk (history, session.start). ``_run_turn`` counts them
         # first, so the loop streams only entries appended for THIS turn.
-        wm_path, wm_fmt, wm_descriptor = _resolve_transcript()
+        wm_path, wm_fmt, wm_descriptor = _resolve_transcript(self)
         if wm_path is None or not wm_path.exists():
             wm_path = wm_descriptor = None
 
@@ -5860,7 +5857,7 @@ class AgenticProcess(Entity):
                         # projection only grows when the driver rebuilds it, so
                         # watching its mtime alone would never advance.
                         if resolved_path is None or not resolved_path.exists() or resolved_derived:
-                            p, f, descriptor = _resolve_transcript()
+                            p, f, descriptor = _resolve_transcript(self)
                             resolved_derived = bool(getattr(descriptor, "derived", False))
                             if p is not None and p.exists():
                                 resolved_path, resolved_fmt = p, f
@@ -6139,21 +6136,9 @@ class AgenticProcess(Entity):
         noise = live_stream_noise_kinds()
         handler = StreamingResponseHandler()
 
-        def _resolve_transcript() -> "tuple[Path | None, Any, bool]":
-            """Return ``(path, format, derived)`` — see ``TranscriptDescriptor.derived``."""
-            try:
-                desc = self.driver.transcript_descriptor(self)
-            except Exception:
-                desc = None
-            if desc is not None:
-                return desc.path, desc.format, desc.derived
-            try:
-                return self.driver.transcript_path(self), None, False
-            except Exception:
-                return None, None, False
-
         transcript = FollowedTranscript(worker_type, self.session_id or "")
-        path, fmt, derived = _resolve_transcript()
+        path, fmt, descriptor = _resolve_transcript(self)
+        derived = bool(getattr(descriptor, "derived", False))
         # Where this stream starts.
         #
         # DEFAULT (no ``after_entry_id``) — watermark at open: the caller's pane
@@ -6208,7 +6193,8 @@ class AgenticProcess(Entity):
                     # A derived transcript is rebuilt by the driver, so it must
                     # be re-resolved every tick (see ``TranscriptDescriptor``).
                     if derived or path is None or not path.exists():
-                        p, p_fmt, p_derived = _resolve_transcript()
+                        p, p_fmt, p_descriptor = _resolve_transcript(self)
+                        p_derived = bool(getattr(p_descriptor, "derived", False))
                     else:
                         p, p_fmt, p_derived = path, fmt, derived
                     if p is not None and p.exists():

@@ -105,9 +105,9 @@ class IframeRegistry {
    * duplicates: `[data-testid="vibe-app-frame"]` resolved to two elements, one
    * of them a retired frame nobody can see.
    *
-   * Stripping the id from the losers keeps parking intact (the frame, its load
-   * state and its guest document are untouched) while making the id mean what
-   * it says. A parked frame that becomes current again is re-stamped by
+   * Stripping the id from the losers keeps parking intact (the frame and its
+   * guest document are untouched) while making the id mean what it says. A
+   * parked frame that becomes current again is re-stamped by
    * `getOrCreateIframe`, which claims it back.
    */
   private claimTestId(testId: string, owner: HTMLIFrameElement): void {
@@ -197,7 +197,7 @@ class IframeRegistry {
     this.positionCleanups.delete(src);
   }
 
-  private activateIframe(src: string, targetElement: HTMLElement, owner: IframeOwner): boolean {
+  private activateIframe(src: string, targetElement: HTMLElement, owner: IframeOwner): void {
     const container = this.containers.get(src);
 
     if (container && targetElement) {
@@ -235,34 +235,17 @@ class IframeRegistry {
         window.removeEventListener('scroll', handleScroll);
         window.removeEventListener('resize', handleScroll);
       });
-
-      return true;
     }
-    return false;
   }
 
-  showIframeAt(src: string, targetElement: HTMLElement, owner: IframeOwner): boolean {
+  showIframeAt(src: string, targetElement: HTMLElement, owner: IframeOwner): void {
     this.getOrCreateIframe(src, {});
 
-    // Already active over this exact target — the observers/listeners are in
-    // place, so skip teardown-and-rebuild, but refresh geometry synchronously
-    // in case the target's ancestor just returned from display:none parking.
-    if (this.activeOwners.get(src) === owner && this.ownerTargets.get(src)?.get(owner) === targetElement) {
-      this.updateIframePosition(src, targetElement);
-      const container = this.containers.get(src);
-      if (container && container.className !== SHOWN_CLASS) {
-        container.className = SHOWN_CLASS;
-        this.tellVisibility(src);
-      }
-      return true;
-    }
-
     const targets = this.ownerTargets.get(src) ?? new Map<IframeOwner, HTMLElement>();
-    targets.delete(owner);
     targets.set(owner, targetElement);
     this.ownerTargets.set(src, targets);
 
-    return this.activateIframe(src, targetElement, owner);
+    this.activateIframe(src, targetElement, owner);
   }
 
   private hideContainer(src: string): void {
@@ -372,9 +355,9 @@ export function reloadOnNewEpoch(src: string, epoch: number | undefined, reload:
 }
 
 /**
- * Free the frame kept for `src` — its guest document, its load state and its epoch. For the owner
- * of a view's lifetime (the app pool, when the view's tab closes); a display that merely unmounts
- * parks its frame instead.
+ * Free the frame kept for `src` — its guest document and its epoch. For the owner of a view's
+ * lifetime (the app pool, when the view's tab closes); a display that merely unmounts parks its
+ * frame instead.
  */
 export function releaseFrame(src: string): void {
   registry.cleanup(src);

@@ -2,12 +2,12 @@
  * Opening an HTML page whose key this window has not met yet shows the page, not a white pane.
  *
  * The app's own router, key check, preview and frame, together. The unit tier has no backend, so the key
- * check ends in "no server: run the page". jsdom loads no frames, so the browser's `load` is fired by hand.
+ * check ends in "no server: run the page".
  */
 import '@testing-library/jest-dom/vitest';
 import { ComputeNode } from '@sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, expect, it } from 'vitest';
 import { AssetEditorRouter } from '@src/components/assets/editor/AssetEditorRouter';
@@ -43,12 +43,9 @@ it('shows a page opened under a key the window has not met yet', async () => {
     </QueryClientProvider>,
   );
   await slot();
-  fireEvent.load(frameOf('one.html'));
   expect(frameOf('one.html').parentElement).toHaveClass('visible');
 
   await act(() => router.navigate(address('two.html', 'b')));
   await slot();
-  fireEvent.load(frameOf('two.html'));
-
   expect(frameOf('two.html').parentElement).toHaveClass('visible');
 });
