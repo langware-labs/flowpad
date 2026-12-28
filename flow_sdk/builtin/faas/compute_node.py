@@ -1111,12 +1111,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                 }
             )
 
-        all_shells, all_processes = await asyncio.gather(
-            ShellEntity.get_all(),
-            AgenticProcess.get_all(),
+        dep_shells, dep_procs = await asyncio.gather(
+            ShellEntity.get_all({"project_id": dangling_id}),
+            AgenticProcess.get_all({"project_id": dangling_id}),
         )
-        dep_shells = [s for s in all_shells if getattr(s, "project_id", None) == dangling_id]
-        dep_procs = [p for p in all_processes if getattr(p, "project_id", None) == dangling_id]
         if not dep_shells and not dep_procs:
             return ApiFailResponse(
                 message=f"No dependents reference project {dangling_id}",

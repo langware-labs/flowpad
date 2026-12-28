@@ -10188,8 +10188,7 @@ class AgenticProcess(Entity):
             seen.add(candidate)
             if get_claude_session(candidate) is not None:
                 return candidate
-            procs = await AgenticProcess.get_all()
-            parent = next((p for p in procs if p.session_id == candidate), None)
+            parent = await AgenticProcess.get_by_session_id(candidate)
             candidate = parent.context_data.get("resume_session_id") if parent else None
         return None
 
