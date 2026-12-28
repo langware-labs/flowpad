@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Check, CheckCheck, Clock, FileText, Forward, Loader2, Reply, Zap } from 'lucide-react';
+import { Check, CheckCheck, Clock, FileText, Forward, Loader2, type LucideIcon, Reply, Zap } from 'lucide-react';
 import type { AutomationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { resendConversation, type AgenticProcess, type FlowMessage } from '@sdk';
 import type { ConversationMessage } from '@sdk/entities/conversation';
@@ -41,6 +41,9 @@ interface MessageBubbleProps {
   run?: AgenticProcess | null;
   task?: ITask;
   senderName: string;
+  /** Flowpad wrote the message by itself, not a person: its avatar is `Icon`, and the sender line says "Automatic"
+   *  and, when known, whose computer it ran on (`from`). */
+  automatic?: { Icon: LucideIcon; from?: string | null } | null;
   /** When set, the sender's name and avatar open the sender — an agent's profile. */
   onSenderClick?: () => void;
   onEditName?: (newName: string) => void;
@@ -343,6 +346,7 @@ export function MessageBubble({
   flowMessage,
   run,
   senderName,
+  automatic = null,
   onSenderClick,
   onEditName,
   onDeleteMessage,
@@ -513,9 +517,11 @@ export function MessageBubble({
         aria-hidden={continuation || undefined}
         tabIndex={continuation ? -1 : undefined}
         aria-label={onSenderClick && !continuation ? t`Open ${displayName}` : undefined}
-        className={`${continuation ? 'invisible h-0' : 'h-8'} flex w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${avatarColorForMessage(message.role, message.sender_id)}`}
+        className={`${continuation ? 'invisible h-0' : 'h-8'} flex w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+          automatic ? 'bg-muted text-foreground' : `text-white ${avatarColorForMessage(message.role, message.sender_id)}`
+        }`}
       >
-        {initial}
+        {automatic ? <automatic.Icon className="h-3.5 w-3.5" /> : initial}
       </SenderTag>
       <div className="flex min-w-0 flex-1 flex-col">
         <div
@@ -546,11 +552,26 @@ export function MessageBubble({
           ) : continuation ? null : (
             <SenderTag
               {...senderProps}
-              className={`text-sm font-semibold text-foreground ${onSenderClick ? 'hover:underline' : ''}`}
+              className={`text-sm font-semibold text-foreground ${automatic ? 'whitespace-nowrap' : ''} ${onSenderClick ? 'hover:underline' : ''}`}
               data-testid={onSenderClick ? 'message-sender-link' : undefined}
             >
               {displayName}
             </SenderTag>
+          )}
+          {automatic && (
+            <>
+              <span
+                className="whitespace-nowrap rounded border px-1 text-[10px] text-muted-foreground"
+                data-testid="message-automatic"
+              >
+                <Trans>Automatic</Trans>
+              </span>
+              {automatic.from && (
+                <span className="whitespace-nowrap text-[10px] text-muted-foreground">
+                  <Trans>from {automatic.from}’s computer</Trans>
+                </span>
+              )}
+            </>
           )}
           {time && (
             <span className="text-[10px] text-muted-foreground">

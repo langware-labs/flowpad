@@ -88,7 +88,11 @@ import {
   FlowMessageKind,
   helpRequestOf,
   markFlowMessagesReceived,
+  diagnosisFoundIn,
+  isDiagnosis,
 } from '@sdk/entities/flow-message';
+import { FlowpadDiagnosis } from '@sdk';
+import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { FlowMessageBubble } from './FlowMessageBubble';
 import { messageSummary } from './ChannelMessageExtras';
 import { attachedEntities } from './useAttachments';
@@ -894,6 +898,10 @@ export function ConversationView({
     linesAt,
   ]);
 
+  // What the diagnosis found, when it came as a message of its own: the request above it says so (`withDiagnosisFound`).
+  const diagnosisFound = useMemo(() => diagnosisFoundIn(messagesById.values()), [messagesById]);
+  const diagnosisName = labelForType(FlowpadDiagnosis.type);
+
   // A message right under one from the same sender, moments later, drops its avatar and name.
   const continuations = useMemo(() => {
     const keys = new Set<string>();
@@ -908,6 +916,8 @@ export function ConversationView({
         // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
         fm.kind === FlowMessageKind.STEER ||
         fm.kind === FlowMessageKind.GUEST_MESSAGE ||
+        // The machine wrote a diagnosis, under the person's id: it shows its own sender, and so does what follows.
+        isDiagnosis(fm) ||
         drawnByLine(fm)
       ) {
         prev = null;
@@ -1114,6 +1124,7 @@ export function ConversationView({
           deleteForEveryone={conversation?.remote === true}
           selfIds={selfIds}
           isHelpdesk={isHelpdeskConversation}
+          diagnosisFound={diagnosisFound}
           requesterId={conversation?.initiated_by ?? null}
           deskName={deskName}
           conversationTitle={conversation?.title}
@@ -1863,6 +1874,13 @@ export function ConversationView({
                   <div className="flex flex-col gap-3">
                     <FoldedLine
                       count={row.folded.length}
+                      label={
+                        row.folded.every(
+                          (item) => item.kind === ConversationItemKind.POINTER && isDiagnosis(messagesById.get(item.messageId)),
+                        )
+                          ? t`${diagnosisName} · automatic`
+                          : null
+                      }
                       open={open}
                       onToggle={() =>
                         setOpenFolds((held) => {

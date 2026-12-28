@@ -167,6 +167,18 @@ export enum FlowMessageKind {
 /** The file a diagnosis message carries once shared -- re-derives the kind when the hub drops it. */
 export const DIAGNOSIS_FILE = 'diagnosis.value.json';
 
+/** What a help request's last line says while its diagnosis is still coming. The backend writes these words
+ *  (``ask_for_help_action.py``: ``DIAGNOSIS_LINE`` + ``_ON_ITS_WAY``); ``test_diagnosis_line_parity.py`` keeps them equal. */
+export const DIAGNOSIS_ON_ITS_WAY = 'on its way';
+const DIAGNOSIS_PENDING = `Diagnosis: ${DIAGNOSIS_ON_ITS_WAY}`;
+
+/** A help request's text once its diagnosis came as a message of its own: the line that still says it is on its
+ *  way says what was found instead. Any other text is returned as it is. */
+export function withDiagnosisFound(text: string, found: string | null | undefined): string {
+  if (!found || !text.endsWith(DIAGNOSIS_PENDING)) return text;
+  return text.slice(0, -DIAGNOSIS_ON_ITS_WAY.length) + found;
+}
+
 /** The file every help request carries -- what marks it as one on every machine (the hub drops ``kind``).
  *  Mirrors flow_sdk.builtin.flow_message.HELP_REQUEST_FILE. Plumbing: never shown as an attachment. */
 export const HELP_REQUEST_FILE = 'help_request.value.json';
@@ -295,6 +307,24 @@ export function messageKind(fm: Pick<IFlowMessage, 'kind' | 'attachment'>): Flow
   const carries = (name: string) => (fm.attachment ?? []).some((a) => attachmentFileName(a) === name);
   if (fm.kind === FlowMessageKind.HELP_REQUEST || carries(HELP_REQUEST_FILE)) return FlowMessageKind.HELP_REQUEST;
   return carries(DIAGNOSIS_FILE) ? FlowMessageKind.DIAGNOSIS : (fm.kind ?? null);
+}
+
+/** A diagnosis: written by the machine, under the id of the person whose computer ran it. */
+export const isDiagnosis = (fm: Pick<IFlowMessage, 'kind' | 'attachment'> | null | undefined): boolean =>
+  !!fm && messageKind(fm) === FlowMessageKind.DIAGNOSIS;
+
+/** What the newest diagnosis among `messages` found (its text), in whatever order they come. */
+export function diagnosisFoundIn(
+  messages: Iterable<Pick<IFlowMessage, 'kind' | 'attachment' | 'text' | 'created_date'>>,
+): string | null {
+  let found: string | null = null;
+  let at = -Infinity;
+  for (const fm of messages) {
+    const text = fm.text?.trim();
+    const written = fm.created_date ? new Date(fm.created_date).getTime() : 0;
+    if (text && written >= at && isDiagnosis(fm)) [found, at] = [text, written];
+  }
+  return found;
 }
 
 /** The message a conversation's request for help is: the request, else the first diagnosis (one only received). */

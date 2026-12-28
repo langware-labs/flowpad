@@ -45,6 +45,7 @@ import { profileLabel, type IUserProfile } from '@sdk/models/MessageEnvelope';
 import { SenderKind, senderOf, ticketSenderId } from '@sdk/models/MessageSender';
 import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type ITask, TaskKind } from '@sdk/entities/task';
@@ -57,7 +58,9 @@ import {
   APP_FILE,
   CARD_FILE,
   DIAGNOSIS_FILE,
+  isDiagnosis,
   messageKind,
+  withDiagnosisFound,
   HELP_REQUEST_FILE,
   forwardMessage,
   isAttachmentMissing,
@@ -325,6 +328,9 @@ interface FlowMessageBubbleProps {
   callPeerName?: string | null;
   /** Same sender as the bubble above, moments later — drawn without avatar and name. */
   continuation?: boolean;
+  /** What the conversation's diagnosis found, when it came as a message of its own: a help request that still says
+   *  its diagnosis is on its way says this instead. */
+  diagnosisFound?: string | null;
   /** The feed's last message: its Reply / Forward stay under it (an earlier one shows them on hover). */
   latest?: boolean;
   /**
@@ -382,6 +388,7 @@ export function FlowMessageBubble({
   formAnswers = null,
   callPeerName = null,
   continuation = false,
+  diagnosisFound = null,
   latest = true,
   honourSenderName = false,
   remoteControlQuestion = null,
@@ -674,10 +681,14 @@ export function FlowMessageBubble({
   // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
   const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
   const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
+  const isHelpRequest = messageKind(fm) === FlowMessageKind.HELP_REQUEST;
+  // Written by the machine, under the person's id: it is shown as the diagnosis, and says whose computer ran it.
+  const diagnosis = isDiagnosis(fm);
+  const text = isHelpRequest ? withDiagnosisFound(fm.text ?? '', diagnosisFound) : (fm.text ?? '');
   const message: ConversationMessage = {
     role,
     content:
-      isConvIdPointer || cardPath || appPath ? '' : (fm.text ?? ''),
+      isConvIdPointer || cardPath || appPath ? '' : text,
     sender_id: fm.sender_id ?? '',
     timestamp,
   };
@@ -697,7 +708,7 @@ export function FlowMessageBubble({
   );
   // A help request asked of someone: its task lives in the bar above the composer (HelpRequestBar), not here.
   const helpTask =
-    messageTask?.kind === TaskKind.VIBE && messageKind(fm) === FlowMessageKind.HELP_REQUEST ? messageTask : null;
+    messageTask?.kind === TaskKind.VIBE && isHelpRequest ? messageTask : null;
   const hasAttachments = attachmentItems.length > 0 || entities.length > 0;
   const bodyStatus = fm.body_status ?? BodyStatus.NA;
   const hasBody = bodyStatus !== BodyStatus.NA;
@@ -1028,7 +1039,7 @@ export function FlowMessageBubble({
     .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
   // A person's name opens their contact card, the user's own included (an agent's opens the agent).
-  const personSender = canOpenContact(writer) ? { ...writer, name: displayName } : null;
+  const personSender = !diagnosis && canOpenContact(writer) ? { ...writer, name: displayName } : null;
   // A mail's address line, each by the name the user knows them by.
   const mailbox = (p: IUserProfile | null | undefined) =>
     profileLabel(
@@ -1071,7 +1082,16 @@ export function FlowMessageBubble({
         flowMessage={fm}
         run={run}
         task={task ?? undefined}
-        senderName={displayName}
+        senderName={diagnosis ? labelForType(FlowpadDiagnosis.type) : displayName}
+        automatic={
+          diagnosis
+            ? {
+                Icon: iconForType(FlowpadDiagnosis.type),
+                // Whose computer ran it: only a person this screen can name, never "You" or a stand-in for an unknown id.
+                from: writer ? (knownAs ?? rosterLabel ?? wireSenderName) : null,
+              }
+            : null
+        }
         onSenderClick={
           agentSender
             ? () => navigation.openDock(agentSender.dockPointer)
@@ -1081,7 +1101,7 @@ export function FlowMessageBubble({
         }
         onEditName={
           // A channel's sender is who they are on the channel — not a Flowpad name to edit.
-          isCurrentUser && channelTraits?.native !== false
+          isCurrentUser && !diagnosis && channelTraits?.native !== false
             ? (newName) => {
                 setOverrideName(newName);
                 void updateName(newName);

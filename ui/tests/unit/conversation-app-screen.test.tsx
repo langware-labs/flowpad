@@ -41,9 +41,9 @@ afterEach(() => {
   delete APP_OF_KIND.findings;
 });
 
-async function opened(messages = talk()) {
+async function opened(messages = talk(), first = 'Please look at it') {
   const screen = openConversation(conversation(), messages);
-  await shows('Please look at it');
+  await shows(first);
   const page = await runAppIn('conversation-app-panel');
   return { ...screen, page };
 }
@@ -63,6 +63,30 @@ describe('a conversation with an app', () => {
     expect(isOffered('Check again'), 'the button under the message it folded').toBe(true);
     fireEvent.click(folded()!);
     await waitFor(() => expect(timesShown('finding: a leak')).toBe(0));
+  });
+
+  it('says a folded diagnosis is automatic, shows it under its own name, and the request says what it found', async () => {
+    await opened([
+      message(uuid(++ids), 'It crashed\n\nDiagnosis: on its way', { kind: 'help_request' }),
+      message(uuid(++ids), 'finding: low on memory', { kind: 'diagnosis' }),
+    ], 'It crashed');
+    await waitFor(() => expect(folded()?.textContent).toBe('Flowpad Diagnosis · automatic · in the panel'));
+    await shows('Diagnosis: finding: low on memory');
+    expect(timesShown('Diagnosis: on its way'), 'the diagnosis came: the request no longer says it is coming').toBe(0);
+
+    fireEvent.click(folded()!);
+    await waitFor(() => expect(document.querySelector('[data-testid="message-automatic"]')?.textContent).toBe('Automatic'));
+    const bubble = document.querySelector('[data-testid="message-automatic"]')!.closest('[data-testid^="message-bubble-"]')!;
+    expect(bubble.textContent, 'its own sender line, not a continuation of the person above').toContain('Flowpad Diagnosis');
+  });
+
+  it('keeps the count for a fold that is not only diagnoses, and a request with no diagnosis as it was written', async () => {
+    await opened([
+      message(uuid(++ids), 'It crashed\n\nDiagnosis: on its way', { kind: 'help_request' }),
+      message(uuid(++ids), 'finding: a leak'),
+    ], 'It crashed');
+    await waitFor(() => expect(folded()?.textContent).toBe('1 message · in the panel'));
+    await shows('Diagnosis: on its way');
   });
 
   it('sends nothing until the person presses Send on what it proposed', async () => {
