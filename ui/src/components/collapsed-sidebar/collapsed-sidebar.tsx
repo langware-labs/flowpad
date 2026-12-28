@@ -37,7 +37,7 @@ import { tagAttrs } from '@src/tags/tag-attrs';
  * the Vibe-mode spacer that reserves this footprint (flow-page.tsx) can't drift.
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
-import { Bug, CalendarDays, Mail, Plug, Zap } from 'lucide-react';
+import { Bug, CalendarDays, Mail } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import { useNeedsYouSessions } from '@src/store/session-queries';
@@ -135,29 +135,6 @@ function useRailItems(): RailEntry[] {
       // A meeting in progress takes the chip: red, how many are running. The unanswered count is back after.
       badge: running.length || unanswered,
       hint: first ? t`${firstTitle} · now, until ${until}` : undefined,
-    },
-    automations: {
-      title: t`Automations`,
-      icon: Zap,
-      viewType: ViewType.AUTOMATIONS,
-      open: () => navigation.openDock(DockPointer.forAutomations()),
-    },
-    tags: {
-      title: t`Tags`,
-      icon: iconForType('tag'),
-      viewType: ViewType.TAG,
-      open: () => navigation.openDock(DockPointer.forTagBrowser()),
-    },
-    // `Plug`, not the screen's own `KeyRound` (VIEWER_REGISTRY): a connection is
-    // more than a key, and the rail reads better with a glyph per job. A literal is right here —
-    // the CLAUDE.md registry rule governs per-ENTITY-TYPE icons, and this slot is
-    // a screen, like `stream_inbox` beside it.
-    // Not `openTab`: `openCredentials` puts the active project in the URL.
-    credentials: {
-      title: t`Connections`,
-      icon: Plug,
-      viewType: ViewType.CREDENTIALS,
-      open: () => navigation.openCredentials(),
     },
   };
 
