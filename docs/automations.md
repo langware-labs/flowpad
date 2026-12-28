@@ -249,7 +249,8 @@ session id is one machine's, so no `trigger.json` can say it.
   `entity.child_created` for the conversation (every write path emits it), `awaits_reply` = the message,
   `fire_once`, `expires_at` (default 3 days). The first later message written by a person — not a session, not
   an agent — fires it, with two limits: a message that quotes another question a session asked answers that
-  one, and a question that tags people is answered only by them. `--follow` keeps it firing on every such
+  one, and a question that tags people is answered only by them. A message held for the user's approval of
+  its sender is no reply; it wakes the session when the user lets it in. `--follow` keeps it firing on every such
   message until `expires_at`. The session reads the callback line, then the reply quoted under it and marked
   as the other side's words, with the text of what was asked. Arming checks the conversation once, so a reply
   that landed while nothing listened still fires. Unanswered at `expires_at`: a message in the rule's

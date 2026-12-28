@@ -7,7 +7,8 @@ The rule is an ordinary TAG trigger with one ``prompt_process`` action — the s
   emits (a reply typed here, a hub message live or caught up, a channel projection);
 - the first message there after the question, written by a person and not by a session or an
   agent, is the reply. A message that quotes another question a session asked answers that one;
-  a question that tags people is answered only by them. The rule fires once — or, with ``follow``,
+  a question that tags people is answered only by them. A message held for the user's approval of
+  its sender is no reply until the user lets it in (``released``). The rule fires once — or, with ``follow``,
   on every such message until its time passes or it is cancelled;
 - a live session's request is answered by its approval or decline, and a turn sent into one by the
   line that says the host could not run it;
@@ -97,8 +98,9 @@ def _answers(asked: Any, fm: Any, written: set[str]) -> bool:
     """``fm`` answers ``asked``: same conversation, not it, not before it, by a person (no agent, no session)."""
     from flow_sdk.builtin.flow_message import live_session_event_of  # noqa: PLC0415
     from flow_sdk.schema.data_spec.message_sender_spec import SenderKind  # noqa: PLC0415
+    from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
 
-    if fm is None or str(fm.id) == str(asked.id) or fm.conversation_id != asked.conversation_id:
+    if fm is None or str(fm.id) == str(asked.id) or fm.conversation_id != asked.conversation_id or held(fm):
         return False
     when, asked_at = iso_to_utc(fm.occurred_at), iso_to_utc(asked.occurred_at)
     if when is not None and asked_at is not None and when < asked_at:
@@ -209,13 +211,27 @@ async def reconcile(rule: Any) -> None:
         return
     fm = await _first_reply(asked)
     if fm is not None:
-        from flow_sdk.builtin.tag_triggers import _fire_tag_trigger  # noqa: PLC0415
-        from flow_sdk.tags.bus import event_bus  # noqa: PLC0415
+        await _arrived(rule, fm)
 
-        event = event_bus.make_event(REPLY_TAG, f"conversation:{asked.conversation_id}",
-                                     {"entity_type": "conversation", "id": asked.conversation_id},
-                                     ctx={"scope": [f"flow_message:{fm.id}"]})
-        await _fire_tag_trigger(str(rule.id), event)
+
+async def _arrived(rule: Any, fm: Any) -> None:
+    """Hand ``rule`` the arrival of ``fm``, as the bus does; the rule's own checks decide whether it fires."""
+    from flow_sdk.builtin.tag_triggers import _fire_tag_trigger  # noqa: PLC0415
+    from flow_sdk.tags.bus import event_bus  # noqa: PLC0415
+
+    event = event_bus.make_event(REPLY_TAG, f"conversation:{fm.conversation_id}",
+                                 {"entity_type": "conversation", "id": fm.conversation_id},
+                                 ctx={"scope": [f"flow_message:{fm.id}"]})
+    await _fire_tag_trigger(str(rule.id), event)
+
+
+async def released(fm: Any) -> None:
+    """The user let a held message in: the sessions waiting for a reply in its conversation hear it now."""
+    from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+    for rule in await Trigger.get_all({"tag_target": f"conversation:{fm.conversation_id}"}):
+        if rule.awaits_reply:
+            await _arrived(rule, fm)
 
 
 def _waited(asked: Any, until: Any) -> str:

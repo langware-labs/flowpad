@@ -157,6 +157,9 @@ async def release(message_id: str, *, recount: bool = True):
     if message is None or not released:
         return None
     publish_tag(await message_tags.message_event(message))
+    from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+    await reply_callbacks.released(message)
     create_detached_task(share_arrived(message_id), name=f"asset-share-released:{message_id}")
     if recount:
         await restamp([message.conversation_id])
