@@ -1,6 +1,6 @@
 import { gitOriginCloneUrl } from '@sdk/models/GitOrigin';
 import { formatFSOrigin, isGitOrigin, type ProjectOrigin } from '@sdk/models/FSOrigin';
-import { Project } from '@sdk';
+import { Agent, Project, type TypeId } from '@sdk';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { nameConflictOf } from '@src/components/conversation/asset-review/ProjectInstallAction';
 import { useCloneGitProjectAndOpen, useInstallSharedProjectAndOpen } from '@src/components/project-selector';
@@ -51,6 +51,8 @@ interface Props {
   projectId?: string;
   /** Its name is already a project here: ask instead of setting it up. */
   nameTaken?: { existingProjectId: string; suggestedName: string };
+  /** The asset of it that was shared: where the set-up ends. */
+  opens?: TypeId;
   onClose: () => void;
 }
 
@@ -61,6 +63,7 @@ export function IncomingProjectDialog({
   senderName,
   projectId,
   nameTaken,
+  opens,
   onClose,
 }: Props) {
   const { t } = useLingui();
@@ -68,8 +71,8 @@ export function IncomingProjectDialog({
   const { navigation, currentDock } = useDockNavigation();
   const here = currentDock?.toUrl() ?? '';
   const cloneGitProject = useCloneGitProjectAndOpen();
-  const installSharedProject = useInstallSharedProjectAndOpen();
-  const landInProject = useSelectExistingProject();
+  const landInProject = useSelectExistingProject(opens);
+  const installSharedProject = useInstallSharedProjectAndOpen(landInProject);
 
   const firstStep: Step = nameTaken && projectId ? 'name-taken' : 'confirm';
   const [step, setStep] = useState<Step>(firstStep);
@@ -250,7 +253,9 @@ export function IncomingProjectDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                {senderName ? (
+                {opens?.type === Agent.type ? (
+                  <Trans>Set up the project to open the agent</Trans>
+                ) : senderName ? (
                   <Trans>
                     <strong>{senderName}</strong> shared a project with you
                   </Trans>

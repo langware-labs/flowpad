@@ -18,6 +18,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Rocket } from 'lucide-react';
 
+import { withVersionChoice } from '@src/components/version-choice/version-choice';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
@@ -307,6 +308,8 @@ export function NewDeploymentDialog({
     void onLaunched(id, mainAgent);
   };
 
+  const deploy: Project['deploy'] = (args) => withVersionChoice(() => project.deploy(args));
+
   const launch = async (confirmed?: DeploymentMove) => {
     setLaunching(true);
     setLaunchError(null);
@@ -320,7 +323,7 @@ export function NewDeploymentDialog({
       setMovingId(moving);
       onLaunching?.();
       // The size travels with the deploy: writing it into a definition would dirty the checkout being deployed.
-      const data = await project.deploy({
+      const data = await deploy({
         environment,
         provider: machine.provider,
         // What was not touched is sent for a new deployment only: one that exists keeps what it has.

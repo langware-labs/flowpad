@@ -2,14 +2,23 @@
  * On the hub, Share on a project said "Project not published — publish it to the cloud
  * first": a hub project row carries no `remote` flag, but on the hub every project IS
  * its hub row. Share there opens the share dialog, never the publish popup.
+ *
+ * An agent is files of its project, so Share on one shares the project; an agent in no project is shared on its own.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ hub: false }));
+const h = vi.hoisted(() => ({ hub: false, projectId: null as string | null }));
 
 vi.mock('@src/navigation/hub-runtime', () => ({ isHubOnly: () => h.hub }));
-vi.mock('@src/hooks/entity-hooks', () => ({ useEntity: () => ({ data: { id: 'p1', name: 'Course' } }) }));
+vi.mock('@src/hooks/entity-hooks', () => ({
+  useEntity: (typeId: unknown) => ({
+    data: typeId ? { id: 'p1', name: 'Course', project_id: h.projectId } : undefined,
+  }),
+}));
+vi.mock('@src/components/assets/editor/agent-profile/ShareAgentDialog', () => ({
+  ShareAgentDialog: () => <div data-testid="share-agent-dialog" />,
+}));
 vi.mock('@src/hooks/use-entity-share', () => ({ useEntityShare: () => ({ canShare: true, isAgenticProcess: false }) }));
 vi.mock('@src/hooks/share-sources', () => ({
   agenticProcessShareSource: vi.fn(),
@@ -59,5 +68,23 @@ describe('Share on an unpublished-looking project', () => {
     fireEvent.click(screen.getByTestId('entity-actions-share'));
 
     expect(screen.getByTestId('publish-dialog')).toBeTruthy();
+  });
+});
+
+describe('Share on an agent', () => {
+  it.each([
+    ['shares its project', typeId.id, 'share-agent-dialog'],
+    ['shares the agent alone when it is in none', null, 'share-dialog'],
+  ])('%s', (_name, projectId, dialog) => {
+    h.projectId = projectId;
+    render(
+      <TooltipProvider>
+        <EntityActionsToolbar typeId={new TypeId('agent', typeId.id)} favoriteTitle="Monitoring" />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('entity-actions-share'));
+
+    expect(screen.getByTestId(dialog)).toBeTruthy();
   });
 });

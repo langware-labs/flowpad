@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Project, TypeId } from '@sdk';
+import { Agent, Project, TypeId } from '@sdk';
+import { ShareAgentDialog } from '@src/components/assets/editor/agent-profile/ShareAgentDialog';
+import { useAgentProjectId } from '@src/components/assets/editor/agent-profile/use-agent-secrets';
 import { compactEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
 import { FavoriteStar } from '@src/components/favorites/FavoriteStar';
 import { ShareButton } from '@src/components/entity-actions/ShareButton';
@@ -47,7 +49,8 @@ export interface EntityActionsToolbarProps {
  *
  *   <EntityActionsToolbar typeId={process.typeId} favoriteTitle="My session" variant="prominent" />
  *
- * Share opens the ShareToConversationDialog. Favorite is the existing FavoriteStar
+ * Share opens the ShareToConversationDialog; an agent in a project shares that project (ShareAgentDialog).
+ * Favorite is the existing FavoriteStar
  * — persists a Bookmark(bookmark_type=favorite) that the desktop
  * renders. For export/download, compose <ExportEntityButton> (e.g. via `trailing`).
  */
@@ -70,6 +73,10 @@ export function EntityActionsToolbar({
   // unpublished Project gets the publish popup BEFORE the share dialog.
   const isProject = typeId.type === Project.type;
   const { data: project } = useEntity<Project>(isProject ? typeId : null);
+  const isAgent = typeId.type === Agent.type;
+  const { data: agent } = useEntity<Agent>(isAgent ? typeId : null);
+  const agentProjectId = useAgentProjectId(agent?.shipped ? null : (agent ?? null));
+  const { data: agentProject } = useEntity<Project>(agentProjectId ? new TypeId(Project.type, agentProjectId) : null);
   const openShare = () => {
     // On the hub every project IS its hub row — there is nothing to publish first.
     if (isProject && project && project.remote !== true && !isHubOnly()) {
@@ -108,7 +115,7 @@ export function EntityActionsToolbar({
       <ShareButton
         variant={variant}
         onClick={openShare}
-        disabled={!canShare}
+        disabled={!canShare || (isAgent && (!agent || (!!agentProjectId && !agentProject)))}
         tooltip={canShare ? (variant === 'prominent' ? 'Share to a conversation' : 'Share') : 'Loading…'}
         testId="entity-actions-share"
       />
@@ -126,7 +133,12 @@ export function EntityActionsToolbar({
 
       {trailing}
 
-      {shareOpen && <ShareToConversationDialog open={shareOpen} onClose={handleClose} source={shareSource} />}
+      {shareOpen &&
+        (isAgent && agent && agentProject ? (
+          <ShareAgentDialog agent={agent} project={agentProject} onClose={handleClose} />
+        ) : (
+          <ShareToConversationDialog open={shareOpen} onClose={handleClose} source={shareSource} />
+        ))}
       {project && <PublishProjectDialog project={project} open={publishOpen} onOpenChange={setPublishOpen} />}
     </div>
   );

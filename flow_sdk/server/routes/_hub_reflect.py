@@ -457,7 +457,7 @@ async def _without_repo_definition(local: Entity, row: dict) -> dict:
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     info = SchemaRegistry.get(local.get_type())
-    if info is None or info.asset_spec is None or not await _definition_travels_by_repo(local):
+    if info is None or info.asset_spec is None or not await _definition_travels_by_repo(local, row):
         return row
     held = info.asset_spec.model_fields.keys() - {"id"}
     return {name: value for name, value in row.items() if name not in held}

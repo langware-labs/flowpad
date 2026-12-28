@@ -370,7 +370,12 @@ The kinds live in the skill, not in code: a crash, a button that never works and
 - **It goes on until the cause is proven** (`report.py --proven`; `--cause` only says whose problem it is). Until then
   the same session gets up to two more turns (`REVIEW_TURNS`), each told to answer its own open questions from this
   computer. A turn that fails keeps the diagnosis recorded before it; one that records again replaces it.
-- **It asks the person nothing** (decided 2026-12-28). A question left open goes with the request.
+- **It asks the person nothing** (decided 2026-12-28). A question left open goes with the request, and only one that no
+  log, report or file on this computer answers: what the person did or saw, with two or three ready answers.
+- **What Flowpad said is checked too** (2026-12-28). "Stopped responding" is its own check's decision and can be wrong: the
+  fixed checks say for each freeze whether the window was in use and whether the page was caught stuck, and how often the
+  page did not answer all week. The desktop logs `[window] entered` / `left`, never which other app was used.
+- **An unproven cause never tells the person to close, delete or reinstall something.**
 - **The evidence is of the time of the fault.** The five newest window failures of the last 7 days
   (`flow_sdk/diagnose/app_freezes.py`) travel, each with its report and the log lines around it, beside today's log tail.
   The report holds the code the page was stuck in, or why there is none.

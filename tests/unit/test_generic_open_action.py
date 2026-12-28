@@ -172,9 +172,11 @@ async def test_a_project_link_hydrates_it_and_hands_the_ui_its_set_up(project_hu
     pid = str(uuid4())
     project_hub[pid] = _hub_project(pid)
 
-    params = _redirect_params(await _call_local("GET", f"project/{pid}/open"))
+    shared = f"agent-{uuid4()}"
+    params = _redirect_params(await _call_local("GET", f"project/{pid}/open?opens={shared}"))
 
     assert params["project_id"] == [pid] and params["setup_git"] == ["1"]
+    assert params["opens"] == [shared], "a shared agent is opened once its project is set up"
     assert params["sender_name"] == ["Dana Levi"], "the set-up names who shared it"
     assert '"owner": "langware-labs"' in params["git_origin"][0]
     row = await Project.get_one({"id": pid})

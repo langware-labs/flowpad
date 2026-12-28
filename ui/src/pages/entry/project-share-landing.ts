@@ -1,6 +1,7 @@
-import { PageId, ViewType } from '@sdk';
+import { ActionInfo, PageId, Project, ViewType } from '@sdk';
 import type { ProjectOrigin } from '@sdk/models/FSOrigin';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { LOCAL_API_PREFIX } from './useOpenFlowpad';
 
 /** The BROWSER target: this project on the hub page, `/dock/hub/project/<id>`. */
 export function projectHubPath(projectId: string): string {
@@ -23,4 +24,13 @@ export function projectOpenTargetPath(project: { id: string; name: string; gitOr
     title: project.name,
   });
   return `${new DockPointer(ViewType.HOME).toUrl()}?${params.toString()}`;
+}
+
+/**
+ * The same for a share of one asset of the project (an agent, `?opens=` on the landing): the desktop's own
+ * `project/<id>/open`, which knows whether the project is set up there and ends on the asset either way.
+ */
+export function projectAssetOpenTargetPath(projectId: string, opens: string): string {
+  const open = new ActionInfo('open', Project.type, projectId, 'GET').actionUrl;
+  return `${LOCAL_API_PREFIX}${open}?${new URLSearchParams({ opens }).toString()}`;
 }

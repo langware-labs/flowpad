@@ -1,4 +1,11 @@
-import { canSetUpProjects, type ConversationParticipant, dataContext, isHiddenProject, type Project } from '@sdk';
+import {
+  canSetUpProjects,
+  type ConversationParticipant,
+  dataContext,
+  isHiddenProject,
+  Project,
+  type TypeId,
+} from '@sdk';
 import { projectOriginOf } from '@sdk/models/FSOrigin';
 import { useLingui } from '@lingui/react/macro';
 import { useContext } from '@sdk/react/hooks/useContext';
@@ -8,7 +15,10 @@ import {
   isSetupDeclined,
   useIncomingProjectStore,
 } from '@src/store/use-incoming-project-store';
-import { useEffect, useMemo, useRef } from 'react';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 /** Who shared a project with you: the hub stamps `invited_by_name` on your own row of the cached roster. */
 function sharerName(project: { members?: ConversationParticipant[] }): string | undefined {
@@ -45,6 +55,24 @@ export function useSharedProjectSetUp(projectId: string | null | undefined): Inc
     const project = projectId ? projects?.find((p) => String(p.id) === String(projectId)) : undefined;
     return canSetUp && project ? sharedProjectSetUpOf(project, t`a shared project`) : null;
   }, [canSetUp, projectId, projects, t]);
+}
+
+/** Open an asset of a shared project (an agent that was shared): in the project when it is set up here, else through
+ *  the project's set-up, which ends on it. */
+export function useOpenInSharedProject() {
+  const { t } = useLingui();
+  const { navigation } = useDockNavigation();
+  return useCallback(
+    async (projectId: string, opens: TypeId) => {
+      const project = canSetUpProjects(dataContext.caps)
+        ? await Project.getById<Project>(projectId).catch(() => null)
+        : null;
+      const setUp = project && sharedProjectSetUpOf(project, t`a shared project`);
+      if (setUp) useIncomingProjectStore.getState().setPendingProject({ ...setUp, opens });
+      else navigation.openDock(buildDockPointer(opens, undefined) ?? DockPointer.forProject(projectId));
+    },
+    [navigation, t],
+  );
 }
 
 /**

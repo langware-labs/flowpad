@@ -66,6 +66,12 @@ import type {
 } from './project-types';
 export type * from './project-types';
 
+/** Whose version of the lines two people changed stays when a project is published. */
+export enum KeepVersion {
+  Mine = 'mine',
+  Theirs = 'theirs',
+}
+
 /** A shared deployment's public link and invite codes when it moves to a person's own machine: they go on, and open
  *  that machine, or they end. */
 export enum MoveSharing {
@@ -820,6 +826,12 @@ export class Project extends APIEntity<Project> {
   async deploy(args: ProjectDeployArgs = {}): Promise<ProjectDeployResult> {
     const body = projectDeployBody(args);
     return (await this.post('deploy', Object.keys(body).length ? body : undefined)) as ProjectDeployResult;
+  }
+
+  /** Publish the project's files after a publish was refused because someone else published a change to the same
+   *  lines (`asset_conflict`), keeping *keep*'s version of them. */
+  async keepVersion(keep: KeepVersion): Promise<void> {
+    await this.post('keep-version', { keep });
   }
 
   /**

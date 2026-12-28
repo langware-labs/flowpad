@@ -45,17 +45,39 @@ Still unclear → say so, and make "when did it happen?" the question you record
 
 They usually restarted before writing, so the newest log describes a healthy run. Look at the run that was up **then**.
 
+* **Was it a freeze at all?** "Flowpad stopped responding" is what Flowpad's own check decided. The sweep's finding says
+  for each one whether the window was in use, whether the page was visible, and whether the code it was stuck in was
+  caught. Decide each one by itself, before you look for what stuck the page:
+  * **Not in use, and no such code**: a false alarm. The computer gives a window in the background little or no time to
+    run, and desktop builds up to 0.2.65 at least took its silence for a freeze and closed it, its page "visible" or
+    "hidden" alike. That Flowpad closed a window nobody was using is the cause, and the report proves it (`--cause
+    flowpad --proven yes`): Flowpad's mistake, not something the person did. Why the page was silent is only likely; say
+    so in `--rca`. The step: update the desktop app when a newer one is out; until then it can happen again.
+    None of these speaks against it: hidden pages that did not answer and were not closed (the check skips a page that
+    reported itself hidden; it closes one that went silent before the report got out), a page that ran normally until
+    it stopped (that is how a window looks when it goes to the background), or a page that really stood still for those
+    seconds (nobody was using it, and it may go on by itself).
+    Not so when memory had run out, or when the page's own CPU was high.
+  * **Such code, or a window in use**: a real freeze, go on.
 * `~/.flow/logs/main_desktop/renderer-failures/*.json`: one report per freeze (`_hang`) or crash (`_crash`), the time
   in the name in UTC. Read `systemMemory` (KB; on macOS low free memory is normal, on Windows it is not),
   `jsCallStack`, `visibility`, `heartbeatGaps`, `machineProcesses`. Read all of them, not one: when do they come?
   `jsCallStack` is the code the page was stuck in: name it. When there is none, its `error` says what that means, and
   the page's own `cpuPercent` in `processes` tells a busy page from a waiting one (0 in every process: not measured).
+  **"page holds N MB in RAM"** in the sweep's line: a working page holds hundreds. Only tens means the computer had pushed
+  it out to disk, so memory ran out: that proves it, on macOS too, where low free memory alone does not.
+  `machineProcesses`, or its `lastSample` from up to five minutes earlier, names the programs that held the memory: that
+  answers "what was running?". Say which, and what it was doing if a log here shows it.
 * **The two minutes before each freeze**, in the desktop log and the server log together: which screen or terminal was
-  opened, what started, how much it had to load. The same thing before every freeze is your first suspect.
+  opened, what started, how much it had to load. The same thing before every freeze is a suspect only when it is
+  **not** there at quiet times: look at a few. Someone who works in terminals all day has one open before every freeze.
 * A terminal's saved output is `~/.flow/instances/$INST/records/shell/<id>/data/*.pty`: its size, and what was printed at
   that minute, answer "what was it printing?". Read it, say in a line what it shows, and never copy it into your
   evidence: it is the content of the person's work.
-* `~/.flow/logs/main_desktop/*.log` around that minute: `[hang]`, `process gone`, `Flowpad starting`.
+* `~/.flow/logs/main_desktop/*.log` around that minute: `[hang]`, `process gone`, `Flowpad starting`. `[window] entered`
+  and `[window] left` say whether the person was in Flowpad or in another app. An older desktop does not write them; a
+  freeze report's `windowFocused: false` answers it for that moment: they were not using Flowpad. That is enough, do not
+  ask them whether the window was covered.
 * `$LOGS/server/` and `$LOGS/monitor/`: the file whose run **covers that minute**, some ten minutes back.
   `loop resumed after Ns stall` is the computer waking up or a blocked backend; `total_sessions=N` is how many
   terminals were open.
@@ -123,22 +145,33 @@ needs_action --cause flowpad`, and `--fix` says the change. If what they ask for
 
 ## 4. Do not stop at the first thing you find
 
+* **What Flowpad says is a claim, not a fact.** "Stopped responding", "not connected", "failed", "signed out": before you
+  look for why it happened, find what decided it, what it looked at, and whether anything else recorded then agrees.
+  Flowpad being wrong is a cause like any other.
 * **Why did that happen?** Keep asking until the answer is something a person can fix. "The window froze" is the symptom;
   "memory ran out" is a step; "each closed tab leaves its terminal running, 22 were open" is a cause.
 * **Try to break your own answer.** Does it explain everything they described, and the time? Was the same thing there on
-  days when nothing went wrong? If yes, it is not the cause.
+  days when nothing went wrong? If yes, it is not the cause. Go and look at such a time; do not assume.
 * **Two things at the same time are not yet cause and effect.** Memory is low and typing is slow: measure the slow thing
   itself, or find it slow when memory was low and quick when it was not.
 * **Your proof carries the time of the problem.** A log line from ten minutes earlier, or from a run that ended well, is
   not proof of it.
 * **A question you would ask is first a question to this computer.** Look for its answer here before you write it down.
+  What a log, a report, the database or a file here can answer is never left for the helper to ask the person: were they
+  in Flowpad, which screen, which version, when, how often. Not written here? Say where you looked.
 * **Say what is proven and what is likely**, in those words, and in the title too: a cause you did not prove starts
   "Likely:" there, with `--proven no`. `--cause` still says whose problem it is, `unknown` when you cannot tell.
 
 ## 5. What the helper gets
 
 In the report: the cause and what proves it, when it happened and how often, what you ruled out, and the fix or the next
-step. If something is missing, the one exact question to ask or file to get.
+step. If something is missing, the one exact question to ask or file to get. A question is about what only the person
+knows, what they did or saw, in their words and with two or three ready answers: "What did you see before it closed: a white
+window, a frozen page, or nothing unusual?" Never "what was the agent printing?", nor whether they were in Flowpad.
+
+**While the cause is not proven, do not tell the person to close, delete, reinstall or stop using something** to be rid of
+the problem: a guess costs them work and changes what the helper finds. Their step is then to go on as usual, and the
+helper goes on checking.
 
 When you were given a folder for evidence, write into it the few excerpts that prove the cause, with the shell: one
 file per point, named for what it shows (`1-window-froze-18-41.log`), at most 300 lines each, the time left on every

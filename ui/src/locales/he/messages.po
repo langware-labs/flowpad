@@ -559,10 +559,6 @@ msgstr ""
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {חבילה אחת לא מעודכנת} other {# חבילות לא מעודכנות}}"
 
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#~ msgid "{0, plural, one {# person can talk to it, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people can talk to it, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
-#~ msgstr "{0, plural, one {אדם # יכול לדבר איתו, והגישה שלו נשמרת גם כשהשיתוף כבוי. אפשר להסיר אותו בכפתור שתפו, בעמוד הסוכן.} other {# אנשים יכולים לדבר איתו, והגישה שלהם נשמרת גם כשהשיתוף כבוי. אפשר להסיר אותם בכפתור שתפו, בעמוד הסוכן.}}"
-
 #. placeholder {0}: sharedWith.length
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "{0, plural, one {# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
@@ -3804,10 +3800,6 @@ msgstr "אי אפשר להוסיף כאן תגובה."
 msgid "A contact with no email address cannot be copied."
 msgstr "אי אפשר לצרף איש קשר שאין לו כתובת אימייל."
 
-#: src/pages/entry/OpenPcLanding.tsx
-#~ msgid "A conversation with this agent, in your Flowpad account."
-#~ msgstr "שיחה עם הסוכן הזה, בחשבון Flowpad שלכם."
-
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "a credential"
 msgstr "פרטי גישה"
@@ -4084,6 +4076,7 @@ msgstr "שרת במחשב שלכם"
 msgid "a server someone else hosts"
 msgstr "שרת שמארח מישהו אחר"
 
+#: src/components/task-receive/use-shared-project-set-up.ts
 #: src/components/task-receive/use-shared-project-set-up.ts
 msgid "a shared project"
 msgstr "פרויקט משותף"
@@ -4809,6 +4802,7 @@ msgstr "הוספת אנשים"
 msgid "Add people — pick a person or type an email"
 msgstr "הוספת אנשים — בחרו אדם או הקלידו אימייל"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 msgid "Add people by name or email…"
 msgstr "הוספת אנשים לפי שם או אימייל…"
@@ -5167,6 +5161,7 @@ msgstr "סוכן"
 #: src/components/automations/automation-words.ts
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/contact-picker/ContactPicker.tsx
+#: src/components/conversation/InviteCard.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -6214,14 +6209,6 @@ msgstr "כל מי שיש לו את הקישור יכול לפתוח."
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Anyone with the link can run it"
 #~ msgstr "כל מי שיש לו את הקישור יכול להפעיל אותו"
-
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-#~ msgid "Anyone with the link can sign in and talk to it."
-#~ msgstr "כל מי שיש לו את הקישור יכול להיכנס לחשבון ולדבר איתו."
-
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-#~ msgid "Anyone with the link can talk to it."
-#~ msgstr "כל מי שיש לו את הקישור יכול לדבר איתו."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Anyone with the link can view"
@@ -8200,8 +8187,12 @@ msgid "Can decrypt"
 msgstr "יכול לפענח"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-#~ msgid "Can view"
-#~ msgstr "יכול לצפות"
+msgid "Can edit"
+msgstr "יכול לערוך"
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "Can view"
+msgstr "יכול לצפות"
 
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 msgid "Can view this agent, from when it was shared directly:"
@@ -8374,6 +8365,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/token-plan/AllocateDialog.tsx
 #: src/components/token-plan/SetBudgetSheet.tsx
+#: src/components/version-choice/VersionChoiceHost.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/components/wizard/WizardHost.tsx
 #: src/components/workspace/workspace-switcher.tsx
@@ -10268,6 +10260,10 @@ msgstr "commit לכל השינויים הממתינים ודחיפה"
 #~ msgid "commit and push, then deploy"
 #~ msgstr "בצעו commit ו-push ואז פרסו"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "Commit and share"
+msgstr "ביצוע commit ושיתוף"
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Commit Attribution"
 msgstr "ייחוס הקומיט"
@@ -11285,6 +11281,10 @@ msgstr "לא ניתן להקצות"
 #: src/components/assets/editor/task/TaskAttachments.tsx
 msgid "Could not attach {name}"
 msgstr "לא ניתן היה לצרף את {name}"
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "could not be added"
+msgstr "לא ניתן היה להוסיף"
 
 #. placeholder {0}: a.name
 #. placeholder {0}: members[0].parent_name || parent
@@ -12546,6 +12546,7 @@ msgstr "לא ניתן להגדיר את Git"
 #~ msgid "Could not set up vault {vault}"
 #~ msgstr "לא ניתן היה להגדיר את הכספת {vault}"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Could not share"
@@ -15180,6 +15181,7 @@ msgstr "הושלם"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/SharePeople.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
@@ -15596,15 +15598,6 @@ msgstr "לדוגמה, /path/to/script.sh או if [[ \"$tool_input\" == *.md ]]; 
 #: src/components/assets/editor/agent-profile/AgentSettings.tsx
 msgid "each channel's own pace"
 msgstr "הקצב של כל ערוץ"
-
-#: src/pages/entry/OpenPcLanding.tsx
-#~ msgid "Each code lets one person in."
-#~ msgstr "כל קוד מכניס אדם אחד."
-
-#: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-#~ msgid "Each code lets one person sign in and talk to it. Give one code to each user."
-#~ msgstr "כל קוד מאפשר לאדם אחד להיכנס לחשבון ולדבר איתו. יש לתת קוד אחד לכל משתמש."
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
@@ -16622,6 +16615,10 @@ msgstr "כל מי שבצוות {teamName} יקבל את הפרויקט שתבח�
 msgid "Everyone who installed it has it under the old name. They stop getting updates until they install it again."
 msgstr "אצל כל מי שהתקין הוא נשאר בשם הישן. הם יפסיקו לקבל עדכונים עד שיתקינו שוב."
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#~ msgid "Everyone you add talks to this agent in their own conversation. They do not enter its machine."
+#~ msgstr "כל מי שתוסיפו מדבר עם הסוכן הזה בשיחה משלו, ולא נכנס למכונה שלו."
+
 #: src/components/assets/editor/agent-profile/SharePeopleDialog.tsx
 #~ msgid "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
 #~ msgstr "כל מי שתוסיפו עובד עם אותו סוכן, על אותה מכונה. ההזמנה שלהם פותחת איתו שיחה."
@@ -16647,10 +16644,6 @@ msgstr "כל מי שיקבל גישה יוכל לקרוא את המפתחות ש
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Everyone you let in works on the same machine, and can see and change everything on it."
 msgstr "כל מי שיקבל גישה עובד על אותה מכונה, ויכול לראות ולשנות כל מה שנמצא בה."
-
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-#~ msgid "Everyone you let in works with the same agent, on the same machine, in their own conversation."
-#~ msgstr "כל מי שתכניסו עובד עם אותו סוכן, על אותה מכונה, בשיחה משלו."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -21402,6 +21395,10 @@ msgstr "השם שלו עובד בכל מקום"
 #~ msgid "its own servers"
 #~ msgstr "שרתים משלו"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "its project"
+msgstr "הפרויקט שלו"
+
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
 msgstr "הקישור הציבורי או קודי ההזמנה שלו פתוחים. אם תשאירו אותם, מי שמחזיק באחד מהם ייכנס למכונה שלך ויוכל להשתמש בקבצים ובטרמינל שלה כמוך. אם תבטלו אותם, הם יפסיקו לעבוד; אפשר לשתף חדשים אחר כך."
@@ -21506,6 +21503,7 @@ msgid "Keep in project"
 msgstr "שמרו בפרויקט"
 
 #: src/components/conversation/SealedTypedCard.tsx
+#: src/components/version-choice/VersionChoiceHost.tsx
 msgid "Keep mine"
 msgstr "להשאיר את שלי"
 
@@ -21541,6 +21539,10 @@ msgstr "השארת הכרטיסייה פתוחה"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr "לשמור את הערכים ב-"
+
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "Keep theirs"
+msgstr "להשאיר את שלהם"
 
 #: src/components/project-plugins/ReleaseDialog.tsx
 msgid "Keep them for now"
@@ -37158,6 +37160,10 @@ msgstr "הגדרת LLM"
 msgid "Set up project"
 msgstr "הגדירו את הפרויקט"
 
+#: src/components/task-receive/IncomingProjectDialog.tsx
+msgid "Set up the project to open the agent"
+msgstr "כדי לפתוח את הסוכן, הגדירו את הפרויקט"
+
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 msgid "Set value"
@@ -37325,6 +37331,7 @@ msgstr ""
 
 #: src/components/artifacts/artifact-card.tsx
 #: src/components/assets/editor/agent-profile/AgentPublished.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
@@ -37355,8 +37362,8 @@ msgid "Share {0} over Git"
 msgstr "לשתף את {0} דרך Git"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-#~ msgid "Share {agentName}"
-#~ msgstr "שיתוף {agentName}"
+msgid "Share {agentName}"
+msgstr "שיתוף {agentName}"
 
 #: src/components/organization/budgets/OrgSharePanel.tsx
 msgid "Share {orgName}"
@@ -37537,6 +37544,10 @@ msgstr "משותפת בענן עם {0}"
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Shared with {0}"
 msgstr "משותף עם {0}"
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "Shared with <0>{sharedWith}</0>"
+msgstr "שותף עם <0>{sharedWith}</0>"
 
 #: src/components/items/ItemsSection.tsx
 #~ msgid "Shared with me"
@@ -38048,10 +38059,6 @@ msgstr "היכנסו כדי להוסיף מחשבים"
 #: src/pages/entry/InstallLanding.tsx
 msgid "Sign in to choose one of your GitHub repositories."
 msgstr "התחברו כדי לבחור אחד מהריפוזיטוריים שלכם ב-GitHub."
-
-#: src/pages/entry/OpenPcLanding.tsx
-#~ msgid "Sign in to continue"
-#~ msgstr "היכנסו כדי להמשיך"
 
 #: src/pages/hub-home/HubHome.tsx
 msgid "Sign in to create sandboxes"
@@ -38648,9 +38655,9 @@ msgstr "יש דברים שדורשים תשומת לב."
 msgid "Someone"
 msgstr "מישהו"
 
-#: src/pages/entry/OpenPcLanding.tsx
-#~ msgid "Someone else already used this code. Ask whoever gave it to you for a new one."
-#~ msgstr "מישהו אחר כבר השתמש בקוד הזה. בקשו קוד חדש ממי שנתן לכם אותו."
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "Someone else changed the same lines"
+msgstr "מישהו אחר שינה את אותן שורות"
 
 #: src/lib/publish-state.ts
 msgid "Someone else changed the same thing. Let the assistant merge the two versions."
@@ -40201,10 +40208,6 @@ msgstr "לוקח יותר זמן מהרגיל ({0} שניות ללא עדכון)
 msgid "Talk to the agent from this browser."
 msgstr "דברו עם הסוכן מהדפדפן הזה."
 
-#: src/pages/entry/OpenPcLanding.tsx
-#~ msgid "Talk to this agent"
-#~ msgstr "דברו עם הסוכן הזה"
-
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "talks to the customer"
 msgstr "מדבר עם הלקוח"
@@ -40688,6 +40691,10 @@ msgstr "הסוכן שאל שאלה — יש לענות עליה בטרמינל."
 msgid "The agent has background work running. It cannot move to the terminal with you."
 msgstr "לסוכן יש עבודה שרצה ברקע. היא לא יכולה לעבור איתכם לטרמינל."
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "The agent is part of the project <0>{projectName}</0>, so the whole project is shared."
+msgstr "הסוכן הוא חלק מהפרויקט <0>{projectName}</0>, ולכן כל הפרויקט משותף."
+
 #: src/components/terminal/interactive-terminal/SurfaceSwitchWaitNotice.tsx
 msgid "The agent is still working, or waiting for your answer in the terminal. The session will switch over as soon as it finishes."
 msgstr "הסוכן עדיין עובד, או מחכה לתשובה שלכם בטרמינל. הסשן יעבור ברגע שהוא יסיים."
@@ -40902,10 +40909,6 @@ msgid "The code stops working, and whoever came in with it is out."
 msgstr "הקוד יפסיק לעבוד, ומי שנכנס בעזרתו יוצא מהמכונה."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#~ msgid "The code stops working, and whoever it let in can no longer talk to the agent."
-#~ msgstr "הקוד יפסיק לעבוד, ומי שנכנס בעזרתו לא יוכל יותר לדבר עם הסוכן."
-
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The code stops working."
 msgstr "הקוד יפסיק לעבוד."
 
@@ -40916,10 +40919,6 @@ msgstr "הקודים מפסיקים לעבוד והמכונות שלהם נמח�
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The codes stop working, and whoever came in with them is out."
 msgstr "הקודים יפסיקו לעבוד, ומי שנכנס בעזרתם יוצא מהמכונה."
-
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#~ msgid "The codes stop working, and whoever they let in can no longer talk to the agent."
-#~ msgstr "הקודים מפסיקים לעבוד, ומי שנכנס בעזרתם לא יוכל יותר לדבר עם הסוכן."
 
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "The comment could not be written into this document."
@@ -41447,6 +41446,10 @@ msgstr "הפרויקט מצהיר על אותם משתנים; הערכים של�
 msgid "The project does not work without it"
 msgstr "הפרויקט לא יעבוד בלעדיו"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "The project has changes that are not in git yet. Commit and push them to share it."
+msgstr "בפרויקט יש שינויים שעדיין לא ב-git. כדי לשתף, צריך לבצע להם commit ו-push."
+
 #: src/components/project-plugins/PluginSettings.tsx
 msgid "The project has no GitHub repository yet."
 msgstr "לפרויקט אין עדיין מאגר ב־GitHub."
@@ -41916,6 +41919,10 @@ msgstr "אי אפשר לפתוח את הערכים האלה כאן — יש לב
 msgid "They"
 msgstr "הצד השני"
 
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "They already published theirs. Choose which to keep. Everything else you both changed stays."
+msgstr "השינוי שלהם כבר פורסם. בחרו איזו גרסה לשמור. כל שאר השינויים של שניכם נשארים."
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "They approve the steps and what you sent along, describe the issue, and decide whether the result is sent to you."
 msgstr "הם מאשרים את השלבים ואת מה ששלחתם, מתארים את הבעיה, ומחליטים אם התוצאה תישלח אליכם."
@@ -41934,13 +41941,25 @@ msgstr ""
 msgid "They are still in the list — Execute to try again."
 msgstr "הם עדיין ברשימה — יש ללחוץ על «הרצה» כדי לנסות שוב."
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
+msgstr "הם יכולים לשנות את הפרויקט ולפרסם גרסאות חדשות. הפריסות שלכם יריצו את הגרסאות האלה, עם המפתחות שלכם."
+
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 msgid "They can no longer view this agent. To give access again, share one of its deployments."
 msgstr "לא תהיה להם יותר אפשרות לצפות בסוכן הזה. כדי לתת גישה שוב, אפשר לשתף אחת מהפריסות שלו."
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "They can open the project and run its agents on their own computer."
+msgstr "הם יכולים לפתוח את הפרויקט ולהריץ את הסוכנים שלו במחשב שלהם."
+
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "They get the invitation as a message."
 msgstr ""
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "They got a message that opens {agentName} in the project."
+msgstr "נשלחה אליהם הודעה שפותחת את {agentName} בתוך הפרויקט."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #~ msgid "They open the link and type the code."
@@ -41953,6 +41972,10 @@ msgstr ""
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "They reported"
 msgstr "הם דיווחו"
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "They see the project's files, its other agents and the names of its conversations. Keys and .env files are not shared."
+msgstr "הם רואים את קובצי הפרויקט, את הסוכנים האחרים שלו ואת שמות השיחות שלו. מפתחות וקובצי ‎.env לא משותפים."
 
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "They were added before, and could not be given access again."
@@ -45873,6 +45896,10 @@ msgstr "מה עוד חסר במכונה {0}"
 #: src/components/conversation/context-files.ts
 msgid "What the check found on this computer: status, findings, versions."
 msgstr "מה שנמצא בבדיקה במחשב הזה: סטטוס, ממצאים, גרסאות."
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "What they can do"
+msgstr "מה הם יכולים לעשות"
 
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "What this agent recommends, or enforces, for whoever runs it. All optional."

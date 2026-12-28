@@ -64,6 +64,13 @@ describe('IncomingDeepLink — project/<id>/open redirects', () => {
     expect(h.notifyError).not.toHaveBeenCalled();
   });
 
+  it('a shared agent opens in its project, already installed here', () => {
+    landOn(`action=open&project_id=${PID}&opens=agent-${PID}`);
+
+    expect(String(h.openDock.mock.calls[0][0].toUrl())).toContain(`agent-${PID}`);
+    expect(window.location.search).not.toContain('opens');
+  });
+
   it('a project the hub refused says it is no longer available and opens nothing', () => {
     landOn(`action=open&project_id=${PID}&project_error=unavailable`);
 

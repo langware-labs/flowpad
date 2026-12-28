@@ -11,6 +11,7 @@ import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { isUserMachine, useSandboxes } from '@src/hooks/use-sandboxes';
+import { withVersionChoice } from '@src/components/version-choice/version-choice';
 import { errorMessage } from '@src/lib/error-message';
 import { useActivitySpec } from '@src/store/activity-store';
 
@@ -176,6 +177,8 @@ export function OwnMachineDeploy({
     }
   };
 
+  const deploy: Project['deploy'] = (args) => withVersionChoice(() => project.deploy(args));
+
   const deployOn = async (target: OwnMachine) => {
     keep(target);
     setSending(true);
@@ -190,7 +193,7 @@ export function OwnMachineDeploy({
         return setAsking({ ...move, openByLink, nodeId: target.nodeId });
       }
       onDeploying?.();
-      const data = await project.deploy({
+      const data = await deploy({
         nodeId: target.nodeId,
         deploymentId: target.deploymentId,
         confirmMove: target.move,

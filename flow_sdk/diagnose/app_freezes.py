@@ -29,6 +29,8 @@ AROUND_LINES = 120
 _PRIVATE = ("title", "history")
 _CHUNK = 64 * 1024
 _STAMP = re.compile(r"\[?(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
+#: The desktop asks the page to answer every few minutes and logs whether it did (``startHealthLog``, electron/main.js).
+_HEALTH = re.compile(r"\[health\] .*\bvisibility=(visible|hidden)\b.* page=(\S+)")
 
 
 class WindowFailure(NamedTuple):
@@ -42,21 +44,50 @@ class WindowFailure(NamedTuple):
         silent = (self.report.get("detail") or {}).get("silentMs")
         return self.at - (silent / 1000 if isinstance(silent, (int, float)) else 0)
 
+    @property
+    def stuck_in(self) -> Optional[str]:
+        """The code the page was stuck in, when the app caught it."""
+        stack = self.report.get("jsCallStack")
+        return stack if isinstance(stack, str) else None
+
+    @property
+    def doubtful(self) -> bool:
+        """Closed as frozen while the person was not using it, with nothing that shows the page was stuck: a page in
+        the background may simply not get to run."""
+        in_use = (self.report.get("visibility") or {}).get("windowFocused")
+        return self.report.get("kind") == "hang" and in_use is False and self.stuck_in is None
+
+    @property
+    def memory_users(self) -> str:
+        """The usual programs that held the most memory: at the failure, or in the app's sample up to five minutes
+        before it, since a computer that is stuck cannot list them."""
+        listed = self.report.get("machineProcesses") or {}
+        families = listed.get("families") or (listed.get("lastSample") or {}).get("families") or {}
+        top = sorted(((f.get("memKB") or 0, name) for name, f in families.items()), reverse=True)[:3]
+        return ", ".join(f"{name} {kb / (1 << 20):.1f} GB" for kb, name in top)
+
     def describe(self) -> str:
-        """One line: when (this computer's clock), on which screen, and what the page was doing."""
+        """One line: when (this computer's clock), on which screen, whether it was in use, and what the page was
+        doing."""
         r = self.report
+        seen = r.get("visibility") or {}
         free = (r.get("systemMemory") or {}).get("free")
         stack = r.get("jsCallStack")
         page = next((p for p in _listed(r.get("processes")) if p.get("pid") == r.get("rendererPid")), {})
         said = [
             hide_personal(str(r.get("url") or "")),
+            {True: "window in use", False: "window not in use"}.get(seen.get("windowFocused"), ""),
+            f"page {seen['page']}" if seen.get("page") else "",
             f"{round(free / 1024)} MB free" if isinstance(free, (int, float)) else "",  # systemMemory is in KB
+            f"most memory: {self.memory_users}" if self.memory_users else "",
             f"page CPU {round(page['cpuPercent'])}%" if page.get("cpuPercent") else "",
+            f"page holds {round(page['workingSetKB'] / 1024)} MB in RAM" if page.get("workingSetKB") else "",
         ]
         if r.get("kind") == "crash":  # a crashed page is gone: it has a reason, never a stack
             said.append(f"reason: {(r.get('detail') or {}).get('reason') or 'unknown'}")
-        elif isinstance(stack, str):
-            said.append("stack: " + hide_personal(" | ".join(s.strip() for s in stack.strip().splitlines()[:3])))
+        elif self.stuck_in:
+            lines = self.stuck_in.strip().splitlines()[:3]
+            said.append("stack: " + hide_personal(" | ".join(line.strip() for line in lines)))
         else:
             said.append(f"no stack ({(stack or {}).get('error') or 'the report does not say why'})")
         return f"{_local(self.silent_since)} {r.get('kind')}: " + ", ".join(s for s in said if s)
@@ -86,6 +117,26 @@ def window_failures(settings) -> list[WindowFailure]:
         if time.time() - at <= WINDOW_S:
             found.append(WindowFailure(at, path, report))
     return sorted(found, key=lambda f: f.at)
+
+
+def unanswered(settings) -> dict[str, tuple[int, int]]:
+    """In the last ``WINDOW_S``, how many of the app's regular questions the page left unanswered, out of how many, for
+    a visible page and for a hidden one: what is normal on this computer, to hold a freeze against."""
+    since = time.time() - WINDOW_S
+    counts: dict[str, tuple[int, int]] = {}
+    for path in desktop_logs(settings).glob("[0-9]*"):
+        try:
+            if path.stat().st_mtime < since:
+                continue
+            with path.open(encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    sample = _HEALTH.search(line)
+                    if sample and (_time_of(line) or 0) >= since:
+                        silent, asked = counts.get(sample[1], (0, 0))
+                        counts[sample[1]] = (silent + (sample[2] == "no-answer"), asked + 1)
+        except OSError:
+            continue
+    return counts
 
 
 def failure_logs(settings) -> list[LogTail]:

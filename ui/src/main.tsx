@@ -12,6 +12,7 @@ import { initLocale } from '@src/contexts/locale-context';
 import { LocaleProviders } from '@src/contexts/LocaleProviders';
 import { ErrorDetailsDialog } from '@src/notifications';
 import { AskForHelpHost } from '@src/components/help/AskForHelpHost';
+import { VersionChoiceHost } from '@src/components/version-choice/VersionChoiceHost';
 import '@src/tabs/agentic-process-tab-adapter';
 import { router } from './router';
 import { NavigationActions } from '@src/navigation/NavigationActions';
@@ -123,6 +124,7 @@ async function init() {
               when the error screen's stethoscope needs this host. One instance
               here serves both the app and every error boundary. */}
           <AskForHelpHost />
+          <VersionChoiceHost />
           <ErrorDetailsDialog />
         </LocaleProviders>
       </ThemeProvider>

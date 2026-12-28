@@ -901,6 +901,14 @@ export class Agent extends APIEntity<Agent> {
   }
 
   /**
+   * Publish this agent's project as it is on this computer, for members to clone: what goes before sharing the agent.
+   * `commitChanges` commits and pushes a git project's changes first; without it they are refused (`not_committed`).
+   */
+  async publishForSharing({ commitChanges }: { commitChanges: boolean }): Promise<void> {
+    await this.post('publish_for_sharing', { commit_changes: commitChanges });
+  }
+
+  /**
    * The Agent's mailbox and the local source polling it.
    *
    * An Agent HOLDS a mailbox; it is not one. These five are the whole of the

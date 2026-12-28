@@ -101,12 +101,12 @@ async def test_git_backed_asset_files_go_to_the_hub_without_being_asked(monkeypa
     [
         ("project", None, Route.LOCAL),
         ("project", "https://github.com/acme/movies.git", Route.LOCAL),
-        ("project", "https://hub.example/api/v1/graph/git_repo/1/git", Route.PROXY),  # a member's checkout
+        ("project", "https://hub.example/api/v1/graph/git_repo/1/git", Route.LOCAL),  # a member's checkout
         ("elsewhere", None, Route.PROXY),
     ],
 )
-async def test_a_published_agent_is_edited_in_its_authors_folder(monkeypatch, tmp_path, folder, remote, expected):
-    """The next publish makes the hub's copy a copy of this folder: an edit made only on the hub would be lost."""
+async def test_a_published_agent_is_edited_in_its_projects_folder(monkeypatch, tmp_path, folder, remote, expected):
+    """The author's folder or another member's: an edit is made in it, and reaches the others when it is published."""
     monkeypatch.setattr("flow_sdk.server.routes._hub_reflect.is_local_mode", lambda: False)
     mount, home = tmp_path / "project", tmp_path / folder / "agentic-assets" / "agent" / "movie"
     mount.mkdir()

@@ -1200,6 +1200,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
        * from `is_notification_required`, which is the recipient's preference.
        */
       notifyByEmail?: boolean;
+      /** The asset of this project that is being shared (an agent): the message and the email name and open it. */
+      opens?: TypeId;
     },
   ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
@@ -1212,6 +1214,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
       ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
       ...(opts?.transfer ? { transfer: true, roles_to_keep: normalizeRetainedRoles(opts.rolesToKeep) } : {}),
       ...(opts?.notifyByEmail === false ? { notify_by_email: false } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;
@@ -1231,12 +1234,19 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Direction, since it is easy to get backwards: this makes `principal` a MEMBER
    * OF this entity (a class inside a school), not the other way round.
    */
-  public async addGroupMember(principal: TypeId, roles: string[] | string = ['reader']): Promise<void> {
+  public async addGroupMember(
+    principal: TypeId,
+    roles: string[] | string = ['reader'],
+    /** As on {@link inviteMember}. */
+    opts?: { callbackOverride?: string; opens?: TypeId },
+  ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
     info.hubReflect = true; // membership change is hub-owned — reflect to the hub
     info.bodyParameters = {
       principal: `${principal.type}-${principal.id}`,
       invitation_targets: [{ typeid: `${this.typeId.type}-${this.typeId.id}`, roles: normalizeMembershipRoles(roles) }],
+      ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;

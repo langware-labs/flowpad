@@ -1,10 +1,14 @@
+from pathlib import Path
+
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.app.actions.membership_sync import MEMBERSHIP_MIRROR_TYPES
+from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_bridge import HubWsBridge
 from flow_sdk.schema.type_info import register_all
+from tests.unit.agent._seed import seed_agent, seed_project
 
 register_all()
 
@@ -77,3 +81,44 @@ async def test_hub_row_delete_without_payload_removes_the_mirror(entity_type):
 
     await bridge._on_data_op({"op": "delete", "to_entity": f"{entity_type}-{entity_id}", "data": None})
     assert await cls.get_one({"id": entity_id}) is None
+
+
+async def test_an_agent_a_member_published_brings_its_projects_files(monkeypatch):
+    project, agent = mint_uuid(), mint_uuid()
+    updated = []
+    monkeypatch.setattr(
+        Project, "schedule_files_update", classmethod(lambda _cls, project_id: updated.append(project_id))
+    )
+    row = {"id": agent, "type": "agent", "name": "monitoring", "parent_type_id": f"project-{project}"}
+
+    async def announced(**fields):
+        frame = {"op": "child_updated", "to_entity": f"project-{project}", "from_entity": f"agent-{agent}"}
+        await HubWsBridge()._on_data_op({**frame, "data": {**row, **fields}})
+
+    await announced()
+    assert updated == [], "its files are in no hub repository"
+    await announced(git_origin={"kind": "hub_repo", "repo": f"git_repo-{mint_uuid()}", "rel_path": "agent"})
+    assert updated == [project]
+
+
+async def test_an_agent_of_a_project_kept_here_is_never_written_from_its_hub_row(tmp_path, monkeypatch):
+    """The hub's row carries the hub's defaults: written here it changed the member's file, or made a second copy
+    of a new agent outside the project. Its files bring both."""
+    updated = []
+    monkeypatch.setattr(Project, "schedule_files_update", classmethod(lambda _cls, _id: updated.append(_id)))
+    project = await seed_project(tmp_path / "shared", remote=True)
+    agent = await seed_agent(Path(project.fs_storage_mount_path), "monitoring", project_id=project.id)
+    document = Path(agent.asset_ref) / "agent.json"
+    before = document.read_bytes()
+
+    async def announced(op, agent_id, name):
+        origin = {"kind": "hub_repo", "repo": f"git_repo-{mint_uuid()}", "rel_path": f"agentic-assets/agent/{name}"}
+        row = {"id": agent_id, "type": "agent", "name": name, "machine_size": "sm", "git_origin": origin}
+        frame = {"op": op, "to_entity": str(project.typeid), "from_entity": f"agent-{agent_id}"}
+        await HubWsBridge()._on_data_op({**frame, "data": {**row, "parent_type_id": str(project.typeid)}})
+
+    await announced("child_updated", agent.id, "monitoring")
+    assert document.read_bytes() == before
+    await announced("child_created", new := mint_uuid(), "reporter")
+    assert await Agent.get_one({"id": new}) is None
+    assert updated == [project.id, project.id]

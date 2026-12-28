@@ -73,10 +73,13 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedTeamSpec,
 )
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.utils.git_folder import OnConflict
 from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
+    from flow_sdk.assets.hub_repo_sync import HubRepoMirror
     from flow_sdk.assets.scanning import AssetCandidate
+    from flow_sdk.builtin.agent import Agent
     from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex
     from flow_sdk.schema.data_spec.flow_json_spec import DependencyState
     from flow_sdk.schema.data_spec.git_share_spec import GitShare
@@ -450,6 +453,10 @@ def _with_hosted_origin(row: dict) -> dict:
 
 
 _STAKEHOLDERS_LOCKS = new_registry()
+
+#: Projects whose files are being updated from the hub, and those with something newer to take.
+_FILES_UPDATE_RUNNING: set[str] = set()
+_FILES_UPDATE_WANTED: set[str] = set()
 
 
 async def _hub_roster(project_id: str) -> list[dict]:
@@ -2123,6 +2130,33 @@ class Project(SetupSkippable, Entity):
         await self.save()
         return True
 
+    async def publish_current(
+        self, actor: "TypeId", *, agent: "Agent | None" = None, commit_changes: bool = False
+    ) -> None:
+        """Publish this computer's copy of the project, with *agent* registered in it: what a deployment update and
+        sharing an agent send. ``commit_changes`` commits and pushes its checkout's changes before; without it they
+        are refused (``AssetPublishError``)."""
+        if commit_changes and await self.has_work_to_push():
+            await self.commit_and_push()
+        await self.ensure_on_hub()
+        if agent is not None:
+            await agent.ensure_on_hub(actor, force=True)
+        else:
+            await self.publish_files_to_hub()
+
+    async def serve_files_from_hub(self) -> None:
+        """Members clone the project's published copy, not its owner's own repository, which they may have no access
+        to. Only the owner sets it: when another member shares, the project keeps the origin it has."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        hosted = await HubProxy.call("POST", BuiltinEntityType.PROJECT, str(self.id), "hosted_repo", payload={})
+        try:
+            await self._set_hub_origin(HubRepoOrigin(repo=hosted["repo"], rel_path="."))
+        except HubError as exc:
+            if exc.http_status != 403:
+                raise
+
     async def share(
         self,
         invitees: Optional[List["ShareInvitee"]] = None,
@@ -2214,61 +2248,174 @@ class Project(SetupSkippable, Entity):
             if dep.required and dep.parsed.kind == "file"
         ]
 
-    async def publish_files_to_hub(self) -> HubRepoOrigin:
+    async def publish_files_to_hub(self, *, on_conflict: OnConflict = OnConflict.UNDO) -> HubRepoOrigin:
         """Put the project folder into this project's hub-hosted repository and make that
         the hub row's origin. The LOCAL row keeps its own git origin: only recipients read
-        the hub's. Git ignore rules apply even when the folder is not a checkout."""
-        from flow_sdk.assets.hub_repo_sync import HubRepoMirror, mirror_root, sync_project_with_hub  # noqa: PLC0415
+        the hub's. Git ignore rules apply even when the folder is not a checkout.
+
+        What other members published meanwhile is kept, and written into the folder here. ``on_conflict``
+        says whose version stays where both changed the same lines; by default that refuses the publish."""
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import remember_project, sync_project_with_hub  # noqa: PLC0415
         from flow_sdk.builtin.asset_publishing import actor_author  # noqa: PLC0415
-        from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.transport.hub_http import hub_graph_url  # noqa: PLC0415
 
         mount = Path(self.fs_storage_mount_path or "")
         repo = await HubProxy.call("POST", BuiltinEntityType.PROJECT, self.id, "hosted_repo", payload={})
         if not repo or not repo.get("repo"):
             raise RuntimeError("The hub has no repository for this project")
         origin = HubRepoOrigin(repo=repo["repo"], rel_path=".")
-        token = resolve_hub_api_key(require_live=True)
-        if not token:
+        mirror = self._hub_mirror(origin, repo.get("default_branch") or "main")
+        if mirror is None:
             raise RuntimeError("Cloud login required to share through the hub repository")
         request_info = get_current_request_info()
         actor = request_info.someone_typeid if request_info else None
-        await sync_project_with_hub(
-            mirror=HubRepoMirror(
-                root=mirror_root(origin.repo_id),
-                # This desktop's own hub URL, not the hub's ``clone_url``: the hub spells it
-                # with ITS external host, which a box behind a proxy (Docker) cannot reach.
-                clone_url=hub_graph_url("git_repo", origin.repo_id, "git"),
-                branch=repo.get("default_branch") or "main",
-                token=token,
-            ),
-            checkout=mount,
-            author=actor_author(actor),
-            project_typeid=str(self.typeid),
-        )
+        try:
+            synced = await sync_project_with_hub(
+                mirror=mirror,
+                checkout=mount,
+                author=actor_author(actor),
+                project_typeid=str(self.typeid),
+                on_conflict=on_conflict,
+            )
+        except AssetPublishError as exc:
+            exc.data["project_id"] = str(self.id)  # whose files the person is asked to choose between
+            raise
+        await asyncio.to_thread(remember_project, origin.repo_id, repo=origin.repo, project_id=str(self.id))
+        if synced.came_home:
+            await self._files_came_home(mirror, origin.repo_id)
+            if await self.has_work_to_push():  # the merge is a commit its own remote does not hold yet
+                await self.commit_and_push()
         # No origin write: the hub serves a hosted project's own repo as its origin.
         return origin
+
+    @action.post(action_name="keep-version")
+    async def keep_version_action(self) -> "ApiResponse":
+        """`POST /project/<id>/keep-version {keep: mine | theirs}` — publish the project's files after a publish
+        was refused as ``asset_conflict``, keeping that version of the lines both people changed."""
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() if request_info else None) or {}
+        keep = body.get("keep")
+        if keep not in (OnConflict.MINE, OnConflict.THEIRS):
+            return ApiFailResponse(message="keep is mine or theirs", status_code=400)
+        try:
+            await self.publish_files_to_hub(on_conflict=OnConflict(keep))
+        except AssetPublishError as exc:
+            return ApiFailResponse(
+                message=exc.actionable, status_code=exc.status_code, data={"code": str(exc.code), **exc.data}
+            )
+        except HubError as exc:
+            return exc.fail_response("Could not publish the project")
+        return ApiSuccessResponse(data={"kept": keep})
+
+    @staticmethod
+    def _hub_mirror(origin: HubRepoOrigin, branch: str = "main") -> "HubRepoMirror | None":
+        """This computer's mirror of a hub-hosted repo; None when it is signed out of the cloud."""
+        from flow_sdk.assets.hub_repo_sync import HubRepoMirror, mirror_root  # noqa: PLC0415
+        from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
+        from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
+        from flow_sdk.cloud_client.transport.hub_http import hub_graph_url  # noqa: PLC0415
+
+        token = resolve_hub_api_key(require_live=True)
+        # This desktop's own hub URL, not the hub's ``clone_url``: the hub spells it
+        # with ITS external host, which a box behind a proxy (Docker) cannot reach.
+        clone_url = hub_graph_url("git_repo", origin.repo_id, "git")
+        if not token or not clone_url:
+            return None
+        return HubRepoMirror(
+            root=mirror_root(origin.repo_id),
+            clone_url=clone_url,
+            branch=branch,
+            token=token,
+            open_repo=GitRepo.local,
+        )
+
+    async def followed_repo(self) -> "HubRepoOrigin | None":
+        """The hub repo this computer's folder of the project follows, or None. A machine signed in as an agent
+        follows none: a deployment runs the version it was given until it is updated."""
+        from flow_sdk.assets.hub_repo_sync import synced_repo_of  # noqa: PLC0415
+        from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
+
+        mount = Path(self.fs_storage_mount_path or "")
+        if not self.remote or not mount.is_absolute() or not mount.is_dir():
+            return None
+        if (get_principal() or {}).get("type") == "identity":
+            return None
+        if isinstance(self.origin, HubRepoOrigin):
+            return self.origin
+        repo = await asyncio.to_thread(synced_repo_of, str(self.id))  # its author's folder: the repo it published to
+        return HubRepoOrigin(repo=repo, rel_path=".") if repo else None
+
+    async def update_files_from_hub(self) -> bool:
+        """Bring what other members published into this computer's folder; whether anything came. Publishes
+        nothing, and never writes over a change made here."""
+        from flow_sdk.assets.hub_repo_sync import update_folder_from_hub  # noqa: PLC0415
+
+        origin = await self.followed_repo()
+        mirror = self._hub_mirror(origin) if origin is not None else None
+        if mirror is None:
+            return False
+        if await update_folder_from_hub(mirror=mirror, checkout=Path(self.fs_storage_mount_path)) is None:
+            return False
+        await self._files_came_home(mirror, origin.repo_id)
+        return True
+
+    @classmethod
+    def schedule_files_update(cls, project_id: str) -> None:
+        """``update_files_from_hub`` detached: one at a time per project, and one more for what arrives meanwhile
+        (a single publish announces every asset it changed)."""
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        async def _run() -> None:
+            try:
+                while project_id in _FILES_UPDATE_WANTED:
+                    _FILES_UPDATE_WANTED.discard(project_id)
+                    project = await cls.get_one({"id": project_id})
+                    if project is not None:
+                        await project.update_files_from_hub()
+            except Exception as exc:  # noqa: BLE001 — offline, or no longer a member: the next open asks again
+                logging.warning("[project] %s: files not updated from the hub: %s", project_id, exc)
+            finally:
+                _FILES_UPDATE_RUNNING.discard(project_id)
+
+        _FILES_UPDATE_WANTED.add(project_id)
+        if project_id not in _FILES_UPDATE_RUNNING:
+            _FILES_UPDATE_RUNNING.add(project_id)
+            create_detached_task(_run(), name=f"project-files-update:{project_id}")
+
+    async def _files_came_home(self, mirror: "HubRepoMirror", repo_id: str) -> None:
+        """Files other members published were written into the folder: index them, and take them as published."""
+        from flow_sdk.assets.hub_repo_sync import refresh_synced_trees  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import _index_additional_dir  # noqa: PLC0415
+
+        await refresh_synced_trees(mirror, repo_id)
+        # A member's checkout is somebody else's repository: read only, as its set-up indexes it.
+        read_only = isinstance(self.origin, HubRepoOrigin)
+        await _index_additional_dir(
+            self.fs_storage_mount_path, read_only=read_only, project_id=str(self.id), own=True, prune=True
+        )
 
     async def _name_own_origin_on_hub(self) -> None:
         """Tell the hub where this project's own git repository is. The hub keeps ``git_origin``
         server-owned and drops it from the create body, so its owner names it through the project's
         ``git_origin`` action. A hub without that action still took it from the body: not fatal."""
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         if not isinstance(self.origin, GitOrigin):
             return
         try:
-            await HubProxy.call(
-                "POST",
-                BuiltinEntityType.PROJECT,
-                str(self.id),
-                "git_origin",
-                payload={"git_origin": self.origin.model_dump(mode="json")},
-            )
+            await self._set_hub_origin(self.origin)
         except HubError as exc:
             logging.warning("[project.share] the hub did not take %s's origin: %s", self.id, exc)
+
+    async def _set_hub_origin(self, origin: "GitOrigin | HubRepoOrigin") -> None:
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+        payload = {"git_origin": origin.model_dump(mode="json")}
+        await HubProxy.call("POST", BuiltinEntityType.PROJECT, str(self.id), "git_origin", payload=payload)
 
     # ── git share: members use the project's private GitHub repo through the hub ──
 
@@ -2818,28 +2965,24 @@ class Project(SetupSkippable, Entity):
     async def has_work_to_push(self) -> bool:
         """This project is a git checkout with changes not committed, or commits its remote lacks: a deploy
         refuses them."""
-        from flow_sdk.assets.hub_repo_sync import git_source_state  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import git_source_state, is_hub_checkout  # noqa: PLC0415
 
         root = self.fs_storage_mount_path
         state = await asyncio.to_thread(git_source_state, Path(root)) if root else None
-        return state is not None and state.refusal() is not None
+        if state is None or state.refusal() is None:
+            return False
+        # A member's checkout of the hub repo: the publish itself commits and pushes it.
+        return not (isinstance(self.origin, HubRepoOrigin) and is_hub_checkout(Path(root), self.origin.repo_id))
 
     async def commit_and_push(self) -> None:
         """Commit this checkout's changes and push them, so a deploy can run them. With no remote of its own the
         commit is the whole job: the hub repo is its remote. Raises with git's reason when it cannot."""
         from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError  # noqa: PLC0415
-        from flow_sdk.assets.hub_repo_sync import git_source_state, paths_to_commit  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import committable_paths, git_source_state  # noqa: PLC0415
 
         checkout = Path(self.fs_storage_mount_path)
         repo = await self.git_workdir()
-        paths = await asyncio.to_thread(paths_to_commit, checkout)
-        # Committed, it would be a link to a repository nobody else has: an empty folder on the machine.
-        if nested := [path for path in paths if path.endswith("/")]:
-            raise AssetPublishError(
-                AssetPublishCode.NOT_COMMITTED,
-                f"{', '.join(nested)} has a git repository of its own, so its files cannot be committed here — "
-                "add it to .gitignore or remove its .git folder, then deploy",
-            )
+        paths = await asyncio.to_thread(committable_paths, checkout)
         pushed = await (repo.push(paths=paths) if paths else repo.push_commits())
         if pushed.ok:
             return
@@ -3844,6 +3987,8 @@ class Project(SetupSkippable, Entity):
         resp = await _http_activate(self)
         if isinstance(resp, ApiSuccessResponse):
             schedule_auto_index(str(self.id), created=False)
+            if self.remote:
+                self.schedule_files_update(str(self.id))  # what the others published while this computer was off
             # Required dependencies arrive on their own when the project is opened —
             # detached for the same reason as the index: a clone never delays activation.
             schedule_resolve(self)

@@ -2084,13 +2084,16 @@ function createWindow() {
   // no dock to bounce); this turns it off the moment the window is focused. No-op
   // on macOS where dock bounce self-clears on focus.
   mainWindow.on('focus', () => {
+    log.info('[window] entered'); // with 'left': whether the person was here when something happened
+    // A page stuck since it was hidden cannot say it is visible again.
+    if (pageVisibility.state === 'hidden') pageVisibility.state = null;
     try {
-    pageVisibility.state = null; // a page stuck since it was hidden cannot say it is visible again
       mainWindow.flashFrame(false);
     } catch (err) {
       log.warn(`[notify] flashFrame(false) on focus failed: ${err.message}`);
     }
   });
+  mainWindow.on('blur', () => log.info('[window] left'));
 
   // The X does not close the window by itself: it asks to quit, and before-quit
   // asks the user (quit-gate.js). Closing first and asking after would leave

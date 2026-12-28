@@ -11,7 +11,8 @@ refused here.
 
 GET only. A type with its own ``open`` action (``agentic_process.open``,
 ``shell.open``) keeps it — lookup prefers the type-scoped action — so such a
-type is not reachable through this route.
+type is not reachable through this route. ``project/<id>/open?opens=<typeid>``
+lands on that asset of the project (a shared agent) instead of its home.
 Runs with no local row (``allow_missing_target``): that row is what the
 resolver is there to fetch.
 """
@@ -27,6 +28,7 @@ from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,8 @@ async def open_entity_link() -> HTMLResponse | ApiResponse:
     except Exception as e:  # noqa: BLE001 — the browser gets a reason, not a stack
         logger.error("[open] %s: %s", typeid, e, exc_info=True)
         return ApiFailResponse(message=f"Open failed: {e}")
+    if isinstance(link, ProjectOpenLinkSpec) and (opens := request_info.request.query_params.get("opens")):
+        link = link.model_copy(update={"opens": opens})
     return deep_link_redirect(link)
 
 

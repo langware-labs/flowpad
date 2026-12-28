@@ -13,7 +13,11 @@ The Share dialog opens with **To** empty unless the surface that opened it names
 
 When the project is not linked, Share first asks to link it. **Link** links silently and goes straight on to the Share dialog; **Skip** shares without linking, so recipients get a copy. Sharing from an unlinked project shows an amber warning icon next to the title; clicking it links the project.
 
-**Sharing a thing shares that thing only.** Nobody is added to the project it lives in, and the dialog does not offer it. To give someone the project, share the project itself or add them in its Members list, with a [project role](./project-roles.md).
+**Sharing a thing shares that thing only.** Nobody is added to the project it lives in, and the dialog does not offer it. To give someone the project, share the project itself or add them in its Members list, with a [project role](./project-roles.md). An agent is the exception:
+
+**Sharing an agent shares its project.** An agent is files of its project, so there is no having one without the other. The Share dialog on an agent says so, and asks one thing: **Can view** (the project role Member) or **Can edit** (Editor). It publishes the project as it is on this computer, the people join the project, and their message names the agent and opens it there, once the project is set up on their computer. Members clone the copy on Flowpad Cloud, so they need no access to the owner's Git repository. An agent in no project, and Flowpad's own agents, are shared on their own like any other thing.
+
+**An editor's version runs on the owner's machine.** An editor of the project may bring the owner's shared deployments to the version they published: it runs on that machine with the owner's keys, and the owner is not asked. That is the only thing on a deployment an editor may do that a viewer may not. It holds for deployments whose owner also owns the project; a private deployment has no one machine to update.
 
 **One share carries the Git pointer and a copy.** When the shared file is committed and pushed, the message carries both — its repo, branch, commit and path, and its bytes — whoever the recipients are; each receiver opens it by Git if they can, else from the copy. A file with uncommitted or unpushed changes is asked about first, before anything else: "*X* has changes. Commit before share?" — **Commit & share** commits and pushes just that file; **Share as is** sends the copy only.
 
@@ -117,7 +121,7 @@ provider, owner, repo, branch, commit, and the path within the repo.
 * Sharing selected asset content or sending files to the cloud can upload bytes to a hub-hosted repository. Do not use linking's metadata-only behavior as a guarantee about those separate actions.
 * Project membership and direct GitHub repository access are separate permissions. Linking does not grant either one to a recipient.
 * A Guest project role does not allow opening the project. Member includes project read access.
-* Sharing an asset never adds anyone to its project. Project members are managed by sharing the project, or in its Members list.
+* Sharing an asset never adds anyone to its project, except an agent: that shares its project. Project members are managed by sharing the project, or in its Members list.
 * The field classification above describes the project declaration and portable metadata, not every possible content-transfer payload.
 
 ## Direct GitHub transfer validation

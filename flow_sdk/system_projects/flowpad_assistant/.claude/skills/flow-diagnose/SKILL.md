@@ -784,7 +784,8 @@ It always ends with the fix after an em dash (`<cause> — <fix>`): a reader who
 knows what to do. Only `ok`/`informational` reports, where nothing needs doing, leave it out.
 
 **Never `--fix "none"` on an issue.** A found issue always has a fix — something you did, a step
-for the person, or one you can run on their say-so.
+for the person, or one you can run on their say-so. With `--proven no` the step is never to close, delete,
+reinstall or stop using something on a guess: say they can go on as usual while the cause is still being checked.
 
 `--local-fix yes` puts a **Fix** button on the diagnosis: pressing it sends you, in this same session,
 the request to apply `--fix`. Say `yes` when `--fix` is something you can do on this machine

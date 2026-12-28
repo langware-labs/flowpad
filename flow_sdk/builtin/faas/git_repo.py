@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from flow_sdk.schema.data_spec.returned_value_spec import CliResult
+from flow_sdk.utils.git_folder import OnConflict
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
@@ -1289,7 +1290,7 @@ class GitRepo:
     # ------------------------------------------------------------------
     # Conflicts: ONE detector for every sync this repo does (push, pull, share,
     # task receive, dependency refresh). A sync that conflicts leaves the tree
-    # as git left it — never auto-aborted — for the resolve agent to finish.
+    # as git left it for the resolve agent to finish, unless its caller says otherwise (``OnConflict``).
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -1386,10 +1387,14 @@ class GitRepo:
             return "network"
         return "generic"
 
-    async def _sync_failure(self, failed: CliResult, fallback: str) -> tuple[PushKind, str, list[str]]:
+    async def _sync_failure(
+        self, failed: CliResult, fallback: str, on_conflict: OnConflict = OnConflict.LEAVE
+    ) -> tuple[PushKind, str, list[str]]:
         """``(kind, message, conflicted)`` for a failed rebase/push/pull step."""
         paths = await self._unmerged()
         if paths:
+            if on_conflict is not OnConflict.LEAVE:
+                await self._git("merge", "--abort")
             return "conflict", f"Merge conflict while syncing with the remote. Conflicted: {_listed(paths)}", paths
         said = _said(failed)
         return self._classify_sync_error(said), said or fallback, []
@@ -1423,7 +1428,13 @@ class GitRepo:
     # Greedy "non-tech" push: stage → commit → fetch + bring the remote in → push
     # ------------------------------------------------------------------
 
-    async def push(self, paths: list[str] | None = None, message: str | None = None) -> GitPushResult:
+    async def push(
+        self,
+        paths: list[str] | None = None,
+        message: str | None = None,
+        *,
+        on_conflict: OnConflict = OnConflict.LEAVE,
+    ) -> GitPushResult:
         """Stage, commit, sync with the remote, and push.
 
         ``paths=None`` stages everything — the footer's one-click Publish.
@@ -1431,9 +1442,9 @@ class GitRepo:
         couple of known files out of a tree it does not own never sweeps in
         someone else's dirty or staged work.
 
-        A conflict (``kind="conflict"``) is left in place for the resolve agent,
-        and a tree already stuck in one is refused before anything is staged —
-        staging over conflict markers would commit them.
+        A conflict (``kind="conflict"``) is left in place for the resolve agent
+        (or as ``on_conflict`` says), and a tree already stuck in one is refused
+        before anything is staged — staging over conflict markers would commit them.
         """
         if not await self.is_init():
             return GitPushResult(ok=False, kind="no_repo", branch=None, message="Not a git repository")
@@ -1527,9 +1538,11 @@ class GitRepo:
             sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
 
         # 5–6. Sync with the remote, then push.
-        return result(*await self._sync_and_push(branch, has_upstream, scoped=paths is not None))
+        return result(
+            *await self._sync_and_push(branch, has_upstream, scoped=paths is not None, on_conflict=on_conflict)
+        )
 
-    async def push_commits(self) -> GitPushResult:
+    async def push_commits(self, *, on_conflict: OnConflict = OnConflict.LEAVE) -> GitPushResult:
         """Push the commits already made — stage and commit NOTHING.
 
         The share's "push" fix: the shared asset is committed but not on the
@@ -1545,15 +1558,13 @@ class GitRepo:
                 ok=False, kind="conflict", branch=branch, message=self._still_open(stuck), conflicted=stuck.paths
             )
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
-        kind, msg, conflicted = await self._sync_and_push(branch, has_upstream, scoped=True)
+        kind, msg, conflicted = await self._sync_and_push(branch, has_upstream, scoped=True, on_conflict=on_conflict)
         sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
         return GitPushResult(
             ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg, conflicted=conflicted, sha=sha
         )
 
-    async def publish_tree(
-        self, files: str, *, branch: str, message: str, tag: str, tag_message: str
-    ) -> GitPushResult:
+    async def publish_tree(self, files: str, *, branch: str, message: str, tag: str, tag_message: str) -> GitPushResult:
         """Make the folder ``files`` the next commit of ``branch`` on the remote, tagged ``tag``, in ONE push.
 
         The checkout is not touched: HEAD, the index, the working tree and the person's branches stay as they
@@ -1571,7 +1582,9 @@ class GitRepo:
             return result(self._classify_sync_error(_said(listed)), _said(listed) or "Could not reach the remote")
         there = [ref for ref in (f"refs/heads/{branch}", tag_ref) if ref in listed.stdout]
         if there:
-            fetched = await self._git("fetch", "origin", *(f"+{ref}:{tracking if ref != tag_ref else ref}" for ref in there))
+            fetched = await self._git(
+                "fetch", "origin", *(f"+{ref}:{tracking if ref != tag_ref else ref}" for ref in there)
+            )
             if not fetched.ok:
                 return result(self._classify_sync_error(_said(fetched)), _said(fetched))
         git_dir = (await self._git("rev-parse", "--absolute-git-dir")).stdout.strip()
@@ -1581,7 +1594,16 @@ class GitRepo:
         try:
             # The bytes go in as they are: no line-ending conversion, no ignore rule of this machine.
             added = await self._git(
-                "-C", files, "-c", "core.autocrlf=false", f"--git-dir={git_dir}", f"--work-tree={files}", "add", "-A", "-f", ".",
+                "-C",
+                files,
+                "-c",
+                "core.autocrlf=false",
+                f"--git-dir={git_dir}",
+                f"--work-tree={files}",
+                "add",
+                "-A",
+                "-f",
+                ".",
                 env=env,
             )
             tree = await self._git("write-tree", env=env) if added.ok else added
@@ -1591,7 +1613,13 @@ class GitRepo:
             return result("generic", _said(tree) or "Could not write the release")
         if tag_ref in there:
             same = (await self._git("rev-parse", f"{tag_ref}^{{tree}}")).stdout.strip() == tree.stdout.strip()
-            return result(*(("nothing", f"{tag} is already there") if same else ("generic", f"{tag} is already there, with other files")))
+            return result(
+                *(
+                    ("nothing", f"{tag} is already there")
+                    if same
+                    else ("generic", f"{tag} is already there, with other files")
+                )
+            )
         parent = ["-p", tracking] if there else []
         commit = await self._git("commit-tree", tree.stdout.strip(), *parent, "-m", message, env=env)
         if not commit.ok:
@@ -1609,7 +1637,7 @@ class GitRepo:
         await self._git("update-ref", tracking, sha)
         return result("pushed", "Pushed", sha)
 
-    async def _bring_in(self, upstream: str) -> CliResult | None:
+    async def _bring_in(self, upstream: str, on_conflict: OnConflict = OnConflict.LEAVE) -> CliResult | None:
         """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
 
         Nothing new on the remote is no sync at all. Unpushed history that holds
@@ -1618,11 +1646,29 @@ class GitRepo:
         """
         if (await self._git("merge-base", "--is-ancestor", upstream, "HEAD")).ok:
             return None
+        if on_conflict is not OnConflict.LEAVE:
+            return await self._merge_whole(upstream, on_conflict)
         if (await self._git("rev-list", "--merges", "--max-count=1", f"{upstream}..HEAD")).stdout.strip():
             return await self._git("merge", "--autostash", "--no-edit", upstream, env=await self._fallback_identity())
         return await self._git("rebase", "--autostash", upstream)
 
-    async def _sync_and_push(self, branch: str, has_upstream: bool, *, scoped: bool) -> tuple[PushKind, str, list[str]]:
+    async def _merge_whole(self, upstream: str, on_conflict: OnConflict) -> CliResult:
+        """Merge ``upstream`` or nothing at all. Never a rebase (one step of it could not be undone alone) and never a
+        stash: it may run with nobody watching, so a file edited here that the merge would write over stops it instead."""
+        side = {OnConflict.MINE: "ours", OnConflict.THEIRS: "theirs"}.get(on_conflict)
+        identity = await self._fallback_identity()
+        flags = ["-X", side] if side else []
+        merged = await self._git("merge", "--no-edit", "--allow-unrelated-histories", *flags, upstream, env=identity)
+        if merged.ok or not side or not (paths := await self._unmerged()):
+            return merged
+        for path in paths:  # what no line decides: one side deleted the file the other changed
+            kept = await self._git("checkout", f"--{side}", "--", path)
+            await self._git(*(("add",) if kept.ok else ("rm", "-qf")), "--", path)
+        return await self._git("commit", "--no-edit", env=identity)
+
+    async def _sync_and_push(
+        self, branch: str, has_upstream: bool, *, scoped: bool, on_conflict: OnConflict = OnConflict.LEAVE
+    ) -> tuple[PushKind, str, list[str]]:
         """Bring the remote in (so the push fast-forwards), then push —
         never forced. ``scoped``: the rest of the tree may be dirty, so the
         autostash may have something to put back."""
@@ -1635,9 +1681,9 @@ class GitRepo:
             tracking = f"refs/remotes/origin/{branch}"
             synced = await self._git("fetch", "origin", f"+refs/heads/{branch}:{tracking}")
             if synced.ok:
-                synced = await self._bring_in(tracking) or synced
+                synced = await self._bring_in(tracking, on_conflict) or synced
             if not synced.ok and "couldn't find remote ref" not in _said(synced):
-                return await self._sync_failure(synced, "Could not sync with the remote")
+                return await self._sync_failure(synced, "Could not sync with the remote", on_conflict)
             # Only a scoped push leaves anything for the autostash to put back.
             clash = await self._autostash_clash("the remote's changes") if scoped else None
             if clash:
@@ -1690,7 +1736,9 @@ class GitRepo:
                 return status
         return await self.get_status()
 
-    async def pull(self, branch: str | None = None) -> GitPullResult:
+    async def pull(
+        self, branch: str | None = None, *, commit: str | None = None, on_conflict: OnConflict = OnConflict.LEAVE
+    ) -> GitPullResult:
         """Bring the upstream's commits in: fetch, then rebase (or merge, see ``_bring_in``).
 
         Uncommitted work is stashed around the sync and put back, so a pull
@@ -1699,6 +1747,9 @@ class GitRepo:
 
         ``branch`` names the branch the caller expects to be on; a tree checked
         out on another one is refused rather than merged into the wrong branch.
+
+        ``commit`` is what to bring in instead of the upstream: one already
+        fetched here, whatever repository it came from.
         """
         if not await self.is_init():
             return GitPullResult(ok=False, kind="no_repo", branch=None, message="Not a git repository")
@@ -1715,18 +1766,18 @@ class GitRepo:
             return GitPullResult(
                 ok=False, kind="conflict", branch=current, message=self._still_open(stuck), conflicted=stuck.paths
             )
-        if not (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok:
+        if not commit and not (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok:
             return GitPullResult(
                 ok=False, kind="no_remote", branch=current, message="No upstream is configured for this branch"
             )
         before = (await self._git("rev-parse", "HEAD")).stdout.strip()
         # Fetch, then sync with the upstream ref — not ``git pull``, which
         # reads the shared FETCH_HEAD (see ``_sync_and_push``).
-        pulled = await self._git("fetch")
+        pulled = await self._git("rev-parse", commit) if commit else await self._git("fetch")
         if pulled.ok:
-            pulled = await self._bring_in("@{upstream}") or pulled
+            pulled = await self._bring_in(commit or "@{upstream}", on_conflict) or pulled
         if not pulled.ok:
-            kind, msg, conflicted = await self._sync_failure(pulled, "Pull failed")
+            kind, msg, conflicted = await self._sync_failure(pulled, "Pull failed", on_conflict)
             return GitPullResult(ok=False, kind=kind, branch=current, message=msg, conflicted=conflicted)
         # Re-applying the autostash can conflict, and git still exits 0 — the
         # pull "worked" but the user's own edits are now conflicted.

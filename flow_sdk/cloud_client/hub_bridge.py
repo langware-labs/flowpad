@@ -590,6 +590,18 @@ class HubWsBridge:
                 logger.exception("hub_bridge: child_deleted local delete failed %s-%s", child_type, child_id)
             return
 
+        # A member published into the project's repo: the row says so, the repo holds the files. An asset that is
+        # new here comes with them; made from its row, it would be a second copy outside the project.
+        in_repo = parent_type == "project" and parent_id and (data.get("git_origin") or {}).get("kind") == "hub_repo"
+        if in_repo:
+            from flow_sdk.builtin.asset_publishing import comes_as_files  # noqa: PLC0415
+            from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+            if await cls.get_one({"id": child_id}) is None:
+                if await comes_as_files(data, child_type, await Project.get_one({"id": parent_id})):
+                    Project.schedule_files_update(parent_id)
+                    return
+
         # create / update → upsert via the shared helper. The child's own
         # ``parent_type_id`` (e.g. the markdown doc) wins over the op envelope's
         # hub container (e.g. the conversation, used only for fanout).
@@ -604,6 +616,8 @@ class HubWsBridge:
             logger.info("[bridge] %s materialized %s-%s", op, child_type, child_id)
         except Exception:
             logger.exception("hub_bridge: child upsert save failed %s-%s", child_type, child_id)
+        if in_repo:
+            Project.schedule_files_update(parent_id)
 
     async def _handle_flow_message_op(
         self,
@@ -733,7 +747,9 @@ class HubWsBridge:
                         # sync already materialized the row, so the open conversation
                         # ``on('message')`` listener still fires.
                         emit_live_create=True,
-                        classify_message=not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")),
+                        classify_message=not is_session_traffic(
+                            payload.get("attachment") or [], payload.get("remote_worker_session_id")
+                        ),
                         # Inbound from the hub: this row mirrors a hub counterpart.
                         remote=True,
                     )
