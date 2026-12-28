@@ -16,7 +16,7 @@
 import { execSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 
-import { ALICE, BOB, gotoConversation, openInstance, reloadApp, startConversationViaUi } from './helpers';
+import { ALICE, BOB, gotoConversation, openInstance, startConversationViaUi } from './helpers';
 import { BOB_EMAIL } from './_live_session_setup';
 
 const SHOTS = process.env.CROSSOS_SHOTS || '/tmp';
@@ -242,7 +242,7 @@ test('live session cross-OS: every edge case', async ({ browser }) => {
   await alice.waitForURL(/\/dock\/live_session\//);
   for (const k of ['h1', 'h2', 'h3']) await sendInView(alice, ask(k));
   restart(HOST_RESTART, 'host');
-  await reloadApp(bob);
+  await bob.reload();
   await until(
     'queued prompts answered after the host restart',
     async () => {
@@ -260,7 +260,7 @@ test('live session cross-OS: every edge case', async ({ browser }) => {
   await alice.waitForURL(/\/dock\/live_session\//);
   await sendInView(alice, ask('g1'));
   restart(GUEST_RESTART, 'guest');
-  await reloadApp(alice);
+  await alice.reload();
   await until(
     'the reply lands on the restarted guest',
     async () => (await repliesFor(convId, tok('g1'))).length > 0,

@@ -24,7 +24,6 @@ import { expect, test } from '@playwright/test';
 import type { QaViewMode } from '../_shared/view-mode';
 import { apiOrigin } from '../_shared/api';
 import { awaitSteerable, flow as runFlow } from '../_shared/control-plane';
-import { adjusted } from '../../adjustableTimeout';
 
 // ESM scope: no `__dirname`. Derive it from this module's own URL.
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -163,8 +162,6 @@ test.describe('dock sweep', () => {
   }
 
   test('show mints a tab exactly when can_be_tab says so', async ({ page }) => {
-    // One cold `uv run flow` per address: 57 of them took ~94s on an idle box, over the default 60s.
-    test.setTimeout(adjusted(240_000));
     // `flow show` answers `no_browser` unless a tab is connected to place the result in.
     await page.goto('/dock/desktop');
     await awaitSteerable(page, BACKEND);

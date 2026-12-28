@@ -89,29 +89,10 @@ export async function openInstance(browser: Browser, inst: InstanceConfig): Prom
  *  or Project Home once a project is selected — which has no conversations strip). */
 const NEW_CONVERSATION = 'stream-inbox-new-conversation-button';
 
-/**
- * How long a cold load of the app may take until it is usable. The dev server sends ~1,700 unbundled
- * modules on EVERY full load (``vite.config.ts`` rules out 304s), measured at 6-10 s on the QA host: more
- * than the 5 s action / navigation caps, which are sized for an app that is already open. Loading is setup,
- * not what these specs time, so only a cold load gets this (twice the slowest measured); everything after
- * it keeps the config's caps.
- */
-const COLD_BOOT_MS = 20_000;
-
-/** A setup hook that loads the app: the cold load, plus opening the browser context and the preconditions,
- *  which the 10 s test budget a hook gets by default leaves no room for. */
-export const BOOT_HOOK_MS = COLD_BOOT_MS + 10_000;
-
 /** Load the app into a page from scratch and wait until ``ready`` is on screen. */
 export async function bootApp(page: Page, url: string, ready: Locator) {
-  // ``commit``: the wait for ``ready`` covers the whole load, under one budget.
-  await page.goto(url, { waitUntil: 'commit' });
-  await ready.waitFor({ state: 'visible', timeout: adjusted(COLD_BOOT_MS) });
-}
-
-/** Reload the whole app (after a backend restart): a cold load, so the cold-load budget. */
-export async function reloadApp(page: Page) {
-  await page.reload({ timeout: adjusted(COLD_BOOT_MS) });
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await ready.waitFor({ state: 'visible' });
 }
 
 /** Change the URL inside the running app, as a click does: the router loads it, nothing is reloaded. */
@@ -236,13 +217,13 @@ export async function waitForReceipt(
  * later step reads. (Network-idle is not a usable signal here: the page keeps watch requests alive.)
  *
  * Only a fresh page loads the app; an open one moves inside it (or stays, when already there), as a
- * person would. A full reload per step costs the whole dev bundle each time (``COLD_BOOT_MS``).
+ * person would. A full reload per step costs the whole dev bundle each time.
  */
 export async function gotoConversation(page: Page, convId: string) {
   const path = `/dock/conversation/${convId}`;
   if (page.url() === 'about:blank') {
-    await page.goto(path, { waitUntil: 'commit' });
-    await waitForConversationReady(page, adjusted(COLD_BOOT_MS));
+    await page.goto(path);
+    await waitForConversationReady(page);
     return;
   }
   if (new URL(page.url()).pathname !== path) await navigateInApp(page, path);
@@ -252,9 +233,9 @@ export async function gotoConversation(page: Page, convId: string) {
 }
 
 /** The conversation view is usable: composer mounted, feed rendered a bubble. */
-export async function waitForConversationReady(page: Page, timeout?: number) {
-  await page.locator('textarea[placeholder^="Reply to sender"]').waitFor({ state: 'visible', timeout });
-  await page.locator('[data-testid^="message-bubble-"]').first().waitFor({ state: 'visible', timeout });
+export async function waitForConversationReady(page: Page) {
+  await page.locator('textarea[placeholder^="Reply to sender"]').waitFor({ state: 'visible' });
+  await page.locator('[data-testid^="message-bubble-"]').first().waitFor({ state: 'visible' });
 }
 
 /**

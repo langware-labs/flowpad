@@ -18,9 +18,6 @@
  *   scripts/instance_ctl.sh launch dev-1 && scripts/instance_ctl.sh launch dev-2
  *   (cd ui && FLOWPAD_HUB_URL=http://localhost:8093 npx vitest run --project hub vibe_ask_help)
  * Skips otherwise. Do NOT raise a timeout here without explicit approval.
- *
- * The delivery wait is as long as it is because the request leaves only when the diagnosis — a full
- * multi-turn investigation by a real agent (docs/collab/ask-for-help.md) — has ended.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -327,10 +324,9 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
         async () => {
           const fm: any = await bob.sdk.FlowMessage.getById(fmId).catch(() => null);
           return fm && fm.body_status === 'ready' ? fm : null;
-          // 420s: the message waits for the whole root-cause investigation (263s and 300s measured on the QA
-          // host, qa-20261223-212427).
+          // 50s (user approved up to 60s, 2026-12-10): the message waits for the diagnosis agent (~41s measured).
         },
-        420_000,
+        50_000,
         'the message READY on bob',
       );
       delivered = true;
@@ -367,8 +363,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
       ).catch(() => [])) ?? []) as any[];
       expect(msgs, 'one request is one message — no diagnosis message after it').toHaveLength(1);
     },
-    // The delivery wait above, then the attachments (25s) and the checks.
-    adjusted(480_000),
+    adjusted(60_000),
   );
 
   it(

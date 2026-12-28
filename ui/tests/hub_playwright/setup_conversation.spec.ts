@@ -30,7 +30,6 @@ import { test, expect, type Page } from '@playwright/test';
 
 import {
   ALICE,
-  BOOT_HOOK_MS,
   BOB,
   assertPreconditions,
   gotoHome,
@@ -51,13 +50,11 @@ let bob: Page;
 // Bob's home-landing is mounted before alice fires the invite — keeps the test honest about realtime
 // perception. One at a time: two dev bundles booting together starve each other.
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(adjusted(BOOT_HOOK_MS));
   await assertPreconditions();
   bob = (await openInstance(browser, BOB)).page;
   await gotoHome(bob);
 });
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(adjusted(BOOT_HOOK_MS));
   alice = (await openInstance(browser, ALICE)).page;
   await gotoHome(alice);
 });
