@@ -18,7 +18,10 @@ async def test_fs_open_dispatches_to_os_handler(bootstrapped_client, monkeypatch
 
     monkeypatch.setattr("flow_sdk.api.fs.desktop_open.subprocess.run", fake_run)
 
-    response = await bootstrapped_client.get("/api/v1/graph/compute_node/@local/fs/open")
+    link = await bootstrapped_client.get("/api/v1/graph/compute_node/@local/fs/open")
+    assert link.status_code == 405 and not calls, "a GET (a clicked link) must never open anything"
+
+    response = await bootstrapped_client.post("/api/v1/graph/compute_node/@local/fs/open")
     assert response.status_code == 200, response.text
 
     parsed = ApiResponse.parse_json(response.text)
