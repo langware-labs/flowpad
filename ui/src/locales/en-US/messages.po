@@ -4445,6 +4445,10 @@ msgstr "Activity"
 msgid "Add"
 msgstr "Add"
 
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Add {typedId}"
+msgstr "Add {typedId}"
+
 #: src/components/assets/editor/chart/chartControls.tsx
 msgid "Add & run"
 msgstr "Add & run"

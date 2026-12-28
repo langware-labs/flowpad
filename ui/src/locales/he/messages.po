@@ -4445,6 +4445,10 @@ msgstr "פעילות"
 msgid "Add"
 msgstr "הוסיפו"
 
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Add {typedId}"
+msgstr "הוספת {typedId}"
+
 #: src/components/assets/editor/chart/chartControls.tsx
 msgid "Add & run"
 msgstr "הוספה והרצה"

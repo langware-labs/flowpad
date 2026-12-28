@@ -32,6 +32,7 @@ import { SetupWizardPanel } from '@src/components/setup-wizard/SetupWizardDialog
 import { SourceSetupPanel } from '@src/components/setup-wizard/SourceSetupDialog';
 import { GroupChoice } from './GroupChoice';
 import {
+  ALLOWED_SENDERS_KEY,
   accountKeyFor,
   buildConfig,
   emptyDraft,
@@ -60,11 +61,6 @@ import {
   type SourceChoice,
 } from './use-source-specs';
 import { FieldType, type DataSourceChoice, type DataDriver, type DriverOffer, type SpecConfigField } from '@sdk';
-
-/** The one config-shaped field that is NOT stored in `config` — it is the
- *  entity's own `allowed_senders`. Named once here so the seed, the
- *  submit-time extraction and the pre-fill all agree on the reserved key. */
-const ALLOWED_SENDERS_KEY = 'allowed_senders';
 
 function draftFrom(source: DataSource, spec?: DataDriver): SourceDraft {
   const fields: Record<string, string> = {};
@@ -402,7 +398,7 @@ export function DataSourceDialog({
           onChange={(e) => setField(key, e.target.value)}
         />
       );
-    const { required, default: startsAs } = fieldRules(spec, key, offer?.fields);
+    const { required, pattern, default: startsAs } = fieldRules(spec, key, offer?.fields);
     return (
       <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
@@ -424,6 +420,7 @@ export function DataSourceDialog({
             fallback={input}
             value={draft.fields[key] ?? ''}
             clearable={!required && !startsAs}
+            pattern={pattern}
           />
         ) : (
           input
