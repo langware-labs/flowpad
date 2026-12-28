@@ -51,7 +51,7 @@ from flow_sdk.sources.capabilities import (
 )
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
-from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, addresses, calendar_part
+from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, addresses, calendar_part, sender_vouched
 from flow_sdk.sources.errors import (
     AccessDenied,
     InvalidCursor,
@@ -325,6 +325,10 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         message = BytesParser(policy=policy.default).parsebytes(fetched.raw)
         sender_header, to_header, subject = (header_text(message, h) for h in ("From", "To", "Subject"))
         name, sender = parseaddr(sender_header)
+        if not sender_vouched(message, sender):
+            # Mail that only claims its sender names none: it is nobody's on an allowlist or a contact card.
+            # What it claimed stays in ``raw["from"]``.
+            name = sender = ""
         message_id = str(message.get("Message-ID") or "").strip()
         replied = str(message.get("In-Reply-To") or "").strip()
         thread = fetched.thread_id.strip()

@@ -6,6 +6,7 @@ reply to a known message keeps the exchange one thread on the recipient's side; 
 """
 from __future__ import annotations
 
+import re
 from email.message import EmailMessage, Message
 from typing import ClassVar, Iterable, Optional
 
@@ -17,6 +18,21 @@ from flow_sdk.sources.values.origin import CloudOrigin
 def addresses(people: Iterable[UserProfile]) -> list[str]:
     """The address of each of ``people``, those with none left out."""
     return [a for p in people if (a := str(p.address or p.origin.key or "").strip())]
+
+
+def sender_vouched(message: Message, address: str) -> bool:
+    """Whether the receiving server found that ``message`` came from ``address``, the ``From`` it claims.
+
+    ``From`` is whatever its writer typed. The server that took the mail in checked it and wrote what it found
+    in ``Authentication-Results``, above every header the mail arrived with, so only the first one is read.
+    DMARC settles it either way. With no DMARC answer, SPF or DKIM must have passed for the address's own
+    domain. A mail the server did not judge (no such header) is taken as it is.
+    """
+    verdict = str(message.get("Authentication-Results") or "").lower()
+    if not verdict or "dmarc=pass" in verdict:
+        return True
+    domain = re.escape(address.rpartition("@")[2].lower())
+    return "dmarc=fail" not in verdict and bool(re.search(rf"\b(?:spf|dkim)=pass\b[^;]*[=@.]{domain}(?![\w.-])", verdict))
 
 
 class EmailAddressing:

@@ -690,6 +690,31 @@ def _invite_raw() -> bytes:
     return message.as_bytes()
 
 
+@pytest.mark.parametrize(
+    ("verdict", "named"),
+    [
+        ("mx.google.com; spf=fail smtp.mailfrom=evil.example; dkim=none; dmarc=pass header.from=example.com", True),
+        ("mx.google.com; dkim=pass header.i=@example.com; spf=softfail smtp.mailfrom=list.example", True),
+        ("mx.google.com; spf=pass smtp.mailfrom=sailor@example.com", True),
+        ("mx.google.com; spf=fail smtp.mailfrom=evil.example; dkim=none; dmarc=fail header.from=example.com", False),
+        ("mx.google.com; spf=pass smtp.mailfrom=example.com; dkim=pass header.i=@example.com; dmarc=fail header.from=example.com", False),
+        ("mx.google.com; spf=pass smtp.mailfrom=evil.example; dkim=pass header.i=@notexample.com", False),
+        ("mx.google.com; spf=pass smtp.mailfrom=example.com.evil.example", False),
+    ],
+)
+def test_mail_names_its_sender_only_when_the_receiving_server_vouches_for_it(verdict, named):
+    """``From`` is typed by the writer: mail the server found forged is nobody's on an allowlist or a contact
+    card (pentest 1228-PI-8). Only the server's own header counts, the first one; one the mail brought is below."""
+    mail = BytesParser().parsebytes(_raw())
+    mail["Authentication-Results"] = "mx.google.com; dmarc=pass header.from=example.com"  # brought by the mail
+    raw = f"Authentication-Results: {verdict}\r\n".encode() + mail.as_bytes()
+    item = GmailSource(_binding())._item("44", gmail_source.FetchedMessage(7, "9988", raw))
+    assert (item.data.sender is not None) is named
+    assert item.data.raw["from"] == "Sailor <sailor@example.com>"  # what it claimed is kept either way
+    if named:
+        assert item.data.item_author_id == "sailor@example.com"
+
+
 # ── mail that leaves the inbox in Gmail ─────────────────────────────────────
 
 READ_AT = datetime(2025, 9, 3, 12, 0, tzinfo=timezone.utc)
