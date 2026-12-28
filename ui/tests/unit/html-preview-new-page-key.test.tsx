@@ -1,12 +1,8 @@
 /**
  * Opening an HTML page whose key this window has not met yet shows the page, not a white pane.
  *
- * `PageAllowGate` checks a new key, and the check replaces the preview that had just started loading the
- * page. The frame outlives it (`PersistentIframe` keeps frames by `src`), so the next preview takes over a
- * frame that is still loading. It waited for a load only the first preview heard: the page stayed hidden.
- *
- * Everything here is the app's own code. The unit tier has no backend, so the key check ends in "no
- * server: run the page". jsdom loads no frames, so the browser's `load` is fired by hand.
+ * The app's own router, key check, preview and frame, together. The unit tier has no backend, so the key
+ * check ends in "no server: run the page". jsdom loads no frames, so the browser's `load` is fired by hand.
  */
 import '@testing-library/jest-dom/vitest';
 import { ComputeNode } from '@sdk';
@@ -46,13 +42,12 @@ it('shows a page opened under a key the window has not met yet', async () => {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  const first = await slot();
+  await slot();
   fireEvent.load(frameOf('one.html'));
   expect(frameOf('one.html').parentElement).toHaveClass('visible');
 
   await act(() => router.navigate(address('two.html', 'b')));
-  // The key check put another preview in place of the one that started loading the page.
-  expect(await slot()).not.toBe(first);
+  await slot();
   fireEvent.load(frameOf('two.html'));
 
   expect(frameOf('two.html').parentElement).toHaveClass('visible');

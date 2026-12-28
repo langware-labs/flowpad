@@ -5,6 +5,7 @@
  */
 import { apiClient } from '@sdk';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DockPointer, STATE_KEY_PARAM } from '@src/navigation/DockPointer';
@@ -64,11 +65,15 @@ function server(opts: { enforced: boolean; known?: Record<string, Record<string,
   });
 }
 
+/** Every key a page ran under, however briefly. */
+let ran: string[];
+function Page({ stateKey = '', process = '' }: { stateKey?: string; process?: string }) {
+  useEffect(() => void ran.push(stateKey), [stateKey]);
+  return <div data-testid="page" data-key={stateKey} data-process={process} />;
+}
 const ui = () => (
   <PageAllowGate title="page.html">
-    {({ stateKey, context }) => (
-      <div data-testid="page" data-key={stateKey ?? ''} data-process={context.process ?? ''} />
-    )}
+    {({ stateKey, context }) => <Page stateKey={stateKey} process={context.process} />}
   </PageAllowGate>
 );
 
@@ -78,6 +83,7 @@ beforeEach(() => {
   h.trusted = [];
   h.setTrusted.mockReset();
   posted = [];
+  ran = [];
   (globalThis as { __FLOWPAD_STATE_KEY__?: string }).__FLOWPAD_STATE_KEY__ = APP_KEY;
 });
 afterEach(() => {
@@ -124,6 +130,19 @@ describe('PageAllowGate', () => {
     render(ui());
 
     expect(await screen.findByTestId('page-allow-card')).toBeTruthy();
+  });
+
+  it('runs nothing of a page a link names when it takes the place of an allowed one', async () => {
+    server({ enforced: true, known: { [KEY]: {} } });
+    h.dock = (h.dock as DockPointer).withOption(STATE_KEY_PARAM, KEY);
+    const view = render(ui());
+    await screen.findByTestId('page');
+
+    h.dock = new DockPointer(ViewType.ASSETS, PAGE);
+    view.rerender(ui());
+
+    expect(await screen.findByTestId('page-allow-card')).toBeTruthy();
+    expect(ran).toEqual([KEY]);
   });
 
   it("writes the app's own key into the address on Allow, mints nothing, and runs the page", async () => {

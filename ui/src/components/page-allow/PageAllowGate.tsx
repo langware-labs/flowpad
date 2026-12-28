@@ -17,38 +17,33 @@ type Access = { status: 'checking' } | { status: 'ok'; context: PageContext } | 
  * Whether the page this dock names may run: the local server asks for a key (`enforced`) and the dock
  * carries one it minted. A server that asks for none lets everything run; a key the server does not know
  * — expired, or from another computer — asks like no key at all. A key already vouched for answers at once.
+ * The answer is kept with its key: the last page's yes never lets the next page start.
  */
 function usePageAccess(dockKey: string | undefined, enabled: boolean): Access {
-  const [access, setAccess] = useState<Access>(() => {
-    const context = vouchedContext(dockKey);
-    return context ? { status: 'ok', context } : { status: 'checking' };
-  });
+  const [answer, setAnswer] = useState<{ key: string | undefined; access: Access } | null>(null);
   useEffect(() => {
     // No dock: the gate runs its page as is, so there is nothing to ask the server.
-    if (!enabled) return;
-    const context = vouchedContext(dockKey);
-    if (context) {
-      setAccess({ status: 'ok', context });
-      return;
-    }
+    if (!enabled || vouchedContext(dockKey)) return;
     let live = true;
-    setAccess({ status: 'checking' });
+    const settle = (access: Access) => live && setAnswer({ key: dockKey, access });
     void probePageKey(dockKey)
-      .then(({ enforced, probed }) => {
-        if (!live) return;
-        if (probed) setAccess({ status: 'ok', context: probed.context ?? {} });
-        else setAccess(enforced ? { status: 'ask' } : { status: 'ok', context: {} });
-      })
+      .then(({ enforced, probed }) =>
+        settle(enforced && !probed ? { status: 'ask' } : { status: 'ok', context: probed?.context ?? {} }),
+      )
       // A server that is not running answers nothing: the page loads without a context (the SDK's client shows
       // its small closeable offline tag). A server that answers wrongly fails closed.
-      .catch((error: { isServiceUnavailable?: boolean }) => {
-        if (live) setAccess({ status: error?.isServiceUnavailable ? 'offline' : 'ask' });
-      });
+      .catch((error: { isServiceUnavailable?: boolean }) =>
+        settle({ status: error?.isServiceUnavailable ? 'offline' : 'ask' }),
+      );
     return () => {
       live = false;
+      setAnswer(null); // coming back to this key asks again
     };
   }, [dockKey, enabled]);
-  return access;
+
+  const context = vouchedContext(dockKey);
+  if (context) return { status: 'ok', context };
+  return answer && answer.key === dockKey ? answer.access : { status: 'checking' };
 }
 
 /**
