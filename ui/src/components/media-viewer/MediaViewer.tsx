@@ -1,16 +1,23 @@
 import { ScreenLoading } from '@src/components/ui/screen-loading';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { AssetEditor } from '@sdk';
+import { AssetEditor, downloadFile } from '@sdk';
+import { withStateKey } from '@sdk/page-state';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
-import { AlertCircle, Pencil } from 'lucide-react';
+import { AlertCircle, Check, Copy, Download, Pencil } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { folderOf } from '@src/components/simple-file-manager/folderViewStore';
 import { FileNotFound } from '@src/components/ui/file-not-found';
+import { useCopyImage } from '@src/components/ui/media-lightbox';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { useFS } from '@src/hooks/useFS';
+import { notify } from '@src/notifications';
 import { formatDay, formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { MediaPager } from './MediaPager';
 import { ZoomableImage } from './ZoomableImage';
+
+const QUIET_BUTTON =
+  'inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-foreground hover:bg-accent';
 
 const SmartImageEditor = lazy(() =>
   import('@src/components/image-editor/SmartImageEditor').then((m) => ({ default: m.SmartImageEditor })),
@@ -32,6 +39,7 @@ export function MediaViewer({
 }) {
   const { url, subPath, revision, typeId } = useDownloadUrl(path);
   const [editing, setEditing] = useState(false);
+  const { copied, copyImage } = useCopyImage(url ?? '');
   const fs = useFS(typeId);
   // The version of the file found missing: a tab can outlive its file, and the file can come back.
   const version = `${path}@${revision}`;
@@ -67,7 +75,17 @@ export function MediaViewer({
       </Suspense>
     );
   }
-  const name = (subPath || path).split('/').pop();
+  const name = (subPath || path).split('/').pop() ?? '';
+  const download = async () => {
+    try {
+      // A script's own read of a served file carries the key this window holds.
+      const response = await fetch(withStateKey(url));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      downloadFile({ name, content: await response.blob() });
+    } catch {
+      notify.error({ title: t`Download failed`, message: t`The image could not be downloaded.` });
+    }
+  };
   // From the folder listing MediaPager loads (it has none for audio); absent where the OS keeps no creation time.
   const listing = kind !== AssetEditor.AUDIO ? fs?.browse(folderOf(subPath)) : null;
   const seconds = listing?.items.find((item) => item.name === name)?.created;
@@ -89,7 +107,7 @@ export function MediaViewer({
         )}
       </div>
       {kind === AssetEditor.IMAGE && (
-        <div className="flex shrink-0 justify-center pt-1.5">
+        <div className="flex shrink-0 justify-center gap-1.5 pt-1.5">
           <button
             type="button"
             data-testid="media-viewer-edit"
@@ -98,6 +116,24 @@ export function MediaViewer({
           >
             <Pencil className="h-4 w-4" />
             <Trans>Edit</Trans>
+          </button>
+          <button
+            type="button"
+            data-testid="media-viewer-copy"
+            onClick={() => void copyImage()}
+            className={QUIET_BUTTON}
+          >
+            {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
+            {copied ? <Trans>Copied</Trans> : <Trans>Copy image</Trans>}
+          </button>
+          <button
+            type="button"
+            data-testid="media-viewer-download"
+            onClick={() => void download()}
+            className={QUIET_BUTTON}
+          >
+            <Download className="h-4 w-4" />
+            <Trans>Download</Trans>
           </button>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AssetEditor, FSEntry, fsManager, fsStore } from '@sdk';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,7 @@ afterEach(() => {
   cleanup();
   fsStore.getState().clearCache();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('the media viewer says when the file was created', () => {
@@ -39,5 +40,25 @@ describe('the media viewer says when the file was created', () => {
     await show(undefined);
     expect(screen.getByTestId('media-viewer-name').textContent).toBe('a.png');
     expect(screen.queryByTestId('media-viewer-created')).toBeNull();
+  });
+});
+
+describe('the media viewer hands the image over', () => {
+  it('downloads the file under its own name', async () => {
+    await show(undefined);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(['x'])) }));
+    URL.createObjectURL = vi.fn(() => 'blob:a');
+    URL.revokeObjectURL = vi.fn();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    fireEvent.click(screen.getByTestId('media-viewer-download'));
+    await vi.waitFor(() => expect(saved).toEqual(['a.png']));
+  });
+
+  it('offers to copy the image', async () => {
+    await show(undefined);
+    expect(screen.getByTestId('media-viewer-copy').textContent).toBe('Copy image');
   });
 });
