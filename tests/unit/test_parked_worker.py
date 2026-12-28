@@ -75,6 +75,17 @@ FAKE_CLAUDE = textwrap.dedent(
             tasks([])
             emit({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"})
             say("report")
+        elif text == "relaunch":
+            # The work ends while the CLI is idle: it reports that BEFORE its own turn starts, and that turn
+            # launches more work (the order a real 2.1.358 prints).
+            tasks(["b1"])
+            say("launched")
+            state("idle")
+            emit({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"})
+            tasks([])
+            state("running")
+            tasks(["b2"])
+            say("again")
         else:
             say("pong")
         state("idle")
@@ -127,6 +138,29 @@ async def test_a_message_sent_while_background_work_runs_is_answered_by_the_same
     assert _chat_texts(frames) == ["launched", "pong", "report"]
     assert len(pids) == 1, "every message went to the one process"
     assert not worker.parked  # exited: nothing left to take a message
+
+
+async def test_work_that_ends_while_idle_does_not_cut_off_the_turn_that_reports_it(parked_cli, monkeypatch, tmp_path):
+    """The last background work ends while the CLI is idle, and the turn that reports it launches more. The
+    worker must still take a message then: closing stdin in between left the chat on "Working" with every
+    message stuck in the queue until that work ended."""
+    worker, context = parked_cli
+    patch_build_spawn(
+        monkeypatch,
+        ClaudeCLIStreamWorker,
+        [sys.executable, str(tmp_path / "fake_claude.py")],
+        stdin=_user_message("relaunch"),
+    )
+    frames: list[FlowData] = []
+
+    async for fd in worker.execute(prompt="relaunch", context=context):
+        frames.append(fd)
+        if "again" in _chat_texts(frames) and worker.parked:
+            assert worker.claim_for_message()
+            assert await worker.write_user_message("FINISH")
+
+    assert _chat_texts(frames) == ["launched", "again", "report"]
+    assert worker._proc.returncode == 0  # and with nothing left, the process still ends
 
 
 async def test_stdin_closes_at_idle_when_no_background_work_is_left(parked_cli, monkeypatch, tmp_path):
