@@ -81,11 +81,7 @@ import { ThreadHeader } from './ThreadHeader';
 import { ThreadStack } from './ThreadStack';
 import { useAttentionPolling } from '@src/components/data-sources/useAttentionPolling';
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
-import {
-  FlowMessageKind,
-  helpRequestOf,
-  markFlowMessagesReceived,
-} from '@sdk/entities/flow-message';
+import { FlowMessageKind, helpRequestOf, markFlowMessagesReceived } from '@sdk/entities/flow-message';
 import { FlowMessageBubble } from './FlowMessageBubble';
 import { messageSummary } from './ChannelMessageExtras';
 import { attachedEntities } from './useAttachments';
@@ -150,7 +146,7 @@ import {
   sentRunSummaryOf,
   sessionEventOf,
 } from './session-turns';
-import { participantLabelByUserId } from './participant-display';
+import { diagnosisSenderName, participantLabelByUserId } from './participant-display';
 import { activityOf, ticketActorName, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
@@ -821,7 +817,9 @@ export function ConversationView({
   };
   /** The message a help request is, which a worker is started on: the request, else its diagnosis. */
   const helpRequestId = useMemo(() => {
-    const feed = orderedItems.flatMap((it) => (it.kind === ConversationItemKind.POINTER ? (messagesById.get(it.messageId) ?? []) : []));
+    const feed = orderedItems.flatMap((it) =>
+      it.kind === ConversationItemKind.POINTER ? (messagesById.get(it.messageId) ?? []) : [],
+    );
     return helpRequestOf(feed)?.id ?? null;
   }, [orderedItems, messagesById]);
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
@@ -830,8 +828,7 @@ export function ConversationView({
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
     const feed = orderedItems.filter(
-      (it) =>
-        !(it.kind === ConversationItemKind.POINTER && calls.answerMessageIds.has(it.messageId)),
+      (it) => !(it.kind === ConversationItemKind.POINTER && calls.answerMessageIds.has(it.messageId)),
     );
     // A help-desk ticket is one thread: its messages are never folded into threads of their own.
     if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
@@ -878,7 +875,10 @@ export function ConversationView({
       }
       // IT replies are all written by the agent; each machine is its own sender. In a Remote control
       // conversation the assistant's lines may carry the owner's id, so the side is part of who speaks.
-      const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
+      const speaker =
+        isRemoteControl && isRemoteControlAssistant(fm)
+          ? 'remote-control-assistant'
+          : (diagnosisSenderName(fm) ?? fm.sender_id);
       const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
       prev = cur;
@@ -1311,7 +1311,8 @@ export function ConversationView({
   const appViewer = useMemo(
     () => ({
       selfIds,
-      nameOf: (fm: FlowMessage) => participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
+      nameOf: (fm: FlowMessage) =>
+        diagnosisSenderName(fm) || participantLabelByUserId(participants, fm.sender_id ?? '') || fm.sender_name || '',
       entitiesOf: attachedEntities,
     }),
     [selfIds, participants],
@@ -1712,9 +1713,7 @@ export function ConversationView({
             promptCount={item.promptCount}
             replyCount={item.replyCount}
             onOpen={() => openLiveSession(item.sessionId)}
-            onApprove={
-              role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
-            }
+            onApprove={role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined}
             onDecline={role === 'host' && session ? () => session.decline() : undefined}
             onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
             lastPromptFailed={!!turns?.failed}

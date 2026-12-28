@@ -90,6 +90,7 @@ import { useLocalUser } from './useLocalUser';
 import { localBundleUrl } from './flow-message-drafts';
 import { MessageComposer } from './MessageComposer';
 import {
+  diagnosisSenderName,
   participantLabelByUserId,
   personName,
   unresolvedSenderLabel,
@@ -337,7 +338,10 @@ function senderRef(fm: FlowMessage, name: string, participants?: ConversationPar
 
 /** The rule an automation's conversation belongs to (its `channel_source_id`); nothing for no conversation. */
 function useAutomationRule(conversationId: string | null | undefined): TypeId | null {
-  const typeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
+  const typeId = useMemo(
+    () => (conversationId ? new TypeId(Conversation.type, conversationId) : null),
+    [conversationId],
+  );
   const { data: conversation } = useEntity<Conversation>(typeId);
   const rule = conversation?.automationId;
   return rule ? new TypeId(Trigger.type, rule) : null;
@@ -583,7 +587,8 @@ export function FlowMessageBubble({
   // Identity is hub-authoritative — but the bubble must NOT flash the alert
   // glyph on legitimate gaps (cold-load before roster fetch returns,
   // departed members, cross-instance bundle imports). Tiered chain:
-  //   1. local self-edit override (always wins)
+  //   0. a diagnosis is Flowpad's, whoever's machine sent it
+  //   1. local self-edit override (always wins over a person's name)
   //   2. the desk brand on a help desk ticket — the hub masks `sender_name`
   //      to it, and that masking is the contract the requester is shown; the
   //      roster may still resolve the responder once they picked the ticket
@@ -608,10 +613,15 @@ export function FlowMessageBubble({
   // assistant. The hub signs what it relays as one of the two; only my own line may not have been to the hub yet.
   const deskBrand =
     isHelpdesk && (requesterId ? ticketSenderId(fm) !== requesterId : !isCurrentUser)
-      ? (isCurrentUser ? deskName || wireSenderName : wireSenderName || deskName)
+      ? isCurrentUser
+        ? deskName || wireSenderName
+        : wireSenderName || deskName
       : null;
+  const diagnosisName = diagnosisSenderName(fm);
   let displayName: string;
-  if (overrideName) {
+  if (diagnosisName) {
+    displayName = diagnosisName;
+  } else if (overrideName) {
     displayName = overrideName;
   } else if (honourSenderName && wireSenderName) {
     displayName = wireSenderName;
@@ -667,10 +677,9 @@ export function FlowMessageBubble({
   const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
   const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const message: ConversationMessage = {
-    role,
-    content:
-      isConvIdPointer || cardPath || appPath ? '' : (fm.text ?? ''),
-    sender_id: fm.sender_id ?? '',
+    role: diagnosisName ? 'recipient' : role,
+    content: isConvIdPointer || cardPath || appPath ? '' : (fm.text ?? ''),
+    sender_id: diagnosisName ? FlowMessageKind.DIAGNOSIS : (fm.sender_id ?? ''),
     timestamp,
   };
 
@@ -956,12 +965,7 @@ export function FlowMessageBubble({
         <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
       )}
       {appActions && (
-        <ActionButtons
-          actions={appActions.actions}
-          run={appActions.press}
-          testId="message-action"
-          className="mt-1.5"
-        />
+        <ActionButtons actions={appActions.actions} run={appActions.press} testId="message-action" className="mt-1.5" />
       )}
       {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
       {!appPath && !receivedAppPath && attachmentFooter}
@@ -1016,10 +1020,12 @@ export function FlowMessageBubble({
     .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
     .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
-  // A person's name opens their contact card (an agent's opens the agent). Not the assistant's, and
-  // not a help desk's brand, which stands for nobody in particular.
+  // A person's name opens their contact card (an agent's opens the agent). Not the assistant's or a
+  // diagnosis's, and not a help desk's brand, which stands for nobody in particular.
   const namedSender =
-    agentSender || fromAssistant || sentByMe || deskBrand ? null : senderRef(fm, displayName, participants);
+    agentSender || fromAssistant || sentByMe || deskBrand || diagnosisName
+      ? null
+      : senderRef(fm, displayName, participants);
   const personSender = canOpenContact(namedSender, viewer) ? namedSender : null;
 
   return (
@@ -1065,7 +1071,7 @@ export function FlowMessageBubble({
         }
         onEditName={
           // A channel's sender is who they are on the channel — not a Flowpad name to edit.
-          isCurrentUser && channelTraits?.native !== false
+          isCurrentUser && !diagnosisName && channelTraits?.native !== false
             ? (newName) => {
                 setOverrideName(newName);
                 void updateName(newName);
