@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi import FastAPI, WebSocket
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from starlette.requests import Request
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -52,6 +52,10 @@ def _app() -> FastAPI:
     @app.post("/api/v1/thing")
     async def thing():
         return PlainTextResponse("ok")
+
+    @app.get("/api/v1/fs/serve/{path:path}")
+    async def shown_file():
+        return HTMLResponse("<script>/* runs */</script>")
 
     @app.get("/sdk/flowpad-sdk.js")
     async def sdk():
@@ -107,6 +111,17 @@ def test_a_pages_sub_resource_is_admitted_by_its_referer_but_only_for_a_same_ori
     assert client.get("/api/v1/thing", headers={**referer, "sec-fetch-site": "same-origin"}).status_code == 200
     assert client.get("/api/v1/thing", headers={**referer, "sec-fetch-site": "cross-site"}).status_code == 403
     assert client.post("/api/v1/thing", headers={**referer, "sec-fetch-site": "same-origin"}).status_code == 403
+
+
+def test_a_shown_file_opened_without_a_key_gets_no_origin():
+    client, key = _client(), _key()
+    link = {"sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
+
+    keyed = client.get("/api/v1/fs/serve/a.html", params={"state": key}, headers=link)
+    keyless = client.get("/api/v1/fs/serve/a.html", headers=link)
+
+    assert keyed.status_code == 200 and "content-security-policy" not in keyed.headers
+    assert keyless.headers["content-security-policy"] == "sandbox allow-scripts"
 
 
 def test_a_machine_caller_needs_no_key_but_a_cookie_does_not_count_as_one():

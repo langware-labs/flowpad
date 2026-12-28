@@ -14,6 +14,9 @@ they cannot send a header, and an import's Referer is the importing module, not 
 page can act through them only by triggering a route that already acts on a GET, and cannot read what
 they return. A navigation that POSTs (a form a page submits) is NOT passed.
 
+One plain read does answer with a page: ``fs/serve`` shows a file from this machine. Opened without a key (a
+link on any site can name a local file) it is given no origin, so it runs as nobody, not as the backend's page.
+
 A refusal is a 403 with ``X-Flowpad-Gate: state=<reason>`` — ``missing`` (no key sent) or ``unknown``
 (a key this server never minted: expired, or from another machine) — which the SDK turns into a clear
 message inside the page. Static files (``/sdk``, the app's own assets, the sandbox proxy) are not
@@ -37,6 +40,8 @@ _MESSAGE = "This page was not opened by Flowpad on this computer, so it may not 
 _PLAIN_MODES = ("navigate", "no-cors")
 _CLOSE = {"type": "websocket.close", "code": 1008, "reason": "state-key"}
 #: What ends a socket, or an answer, in place of its next frame.
+#: A document answered with this runs its scripts in an origin of its own: no cookies, no storage, no API.
+_NO_ORIGIN = (b"content-security-policy", b"sandbox allow-scripts")
 _LAST = {"websocket.send": _CLOSE, "http.response.body": {"type": "http.response.body", "body": b"", "more_body": False}}
 
 
@@ -74,7 +79,18 @@ class StateKeyMiddleware:
         elif not _is_plain_read(scope, conn) and not page_access.needs_no_key(scope, conn):
             await deny(scope, receive, send, _MESSAGE, details={"state": "missing" if not key else "unknown"})
             return
+        elif "/fs/serve/" in scope["path"]:
+            send = _without_an_origin(send)
         await self.app(scope, receive, send)
+
+
+def _without_an_origin(send: Send) -> Send:
+    async def sandboxed(message) -> None:
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [*message.get("headers", ()), _NO_ORIGIN]}
+        await send(message)
+
+    return sandboxed
 
 
 def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -> tuple[Receive, Send]:
