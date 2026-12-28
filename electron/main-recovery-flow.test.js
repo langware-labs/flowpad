@@ -34,7 +34,7 @@ module.exports.__t = {
   setLaunchDesktopCheck: (p) => { launchDesktopCheckRan = true; launchDesktopCheck = p; },
   setMainWindow: (w) => { mainWindow = w; },
   setQuitting: (v) => { isQuitting = v; },
-  relaunchApp, onRendererHung,
+  relaunchApp, onRendererHung, rendererWatchdog,
   setUvManager: (u) => { uvManager = u; },
   instanceDir: INSTANCE_DIR,
 };`;
@@ -241,6 +241,21 @@ function load(opts = {}) {
     eq(await hang({ beats: [0, 470000], beatWhileAsking: true }), [QUESTION, 0, 0], 'the page answers: the question closes by itself');
     eq(await hang({ beats: [0, 470000, 1000], answer: 0 }), [[], 1, 1], 'it ran normally since: a real hang, restarted without asking');
     eq(await hang({ beats: [0, 470000, ...Array(13).fill(10000)], answer: 0 }), [[], 1, 1], 'slow beats for over two minutes since: a real hang too');
+  }
+
+  // ── a page that answers nothing is a hang only in the window the person is using ──
+  {
+    const caught = async (focused) => {
+      const env = load();
+      Object.assign(env.win, { isVisible: () => true, isFocused: () => focused });
+      Object.assign(env.win.webContents, { getURL: () => 'http://localhost:9007/', executeJavaScript: () => Promise.reject(new Error('no answer')), forcefullyCrashRenderer() {} });
+      env.t.rendererWatchdog.arm();
+      env.t.rendererWatchdog.suspect('unresponsive');
+      for (let i = 0; i < 3; i++) await env.t.rendererWatchdog._tick();
+      return env.logLines.some((l) => /renderer hung/.test(l));
+    };
+    eq(await caught(false), false, 'behind another window Windows may not run the page at all: not a hang');
+    eq(await caught(true), true, 'the window in use: a hang');
   }
 
   // ── 1: a fatal record for the unchanged runtime → no start at all ────────

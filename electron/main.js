@@ -1736,10 +1736,9 @@ async function askToRestartSlowReturn() {
   return response === 1;
 }
 const rendererWatchdog = createRendererWatchdog({
-  // The page's own visibilityState decides: a covered window is still isVisible(), but its page is hidden
-  // and its heartbeat throttled (the 2026-12-01 restart loop). Unknown (no report yet) counts as visible.
-  onScreen: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
-    && pageVisibility.state !== 'hidden',
+  // Focus decides: a page behind another window may not run at all, so its last visibilityState can still say
+  // `visible`. Unknown (no report yet) counts as visible.
+  inUse: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused() && pageVisibility.state !== 'hidden',
   probe: (ms) => {
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
@@ -2085,6 +2084,7 @@ function createWindow() {
   // on macOS where dock bounce self-clears on focus.
   mainWindow.on('focus', () => {
     try {
+    pageVisibility.state = null; // a page stuck since it was hidden cannot say it is visible again
       mainWindow.flashFrame(false);
     } catch (err) {
       log.warn(`[notify] flashFrame(false) on focus failed: ${err.message}`);
