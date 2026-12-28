@@ -20,6 +20,7 @@ Mocked targets (existing module paths still in use after the refactor):
 
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -207,6 +208,14 @@ async def test_login_chokepoint_failure_returns_400(client):
 # ---------------------------------------------------------------------------
 
 
+def _callback_of_a_sign_in_started_here() -> str:
+    """The callback as the hub returns it: the URL this machine built, with the key added."""
+    from flow_sdk.cli.auth.cloud_urls import desktop_login_callback_url
+
+    own = urlsplit(desktop_login_callback_url())
+    return f"{own.path}?{own.query}&flowpad-api-key={TEST_API_KEY}"
+
+
 @pytest.mark.asyncio
 async def test_login_callback_returns_success_html(client):
     """GET /auth/login_callback?flowpad-api-key=<key> returns 200 with success HTML."""
@@ -224,9 +233,7 @@ async def test_login_callback_returns_success_html(client):
         patch("flow_sdk.cli.auth.cloud_login.set_user"),
         patch("flow_sdk.server.routes.auth.is_secrets_enabled", return_value=True),
     ):
-        response = await client.get(
-            f"/auth/login_callback?flowpad-api-key={TEST_API_KEY}"
-        )
+        response = await client.get(_callback_of_a_sign_in_started_here())
 
     assert response.status_code == 200
     assert "Login Successful" in response.text
@@ -251,9 +258,7 @@ async def test_login_callback_full_flow_finalizes_login(client):
         state.login_result = None
         state.login_received.clear()
 
-        response = await client.get(
-            f"/auth/login_callback?flowpad-api-key={TEST_API_KEY}"
-        )
+        response = await client.get(_callback_of_a_sign_in_started_here())
 
     assert response.status_code == 200
     mock_save_credentials.assert_called_once()
@@ -312,9 +317,7 @@ async def test_login_callback_invalidates_bootstrap_cache(client):
         patch("flow_sdk.cli.app_config.set_user"),
         patch("flow_sdk.server.routes.auth.is_secrets_enabled", return_value=True),
     ):
-        response = await client.get(
-            f"/auth/login_callback?flowpad-api-key={TEST_API_KEY}"
-        )
+        response = await client.get(_callback_of_a_sign_in_started_here())
 
     assert response.status_code == 200
     assert bootstrap_mod._bootstrap_cache is None
@@ -337,9 +340,7 @@ async def test_login_callback_broadcasts_oauth_message(client):
         patch("flow_sdk.cli.auth.cloud_login.set_user"),
         patch("flow_sdk.server.routes.websocket.broadcast", side_effect=_capture),
     ):
-        response = await client.get(
-            f"/auth/login_callback?flowpad-api-key={TEST_API_KEY}"
-        )
+        response = await client.get(_callback_of_a_sign_in_started_here())
 
     assert response.status_code == 200
     # Find the OAuth-success broadcast (filter to message_type=='oauth_msg').

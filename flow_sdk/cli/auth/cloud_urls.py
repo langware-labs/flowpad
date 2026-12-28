@@ -78,9 +78,15 @@ def desktop_login_callback_url() -> str:
     browser-window flow and the UI OAuth flow must build it here so the
     param is never dropped.
     """
+    from flow_sdk.cli.auth import login_ticket  # noqa: PLC0415
     from flow_sdk.utils.machine_id import desktop_instance_id  # noqa: PLC0415
 
-    return f"{_desktop_base_url()}/auth/login_callback?instance={desktop_instance_id()}"
+    query = {"instance": desktop_instance_id()}
+    # The proof the callback asks a signed-out machine for.
+    ticket = login_ticket.mint()
+    if ticket:
+        query[login_ticket.QUERY_NAME] = ticket
+    return f"{_desktop_base_url()}/auth/login_callback?{urlencode(query)}"
 
 
 def get_logout_url(return_url: str) -> str:

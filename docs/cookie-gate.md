@@ -220,6 +220,10 @@ top-level GET navigation does, and the hub/provider redirects back into the app 
    identity or re-arms an already-armed box only for a caller that presents the secret as
    `X-Cookie-Gate` — the same "hub's hop only" rule as `/auth/revoke`, so a door ticket or grant that
    passed the gate cannot drive it; a clean (unarmed, signed-out) box still takes a first login with none.
+   A signed-out machine with a gate signs in only for the hub's hop or for a sign-in it started itself:
+   the callback URL it builds carries a `login_ticket` (an expiry signed with the gate token,
+   `cli/auth/login_ticket.py`), which the hub returns untouched. A link with a valid key and no ticket
+   opens its `next` page and signs nobody in.
 2. Every hub call into a box goes over the box's loopback with `X-Cookie-Gate`.
 3. `service_endpoint/<id>/open` (reached directly, or through `compute_node/<id>/open/<door>`)
    asks the policy whether THIS caller may enter THIS row, then redirects the browser to the door

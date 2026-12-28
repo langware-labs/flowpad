@@ -191,8 +191,14 @@ async def login_callback(
     cookie_gate: str = Query(None, alias="cookie-gate"),
     runtime: str = Query(None),
     oauth_request_id: str = Query(None),
+    login_ticket: str = Query(None),
 ):
     """Cloud-redirect callback. Validates the api-key and finalizes the login.
+
+    A signed-out machine signs in only for a sign-in it started -- `login_ticket`, which rides the
+    callback URL this machine built (``cloud_urls.desktop_login_callback_url``) -- or for the hub's
+    hop into a box, which carries the gate secret. A valid key alone is not enough: anyone can put
+    their own key in a link.
 
     `next` (same-origin path only) lets deep-link flows redirect back into the
     SPA after a successful login.
@@ -244,6 +250,7 @@ async def login_callback(
                     "flowpad-api-key": flowpad_api_key,
                     "next": next or "",
                     "oauth_request_id": oauth_request_id or "",
+                    "login_ticket": login_ticket or "",
                 }
             )
             return RedirectResponse(url=f"/electron/keychain-approval?{qs}", status_code=302)
@@ -261,13 +268,22 @@ async def login_callback(
         # there is the local/first-login/shared-reclaim path. Without this a second
         # principal who reached the public URL could log the owner out and re-arm the
         # gate to their own secret — a full takeover.
-        from flow_sdk.cli.app_config import is_switching_principal
+        from flow_sdk.cli.app_config import get_principal, is_switching_principal
+        from flow_sdk.cli.auth import login_ticket as tickets
         from flow_sdk.instance_settings.cookie_gate import get_cookie_gate
+        from flow_sdk.server.middleware.cookie_gate_middleware import HEADER_NAME
 
         armed = get_cookie_gate()
         switching = is_switching_principal(user_info)
         rearming = cookie_gate and cookie_gate != armed
-        if armed and (switching or rearming) and not _carries_gate_secret(request, armed):
+        # Nobody is signed in, so nobody is switched out -- and a valid key alone would sign the
+        # machine in to whoever put theirs in a link. Only a sign-in this machine started passes.
+        unasked = not get_principal() and not tickets.is_valid(login_ticket)
+        if armed and (switching or rearming or unasked) and not _carries_gate_secret(request, armed):
+            if unasked and HEADER_NAME not in request.headers:
+                # A browser that followed a link: open what the link asked for, still signed out.
+                logger.warning("login_callback: a sign-in this machine did not start; not signed in")
+                return RedirectResponse(url=safe_next(next), status_code=302)
             logger.warning("login_callback: refused switch/re-arm without the gate secret")
             return _render_result_page(
                 title="Login Failed",
