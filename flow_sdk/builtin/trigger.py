@@ -29,6 +29,7 @@ from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.trigger_action import SESSION_ACTIONS, ActionType, TriggerAction, delivery_address
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER, TriggerType
+from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
 if TYPE_CHECKING:
     from flow_sdk.schema.data_spec.automation_spec import AutomationRun
@@ -301,6 +302,8 @@ _FIRING: set[str] = set()
 
 #: How many callbacks a session may have waiting at once.
 MAX_PENDING_CALLBACKS = 20
+#: One callback at a time is counted, saved and linked per session: see ``Trigger.save_for_session``.
+_SETTING_CALLBACK = new_registry()
 NEEDS_AN_END = "A repeating callback needs an end: a number of runs or an end time."
 
 
@@ -823,13 +826,28 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
         """The session a ``prompt_process`` / ``remind_process`` action names, or None."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
 
-        target = next(
-            (a.target_type_id for a in self.actions if a.action_type in SESSION_ACTIONS and a.target_type_id),
-            None,
-        )
+        target = self._session_target()
         if not str(target or "").startswith(f"{AgenticProcess.get_type()}-"):
             return None
         return await AgenticProcess.get_by_typeid(target)
+
+    def _session_target(self) -> Optional[str]:
+        return next((a.target_type_id for a in self.actions if a.action_type in SESSION_ACTIONS and a.target_type_id), None)
+
+    async def save_for_session(self, replaces: Optional["Trigger"] = None) -> Optional[str]:
+        """Check (``bind_callback``), save and link to its session as ONE step per session, cancelling
+        ``replaces`` once the rule is valid. Answers why it can't be saved, or None. The cap is counted
+        from the session's links, which only this step writes: two at once would both pass it, and
+        each would save the links without the other's."""
+        async with keyed_loop_lock(_SETTING_CALLBACK, self._session_target() or str(self.id)):
+            problem = await self.bind_callback()
+            if problem:
+                return problem
+            if replaces is not None:
+                await replaces.cancel()
+            await self.save()
+            await self.link_process()
+            return None
 
     def repeats_without_end(self) -> bool:
         """A repeating callback into a session with no number of runs and no end time. Asked on
@@ -907,13 +925,9 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
 
     async def _arm_for_session(self, replaces: Optional["Trigger"] = None) -> "Trigger":
         """Check, save, link to its session and arm a callback rule (cancelling ``replaces`` once it is valid)."""
-        problem = _schedule_problem(self.expr, self.sched_trigger_type, self.timezone) or await self.bind_callback()
+        problem = _schedule_problem(self.expr, self.sched_trigger_type, self.timezone) or await self.save_for_session(replaces)
         if problem:
             raise ValueError(problem)
-        if replaces is not None:
-            await replaces.cancel()
-        await self.save()
-        await self.link_process()
         from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
 
         await arm_trigger(self, replace=True)
@@ -1148,11 +1162,9 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
             then_of(entity)  # steps nothing can read are refused here, not found out by the first run
         except ValueError as exc:  # pydantic ValidationError is a ValueError
             return ApiFailResponse(message=f"That automation can't be saved: {exc}", status_code=422)
-        problem = await entity.bind_callback()
+        problem = await entity.save_for_session()
         if problem:
             return ApiFailResponse(message=problem, status_code=422)
-        await entity.save()
-        await entity.link_process()
         # The one arming seam: it also applies the "runs here" gates (another
         # install's copy, a schedule placed on another machine) the indexer path
         # gets — a rule made here must not be armed by a different rule.
