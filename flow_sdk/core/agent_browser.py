@@ -17,6 +17,7 @@ attached over CDP. A session that never browses never opens a window.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import shutil
@@ -452,12 +453,24 @@ def _endpoint(port: int, target: str = "") -> str:
     return f"ws://127.0.0.1:{served}/"
 
 
-def _spawn_playwright(port: int, target: str = "") -> subprocess.Popen:
+@functools.cache
+def _playwright_command() -> list[str]:
+    """Playwright MCP itself, which npx fetches and finds. Started through npx it has npm above it for as long as it
+    runs: 116 MB."""
     npx = shutil.which("npx")
     if not npx:
         raise AgentBrowserError("NEEDS_SETUP: npx (Node.js) is not installed")
+    if sys.platform != "win32":
+        find = [npx, "-y", "-p", PLAYWRIGHT_MCP, "-c", "command -v playwright-mcp"]
+        found = subprocess.run(find, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout.strip()
+        if os.path.isabs(found):
+            return [found]
+    return [npx, "-y", PLAYWRIGHT_MCP]
+
+
+def _spawn_playwright(port: int, target: str = "") -> subprocess.Popen:
     return subprocess.Popen(
-        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", _endpoint(port, target)],
+        [*_playwright_command(), "--cdp-endpoint", _endpoint(port, target)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
     )
 
