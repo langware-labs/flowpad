@@ -49,6 +49,9 @@ The asymmetry is the load-bearing idea, and it repeats at every layer:
 posted), while **status frames target or honor the sender** depending on
 visibility. Hold that distinction; the rest is bookkeeping.
 
+The 'sent' status goes to every machine of the sender and carries the whole message. A machine that does not have it
+(it was written in the browser or on another computer) stores it from that UPDATE.
+
 ## 1. Hub fan-out (HUB repo)
 
 > The hub is a **separate checkout**. Paths in this section are

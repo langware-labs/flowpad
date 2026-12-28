@@ -904,15 +904,18 @@ class HubWsBridge:
                 return
             existing = await FlowMessage.get_one({"id": fm_id})
             if existing is None:
-                # A graph requester can act directly on the hub. Its own replies and
-                # lifecycle events arrive as a full UPDATE, with no preceding local send.
-                from flow_sdk.cli.app_config import graph_principal
+                # What this principal sent from elsewhere (the browser, another computer; a graph
+                # requester acts directly on the hub) arrives only as a full UPDATE: the hub gives
+                # the sender no CREATE. A send from here has its row before the hub hears of it.
+                from flow_sdk.cli.app_config import get_principal, graph_principal
+                from flow_sdk.cli.auth.credentials import credential_id
 
                 graph = graph_principal()
+                me = graph["typeid"] if graph else credential_id(get_principal())
                 parent = parent_conv_id or data.get("conversation_id")
                 if (
-                    graph
-                    and data.get("sender_id") == graph["typeid"]
+                    me
+                    and data.get("sender_id") == me
                     and data.get("id") == fm_id
                     and "text" in data
                     and parent
@@ -921,8 +924,14 @@ class HubWsBridge:
                 ):
                     from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
 
+                    local_user = None if graph else await User.get_local()
                     await materialize_flow_message(
-                        data, conversation_id=parent, someone_typeid=graph["typeid"], remote=True
+                        data,
+                        conversation_id=parent,
+                        someone_typeid=me if graph else (local_user.typeid if local_user else None),
+                        # Its place in the conversation is when it was sent: a receipt can bring an old one.
+                        bundle_ts=str(data.get("created_date") or "") or None,
+                        remote=True,
                     )
                 return
             local_user = await User.get_local()
