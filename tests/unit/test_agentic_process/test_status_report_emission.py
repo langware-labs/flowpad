@@ -40,7 +40,7 @@ async def test_emit_status_report_streams_exact_counters(initialize_test_db, mon
     ap = _make_ap()
     await ap.save()
     t = AgentTranscriptFile("claude", _RESOURCES / "claude_multi_block_message.jsonl")
-    monkeypatch.setattr(type(ap), "_load_transcript", lambda self, d=None: t, raising=False)
+    monkeypatch.setattr(type(ap), "_load_transcript", lambda *_, **__: t, raising=False)
 
     pushed: list[dict] = []
 
@@ -77,7 +77,7 @@ async def test_emit_status_report_is_change_gated(initialize_test_db, monkeypatc
     ap = _make_ap()
     await ap.save()
     t = AgentTranscriptFile("claude", _RESOURCES / "claude_multi_block_message.jsonl")
-    monkeypatch.setattr(type(ap), "_load_transcript", lambda self, d=None: t, raising=False)
+    monkeypatch.setattr(type(ap), "_load_transcript", lambda *_, **__: t, raising=False)
 
     writes = {"n": 0}
     update_existing = ap._db.update_existing_data_field
@@ -110,7 +110,7 @@ async def test_delayed_status_report_does_not_resurrect_deleted_process(initiali
     await ap.delete()
 
     t = AgentTranscriptFile("claude", _RESOURCES / "claude_multi_block_message.jsonl")
-    monkeypatch.setattr(type(stale), "_load_transcript", lambda self, d=None: t, raising=False)
+    monkeypatch.setattr(type(stale), "_load_transcript", lambda *_, **__: t, raising=False)
     pushed: list[dict] = []
 
     async def _capture_flow(self, flow_data):
