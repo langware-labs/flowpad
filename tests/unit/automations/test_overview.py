@@ -51,6 +51,20 @@ async def test_then_names_the_step_and_flags_a_broken_one():
 
 
 @async_context
+async def test_the_prompt_worker_told_to_use_one_skill_reads_as_running_that_skill():
+    def told(prompt, agent="prompt-runner"):
+        return TriggerAction(action_type=ActionType.RUN_AGENT, target_type_id=agent, prompt=prompt)
+
+    skill, with_words, own_words, other_agent = await describe_then(rule(TriggerType.SCHEDULE, actions=[
+        told("Use the release-notes skill."), told("Use the recap skill.\nOnly this week."),
+        told("Use the recap skill, then mail it."), told("Use the recap skill.", agent="agent-nobody"),
+    ]))
+    assert (skill.kind, skill.skill, skill.prompt, skill.text) == ("run_agent", "release-notes", "", "Run the release-notes skill")
+    assert (with_words.skill, with_words.prompt) == ("recap", "Only this week.")
+    assert own_words.skill is None and other_agent.skill is None  # any other prompt, or agent, is an agent step
+
+
+@async_context
 async def test_a_rule_with_no_steps_says_so():
     (part,) = await describe_then(rule(TriggerType.TAG))
     assert part.kind == "nothing"

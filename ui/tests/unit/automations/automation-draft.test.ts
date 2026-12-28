@@ -13,6 +13,7 @@ import {
   draftToFields,
   rebase,
   withRunsOn,
+  scheduleAt,
   scheduleExpr,
   scheduleFromWhen,
   type ScheduleDraft,
@@ -56,7 +57,30 @@ describe('schedule presets → expression', () => {
   });
 });
 
+describe('a schedule started from a time pressed on the calendar', () => {
+  it('runs every week on that weekday at that time, and Once is that moment', () => {
+    const s = scheduleAt('2026-12-31T10:00'); // a Thursday
+    expect(s).toMatchObject({ preset: 'weekly', weekday: 4, time: '10:00', onceAt: '2026-12-31T10:00' });
+    expect(scheduleExpr(s)).toEqual({ expr: '0 10 * * 4', sched_trigger_type: 'cron' });
+    expect(scheduleAt('nonsense').preset).toBe('weekdays'); // unreadable: the form's own default
+  });
+});
+
 describe('draft → fields', () => {
+  it('saves "Run a skill" as the prompt worker told to use it, and reads it back from the backend\'s reading', () => {
+    const d = defaultDraft('schedule');
+    d.then = { choice: 'run_skill', agentTypeId: '', skill: 'release-notes', prompt: ' Only merged work ', scriptPath: '' };
+    const { actions } = draftToFields(d);
+    expect(actions).toEqual([
+      { action_type: 'run_agent', target_type_id: 'prompt-runner', prompt: 'Use the release-notes skill.\nOnly merged work' },
+    ]);
+    const read = [{ kind: 'run_agent' as const, text: '', skill: 'release-notes', prompt: 'Only merged work' }];
+    expect(draftFromTrigger({ trigger_type: 'schedule', actions } as ITrigger, null, false, read).then).toMatchObject({
+      choice: 'run_skill', skill: 'release-notes', prompt: 'Only merged work',
+    });
+    expect(draftProblems({ ...d, then: { ...d.then, skill: '' } })).toEqual(['skill']);
+  });
+
   it('saves a schedule that runs an agent', () => {
     const d = defaultDraft('schedule');
     d.then = { choice: 'run_agent', agentTypeId: 'agent-1', prompt: ' Go ', scriptPath: '' };

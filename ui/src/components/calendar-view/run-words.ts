@@ -11,10 +11,10 @@ export function useHowOften(): (run: AutomationOccurrence) => string {
   return (run) => words.howOften(run.when) || (run.all_day ? t`Several times a day` : '');
 }
 
-/** How a run ended, in a word; nothing for one still to come. */
+/** How a run ended, in a word — or that its automation is off; nothing for one still to come. */
 export function useEnded(): (run: AutomationOccurrence) => string {
   const { t } = useLingui();
-  return (run) => ({ done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '' })[run.status];
+  return (run) => ({ done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '', off: t`Off` })[run.status];
 }
 
 /** What a run comes from, for the end of its row: the session that set it, else how often it runs. */

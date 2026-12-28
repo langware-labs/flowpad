@@ -379,7 +379,7 @@ class RunAgentActionHandler(TriggerActionHandler):
         action: Optional["TriggerAction"] = None,
         changes: Optional[list["ChangeEvent"]] = None,
     ) -> Any:
-        from flow_sdk.builtin.agent import Agent  # noqa: PLC0415 — entity layer imports this module
+        from flow_sdk.builtin.agent_registry import get_agent  # noqa: PLC0415 — entity layer imports this module
         from flow_sdk.builtin.agent_serve import workdir_for  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
@@ -389,11 +389,10 @@ class RunAgentActionHandler(TriggerActionHandler):
 
         agent = None
         for candidate in (getattr(action, "target_type_id", None), getattr(trigger, "parent_type_id", None)):
-            ref = str(candidate or "")
-            if ref.startswith("agent-"):
-                agent = await Agent.get_by_id(ref.split("-", 1)[1])
-                if agent is not None:
-                    break
+            # By TypeId — or by name, as the form's "Run a skill" saves the shipped prompt worker.
+            agent = await get_agent(str(candidate or ""))
+            if agent is not None:
+                break
         if agent is None:
             # The document names nothing runnable — a broken trigger, like a
             # missing prompt; raising is what reports it as `trigger.failed`.

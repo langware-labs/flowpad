@@ -11,6 +11,7 @@ import {
   type ReadProgress,
   type SourceItem,
 } from '@sdk';
+import { automationKeys } from '@src/hooks/automations/useAutomations';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useOwnedSources } from '@src/components/data-sources/use-owned-sources';
 import { isCalendarDriverSpec } from '@src/components/data-sources/use-source-specs';
@@ -100,7 +101,7 @@ export function useCalendarEntries(
 export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) {
   const from = today.getTime() - PAST_DAYS * 86_400_000;
   const query = useQuery<AutomationOccurrence[], Error>({
-    queryKey: ['calendar', 'automation-runs', from],
+    queryKey: [...automationKeys.calendarRuns(), from],
     queryFn: () => Trigger.occurrences(new Date(from), new Date(today.getTime() + FUTURE_DAYS * 86_400_000)),
     refetchInterval: RUNS_POLL_MS,
     enabled: options?.enabled ?? true,

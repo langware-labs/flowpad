@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import { Input } from '@src/components/ui/input';
 import { Textarea } from '@src/components/ui/textarea';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
+import { useSkillsByName } from '@src/hooks/useSkillsByName';
 import { cn } from '@src/lib/utils';
 import type { AutomationDraft, ThenChoice } from '../automation-draft';
 import { useAutomationWords } from '../automation-words';
@@ -35,9 +36,11 @@ export function ThenBlock({ draft, onChange, readOnly, savedThen, defaultOpen }:
   const { data: agents = [] } = useEntitiesQuery<Agent>(ALL_AGENTS);
   const sorted = useMemo(() => [...agents].sort((a, b) => (a.name || '').localeCompare(b.name || '')), [agents]);
   const set = (patch: Partial<AutomationDraft['then']>) => onChange({ ...draft, then: { ...draft.then, ...patch } });
+  const skill = draft.then.choice === 'run_skill';
   const choices: Array<{ value: ThenChoice; label: string }> = [
     { value: 'run_agent', label: t`Run an agent` },
     { value: 'run_script', label: t`Run a script` },
+    { value: 'run_skill', label: t`Run a skill` },
     ...(draft.keptActions.length ? [{ value: 'keep' as ThenChoice, label: t`Only the steps below` }] : []),
   ];
   // The saved steps the builder does not edit, named by the backend.
@@ -59,7 +62,6 @@ export function ThenBlock({ draft, onChange, readOnly, savedThen, defaultOpen }:
       />
 
       {draft.then.choice === 'run_agent' && (
-        <>
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-muted-foreground">
               <Trans>Agent</Trans>
@@ -82,20 +84,25 @@ export function ThenBlock({ draft, onChange, readOnly, savedThen, defaultOpen }:
               )}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-xs text-muted-foreground">
-              <Trans>What should it do?</Trans>
-            </span>
-            <Textarea
-              value={draft.then.prompt}
-              disabled={readOnly}
-              onChange={(e) => set({ prompt: e.target.value })}
-              rows={3}
-              placeholder={t`Summarize what changed since yesterday and list what needs me.`}
-              data-testid="then-prompt"
-            />
-          </label>
-        </>
+      )}
+
+      {skill && <SkillPicker value={draft.then.skill ?? ''} disabled={readOnly} onPick={(name) => set({ skill: name })} />}
+
+      {/* What the agent is asked — or, for a skill, what else to tell it. */}
+      {(skill || draft.then.choice === 'run_agent') && (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-xs text-muted-foreground">
+            {skill ? <Trans>Anything to tell it?</Trans> : <Trans>What should it do?</Trans>}
+          </span>
+          <Textarea
+            value={draft.then.prompt}
+            disabled={readOnly}
+            onChange={(e) => set({ prompt: e.target.value })}
+            rows={3}
+            placeholder={skill ? t`Optional` : t`Summarize what changed since yesterday and list what needs me.`}
+            data-testid="then-prompt"
+          />
+        </label>
       )}
 
       {draft.then.choice === 'run_script' && (
@@ -140,5 +147,34 @@ export function ThenBlock({ draft, onChange, readOnly, savedThen, defaultOpen }:
         </div>
       )}
     </Block>
+  );
+}
+
+/** The skill a "Run a skill" step runs. Its own part: the skills are asked for only while it shows. */
+function SkillPicker({ value, disabled, onPick }: { value: string; disabled?: boolean; onPick: (name: string) => void }) {
+  const { t } = useLingui();
+  const { byName } = useSkillsByName();
+  const names = useMemo(() => [...byName.keys()].sort(), [byName]);
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="text-xs text-muted-foreground">
+        <Trans>Skill</Trans>
+      </span>
+      <select
+        className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onPick(e.target.value)}
+        data-testid="then-skill"
+      >
+        <option value="">{t`Pick a skill…`}</option>
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+        {value && !byName.has(value) && <option value={value}>{value}</option>}
+      </select>
+    </label>
   );
 }

@@ -19,7 +19,7 @@ import {
 } from './calendar-entries';
 import { MonthPopover } from './MonthPopover';
 import { useNow } from './use-calendar';
-import { CHIP_FAILED, NowChip, RunsMenu } from './run-rows';
+import { CHIP_FAILED, NowChip, ROW_OFF, RunsMenu, tally } from './run-rows';
 import { useEndsIn } from './run-words';
 import {
   addDays,
@@ -376,27 +376,33 @@ export function CalendarGrid({
       <div className="grid shrink-0 border-b border-border/40" style={grid} data-testid="calendar-grid-allday">
         <div className="px-2 py-1.5 text-end text-[10px] text-muted-foreground">{t`All day`}</div>
         {perDay.map(({ day: d, allDay, runs }) => {
-          const failed = runs.filter((r) => r.run.status === 'failed').length;
-          const count = runs.length;
+          // The day's automations: one chip, whatever their number. The ones that are off are counted apart, in
+          // words of their own (`tail`) that a narrow column never cuts; a day of only those is dimmed.
+          const { count, failed, off } = tally(runs);
+          const only = runs.length === 1 ? runs[0] : null;
           const said = failed ? t`${count} automations · ${failed} failed` : t`${count} automations`;
-          // The day's automations: one chip, whatever their number.
-          const chip = (label: string, testId: string, onClick?: () => void) => (
+          const label = only ? only.run.name || t`Untitled automation` : count ? said : t`${off} off`;
+          const tail = !off ? '' : only ? t`Off` : count ? t`· ${off} off` : '';
+          const chip = (
             <button
               type="button"
               className={cn(
                 'flex h-5 w-full items-center gap-1 rounded border px-1.5 text-start text-[11px] text-foreground',
                 failed ? CHIP_FAILED : 'border-border bg-muted/20',
+                !count && ROW_OFF,
               )}
-              onClick={onClick}
-              title={label}
-              data-testid={testId}
+              onClick={only ? () => onOpen(only) : undefined}
+              title={tail ? `${label} ${tail}` : label}
+              data-testid={only ? 'calendar-grid-run' : 'calendar-grid-runs'}
             >
               <Zap className="size-3 shrink-0 text-muted-foreground" aria-hidden />
               <span className="truncate">{label}</span>
+              {tail && <span className="shrink-0 text-muted-foreground">{tail}</span>}
             </button>
           );
           return (
             <div key={d.getTime()} className="flex min-w-0 flex-col gap-0.5 border-s border-border p-1">
+              {only && chip}
               {runs.length > 1 && (
                 <RunsMenu
                   runs={runs}
@@ -404,11 +410,9 @@ export function CalendarGrid({
                   selectedId={runs.some((r) => r.id === selectedId) ? selectedId : null}
                   onOpen={onOpen}
                 >
-                  {chip(said, 'calendar-grid-runs')}
+                  {chip}
                 </RunsMenu>
               )}
-              {runs.length === 1 &&
-                chip(runs[0].run.name || t`Untitled automation`, 'calendar-grid-run', () => onOpen(runs[0]))}
               {allDay.map((entry) => (
                 <button
                   key={entry.id}

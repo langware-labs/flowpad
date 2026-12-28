@@ -93,6 +93,8 @@ export interface ThenPart {
   target?: string | null;
   target_name?: string | null;
   prompt?: string | null;
+  /** "Run a skill": the skill the prompt worker is told to use; `prompt` is then only what the person told it. */
+  skill?: string | null;
   /** What a built-in step does, in words. */
   detail?: string | null;
   /** The step cannot run as configured; says why. */
@@ -352,7 +354,8 @@ export interface AutomationOccurrence {
   start: string;
   all_day: boolean;
   when?: ScheduleWhen | null;
-  status: 'upcoming' | 'running' | 'done' | 'failed';
+  /** `off`: when an automation that is switched off would run. */
+  status: 'upcoming' | 'running' | 'done' | 'failed' | 'off';
   runs: number;
   run_id?: string | null;
   agentic_process_id?: string | null;

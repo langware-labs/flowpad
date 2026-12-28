@@ -3,7 +3,7 @@ import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { CHIP_FAILED, NowChip, ROW_CHIP, RunChip, RunsMenu } from './run-rows';
+import { CHIP_FAILED, isOff, NowChip, ROW_CHIP, ROW_OFF, RunChip, RunsMenu, tally } from './run-rows';
 import { useEndsIn, useRunSource } from './run-words';
 import { useNow } from './use-calendar';
 import { cn } from '@src/lib/utils';
@@ -134,8 +134,7 @@ const RunsRow = memo(function RunsRow({
   onOpen: (row: CalendarRow) => void;
 }) {
   const { t } = useLingui();
-  const count = runs.length;
-  const failed = runs.filter((r) => r.run.status === 'failed').length;
+  const { count, failed, off } = tally(runs);
   const names = [...new Set(runs.map((r) => r.run.name).filter(Boolean))].join(', ');
   return (
     <RunsMenu runs={runs} locale={locale} selectedId={selectedId} onOpen={onOpen}>
@@ -155,6 +154,9 @@ const RunsRow = memo(function RunsRow({
             <span className={cn(ROW_CHIP, CHIP_FAILED)} data-testid="calendar-runs-failed">
               {t`${failed} failed`}
             </span>
+          )}
+          {off > 0 && (
+            <span className="shrink-0 text-muted-foreground" data-testid="calendar-runs-off">{t`· ${off} off`}</span>
           )}
         </span>
         <span dir="auto" className={rowEnd(narrow)}>
@@ -187,7 +189,7 @@ const RunRow = memo(function RunRow({
       type="button"
       onClick={() => onOpen(row)}
       aria-current={selected || undefined}
-      className={cn(ROW, selected ? 'bg-primary/10' : 'bg-muted/20')}
+      className={cn(ROW, selected ? 'bg-primary/10' : 'bg-muted/20', isOff(row) && ROW_OFF)}
       data-testid="calendar-run-row"
       data-entry={row.id}
       data-status={run.status}

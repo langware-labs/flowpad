@@ -193,6 +193,9 @@ class ThenPart(DataSpec):
     #: Its name, resolved for display ("LLM setup", "Chief of Staff").
     target_name: Optional[str] = None
     prompt: Optional[str] = None
+    #: The form's "Run a skill": the skill the shipped prompt worker is told to use. ``prompt`` is then only
+    #: what the person told it.
+    skill: Optional[str] = None
     #: What a built-in step does, in words (the callback's registered meaning).
     detail: Optional[str] = None
     #: Step that cannot run as configured (a callback nobody registered, a missing script).
@@ -335,7 +338,8 @@ class AutomationSummary(DataSpec):
 
 # ── A run on the calendar ─────────────────────────────────────────────────────
 
-OccurrenceStatus = Literal["upcoming", "running", "done", "failed"]
+#: ``off``: when a rule that is switched off would run.
+OccurrenceStatus = Literal["upcoming", "running", "done", "failed", "off"]
 
 
 class AutomationOccurrence(DataSpec):

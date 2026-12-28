@@ -60,7 +60,7 @@ async def test_an_agents_own_schedule_says_which_agent_it_runs():
     async def name(type_id):
         return "GTM stats reporter" if type_id == AGENT else None
 
-    names.name = name
+    names.name = names.agent = name
     trigger = rule(TriggerType.SCHEDULE, parent_type_id=AGENT,
                    actions=[TriggerAction(action_type=ActionType.RUN_AGENT, prompt="send the report")])
     (part,) = await describe_then(trigger, names=names)

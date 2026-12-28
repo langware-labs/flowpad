@@ -62,12 +62,30 @@ async def test_a_schedule_that_fires_all_day_is_one_all_day_row_a_day(monkeypatc
 
 
 @async_context
-async def test_a_session_callback_names_its_session_and_an_off_or_builtin_rule_gives_nothing(monkeypatch):
+async def test_a_session_callback_names_its_session_and_a_builtin_rule_gives_nothing(monkeypatch):
     at = NOW + timedelta(hours=6)
     callback = rule(TriggerType.SCHEDULE, expr=at.isoformat(timespec="seconds"), sched_trigger_type="date",
                     enabled=True, actions=[TriggerAction(action_type=ActionType.PROMPT_PROCESS,
                                                          target_type_id="agentic_process-abc", prompt="check")])
-    off = rule(TriggerType.SCHEDULE, expr="0 8 * * *", enabled=False)
     builtin = rule(TriggerType.SCHEDULE, expr="0 8 * * *", enabled=True, scope="system")
-    (row,) = await _rows(monkeypatch, [callback, off, builtin])
+    (row,) = await _rows(monkeypatch, [callback, builtin])
     assert (row.session_type_id, row.status, row.when.preset) == ("agentic_process-abc", "upcoming", "once")
+
+
+@async_context
+async def test_a_rule_that_is_off_shows_when_it_would_run_and_so_does_a_builtin_one_a_person_can_switch(monkeypatch):
+    off = rule(TriggerType.SCHEDULE, expr="0 8 * * *", enabled=False)
+    ran = NOW.replace(hour=8) - timedelta(days=1)  # it ran while it was still on
+    rows = await _rows(monkeypatch, [off], [_ran(off, ran)])
+    assert [r.status for r in rows] == ["done"] + ["off"] * 3  # only from now on: no row for today's 8:00
+    assert all(datetime.fromisoformat(r.start) > NOW for r in rows[1:])
+    # A rule that runs all day long: a day it ran on stays as its runs left it, the days to come are off.
+    often = rule(TriggerType.SCHEDULE, expr="*/10 * * * *", enabled=False)
+    rows = await _rows(monkeypatch, [often], [_ran(often, NOW - timedelta(minutes=10))])
+    assert [r.status for r in rows] == ["done"] + ["off"] * 3
+    # Flowpad's own: only the ones a person can switch (the ones it ships off).
+    offered = rule(TriggerType.SCHEDULE, expr="0 7 * * *", enabled=False, scope="system")
+    monkeypatch.setattr(Trigger, "switchable", property(lambda self: self is offered))
+    fixed = rule(TriggerType.SCHEDULE, expr="0 7 * * *", enabled=True, scope="system")
+    rows = await _rows(monkeypatch, [offered, fixed])
+    assert {r.trigger_id for r in rows} == {str(offered.id)} and {r.status for r in rows} == {"off"}

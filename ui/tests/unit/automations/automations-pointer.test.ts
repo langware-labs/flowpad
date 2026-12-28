@@ -22,6 +22,8 @@ describe('automations route', () => {
       { creating: 'message', source: 'ds-1', message: 'm-1' },
       '/dock/automations?creating=message&source=ds-1&message=m-1',
     ],
+    // A new schedule started from a time pressed on the calendar carries the time.
+    [{ creating: 'schedule', at: '2026-12-31T10:00' }, '/dock/automations?creating=schedule&at=2026-12-31T10%3A00'],
     // A new message rule started from a tag carries the tag.
     [{ creating: 'message', tag: 'stream_inbox.billing' }, '/dock/automations?creating=message&tag=stream_inbox.billing'],
     [{ place: 'runs', status: 'failed' }, '/dock/automations/runs?status=failed'],

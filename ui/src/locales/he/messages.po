@@ -209,6 +209,11 @@ msgstr "./open-ticket.sh"
 msgid ".env.local is not ignored by git here, so a value written there would be committable. Add it to .gitignore first, or keep this credential in the encrypted vault."
 msgstr ".env.local אינו מוחרג מ-git כאן, לכן ערך שייכתב שם עלול להיכלל ב-commit. הוסיפו אותו ל-.gitignore קודם, או שמרו את האישור הזה בכספת המוצפנת."
 
+#: src/components/calendar-view/CalendarEntryList.tsx
+#: src/components/calendar-view/CalendarGrid.tsx
+msgid "· {off} off"
+msgstr "· {off} כבויות"
+
 #~ msgid "· assigned to {assignee}"
 #~ msgstr "· הוקצה ל-{assignee}"
 
@@ -2600,6 +2605,10 @@ msgstr "{numSlides} שקופיות"
 msgid "{off} are IT Disabled"
 msgstr "{off} מושבתות ב-IT"
 
+#: src/components/calendar-view/CalendarGrid.tsx
+msgid "{off} off"
+msgstr "{off} כבויות"
+
 #: src/components/calendar-view/AutomationRunPanel.tsx
 msgid "{often} at {time}"
 msgstr ""
@@ -3357,15 +3366,18 @@ msgstr "<0>{0}</0> כבר קיים בסביבת העבודה."
 msgid "<0>{0}</0> has changes. Commit before share?"
 msgstr "ל-<0>{0}</0> יש שינויים. לבצע commit לפני השיתוף?"
 
-#. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
-msgid "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
-msgstr ""
+#~ msgid "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
+#~ msgstr ""
 
 #. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
-msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+msgid "<0>{0}</0> is not read: its file is written an older way and could not be rewritten."
 msgstr ""
+
+#: src/components/credentials-view/RefusedFiles.tsx
+#~ msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+#~ msgstr ""
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "<0>{attemptedName}</0> already exists in this workspace. Choose a different folder name."
@@ -5524,6 +5536,11 @@ msgstr "כל נקודות הקצה"
 msgid "All entries"
 msgstr "כל הערכים"
 
+#: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials-view/EnvFilesChip.tsx
+msgid "All env files"
+msgstr ""
+
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "All errors have been triaged."
 msgstr "כל השגיאות מוינו."
@@ -5531,6 +5548,10 @@ msgstr "כל השגיאות מוינו."
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "All events"
 msgstr "כל האירועים"
+
+#: src/components/credentials/DetectedKeys.tsx
+msgid "All files"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "All git operations — click for simplified actions"
@@ -6343,6 +6364,10 @@ msgstr "כל דבר"
 #: src/components/automations/KindGallery.tsx
 msgid "Anything that needs a person today becomes a task for you."
 msgstr "כל מה שדורש טיפול אנושי היום הופך למשימה אישית."
+
+#: src/components/automations/blocks/ThenBlock.tsx
+msgid "Anything to tell it?"
+msgstr "יש מה להגיד לו?"
 
 #: src/i18n/type-labels.ts
 msgid "Api Key"
@@ -7362,6 +7387,10 @@ msgstr ""
 msgid "Automation"
 msgstr "אוטומציה"
 
+#: src/components/calendar-view/MobileAgenda.tsx
+msgid "Automation · Off"
+msgstr "אוטומציה · כבויה"
+
 #: src/components/conversation/trust-marks.tsx
 msgid "Automation blocked"
 msgstr ""
@@ -7390,11 +7419,11 @@ msgstr ""
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
 msgstr "אוטומציות"
@@ -8209,6 +8238,7 @@ msgstr "כתיבה למטמון"
 msgid "Cache write: {0}"
 msgstr "כתיבה לזיכרון: {0}"
 
+#: src/components/automations/AutomationPage.tsx
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/data-sources/DataDriversView.tsx
@@ -8388,6 +8418,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/conversation/SessionCard.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/credentials/CredentialDialog.tsx
+#: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/credentials/VaultRow.tsx
 #: src/components/cron-view/CronForm.tsx
@@ -10790,11 +10821,12 @@ msgstr "החיבור נדחה"
 msgid "Connection verified"
 msgstr "החיבור אומת"
 
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/connections-manager.tsx
+#: src/components/credentials-view/CredentialsView.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/preferences-view/PreferencesView.tsx
+#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Connections"
 msgstr "חיבורים"
 
@@ -12538,8 +12570,8 @@ msgid "Could not save classification settings"
 msgstr "לא ניתן היה לשמור את הגדרות הסיווג"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Could not save environment variables. Your edits are still here; try again."
-msgstr "לא ניתן היה לשמור את משתני הסביבה. השינויים שלכם עדיין כאן; נסו שוב."
+#~ msgid "Could not save environment variables. Your edits are still here; try again."
+#~ msgstr "לא ניתן היה לשמור את משתני הסביבה. השינויים שלכם עדיין כאן; נסו שוב."
 
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "Could not save it"
@@ -12630,6 +12662,10 @@ msgstr "לא ניתן לשמור את קוד הכלל"
 msgid "Could not save the snippet"
 msgstr "לא ניתן לשמור את קטע הקוד"
 
+#: src/components/credentials/DetectedKeys.tsx
+msgid "Could not save the variable. Your edits are still here; try again."
+msgstr ""
+
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Could not save the vault."
 msgstr "לא ניתן היה לשמור את הכספת."
@@ -12640,6 +12676,10 @@ msgstr "לא ניתן היה לשמור את הכספת."
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Could not save to the project"
 msgstr "לא ניתן היה לשמור בפרויקט"
+
+#: src/components/credentials/VariableDetails.tsx
+msgid "Could not save. Your edits are still here; try again."
+msgstr ""
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Could not search conversations"
@@ -13466,7 +13506,6 @@ msgstr "שם פרטי הגישה"
 #: src/components/credentials-view/CredentialsView.tsx
 #: src/components/quick-create/registry.ts
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
-#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
 msgid "Credentials"
 msgstr "פרטי גישה"
@@ -14748,7 +14787,6 @@ msgstr "פרטים"
 #: src/components/connections-manager/harness-connection-rows.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
-#: src/components/credentials/VariableDetails.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/harness-login/StatusRow.tsx
@@ -14759,8 +14797,6 @@ msgstr "פרטים"
 msgid "Details"
 msgstr "פרטים"
 
-#: src/components/credentials/VariableDetails.tsx
-#: src/components/credentials/VariableDetails.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Details for {name}"
 msgstr "פרטים עבור {name}"
@@ -15266,6 +15302,10 @@ msgstr "מסמכים המקשרים לכאן"
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Does not look right"
 msgstr "לא נראה תקין"
+
+#: src/components/calendar-view/AutomationRunPanel.tsx
+msgid "does not run until you turn it on"
+msgstr "לא תרוץ עד שתפעילו אותה"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Does this source actually work?"
@@ -15782,8 +15822,8 @@ msgid "Each skill says what it is for"
 msgstr "כל מיומנות אומרת למה היא נועדה"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Each variable needs a unique name."
-msgstr "לכל משתנה צריך להיות שם ייחודי."
+#~ msgid "Each variable needs a unique name."
+#~ msgstr "לכל משתנה צריך להיות שם ייחודי."
 
 #~ msgid "Each visitor gets a copy of this agent's project in their own sandbox."
 #~ msgstr "כל מבקר מקבל עותק של פרויקט הסוכן הזה בארגז חול משלו."
@@ -15823,6 +15863,7 @@ msgstr "קצוות לפי סוג"
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
+#: src/components/credentials/VariableDetails.tsx
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
@@ -15847,6 +15888,11 @@ msgstr "ערכו"
 #: src/components/top-nav-bar/AppButton.tsx
 msgid "Edit {0}"
 msgstr "עריכת {0}"
+
+#: src/components/credentials/VariableDetails.tsx
+#: src/components/credentials/VariableDetails.tsx
+msgid "Edit {name}"
+msgstr ""
 
 #: src/components/top-nav-bar/AppButton.tsx
 msgid "Edit agent"
@@ -16377,8 +16423,12 @@ msgid "Env"
 msgstr "משתני סביבה"
 
 #: src/components/credentials-view/EnvFilesChip.tsx
-msgid "Env files"
-msgstr "קבצי env"
+#~ msgid "Env files"
+#~ msgstr "קבצי env"
+
+#: src/components/credentials-view/EnvFilesChip.tsx
+msgid "Env files:"
+msgstr ""
 
 #: src/components/top-nav-bar/RuntimeChip.tsx
 msgid "Env:"
@@ -16390,6 +16440,7 @@ msgstr "סביבה:"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
+#: src/components/credentials-view/CredentialsView.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Environment"
@@ -17666,6 +17717,8 @@ msgstr "שדות"
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/conversation/AttachMenu.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
+#: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/DetectedKeys.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/i18n/type-labels.ts
 #: src/pages/flow-page/display-annotation.ts
@@ -19281,10 +19334,13 @@ msgid "Got it — your answer was sent."
 msgstr "קיבלנו — התשובה שלכם נשלחה."
 
 #: src/components/connections-manager.tsx
-#: src/components/connections-manager.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Granted"
 msgstr "ניתנה"
+
+#: src/components/connections-manager.tsx
+msgid "Granted: unknown. Requested:"
+msgstr ""
 
 #: src/components/assets/editor/PublishedToggle.tsx
 msgid "Grants no access: only people who can see the project see it. They install it with one click, or with flow asset install <typeid>."
@@ -23828,6 +23884,7 @@ msgstr "כלים MCP"
 #: src/components/assets/editor/office/use-comment-author.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/credentials-view/EnvironmentTab.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
@@ -24968,6 +25025,7 @@ msgstr "נכס חדש"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/calendar-view/NewEventDialog.tsx
 msgid "New automation"
 msgstr "אוטומציה חדשה"
 
@@ -25267,23 +25325,28 @@ msgid "New value for {name}. Which machines get it?"
 msgstr "ערך חדש עבור {name}. אילו מכונות יקבלו אותו?"
 
 #: src/components/credentials/VariableDetails.tsx
-msgid "New variable"
-msgstr "משתנה חדש"
+#~ msgid "New variable"
+#~ msgstr "משתנה חדש"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "New variable {0}"
-msgstr "משתנה חדש {0}"
+#~ msgid "New variable {0}"
+#~ msgstr "משתנה חדש {0}"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "New variable name {0}"
-msgstr "שם למשתנה חדש {0}"
+msgid "New variable name"
+msgstr ""
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "New variable value {0}"
-msgstr "ערך למשתנה חדש {0}"
+#~ msgid "New variable name {0}"
+#~ msgstr "שם למשתנה חדש {0}"
+
+#: src/components/credentials/DetectedKeys.tsx
+msgid "New variable value"
+msgstr ""
+
+#: src/components/credentials/DetectedKeys.tsx
+#~ msgid "New variable value {0}"
+#~ msgstr "ערך למשתנה חדש {0}"
 
 #: src/components/top-nav-bar/StalePageIndicator.tsx
 msgid "New version — reload"
@@ -25930,6 +25993,10 @@ msgstr "אין עדיין נקודות קצה."
 #: src/components/search-index/EntitySearchModal.tsx
 msgid "No entities."
 msgstr "אין ישויות."
+
+#: src/components/credentials/DetectedKeys.tsx
+msgid "No environment variables yet."
+msgstr ""
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "No errors found"
@@ -28216,6 +28283,9 @@ msgstr "כבוי"
 
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
+#: src/components/calendar-view/AutomationRunPanel.tsx
+#: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/run-words.ts
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Off"
 msgstr "כבוי"
@@ -28538,6 +28608,10 @@ msgstr "שולח אחד"
 #~ msgid "One shared machine, always on."
 #~ msgstr "מכונה משותפת אחת, תמיד פעילה."
 
+#: src/components/credentials/VariableDetails.tsx
+msgid "One-of requires at least two variables in the same credential."
+msgstr ""
+
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Only a sandbox's owner can start one. If you share it as it is, they'll get the link but won't be able to open it — they'll be told to ask you to start it first."
 msgstr "רק הבעלים של סנדבוקס יכול להפעיל אותו. אם תשתפו אותו כמו שהוא, הם יקבלו את הקישור אך לא יוכלו לפתוח אותו — ותוצג להם הודעה לבקש מכם להפעיל אותו קודם."
@@ -28734,9 +28808,14 @@ msgstr "פתחו את {0} ב-Slack"
 msgid "Open {displayName}"
 msgstr "פתיחת {displayName}"
 
+#. placeholder {0}: group.name
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Open {key} in {fileName} at line {line}"
-msgstr "פתיחת {key} בקובץ {fileName} בשורה {line}"
+msgid "Open {key} in {0} at line {line}"
+msgstr ""
+
+#: src/components/credentials/DetectedKeys.tsx
+#~ msgid "Open {key} in {fileName} at line {line}"
+#~ msgstr "פתיחת {key} בקובץ {fileName} בשורה {line}"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/assets/editor/chart/C4ChartView.tsx
@@ -29914,6 +29993,7 @@ msgid "optional"
 msgstr "אופציונלי"
 
 #: src/components/assets/dependency-sources.tsx
+#: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials-view/RequirementChip.tsx
@@ -30933,6 +31013,10 @@ msgstr "בחרו הרצה כדי לראות למה רצה, מה עשתה ומה 
 #~ msgid "Pick a size to see the price"
 #~ msgstr "בחרו גודל כדי לראות את המחיר"
 
+#: src/components/automations/blocks/ThenBlock.tsx
+msgid "Pick a skill…"
+msgstr "בחרו מיומנות…"
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Pick a tag to say when a message belongs there."
 msgstr "בחרו תגית כדי לקבוע מתי הודעה שייכת אליה."
@@ -31019,6 +31103,10 @@ msgstr "בחרו את הבעלים"
 #: src/components/automations/AutomationPage.tsx
 msgid "Pick the script to run."
 msgstr "בחרו את הסקריפט להרצה."
+
+#: src/components/automations/AutomationPage.tsx
+msgid "Pick the skill to run."
+msgstr "בחרו את המיומנות להרצה."
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Pick up"
@@ -31641,7 +31729,7 @@ msgstr "פרויקט"
 #: src/components/conversation/asset-review/ProjectPreview.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
-#: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials-view/EnvironmentTab.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
@@ -31672,8 +31760,8 @@ msgid "Project"
 msgstr "פרויקט"
 
 #: src/components/credentials-view/EnvFilesChip.tsx
-msgid "Project · added"
-msgstr "פרויקט · נוסף"
+#~ msgid "Project · added"
+#~ msgstr "פרויקט · נוסף"
 
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Project · used on this computer"
@@ -33581,10 +33669,9 @@ msgstr "הסרת המכונה"
 msgid "Remove member"
 msgstr "הסרת חבר"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Remove new variable {0}"
-msgstr "הסרת המשתנה החדש {0}"
+#~ msgid "Remove new variable {0}"
+#~ msgstr "הסרת המשתנה החדש {0}"
 
 #: src/components/inbound/InboundView.tsx
 msgid "Remove number"
@@ -34756,8 +34843,8 @@ msgid "Revoke {revokingWho}'s invite?"
 msgstr "לבטל את ההזמנה של {revokingWho}?"
 
 #: src/components/credentials-view/RefusedFiles.tsx
-msgid "Rewrite"
-msgstr ""
+#~ msgid "Rewrite"
+#~ msgstr ""
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Right-click the channel → Copy → Copy link, and paste it here:"
@@ -34978,6 +35065,10 @@ msgstr "הרצת סקריפט"
 msgid "Run a script"
 msgstr "הרצת סקריפט"
 
+#: src/components/automations/blocks/ThenBlock.tsx
+msgid "Run a skill"
+msgstr "הרצת מיומנות"
+
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 msgid "Run a specific commit"
@@ -35181,6 +35272,10 @@ msgstr "הרצת המיומנות"
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 msgid "Run skill in project"
 msgstr "הרצת כישור בפרויקט"
+
+#: src/components/automations/automation-words.ts
+msgid "run the {skill} skill"
+msgstr "הרצת המיומנות {skill}"
 
 #~ msgid "Run the agent to talk to it here."
 #~ msgstr "הריצו את הסוכן כדי לדבר איתו כאן."
@@ -35386,6 +35481,10 @@ msgstr "הפעלת סוכן"
 msgid "Runs as an AgenticProcess — see per-row status + transcript."
 msgstr "פועל כ-AgenticProcess — ראו סטטוס לכל שורה + טרנסקריפט."
 
+#: src/components/calendar-view/NewEventDialog.tsx
+msgid "Runs by itself at this time"
+msgstr "רצה מעצמה בשעה הזו"
+
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "Runs in the cloud"
 msgstr "רץ בענן"
@@ -35540,7 +35639,9 @@ msgstr "ארגז החול שודרג"
 #: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
+#: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/VariableDetails.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/favorites/FavoriteStar.tsx
@@ -35624,8 +35725,8 @@ msgid "Save code"
 msgstr "שמרו קוד"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Save details"
-msgstr "שמרו פרטים"
+#~ msgid "Save details"
+#~ msgstr "שמרו פרטים"
 
 #: src/components/asset-manager/AssetManagerButton.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
@@ -35767,8 +35868,8 @@ msgid "Saved to your credentials"
 msgstr "נשמר בפרטי הגישה שלכם"
 
 #: src/components/credentials/VariableDetails.tsx
-msgid "Saved with the form. One-of requires at least two variables in the same credential."
-msgstr "נשמר עם הטופס. ״אחד מתוך קבוצה״ דורש לפחות שני משתנים באותם פרטי גישה."
+#~ msgid "Saved with the form. One-of requires at least two variables in the same credential."
+#~ msgstr "נשמר עם הטופס. ״אחד מתוך קבוצה״ דורש לפחות שני משתנים באותם פרטי גישה."
 
 #: src/components/tags/map/TagMapScreen.tsx
 msgid "Saves the new tags here"
@@ -35807,6 +35908,7 @@ msgstr ""
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/VariableDetails.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
@@ -38630,6 +38732,7 @@ msgstr "כישור"
 #: src/components/asset-counters/skill-counters.tsx
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/project-plugins/plugin-words.tsx
@@ -40399,10 +40502,10 @@ msgstr "תצוגת התג לא נמצאה"
 msgid "tags"
 msgstr ""
 
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
 #: src/components/tags/tag-browser-parts.tsx
 #: src/i18n/type-labels.ts
+#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
 msgid "Tags"
 msgstr "תגיות"
@@ -44022,6 +44125,7 @@ msgstr "ניסיון"
 #: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
+#: src/components/credentials-view/RefusedFiles.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/icons/IconBuilderPage.tsx
 #: src/components/icons/IconBuilderPage.tsx
@@ -44253,7 +44357,7 @@ msgstr "פריט הזנה לא זמין"
 msgid "Unavailable in Local mode"
 msgstr "לא זמין במצב מקומי"
 
-#: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/VariableDetails.tsx
 msgid "Unchanged"
 msgstr "ללא שינוי"
 
@@ -44348,7 +44452,6 @@ msgid "unknown"
 msgstr "לא ידוע"
 
 #: src/components/assets/editor/office/CommentsPanel.tsx
-#: src/components/connections-manager.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr ""
@@ -45117,7 +45220,6 @@ msgid "user"
 msgstr "משתמש"
 
 #: src/components/asset-manager/AssetScopeToggles.tsx
-#: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
@@ -45251,6 +45353,7 @@ msgstr "תבנית לאימות"
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/VariableDetails.tsx
 msgid "Value"
 msgstr "ערך"
 
@@ -45262,8 +45365,8 @@ msgid "Value for {0}"
 msgstr "ערך עבור {0}"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Value for {key}"
-msgstr "ערך עבור {key}"
+#~ msgid "Value for {key}"
+#~ msgstr "ערך עבור {key}"
 
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Value shared"

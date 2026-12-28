@@ -209,6 +209,11 @@ msgstr "./open-ticket.sh"
 msgid ".env.local is not ignored by git here, so a value written there would be committable. Add it to .gitignore first, or keep this credential in the encrypted vault."
 msgstr ".env.local is not ignored by git here, so a value written there would be committable. Add it to .gitignore first, or keep this credential in the encrypted vault."
 
+#: src/components/calendar-view/CalendarEntryList.tsx
+#: src/components/calendar-view/CalendarGrid.tsx
+msgid "· {off} off"
+msgstr "· {off} off"
+
 #~ msgid "· assigned to {assignee}"
 #~ msgstr "· assigned to {assignee}"
 
@@ -2600,6 +2605,10 @@ msgstr "{numSlides} slides"
 msgid "{off} are IT Disabled"
 msgstr "{off} are IT Disabled"
 
+#: src/components/calendar-view/CalendarGrid.tsx
+msgid "{off} off"
+msgstr "{off} off"
+
 #: src/components/calendar-view/AutomationRunPanel.tsx
 msgid "{often} at {time}"
 msgstr "{often} at {time}"
@@ -3357,15 +3366,18 @@ msgstr "<0>{0}</0> already exists in the workspace."
 msgid "<0>{0}</0> has changes. Commit before share?"
 msgstr "<0>{0}</0> has changes. Commit before share?"
 
-#. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
-msgid "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
-msgstr "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
+#~ msgid "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
+#~ msgstr "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
 
 #. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
-msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
-msgstr "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+msgid "<0>{0}</0> is not read: its file is written an older way and could not be rewritten."
+msgstr "<0>{0}</0> is not read: its file is written an older way and could not be rewritten."
+
+#: src/components/credentials-view/RefusedFiles.tsx
+#~ msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+#~ msgstr "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "<0>{attemptedName}</0> already exists in this workspace. Choose a different folder name."
@@ -5524,6 +5536,11 @@ msgstr "All endpoints"
 msgid "All entries"
 msgstr "All entries"
 
+#: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials-view/EnvFilesChip.tsx
+msgid "All env files"
+msgstr "All env files"
+
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "All errors have been triaged."
 msgstr "All errors have been triaged."
@@ -5531,6 +5548,10 @@ msgstr "All errors have been triaged."
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "All events"
 msgstr "All events"
+
+#: src/components/credentials/DetectedKeys.tsx
+msgid "All files"
+msgstr "All files"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "All git operations — click for simplified actions"
@@ -6343,6 +6364,10 @@ msgstr "anything"
 #: src/components/automations/KindGallery.tsx
 msgid "Anything that needs a person today becomes a task for you."
 msgstr "Anything that needs a person today becomes a task for you."
+
+#: src/components/automations/blocks/ThenBlock.tsx
+msgid "Anything to tell it?"
+msgstr "Anything to tell it?"
 
 #: src/i18n/type-labels.ts
 msgid "Api Key"
@@ -7362,6 +7387,10 @@ msgstr "Automating…"
 msgid "Automation"
 msgstr "Automation"
 
+#: src/components/calendar-view/MobileAgenda.tsx
+msgid "Automation · Off"
+msgstr "Automation · Off"
+
 #: src/components/conversation/trust-marks.tsx
 msgid "Automation blocked"
 msgstr "Automation blocked"
@@ -7390,11 +7419,11 @@ msgstr "Automation ready"
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
 msgid "Automations"
 msgstr "Automations"
@@ -8209,6 +8238,7 @@ msgstr "Cache Write"
 msgid "Cache write: {0}"
 msgstr "Cache write: {0}"
 
+#: src/components/automations/AutomationPage.tsx
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/data-sources/DataDriversView.tsx
@@ -8388,6 +8418,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/conversation/SessionCard.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/credentials/CredentialDialog.tsx
+#: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/credentials/VaultRow.tsx
 #: src/components/cron-view/CronForm.tsx
@@ -10790,11 +10821,12 @@ msgstr "Connection rejected"
 msgid "Connection verified"
 msgstr "Connection verified"
 
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/connections-manager.tsx
+#: src/components/credentials-view/CredentialsView.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/preferences-view/PreferencesView.tsx
+#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 msgid "Connections"
 msgstr "Connections"
 
@@ -12538,8 +12570,8 @@ msgid "Could not save classification settings"
 msgstr "Could not save classification settings"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Could not save environment variables. Your edits are still here; try again."
-msgstr "Could not save environment variables. Your edits are still here; try again."
+#~ msgid "Could not save environment variables. Your edits are still here; try again."
+#~ msgstr "Could not save environment variables. Your edits are still here; try again."
 
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "Could not save it"
@@ -12630,6 +12662,10 @@ msgstr "Could not save the rule code"
 msgid "Could not save the snippet"
 msgstr "Could not save the snippet"
 
+#: src/components/credentials/DetectedKeys.tsx
+msgid "Could not save the variable. Your edits are still here; try again."
+msgstr "Could not save the variable. Your edits are still here; try again."
+
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Could not save the vault."
 msgstr "Could not save the vault."
@@ -12640,6 +12676,10 @@ msgstr "Could not save the vault."
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "Could not save to the project"
 msgstr "Could not save to the project"
+
+#: src/components/credentials/VariableDetails.tsx
+msgid "Could not save. Your edits are still here; try again."
+msgstr "Could not save. Your edits are still here; try again."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Could not search conversations"
@@ -13466,7 +13506,6 @@ msgstr "Credential name"
 #: src/components/credentials-view/CredentialsView.tsx
 #: src/components/quick-create/registry.ts
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
-#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
 msgid "Credentials"
 msgstr "Credentials"
@@ -14748,7 +14787,6 @@ msgstr "Detail"
 #: src/components/connections-manager/harness-connection-rows.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
-#: src/components/credentials/VariableDetails.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/harness-login/StatusRow.tsx
@@ -14759,8 +14797,6 @@ msgstr "Detail"
 msgid "Details"
 msgstr "Details"
 
-#: src/components/credentials/VariableDetails.tsx
-#: src/components/credentials/VariableDetails.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Details for {name}"
 msgstr "Details for {name}"
@@ -15266,6 +15302,10 @@ msgstr "Documents that link here"
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Does not look right"
 msgstr "Does not look right"
+
+#: src/components/calendar-view/AutomationRunPanel.tsx
+msgid "does not run until you turn it on"
+msgstr "does not run until you turn it on"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Does this source actually work?"
@@ -15782,8 +15822,8 @@ msgid "Each skill says what it is for"
 msgstr "Each skill says what it is for"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Each variable needs a unique name."
-msgstr "Each variable needs a unique name."
+#~ msgid "Each variable needs a unique name."
+#~ msgstr "Each variable needs a unique name."
 
 #~ msgid "Each visitor gets a copy of this agent's project in their own sandbox."
 #~ msgstr "Each visitor gets a copy of this agent's project in their own sandbox."
@@ -15823,6 +15863,7 @@ msgstr "Edges by kind"
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
+#: src/components/credentials/VariableDetails.tsx
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
@@ -15847,6 +15888,11 @@ msgstr "Edit"
 #: src/components/top-nav-bar/AppButton.tsx
 msgid "Edit {0}"
 msgstr "Edit {0}"
+
+#: src/components/credentials/VariableDetails.tsx
+#: src/components/credentials/VariableDetails.tsx
+msgid "Edit {name}"
+msgstr "Edit {name}"
 
 #: src/components/top-nav-bar/AppButton.tsx
 msgid "Edit agent"
@@ -16377,8 +16423,12 @@ msgid "Env"
 msgstr "Env"
 
 #: src/components/credentials-view/EnvFilesChip.tsx
-msgid "Env files"
-msgstr "Env files"
+#~ msgid "Env files"
+#~ msgstr "Env files"
+
+#: src/components/credentials-view/EnvFilesChip.tsx
+msgid "Env files:"
+msgstr "Env files:"
 
 #: src/components/top-nav-bar/RuntimeChip.tsx
 msgid "Env:"
@@ -16390,6 +16440,7 @@ msgstr "Env:"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
+#: src/components/credentials-view/CredentialsView.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Environment"
@@ -17666,6 +17717,8 @@ msgstr "Fields"
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/conversation/AttachMenu.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
+#: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/DetectedKeys.tsx
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/i18n/type-labels.ts
 #: src/pages/flow-page/display-annotation.ts
@@ -19281,10 +19334,13 @@ msgid "Got it — your answer was sent."
 msgstr "Got it — your answer was sent."
 
 #: src/components/connections-manager.tsx
-#: src/components/connections-manager.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Granted"
 msgstr "Granted"
+
+#: src/components/connections-manager.tsx
+msgid "Granted: unknown. Requested:"
+msgstr "Granted: unknown. Requested:"
 
 #: src/components/assets/editor/PublishedToggle.tsx
 msgid "Grants no access: only people who can see the project see it. They install it with one click, or with flow asset install <typeid>."
@@ -23828,6 +23884,7 @@ msgstr "MCP tools"
 #: src/components/assets/editor/office/use-comment-author.ts
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/credentials-view/EnvironmentTab.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
@@ -24968,6 +25025,7 @@ msgstr "New asset"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/calendar-view/NewEventDialog.tsx
 msgid "New automation"
 msgstr "New automation"
 
@@ -25267,23 +25325,28 @@ msgid "New value for {name}. Which machines get it?"
 msgstr "New value for {name}. Which machines get it?"
 
 #: src/components/credentials/VariableDetails.tsx
-msgid "New variable"
-msgstr "New variable"
+#~ msgid "New variable"
+#~ msgstr "New variable"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "New variable {0}"
-msgstr "New variable {0}"
+#~ msgid "New variable {0}"
+#~ msgstr "New variable {0}"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "New variable name {0}"
-msgstr "New variable name {0}"
+msgid "New variable name"
+msgstr "New variable name"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "New variable value {0}"
-msgstr "New variable value {0}"
+#~ msgid "New variable name {0}"
+#~ msgstr "New variable name {0}"
+
+#: src/components/credentials/DetectedKeys.tsx
+msgid "New variable value"
+msgstr "New variable value"
+
+#: src/components/credentials/DetectedKeys.tsx
+#~ msgid "New variable value {0}"
+#~ msgstr "New variable value {0}"
 
 #: src/components/top-nav-bar/StalePageIndicator.tsx
 msgid "New version — reload"
@@ -25930,6 +25993,10 @@ msgstr "No endpoints yet."
 #: src/components/search-index/EntitySearchModal.tsx
 msgid "No entities."
 msgstr "No entities."
+
+#: src/components/credentials/DetectedKeys.tsx
+msgid "No environment variables yet."
+msgstr "No environment variables yet."
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "No errors found"
@@ -28216,6 +28283,9 @@ msgstr "off"
 
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
+#: src/components/calendar-view/AutomationRunPanel.tsx
+#: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/run-words.ts
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Off"
 msgstr "Off"
@@ -28538,6 +28608,10 @@ msgstr "One sender"
 #~ msgid "One shared machine, always on."
 #~ msgstr "One shared machine, always on."
 
+#: src/components/credentials/VariableDetails.tsx
+msgid "One-of requires at least two variables in the same credential."
+msgstr "One-of requires at least two variables in the same credential."
+
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Only a sandbox's owner can start one. If you share it as it is, they'll get the link but won't be able to open it — they'll be told to ask you to start it first."
 msgstr "Only a sandbox's owner can start one. If you share it as it is, they'll get the link but won't be able to open it — they'll be told to ask you to start it first."
@@ -28734,9 +28808,14 @@ msgstr "Open {0} in Slack"
 msgid "Open {displayName}"
 msgstr "Open {displayName}"
 
+#. placeholder {0}: group.name
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Open {key} in {fileName} at line {line}"
-msgstr "Open {key} in {fileName} at line {line}"
+msgid "Open {key} in {0} at line {line}"
+msgstr "Open {key} in {0} at line {line}"
+
+#: src/components/credentials/DetectedKeys.tsx
+#~ msgid "Open {key} in {fileName} at line {line}"
+#~ msgstr "Open {key} in {fileName} at line {line}"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/assets/editor/chart/C4ChartView.tsx
@@ -29914,6 +29993,7 @@ msgid "optional"
 msgstr "optional"
 
 #: src/components/assets/dependency-sources.tsx
+#: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials-view/RequirementChip.tsx
@@ -30933,6 +31013,10 @@ msgstr "Pick a run to see why it ran, what it did, and what went wrong."
 #~ msgid "Pick a size to see the price"
 #~ msgstr "Pick a size to see the price"
 
+#: src/components/automations/blocks/ThenBlock.tsx
+msgid "Pick a skill…"
+msgstr "Pick a skill…"
+
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Pick a tag to say when a message belongs there."
 msgstr "Pick a tag to say when a message belongs there."
@@ -31019,6 +31103,10 @@ msgstr "Pick the owner"
 #: src/components/automations/AutomationPage.tsx
 msgid "Pick the script to run."
 msgstr "Pick the script to run."
+
+#: src/components/automations/AutomationPage.tsx
+msgid "Pick the skill to run."
+msgstr "Pick the skill to run."
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Pick up"
@@ -31641,7 +31729,7 @@ msgstr "project"
 #: src/components/conversation/asset-review/ProjectPreview.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
-#: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials-view/EnvironmentTab.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/DataSourcePage.tsx
@@ -31672,8 +31760,8 @@ msgid "Project"
 msgstr "Project"
 
 #: src/components/credentials-view/EnvFilesChip.tsx
-msgid "Project · added"
-msgstr "Project · added"
+#~ msgid "Project · added"
+#~ msgstr "Project · added"
 
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Project · used on this computer"
@@ -33581,10 +33669,9 @@ msgstr "Remove machine"
 msgid "Remove member"
 msgstr "Remove member"
 
-#. placeholder {0}: index + 1
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Remove new variable {0}"
-msgstr "Remove new variable {0}"
+#~ msgid "Remove new variable {0}"
+#~ msgstr "Remove new variable {0}"
 
 #: src/components/inbound/InboundView.tsx
 msgid "Remove number"
@@ -34756,8 +34843,8 @@ msgid "Revoke {revokingWho}'s invite?"
 msgstr "Revoke {revokingWho}'s invite?"
 
 #: src/components/credentials-view/RefusedFiles.tsx
-msgid "Rewrite"
-msgstr "Rewrite"
+#~ msgid "Rewrite"
+#~ msgstr "Rewrite"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Right-click the channel → Copy → Copy link, and paste it here:"
@@ -34978,6 +35065,10 @@ msgstr "run a script"
 msgid "Run a script"
 msgstr "Run a script"
 
+#: src/components/automations/blocks/ThenBlock.tsx
+msgid "Run a skill"
+msgstr "Run a skill"
+
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 msgid "Run a specific commit"
@@ -35181,6 +35272,10 @@ msgstr "Run skill"
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 msgid "Run skill in project"
 msgstr "Run skill in project"
+
+#: src/components/automations/automation-words.ts
+msgid "run the {skill} skill"
+msgstr "run the {skill} skill"
 
 #~ msgid "Run the agent to talk to it here."
 #~ msgstr "Run the agent to talk to it here."
@@ -35386,6 +35481,10 @@ msgstr "Runs agent"
 msgid "Runs as an AgenticProcess — see per-row status + transcript."
 msgstr "Runs as an AgenticProcess — see per-row status + transcript."
 
+#: src/components/calendar-view/NewEventDialog.tsx
+msgid "Runs by itself at this time"
+msgstr "Runs by itself at this time"
+
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "Runs in the cloud"
 msgstr "Runs in the cloud"
@@ -35540,7 +35639,9 @@ msgstr "Sandbox upgraded"
 #: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
+#: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/VariableDetails.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/favorites/FavoriteStar.tsx
@@ -35624,8 +35725,8 @@ msgid "Save code"
 msgstr "Save code"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Save details"
-msgstr "Save details"
+#~ msgid "Save details"
+#~ msgstr "Save details"
 
 #: src/components/asset-manager/AssetManagerButton.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
@@ -35767,8 +35868,8 @@ msgid "Saved to your credentials"
 msgstr "Saved to your credentials"
 
 #: src/components/credentials/VariableDetails.tsx
-msgid "Saved with the form. One-of requires at least two variables in the same credential."
-msgstr "Saved with the form. One-of requires at least two variables in the same credential."
+#~ msgid "Saved with the form. One-of requires at least two variables in the same credential."
+#~ msgstr "Saved with the form. One-of requires at least two variables in the same credential."
 
 #: src/components/tags/map/TagMapScreen.tsx
 msgid "Saves the new tags here"
@@ -35807,6 +35908,7 @@ msgstr "Saving: {0} of {1}"
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/credentials/VariableDetails.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
@@ -38630,6 +38732,7 @@ msgstr "skill"
 #: src/components/asset-counters/skill-counters.tsx
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/project-plugins/plugin-words.tsx
@@ -40399,10 +40502,10 @@ msgstr "Tag view not found"
 msgid "tags"
 msgstr "tags"
 
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
 #: src/components/tags/tag-browser-parts.tsx
 #: src/i18n/type-labels.ts
+#: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
 #: src/types/ViewType.ts
 msgid "Tags"
 msgstr "Tags"
@@ -44022,6 +44125,7 @@ msgstr "Try"
 #: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
+#: src/components/credentials-view/RefusedFiles.tsx
 #: src/components/credentials/access-look.ts
 #: src/components/icons/IconBuilderPage.tsx
 #: src/components/icons/IconBuilderPage.tsx
@@ -44253,7 +44357,7 @@ msgstr "Unavailable feed item"
 msgid "Unavailable in Local mode"
 msgstr "Unavailable in Local mode"
 
-#: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/VariableDetails.tsx
 msgid "Unchanged"
 msgstr "Unchanged"
 
@@ -44348,7 +44452,6 @@ msgid "unknown"
 msgstr "unknown"
 
 #: src/components/assets/editor/office/CommentsPanel.tsx
-#: src/components/connections-manager.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr "Unknown"
@@ -45117,7 +45220,6 @@ msgid "user"
 msgstr "user"
 
 #: src/components/asset-manager/AssetScopeToggles.tsx
-#: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
@@ -45251,6 +45353,7 @@ msgstr "Validation pattern"
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 #: src/components/credentials/DetectedKeys.tsx
+#: src/components/credentials/VariableDetails.tsx
 msgid "Value"
 msgstr "Value"
 
@@ -45262,8 +45365,8 @@ msgid "Value for {0}"
 msgstr "Value for {0}"
 
 #: src/components/credentials/DetectedKeys.tsx
-msgid "Value for {key}"
-msgstr "Value for {key}"
+#~ msgid "Value for {key}"
+#~ msgstr "Value for {key}"
 
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Value shared"

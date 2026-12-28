@@ -33,9 +33,11 @@ import type { DecisionVerdict } from '@sdk/models/ReturnedValue';
 /** How often the list and the runs refresh while the screen is open. */
 const AUTOMATIONS_POLL_MS = 5000;
 
-const automationKeys = {
+export const automationKeys = {
   all: ['automations'] as const,
   overview: () => ['automations', 'overview'] as const,
+  /** The runs the calendar draws (`useAutomationRuns`): they follow every change to an automation. */
+  calendarRuns: () => ['calendar', 'automation-runs'] as const,
   startedLastHour: () => ['automations', 'started-last-hour'] as const,
   runs: (q: RunsQuery) =>
     ['automations', 'runs', q.triggerId ?? null, q.status ?? null, q.includeTests ?? true, q.includeBuiltin ?? true, q.limit ?? null] as const,
@@ -117,7 +119,7 @@ function useInvalidateAutomations() {
   return useCallback(
     () =>
       Promise.all(
-        [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing']].map(
+        [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing'], automationKeys.calendarRuns()].map(
           (queryKey) => client.invalidateQueries({ queryKey }),
         ),
       ),
