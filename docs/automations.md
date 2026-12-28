@@ -237,7 +237,8 @@ session id is one machine's, so no `trigger.json` can say it.
   The session reads one line: `This is trigger <id> callback: <prompt> (… check it is still relevant …)`.
 - **Or on a repeat, with an end.** `flow process schedule "<prompt>" --every 10m --times N | --for 8h | --until <ISO>`
   makes ONE `interval` rule. It counts its runs and ends by itself; the callback line says "run 3 of 4, every
-  10m — it repeats by itself; do not schedule it again". A repeat without an end is refused.
+  10m — it repeats by itself; do not schedule it again". A repeat without an end is refused, and so is any repeat
+  shorter than 10 seconds (`MIN_INTERVAL_SECONDS`).
 - **Runs, end and status — every kind** (`automations/lifecycle.py`). `max_runs` (`fire_once` = 1, a `date`
   one-shot = 1) and `expires_at` bound a rule's life; `lifecycle.end(rule, reason)` is the one way it ends
   (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, kept on the session's chip and shown there as ended (only a deleted rule leaves it — `Trigger.leave_process`),

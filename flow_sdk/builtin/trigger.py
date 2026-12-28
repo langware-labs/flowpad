@@ -159,6 +159,10 @@ def _crontab_day(token: str) -> int:
     return day
 
 
+#: The shortest repeat a schedule may have: a shorter one (or zero, or a negative) fires without pause.
+MIN_INTERVAL_SECONDS = 10
+
+
 def _parse_interval_expr(expr: str) -> int:
     """Convert '30s', '5m', '2h', '1d' to seconds."""
     expr = expr.strip().lower()
@@ -180,6 +184,8 @@ def _schedule_problem(expr: str, sched_trigger_type: Optional[str], tz: Optional
         _parse_trigger(sched_trigger_type or "cron", expr, tz)
     except Exception as exc:  # noqa: BLE001 — APScheduler raises ValueError, zoneinfo KeyError
         return f"That schedule can't be read: {exc}"
+    if sched_trigger_type == "interval" and _parse_interval_expr(expr) < MIN_INTERVAL_SECONDS:
+        return f"A repeat can't be shorter than {MIN_INTERVAL_SECONDS} seconds."
     return None
 
 
