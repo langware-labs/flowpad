@@ -380,7 +380,8 @@ def _shares_context(ask: AskForHelpRequest) -> bool:
 
 
 DIAGNOSIS_LINE = "Diagnosis: "
-#: What that line says while there is no finding to say; ``_availability`` reads the same words back.
+#: What that line says while there is no finding to say; ``_availability`` reads the same words back, and so does
+#: the message's own status (``textBeforeDiagnosis`` / ``diagnosisArrival``, ``ts_sdk/src/entities/help-request.ts``).
 _ON_ITS_WAY, _ATTACHED, _NOT_REQUESTED = "on its way", "attached", "not requested"
 _COULD_NOT_RUN = "could not run. You can still report it."
 

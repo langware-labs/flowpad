@@ -308,6 +308,8 @@ Task · [New | In progress | Done] · owner · note                             
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A sent message never changes, so its "Diagnosis: on its way" line is not shown as text: the bubble draws the
+  Diagnosis line there instead (`RequestDiagnosisStatus`), live from the conversation's `diagnosis` messages.
   A quit ends the run: the next outbox flush says it could not run before it sends the request
   (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,

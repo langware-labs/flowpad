@@ -35,6 +35,7 @@ import {
   type AnyEntity,
   isRemoteControlAssistant,
   FlowpadDiagnosis,
+  textBeforeDiagnosis,
 } from '@sdk';
 import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
 import { PersonCard } from '@src/components/contacts/ContactName';
@@ -65,6 +66,7 @@ import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-r
 import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { MessageRunStatus } from './MessageRunStatus';
+import { RequestDiagnosisStatus } from './RequestDiagnosisStatus';
 import { ActionButtons } from './ConversationActions';
 import type { AppAction } from '@sdk/apps/conversation-app';
 import { AttachmentChip, AttachmentChipState } from './AttachmentChip';
@@ -676,9 +678,11 @@ export function FlowMessageBubble({
   // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
   const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
   const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
+  // A help request sent before its diagnosis ended: the line saying so is drawn live (RequestDiagnosisStatus).
+  const requestText = textBeforeDiagnosis(fm);
   const message: ConversationMessage = {
     role: diagnosisName ? 'recipient' : role,
-    content: isConvIdPointer || cardPath || appPath ? '' : (fm.text ?? ''),
+    content: isConvIdPointer || cardPath || appPath ? '' : (requestText ?? fm.text ?? ''),
     sender_id: diagnosisName ? FlowMessageKind.DIAGNOSIS : (fm.sender_id ?? ''),
     timestamp,
   };
@@ -932,6 +936,7 @@ export function FlowMessageBubble({
     : [];
   const footer = (
     <>
+      {requestText !== null && fm.conversation_id && <RequestDiagnosisStatus conversationId={fm.conversation_id} />}
       {promptCall && (
         <PromptCallCard
           {...promptCall}
