@@ -2010,7 +2010,7 @@ async def _download_and_unpack_bundle_locked(
         tmp_path = Path(tmp.name)
         tmp.write(bundle_bytes)
     try:
-        await unpack_bundle(tmp_path, local_user_id, overwrite=overwrite, hub_updated=hub_updated)
+        await unpack_bundle(tmp_path, local_user_id, overwrite=overwrite, hub_updated=hub_updated, expected_id=fm_id)
         # Bundle bytes are on disk now. Stamp the hub-authoritative body_status
         # so the row stops advertising the sender's pack-time value. The UPDATE
         # that tells subscribers about it is the caller's unconditional

@@ -34,6 +34,7 @@ from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Protocol
 
+from flow_sdk.api.api_types.identifier import is_valid_uuid
 from flow_sdk.assets.layout import Folder
 from flow_sdk.assets.transfer import (
     _attachment_snapshot,
@@ -2666,8 +2667,11 @@ async def unpack_bundle(
     *,
     overwrite: bool = False,
     hub_updated: str | None = None,
+    expected_id: str | None = None,
 ) -> "FlowMessage":
     """Extract .flowmsg into the message's STAGING area, return FlowMessage.
+
+    ``expected_id`` is the message a pull asked for: a bundle that names another one is refused.
 
     File-backed assets (skill, agent, workflow, chart, spec, prompt,
     markdown, plan, command, rule) and git-transfer assets are NOT copied into
@@ -2735,7 +2739,12 @@ async def unpack_bundle(
         owner_typeid = local_user.typeid if local_user else None
 
         # Resolve the top-level FM id EARLY — the staging dirs are keyed by it.
-        top_fm_id = msg_data.get("id") or FlowMessage.allocate_id(msg_data)
+        # The sender wrote this id and it names the staging folder: it is an id, never a path, and
+        # the one that was asked for, or the bundle is refused before anything is written.
+        header_id = msg_data.get("id")
+        if header_id and not (is_valid_uuid(header_id) and expected_id in (None, header_id)):
+            raise ValueError("Invalid .flowmsg: its message id is not the one that was asked for")
+        top_fm_id = header_id or FlowMessage.allocate_id(msg_data)
 
         # Persist the bundle into the message's record-data dir: raw zip under
         # download/, extracted tree under unpacked/ (the STAGING area install
