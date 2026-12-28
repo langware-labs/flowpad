@@ -720,6 +720,7 @@ JSONL stream: one JSON value per line.
 {"v": 1, "cols": 100, "rows": 30}      ← header: format version + initial size
 ["o", "<base64 output chunk>", 42]      ← output frame (one PTY read) + seq
 ["r", [80, 24]]                         ← resize frame (cols, rows)
+["t", 1798445070984]                    ← time mark (epoch ms) of the output after it
 ```
 
 - **Output frames** carry the same per-session `seq` as the WS

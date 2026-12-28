@@ -43,20 +43,27 @@ async function bounded(fn, ms, onTimeout = { error: `no answer within ${ms} ms` 
  * @param {object} [o.watch]   what main saw before the failure: { visibility, heartbeatGaps, unresponsiveAt }
  * @param {() => Promise<object>} [o.topProcesses]  the machine's biggest processes (see listTopProcesses)
  * @param {object} [o.lastProcesses]  an earlier listing with its `at`: kept beside the error when the fresh one fails
+ * @param {Record<string, () => Promise<object>>} [o.more]  further sources, each stored under its own name
+ *   (rendererMemory, swap, terminalOutput): asked together, each bounded like the rest
+ * @param {object} [o.flowpad]  what the page last said about itself: { version, bundle, page: its last health sample }
  */
-async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth, watch, topProcesses, lastProcesses }) {
+async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth, watch, topProcesses, lastProcesses, more = {}, flowpad = null }) {
   // Metrics first: the CPU numbers belong to the moment of the failure, not to after the waits below.
   const processes = safe(() => app.getAppMetrics().map((m) => ({
     pid: m.pid, type: m.type, name: m.name, cpuPercent: m.cpu && m.cpu.percentCPUUsage,
     workingSetKB: m.memory && m.memory.workingSetSize, peakWorkingSetKB: m.memory && m.memory.peakWorkingSetSize,
   })));
-  const [jsCallStack, backend, machineProcesses] = await Promise.all([
+  const names = Object.keys(more);
+  const [jsCallStack, backend, machineProcesses, ...extra] = await Promise.all([
     // Only a live renderer has a stack; a crashed one has none.
     kind === 'hang' ? bounded(() => wc.mainFrame.collectJavaScriptCallStack(), 3000) : null,
     backendHealth ? bounded(backendHealth, 3000) : null,
     topProcesses ? bounded(topProcesses, 3000) : null,
+    ...names.map((n) => bounded(more[n], 3000)),
   ]);
   return {
+    ...Object.fromEntries(names.map((n, i) => [n, extra[i]])),
+    flowpad,
     kind,
     at: new Date().toISOString(),
     detail,
@@ -155,4 +162,51 @@ function listTopProcesses({ platform = process.platform, run = execFile } = {}) 
   });
 }
 
-module.exports = { bounded, collectFailureReport, writeFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses };
+/** "1741M", "677M+", "512K", "2G" (top's sizes) → KB; null when it is not a size. */
+function sizeKB(text) {
+  const m = String(text).match(/^(\d+(?:\.\d+)?)([BKMG])?[+-]?$/);
+  return m ? Math.round(+m[1] * { B: 1 / 1024, K: 1, M: 1024, G: 1024 * 1024 }[m[2] || 'B']) : null;
+}
+
+function exec(run, cmd, args) {
+  return new Promise((resolve, reject) => {
+    run(cmd, args, { windowsHide: true, timeout: 3000 }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+  });
+}
+
+/**
+ * How much of one process is in RAM and how much the system moved out of it — a window that is mostly
+ * out of RAM stalls when it runs again (2026-12-28). `inRamKB` and `outOfRamKB` mean the same on every
+ * platform; what "out" is made of differs: compressed memory (macOS), private memory outside the
+ * working set (Windows), swap (Linux).
+ */
+async function readProcessMemory(pid, { platform = process.platform, run = execFile, readFile = fs.readFileSync } = {}) {
+  if (platform === 'darwin') {
+    const out = await exec(run, 'top', ['-l', '1', '-pid', String(pid), '-stats', 'mem,cmprs,pageins,faults']);
+    const [mem, cmprs, pageIns, pageFaults] = out.trim().split('\n').pop().trim().split(/\s+/);
+    const total = sizeKB(mem); const out_ = sizeKB(cmprs);
+    if (total === null || out_ === null) throw new Error(`unreadable top line: ${mem} ${cmprs}`);
+    return { inRamKB: total - out_, outOfRamKB: out_, pageIns: +pageIns, pageFaults: +pageFaults };
+  }
+  if (platform === 'win32') {
+    const ps = `Get-CimInstance Win32_Process -Filter "ProcessId=${+pid}" | Select-Object WorkingSetSize,PrivatePageCount,PageFaults | ConvertTo-Json -Compress`;
+    const p = JSON.parse(await exec(run, 'powershell', ['-NoProfile', '-NonInteractive', '-Command', ps]));
+    const kb = (bytes) => Math.round(Number(bytes) / 1024);
+    return { inRamKB: kb(p.WorkingSetSize), outOfRamKB: Math.max(0, kb(p.PrivatePageCount) - kb(p.WorkingSetSize)), pageFaults: +p.PageFaults };
+  }
+  const status = String(readFile(`/proc/${+pid}/status`, 'utf8'));
+  const field = (name) => { const m = status.match(new RegExp(`^${name}:\\s+(\\d+) kB`, 'm')); return m ? +m[1] : null; };
+  return { inRamKB: field('VmRSS'), outOfRamKB: field('VmSwap') };
+}
+
+/** macOS swap, which Electron does not report there ("total = 36864.00M  used = 35612.94M  free = 1251.06M"). */
+async function readMacSwap({ run = execFile } = {}) {
+  const out = await exec(run, 'sysctl', ['-n', 'vm.swapusage']);
+  const mb = (name) => { const m = out.match(new RegExp(`${name} = ([\\d.]+)M`)); return m ? Math.round(+m[1]) : null; };
+  return { totalMB: mb('total'), usedMB: mb('used'), freeMB: mb('free') };
+}
+
+module.exports = {
+  bounded, collectFailureReport, writeFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses,
+  readProcessMemory, readMacSwap,
+};

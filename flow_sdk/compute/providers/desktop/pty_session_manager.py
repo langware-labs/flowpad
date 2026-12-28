@@ -45,6 +45,10 @@ PtyKey = Tuple[str, str, str]
 _SHELL_ID_PART = 2
 
 
+_OUTPUT_SLOT_S = 10
+_OUTPUT_SLOTS = 6
+
+
 class PtyState(BaseModel):
     """Persistent server-side state for one PTY: its identity, output seq, and
     the set of WebSocket connections currently attached (subscribed to output).
@@ -72,6 +76,9 @@ class PtyState(BaseModel):
     terminal_id: Optional[str] = None
     last_seq_received: Optional[int] = None
     seq: int = 0  # Monotonic output-chunk counter (activity signal; no data stored)
+    #: Bytes printed per 10-second slot, the last minute only: what a window-freeze report asks for
+    #: ("which terminal was printing, and how much"). Counted, never logged per chunk.
+    output_bytes: dict[int, int] = Field(default_factory=dict)
     # Persisted stream seq at the start of this OS PTY generation. Composer
     # readiness scans only frames after this boundary so a pre-restart banner
     # or trust screen cannot authorize input into the new process.
@@ -96,10 +103,20 @@ class PtyState(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    def next_seq(self) -> int:
-        """Advance and return the monotonic output-chunk counter."""
+    def next_seq(self, nbytes: int = 0) -> int:
+        """Advance and return the monotonic output-chunk counter; ``nbytes`` is the chunk's size."""
         self.seq += 1
+        if nbytes:
+            slot = int(time.time() // _OUTPUT_SLOT_S)
+            if slot not in self.output_bytes:  # a new slot: let go of those older than a minute
+                self.output_bytes = {s: n for s, n in self.output_bytes.items() if s > slot - _OUTPUT_SLOTS}
+            self.output_bytes[slot] = self.output_bytes.get(slot, 0) + nbytes
         return self.seq
+
+    def output_last_minute(self) -> int:
+        """Bytes this PTY printed in the last minute."""
+        oldest = int(time.time() // _OUTPUT_SLOT_S) - _OUTPUT_SLOTS
+        return sum(n for s, n in dict(self.output_bytes).items() if s > oldest)
 
     def mark_attached(self, connection_id: str) -> None:
         """The single membership-add invariant: a connection becomes ATTACHED.

@@ -18,6 +18,7 @@ import { NavigationActions } from '@src/navigation/NavigationActions';
 import { skipSubFrameLoading } from '@src/navigation/skip-sub-frame-loading';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { hearEscapeFromFrames } from '@src/lib/frame-escape';
+import { installPageHealth } from '@src/lib/page-health';
 import { reportError, startSentryReaction } from '@src/telemetry/sentry';
 import { desktopShell } from './hooks/use-mobile';
 import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
@@ -87,6 +88,7 @@ async function init() {
   bindNavigationTrace();
   bindUncaughtErrorTrace();
   hearEscapeFromFrames();
+  installPageHealth();
   offlineTagFollows(connectionManager);
   // Follows the bootstrap `initSdk` stores (and every later write) — it never fetches anything.
   startSentryReaction();

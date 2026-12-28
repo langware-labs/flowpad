@@ -29,6 +29,7 @@ const DEFAULT_CONFIRM_PROBES = 2;
  * @param {() => boolean} o.onScreen               the page is visible to the user (window shown, not minimized, page not hidden)
  * @param {(timeoutMs: number) => Promise<boolean>} o.probe  true = the renderer answered in time
  * @param {(info: {silentMs: number, source: string, probes: Array<{ms: number|null}>}) => void} o.onHang
+ * @param {(info: {afterMs: number}) => void} [o.onRecovered]  the page answered again after a failed probe: how long that took
  * @param {number} [o.silenceMs]
  * @param {number} [o.probeMs]
  * @param {number} [o.tickMs]
@@ -36,7 +37,7 @@ const DEFAULT_CONFIRM_PROBES = 2;
  * @param {() => number} [o.now]
  * @param {{setInterval: Function, clearInterval: Function}} [o.timers]
  */
-function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_SILENCE_MS, probeMs = DEFAULT_PROBE_MS, tickMs = DEFAULT_TICK_MS, confirmProbes = DEFAULT_CONFIRM_PROBES, now = Date.now, timers }) {
+function createRendererWatchdog({ onScreen, probe, onHang, onRecovered, silenceMs = DEFAULT_SILENCE_MS, probeMs = DEFAULT_PROBE_MS, tickMs = DEFAULT_TICK_MS, confirmProbes = DEFAULT_CONFIRM_PROBES, now = Date.now, timers }) {
   const t = timers || { setInterval, clearInterval };
   let armed = false;
   let lastBeat = now();
@@ -47,6 +48,11 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
   let lastRun = now(); // when this watchdog itself last ran
 
   function reset() { lastBeat = now(); failed = []; suspected = null; }
+  /** The page is alive after all: a slow moment, whose length the log would otherwise never show. */
+  function alive() {
+    if (failed.length && onRecovered) onRecovered({ afterMs: now() - failed[0].at });
+    reset();
+  }
 
   function fire(source) {
     if (!armed) return;
@@ -77,14 +83,14 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
     if (!armed) return;
     // A heartbeat that arrived while the probe waited proves the page alive, even when the probe itself
     // did not answer in time: a slow page is not a hung one, so the kill is cancelled.
-    if (answered || lastBeat > t0) { reset(); return; }
+    if (answered || lastBeat > t0) { alive(); return; }
     failed.push({ ms: null, at: t0 });
     if (failed.length >= confirmProbes) fire(suspected || 'heartbeat');
   }
 
   return {
     /** The page's heartbeat arrived. */
-    beat() { if (!probing) reset(); else lastBeat = now(); },
+    beat() { if (!probing) alive(); else lastBeat = now(); },
     /** Start watching (after the app UI has loaded). */
     arm() {
       armed = true;

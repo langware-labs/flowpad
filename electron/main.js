@@ -10,7 +10,7 @@ const { showFailureDialog } = require('./failure-dialog');
 const { createRendererWatchdog } = require('./renderer-watchdog');
 const screenCapture = require('./screen-capture');
 const { createRestartBrake } = require('./restart-brake');
-const { bounded, collectFailureReport, writeFailureReport, listTopProcesses } = require('./hang-report');
+const { bounded, collectFailureReport, writeFailureReport, listTopProcesses, readProcessMemory, readMacSwap } = require('./hang-report');
 const { decideOffer, engineChangePolicy, savePendingEngine, markPendingEngineConsented, planAfterDesktopUpdate, createReadyReminder } = require('./update-plan');
 const updateTest = require('./update-test');
 const updateSchedule = require('./update-schedule');
@@ -1745,6 +1745,8 @@ const rendererWatchdog = createRendererWatchdog({
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
   },
   onHang: onRendererHung,
+  // A stall that ended before the kill: without this line its length is never written anywhere.
+  onRecovered: ({ afterMs }) => log.warn(`[hang] page answered again ${Math.round(afterMs / 1000)}s after a failed probe`),
 });
 
 async function onRendererHung({ silentMs, source, probes }) {
@@ -1795,21 +1797,52 @@ function sampleProcesses() {
     (err) => log.warn(`[health] process list failed: ${err.message}`),
   );
 }
+/** What the page last said about itself, for a freeze report written when it no longer answers. */
+const flowpadSeen = { version: null, bundle: null, page: null };
+/** The gated backend's JSON answer for `path`, or null. */
+async function backendJson(path) {
+  const res = await fetch(`${BACKEND_URL}${path}`, { headers: cookieGate.gateHeaders() });
+  return res.ok ? (await res.json()).data : null;
+}
+/** Swap as this system counts it: macOS is read apart (Electron has none there); Windows gives commit, not the page file. */
+async function swapText(m, mb) {
+  if (process.platform === 'darwin') {
+    const s = await bounded(() => readMacSwap(), 1000, null);
+    return s && !s.error ? `swapFreeMB=${s.freeMB} swapTotalMB=${s.totalMB}` : 'swapFreeMB=? swapTotalMB=?';
+  }
+  const name = process.platform === 'win32' ? 'commit' : 'swap';
+  return `${name}FreeMB=${mb(m.swapFree)} ${name}TotalMB=${mb(m.swapTotal)}`;
+}
 function startHealthLog() {
   if (healthLogTimer) return;
   sampleProcesses();
   healthLogTimer = setInterval(async () => {
     sampleProcesses();
     try {
-      const m = process.getSystemMemoryInfo(); // KB; on Windows swap* is the commit limit / free commit
+      const m = process.getSystemMemoryInfo(); // KB
       const mb = (kb) => Math.round(kb / 1024);
       let page = '';
+      let cpu = '';
       if (mainWindow && !mainWindow.isDestroyed()) {
-        const js = 'JSON.stringify({heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, domNodes: document.getElementsByTagName("*").length})';
+        // Sampled here too: a CPU figure is "since the last call", so the one a freeze report takes is real.
+        const pid = mainWindow.webContents.getOSProcessId();
+        const metric = app.getAppMetrics().find((p) => p.pid === pid);
+        if (metric && metric.cpu) cpu = ` windowCpu=${Math.round(metric.cpu.percentCPUUsage)}%`;
+        // `__flowpadPageHealth` (ui/src/lib/page-health.ts): loaded terminals and their buffers; absent on an older page.
+        const js = 'JSON.stringify({heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, domNodes: document.getElementsByTagName("*").length, ...(window.__flowpadPageHealth ? window.__flowpadPageHealth() : {}), bundle: (document.querySelector("script[type=module][src]") || {}).src || null})';
         const r = await bounded(() => mainWindow.webContents.executeJavaScript(js, true), 1000, null);
-        page = typeof r === 'string' ? ` page=${r}` : ' page=no-answer';
+        if (typeof r === 'string') {
+          const { bundle, ...seen } = JSON.parse(r);
+          if (bundle) flowpadSeen.bundle = path.basename(bundle);
+          flowpadSeen.page = { at: new Date().toISOString(), ...seen };
+          page = ` page=${JSON.stringify(seen)}`;
+        } else page = ' page=no-answer';
       }
-      log.info(`[health] freeMB=${mb(m.free)} totalMB=${mb(m.total)} swapFreeMB=${mb(m.swapFree)} swapTotalMB=${mb(m.swapTotal)} visibility=${pageVisibility.state} restarts10m=${restartBrake.count()}${page}`);
+      if (!flowpadSeen.version) {
+        const v = await bounded(() => backendJson('/health/version'), 1000, null);
+        if (v && v.version) flowpadSeen.version = v.version;
+      }
+      log.info(`[health] freeMB=${mb(m.free)} totalMB=${mb(m.total)} ${await swapText(m, mb)} visibility=${pageVisibility.state} restarts10m=${restartBrake.count()}${cpu}${page}`);
     } catch (err) {
       log.warn(`[health] sample failed: ${err.message}`);
     }
@@ -1836,8 +1869,15 @@ async function recordRendererFailure(kind, detail) {
       lastProcesses,
       backendHealth: async () => {
         const t0 = Date.now();
-        const res = await fetch(`${BACKEND_URL}/api/v1/health`);
+        const res = await fetch(`${BACKEND_URL}/health/status`, { headers: cookieGate.gateHeaders() });
         return { status: res.status, ms: Date.now() - t0 };
+      },
+      flowpad: { ...flowpadSeen },
+      more: {
+        rendererMemory: () => readProcessMemory(mainWindow.webContents.getOSProcessId()),
+        ...(process.platform === 'darwin' ? { swap: () => readMacSwap() } : {}),
+        // Which terminals were printing, and how much, in the minute before (flow_sdk/server/routes/health.py).
+        terminalOutput: () => backendJson('/health/pty-output'),
       },
     });
     const file = writeFailureReport(RENDERER_FAILURES_DIR, report);
@@ -1847,6 +1887,11 @@ async function recordRendererFailure(kind, detail) {
   }
 }
 ipcMain.on('renderer-heartbeat', () => { noteHeartbeat(); rendererWatchdog.beat(); });
+// The page was blocked for over a second (ui/src/lib/page-health.ts): the lead-up a heartbeat gap does not show.
+ipcMain.on('renderer-long-task', (e, ms, url) => {
+  if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
+  log.warn(`[page] blocked ${Math.round(Number(ms))}ms url=${redactUrl(String(url))}`);
+});
 ipcMain.on('renderer-visibility', (e, state) => {
   if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
   if (state !== pageVisibility.state) { pageVisibility.state = state; pageVisibility.since = new Date().toISOString(); }

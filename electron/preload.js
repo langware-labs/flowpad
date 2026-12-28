@@ -129,6 +129,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Bring the window forward: the hub asked this desktop to open something (a message from its email).
   focusWindow: () => ipcRenderer.send('focus-window'),
+
+  // The page was blocked this long (over a second): one line in the desktop log (ui/src/lib/page-health.ts).
+  reportLongTask: (ms) => ipcRenderer.send('renderer-long-task', ms, location.href),
 });
 
 // Heartbeat for the hung-renderer watchdog (renderer-watchdog.js): a timer on this page's main

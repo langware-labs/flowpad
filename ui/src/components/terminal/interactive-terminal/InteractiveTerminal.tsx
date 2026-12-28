@@ -133,6 +133,7 @@ import {
 } from './terminalConfig';
 import { terminalScrollback } from './terminalScrollback';
 import { retireXterm } from './retire-xterm';
+import { trackXterm } from '@src/lib/page-health';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
 
@@ -933,6 +934,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       }
 
       const term = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: terminalScrollback() });
+      trackXterm(term);
 
       const fit = new FitAddon();
       term.loadAddon(fit);

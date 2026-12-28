@@ -416,7 +416,7 @@ class PtyActionsMixin:
             current_pty_key = (self.id, self.node_provider_id, shell_id)
 
             # Advance the per-session output counter (activity signal; no data stored)
-            seq = session_state_holder[0].next_seq() if session_state_holder else 0
+            seq = session_state_holder[0].next_seq(len(data)) if session_state_holder else 0
             chunk_timestamp = time.time()
             chunk_awake = time.monotonic()  # lag in awake time: a sleep between read and send is not loop lag
 

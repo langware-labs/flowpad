@@ -94,6 +94,51 @@ def test_one_freeze_is_a_warning_and_none_is_silent(tmp_path):
     assert finding.severity == "warning"
 
 
+def test_a_freeze_says_what_its_report_holds_and_brings_the_log_around_it(tmp_path):
+    """A report from a desktop that records the window's memory, its terminals and the printing
+    terminal is read into the finding; the server log around the freeze is attached."""
+    from datetime import datetime
+
+    d = _diagnose()
+    at = time.time() - 600
+    folder = tmp_path / "logs" / "main_desktop" / "renderer-failures"
+    folder.mkdir(parents=True)
+    new = {
+        **_hang(at, 4000000, "visible"),
+        "url": "http://localhost:9007/dock/shell/agentic_process-1?stateKey=x",
+        "rendererMemory": {"inRamKB": 60 * 1024, "outOfRamKB": 1600 * 1024},
+        "flowpad": {"page": {"terminals": 57, "terminalBufferMB": 1200}},
+        "terminalOutput": {"aaaaaaaa-1": 2048, "bbbbbbbb-2": 512000},
+        "jsCallStack": "\n    at appendOutput (index.js:38:1)\n    at emit (index.js:34:2)",
+    }
+    (folder / "new_hang.json").write_text(json.dumps(new))
+    (folder / "old_hang.json").write_text(json.dumps(_hang(at - 60, 4000000)))  # a desktop without the new fields
+    logs = tmp_path / "instance-logs"
+    (logs / "server").mkdir(parents=True)
+    stamp = lambda t: datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S,000")  # noqa: E731
+    (logs / "server" / "1Jan2099_00_00_00.log").write_text("a later boot\n")
+    (logs / "server" / "1Jan2026_00_00_00.log").write_text(
+        "2099-01-01T00:00:00.000Z [boot] its own UTC stamp, not a dated line\n"
+        f"{stamp(at - 900)} INFO long before\n{stamp(at - 30)} INFO just before\n  its second line\n"
+        f"{stamp(at + 10)} INFO just after\n{stamp(at + 300)} INFO long after\n"
+    )
+    settings = SimpleNamespace(flow_home=tmp_path, logs_dir=logs)
+
+    (finding,) = d.check_renderer_failures(settings)
+    line = next(text for text in finding.detail.splitlines() if "agentic_process-1" in text)
+    assert "/dock/shell/agentic_process-1;" in line and "stateKey" not in line
+    assert "window 60 MB in RAM, 1600 MB out of RAM" in line
+    assert "57 terminals loaded (~1200 MB of buffers)" in line
+    assert "terminal bbbbbbbb printed 500 KB in the minute before" in line
+    assert "stuck at at appendOutput (index.js:38:1)" in line
+    assert "At 1 of them most of the window's memory was out of RAM" in finding.detail
+
+    tails = d.freeze_logs(settings)
+    assert [t.lines for t in tails][-1] == [
+        f"{stamp(at - 30)} INFO just before", "  its second line", f"{stamp(at + 10)} INFO just after"
+    ]
+
+
 def test_an_exception_is_quoted_not_the_header_of_its_traceback():
     lines = ["Traceback (most recent call last):", '  File "a.py", line 1', "    x()", "ValueError: taken", "INFO ok"]
     assert _diagnose().errors_in([*lines, *lines, "2026 ERROR: boom"]) == ["ValueError: taken", "2026 ERROR: boom"]
