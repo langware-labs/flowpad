@@ -50,12 +50,13 @@ router = APIRouter(prefix="/api/v1/data_source")
 
 
 async def _pushing_type(name: str, *, challenge: bool = False):
-    """The driver ``name`` when a provider can deliver to it (``Pushed``); with ``challenge``, when it answers the
-    provider's handshake."""
+    """The LOADED driver ``name`` when a provider can deliver to it (``Pushed``); with ``challenge``, when it
+    answers the provider's handshake. Never ``find``: these doors are public, and a request must not be what
+    imports a project's ``source.py`` for the first time."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.sources.protocols import Pushed  # noqa: PLC0415
 
-    stype = await DataDriver.find(name)
+    stype = DataDriver.loaded(name)
     if stype is None:
         return None
     able = stype.cls.webhook_challenge is not None if challenge else issubclass(stype.cls, Pushed)
