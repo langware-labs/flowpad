@@ -11,6 +11,8 @@ import { useWebpageStatus } from './useWebpageStatus';
 
 export interface WebUrlDisplayProps {
   url: string;
+  /** The tab showing it (`PersistentIframe`). */
+  tabHash?: string | null;
   testId?: string;
   /** Called after the page was handed to the real browser -- the pane is stale from then on. */
   onOpenedInBrowser?: () => void;
@@ -27,7 +29,7 @@ export interface WebUrlDisplayProps {
  * backend, and if it is wrong the page is still there underneath.
  */
 export const WebUrlDisplay = forwardRef<PersistentIframeHandle, WebUrlDisplayProps>(function WebUrlDisplay(
-  { url, testId, onOpenedInBrowser },
+  { url, tabHash, testId, onOpenedInBrowser },
   ref,
 ) {
   const frameRef = useRef<PersistentIframeHandle>(null);
@@ -67,7 +69,7 @@ export const WebUrlDisplay = forwardRef<PersistentIframeHandle, WebUrlDisplayPro
 
   return (
     <div className="relative h-full w-full" data-testid="web-url-display">
-      {issue !== 'frame_blocked' && <PersistentIframe ref={frameRef} src={url} testId={testId} />}
+      {issue !== 'frame_blocked' && <PersistentIframe ref={frameRef} src={url} tabHash={tabHash} testId={testId} />}
       {issue === 'unreachable' && (
         <div
           className="absolute inset-0 z-10 flex items-center justify-center bg-background/70 p-6 backdrop-blur-sm"

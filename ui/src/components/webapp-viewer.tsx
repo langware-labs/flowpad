@@ -191,6 +191,7 @@ export const WebappViewer: React.FC<WebappViewerProps> = ({ onAnnotate }) => {
             <WebUrlDisplay
               ref={iframeRef}
               url={webUrl}
+              tabHash={tabHash}
               testId="web-url-frame"
               onOpenedInBrowser={handleOpenedInBrowser}
             />

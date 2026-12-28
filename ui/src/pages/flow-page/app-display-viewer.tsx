@@ -61,9 +61,8 @@ export interface AppDisplayViewerProps {
   /** Pooled (`AppPool`): whether a slot shows this view right now. A view kept for its tab while
    *  another is on screen is `false`; coming back re-checks the app's files. Defaults to true. */
   active?: boolean;
-  /** Pooled: told the frame's `src` whenever it changes, so the pool can free the frame when its
-   *  tab closes. */
-  onFrameSrc?: (src: string) => void;
+  /** Pooled: the tab showing this view, which its frame goes with. */
+  tabHash?: string;
   /** Pooled: the header's place for the actions of the display showing the app (`AppSlot`). */
   actionsBarRef?: (el: HTMLElement | null) => void;
   /** The page key on the app's own dock, if an agent opened it with one (`appDockAddress`). */
@@ -145,7 +144,7 @@ export function AppDisplayViewer({
   options,
   reloadKey,
   active = true,
-  onFrameSrc,
+  tabHash,
   actionsBarRef,
   stateKey: dockKey,
 }: AppDisplayViewerProps) {
@@ -185,10 +184,6 @@ export function AppDisplayViewer({
   useEffect(() => {
     if (active) void reloadIfAppChanged(src, () => frameRef.current?.refresh());
   }, [src, active]);
-
-  useEffect(() => {
-    if (src) onFrameSrc?.(src);
-  }, [src, onFrameSrc]);
 
   // An app the hub relays cannot run in this frame (`hub-relayed.ts`): it is offered in a tab of its own.
   const relayed = isHubRelayed(src);
@@ -338,6 +333,7 @@ export function AppDisplayViewer({
             endpoint={appDisplay.endpoint}
             testId="vibe-app-frame"
             src={src}
+            tabHash={tabHash}
             lifecycle={webappId && !servedFiles ? lifecycle : null}
           />
         </div>

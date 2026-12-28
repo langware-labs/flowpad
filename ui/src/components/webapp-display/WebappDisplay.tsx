@@ -15,6 +15,8 @@ export interface WebappDisplayProps {
   /** The URL the frame loads: the endpoint's direct address or its service path. */
   src: string;
   testId?: string;
+  /** The tab the frame goes with. */
+  tabHash?: string;
   /** Bumped by the caller to force a reload (re-show, agent turn end). */
   cacheKey?: number;
   /** The app's lifecycle record, when the app is a webapp asset. Absent (a bare port, files served as they
@@ -32,7 +34,7 @@ export interface WebappDisplayProps {
 const askedReport = new Set<string>();
 
 export const WebappDisplay = forwardRef<PersistentIframeHandle, WebappDisplayProps>(function WebappDisplay(
-  { endpoint, src, testId, cacheKey = 0, lifecycle = null },
+  { endpoint, src, testId, tabHash, cacheKey = 0, lifecycle = null },
   ref,
 ) {
   const frameRef = useRef<PersistentIframeHandle>(null);
@@ -90,7 +92,7 @@ export const WebappDisplay = forwardRef<PersistentIframeHandle, WebappDisplayPro
     <div className="flex h-full w-full flex-col" data-testid="webapp-display">
       {lifecycle && (degraded || lifecycle.record?.setup_owed) ? <AppLifecyclePanel lifecycle={lifecycle} /> : null}
       <div className="relative min-h-0 flex-1">
-        <PersistentIframe ref={frameRef} src={src} testId={testId} cacheKey={cacheKey + returns} />
+        <PersistentIframe ref={frameRef} src={src} testId={testId} tabHash={tabHash} cacheKey={cacheKey + returns} />
       </div>
     </div>
   );

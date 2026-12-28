@@ -66,8 +66,8 @@ import { cn } from '@src/lib/utils';
  * un-gated origin to serve from, which is its own piece of work.
  *
  * **One frame per page per session, parked, never reloaded by a switch.** The page is a
- * `PersistentIframe`: the registry keeps a frame per `src` and only hides it when the
- * session is left, so coming back shows the page as it was — its scroll, its form, its
+ * `PersistentIframe`: the registry keeps a frame per `src` for as long as a tab that showed it
+ * is open, and only hides it when the session is left, so coming back shows the page as it was — its scroll, its form, its
  * script state — with no request. The `src` names the file and the session (`process`),
  * never the revision: a revision in the url would park a new frame for every edit and keep
  * the old ones forever. An edit reloads the SAME frame instead (`cacheKey`), also when it
@@ -104,7 +104,7 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
   // (`navigateHost`, as a served app does), or WhatsApp, a mail draft or the mail app, which the sandboxed
   // frame cannot open itself (the closed list in `previewShareUrl`).
   // And the look of this window: asked for when the page is ready, and told again when it changes.
-  const { navigation } = useDockNavigation();
+  const { navigation, currentDock } = useDockNavigation();
   useEffect(() => {
     const wear = () =>
       frameRef.current?.postToGuest({ type: THEME_MESSAGE, view: document.documentElement.dataset.view, ...hostSkin(), ...hostBrand() });
@@ -179,6 +179,7 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
             cacheKey={revision}
             sandbox={PREVIEW_SANDBOX}
             allow=""
+            tabHash={currentDock?.tabHash}
             testId="html-preview"
           />
         </div>

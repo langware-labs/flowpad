@@ -1,3 +1,4 @@
+import { openTabHashes, tabManager } from '@sdk';
 import { VISIBILITY_MESSAGE, VISIBILITY_PLEASE_MESSAGE } from '@sdk/apps/host';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
@@ -8,6 +9,8 @@ interface PersistentIframeProps {
   sandbox?: string;
   /** Which browser features the guest may ask for (camera, clipboard, …). Read once, like `sandbox`. */
   allow?: string;
+  /** The tab this page is shown in: the frame goes with the last tab that showed it. */
+  tabHash?: string | null;
   className?: string;
   testId?: string;
 }
@@ -66,6 +69,8 @@ class IframeRegistry {
   // unmounts its frame while the app is down remounts it with the key already advanced, and a
   // component-local "last key" would then see no change and re-reveal the parked error page.
   private loadedKeys = new Map<string, unknown>();
+  // The tabs that showed each frame, for a frame that belongs to tabs.
+  private tabs = new Map<string, Set<string>>();
 
   static getInstance(): IframeRegistry {
     if (!IframeRegistry.instance) {
@@ -96,12 +101,12 @@ class IframeRegistry {
    * A `testId` names the frame that is CURRENTLY on screen, so exactly one
    * iframe may carry it.
    *
-   * The registry is keyed by `src` and deliberately never destroys an entry —
-   * it parks dead frames so an app that recovers does not re-reveal Chrome's
-   * error page. The consequence is that every distinct `src` for the same slot
+   * The registry is keyed by `src` and, while a tab that showed it is open, only
+   * parks an entry: an app that recovers does not re-reveal Chrome's error page.
+   * The consequence is that every distinct `src` for the same slot
    * (a reload nonce, a re-show that rebuilds the URL) leaves another parked
    * iframe behind, and each was stamped with the same `data-testid`. The
-   * parked ones stay in the body portal forever, so the testid accumulates
+   * parked ones stay in the body portal, so the testid accumulates
    * duplicates: `[data-testid="vibe-app-frame"]` resolved to two elements, one
    * of them a retired frame nobody can see.
    *
@@ -283,6 +288,26 @@ class IframeRegistry {
 
     this.activeOwners.delete(src);
     this.hideContainer(src);
+    this.releaseOfClosedTabs([src]);
+  }
+
+  belongsToTab(src: string, tabHash: string): void {
+    this.tabs.set(src, (this.tabs.get(src) ?? new Set()).add(tabHash));
+    // From the first such frame on: a page that shows none loads no tab list.
+    tabManager.start();
+    tabManager.subscribe(this.tabsChanged);
+  }
+
+  private readonly tabsChanged = () => this.releaseOfClosedTabs([...this.tabs.keys()]);
+
+  /** Free the hidden frames no open tab showed. One on screen (its tab closes before the view leaves) goes when it is hidden. */
+  private releaseOfClosedTabs(srcs: string[]): void {
+    if (!tabManager.isHydrated()) return; // an empty list before that is not "every tab closed"
+    const open = openTabHashes(tabManager.getSnapshot());
+    for (const src of srcs) {
+      const tabs = this.tabs.get(src);
+      if (tabs && !this.activeOwners.has(src) && ![...tabs].some((tab) => open.has(tab))) releaseFrame(src);
+    }
   }
 
   repositionActive(): void {
@@ -307,6 +332,7 @@ class IframeRegistry {
     this.containers.delete(src);
     this.iframes.delete(src);
     this.loadedKeys.delete(src);
+    this.tabs.delete(src);
   }
 
   /** Reload the frame when it is asked for under a key other than the one it was loaded with. */
@@ -354,11 +380,7 @@ export function reloadOnNewEpoch(src: string, epoch: number | undefined, reload:
   if (seen !== undefined && seen !== epoch) reload();
 }
 
-/**
- * Free the frame kept for `src` — its guest document and its epoch. For the owner of a view's
- * lifetime (the app pool, when the view's tab closes); a display that merely unmounts parks its
- * frame instead.
- */
+/** Free the frame kept for `src`: its guest document and its epoch. A display that merely unmounts parks it instead. */
 export function releaseFrame(src: string): void {
   registry.cleanup(src);
   shownAtEpoch.delete(src);
@@ -375,7 +397,7 @@ export function repositionActiveFrames(): void {
 }
 
 const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProps>(
-  ({ src, cacheKey, sandbox, allow, testId }, ref) => {
+  ({ src, cacheKey, sandbox, allow, tabHash, testId }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const ownerRef = useRef<IframeOwner>(Symbol('persistent-iframe-owner'));
 
@@ -410,6 +432,10 @@ const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProp
     useEffect(() => {
       registry.getOrCreateIframe(src, { testId, sandbox, allow });
     }, [src, testId, sandbox, allow]);
+
+    useEffect(() => {
+      if (tabHash) registry.belongsToTab(src, tabHash);
+    }, [src, tabHash]);
 
     // Shown from the start, loaded or not: waiting for the load left a page hidden when another display opened its frame.
     useEffect(() => {

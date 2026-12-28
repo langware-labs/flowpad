@@ -98,6 +98,11 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
   or a headless chat (it holds no terminal, and remounting a long chat is the
   redraw this invariant exists to prevent). There is no cap and no eviction by
   age: every running agent and every shell keeps its mounted terminal.
+
+  **The page in a frame** (`PersistentIframe`) lives as long as its tab too. The
+  frame of an app, an HTML document or a web page stays while a tab that showed it
+  is open, so a visit back finds it as it was, and is freed with the last of them;
+  one still on screen goes when its view leaves.
 - **I7 — a redirect takes the place of the URL being loaded, and only that URL.**
   Loaders just `redirect()`; the router's `dataStrategy`
   (`redirectHistoryStrategy`, `ui/src/routes/loaders/redirect-history.ts`) decides,
@@ -126,7 +131,7 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
 | I2 (step 2) | `ui/tests/unit/dock-loader/canonicalize.test.ts` |
 | I5 | `ui/tests/unit/dock-loader/dock-layout.test.ts` |
 | I7 | `ui/tests/unit/dock-loader/loader-redirect.test.ts` — a real `createBrowserRouter` with `redirectHistoryStrategy` on jsdom history, for a loader using `redirect()` and one using `replace()`: a click that redirects is one new entry and Back returns to where it was clicked, a replacing navigation stays a replace, a cold load that redirects leaves no extra entry |
-| I6 | `ui/tests/unit/terminal-survives-layout-swap.test.tsx`, `ui/tests/unit/terminal_tab_switch_keeps_xterm_mounted.test.tsx`, `ui/tests/unit/terminal-pool-switch-moves-nothing.test.tsx` (a switch moves no pool node; a layout change moves the stack whole; parking is full size), `ui/tests/unit/terminal-pool-releases-ended-agent.test.tsx` (an ended agent's panel goes once its tab is not shown and comes back cold; a running agent, a plain shell and a headless chat stay), `ui/tests/unit/terminal-pool-forgets-dropped-panel-scroll.test.ts` (a panel that leaves the pool takes its scroll offsets with it), `ui/tests/unit/session-layouts-random.test.tsx` (a seeded walk over a session's tab, its workspace on its own address, on a document tab and beside a terminal tab: one runtime per session, exactly the panels on screen active, a shown panel sits in its pane, the stack never enters a workspace pane, no transport switch from a layout change), `ui/tests/unit/terminal-pool-adopt.test.ts` (a workspace pane takes its own panel and never the stack) |
+| I6 | `ui/tests/unit/terminal-survives-layout-swap.test.tsx`, `ui/tests/unit/terminal_tab_switch_keeps_xterm_mounted.test.tsx`, `ui/tests/unit/terminal-pool-switch-moves-nothing.test.tsx` (a switch moves no pool node; a layout change moves the stack whole; parking is full size), `ui/tests/unit/terminal-pool-releases-ended-agent.test.tsx` (an ended agent's panel goes once its tab is not shown and comes back cold; a running agent, a plain shell and a headless chat stay), `ui/tests/unit/terminal-pool-forgets-dropped-panel-scroll.test.ts` (a panel that leaves the pool takes its scroll offsets with it), `ui/tests/unit/session-layouts-random.test.tsx` (a seeded walk over a session's tab, its workspace on its own address, on a document tab and beside a terminal tab: one runtime per session, exactly the panels on screen active, a shown panel sits in its pane, the stack never enters a workspace pane, no transport switch from a layout change), `ui/tests/unit/terminal-pool-adopt.test.ts` (a workspace pane takes its own panel and never the stack), `ui/tests/unit/html-preview-served-url.test.tsx` (a document's frame stays while a tab that showed it is open and goes with the last one) |
 | All, in a browser | `ui/tests/manual_regression/navigation/` — `every_place_renders` (real entities, every mode), `terminal_round_trips` (a live terminal → every kind of place → back) and `chat_round_trips` (a long chat keeps its node and scroll position across a tab switch and a layout change) |
 | Speed | `ui/tests/manual_regression/navigation/tab_switch_perf.md.ts` — budgets on a production build (below), including leaving and returning to a long chat |
 
