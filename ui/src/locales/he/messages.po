@@ -17988,6 +17988,18 @@ msgstr ""
 msgid "Fit Atlas"
 msgstr "התאימו את תצוגת Atlas"
 
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit height"
+msgstr "התאימו לגובה"
+
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit screen"
+msgstr "התאימו למסך"
+
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit width"
+msgstr "התאימו לרוחב"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -47272,6 +47284,7 @@ msgstr "קבצי ZIP יתווספו כחיבורי קוד בסיס"
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/media-viewer/ZoomableImage.tsx
 msgid "Zoom in"
 msgstr "הגדילו"
 
@@ -47281,5 +47294,6 @@ msgstr "הגדילו"
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/media-viewer/ZoomableImage.tsx
 msgid "Zoom out"
 msgstr "הקטינו"

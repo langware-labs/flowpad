@@ -17988,6 +17988,18 @@ msgstr "Fit all tags"
 msgid "Fit Atlas"
 msgstr "Fit Atlas"
 
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit height"
+msgstr "Fit height"
+
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit screen"
+msgstr "Fit screen"
+
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit width"
+msgstr "Fit width"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -47272,6 +47284,7 @@ msgstr "ZIP files will be added as codebase connections"
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/media-viewer/ZoomableImage.tsx
 msgid "Zoom in"
 msgstr "Zoom in"
 
@@ -47281,5 +47294,6 @@ msgstr "Zoom in"
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/media-viewer/ZoomableImage.tsx
 msgid "Zoom out"
 msgstr "Zoom out"

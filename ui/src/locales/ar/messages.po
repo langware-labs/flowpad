@@ -17988,6 +17988,18 @@ msgstr ""
 msgid "Fit Atlas"
 msgstr "ملاءمة الأطلس"
 
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit height"
+msgstr "ملاءمة الارتفاع"
+
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit screen"
+msgstr "ملاءمة الشاشة"
+
+#: src/components/media-viewer/ZoomableImage.tsx
+msgid "Fit width"
+msgstr "ملاءمة العرض"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -47272,6 +47284,7 @@ msgstr "سيتم إضافة ملفات ZIP كاتصالات قاعدة الكو�
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/media-viewer/ZoomableImage.tsx
 msgid "Zoom in"
 msgstr "تكبير"
 
@@ -47281,5 +47294,6 @@ msgstr "تكبير"
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/media-viewer/ZoomableImage.tsx
 msgid "Zoom out"
 msgstr "تصغير"

@@ -10,6 +10,7 @@ import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { useFS } from '@src/hooks/useFS';
 import { formatDay, formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { MediaPager } from './MediaPager';
+import { ZoomableImage } from './ZoomableImage';
 
 const SmartImageEditor = lazy(() =>
   import('@src/components/image-editor/SmartImageEditor').then((m) => ({ default: m.SmartImageEditor })),
@@ -102,8 +103,8 @@ export function MediaViewer({
       )}
       <div className="group relative flex min-h-0 w-full flex-1 items-center justify-center overflow-auto p-4">
         {kind === AssetEditor.IMAGE && (
-          <img
-            key={revision}
+          <ZoomableImage
+            key={sourceKey}
             src={url}
             alt={subPath}
             onLoad={() => setSettledKey(sourceKey)}
