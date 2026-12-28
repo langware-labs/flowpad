@@ -738,7 +738,8 @@ class HubWsBridge:
                         # sync already materialized the row, so the open conversation
                         # ``on('message')`` listener still fires.
                         emit_live_create=True,
-                        classify_message=not is_session_traffic(payload.get("attachment") or [], payload.get("remote_worker_session_id")),
+                        # A session's line included: `enroll` decides, from what was approved on this machine.
+                        classify_message=True,
                         # Inbound from the hub: this row mirrors a hub counterpart.
                         remote=True,
                     )

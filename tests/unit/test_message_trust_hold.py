@@ -193,3 +193,30 @@ async def test_an_agents_channel_holds_a_sender_the_agent_refuses():
             await processing.enroll(message)
             stamps[address] = message.message_processing.classification
     assert stamps == {"972500000001": "pending", "972500000777": trust.BLOCKED}
+
+
+@async_context
+async def test_a_session_id_excuses_only_a_session_approved_on_this_machine(woken):
+    from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession
+    from flow_sdk.cloud_client.hub_bridge import HubWsBridge
+
+    conversation = await Conversation(id=str(mint_uuid()), title="release").save(notify=False)
+    guest, bridge = str(mint_uuid()), HubWsBridge(type("NoHub", (), {"send": lambda *a, **k: None})())
+
+    async def arrives(sender_id, session_id):   # the hub's live create, as the bridge receives it
+        message_id = str(mint_uuid())
+        await bridge._on_data_op({
+            "op": "create", "to_entity": f"flow_message-{message_id}", "from_entity": f"conversation-{conversation.id}",
+            "data": {"id": message_id, "type": "flow_message", "text": "here is the skill you asked for",
+                     "sender_id": sender_id, "remote_worker_session_id": session_id}})
+        await bridge._inbound_persists[message_id]
+        return await FlowMessage.get_by_id(message_id)
+
+    # The sender's own word excuses nothing: an id nobody here opened, a session row their snapshot made.
+    asked = await RemoteWorkerSession(id=str(mint_uuid()), conversation_id=str(conversation.id), guest_user_id=guest).save()
+    assert trust.held(await arrives(guest, str(mint_uuid()))) and trust.held(await arrives(guest, str(asked.id)))
+
+    asked.approved_here = True
+    await asked.save()
+    assert (await arrives(guest, str(asked.id))).message_processing is None, "its guest's line: not held, not classified"
+    assert trust.held(await arrives(str(mint_uuid()), str(asked.id))), "the approval of one person covers no one else"

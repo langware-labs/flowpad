@@ -40,7 +40,7 @@ async def enroll(message) -> None:
     from flow_sdk.builtin.user import User
     from flow_sdk.schema.data_spec.message_sender_spec import SenderKind
 
-    if message.outbound or message.remote_worker_session_id:
+    if message.outbound or await _in_live_session(message):
         return
     sender = message.sender
     self_ids = await User.self_ids()
@@ -57,7 +57,18 @@ async def enroll(message) -> None:
         # An agent that is not ours is nobody's contact, so its message waits like a stranger's.
         message.message_processing = MessageProcessing(classification=BLOCKED)
         return
+    if message.remote_worker_session_id:   # a session's line is never classified
+        return
     message.message_processing = MessageProcessing(classification="pending", queue=_classifier_entry(await classifier()))
+
+
+async def _in_live_session(message) -> bool:
+    """Whether the message is a line of a live session approved on this machine, from that session's guest or host.
+    The session id is the sender's own word, and so is a session row their snapshot made: neither excuses anything."""
+    from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession
+
+    session = await RemoteWorkerSession.resolve_state(message.remote_worker_session_id or "")
+    return session is not None and session.approved_here and session.admits(message.sender_id)
 
 
 async def enroll_live_existing(message_id: str):
