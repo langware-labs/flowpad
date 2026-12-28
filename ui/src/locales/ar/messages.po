@@ -18,6 +18,11 @@ msgstr ""
 msgid " — not set"
 msgstr " — غير مضبوط"
 
+#. placeholder {0}: number(saved)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid " · {0} saved"
+msgstr ""
+
 #: src/components/graph-view/ui/HeatLegend.tsx
 msgid " · {cohorts} comparable cohorts"
 msgstr " · {cohorts} مجموعات قابلة للمقارنة"
@@ -277,6 +282,10 @@ msgstr "ستتم إزالة \"{0}\". ستفقد السلاسل التي تستم
 #: src/components/chats-navigator/ChatsNavigator.tsx
 msgid "\"{0}\" will be removed. This cannot be undone."
 msgstr "سيتم حذف \"{0}\". لا يمكن التراجع عن هذا الإجراء."
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "“{head}” is Flowpad’s own. Use another name."
+msgstr ""
 
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
@@ -1246,10 +1255,20 @@ msgstr "{0} جديدة"
 msgid "{0} new · {1} unchanged"
 msgstr ""
 
+#. placeholder {0}: number(fresh)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "{0} new, not saved until you approve"
+msgstr ""
+
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
 msgid "{0} not tested"
 msgstr "{0} لم يُختبر"
+
+#. placeholder {0}: things(gone)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "{0} not there any more."
+msgstr ""
 
 #. placeholder {0}: chipNotes.length
 #. placeholder {0}: notes.length
@@ -1769,8 +1788,8 @@ msgid "{attention} credentials need attention"
 msgstr "{attention} بيانات اعتماد تحتاج إلى انتباه"
 
 #: src/components/tags/MessageTags.tsx
-msgid "{automationCount, plural, one {You have # automation} other {You have # automations}}"
-msgstr "{automationCount, plural, one {لديك أتمتة واحدة} two {لديك أتمتتان} few {لديك # أتمتات} many {لديك # أتمتة} other {لديك # أتمتة}}"
+#~ msgid "{automationCount, plural, one {You have # automation} other {You have # automations}}"
+#~ msgstr "{automationCount, plural, one {لديك أتمتة واحدة} two {لديك أتمتتان} few {لديك # أتمتات} many {لديك # أتمتة} other {لديك # أتمتة}}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
@@ -1936,6 +1955,10 @@ msgstr "منذ {d} يوم"
 #: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "{day} at {time}"
 msgstr "{day} الساعة {time}"
+
+#: src/components/conversation/ConversationView.tsx
+msgid "{diagnosisName} · automatic"
+msgstr ""
 
 #: src/components/conversation/ConversationPanel.tsx
 msgid "{display} — renames in Flowpad only"
@@ -2174,6 +2197,10 @@ msgstr "{label} — انقروا لفتح ماسح السجلات"
 msgid "{label} — not while the agent is working"
 msgstr "{label} — غير متاح أثناء عمل الوكيل"
 
+#: src/components/conversation-app/FoldedLine.tsx
+msgid "{label} · in the panel"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "{label} docs"
 msgstr "توثيق {label}"
@@ -2411,6 +2438,14 @@ msgstr "تمت إضافة {name}. يحتاج <0>أمرًا واحدًا منكم
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "{name} is added. Setting it up…"
 msgstr "تمت إضافة {name}. جارٍ إعداده…"
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "{name} is already a tag of this project. Use another name."
+msgstr ""
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "{name} is already on this map. Use another name."
+msgstr ""
 
 #: src/components/data-sources/channel-browser.ts
 msgid "{name} is another channel's"
@@ -4460,7 +4495,7 @@ msgstr "النشاط"
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/project-home/VibeAgentsCard.tsx
 #: src/components/project-plugins/PluginContents.tsx
-#: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 #: src/hooks/use-add-dependency.tsx
 #: src/pages/home-landing/feed/HomeFeedColumn.tsx
 msgid "Add"
@@ -4574,9 +4609,14 @@ msgstr "إضافة عضو فريق عبر البريد الإلكتروني"
 msgid "Add a step."
 msgstr "يُرجى إضافة خطوة."
 
-#: src/components/tags/StreamInboxTagEditor.tsx
-msgid "Add a tag under {name}"
+#. placeholder {0}: name || label
+#: src/components/tags/TagTree.tsx
+msgid "Add a tag under {0}"
 msgstr ""
+
+#: src/components/tags/StreamInboxTagEditor.tsx
+#~ msgid "Add a tag under {name}"
+#~ msgstr ""
 
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "Add a tag under {nodeName}"
@@ -5404,6 +5444,7 @@ msgstr "الكل"
 #: src/components/spotlight/EntityTypePopover.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/hooks/useClaudeErrorRecords.ts
 #: src/pages/hub-home/HubHome.tsx
@@ -5415,6 +5456,11 @@ msgstr "الكل"
 #: src/components/inbound/InboundView.tsx
 msgid "All {0}"
 msgstr "الكل ({0})"
+
+#. placeholder {0}: number(all.length)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "All {0} tags are saved"
+msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "All {todoCount} todo files are empty."
@@ -5584,6 +5630,7 @@ msgstr "جميع الحالات"
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagCard.tsx
 #: src/components/tags/TagMap.tsx
+#: src/components/tags/TagTree.tsx
 msgid "All tags"
 msgstr ""
 
@@ -6498,8 +6545,19 @@ msgstr "فشلت الموافقة"
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 msgid "Approve"
 msgstr "الموافقة"
+
+#. placeholder {0}: number(waits.length)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Approve {0}"
+msgstr ""
+
+#. placeholder {0}: number(todo.length)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Approve all {0}"
+msgstr ""
 
 #: src/components/ask/AskItems.tsx
 msgid "Approve and continue"
@@ -7279,6 +7337,10 @@ msgstr ""
 msgid "automatic"
 msgstr "تلقائي"
 
+#: src/components/conversation/MessageBubble.tsx
+msgid "Automatic"
+msgstr ""
+
 #: src/components/conversation/AutomateMessage.tsx
 msgid "Automating…"
 msgstr ""
@@ -7324,6 +7386,7 @@ msgstr ""
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/types/ViewType.ts
@@ -8400,7 +8463,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
@@ -10942,6 +11005,7 @@ msgstr "تم التحويل إلى لوحة Excalidraw"
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/conversation/AttachmentChip.tsx
 #: src/components/conversation/GitRepoChip.tsx
+#: src/components/media-viewer/MediaViewer.tsx
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
 #: src/components/ui/copy-button.tsx
 #: src/components/ui/copy-button.tsx
@@ -11111,6 +11175,10 @@ msgstr "نسخ اسم الأيقونة"
 #: src/components/organization/budgets/EditableTitle.tsx
 msgid "Copy id"
 msgstr "نسخ المعرّف"
+
+#: src/components/media-viewer/MediaViewer.tsx
+msgid "Copy image"
+msgstr ""
 
 #: src/components/ui/media-lightbox.tsx
 #: src/components/ui/media-lightbox.tsx
@@ -12428,6 +12496,10 @@ msgstr "تعذّر تشغيل الجدول الزمني"
 msgid "Could not run syncmd."
 msgstr "تعذّر تشغيل syncmd."
 
+#: src/components/tags/MessageTags.tsx
+msgid "Could not run the automation"
+msgstr ""
+
 #: src/components/links/link-handlers.ts
 msgid "Could not run the command"
 msgstr "تعذّر تشغيل الأمر"
@@ -12474,6 +12546,7 @@ msgstr "تعذّر حفظ إعدادات صندوق البريد"
 msgid "Could not save schedule"
 msgstr "تعذّر حفظ الجدول الزمني"
 
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not save tag"
@@ -12964,7 +13037,7 @@ msgid "Couldn’t load statements. Try again"
 msgstr ""
 
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Couldn’t load tags. Try again"
 msgstr ""
 
@@ -12990,7 +13063,7 @@ msgstr "تعذّر فتح بيئة معزولة."
 msgid "Couldn't open a terminal"
 msgstr "تعذّر فتح طرفية"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagItemRows.tsx
 msgid "Couldn’t open item. Refresh tags and try again."
 msgstr ""
 
@@ -14027,8 +14100,9 @@ msgstr "حذف"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/StreamInboxTags.tsx
-#: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/pages/hub-home/machines-bulk.ts
@@ -14292,7 +14366,7 @@ msgstr "حذف المحدد ({selectedCount})"
 msgid "Delete statement {0}"
 msgstr "حذف العبارة {0}"
 
-#: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Delete tag"
 msgstr "حذف الوسم"
 
@@ -15316,6 +15390,7 @@ msgstr "مفصولة بنقاط؛ * يطابق جزءًا واحدًا، و* ف�
 #: src/components/icons/IconBuilderPage.tsx
 #: src/components/icons/IconBuilderPage.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/media-viewer/MediaViewer.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
@@ -15392,6 +15467,10 @@ msgstr "تنزيل الحزمة"
 #: src/pages/entry/OpenInFlowpadActions.tsx
 msgid "Download didn't start?"
 msgstr "لم يبدأ التنزيل؟"
+
+#: src/components/media-viewer/MediaViewer.tsx
+msgid "Download failed"
+msgstr ""
 
 #: src/components/assets/editor/AssetEditorHeader.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
@@ -17721,6 +17800,7 @@ msgid "Filter by session"
 msgstr "تصفية حسب الجلسة"
 
 #: src/components/automations/AutomationsList.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 msgid "Filter by status"
 msgstr "تصفية حسب الحالة"
 
@@ -18603,6 +18683,11 @@ msgstr "من {0}"
 #: src/components/help/AskForHelpButton.tsx
 msgid "From {0}"
 msgstr "من {0}"
+
+#. placeholder {0}: automatic.from
+#: src/components/conversation/MessageBubble.tsx
+msgid "from {0}’s computer"
+msgstr ""
 
 #~ msgid "From {senderName}"
 #~ msgstr "من {senderName}"
@@ -22814,7 +22899,7 @@ msgid "Loading members…"
 msgstr "جاري تحميل الأعضاء…"
 
 #: src/components/conversation/FlowMessageBubble.tsx
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagItemRows.tsx
 msgid "Loading message…"
 msgstr "جارٍ تحميل الرسالة…"
 
@@ -22900,7 +22985,7 @@ msgstr "جاري تحميل الاستبيان..."
 msgid "Loading system profile..."
 msgstr "جاري تحميل ملف تعريف النظام..."
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Loading tags…"
 msgstr ""
 
@@ -24542,7 +24627,7 @@ msgstr "الاسم"
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tags/quick/TagEditForm.tsx
-#: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 #: src/components/token-plan/RenameButton.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
 #: src/pages/discover-page/DiscoverToolbar.tsx
@@ -24807,6 +24892,7 @@ msgstr "لم تتم المزامنة مع السحابة أبدًا"
 
 #: src/components/open-project-component/project-actions-row.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/terminal/project-list-menu.tsx
 msgid "new"
 msgstr "جديد"
@@ -26182,8 +26268,8 @@ msgstr "لا توجد جلسات مطابقة"
 msgid "No matching statements"
 msgstr ""
 
-#: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagTree.tsx
 msgid "No matching tags"
 msgstr ""
 
@@ -27382,6 +27468,11 @@ msgstr "ليس الآن"
 #: src/components/search-index/IndexNowModal.tsx
 msgid "Not Now"
 msgstr "ليس الآن"
+
+#. placeholder {0}: things(missing.length)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Not on {0} yet. Approve again to finish."
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Not on this computer"
@@ -28582,6 +28673,7 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
 #: src/components/workers/ContextWorkerToolbar.tsx
+#: src/components/workers/RunSessionButton.tsx
 #: src/notifications/ingest.ts
 #: src/notifications/renderDesktopNotification.ts
 #: src/pages/entry/OpenPcLanding.tsx
@@ -29086,6 +29178,8 @@ msgstr "فتح في تبويب المهارات"
 msgid "Open in Statements"
 msgstr ""
 
+#: src/components/tags/map/TagMapScreen.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/TagBrowserButton.tsx
 msgid "Open in Tag Browser"
 msgstr ""
@@ -29507,6 +29601,7 @@ msgstr "فتح البرنامج النصي"
 
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/MessageBubble.tsx
+#: src/components/workers/RunSessionButton.tsx
 msgid "Open the session"
 msgstr "فتح الجلسة"
 
@@ -29520,6 +29615,11 @@ msgstr "فتح الجلسة التي بدأت من هذه الرسالة"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Open the session to fix what stops it from starting"
+msgstr ""
+
+#. placeholder {0}: process.name
+#: src/components/workers/RunSessionButton.tsx
+msgid "Open the session: {0}"
 msgstr ""
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
@@ -33580,9 +33680,13 @@ msgstr "إزالة هذا الصف من ملف البيان"
 #~ msgid "Remove this tag from {0} messages and disable {1} automations. Messages are kept."
 #~ msgstr ""
 
-#: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Remove this tag's assignments and disable matching automations. Messages are kept."
 msgstr "تُزال تعيينات هذا الوسم وتُعطَّل الأتمتة المطابقة له. تبقى الرسائل محفوظة."
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Remove this tag's assignments and disable matching automations. Messages are kept. Documents keep the name."
+msgstr ""
 
 #: src/components/inbound/InboundView.tsx
 msgid "Remove this? The hub stops routing its messages now. The agents and their channels stay."
@@ -34383,6 +34487,7 @@ msgstr "النتائج"
 #: src/components/automations/BusStream.tsx
 #: src/components/chats-navigator/ChatsNavigator.tsx
 #: src/components/data-sources/SourceMenu.tsx
+#: src/components/lens-viewer/shared/transcript-features/TranscriptViewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
@@ -34418,6 +34523,11 @@ msgstr "استئناف الجلسة في الطرفية"
 #: src/journey/JourneyViewer.tsx
 msgid "Resume this run"
 msgstr "استئناف هذا التشغيل"
+
+#. placeholder {0}: workerLabel(workerType)
+#: src/components/lens-viewer/shared/transcript-features/TranscriptViewer.tsx
+msgid "Resume this session with {0}"
+msgstr ""
 
 #: src/components/data-sources/use-source-toggle.ts
 msgid "Resumed — it polls on the next tick."
@@ -34856,6 +34966,8 @@ msgstr "تشغيل commit محدد"
 
 #: src/components/conversation/SessionCard.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
+#: src/components/tags/MessageTags.tsx
+#: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Run again"
 msgstr "تشغيل مرة أخرى"
@@ -35639,6 +35751,14 @@ msgstr "تم الحفظ في بيانات اعتمادكم"
 msgid "Saved with the form. One-of requires at least two variables in the same credential."
 msgstr "يُحفظ مع النموذج. يتطلب خيار «واحد من مجموعة» وجود متغيرين على الأقل في بيانات الاعتماد نفسها."
 
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Saves the new tags here"
+msgstr ""
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Saves the tag, and the new tags above it"
+msgstr ""
+
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Saving"
 msgstr ""
@@ -35653,6 +35773,12 @@ msgstr "جارٍ حفظ التسجيل"
 
 #~ msgid "Saving to the hub failed."
 #~ msgstr "فشل الحفظ في الـ hub."
+
+#. placeholder {0}: number(busy.done)
+#. placeholder {1}: things(busy.of)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Saving: {0} of {1}"
+msgstr ""
 
 #: src/components/account/secrets-section.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
@@ -39872,10 +39998,12 @@ msgstr "عملية فرعية (معزولة، سجل stdio كامل)"
 msgid "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 msgstr "«عملية فرعية» يشغّل مسح الملفات في عملية منفصلة، بحيث لا تستطيع شجرة كبيرة أو بطيئة تعطيل الخادم (تبقى عمليات الكتابة في قاعدة البيانات داخل الخادم في الحالتين). «خيط» يشغّله داخل العملية — تكلفة بدء أقل، وأفضل للمشاريع الصغيرة."
 
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/TagCard.tsx
 msgid "subtag"
 msgstr ""
 
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/TagCard.tsx
 msgid "subtags"
 msgstr ""
@@ -40259,7 +40387,7 @@ msgstr ""
 msgid "Tags"
 msgstr "وسوم"
 
-#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/tag-browser-parts.tsx
 msgid "Tags are available on your desktop."
 msgstr ""
 
@@ -40271,7 +40399,7 @@ msgstr ""
 msgid "Tags on this message"
 msgstr "الوسوم في هذه الرسالة"
 
-#: src/components/tags/StreamInboxTagEditor.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Tags without a description have more errors"
 msgstr ""
 
@@ -40293,6 +40421,10 @@ msgstr ""
 
 #~ msgid "Take the proposal back into Apply all"
 #~ msgstr ""
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Take this tag off the map. Nothing of it was saved."
+msgstr ""
 
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 msgid "Takes ~4 seconds"
@@ -41310,6 +41442,10 @@ msgstr "المعرّف الذي تستخدمه واجهة خادمك البرم�
 #: src/components/ui/media-lightbox.tsx
 msgid "The image could not be copied to the clipboard."
 msgstr "تعذّر نسخ الصورة إلى الحافظة."
+
+#: src/components/media-viewer/MediaViewer.tsx
+msgid "The image could not be downloaded."
+msgstr ""
 
 #: src/i18n/pref-labels.ts
 msgid "The in-app terminal is always the primary shell. This controls whether a sidecar OS Terminal window is also opened."

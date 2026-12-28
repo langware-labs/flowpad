@@ -27,7 +27,7 @@ import {
 } from '@sdk';
 import { VIEWER_REGISTRY, viewerIconName, viewerTitle } from '@src/types/ViewType';
 import { lucideByName } from '@src/lib/lucide-by-name';
-import { AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navigation/asset-doc-types';
+import { AssetEditor, AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navigation/asset-doc-types';
 import { wikiAuthorityForPage } from '@src/components/wiki/resolve-wiki';
 import { useWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
@@ -498,7 +498,10 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // A raw VFS file is not an entity, so nothing resolves for it — but it is
     // still a file with a name, and the tab label ("<project>'s Assets") names
     // the container it was opened in, not the thing on screen.
-    if (dock?.resourceVfsPath?.filename) return nanoApp?.title || dock.resourceVfsPath.filename;
+    // A value's OWN tab has the value's title, which its file's name does not say.
+    const ownTab = !dock?.scopeKeyed || !!dock.hostProcessId;
+    const title = nanoApp?.title || (ownTab && dock?.assetEditor === AssetEditor.VALUE && tabName);
+    if (dock?.resourceVfsPath?.filename) return title || dock.resourceVfsPath.filename;
     return viewLabel(dock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName, nanoApp]);

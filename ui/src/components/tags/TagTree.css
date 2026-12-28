@@ -1,0 +1,33 @@
+.tag-browser {
+  & .tag-tree {
+    display:flex; flex-direction:column; min-height:0; min-width:0;
+    padding:15px 12px 20px; border-inline-end:1px solid var(--tb-line);
+    & .tb-search {width:100%; max-width:none; margin:0; flex:none; height:34px; font-size:13px}
+    & > p {font-size:13px; color:var(--tb-muted); margin:14px}
+    & ul {margin-top:12px; overflow:auto; scrollbar-width:thin; overflow-wrap:anywhere}
+    & form {margin-inline-end:6px}
+  }
+
+  & .tag-tree-row {
+    display:flex; align-items:center; gap:8px; padding-inline-end:3px;
+    border:1px solid transparent; border-radius:7px; font-size:13px; font-weight:500;
+    &[data-depth="-1"] {font-weight:650; font-size:14px; letter-spacing:-.02em}
+    &:not([data-depth="-1"],[data-depth="0"]) {border-inline-start-color:var(--tb-line); padding-inline-start:8px}
+    &:hover {background:var(--tb-hover)}
+    &[data-selected=true] {
+      color:var(--tb-active); font-weight:600;
+      background:color-mix(in srgb,currentColor 11%,var(--tb-paper));
+      border-color:color-mix(in srgb,currentColor 27%,transparent);
+    }
+    & button:enabled:hover {background:transparent; color:inherit}
+    & button:first-child {flex:1; min-width:0; height:100%; padding:0 7px; gap:8px}
+    & button:last-child {padding:4px; color:var(--tb-muted)}
+    &:not(:hover,:focus-within) button:last-child {opacity:.55}
+    & button:last-child svg {width:13px; height:13px}
+    & .tag-mark {width:15px; height:15px}
+    & .basis-badge, & small {margin-inline-start:auto}
+    & small {font-size:11px}
+    & .basis-badge + small {margin-inline-start:0; min-width:16px; text-align:end}
+    & [aria-current] small {color:inherit}
+  }
+}

@@ -219,6 +219,13 @@ export function hasOwnChat(editor: AssetEditor | null | undefined): boolean {
   return !!editor && OWN_CHAT_EDITORS.has(editor);
 }
 
+/** An editor that reads its file again by itself when it changes: it is never rebuilt for that. */
+const REREADING_EDITORS: ReadonlySet<AssetEditor> = new Set([AssetEditor.VALUE]);
+
+export function rereadsItsFile(editor: AssetEditor | null | undefined): boolean {
+  return !!editor && REREADING_EDITORS.has(editor);
+}
+
 /** Derived inverse of the STATIC table: record type → the editor that edits it. */
 
 export const TYPE_TO_EDITOR: Record<string, AssetEditor> = Object.fromEntries(

@@ -27,7 +27,6 @@ import contextlib
 import json as _json
 import logging
 import uuid
-from pathlib import Path
 from typing import Any, Callable, ClassVar, FrozenSet, Literal
 
 from flow_sdk.actions.action_registry import action as _action_registry
@@ -43,9 +42,9 @@ from flow_sdk.core import Entity
 from flow_sdk.core.dock_address import VIEW_META, PageId, ViewType, parse_view_type
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.fs_store.type_id import is_named_id
-from flow_sdk.schema.data_spec.nano_app_spec import nano_app_at
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.types import EntityType
+from flow_sdk.values import title_of
 
 logger = logging.getLogger(__name__)
 
@@ -1064,10 +1063,9 @@ async def ensure_tab_created(
     # Initialize legacy authority before inserting a new tab with a UI hint.
     if target_type == "agentic_process":
         name = None
-    # A nano-app is called by its own title: its file's name (``app.html``) says nothing of what it shows.
+    # A nano-app or a value is called by its own title: its file's name says nothing of what it shows.
     if target is None and name and (path := _pointer_machine_path(*_pointer_target(pointer, fold=False))):
-        app = await asyncio.to_thread(nano_app_at, Path(path))
-        name = app.title or name if app else name
+        name = await asyncio.to_thread(title_of, path) or name
     if known is None:
         await _visible_tabs_sorted()  # reaps, so the new tab's slot is counted among live tabs
     named = target if target is not None or known is None else await known._target_entity()

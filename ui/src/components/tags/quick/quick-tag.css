@@ -180,6 +180,27 @@
     align-self: flex-start;
     margin-inline-start: -8px;
   }
+  & .tag-card-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    min-height: 30px;
+    margin-inline-start: -8px;
+  }
+  & .tag-card-row > :first-child {
+    margin-inline-end: auto;
+    padding-inline-start: 8px;
+    font-size: 13px;
+  }
+  & .tag-card-row button {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  & .tag-card-row svg {
+    width: 14px;
+    height: 14px;
+  }
   & .tag-card-actions {
     display: flex;
     flex-wrap: wrap;

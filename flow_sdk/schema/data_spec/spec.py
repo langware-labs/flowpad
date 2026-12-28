@@ -72,6 +72,8 @@ class DataSpec(BaseModel):
 
     #: The shape's name in the tag ontology. ``""`` ⇒ anonymous (unregistered).
     spec_kind: ClassVar[str] = ""
+    #: The field a value of this kind is called by, where one is shown by itself (``flow_sdk.values.title_of``).
+    title_field: ClassVar[str] = ""
     # Optional asset filesystem contract. Values and row-only specs declare none.
     # Class metadata, never document fields or wire payload keys.
     main_file: ClassVar[str | None] = None

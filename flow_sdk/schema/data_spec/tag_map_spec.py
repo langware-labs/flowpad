@@ -1,7 +1,8 @@
 """A tag map: the tags that cover a subject, each with the things it belongs on (the ``langit`` skill's ``map``).
 
-A PROPOSAL: making it writes nothing. The page beside the chat shows it (``langit/tag-map.html``), and a person
-approves each new tag there. Which tags the project has, and what they say, is read live, never stored here.
+A PROPOSAL: making it writes nothing. The Tag map screen (``ui/src/components/tags/map/``) lays it over the project's
+tags, and a person approves each new one there. The file holds only what is not saved: which tags the project has, and
+what they say, is read live, never stored here.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ class MappedTagSpec(DataSpec):
     description: Optional[str] = None
     color: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     icon_key: Optional[str] = None
-    #: The typeids of the things it goes on (``markdown-<id>``), once each.
+    #: The typeids of the things it goes on (``markdown-<id>``), once each. One it was put on leaves the list.
     items: list[str] = Field(default_factory=list)
 
     @field_validator("name")
@@ -40,8 +41,9 @@ class TagMapSpec(DataSpec):
     """The tags that cover ``subject``, in one project."""
 
     spec_kind: ClassVar[str] = "tags.map"
+    title_field: ClassVar[str] = "subject"
 
-    #: What was read, in a few words: the page's title.
+    #: What was read, in a few words: the screen's title.
     subject: str
     #: The project (id) the names are written in; None = the person's own tags.
     project: Optional[str] = None

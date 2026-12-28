@@ -1,22 +1,19 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, GitFork, RefreshCw } from 'lucide-react';
-import { ActionInfo, dataContext, dataManager, FlowMessage, TypeId } from '@sdk';
+import { dataContext, FlowMessage } from '@sdk';
 import { useFollowRows } from '@sdk/react/hooks';
-import { useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
-import type { GraphNodePayload } from '@src/components/graph-view/graph/loadDepGraph';
 import { useContext } from '@src/hooks/useContext';
 import { lastEditsSaved } from '@src/hooks/use-markdown-content';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
-import { messageLabel } from './tag-chip';
 import { TagBrowserMap } from './TagBrowserMap';
 import { TagMark } from './quick/TagEditForm';
 import { TagCard } from './TagCard';
+import { ItemRows } from './TagItemRows';
 import { TagMap } from './TagMap';
 import {
   BrowserFooter,
@@ -28,24 +25,23 @@ import {
   Namespace,
   number,
   PathBar,
-  openAt,
   useBrowserDock,
   useBrowserKeys,
   useMapSize,
-  useStatementLine,
   useSteadyHover,
   type OpenTag,
+  LoadingTags,
+  TagsFailed,
+  TagsOnDesktop,
 } from './tag-browser-parts';
 import {
   indexTags,
   hasBlocks,
   itemCount,
-  itemKey,
   leaf,
   outdates,
   pageOf,
   shownType,
-  statementsAt,
   tagList,
   type TagBranch,
   type TagIndex,
@@ -106,68 +102,6 @@ function ParentList({
   );
 }
 
-function ItemRows({ items, tag }: { items: GraphNodePayload[]; tag: string }) {
-  const { t } = useLingui();
-  const statementLine = useStatementLine();
-  const { navigation } = useDockNavigation();
-  const [failed, setFailed] = useState('');
-  const ids = items.filter((item) => item.type === FlowMessage.type).map((item) => item.id);
-  const { data: messages, settled } = useEntityBatchState<FlowMessage>(FlowMessage.type, ids);
-
-  async function open(item: GraphNodePayload) {
-    try {
-      if (item.type === 'file') {
-        const path =
-          item.properties?.path ||
-          item.properties?.asset_ref ||
-          (await dataManager.callAction<void, { abs_path?: string }>(new ActionInfo('', 'file', item.id)))?.abs_path;
-        if (typeof path === 'string' && path) return navigation.openFile(path);
-      } else {
-        const at = statementsAt(item, tag)?.inBlock ? tag : null;
-        if (await openAt(navigation, new TypeId(item.type, item.id), at)) return;
-      }
-    } catch {
-      // Missing rows can outlive the last successful snapshot.
-    }
-    setFailed(itemKey(item));
-  }
-
-  return items.map((item, i) => {
-    const type = shownType(item);
-    const Icon = iconForType(type);
-    const statements = statementsAt(item, tag);
-    const isMessage = item.type === FlowMessage.type;
-    const message = isMessage ? messages.find((m) => m.id === item.id) : undefined;
-    const [sender, subject] = messageLabel(message);
-    const label = subject || statements?.heading || item.label || item.id;
-    const date = message?.occurredAt;
-    return (
-      <button
-        className="tb-row tb-item"
-        style={{ color: color(i, items.length) }}
-        key={itemKey(item)}
-        disabled={isMessage && !settled}
-        onClick={() => void open(item)}
-      >
-        <Icon />
-        <span>
-          <b dir="auto">{isMessage && !settled ? t`Loading message…` : label}</b>
-          <small dir="auto">
-            {failed === itemKey(item)
-              ? t`Couldn’t open item. Refresh tags and try again.`
-              : sender || (statements ? statementLine(statements.counts) : labelForType(type))}
-          </small>
-        </span>
-        {date && (
-          <time dateTime={date}>
-            {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-          </time>
-        )}
-      </button>
-    );
-  });
-}
-
 function TagRows({
   rows,
   type,
@@ -203,12 +137,6 @@ function TagRows({
   });
 }
 
-const LoadingTags = () => (
-  <div className="m-auto" role="status">
-    <Trans>Loading tags…</Trans>
-  </div>
-);
-
 export function TagBrowserView() {
   const available = dataContext.caps.localFiles;
   const { data, refetch, isFetching } = useQuery({
@@ -225,21 +153,9 @@ export function TagBrowserView() {
     refetchOnWindowFocus: false,
   });
   useFollowRows((at, row) => outdates(data, at, row), refetch);
-  if (!available)
-    return (
-      <p className="m-auto">
-        <Trans>Tags are available on your desktop.</Trans>
-      </p>
-    );
+  if (!available) return <TagsOnDesktop />;
   if (!data && isFetching) return <LoadingTags />;
-  if (!data)
-    return (
-      <div className="m-auto" role="status">
-        <button onClick={() => void refetch()}>
-          <Trans>Couldn’t load tags. Try again</Trans>
-        </button>
-      </div>
-    );
+  if (!data) return <TagsFailed onRetry={() => void refetch()} />;
   return <Browser index={data} refresh={() => void refetch()} busy={isFetching} />;
 }
 

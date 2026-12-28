@@ -203,20 +203,21 @@ One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick
 
 ### The tag map
 
-`/langit map <subject>` reads a subject's documents and shows the tags that cover them on a page beside the chat. The page
-is a nano-app, `langit/tag-map.html`, that opens on a `tags.map` value (`TagMapSpec`: the subject, and per tag its name,
-title, description and documents), written by `langit/scripts/tag_map_ctl.py`.
+`/langit map <subject>` reads a subject's documents and shows the tags that cover them on a screen beside the chat. The
+skill (`langit/scripts/tag_map_ctl.py`) writes one file, a `tags.map` value (`TagMapSpec`: the subject, and per tag its
+name, title, description and documents); the Tag map screen (`ui/src/components/tags/map/`) lays it over the project's
+tags. The tree, the card, the form and the Delete question are the ones the Stream Inbox tags and the tag browser use.
 
-- **A tag the project has** is shown as it is now, with its status and the things it is on, and is edited in place: Save
-  changes it everywhere.
-- **A new tag** is only on the page: dashed, and marked `new`. The project does not know it. Its edits and rejections are
-  kept beside the page (`app.save`), so they stay when the map is shown again.
-- **Approve** saves the tag as `stated`, with the new tags above it, and puts it on its documents. It is the person's
-  click: an agent's own tag calls can write only `proposed`. A document that could not be tagged is said on the card, and
-  Approve again finishes the rest.
+- **A tag the project has** is shown as it is now, with its status and the things it is on. Edit and Delete are the
+  tag interface above, so they change it everywhere. What carries a deleted tag keeps the name.
+- **A new tag** is only in the file: dashed, and marked `new`. The project does not know it. **+**, Edit and Delete
+  change the file at once, so nothing is lost when the agent is asked for a change; it works in the same file.
+- **Approve** saves the tag as `stated`, with the new tags above it, and puts them on their documents. It is the
+  person's click: an agent's own tag calls can write only `proposed`.
+- **The file holds what is not saved yet.** A document a tag was put on leaves the file. What is left on a saved tag is
+  what an approval did not reach: the card says so, and Approve again finishes it.
 
-Every call is the tag interface above and `addTag`; the page adds no tag logic. Its look is the tag browser's:
-`/sdk/tags.css` is made from the app's own tag sheets (`build_ui.py`). Desktop only, like the tag browser.
+Desktop only, like the tag browser.
 
 ### A tag in the text of a doc
 

@@ -12,30 +12,35 @@ const SCRIPT = 'flow_sdk/system_projects/flowpad_assistant/.claude/skills/langit
 const MAP = {
   subject: 'What sessions leave',
   tags: [
-    { name: 'debt', title: 'Debt', description: 'Work that is left.' },
-    { name: 'debt.missing', title: 'Missing', description: 'Not there.' },
-    { name: 'debt.missing.test', title: 'Test', description: 'No test.' },
-    { name: 'debt.fragile', title: 'Fragile', description: 'Breaks next time.' },
+    { name: 'leftover', title: 'Leftover', description: 'Work that is left.' },
+    { name: 'leftover.missing', title: 'Missing', description: 'Not there.' },
+    { name: 'leftover.missing.test', title: 'Test', description: 'No test.' },
+    { name: 'leftover.fragile', title: 'Fragile', description: 'Breaks next time.' },
     {
-      name: 'debt.fragile.copy',
+      name: 'leftover.fragile.copy',
       title: 'Copy',
       description: 'Kept in two places.',
       items: ['docs/gift-cards.md', 'docs/refunds.md'],
     },
-    { name: 'debt.fragile.guess', title: 'Guess', description: 'Nobody guarantees it.', items: ['docs/refunds.md'] },
+    {
+      name: 'leftover.fragile.guess',
+      title: 'Guess',
+      description: 'Nobody guarantees it.',
+      items: ['docs/refunds.md'],
+    },
   ],
 };
 
 let shop: VibeFixture;
 const file = (name: string) => path.join(shop.root, name);
 /** The skill's script, run as this session's agent runs it. */
-function ctl(verb: string, map: object): { problems: string[]; page?: string } {
-  writeFileSync(file('map.json'), JSON.stringify(map));
+function show(map: object, at = 'map.json'): { problems: string[]; map?: string } {
+  writeFileSync(path.resolve(shop.root, at), JSON.stringify(map));
   const scope = JSON.stringify([{ type: 'agentic_process', id: shop.processId }]);
   return JSON.parse(
     execFileSync(
       'uv',
-      ['run', '--no-sync', '--project', REPO_ROOT, 'python', path.join(REPO_ROOT, SCRIPT), verb, 'map.json'],
+      ['run', '--no-sync', '--project', REPO_ROOT, 'python', path.join(REPO_ROOT, SCRIPT), 'show', at],
       {
         cwd: shop.root,
         env: { ...process.env, FLOWPAD_EXECUTION_SCOPE: scope },
@@ -49,14 +54,17 @@ test.beforeEach(async ({ request }) => {
   shop = await createVibeFixture(request, 'tag-map');
   const project = shop.projectId;
   mkdirSync(file('docs'));
-  writeFileSync(file('docs/gift-cards.md'), '---\ntitle: Gift cards\ntags:\n- debt.missing.test\n---\n# Gift cards\n');
+  writeFileSync(
+    file('docs/gift-cards.md'),
+    '---\ntitle: Gift cards\ntags:\n- leftover.missing.test\n---\n# Gift cards\n',
+  );
   writeFileSync(file('docs/refunds.md'), '---\ntitle: Refunds\ntags: []\n---\n# Refunds\n');
   await graphCall(
     request,
     'post',
     `/graph/compute_node/@local/fs-records/index?type=markdown&user=false&projects=${project}`,
   );
-  for (const name of ['debt', 'debt.missing', 'debt.missing.test'])
+  for (const name of ['leftover', 'leftover.missing', 'leftover.missing.test'])
     await graphCall(request, 'post', '/graph/tag/edit', { name, project, status: 'stated' });
 });
 test.afterEach(async ({ request }) => {
@@ -66,12 +74,11 @@ test.afterEach(async ({ request }) => {
     `/graph/tag/tree?project=${shop.projectId}`,
   );
   for (const { id, name } of tags)
-    if (id && /^debt\b/.test(name)) await request.delete(`/api/v1/graph/tag/${id}`).catch(() => undefined);
+    if (id && /^leftover\b/.test(name)) await request.delete(`/api/v1/graph/tag/${id}`).catch(() => undefined);
   await destroyVibeFixture(request, shop);
 });
 
-const page_ = (page: Page) => page.frameLocator('iframe[src*="app.html"]');
-const card = (page: Page, name: string) => page_(page).locator(`[data-testid=langit-map-tag][data-tag="${name}"]`);
+const card = (page: Page, name: string) => page.locator(`[data-testid=tag-map-card][data-tag="${name}"]`);
 
 test('from the map to the project', async ({ page, request }) => {
   const tree = async () => {
@@ -84,53 +91,101 @@ test('from the map to the project', async ({ page, request }) => {
   };
   const before = await tree();
   await openVibe(page, shop.processId);
-  expect(ctl('show', MAP).problems).toEqual([]);
+  const { problems, map } = show(MAP);
+  expect(problems).toEqual([]);
+  const inFile = (): { tags: { name: string; description: string | null; items: string[] }[] } =>
+    JSON.parse(readFileSync(map!, 'utf8'));
+  const names = () => inFile().tags.map(({ name }) => name);
 
-  const on = (name: string, id: string) => card(page, name).getByTestId(`langit-map-${id}`);
-  const said = page_(page).getByTestId('langit-map-said');
-  await expect(card(page, 'debt.missing.test')).toHaveAttribute('data-status', 'stated');
-  await expect(on('debt.missing.test', 'docs')).toHaveText('On 1 document');
+  const on = (name: string, id: string) => card(page, name).getByTestId(`tag-map-${id}`);
+  const edit = (name: string) => card(page, name).getByRole('button', { name: 'Edit' }).click();
+  const form = page.getByTestId('tag-edit');
+  const said = page.getByTestId('tag-map-said');
+  await expect(page.getByRole('heading', { name: MAP.subject })).toBeVisible();
+  await expect(page.getByTestId('top-nav-address')).toContainText(MAP.subject);
+  await expect(card(page, 'leftover.missing.test')).toHaveAttribute('data-status', 'stated');
+  await expect(on('leftover.missing.test', 'docs')).toHaveText('1 document');
   await expect(said).toHaveText('3 new, not saved until you approve');
-  expect(await tree()).toEqual(before);
 
-  await on('debt.missing.test', 'edit').click();
-  const form = page_(page).getByTestId('tag-edit');
+  await edit('leftover.missing.test');
   await form.getByTestId('tag-edit-name').fill('auto-test');
   await expect(form.getByTestId('tag-edit-places')).toHaveText('Renames it in 1 place');
-  await form.getByTestId('tag-edit-save').click();
-  await expect(card(page, 'debt.missing.auto-test')).toBeVisible();
-  expect(readFileSync(file('docs/gift-cards.md'), 'utf8')).toContain('- debt.missing.auto-test');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'leftover.missing.auto-test')).toBeVisible();
+  expect(readFileSync(file('docs/gift-cards.md'), 'utf8')).toContain('- leftover.missing.auto-test');
 
-  await on('debt.fragile.guess', 'reject').click();
-  await on('debt.fragile.copy', 'docs').click();
-  await card(page, 'debt.fragile.copy').getByRole('button', { name: 'Refunds' }).click();
+  await edit('leftover.fragile');
+  await form.getByTestId('tag-edit-name').fill('weak');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'leftover.weak.guess')).toBeVisible();
+  expect(names()).toEqual(expect.arrayContaining(['leftover.weak', 'leftover.weak.copy', 'leftover.weak.guess']));
+
+  await page.getByTestId('stream-inbox-tag-add-leftover.weak').click();
+  await page.getByTestId('stream-inbox-tag-child-name').fill('copy');
+  await expect(page.getByText('leftover.weak.copy is already on this map')).toBeVisible();
+  await expect(page.getByTestId('stream-inbox-tag-child-save')).toBeDisabled();
+  await page.getByTestId('stream-inbox-tag-child-name').fill('date');
+  await page.getByTestId('stream-inbox-tag-child-save').click();
+  await expect(on('leftover.weak.date', 'approve')).toBeVisible();
+
+  await edit('leftover.weak.date');
+  await form.getByLabel('Description').fill('A date in the code.');
+  const now = inFile();
+  now.tags.find(({ name }) => name === 'leftover.weak.guess')!.description = 'Said by nobody.';
+  expect(show(now, map!).problems).toEqual([]);
+  await expect(card(page, 'leftover.weak.guess')).toContainText('Said by nobody.');
+  await expect(form.getByLabel('Description')).toHaveValue('A date in the code.');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0); // closed: it is saved
+  await expect(card(page, 'leftover.weak.date')).toContainText('A date in the code.');
+  expect(inFile().tags.map(({ description }) => description)).toEqual(
+    expect.arrayContaining(['Said by nobody.', 'A date in the code.']),
+  );
+
+  await on('leftover.weak.guess', 'delete').click();
+  await page.getByRole('button', { name: 'Delete' }).last().click();
+  await expect(card(page, 'leftover.weak.guess')).toHaveCount(0);
+  expect(names()).not.toContain('leftover.weak.guess');
+  await on('leftover.weak.copy', 'docs').click();
+  await card(page, 'leftover.weak.copy').getByRole('button', { name: 'Refunds' }).click();
   await expect(page.getByRole('heading', { name: 'Refunds' })).toBeVisible();
   await expect(page).not.toHaveURL(/agentic_process-/); // in its own tab, not beside the chat
   await page.getByTestId('top-nav-back').click();
-  await expect(on('debt.fragile.copy', 'docs')).toHaveAttribute('aria-expanded', 'true');
+  await expect(card(page, 'leftover.weak.copy')).toHaveAttribute('data-on', 'true');
   await page.reload();
-  await expect(card(page, 'debt.fragile.guess')).toHaveAttribute('data-status', 'rejected');
+  await expect(said).toHaveText('3 new, not saved until you approve');
+  await expect(card(page, 'leftover.weak.guess')).toHaveCount(0);
+  expect(await tree()).toEqual({
+    ...before,
+    'leftover.missing.test': undefined,
+    'leftover.missing.auto-test': 'stated 1',
+  });
 
-  await on('debt.fragile.copy', 'approve').click();
-  await expect(card(page, 'debt.fragile.copy')).toHaveAttribute('data-status', 'stated');
-  await expect(said).toContainText('1 rejected');
-  expect(await tree()).toMatchObject({ 'debt.fragile': 'stated 0', 'debt.fragile.copy': 'stated 2' });
+  await on('leftover.weak.copy', 'approve').click();
+  await expect(said).toHaveText('1 new, not saved until you approve · 2 saved');
+  await expect(card(page, 'leftover.weak.copy')).toHaveAttribute('data-status', 'stated');
+  expect(await tree()).toMatchObject({ 'leftover.weak': 'stated 0', 'leftover.weak.copy': 'stated 2' });
   for (const name of ['docs/gift-cards.md', 'docs/refunds.md'])
-    expect(readFileSync(file(name), 'utf8')).toContain('- debt.fragile.copy');
-  expect(readFileSync(file('docs/refunds.md'), 'utf8')).not.toContain('guess');
+    expect(readFileSync(file(name), 'utf8')).toContain('- leftover.weak.copy');
+  expect(Object.keys(await tree())).not.toContain('leftover.weak.date');
 
-  await on('debt.fragile.guess', 'undo').click();
-  await page_(page).getByTestId('langit-map-approve-all').click();
+  await on('leftover.missing.auto-test', 'delete').click();
+  await page.getByRole('button', { name: 'Delete' }).last().click();
+  await expect(card(page, 'leftover.missing.auto-test')).toHaveAttribute('data-status', '');
+  expect(readFileSync(file('docs/gift-cards.md'), 'utf8')).toContain('- leftover.missing.auto-test');
+
+  await page.getByTestId('tag-map-approve-all').click();
   await expect(said).toHaveText('All 6 tags are saved');
-  expect(await tree()).toMatchObject({ 'debt.fragile.guess': 'stated 1' });
+  expect(await tree()).toMatchObject({ 'leftover.weak.date': 'stated 0' });
+  expect(inFile().tags.flatMap(({ items }) => items)).toEqual([]);
 });
 
 test('a map that cannot be shown opens nothing', () => {
   const leaf = { description: 'x', items: ['docs/refunds.md'] };
-  const wrong = ctl('show', { subject: 'x', tags: [{ ...leaf, name: 'system.mine' }] });
+  const wrong = show({ subject: 'x', tags: [{ ...leaf, name: 'system.mine' }] });
   expect(wrong.problems.join()).toContain('system.mine');
-  expect(wrong.page).toBeFalsy();
-  const lost = ctl('show', { subject: 'x', tags: [{ name: 'lost', description: 'x', items: ['gone.md'] }] });
+  expect(wrong.map).toBeFalsy();
+  const lost = show({ subject: 'x', tags: [{ name: 'lost', description: 'x', items: ['gone.md'] }] });
   expect(lost.problems.join()).toContain('gone.md');
-  expect(lost.page).toBeFalsy();
+  expect(lost.map).toBeFalsy();
 });

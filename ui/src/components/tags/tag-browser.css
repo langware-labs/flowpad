@@ -75,6 +75,8 @@
   & nav [aria-current] {color:var(--tb-ink)}
   & select {background:var(--tb-paper); padding:6px; font-weight:550; cursor:pointer}
   & footer {border-top:1px solid var(--tb-line); font-size:12px; min-height:42px}
+  & .tb-item span:not(.fp-icon) {min-width:0; flex:1; color:var(--tb-ink)}
+  & .tb-item b, & .tb-item small {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:inherit; text-align:start}
   &:dir(rtl) :is(nav,.tb-heading,.tb-row) svg.lucide {transform:scaleX(-1)}
 }
 .dark .tag-browser {
@@ -122,8 +124,6 @@
   & .tb-preview {background:color-mix(in srgb,currentColor 9%,var(--tb-paper)); box-shadow:inset 0 0 0 1px currentColor}
   & .tb-row .lucide-chevron-right {color:var(--tb-muted)}
   & .tb-item {min-height:52px; font-size:14px}
-  & .tb-item span:not(.fp-icon) {min-width:0; flex:1; color:var(--tb-ink)}
-  & .tb-item b, & .tb-item small {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:inherit; text-align:start}
   & .tb-item small {font-weight:450}
   &[data-overview=false] .tb-secondary {border-inline-start:1px solid var(--tb-line); padding-inline-start:10px}
 

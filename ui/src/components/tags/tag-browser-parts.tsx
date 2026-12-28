@@ -318,6 +318,37 @@ export function useStatementLine() {
   };
 }
 
+/** What a screen keeps in its address, and how it changes it: `open({node: 'a'})`; null takes one out. */
+export function useDockOptions() {
+  const { navigation, currentDock } = useDockNavigation();
+  const options: Record<string, string> = currentDock?.options ?? {};
+  const open = (patch: Record<string, string | null>) => {
+    if (!currentDock) return;
+    navigation.openDock(Object.entries(patch).reduce((dock, [key, value]) => dock.withOption(key, value), currentDock));
+  };
+  return { navigation, currentDock, options, open };
+}
+
+export const LoadingTags = () => (
+  <div className="m-auto" role="status">
+    <Trans>Loading tags…</Trans>
+  </div>
+);
+
+export const TagsFailed = ({ onRetry }: { onRetry: () => void }) => (
+  <div className="m-auto" role="status">
+    <button onClick={onRetry}>
+      <Trans>Couldn’t load tags. Try again</Trans>
+    </button>
+  </div>
+);
+
+export const TagsOnDesktop = () => (
+  <p className="m-auto">
+    <Trans>Tags are available on your desktop.</Trans>
+  </p>
+);
+
 /** Where a browser is and how it moves: its address (`dock` makes it) says all of it but the row under the pointer. */
 export function useBrowserDock(dock: 'forTagBrowser' | 'forBlockBrowser') {
   const { navigation, currentDock } = useDockNavigation();
@@ -338,14 +369,18 @@ export function useBrowserDock(dock: 'forTagBrowser' | 'forBlockBrowser') {
   return { navigation, name, options, hover, setHover, go, move };
 }
 
-/** Open an entity, at its first block under `tag` when one is given. `false`: it is gone since it was listed. */
+/**
+ * Open an entity, at its first block under `tag` when one is given; `ownTab`: outside the chat this is shown beside.
+ * `false`: it is gone since it was listed.
+ */
 export async function openAt(
   navigation: ReturnType<typeof useDockNavigation>['navigation'],
   typeId: TypeId,
   tag: string | null,
+  ownTab = false,
 ): Promise<boolean> {
   const dock = await dockPointerForTypeId(typeId).catch(() => null);
-  if (dock) navigation.openDock(dock.withOption(BLOCK_TAG_PARAM, tag));
+  if (dock) navigation.openDock(dock.withOption(BLOCK_TAG_PARAM, tag), undefined, { topLevel: ownTab });
   return !!dock;
 }
 

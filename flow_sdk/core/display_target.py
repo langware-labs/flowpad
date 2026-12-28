@@ -34,7 +34,7 @@ from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.schema.data_spec.nano_app_spec import nano_app_at
+from flow_sdk.values import title_of
 
 
 class DisplayTargetKind(StrEnum):
@@ -163,8 +163,8 @@ async def resolve_display_target(
         target = {"kind": DisplayTargetKind.VFS, "path": resolved}
         if os.path.isdir(resolved):
             target["is_dir"] = True  # else it opens as an empty file with its PARENT listed
-        elif (app := await asyncio.to_thread(nano_app_at, Path(resolved))) and app.title:
-            target["name"] = app.title  # the file's name says nothing of what it shows
+        elif title := await asyncio.to_thread(title_of, resolved):
+            target["name"] = title  # the file's name says nothing of what it shows
         return target
 
     if artifact_id:

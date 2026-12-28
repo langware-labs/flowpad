@@ -69,6 +69,10 @@ visible warning. A viewer draws a nested field of another kind with `ctx.render`
 (`GET /api/v1/values/<ref>?within=<typeid>`) and drawn as the value it names; one nothing keeps shows
 `not found: <ref>`. A `.value.json` file opens in `ValueViewer`, which uses the same registry (§2).
 
+**A screen for a kind.** A viewer only shows a value. A kind a person works on has a screen of the app's own instead:
+`VALUE_SCREENS` in `ValueViewer.tsx`, kind → React component, given the value and `change` to write it back (`tags.map` →
+the Tag map, `docs/tags.md`). A kind's `title_field` names the tab the file opens in.
+
 ### Terminal links
 
 Both terminal surfaces use xterm's web-link addon, OSC 8 handler, and a shared

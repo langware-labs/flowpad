@@ -82,11 +82,3 @@ def test_a_missing_block_fails_loudly():
         build_ui.extract_token_block(":root { --a: 1; }", ".nope")
     with pytest.raises(ValueError, match="declares no tokens"):
         build_ui.extract_token_block(":root { color: red; }", ":root")
-
-
-def test_a_page_that_shows_tags_is_served_the_tag_browsers_own_sheets(tmp_path):
-    build_ui.build_tokens_css(tmp_path)
-    css = (tmp_path / "tags.css").read_text(encoding="utf-8")
-    for selector in (".tag-browser {", ".tag-card.tag-card {", ".basis-badge.basis-badge {", ".tag-error {"):
-        assert selector in css
-    assert not [line for line in css.splitlines() if line.lstrip().startswith(("@import", "@apply", "@tailwind"))]
