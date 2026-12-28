@@ -48,6 +48,13 @@ They usually restarted before writing, so the newest log describes a healthy run
 * `~/.flow/logs/main_desktop/renderer-failures/*.json`: one report per freeze (`_hang`) or crash (`_crash`), the time
   in the name in UTC. Read `systemMemory` (KB; on macOS low free memory is normal, on Windows it is not),
   `jsCallStack`, `visibility`, `heartbeatGaps`, `machineProcesses`. Read all of them, not one: when do they come?
+  `jsCallStack` is the code the page was stuck in: name it. When there is none, its `error` says what that means, and
+  the page's own `cpuPercent` in `processes` tells a busy page from a waiting one (0 in every process: not measured).
+* **The two minutes before each freeze**, in the desktop log and the server log together: which screen or terminal was
+  opened, what started, how much it had to load. The same thing before every freeze is your first suspect.
+* A terminal's saved output is `~/.flow/instances/$INST/records/shell/<id>/data/*.pty`: its size, and what was printed at
+  that minute, answer "what was it printing?". Read it, say in a line what it shows, and never copy it into your
+  evidence: it is the content of the person's work.
 * `~/.flow/logs/main_desktop/*.log` around that minute: `[hang]`, `process gone`, `Flowpad starting`.
 * `$LOGS/server/` and `$LOGS/monitor/`: the file whose run **covers that minute**, some ten minutes back.
   `loop resumed after Ns stall` is the computer waking up or a blocked backend; `total_sessions=N` is how many
@@ -122,8 +129,11 @@ needs_action --cause flowpad`, and `--fix` says the change. If what they ask for
   days when nothing went wrong? If yes, it is not the cause.
 * **Two things at the same time are not yet cause and effect.** Memory is low and typing is slow: measure the slow thing
   itself, or find it slow when memory was low and quick when it was not.
+* **Your proof carries the time of the problem.** A log line from ten minutes earlier, or from a run that ended well, is
+  not proof of it.
+* **A question you would ask is first a question to this computer.** Look for its answer here before you write it down.
 * **Say what is proven and what is likely**, in those words, and in the title too: a cause you did not prove starts
-  "Likely:" there, with `--cause unknown`.
+  "Likely:" there, with `--proven no`. `--cause` still says whose problem it is, `unknown` when you cannot tell.
 
 ## 5. What the helper gets
 

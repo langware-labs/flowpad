@@ -10,7 +10,7 @@ const { showFailureDialog } = require('./failure-dialog');
 const { createRendererWatchdog } = require('./renderer-watchdog');
 const screenCapture = require('./screen-capture');
 const { createRestartBrake } = require('./restart-brake');
-const { bounded, collectFailureReport, writeFailureReport, listTopProcesses } = require('./hang-report');
+const { bounded, collectFailureReport, describeHang, writeFailureReport, listTopProcesses } = require('./hang-report');
 const { decideOffer, engineChangePolicy, savePendingEngine, markPendingEngineConsented, planAfterDesktopUpdate, createReadyReminder } = require('./update-plan');
 const updateTest = require('./update-test');
 const updateSchedule = require('./update-schedule');
@@ -1741,6 +1741,7 @@ const rendererWatchdog = createRendererWatchdog({
   inUse: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused() && pageVisibility.state !== 'hidden',
   probe: (ms) => {
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
+    app.getAppMetrics(); // CPU counts from the previous call: without this one, a hang report says 0% for everything
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
   },
   onHang: onRendererHung,
@@ -1840,7 +1841,7 @@ async function recordRendererFailure(kind, detail) {
       },
     });
     const file = writeFailureReport(RENDERER_FAILURES_DIR, report);
-    log.error(`[hang] ${kind} report ${file || '(could not be written)'}${typeof report.jsCallStack === 'string' ? ` — top of stack: ${report.jsCallStack.split('\n').slice(0, 3).join(' | ')}` : ''}`);
+    log.error(`[hang] ${kind} report ${file || '(could not be written)'}${kind === 'hang' ? ` — ${describeHang(report)}` : ''}`);
   } catch (err) {
     log.warn(`[hang] ${kind} report failed: ${err.message}`);
   }

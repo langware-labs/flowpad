@@ -85,7 +85,7 @@ _DIAGNOSING: set[asyncio.Task] = set()
 _STARTED = time.time()
 
 
-def _diagnosis_running(conv_id: str) -> bool:
+def diagnosis_running(conv_id: str) -> bool:
     """Whether a request's background run is still going here: its diagnosis (the task is named for every
     conversation it answers) or its fix (``_fix_task``)."""
     return any(conv_id in t.get_name().split() for t in _DIAGNOSING)
@@ -200,7 +200,7 @@ async def ask_for_help() -> ApiResponse:
 
     # A repeat Send (its first answer was lost) finds the request written and its diagnosis running or done --
     # never a second one. Running: that run delivers when it is done. Done: deliver as without a diagnosis.
-    running = background and not wrote and _diagnosis_running(answers[0][0].id)
+    running = background and not wrote and diagnosis_running(answers[0][0].id)
     if background and not wrote and not running:
         background = not (await _posted_diagnosis(answers[0][0]))[1]
     if running:
@@ -638,7 +638,7 @@ def _interrupted(conv_id: str, fm) -> bool:
     return bool(
         (fm.text or "").endswith(diagnosis_line(diagnosing=True, attached=False))
         and fm.written_here
-        and not _diagnosis_running(conv_id)
+        and not diagnosis_running(conv_id)
         and fm.created_date
         and fm.created_date.timestamp() < _STARTED
     )
@@ -910,7 +910,7 @@ def _state(conv, diagnosis, *, diagnosing: bool, reported: bool) -> str:
     """Where a request stands -- the one author of its status chip."""
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisStatus  # noqa: PLC0415
 
-    if _diagnosis_running(_fix_task(conv.id)):
+    if diagnosis_running(_fix_task(conv.id)):
         return "fixing"
     if diagnosing:
         return "diagnosing"
@@ -978,7 +978,7 @@ async def help_request_fix() -> ApiResponse:
     worker, refs = await _diagnosis_worker(messages), frozenset(_diagnosis_refs(messages))
     if not worker:
         return ApiFailResponse(message="The session that diagnosed this is not on this computer", status_code=400)
-    if not _diagnosis_running(_fix_task(conv.id)):
+    if not diagnosis_running(_fix_task(conv.id)):
         shared = _held_diagnosis(conv.id) is None  # held: the details stay here, as the diagnosis did
         _in_background(_fix_then_post(conv.id, worker, refs, shared, request_info.someone_typeid), _fix_task(conv.id))
     return ApiSuccessResponse(data={"conversation_id": conv.id, "state": "fixing"})
@@ -997,7 +997,7 @@ async def help_request_diagnosis() -> ApiResponse:
     messages = await conv.messages()  # read once: the diagnosis and the desk's last word both come from it
     diagnosis, posted = await _posted_diagnosis(conv, messages)
     reported = _is_ticket(conv) or bool(conv.members)
-    diagnosing = not posted and _diagnosis_running(conv.id)
+    diagnosing = not posted and diagnosis_running(conv.id)
     state = _state(conv, diagnosis, diagnosing=diagnosing, reported=reported)
     desk, pass_on = "", ""
     if not reported and state not in ("diagnosing", "fixing"):  # asked on every poll of a run: no hub call then

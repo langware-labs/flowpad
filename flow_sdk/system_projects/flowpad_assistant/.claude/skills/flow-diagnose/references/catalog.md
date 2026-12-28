@@ -170,7 +170,8 @@ platform, repair class, and repair action or workaround.
 - **Root cause**: read the reports. Low free memory at the freezes → **A5** (the machine, not Flowpad).
   `visibility.page: "hidden"` → a covered window whose timers were throttled; desktop builds before the
   visibility-aware watchdog misread that as a hang — advise updating Flowpad. A JS stack in
-  `jsCallStack` → a real UI freeze: report it as a Flowpad bug with the stack.
+  `jsCallStack` → a real UI freeze: report it as a Flowpad bug with the stack. No stack → its `error` says whether
+  the page ran no JavaScript at all; go on with what happened right before (`problem-types.md` A).
 - **Repair**: nothing to change on disk. Memory → A5 advice. Old desktop → update. Real freeze → bug report.
 
 > Build-side desktop issues (unsigned installer, notarization, wrong-arch / broken auto-update

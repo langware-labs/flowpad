@@ -756,6 +756,8 @@ run it with the right status:
      project in the workspace. Its files are not the person's to fix: never edit them, report them.
    - `unknown` — you could not tell. Say so in `--rca`.
    A report is offered for `flowpad`, `dependency` and `unknown` only.
+5. **`--proven` says whether `--rca` is proven** — not whose problem it is. `yes` only when your evidence shows this
+   caused what the person saw. Likely, or only part of it explained: `no`.
 
 (Surfacing the diagnosis to the user — the CLI's Home-Feed card, or the UI's "View diagnosis" popup —
 is handled by the `flow diagnose` runner afterwards, not by you. The runner also cross-links the
@@ -771,6 +773,7 @@ diagnosis to this process for you — do **not** attempt the cross-link yourself
   --status fixed|needs_action|unrecognized|informational|ok \
   --cause project|machine|flowpad|dependency|unknown \
   --local-fix yes|no \
+  --proven yes|no \
   --bug-package "<component>" --bug-version "<its version>" --bug-suspected "<the suspected bug>" \
   --platform "macOS|Windows|Linux" \
   --details "<the full == Flowpad Diagnostic Report == block from Step 6>"

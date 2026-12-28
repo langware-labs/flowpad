@@ -253,6 +253,7 @@ async def record_diagnosis(
     cause: str = "unknown",
     cause_asset: str = "",
     local_fix: bool = False,
+    proven: bool = False,
     bug_package: str = "",
     bug_version: str = "",
     bug_suspected: str = "",
@@ -289,6 +290,7 @@ async def record_diagnosis(
         "cause_asset": cause_asset,
         # Flat on purpose: the runner reads this line with a pattern that takes no nested object.
         "local_fix": bool(local_fix),
+        "proven": bool(proven),
         **{
             f"bug_{k}": v.replace("{", "(").replace("}", ")")
             for k, v in (("package", bug_package), ("version", bug_version), ("suspected", bug_suspected))
@@ -338,6 +340,12 @@ def _parse_args(argv: list[str] | None = None):
         choices=("yes", "no"),
         help="yes: --fix is something YOU can apply on this machine, safely and reversibly, when asked to.",
     )
+    p.add_argument(
+        "--proven",
+        default="no",
+        choices=("yes", "no"),
+        help="yes: --rca is proven to be what caused this, not only likely.",
+    )
     p.add_argument("--bug-package", default="", help="A component bug was found: the package or component.")
     p.add_argument("--bug-version", default="", help="...its version.")
     p.add_argument("--bug-suspected", default="", help="...the suspected bug, in one or two sentences.")
@@ -360,6 +368,7 @@ async def _amain(argv: list[str] | None = None) -> int:
         cause=args.cause,
         cause_asset=args.cause_asset,
         local_fix=args.local_fix == "yes",
+        proven=args.proven == "yes",
         bug_package=args.bug_package,
         bug_version=args.bug_version,
         bug_suspected=args.bug_suspected,
