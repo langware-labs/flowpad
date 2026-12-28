@@ -1800,6 +1800,17 @@ def _should_stage_file_attachment(filename: str) -> bool:
     return not (is_image_filename(filename) or PurePosixPath(filename).suffix.lower() in _INLINE_VIDEO_SUFFIXES)
 
 
+def _bundled_file(tmp_root: Path, rel: str) -> Path | None:
+    """The file an attachment's ``data`` names under ``attachment/files/`` of the extracted bundle,
+    or None. The bundle's sender wrote that path: one that leaves the extracted folder names no file."""
+    from flow_sdk.fs_store.origin.fs_origin import safe_join  # noqa: PLC0415
+
+    if not rel.startswith("attachment/files/"):
+        return None
+    src = safe_join(tmp_root, rel)
+    return src if src is not None and src.is_file() else None
+
+
 async def _stage_file_attachments(
     msg_data: dict,
     tmp_root: Path,
@@ -1825,11 +1836,8 @@ async def _stage_file_attachments(
             continue
         if att.get("attachment_type") != AttachmentType.FILE.value:
             continue
-        rel = att.get("data") or ""
-        if not rel.startswith("attachment/files/"):
-            continue
-        src = tmp_root / rel
-        if not src.is_file():  # is_file() is already False for a missing path
+        src = _bundled_file(tmp_root, att.get("data") or "")
+        if src is None:
             continue
         filename = src.name
         if not _should_stage_file_attachment(filename):
@@ -2333,17 +2341,14 @@ def _rewrite_file_attachments(fm_data: dict, tmp_root: Path, fm_id: str) -> None
     storage = get_entity_embedded_storage(fm_typeid)
     for att in fm_data.get("attachment", []):
         att_type = att.get("attachment_type")
-        rel_path = att.get("data", "")
-        if not rel_path.startswith("attachment/files/"):
-            continue
         if att_type == AttachmentType.FILE.value:
             vfs_prefix = FILE_VFS_PREFIX.rstrip("/")
         elif att_type == AttachmentType.PROMPT.value:
             vfs_prefix = PROMPT_FILE_VFS_PREFIX.rstrip("/")
         else:
             continue
-        src = tmp_root / rel_path
-        if not src.exists():
+        src = _bundled_file(tmp_root, att.get("data") or "")
+        if src is None:
             continue
         vfs_subpath = f"{vfs_prefix}/{src.name}"
         dest = Path(storage.get_storage_path(vfs_subpath))
