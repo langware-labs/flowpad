@@ -19,7 +19,7 @@ from flow_sdk.schema.data_spec.message_processing_spec import (
     MessageAutomationEntry, MessageClassificationSettings, MessageProcessing, TagAssignment,
 )
 from flow_sdk.stream_inbox._locks import new_registry, single_flight
-from flow_sdk.stream_inbox.trust import BLOCKED, held
+from flow_sdk.stream_inbox.trust import BLOCKED, admitted_by_agent, held
 from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tags
 
 if TYPE_CHECKING:
@@ -52,13 +52,10 @@ async def enroll(message) -> None:
         agent = await Agent.get_by_id(sender.id)
         if agent is not None and (not agent.remote or str(agent.created_by or "").removeprefix("user-") in self_ids):
             return
-    else:
-        from flow_sdk.stream_inbox.trust import answered_by_agent
-
-        # A person's own channel: nothing runs on a message until its sender is trusted.
-        if not await User.sender_trusted(sender) and not await answered_by_agent(message):
-            message.message_processing = MessageProcessing(classification=BLOCKED)
-            return
+    elif not await User.sender_trusted(sender) and not await admitted_by_agent(message):
+        # Nothing runs on a message until its sender is trusted, or the agent whose channel it is admits them.
+        message.message_processing = MessageProcessing(classification=BLOCKED)
+        return
     message.message_processing = MessageProcessing(classification="pending", queue=_classifier_entry(await classifier()))
 
 

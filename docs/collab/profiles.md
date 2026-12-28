@@ -126,7 +126,7 @@ statements:
   - text: There is no exception for untrusted messages.
     basis: stated
     issues:
-      - flow_sdk/stream_inbox/message_tags.py `enroll` does not hold a message on a channel an agent answers (`trust.answered_by_agent`), following profiles.scope; the user can also release one held message with Run once (`trust.release`) without trusting its sender.
+      - flow_sdk/stream_inbox/message_tags.py `enroll` does not hold a message on a channel an agent answers when that agent's own gate admits its sender (`trust.admitted_by_agent`), following profiles.scope; the user can also release one held message with Run once (`trust.release`) without trusting its sender.
     about:
       - flow_sdk/stream_inbox/trust.py
 requirements:

@@ -168,3 +168,28 @@ async def test_blocking_a_conversations_senders_takes_it_off_the_stream_inbox_un
     await contact.set_trusted(True)
     assert not (await User.get_by_identity(user_id=spammer)).blocked, "trusting lifts the block"
     assert not (await Conversation.get_by_id(elsewhere)).blocked
+
+
+async def test_an_agents_channel_holds_a_sender_the_agent_refuses():
+    """The agent's own gate is asked on arrival: before it, a refused sender's message was classified
+    and ran the tag automations all the same, and only the answer was withheld."""
+    from flow_sdk.builtin.agent import Agent
+    from flow_sdk.fs_store.origin.cloud_origin import CloudOriginLocal
+    from flow_sdk.ingest.testing import make_data_source
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+    from tests.unit._stream_inbox_matrix import double_for
+
+    agent = await Agent(name=f"gate {mint_uuid()[:6]}", worker_type="claude", system_prompt="Be brief.").save()
+    with double_for("whatsapp") as double:
+        source = make_data_source(
+            "whatsapp", name=f"gate {mint_uuid()[:6]}", config=dict(double.config), owner=agent.typeid,
+            **{**dict(double.fields), "status": "active", "allowed_senders": ["972500000001"], "blocked_senders": ["972500000777"]},
+        )
+        await source.save()
+        stamps = {}
+        for address in ("972500000001", "972500000777"):
+            message = FlowMessage(id=mint_uuid(), text="hello", sender=MessageSender.external("whatsapp", address),
+                                  origin_local=CloudOriginLocal(data_source_id=str(source.id)))
+            await processing.enroll(message)
+            stamps[address] = message.message_processing.classification
+    assert stamps == {"972500000001": "pending", "972500000777": trust.BLOCKED}

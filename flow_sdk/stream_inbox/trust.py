@@ -9,7 +9,8 @@ A BLOCKED CONTACT (``User.blocked``, "Block") is another thing than a held messa
 sender. Their messages stay held, and a conversation only blocked contacts wrote in is stamped
 ``Conversation.blocked`` (:func:`restamp`), which the stream inbox does not list.
 
-Desktop only: a message on a channel an Agent answers is never held; the agent's own gate decides.
+Desktop only: a message on a channel an Agent answers is held only when the agent's own gate
+(``agent_serve.admits``) refuses its sender.
 """
 from __future__ import annotations
 
@@ -25,16 +26,24 @@ def held(message) -> bool:
     return state is not None and state.classification == BLOCKED
 
 
-async def answered_by_agent(message) -> bool:
-    """Whether the message arrived on a data source an Agent owns."""
+async def admitted_by_agent(message) -> bool:
+    """Whether the message arrived on a data source an Agent owns, from a sender that source admits.
+
+    Asked on arrival, the way the serve loop asks (the lists re-read first): the loop itself asks only
+    when it answers, after the classifier and the tag automations."""
     source_id = str(getattr(message.origin_local, "data_source_id", "") or "") if message.origin_local else ""
     if not source_id:
         return False
+    from flow_sdk.builtin.agent_mailbox import refresh_policy_for  # noqa: PLC0415
+    from flow_sdk.builtin.agent_serve import admits  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-    from flow_sdk.stream_inbox.projection import _agent_sender_for  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import is_agent_owner, owner_of  # noqa: PLC0415
 
     source = await DataSource.get_by_id(source_id)
-    return source is not None and await _agent_sender_for(source) is not None
+    if source is None or not is_agent_owner(await owner_of(source)):
+        return False
+    await refresh_policy_for(source)
+    return admits(source, message.sender.address if message.sender else "")
 
 
 async def _messages_where(field: str, op: str, *values: str) -> list:
@@ -213,5 +222,5 @@ async def held_profiles(conversation_id: str) -> list[ContactProfile]:
     return profiles
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "held_profiles", "held_senders", "release", "restamp", "restamp_people",
+__all__ = ["BLOCKED", "admitted_by_agent", "held", "held_profiles", "held_senders", "release", "restamp", "restamp_people",
            "release_contacts"]
