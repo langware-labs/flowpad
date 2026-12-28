@@ -173,8 +173,8 @@ platform, repair class, and repair action or workaround.
   background (`problem-types.md` A, "Was it a freeze at all?").
   No stack in a window in use → its `error` says whether the page ran no JavaScript at all; go on with what happened
   right before (`problem-types.md` A).
-- **Repair**: nothing to change on disk. Memory → A5 advice. Closed in the background → update the desktop app when a
-  newer one is out, and until then it can happen again. Real freeze → bug report.
+- **Repair**: nothing to change on disk. Memory → A5 advice. Closed in the background → a desktop version
+  newer than the one in the report, once it is out; until then it can happen again. Real freeze → bug report.
 
 > Build-side desktop issues (unsigned installer, notarization, wrong-arch / broken auto-update
 > manifests) are **D7/D8/E10–E12** — not fixable on the machine; advise + point at the

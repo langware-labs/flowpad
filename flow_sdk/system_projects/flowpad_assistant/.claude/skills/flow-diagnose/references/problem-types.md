@@ -52,7 +52,8 @@ They usually restarted before writing, so the newest log describes a healthy run
     run, and desktop builds up to 0.2.65 at least took its silence for a freeze and closed it, its page "visible" or
     "hidden" alike. That Flowpad closed a window nobody was using is the cause, and the report proves it (`--cause
     flowpad --proven yes`): Flowpad's mistake, not something the person did. Why the page was silent is only likely; say
-    so in `--rca`. The step: update the desktop app when a newer one is out; until then it can happen again.
+    so in `--rca`. The step: a desktop version newer than the one in the report has to come out first, so nothing to
+    install now; until then it can happen again.
     None of these speaks against it: hidden pages that did not answer and were not closed (the check skips a page that
     reported itself hidden; it closes one that went silent before the report got out), a page that ran normally until
     it stopped (that is how a window looks when it goes to the background), or a page that really stood still for those
