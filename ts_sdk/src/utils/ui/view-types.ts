@@ -110,6 +110,7 @@ export enum ViewType {
   SCHEMA_TREE = 'schema-tree', // A project's data schemas, top to bottom — /dock/schema-tree[/<kind>…], scoped to a project
   ASSET_LIST = 'asset-list', // One home counter's assets as a table — /dock/asset-list?group=<g>&counter=<c>
   PROCESS_RUNS = 'process-runs', // AgenticProcess execution history — /dock/process-runs[/<processId>]
+  ICON_BUILDER = 'icon-builder', // The page beside an Icon Builder chat — /dock/icon-builder?for=<typeid>[&tab=1]
   PLAN = 'plan', // Plan viewer with Milkdown editor
   CRON = 'cron', // Retired → automations (was: scheduled cron jobs manager)
   ASSETS = 'assets', // Assets - unified docs/skills/workflows tree

@@ -32,6 +32,8 @@ describe('nano.start() inside the file', () => {
     vi.unstubAllGlobals();
     post.mockClear();
     window.history.replaceState(null, '', '/');
+    // Every test file shares one document: the notice of an app with no key must not reach the next file.
+    document.body.innerHTML = '';
   });
 
   it('mounts the block slot, hides the page, and tells the host its height', async () => {

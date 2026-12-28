@@ -1,5 +1,5 @@
 /**
- * The shared tag field, and the entity control built on it.
+ * The field of a tag filter, and an item's own tags.
  *
  * What is pinned: typed text is converted before it becomes a tag, text that
  * converts to nothing adds nothing, a suggestion can be picked, and on an
@@ -12,7 +12,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const apiGet = vi.hoisted(() => vi.fn());
 vi.mock('@sdk/client', () => ({ default: { get: apiGet } }));
 
-import { ActionInfo, Task, dataManager } from '@sdk';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ActionInfo, Tag, Task, dataManager } from '@sdk';
 import { TagInput } from '@src/components/tags/TagInput';
 import { EntityTags } from '@src/components/tags/EntityTags';
 
@@ -74,27 +75,37 @@ describe('TagInput', () => {
 });
 
 describe('EntityTags', () => {
-  it('adds and removes through the tag action, and shows the list the backend answers with', async () => {
+  it('adds, changes and removes through the tag action, and shows the list the backend answers with', async () => {
     const user = userEvent.setup();
-    apiGet.mockResolvedValue({ names: [] });
-    const task = new Task({ id: '0b6f3c1e-5a52-4f0e-9d0b-6f1f6f0f3a11', title: 'T', tags: ['draft'] });
+    vi.spyOn(Tag, 'tree').mockResolvedValue([]);
+    vi.spyOn(Tag, 'define').mockResolvedValue({} as never);
+    const task = new Task({ id: '0b6f3c1e-5a52-4f0e-9d0b-6f1f6f0f3a11', title: 'T', tags: [] });
     vi.spyOn(dataManager, 'getByTypeIdFromCache').mockReturnValue(task as never);
     const calls: ActionInfo[] = [];
+    const answers = [['meeting-notes'], ['meeting-notes.weekly'], []];
     vi.spyOn(dataManager, 'callAction').mockImplementation(async (info) => {
       calls.push(info as ActionInfo);
-      return { tags: (info as ActionInfo).method === 'POST' ? ['draft', 'meeting-notes'] : ['meeting-notes'] } as never;
+      return { tags: answers[calls.length - 1] } as never;
     });
+    const change = async (pencil: string, typed: string) => {
+      if (pencil) await user.click(await screen.findByTestId(pencil));
+      await user.type(await screen.findByTestId('quick-tag-field'), `${typed}{Enter}`);
+    };
 
-    render(<EntityTags typeId={task.typeId} />);
-    await user.type(await screen.findByPlaceholderText('Add tag…'), 'Meeting Notes{Enter}');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove tag meeting-notes' })).toBeTruthy());
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EntityTags typeId={task.typeId} />
+      </QueryClientProvider>,
+    );
+    await change('', 'Meeting Notes');
+    await change('tag-pen-meeting-notes', 'weekly');
+    await user.click(await screen.findByRole('button', { name: 'Remove tag meeting-notes.weekly' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove tag meeting-notes.weekly' })).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: 'Remove tag draft' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove tag draft' })).toBeNull());
-
-    expect(calls.map((c) => [c.name, c.targetEntity?.type, c.targetEntity?.id, c.method, c.subpath])).toEqual([
-      ['tags', 'task', task.id, 'POST', 'meeting-notes'],
-      ['tags', 'task', task.id, 'DELETE', 'draft'],
+    expect(calls.map((c) => [c.name, c.targetEntity?.id, c.method, c.subpath, c.bodyParameters])).toEqual([
+      ['tags', task.id, 'POST', 'meeting-notes', {}],
+      ['tags', task.id, 'POST', 'meeting-notes.weekly', { replaces: 'meeting-notes' }],
+      ['tags', task.id, 'DELETE', 'meeting-notes.weekly', {}],
     ]);
   });
 });

@@ -1,7 +1,7 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { useOrgRoute } from '@src/components/organization/tabs/org-route';
-import { ContactsGroup, ConversationParticipant, Deployment, normalizeEmail, Team, User, participantKey, teamAsParticipant } from '@sdk';
+import { ContactsGroup, ConversationParticipant, Deployment, normalizeEmail, Team, User, participantKey, samePerson, teamAsParticipant } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Input } from '@src/components/ui/input';
 import { Separator } from '@src/components/ui/separator';
@@ -21,7 +21,7 @@ import {
   useContacts,
   type ContactChannel,
 } from './use-contacts';
-import { filterGroups, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
+import { filterGroups, membersOf, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
 import { useRecentContacts } from './use-recent-contacts';
 import { filterTeams, useTeamSuggestions, type TeamSuggestion } from './use-team-suggestions';
 import {
@@ -126,8 +126,7 @@ export function ContactPicker({
   const isFull = typeof max === 'number' && value.length >= max;
 
   const alreadyAdded = (participant: ConversationParticipant) => {
-    const key = participantKey(participant);
-    return (!!key && value.some((p) => participantKey(p) === key)) || !!taken?.(participant);
+    return value.some((p) => samePerson(p, participant) || participantKey(p) === participantKey(participant)) || !!taken?.(participant);
   };
 
   const add = (participant: ConversationParticipant | null | undefined) => {
@@ -138,15 +137,11 @@ export function ContactPicker({
   };
   const addContact = (u: User) => add(participantOn(u, on));
 
-  // A group may hold people known only on a channel: a Flowpad conversation cannot take them.
-  const membersOf = (group: ContactsGroup) =>
-    (group.contacts ?? []).filter((p) => on === undefined || !p.channel || p.email || p.user_id);
-
   // Bulk-add a group's members (deduped, self excluded); the group itself is
   // never a chip.
   const addGroup = (group: ContactsGroup) => {
     if (isFull) return;
-    const next = mergeGroupMembers(value, membersOf(group), excludeUserId);
+    const next = mergeGroupMembers(value, membersOf(group, everyone, on), excludeUserId);
     const capped = typeof max === 'number' ? next.slice(0, max) : next;
     if (capped.length === value.length) return;
     onChange(capped);
@@ -315,29 +310,32 @@ export function ContactPicker({
           visibleDeployments.length > 0) && (
         <div className="max-h-40 overflow-y-auto rounded-md border border-border">
           {/* Groups first — one click adds every member. */}
-          {visibleGroups.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-muted disabled:opacity-50"
-              onClick={() => addGroup(g)}
-              disabled={disabled || !membersOf(g).length}
-              data-testid={`contact-group-option-${g.id}`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <UsersRound className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-                <span className="truncate">{g.displayName}</span>
-                {g.computed && (
-                  <span className="shrink-0 text-[10px] uppercase text-muted-foreground/70">
-                    <Trans>auto</Trans>
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                <Plural value={membersOf(g).length} one="# member" other="# members" />
-              </span>
-            </button>
-          ))}
+          {visibleGroups.map((g) => {
+            const size = membersOf(g, everyone, on).length;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-muted disabled:opacity-50"
+                onClick={() => addGroup(g)}
+                disabled={disabled || !size}
+                data-testid={`contact-group-option-${g.id}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <UsersRound className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                  <span className="truncate">{g.displayName}</span>
+                  {g.computed && (
+                    <span className="shrink-0 text-[10px] uppercase text-muted-foreground/70">
+                      <Trans>auto</Trans>
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  <Plural value={size} one="# member" other="# members" />
+                </span>
+              </button>
+            );
+          })}
           {/* Teams — one chip each, joining as one member. */}
           {visibleTeams.map((team) => (
             <div key={team.id} className="flex items-center hover:bg-muted">

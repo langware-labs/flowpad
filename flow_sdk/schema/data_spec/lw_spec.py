@@ -157,6 +157,8 @@ class _BlockSpec(DataSpec):
     kind: ClassVar[str]
     #: The fields as they are written, in order.
     fields: ClassVar[tuple[str, ...]]
+    #: The basis ``lw.put`` gives a new statement that names none. Loading never fills one in.
+    new_basis: ClassVar[Optional[str]] = None
 
     tag: str
     depends_on: list[str] = []
@@ -182,6 +184,7 @@ class StatementsBlockSpec(_BlockSpec):
     spec_kind: ClassVar[str] = "lw.statements"
     kind: ClassVar[str] = STATEMENTS
     fields: ClassVar[tuple[str, ...]] = ("tag", "depends_on", "statements", "requirements")
+    new_basis: ClassVar[Optional[str]] = "proposed"
 
     statements: list[StatementSpec] = Field(min_length=1)
     requirements: list[RequirementSpec] = []

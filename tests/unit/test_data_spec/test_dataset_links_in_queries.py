@@ -68,7 +68,7 @@ async def test_each_linked_dataset_is_read_once_per_query(crm, monkeypatch):
     _, _, leads = await _filled(crm)
     reads = []
     real = Dataset.read_lenient
-    monkeypatch.setattr(Dataset, "read_lenient", lambda self: reads.append(self._folder().name) or real(self))
+    monkeypatch.setattr(Dataset, "read_lenient", lambda self, **how: reads.append(self._folder().name) or real(self, **how))
     leads.query({"input.company.name": "Acme"}, order_by={"input.company.name": "asc"}, expand=["input.company"])
     assert reads == ["companies"]                                                           # four leads, three paths: one read
 

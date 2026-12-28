@@ -74,8 +74,11 @@ and, on a child's URL, lights the host's chip.
   or `ready.background`, or a terminal running a command. An idle one closes without
   a question. Cancel leaves everything in place. Hide closes the tabs and keeps the
   work running. Closing a session's tab also dismisses it from "Needs you" until its
-  status next changes. Terminate requires confirmation
+  status next changes; Dismiss in the session's top bar does that and keeps the tab. Terminate requires confirmation
   for the specific running targets and rechecks their identities.
+- **Closing many tabs at once** (Close All, Others, to the Right, a project row's X) leaves first: the tabs
+  close once the URL has moved off them, since a refresh on a closed tab's URL opens it again. A tab the
+  navigation lands on (a home agent resuming its last chat) stays open.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
@@ -268,7 +271,10 @@ project's strip.
 3. **presenting project in the URL** (`/dock/project/<P>/<sub>`) → P. Only `flow show`
    (and a Vibe host's own presentation) builds such a URL for someone else's asset, so
    a tab there whose asset belongs elsewhere is a **guest tab** of P (green underline;
-   its card shows the asset's own project — the row's `target_project_id`);
+   its card shows the asset's own project — the row's `target_project_id`). A session
+   shown there is one too: its chip, Back and a reload keep P on screen (`guestProject`,
+   `load-shell.ts`). "Open in <project>" names the content's own project in the URL's scope,
+   and the tab moves there; a closed one reopens where it is opened);
 4. **scope-keyed BROWSE row** (Assets list/folder, Explorer; read off the tab hash) →
    its scope's project (`all` / `user` / `filter:` → Global) — never an editor/wiki
    sub-pointer (`isContentSubPointer`), which is content;
@@ -964,6 +970,11 @@ only write. This guard exists so loaders never become tab-creators.
   - `refreshProject` + `setWorkdir`) — one shared helper, not a tab navigation.
     The strip re-scopes on the context change and self-heal picks the active tab,
     so this stays inside the URL-first contract (the click only sets context).
+- **Project quick open** (`project-quick-open.tsx`, the search line on top of that
+  list): typing searches every project on the machine, of every workspace, open or
+  not, and Enter opens the first match. The projects in memory answer at once; the
+  disk scan starts with the first letter and adds the rest. A project of another
+  workspace opens in that workspace (`openDock`'s `workspace` option).
 - The strip is presentation + per-kind **strategy objects** implementing §3;
   generic behaviors (select, scroll, lazy-mount, self-heal, batch close,
   popout) live once in `TabStrip`, extracted from `TabbedTerminal.tsx`.

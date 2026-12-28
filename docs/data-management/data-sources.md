@@ -146,7 +146,7 @@ what its items ARE — and the loader refuses a class that extends `Source` dire
 |---|---|---|---|
 | `ObjectSource` | files (`FileItem`) | reflected onto disk, indexed as assets; a page of changes is a `SourceChange` | folder, gcs, gdrive, git |
 | `RecordSource` | records (`RecordData`: `FeedItemData`, a provider's `IssueData`) | `SourceItem` rows, updated in place when their digest moves | rss, hackernews |
-| `CalendarSource` (a `RecordSource`) | calendar entries (`CalendarEntryData`) | `SourceItem` rows of kind `content.calendar.entry`, shown on the Calendar page; the whole window (`past_days` / `future_days`) is listed each pass, so what is gone is removed. The person's own unless the class says `supports_projects` | google_calendar |
+| `EventChannel` (a `RecordSource`) | calendar entries (`CalendarEntryData`) | `SourceItem` rows of kind `content.calendar.entry`, shown on the Calendar page; the whole window (`past_days` / `future_days`) is listed each pass, so what is gone is removed. The person's own unless the class says `supports_projects`. What it can do is its `capabilities` value ([event channels](../event_channels.md)) | flow_calendar, google_calendar, outlook_calendar |
 | `MessageSource` (a `RecordSource`) | messages (`MessageData`) in conversations | `SourceItem`s, projected into the stream inbox; answered through the source | the other 15 |
 
 The family is declared (it is the payload shape and the destination); the class then implements
@@ -179,7 +179,8 @@ transport. See [channel webhook routing](../snippets/channel-webhook-routing.md)
 account/group selection, admission and the two endpoints' different failure semantics.
 The shipped folders load on the first
 `DataDriver.loaded(provider)` call; an authored folder loads on first use
-(`DataDriver.get`). `tests/unit/test_data_sources_are_self_contained.py` fails on
+(`DataDriver.get`), or once a person installs it (`DataDriver.on_installed`; `load_installed` at every start), and is
+unloaded with its kinds when it is deleted. `tests/unit/test_data_sources_are_self_contained.py` fails on
 any provider knowledge outside an asset folder.
 
 **The cursor is the source's own.** `DataSource.cursor` is an opaque string the
@@ -298,7 +299,8 @@ deliberately, so the poller reaches `sync_source` and the card can show
 `unknown_provider` instead of a source that silently never runs. `verify`
 runs two layers in order — the channel's OAuth probe (the same one the
 Connections "Test" button uses), then the source's own `Verdict` — and
-moves the source to `ACTIVE` (due on the next tick) only when both pass.
+moves the source to `ACTIVE` only when both pass. The server reads it right then
+(`poller.read_once_active`): it runs its tick early instead of within the minute.
 A source in a project is set up as a node of that project's setup tree. One in no project has a run of its own when
 its driver signs in (`start_source_setup`, `flow_sdk/builtin/project_setup.py`); any other is only verified.
 A `Verdict` that is not ready because the provider turned the credential itself

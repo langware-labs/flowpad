@@ -21,6 +21,8 @@ any sender (``open_inbound``); the agent's own messages are told apart by its Id
 
 from __future__ import annotations
 
+from typing import Optional
+
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.errors import Rejected
@@ -34,6 +36,7 @@ from flow_sdk.sources.hub_conversations import (
     rows_of,
     try_resolve_login_agent,
 )
+from flow_sdk.sources.values.origin import CloudOrigin
 
 #: The channel these conversations are: half the thread key.
 CHANNEL = "conversations"
@@ -77,6 +80,8 @@ class ConversationsSource(HubConversationSource):
     open_inbound = True
     #: The agent Identity's channel on the machine signed in as it: never a file in the project's checkout.
     principal_channel = True
+    #: The people of the conversation see that the agent works on their message, and at what.
+    shows_work = True
     #: The Agent this machine answers as, read when a session opens (``HubTransport.agent``); "" for none.
     _agent_id: str = ""
 
@@ -92,18 +97,15 @@ class ConversationsSource(HubConversationSource):
         Runs on sign-in, start and a deployment's start (``ensure_driver_sources``). Returns how many were made."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
+        from flow_sdk.ingest.health import ACCESS_DENIED  # noqa: PLC0415
 
         agent = await try_resolve_login_agent()
         if agent is None:
             return 0
         if await HubProxy.try_call("GET", "conversation", strict=True) is None:
             return 0
-        for held in await DataSource.get_all({"provider": cls.provider}) or []:
-            # The hub just listed the Identity's conversations, so a source parked because the login could not
-            # read is no longer a configuration error.
-            if held.health == SourceHealth.CONFIG_ERROR.value and held.error_code in (ACCESS_DENIED, REJECTED):
-                await held.poll_now()
+        # The hub just listed the Identity's conversations: a source parked because the login could not read can now.
+        await DataSource.wake_refused(cls.provider, codes=(ACCESS_DENIED, REJECTED))
         return await cls._ensure_agent_source(agent)
 
     @classmethod
@@ -146,6 +148,15 @@ class ConversationsSource(HubConversationSource):
 
     async def prepare_answer(self, conversation: str) -> None:
         self.require_ready()
+
+    async def show_work(self, origin: CloudOrigin, doing: Optional[str], detail: str = "") -> None:
+        place = self._place_of(origin)
+        if place.message is None:
+            return
+        said = {"handling": False} if doing is None else {"state": "working", "doing": doing, "detail": detail}
+        await self.hub.post(
+            "conversation", {"flow_message_ids": [place.message], **said}, place.conversation, "mark_handling"
+        )
 
     async def _read_pool(self) -> list[PoolEntry]:
         """Every plain conversation the signed-in Identity holds a role on, newest activity first."""

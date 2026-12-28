@@ -29,6 +29,11 @@ const PACKS: IconPackSpec[] = [
   { kind: 'lucide', base: 'icons/lucide/assets', icons: [], served: ['rss', 'bar-chart-3', 'history', 'bell', 'file-text'] },
 ];
 
+it('finds an icon whose pack has a digit in its name, as it is written', () => {
+  const packs: IconPackSpec[] = [...PACKS, { kind: 'my-icons-d4c1aa', base: 'icons/my-icons-d4c1aa', icons: [{ kind: 'v2', asset: 'v2.svg' }] }];
+  expect(resolveIcon('my-icons-d4c1aa.v2', packs).kind).toBe('asset');
+});
+
 describe('tags', () => {
   it('names icons in the repo grammar, not an invented one', () => {
     expect(isValidTag('brands.slack')).toBe(true);

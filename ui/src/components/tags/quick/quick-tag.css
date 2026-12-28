@@ -1,0 +1,257 @@
+/* A tag with its pencil inside. No width until the pointer or the keyboard is on the tag. */
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: 9999px;
+  white-space: nowrap;
+
+  & > .tag-pill-open {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    gap: 0.25rem;
+    cursor: pointer;
+  }
+  & > .tag-pill-more {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 0.25rem;
+    margin-inline-start: 0.25rem;
+    cursor: pointer;
+  }
+}
+.tag-pill[data-size='sm'] {
+  height: 1.5rem;
+  padding-inline: 0.625rem;
+  font-size: 11px;
+  font-weight: 500;
+  background: hsl(var(--muted) / 0.3);
+  color: hsl(var(--muted-foreground));
+
+  &:is(:hover, :has([data-state='open'])) {
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
+  }
+}
+.tag-pill[data-size='lg'] {
+  padding: 0.125rem 0.625rem;
+  font-size: 15px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+
+  &:is(:hover, :has([data-state='open'])) {
+    background: hsl(var(--muted));
+  }
+}
+
+.tag-pen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 0;
+  height: 16px;
+  opacity: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  color: hsl(var(--muted-foreground));
+
+  &:hover {
+    color: hsl(var(--foreground));
+  }
+  &[data-state='open'] {
+    background: hsl(var(--accent));
+    color: hsl(var(--foreground));
+  }
+}
+.tag-pill:hover > .tag-pen,
+.tag-pen:is(:focus-visible, [data-state='open']) {
+  width: 16px;
+  opacity: 1;
+  margin-inline: 4px -4px;
+
+  &:not(:last-child) {
+    margin-inline: 2px -2px;
+  }
+}
+
+/* The pencil takes its room from here, so what comes after the tag stays put. */
+.tag-room {
+  margin-inline-end: 16px;
+
+  &:is(.tag-pill:hover, :has(.tag-pill:hover, .tag-pen:is(:focus-visible, [data-state='open']))) {
+    margin-inline-end: 0;
+  }
+}
+@media (pointer: coarse) {
+  .tag-pen {
+    width: 24px;
+    height: 24px;
+    opacity: 1;
+    margin-inline: 2px -8px;
+  }
+  .tag-room {
+    margin-inline-end: 0;
+  }
+}
+
+/* How a tag is shown at length: its mark, and its card, which is also the form that changes it. Pages put them among
+   their own rules (`.page button`), so the class is named twice: these win without knowing the page. */
+:root {
+  --tag-accent: #6244d8;
+}
+.dark {
+  --tag-accent: #b3a4ff;
+}
+.tag-mark.tag-mark {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+
+  & :is(span, svg) {
+    width: 100%;
+    height: 100%;
+  }
+  & .tag-mark-badge {
+    width: 70%;
+    height: 70%;
+    stroke-width: 2.5;
+  }
+}
+.tag-card.tag-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  color: hsl(var(--foreground));
+
+  & > * {
+    flex: none;
+  }
+  & h2 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  & .tag-mark {
+    color: var(--tag-accent);
+    width: 1.1em;
+    height: 1.1em;
+  }
+  & code {
+    font-size: 11px;
+    color: hsl(var(--muted-foreground));
+    overflow: auto;
+    max-height: 5em;
+  }
+  & p:not(.tag-error) {
+    white-space: pre-line;
+    color: hsl(var(--muted-foreground));
+  }
+  & :focus-visible {
+    outline: 2px solid var(--tag-accent);
+    outline-offset: -2px;
+  }
+
+  & button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-weight: 550;
+    text-align: start;
+    color: var(--tag-accent);
+  }
+  & button:where(:enabled):hover {
+    color: hsl(var(--foreground));
+    background: hsl(var(--muted));
+  }
+  & button:disabled {
+    opacity: 0.48;
+  }
+  & > button {
+    align-self: flex-start;
+    margin-inline-start: -8px;
+  }
+  & .tag-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .tag-card-actions button {
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background));
+  }
+  & button[type='submit'] {
+    margin-inline-start: auto;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+
+  & :is(input, textarea) {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 7px;
+    background: hsl(var(--background));
+    font-size: 13px;
+    letter-spacing: normal;
+    resize: vertical;
+  }
+  & input {
+    font-size: 15px;
+  }
+
+  & .tag-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    & > :first-child {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+    & > span > code {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & input {
+      flex: 1 1 6em;
+      min-width: 6em;
+      padding: 3px 6px;
+      font:
+        11px ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+    }
+  }
+  & .tag-name + p {
+    font-size: 11px;
+  }
+}
+
+/* What went wrong: a tinted box, its text as readable as any. */
+.tag-error {
+  padding: 4px 8px;
+  border: 1px solid hsl(var(--destructive));
+  border-radius: 4px;
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  white-space: pre-line;
+}

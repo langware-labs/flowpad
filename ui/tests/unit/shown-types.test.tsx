@@ -4,7 +4,7 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionManager, dataManager } from '@sdk';
 import apiClient from '@sdk/client';
-import { ShownTypesProvider, useShownType, viewsOf } from '@src/hooks/use-shown-types';
+import { ShownTypesProvider, useOwnIcon, useShownType, viewsOf } from '@src/hooks/use-shown-types';
 
 const ID = '3f2b8c1e-7a4d-4e9b-9c6a-1d2e3f4a5b6c';
 const PATH = '/Users/me/kb/rules.md';
@@ -12,9 +12,11 @@ const ROW = { id: ID, type: 'markdown', path: PATH, shown_as: 'statement_doc' };
 
 function Shown() {
   const shownType = useShownType();
+  const own = useOwnIcon();
   return (
     <p>
-      {shownType('markdown', { id: ID })} {shownType('file', { path: PATH })} {shownType('markdown', { id: 'other' })}
+      {shownType('markdown', { id: ID })} {shownType('file', { path: PATH })} {shownType('markdown', { id: 'other' })}{' '}
+      {own({ id: ID })?.icon ?? 'none'} {own({ path: PATH })?.icon_pack || 'none'}
     </p>
   );
 }
@@ -32,9 +34,10 @@ const doc = (blocks: object[]) => ({ asset_ref: PATH, statement_doc: { heading: 
 
 beforeEach(() => {
   vi.spyOn(dataManager, 'getAllTypeInfos').mockReturnValue([
-    { type_name: 'markdown' },
+    { type_name: 'markdown', icon_field: 'icon' },
     { type_name: 'statement_doc', view_of: { type: 'markdown', field: 'statement_doc.blocks' } },
   ] as never);
+  vi.spyOn(dataManager, 'getTypeInfo').mockReturnValue({ type_name: 'markdown', icon_field: 'icon' } as never);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -48,14 +51,18 @@ describe('the shown type', () => {
         </ShownTypesProvider>
       </QueryClientProvider>,
     );
-    await screen.findByText('statement_doc statement_doc markdown');
+    await screen.findByText('statement_doc statement_doc markdown none none');
 
     change('update', doc([])); // its last block was removed
-    await screen.findByText('markdown file markdown');
+    await screen.findByText('markdown file markdown none none');
     change('update', doc([{ tag: 'a.b' }])); // and one written again
-    await screen.findByText('statement_doc statement_doc markdown');
+    await screen.findByText('statement_doc statement_doc markdown none none');
+    change('update', { ...doc([]), icon: 'kb.leaf', icon_pack: 'icon_pack-1' }); // it got an icon of its own
+    await screen.findByText('markdown file markdown kb.leaf icon_pack-1');
+    change('update', { ...doc([]), icon: '' }); // and shows its type's again
+    await screen.findByText('markdown file markdown none none');
     change('delete');
-    await screen.findByText('markdown file markdown');
+    await screen.findByText('markdown file markdown none none');
     expect(get).toHaveBeenCalledTimes(1);
   });
 

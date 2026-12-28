@@ -40,6 +40,8 @@ export interface RuntimeInfo {
   electron?: boolean;
   /** Which backend built it. */
   host?: 'local' | 'hub';
+  /** What the hub calls this machine ("Home machine"); absent where nobody named it. */
+  name?: string | null;
 }
 
 /**

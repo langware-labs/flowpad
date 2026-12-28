@@ -18,12 +18,13 @@
  */
 import { closeFromUI } from '@src/tabs/close-running-tabs';
 import { setTabFullScreen } from '@src/tabs/tab-full-screen';
-import { AgenticProcess, dataManager, Project, tabKey, tabManager, Tab, TypeId } from '@sdk';
+import { AgenticProcess, Conversation, dataManager, Project, tabKey, tabManager, Tab, TypeId } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TabStrip } from '@src/components/tabs/TabStrip';
 import { isTypeIdLikeName } from '@src/components/terminal/rename-rules';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { NavigationActions } from '@src/navigation/NavigationActions';
 import { landAfterClose } from '@src/tabs/project-entry';
 import { useTabCloser } from '@src/tabs/tab-close-request';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -64,16 +65,13 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
   // Keep content-tab chip labels in step with their backing entities (generic
   // entity → tab name mirror; process tabs are projected by the backend FSM).
   useSyncContentTabNames();
-  // Every process chip reads its process (the shown-target badge): load them in
-  // one batch instead of one GET per chip.
-  const processIds = useMemo(
-    () => [
-      ...new Set(
-        tabs
-          .filter((tab) => tab.target_type === AgenticProcess.type && tab.target_id)
-          .map((tab) => tab.target_id as string),
-      ),
-    ],
+  // Every process chip reads its process (the shown-target badge), and a conversation's its conversation (the app's
+  // icon): load them in one batch per type instead of one GET per chip.
+  const [processIds, conversationIds] = useMemo(
+    () =>
+      [AgenticProcess.type, Conversation.type].map((type) => [
+        ...new Set(tabs.filter((tab) => tab.target_type === type && tab.target_id).map((tab) => tab.target_id as string)),
+      ]),
     [tabs],
   );
 
@@ -180,7 +178,9 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     (keys: string[]) => {
       const closing = keys.map((k) => tabByKey.get(k)).filter((t): t is Tab => t != null);
       void closeFromUI(closing, () => {
-        if (keys.some((k) => isCurrentTab(k))) navigateAfterClose(closing);
+        if (!keys.some((k) => isCurrentTab(k))) return undefined;
+        navigateAfterClose(closing);
+        return NavigationActions.whenSettled();
       }, projectId);
     },
     [tabByKey, isCurrentTab, navigateAfterClose, projectId],
@@ -296,6 +296,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
   return (
     <>
       <EntityBatchHydrator type={AgenticProcess.type} ids={processIds} />
+      <EntityBatchHydrator type={Conversation.type} ids={conversationIds} />
       {/* One shape on every tab: pin the desk radius (the Vibe skin's is larger). */}
       <div className="contents" style={STRIP_RADIUS}>
         <TabStrip

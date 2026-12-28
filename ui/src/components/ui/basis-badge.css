@@ -1,0 +1,37 @@
+/* Who stands behind a statement or a tag: the owner said it (green), or it is offered for them to accept (blue).
+   Twice the class: it outweighs what a page says about its own spans and selects. */
+.basis-badge.basis-badge {
+  flex: none;
+  padding: 0 0.375rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: hsl(var(--muted-foreground));
+
+  &[data-basis='stated'] {
+    color: hsl(142 60% 40%);
+    border-color: hsl(142 60% 40% / 0.5);
+  }
+  &[data-basis='proposed'] {
+    color: hsl(212 80% 52%);
+    border-color: hsl(212 80% 52% / 0.5);
+  }
+}
+/* One that can be changed: a dropdown that looks like the badge. */
+select.basis-badge.basis-badge {
+  appearance: none;
+  field-sizing: content;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: hsl(var(--muted));
+  }
+  & option {
+    color: hsl(var(--foreground));
+    background: hsl(var(--background));
+  }
+}

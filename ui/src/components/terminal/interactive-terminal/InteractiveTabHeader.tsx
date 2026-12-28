@@ -19,7 +19,7 @@ export const ROW = `flex items-center gap-0.5 ${ROW_SURFACE}`;
 const HEADER_GRID = 'grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-0.5';
 
 interface HeaderSlots {
-  /** Left: + New (Restart instead, in an embedded terminal, which has no title). */
+  /** Left: + New, then Dismiss while the session needs its person (Restart instead, in an embedded terminal, which has no title). */
   leading: ReactNode;
   /** Entity title (and Restart beside it) — centered in the row, never over the sides' buttons. */
   title: ReactNode;

@@ -4,7 +4,8 @@
  */
 import { expect, it } from 'vitest';
 import { User } from '@sdk';
-import { findContact, hasIdentity } from '@src/components/contacts/person';
+import { personKeys } from '@sdk';
+import { findContact } from '@src/components/contacts/person';
 
 const noa = new User({ id: '11111111-1111-4111-8111-111111111111', user_id: 'hub-noa', email: 'Noa@Local.test' });
 const dana = new User({
@@ -28,8 +29,6 @@ it('finds somebody on an outside channel by their address on it, and by an email
 it('a bare name, or nobody, finds no contact and has no identity', () => {
   expect(findContact(contacts, { name: 'Noa' })).toBeUndefined();
   expect(findContact(contacts, null)).toBeUndefined();
-  expect(hasIdentity({ name: 'Noa' })).toBe(false);
-  expect(hasIdentity({ channel: 'slack' })).toBe(false);
-  expect(hasIdentity({ channel: 'slack', address: 'U42' })).toBe(true);
-  expect(hasIdentity({ email: 'noa@local.test' })).toBe(true);
+  expect(personKeys({ name: 'Noa' })).toEqual([]);
+  expect(personKeys({ channel: 'slack' })).toEqual([]);
 });

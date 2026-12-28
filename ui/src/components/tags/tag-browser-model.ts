@@ -1,10 +1,13 @@
 import type { GraphEndpoint, GraphNodePayload, GraphPayload } from '../graph-view/graph/loadDepGraph';
+import type { ITag, TagStatus } from '@sdk/entities/tag';
 import { tagIsWithin, toTags } from '@sdk/tags/grammar';
 import type { LwBasis } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-schema';
 import { humanizeType } from '@src/utils/humanize';
 
 export type TagBranch = {
   name: string;
+  /** The name it is defined by: a project's own tag has its project's in front, which `name` leaves out. */
+  full?: string;
   label: string;
   search: string;
   entityId?: string;
@@ -13,6 +16,7 @@ export type TagBranch = {
   description: string;
   color: string | null;
   iconKey: string | null;
+  status: TagStatus | null;
   events: number;
   /** Where its first block, or one under it, stands in the statements docs. Infinity: it has none. */
   place: number;
@@ -40,11 +44,13 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
     name,
     label: title || humanizeType(leaf(name)),
     search: searchKey(title ? name + ' ' + title : name),
+    full: typeof props?.full === 'string' ? props.full : undefined,
     entityId: typeof props?.entity_id === 'string' ? props.entity_id : undefined,
     system: !!props?.system,
     title,
     color: typeof props?.color === 'string' ? props.color : null,
     iconKey: typeof props?.icon_key === 'string' ? props.icon_key : null,
+    status: typeof props?.status === 'string' ? (props.status as TagStatus) : null,
     parent: '',
     children: [],
     description: typeof props?.description === 'string' ? props.description : '',
@@ -56,34 +62,70 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
   };
 }
 
+/** Stream Inbox definitions and their implied parents own the tree. The graph supplies only message bindings. */
+export function indexStreamInboxTags(
+  root: string,
+  rows: { name: string; depth: number }[],
+  byName: ReadonlyMap<string, ITag>,
+  snapshot?: GraphPayload | null,
+): TagIndex {
+  function definition(name: string) {
+    const row = byName.get(name);
+    return branch(
+      name,
+      row && {
+        entity_id: row.id,
+        title: row.title,
+        description: row.description,
+        color: row.color,
+        status: row.status,
+        icon_key: row.icon_key,
+        system: row.system,
+      },
+    );
+  }
+  const center = definition(root);
+  center.name = '';
+  const tags = new Map([['', center]]);
+  for (const { name, depth } of rows) {
+    const tag = definition(name);
+    if (depth) tag.parent = name.slice(0, name.lastIndexOf('.'));
+    tags.set(name, tag);
+  }
+  return indexBranches(tags, snapshot ?? {}, root);
+}
+
 // Tag IDs in this projection are canonical paths, even for observed and implied tags.
 export function indexTags(payload: GraphPayload) {
-  const root = branch('');
-  const tags = new Map([['', root]]);
+  return indexBranches(new Map([['', branch('')]]), payload);
+}
+
+function indexBranches(tags: Map<string, TagBranch>, payload: GraphPayload, streamInboxRoot?: string) {
+  const root = tags.get('')!;
   const peers = new Map<string, TagBranch[]>();
   const items = new Map<string, GraphNodePayload>();
   for (const node of payload.nodes ?? []) {
-    if (node.type !== 'tag') {
+    if (node.type === 'tag') {
+      if (!streamInboxRoot) tags.set(node.id, branch(node.id, node.properties));
+    } else if (!streamInboxRoot || node.type === 'flow_message') {
       items.set(itemKey(node), node);
-      continue;
     }
-    const tag = branch(node.id, node.properties);
-    tags.set(node.id, tag);
-    const key = leaf(node.id);
-    if (!peers.has(key)) peers.set(key, []);
-    peers.get(key)!.push(tag);
   }
   for (const { from, to, kind } of payload.edges ?? []) {
-    const target = tags.get(to.id);
+    const target = to.id === streamInboxRoot ? root : tags.get(to.id);
     if (!target) continue;
-    if (kind === 'child') target.parent = from.id;
+    if (kind === 'child' && !streamInboxRoot) target.parent = from.id;
     if (kind === 'bound') {
       const item = items.get(itemKey(from));
       if (item) target.items.add(item);
     }
   }
   for (const tag of tags.values()) {
-    if (tag !== root) tags.get(tag.parent)?.children.push(tag);
+    if (tag === root) continue;
+    tags.get(tag.parent)?.children.push(tag);
+    const key = leaf(tag.name);
+    if (!peers.has(key)) peers.set(key, []);
+    peers.get(key)!.push(tag);
   }
 
   Array.from(items.values(), (item) => item.properties?.statement_doc as StatementDoc | undefined)

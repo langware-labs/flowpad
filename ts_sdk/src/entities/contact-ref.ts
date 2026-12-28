@@ -1,4 +1,5 @@
 import type { EntityMember } from '../APIEntity';
+import { personKeys, type IContactProfile, type PersonRef } from '../models/ContactProfile';
 import { TypeId } from '../models/TypeId';
 import { deploymentParticipant, type ConversationParticipant } from './conversation';
 
@@ -14,13 +15,8 @@ export type ContactRef = PersonContact | RoomContact | GroupContact | TeamContac
 export type ContactKind = ContactRef['kind'];
 
 /** A human: a Flowpad member (hub id / email) or somebody on an outside channel (channel + address). */
-export interface PersonContact {
+export interface PersonContact extends PersonRef {
   kind: 'person';
-  name?: string | null;
-  user_id?: string | null;
-  email?: string | null;
-  channel?: string | null;
-  address?: string | null;
 }
 
 /** A place on a channel several people write in: a Slack channel, a WhatsApp group. */
@@ -139,14 +135,14 @@ export function contactToParticipant(c: ContactRef, roles?: string[]): Conversat
 }
 
 /**
- * The one identity key: two contacts with the same key are the same contact. A person by hub id, else
- * email, else their profile on a channel, else (a bare name) the name; every other kind by its kind and id.
+ * What tells the contacts of a list apart: a person's most telling key (`personKeys`), else (a bare name) the
+ * name; every other kind by its kind and id.
  */
 export function contactKey(c: ContactRef): string {
   const key = (() => {
     switch (c.kind) {
       case 'person':
-        return c.user_id || c.email || (c.channel && c.address ? `${c.channel}:${c.address}` : '') || c.name || '';
+        return personKeys(c)[0] || c.name || '';
       case 'room':
         return `room:${c.channel}:${c.address}`;
       case 'agent':
@@ -161,6 +157,22 @@ export function contactKey(c: ContactRef): string {
 /** A picked participant's identity key: ``contactKey`` of the contact it stands for. */
 export function participantKey(p: ConversationParticipant): string {
   return contactKey(contactFromParticipant(p));
+}
+
+/** The account a picked person is kept by in a group: their Flowpad user, else their email, else the one on a
+ *  channel; null for anything that is not a person. */
+export function accountOf(p: ConversationParticipant): IContactProfile | null {
+  const c = contactFromParticipant(p);
+  if (c.kind !== 'person') return null;
+  const [channel, address] = c.user_id ? ['flowpad', c.user_id] : c.email ? ['email', c.email] : [c.channel, c.address];
+  return channel && address ? { channel, address, name: c.name ?? null } : null;
+}
+
+/** The person an account names, as a conversation takes them: the way back from `accountOf`. */
+export function participantFromAccount({ channel, address, name }: IContactProfile): ConversationParticipant {
+  const who = { name: name ?? null, user_id: null, email: null };
+  if (channel === 'flowpad') return { ...who, user_id: address };
+  return channel === 'email' ? { ...who, email: address } : { ...who, channel, address };
 }
 
 /** The id the hub's members endpoints take for a roster row: a person's hub id, else the principal's own id. */

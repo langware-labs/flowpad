@@ -200,4 +200,25 @@ describe('HtmlPreview', () => {
     strip.getByTestId('html-preview-refresh');
     strip.getByTestId('html-preview-open-browser');
   });
+
+  it('fills the window from the display and comes back, on the same page', () => {
+    render(
+      <DisplayToolbar>
+        <HtmlPreview path={FILE} />
+      </DisplayToolbar>,
+    );
+    const page = frame();
+    const button = screen.getByTestId('full-screen-toggle');
+    const display = button.closest('.flex-col')!;
+
+    fireEvent.click(button);
+    expect(display.className).toContain('fixed inset-0');
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(display.className).not.toContain('fixed');
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(display.className).not.toContain('fixed');
+    expect(frame()).toBe(page);
+  });
 });

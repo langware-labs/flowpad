@@ -7,7 +7,7 @@ import asyncio
 import dataclasses
 import functools
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -274,6 +274,17 @@ def test_only_a_browser_connector_names_a_browser():
     transport = asset_module("agent", "transport")
     assert transport.browser_ask(BROWSER) == {"browser": BROWSER, "browser_source": "launch"}, "a pinned browser is the launch's"
     assert transport.browser_ask("") == {}, "Default names none: the session rule gives the selected one"
+
+
+def test_a_connector_gets_the_floor_in_epoch_seconds_and_a_page_on_its_own_clock():
+    """A reader left to convert the floor itself was hours off, and its search began on the wrong day."""
+    transport, source = asset_module("agent", "transport"), SimpleNamespace(id="ds-1", account="")
+
+    def told(connector):
+        return transport.fetch_instruction(source, {"connector": connector}, "receipt", "batch", mailbox="C1", since="2026-12-26T09:13:44.537329+00:00")
+
+    assert "- the floor in epoch seconds: `1798276424.537329`" in told("slack")
+    assert "epoch seconds: `" not in told("telegram") and "on the page's clock" in told("telegram")
 
 
 async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_id(worker):
@@ -552,8 +563,9 @@ async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_messag
     src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
                      config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
     await src.save()
+    yesterday = (datetime.now() - timedelta(days=1)).date().isoformat()  # inside the source's read window
     said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "mine": False, "sender_id": "972541234567",
-            "date": "2026-12-21", "time": "09:43", "text": "deployed",
+            "date": yesterday, "time": "09:43", "text": "deployed",
             "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
     page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")
 

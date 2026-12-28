@@ -34,6 +34,7 @@ from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.cloud_client.transport.hub_http import hub_base_url, rows_of
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
+from flow_sdk.db.drivers.query import any_like
 from flow_sdk.fs_store.operations.conversation import (
     append_message_pointer,
     default_jsonl_path,
@@ -120,25 +121,11 @@ def _participant_label(participant: dict) -> str:
     )
 
 
-def participant_identity_key(participant: dict) -> str:
-    """Canonical identity key for a participant: ``user_id || email || name``,
-    lowercased. Mirrors the frontend ``participantKey`` (``use-contacts.ts``) so
-    the backend scan/matcher and the UI agree on "the same person".
-    """
-    value = (
-        _participant_value(participant, "user_id", "user_id")
-        or _participant_value(participant, "email", "user_email")
-        or _participant_value(participant, "name", "user_name")
-        or ""
-    )
-    return value.strip().lower()
-
-
 async def _learn_address_book(members: list[dict]) -> int:
     """Upsert every participant into the address book. Keyed on user_id OR email
     (a hub-only participant carries a ``user_id`` and no email). Returns the
     number of participants that produced/updated a contact. The single per-roster
-    learner — reused by create/receive/share and the address-book scan.
+    learner — reused by create/receive/share.
     """
     return await _learn_normalized_members(_normalize_members(members))
 
@@ -1891,8 +1878,46 @@ async def _download_and_unpack_bundle(
 
     ``on_progress`` — optional async callback fired as download bytes land;
     when set the hub GET is streamed instead of buffered whole.
+
+    However a message's files come here — live, or in the catch-up after being
+    offline — an asset it gives is installed when this person asked for it
+    (``asset_exchange.share_arrived``).
     """
-    if body_status is not None and _body_status_value(body_status) != BodyStatus.READY.value:
+    from flow_sdk.asset_exchange import share_arrived  # noqa: PLC0415
+
+    # What this person asked for: its install brings the files, and says how it goes.
+    done = _has_bundle(body_status) and await share_arrived(fm_id)
+    here = await _bring_bundle(
+        fm_id,
+        attachment_filename,
+        body_status=body_status,
+        overwrite=overwrite,
+        raise_on_conflict=raise_on_conflict,
+        on_progress=on_progress,
+        hub_updated=hub_updated,
+    )
+    if here and not done:
+        await share_arrived(fm_id)  # of a message that was stored only now, or whose files stopped on the way
+    return here
+
+
+def _has_bundle(body_status: "str | BodyStatus | None") -> bool:
+    """Whether the hub has files of the message. A caller that supplied no status is taken at its word."""
+    return body_status is None or _body_status_value(body_status) == BodyStatus.READY.value
+
+
+async def _bring_bundle(
+    fm_id: str,
+    attachment_filename: str,
+    *,
+    body_status: "str | BodyStatus | None" = None,
+    overwrite: bool = False,
+    raise_on_conflict: bool = False,
+    on_progress=None,
+    hub_updated: str | None = None,
+) -> bool:
+    """The download itself, which installs nothing."""
+    if not _has_bundle(body_status):
         logger.debug(
             "[bundle] skip download fm=%s — body_status=%s (no bundle to pull)",
             fm_id,
@@ -2276,6 +2301,9 @@ async def _process_single_hub_message(raw: dict) -> str | None:
                 fm_id[:8],
                 e,
             )
+        from flow_sdk.builtin import required_app  # noqa: PLC0415
+
+        await required_app.message_stored(fm)
     return fm_id
 
 
@@ -2391,16 +2419,6 @@ async def handle_stream_inbox_update(fm_id: str, patch: dict, someone_typeid: st
     return ApiSuccessResponse(data={"id": fm_id, "is_read": fm.is_read, "is_archived": fm.is_archived})
 
 
-def _any_like(*pairs: tuple[str, str]):
-    """The match for rows where ANY ``(field, text)`` pair holds — the field contains the text."""
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
-
-    return ExpressionNode(
-        op=QueryOp.OR,
-        operands=[ExpressionNode(op=QueryOp.LIKE, operands=[field, f"%{text}%"]) for field, text in pairs],
-    )
-
-
 async def _find(entity, match, **options) -> list:
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
@@ -2413,7 +2431,7 @@ def _conversation_ids(messages) -> set[str]:
 
 
 async def _conversations_matching(needle: str, *fields: str) -> set[str]:
-    found = await _find(Conversation, _any_like(*((field, needle) for field in fields)))
+    found = await _find(Conversation, any_like(*((field, needle) for field in fields)))
     return {str(c.id) for c in found if c.id}
 
 
@@ -2421,7 +2439,7 @@ async def _conversations_from(needle: str) -> set[str]:
     """Conversations a matching person wrote in — by name, or by the address ``sender_id`` carries
     (``email:a@b.c``) — or is in without having written: a member, or whom it is addressed to."""
     messages, with_them = await asyncio.gather(
-        _find(FlowMessage, _any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
+        _find(FlowMessage, any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
         _conversations_matching(needle, "members", "address"),
     )
     return _conversation_ids(messages) | with_them
@@ -2439,8 +2457,8 @@ async def _messages_saying(needle: str, tagged=None) -> list:
         return ExpressionNode(op=QueryOp.AND, operands=[match, tagged]) if tagged else match
 
     items, native = await asyncio.gather(
-        _find(SourceItem, _any_like(("body", needle), ("name", needle))),
-        _find(FlowMessage, narrowed(_any_like(("text", needle))), hydrate=False),
+        _find(SourceItem, any_like(("body", needle), ("name", needle))),
+        _find(FlowMessage, narrowed(any_like(("text", needle))), hydrate=False),
     )
     if not items:
         return native
@@ -2455,7 +2473,7 @@ async def _conversations_saying(needle: str, tags: list[str]) -> set[str]:
 
     # LIKE is only a candidate filter (a legal underscore is a LIKE wildcard), so
     # apply_any_tag_filter remains the exact canonical matcher.
-    tagged = _any_like(*(("tags", text) for tag in tags for text in (f'"{tag}"', f'"{tag}.'))) if tags else None
+    tagged = any_like(*(("tags", text) for tag in tags for text in (f'"{tag}"', f'"{tag}.'))) if tags else None
     messages = await (_messages_saying(needle, tagged) if needle else _find(FlowMessage, tagged, hydrate=False))
     return _conversation_ids(apply_any_tag_filter(messages, tags))
 
@@ -3363,6 +3381,18 @@ async def _sync_shared_context_subtree(conv_id: str, someone_typeid: str | None)
                 await _rebind_orphan_children(conv, child_type, someone_typeid)
     except Exception as e:  # noqa: BLE001
         logger.warning("[subtree-sync] conv=%s failed (non-fatal): %s", conv_id, e)
+
+
+async def link_installed_shared_docs(conv_id: str, someone_typeid: str | None) -> None:
+    """A shared doc was just installed here: link it to its conversation, so a comment made on it is shared, and give it
+    the comments that arrived before it. The local part of ``_sync_shared_context_subtree`` — the hub is not read."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    conv = await Conversation.get_one({"id": conv_id})
+    if conv is not None and conv.shared_context_entities:
+        await conv._link_context_to_conversation(someone_typeid=someone_typeid)
+        for child_type in SchemaRegistry.get_shared_child_types():
+            await _rebind_orphan_children(conv, child_type, someone_typeid)
 
 
 async def _rebind_orphan_children(conv, child_type: str, someone_typeid: str | None) -> None:
@@ -4612,7 +4642,9 @@ async def conversation_message_sync() -> ApiResponse:
 
     The conversation view calls this on open to pull new/changed hub messages
     for ONE conversation, instead of running the global conversation-list
-    pipeline. Awaits the optimized ``_fetch_conversation_messages``
+    pipeline, and later with ``missing``: the ids it lists and does not show. When all of
+    those are stored here already (its own list was behind) the hub is not read.
+    Awaits the optimized ``_fetch_conversation_messages``
     (children-list route in a single request + ``is_stale`` new∪changed diff),
     so by the time it returns the local live query already reflects the hub
     state — the UI doesn't need a per-message backfill loop.
@@ -4647,11 +4679,17 @@ async def conversation_message_sync() -> ApiResponse:
         # spurious "Cloud sign-in expired" toast). Nothing to catch up.
         if not local_conv.remote:
             return ApiSuccessResponse(data={"conversation_id": conv_id, "skipped": "local-only"})
-        await _fetch_conversation_messages(conv_id, request_info.someone_typeid)
+        missing = {str(message_id) for message_id in body.get("missing") or []}
+        if missing and len(await FlowMessage.get_all_rows((), list(missing))) == len(missing):
+            return ApiSuccessResponse(data={"conversation_id": conv_id, "skipped": "present"})
+        fetched = await _fetch_conversation_messages(conv_id, request_info.someone_typeid)
         # Recursive-share catch-up: pull shared-context children (e.g. the
         # shared markdown) + their comments so a recipient sees the doc and
         # everyone's comments without a live subscription.
         await _sync_shared_context_subtree(conv_id, request_info.someone_typeid)
+        if missing and fetched is False:
+            # Whoever asked for these messages asks again; a success would say the hub has been read.
+            return ApiFailResponse(message="the hub could not be read")
         return ApiSuccessResponse(data={"conversation_id": conv_id})
     except Exception as e:
         logger.error("[flow_message_action] conversation-message-sync error: %s", e, exc_info=True)
@@ -5201,7 +5239,7 @@ async def conversation_set_app(self: Conversation) -> ApiResponse:
     try:
         await self.set_app(body.get("app") or None)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data={"app": str(self.app) if self.app else None})
 
 
@@ -5405,7 +5443,7 @@ async def apply_stream_inbox_classification() -> ApiResponse:
 async def stream_inbox_classification_truth() -> ApiResponse:
     """The ground truth so far: each labelled message's confirmed tag ('' = no tag), and the dataset that
     holds them (None before the first applied row)."""
-    from flow_sdk.stream_inbox.classification import truth
+    from flow_sdk.stream_inbox.ground_truth import truth
 
     return ApiSuccessResponse(data=await truth())
 

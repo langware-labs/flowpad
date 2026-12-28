@@ -145,7 +145,10 @@ async def test_an_archive_survives_the_save_of_a_copy_read_before_it():
 async def test_a_recount_builds_no_entity_for_a_row_it_does_not_stamp(monkeypatch):
     """One changed message must not cost an entity per conversation and message, all built on the event loop."""
     for _ in range(3):
-        await _received()
+        _, noted = await _received()
+    before = (await FlowMessage.private_unread()).get(noted, 0)
+    await FlowMessage(text="note to me", conversation_id=noted, delivery_status="draft", draft_options={"private": True}).save()
+    assert (await FlowMessage.private_unread())[noted] == before + 1
     await recompute_unread("test")
     built: list[str] = []
     build = SQLiteDBDriver._schema_to_entity

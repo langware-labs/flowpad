@@ -3,7 +3,7 @@ import { lingui } from '@lingui/vite-plugin';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import { nanoGuestPlugin } from './nano-guest-plugin';
-import { SHARED_DEDUPE, sdkVersion, sharedAliases } from './vite.shared';
+import { SHARED_DEDUPE, devApiUrl, sdkVersion, sharedAliases } from './vite.shared';
 import crypto from 'crypto';
 import type { Plugin } from 'vite';
 
@@ -69,16 +69,17 @@ function hubLoginPlugin(target: string): Plugin {
 
 const envDir = path.resolve(__dirname, '..');
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = { ...process.env, ...loadEnv(mode, envDir, '') };
   const isPackage = env.DEPLOY_ENV === 'desktop' && env.IS_PACKAGE;
+  const viteApiUrl = env.VITE_API_URL && command === 'serve' ? devApiUrl(env.VITE_API_URL) : env.VITE_API_URL;
 
   return {
     envDir,
     base: '/',
     define: {
       __API_URL__: JSON.stringify(
-        env.VITE_API_URL || (isPackage ? '' : `http://localhost:${env.LOCAL_SERVER_PORT || '9007'}`),
+        viteApiUrl || (isPackage ? '' : `http://localhost:${env.LOCAL_SERVER_PORT || '9007'}`),
       ),
       __AUTH_PROVIDER__: JSON.stringify(env.AUTH_PROVIDER || 'local'),
       __DEPLOY_ENV__: JSON.stringify(env.DEPLOY_ENV || 'local'),

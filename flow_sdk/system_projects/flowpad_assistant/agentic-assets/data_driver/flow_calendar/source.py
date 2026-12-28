@@ -2,7 +2,7 @@
 
 **The entries ARE the record.** There is no outside system: an event is made here (``create``), and what a
 pass lists is what this source already keeps — so a pull changes nothing, and an entry leaves only when it
-is deleted. That is why a pass lists every kept entry, whatever its date, and never only a window.
+is deleted. A pass lists every kept entry, whatever its date, and removes none (``deletes`` is never).
 
 **It writes its own entries**: ``create`` (an event the person makes, or one they were invited to),
 ``update`` (its fields) and ``answer_entry`` (the person's own answer). It sends nothing: an invitation and its
@@ -22,10 +22,11 @@ from typing import Any, ClassVar, Optional
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.sources.base import CollectionSource
+from flow_sdk.sources.capabilities import Arrival, EventCapabilitiesSpec, Link, Seen
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import NotFound, Rejected
-from flow_sdk.sources.families import CalendarSource
-from flow_sdk.sources.protocols import EntryAnswering
+from flow_sdk.sources.families import EventChannel
+from flow_sdk.sources.protocols import EntryAnswering, Mutable
 from flow_sdk.sources.values.items import CalendarAnswer, CalendarEntryData, SourceItemSpec
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.query import DataQuery
@@ -51,12 +52,24 @@ class FlowCalendarConfig(SourceConfig):
     principal: str
 
 
-class FlowCalendarSource(CalendarSource, CollectionSource, EntryAnswering):
+class FlowCalendarSource(EventChannel, CollectionSource, EntryAnswering, Mutable):
 
     Config = FlowCalendarConfig
     provider = "flow_calendar"
-    identity_config_key = "principal"
-    own_events: ClassVar[bool] = True
+    capabilities = EventCapabilitiesSpec(
+        arrival={Arrival.POLL, Arrival.BUS},
+        edits=Seen.PUSH,   # the invitation comes again, as a message
+        deletes=Seen.NEVER,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        account_key="principal",
+        answers=True,
+        writes=True,
+        repeats=False,
+        cancelled=False,
+        own_events=True,
+    )
     #: An answer to an invitation arrives as a conversation message: pull when one lands.
     bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
 

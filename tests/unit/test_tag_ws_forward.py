@@ -50,6 +50,33 @@ def test_allowlisted_tag_forwards_exact_envelope(monkeypatch):
     asyncio.run(_main())
 
 
+def test_a_context_change_is_forwarded_only_while_a_page_watches_the_entity(monkeypatch):
+    async def _main():
+        from flow_sdk.app.actions import watch_registry
+        from flow_sdk.server.routes import websocket as ws_mod
+        from flow_sdk.tags import ws_forward
+
+        sent: list[str] = []
+
+        async def fake_broadcast(message: str) -> None:
+            sent.append(json.loads(message)["event"]["target"])
+
+        monkeypatch.setattr(ws_mod, "broadcast", fake_broadcast)
+        monkeypatch.setattr(ws_forward, "event_bus", TagEventBus())
+        ws_forward.reset_for_tests()
+        ws_forward.start_tag_forwarding()
+        watch_registry.add_watch("page", "task:open")
+        try:
+            for target in ("task:open", "task:closed"):
+                ws_forward.event_bus.emit("context.changed", target, {})
+            await asyncio.sleep(0.01)
+        finally:
+            watch_registry.cleanup_connection("page")
+        assert sent == ["task:open"]
+
+    asyncio.run(_main())
+
+
 def test_the_ingest_item_lane_is_never_forwarded(monkeypatch):
     """The storm guard, as a test rather than a comment.
 

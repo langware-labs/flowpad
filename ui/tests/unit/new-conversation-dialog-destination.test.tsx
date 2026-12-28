@@ -62,7 +62,7 @@ describe('NewConversationDialog — a special destination', () => {
   });
 
   it('keeps the mobile draft open when sending fails', async () => {
-    vi.spyOn(mobile, 'useMobileLayout').mockReturnValue(true);
+    vi.spyOn(mobile, 'useIsMobile').mockReturnValue(true);
     const send = vi.fn().mockRejectedValue(new Error('Offline'));
     const onClose = vi.fn();
     render(<NewConversationDialog open onClose={onClose} destination={{ label: 'Support', title: 'Help', send }} />);

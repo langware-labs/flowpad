@@ -162,6 +162,18 @@ def restart_process(
     )
 
 
+def _worker_type(name: Optional[str]) -> Optional[str]:
+    """The worker type of the harness a person named (``claude`` -> ``claude_code``); None when none was named."""
+    from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
+
+    if not name:
+        return None
+    vendor = vendor_or_none(name)
+    if vendor is None:
+        _fail(EXIT_INVALID_ARG, "UNKNOWN_WORKER", f"No worker named {name!r}.")
+    return vendor.worker_type
+
+
 @process_app.command(
     "start",
     help=(
@@ -196,14 +208,7 @@ def start_process(
         ),
     ] = None,
 ) -> None:
-    worker_type = None
-    if worker:
-        from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
-
-        vendor = vendor_or_none(worker)
-        if vendor is None:
-            _fail(EXIT_INVALID_ARG, "UNKNOWN_WORKER", f"No worker named {worker!r}.")
-        worker_type = vendor.worker_type
+    worker_type = _worker_type(worker)
     endpoint_typeid = None
     if llm:
         from flow_sdk.cli.commands.llm_cmd import _pick, _rows, _status  # noqa: PLC0415
@@ -243,9 +248,10 @@ def open_process(
 ) -> None:
     if not prompt.strip():
         _fail(EXIT_INVALID_ARG, "EMPTY_PROMPT", "Give the new session a prompt.")
+    worker_type = _worker_type(worker)
     beside = _resolve_process_id(process)
     port = _discover_port()
-    context = {"workdir": _caller_abs_path(workdir or "."), **({"worker_type": worker} if worker else {})}
+    context = {"workdir": _caller_abs_path(workdir or "."), **({"worker_type": worker_type} if worker_type else {})}
     created = _post_graph_json(
         _graph_url(port, "compute_node/@local/createProcess"),
         {"context": context, "visible": True, "pty_mode": True, "launch_prompt": prompt, "title": title or ""},

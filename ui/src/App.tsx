@@ -261,7 +261,6 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
         <CloseRunningTabsDialog />
         <InputPromptModal />
         <ImageAnnotatorRoot />
-        <SpotlightGate />
         {/* What a smart-navigation action needs from the tree, and the dialogs it opens anywhere. */}
         <UiActionRoot />
         <UiTagEmitter />
@@ -312,6 +311,8 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
           <SnifferProvider>
             <RagRootsProvider>
               <ShownTypesProvider>
+                {/* In here: a result is drawn with its own icon. */}
+                <SpotlightGate />
                 <FloatingChatProvider>{children}</FloatingChatProvider>
               </ShownTypesProvider>
             </RagRootsProvider>

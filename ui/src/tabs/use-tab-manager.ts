@@ -51,6 +51,12 @@ export function useLastKnownTab(enabled: boolean): Tab | null {
   return tab;
 }
 
+/** The name of the tab an address has, live; re-renders only when that name changes. */
+export function useTabName(tabHash: string | null | undefined): string | null {
+  const select = useCallback(() => (tabHash ? (tabManager.findByDockKey(tabHash)?.name ?? null) : null), [tabHash]);
+  return useSyncExternalStore(tabManager.subscribe, select, select);
+}
+
 /** Top-level tabs in the requested project scope. An explicit null means Global. */
 export function useCurrentTabs(projectId?: string | null): Tab[] {
   const tabs = useAllTabs();

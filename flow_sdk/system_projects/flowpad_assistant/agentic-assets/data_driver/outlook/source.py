@@ -31,6 +31,7 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Option
 
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
+from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.email import EmailAddressing, addresses
@@ -129,6 +130,10 @@ class OutlookSource(EmailAddressing, MessageSource):
     )
     connection = "microsoft"
     _client: Optional[Any] = None
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        return tuple(i for i in binding.account_identities[:1] if "@" in i)  # ``whoami``: the mailbox's address
 
     async def _open(self) -> None:
         self._client = http.client()

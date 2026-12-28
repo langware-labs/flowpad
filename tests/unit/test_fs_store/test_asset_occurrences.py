@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import flow_sdk.fs_store.asset_occurrences as occurrence_module
+from flow_sdk.config import system_projects_root
 from flow_sdk.fs_store.asset_occurrences import (
     AssetOccurrence,
     resolve_asset_collisions,
@@ -237,6 +238,28 @@ def test_stored_missing_and_rekeyed_paths_are_pruned(tmp_path: Path) -> None:
     assert decision.primary_path is None
     assert decision.occurrences == ()
     assert decision.changed is True
+
+
+def test_a_built_in_asset_is_the_running_installs_own_copy(tmp_path: Path) -> None:
+    """A checkout holds the same shipped assets, known longer and older in Git; the backend is not that code."""
+    asset = Path("flowpad_assistant") / "agentic-assets" / "agent" / "slack-summarizer"
+    ours = str((system_projects_root() / asset).resolve())
+    checkout = tmp_path / "checkout" / "flow_sdk" / "system_projects" / asset
+    checkout.mkdir(parents=True)
+
+    def identity(candidate):
+        return ("agent", "same", candidate[2] if isinstance(candidate, tuple) else candidate)
+
+    decision = resolve_asset_collisions(
+        [("agent", "same", ours)],
+        {("agent", "same"): [AssetOccurrence(str(checkout), OLD)]},
+        identity,
+        lambda _paths: {str(checkout.resolve()): OLD},
+        NOW,
+    )[0]
+
+    assert (decision.primary_path, decision.occurrences[0].rank_basis) == (ours, "running")
+    assert decision.duplicate_paths == (str(checkout.resolve()),)
 
 
 def test_evidence_is_carried_only_for_collided_groups(

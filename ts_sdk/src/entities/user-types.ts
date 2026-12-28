@@ -27,6 +27,8 @@ export interface IUser extends IEntity {
   occupation?: string;
   /** How this contact is reached on each channel; added by the user, private to this machine. */
   profiles?: IContactProfile[];
+  /** Every key this person is known by (`personKeys`), computed by the backend from the three above. */
+  person_keys?: string[];
   /** The user trusts this contact: their messages may be classified and may start automations. */
   trusted?: boolean;
   linked_at?: Record<string, string>;

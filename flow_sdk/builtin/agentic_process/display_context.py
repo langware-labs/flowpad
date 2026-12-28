@@ -29,13 +29,15 @@ from typing import Any, Optional
 DISPLAY_CONTEXT_KEY = "display_context"
 #: What a chat proposed for the automation page beside it.
 AUTOMATION_FORM_KEY = "automation_form"
+#: The icons a chat drew for the Icon Builder page beside it (``IconDraftsSpec``).
+ICON_DRAFTS_KEY = "icon_drafts"
 
 #: Every ``context_data`` key ``on_show`` owns: the show history, the newest
 #: target, where it is presented, and the page's reported context.
 SHOW_KEYS = ("display_stack", "last_shown", "show_placement", DISPLAY_CONTEXT_KEY)
 #: The keys only their own writer may save. Any other save mirrors exactly these from the
 #: DB — one list, so a key added here cannot be dropped by a stale save.
-DISPLAY_KEYS = (*SHOW_KEYS, AUTOMATION_FORM_KEY)
+DISPLAY_KEYS = (*SHOW_KEYS, AUTOMATION_FORM_KEY, ICON_DRAFTS_KEY)
 
 #: Serialized ``data`` ceiling. The context is re-sent to the model on change,
 #: so it is state, not a document.

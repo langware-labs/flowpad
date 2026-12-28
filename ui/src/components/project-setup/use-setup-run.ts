@@ -30,13 +30,13 @@ export interface SetupRun {
  *
  * The run is the backend's (`POST project/<id>/setup`); this claims its questions (`claimAskRun`) so
  * they are drawn here instead of sending the tab to `win/ask`, re-reads the recorded tree while it runs,
- * and calls `onSettled` once it ends. `autoStart`: start it once, the first time this turns true (a web
+ * and calls `onSettled` with the tree once it ends. `autoStart`: start it once, the first time this turns true (a web
  * app found down). With no `projectId` it does nothing (a page that is not a project's).
  */
 export function useSetupRun(
   projectId: string,
   root = '',
-  onSettled?: () => void | Promise<void>,
+  onSettled?: OnSettled,
   options: { autoStart?: boolean } = {},
 ): SetupRun {
   const calls = useMemo<SetupCalls | null>(
@@ -55,13 +55,16 @@ export function useSetupRun(
 
 /** One SOURCE's setup run: its own node of its project's tree (`POST data_source/<id>/setup`) — what its
  *  driver needs, then its stages or Verify. The source finds its project; the screen never names it. */
-export function useSourceSetupRun(source: DataSource): SetupRun {
+export function useSourceSetupRun(source: DataSource, onSettled?: OnSettled): SetupRun {
   const calls = useMemo<SetupCalls>(
     () => ({ start: () => source.startSetup(), read: () => source.setupRun() }),
     [source],
   );
-  return useRun(calls, '');
+  return useRun(calls, '', onSettled);
 }
+
+/** Told once, with the tree it ended on, when a run this screen watched is over. */
+type OnSettled = (tree: SetupTreeResult | null) => void | Promise<void>;
 
 /** The calls a run is followed through, each at a root: start (or join) it, read where it got to, stop it. */
 interface SetupCalls {
@@ -73,7 +76,7 @@ interface SetupCalls {
 function useRun(
   calls: SetupCalls | null,
   ownRoot: string,
-  onSettled?: () => void | Promise<void>,
+  onSettled?: OnSettled,
   { autoStart = false }: { autoStart?: boolean } = {},
 ): SetupRun {
   const [tree, setTree] = useState<SetupTreeResult | null>(null);
@@ -138,7 +141,7 @@ function useRun(
             .then((own) => setTree(own?.tree ?? null))
             .catch(() => {});
         }
-        await settled.current?.();
+        await settled.current?.(next.tree);
         return;
       }
       timer = setTimeout(() => void poll(), SETUP_POLL_MS);

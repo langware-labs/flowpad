@@ -16,13 +16,10 @@ import {
   GitBranch,
   Globe,
   Loader2,
-  Maximize2,
-  Minimize2,
   Package,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
-import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { notify } from '@src/notifications';
@@ -299,7 +296,6 @@ function AttachmentReviewDialog({
   }, []);
 
   const [selectedId, setSelectedId] = useState(initialAttachmentId);
-  const [fullscreen, setFullscreen] = useState(false);
   // Reopening the dialog (or clicking a different chip) re-pins the clicked one.
   useEffect(() => {
     if (open) setSelectedId(initialAttachmentId);
@@ -519,7 +515,7 @@ function AttachmentReviewDialog({
         const r = resolve(a);
         return {
           id: a.id,
-          name: r.name ?? typeWordOf(r.asset_type),
+          name: r.label ?? typeWordOf(r.asset_type),
           Icon: iconFor(r),
           depth,
           marked: r.effectiveScope != null ? t`Installed` : null,
@@ -529,7 +525,7 @@ function AttachmentReviewDialog({
       onSelect={setSelectedId}
       selected={{
         Icon: SelectedIcon,
-        name: selected.name ?? typeWordOf(selected.asset_type),
+        name: selected.label ?? typeWordOf(selected.asset_type),
         typeWord: typeWordOf(selected.asset_type),
         description: selected.description,
         source: <SourceRow ma={selected} />,
@@ -640,7 +636,7 @@ function AttachmentReviewDialog({
     >
       {selected.asset_type === Project.type ? (
         // A project has no staged files: it previews from its row.
-        <ProjectPreview project={selectedProjectRow} fallbackName={selected.name} />
+        <ProjectPreview project={selectedProjectRow} fallbackName={selected.label} />
       ) : selectedIsGit ? (
         // A git share stages a POINTER, not files: say what it opens.
         <GitPointerPreview ma={selected} />

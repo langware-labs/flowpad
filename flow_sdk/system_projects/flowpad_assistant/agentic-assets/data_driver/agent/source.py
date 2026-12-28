@@ -439,6 +439,13 @@ class AgentSource(MessageSource):
         return str((config or {}).get("connector") or "").strip() or cls.provider
 
     @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        """The signed-in account, on a connector that names it in the form its messages do (``account_form``); a
+        display name is anybody's."""
+        named = account_read(binding) if profile_of(binding.config).account_form else ""
+        return (named,) if named else ()
+
+    @classmethod
     def namespace_for(cls, binding: SourceBinding) -> str:
         """A harness session is nobody's account: without one, the row is what scopes its threads."""
         return binding.account_key or binding.source_id or cls.provider

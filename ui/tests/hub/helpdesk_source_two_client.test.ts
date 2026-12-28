@@ -17,8 +17,9 @@
  *   4. The staff source ingests its own reply onto the hub's message id: one
  *      row per message, no twin beside the hub mirror.
  *
- * The desk is created by staff for this run and deleted after, so nothing here
- * depends on HELPDESK_STAFF_EMAILS or the deployment's canonical desk.
+ * Staff create a desk for this run and delete it after. Only the "default Flowpad
+ * desk" case uses the hub's canonical desk: the staff instance's user must be its
+ * staff (HELPDESK_STAFF_EMAILS; `RUN.md` says how).
  */
 // The state chips' labels go through Lingui: activate the source locale, as main.tsx does.
 import '@src/i18n-init';

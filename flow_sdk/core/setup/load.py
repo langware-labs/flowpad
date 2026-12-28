@@ -342,10 +342,17 @@ async def load_asset(project: Any, asset: Any) -> LoadResult:
 __all__ = ["LoadTree", "app_load_state", "bring_up", "forget", "load_asset", "load_project", "load_state"]
 
 
+async def _forget_project_of(source: Any) -> None:
+    """What was checked against the source's old status is no longer true of its project."""
+    project = await source.setup_project()
+    if project is not None:
+        forget(str(project.id))
+
+
 def _forget_on_source_moves() -> None:
     from flow_sdk.builtin import data_source  # noqa: PLC0415
 
-    data_source.on_status_moved(lambda project_id: forget(project_id))  # looked up per call
+    data_source.on_status_moved(_forget_project_of)
 
 
 _forget_on_source_moves()

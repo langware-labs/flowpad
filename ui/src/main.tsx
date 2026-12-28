@@ -18,6 +18,7 @@ import { router } from './router';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { skipSubFrameLoading } from '@src/navigation/skip-sub-frame-loading';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { hearEscapeFromFrames } from '@src/lib/frame-escape';
 import { reportError, startSentryReaction } from '@src/telemetry/sentry';
 import { desktopShell } from './hooks/use-mobile';
 import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
@@ -86,6 +87,7 @@ async function init() {
   defineGlobals();
   bindNavigationTrace();
   bindUncaughtErrorTrace();
+  hearEscapeFromFrames();
   offlineTagFollows(connectionManager);
   // Follows the bootstrap `initSdk` stores (and every later write) — it never fetches anything.
   startSentryReaction();

@@ -5,7 +5,8 @@ import type { LucideIcon } from 'lucide-react';
 import { DataSource, type Conversation } from '@sdk';
 import type { IChannelSpec, ICloudOrigin, ICloudOriginLocal } from '@sdk';
 import { Badge } from '@src/components/ui/badge';
-import { sourceGlyphs, sourceIconName } from '@src/components/data-sources/source-icon';
+import { sourceIconName } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { sourcesQuery, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
@@ -74,6 +75,7 @@ export function useChannelAttribution() {
   const { t } = useLingui();
   const { specFor } = useSourceSpecs();
   const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const glyphsOf = useSourceGlyphs();
 
   const attributionFor = useCallback(
     (
@@ -116,10 +118,10 @@ export function useChannelAttribution() {
       const ownSpec = channelSpec?.name === kind ? { icon_name: channelSpec.icon_name } : undefined;
       const spec = [sourceSpec, kindSpec, ownSpec].find((x) => sourceIconName(x, kind));
       if (!spec) return { icon: MessageSquare, badge: null, label, sourceId: source?.id };
-      const { Base, Badge } = sourceGlyphs(spec, kind);
+      const { Base, Badge } = glyphsOf(spec, kind, source?.id);
       return { icon: Base, badge: Badge, label, sourceId: source?.id };
     },
-    [sources, specFor, t],
+    [sources, specFor, glyphsOf, t],
   );
 
   /** A channel by its name alone: a profile's, a room's. */

@@ -35,6 +35,7 @@ class WebApp(SetupSkippable, Entity):
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE)
     description: Optional[str] = APIField(default=None, description="What the app is, for the asset browser")
     icon: Optional[str] = APIField(default=None, description="Lucide icon name or emoji; unset = the type's icon")
+    icon_pack: Optional[str] = APIField(default=None, description="The icon pack `icon` comes from.")
     open_in: Literal["flowpad", "browser"] = APIField(default="flowpad", description="Where a click opens the app: flowpad or browser")
     kind: KindStr = APIField(default="application.web", description="Dot-path ontology kind")
     #: What an editor edits beyond its parent: kinds and type names (``flow_sdk.builtin.faas.editors``).

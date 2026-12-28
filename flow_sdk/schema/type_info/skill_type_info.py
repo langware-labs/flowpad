@@ -18,6 +18,7 @@ SKILL = TypeInfo(
     template={"description": "Use when <the situation this skill is for>.", "body": "# {name}\n\n1. <first step>\n2. <next step>\n"},
     process_projection=project_process_asset,
     icon="FileBadge",
+    icon_field="icon",
     display_name="Skills",
     browseable_by=ViewMode.STANDARD,
     creatable=True,

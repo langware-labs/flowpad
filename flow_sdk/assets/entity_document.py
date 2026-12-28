@@ -90,6 +90,8 @@ def patch_entity_document_bytes(
     if IDENTITY_KEYS.intersection((*patch.set_fields, *patch.drop_fields)):
         raise ValueError("Document updates cannot change asset identity")
     doc = _parse(raw, info)
+    if not doc and raw.strip() not in (b"", b"{}"):  # reads as empty: writing over it would lose what its author typed
+        raise ValueError(f"{info.shape.main} has a mistake in it, so nothing can be saved in it: fix the file first")
     before = _as_document(raw, doc, body)
     if expected_revision is not None and expected_revision != before.revision:
         raise DocumentConflict(Path(info.shape.main), before.revision)

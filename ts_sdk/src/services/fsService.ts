@@ -663,21 +663,14 @@ export class FSManager {
   }
 
   /**
-   * Get file info (metadata) without downloading content
+   * Get the info (metadata) of a file or folder without downloading content
    * @param typeid - Entity TypeId
-   * @param path - File path
+   * @param path - Its path
    * @returns FSEntry or null if not found
    */
   async getInfo(typeid: TypeId, path: string): Promise<FSEntry | null> {
     try {
-      const browseResult = await this.listDirectory(typeid, path);
-
-      // If path is a directory with multiple items, return null
-      if (browseResult.items.length > 1) {
-        return null;
-      }
-
-      // Try to find the file in parent directory
+      // Its folder's listing has it, for a file and a folder alike.
       const parentPath = path.substring(0, path.lastIndexOf('/')) || '/';
       const filename = path.substring(path.lastIndexOf('/') + 1);
 

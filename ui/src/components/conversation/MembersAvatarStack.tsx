@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
+import { usePeople } from '@src/components/contacts/person';
 import { ContactName } from '@src/components/contacts/ContactName';
 import { RolesPicker } from './RolesPicker';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -14,6 +15,7 @@ import {
   type ShareResult,
   type TypeId,
   participantKey,
+  samePerson,
   teamTypeIdOf,
   contactFromParticipant,
   contactKey,
@@ -44,9 +46,8 @@ import {
   canInviteMembers,
   grantableRoles,
   participantInitials,
-  participantIsUser,
   participantLabel,
-  participantName,
+  personName,
   participantIsOwner,
   participantRoles,
   participantRoleLabel,
@@ -133,6 +134,7 @@ export function MembersAvatarStack({
   const { entity, members, addMembers, removeMember, setRole, refresh, updating, stale, available, reason } =
     useMembers(typeId);
   const { localUser } = useLocalUser();
+  const known = usePeople();
   const { checkLoginAndProceed, showLoginDialog, closeLoginDialog } = useLoginRequired();
   const [open, setOpen] = useState(false);
   // Added recipients, each with the role it will be granted. Nothing reaches
@@ -175,7 +177,7 @@ export function MembersAvatarStack({
   const mayInvite = me === null || canInviteMembers(me, inviteEntityType);
   // Who to ask when I can't invite: the owner, when the roster shows one.
   const owner = members.find((m) => participantIsOwner(m) && m.user_id !== me?.user_id);
-  const ownerName = owner ? participantName(owner) : null;
+  const ownerName = owner ? personName(owner) : null;
   // Remove mirrors the hub's ``delete_membership``: on a conversation only its
   // owner may remove anyone; elsewhere anyone who may manage members may
   // remove a member ranked strictly below them (the ``can_assign`` ceiling —
@@ -263,22 +265,9 @@ export function MembersAvatarStack({
     }
   };
 
-  // Existing members keyed by email/user_id so a staged contact who's already
-  // on the roster is dropped before invite (the hub would 400 "use
-  // change_role" on a re-invite, which would fail the whole batch share).
-  const existingEmails = useMemo(
-    () => new Set(members.map((m) => (m.email ?? '').trim().toLowerCase()).filter(Boolean)),
-    [members],
-  );
-  const existingUserIds = useMemo(
-    () => new Set(members.map((m) => m.user_id).filter((id): id is string => !!id)),
-    [members],
-  );
-
-  const isMember = (p: ConversationParticipant) => {
-    const email = (p.email ?? '').trim().toLowerCase();
-    return email ? existingEmails.has(email) : !!p.user_id && existingUserIds.has(p.user_id);
-  };
+  // Somebody already on the roster is dropped before the invite: the hub answers a re-invite with 400 "use
+  // change_role", which would fail the whole batch share.
+  const isMember = (p: ConversationParticipant) => members.some((m) => samePerson(m, p));
   // Reachable = has an address the hub can invite by, and isn't on the roster.
   const isInvitable = (p: ConversationParticipant) => !!(p.email || p.user_id) && !isMember(p);
 
@@ -379,11 +368,8 @@ export function MembersAvatarStack({
     const invitable = pending.flatMap((invite) => {
       const p = invite.participant;
       const role = roleOf(invite);
-      const email = (p.email ?? '').trim().toLowerCase();
-      if (email) return existingEmails.has(email) ? [] : [{ idOrEmail: email, roles: role }];
-      const userId = (p.user_id ?? '').trim();
-      if (userId) return existingUserIds.has(userId) ? [] : [{ idOrEmail: userId, roles: role }];
-      return [];
+      const idOrEmail = (p.email ?? '').trim().toLowerCase() || (p.user_id ?? '').trim();
+      return idOrEmail && !isMember(p) ? [{ idOrEmail, roles: role }] : [];
     });
     // On a project, picked teams travel as teams (``team-<id>``) in the same one share action. A conversation
     // admits each team or agent (a deployment) as one principal of its own, at the role its row carries.
@@ -466,13 +452,13 @@ export function MembersAvatarStack({
             </AvatarFallback>
           ) : (
             <AvatarFallback
-              className={`text-[10px] text-white ${avatarColorForParticipant(p, participantIsUser(p, localUser))}`}
+              className={`text-[10px] text-white ${avatarColorForParticipant(p, known(p).isMe)}`}
             >
               {participantInitials(p)}
             </AvatarFallback>
           )}
         </Avatar>
-        <NameWithSubtitle name={participantLabel(p)} subtitle={participantSubtitle(p)} contact={contact} />
+        <NameWithSubtitle name={contact.kind === 'person' ? known(p).name : participantLabel(p)} subtitle={participantSubtitle(p)} contact={contact} />
       </>
     );
     return (
@@ -585,7 +571,7 @@ export function MembersAvatarStack({
                       </AvatarFallback>
                     ) : (
                       <AvatarFallback
-                        className={`text-[10px] text-white ${avatarColorForParticipant(p, participantIsUser(p, localUser))}`}
+                        className={`text-[10px] text-white ${avatarColorForParticipant(p, known(p).isMe)}`}
                       >
                         {participantInitials(p)}
                       </AvatarFallback>

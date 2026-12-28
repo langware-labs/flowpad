@@ -34,6 +34,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import 
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import (
     ClaudeCLIStreamWorker,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.teammates import idle_teammates
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
     AgenticContext,
     AgentOptions,
@@ -557,6 +558,7 @@ class ClaudeDriver:
                 )
 
         worker = ClaudeCLIStreamWorker()
+        worker.launch_options = process.turn_launch_options(context.permission_mode, context.developer_instructions)
         composed = self.compose_prompt(instruction, process.get_agents_json())
 
         async def _strip_materialised_fork() -> None:
@@ -580,7 +582,11 @@ class ClaudeDriver:
 
         async def _after_turn() -> None:
             await _strip_materialised_fork()
-            await _fill_resolved_model_slug(process, self.transcript_path(process))
+            if not process.resolved_model_slug:
+                # The CLI can outlive its turn, so the row may have changed since ``process`` was read.
+                stored = await type(process).get_by_id(process.id) or process
+                await _fill_resolved_model_slug(stored, self.transcript_path(process))
+                process.resolved_model_slug = stored.resolved_model_slug
 
         # The three non-default arguments are claude's documented divergences;
         # each is explained once, on run_headless_turn's own docstring.
@@ -739,9 +745,15 @@ class ClaudeDriver:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""
         return goal_met(transcript_path)
 
-    def person_task_ids(self, transcript_path: Path) -> frozenset[str]:
-        """Background tasks the person's own ``!`` commands left running (``person_tasks``)."""
-        return person_task_ids(transcript_path)
+    def work_in_progress(self, transcript_path: Path, tasks: list[dict]) -> list[dict]:
+        """*tasks* less those a ``Stop`` hook lists as running that are not the session's work in progress:
+        the person's own ``!`` commands (``person_tasks``) and idle teammates (``teammates``)."""
+        types = {t["type"] for t in tasks}
+        by_person = person_task_ids(transcript_path) if "shell" in types else ()
+        idle = idle_teammates(transcript_path) if "teammate" in types else ()
+        return [
+            t for t in tasks if t["id"] not in by_person and not (t["type"] == "teammate" and t["description"] in idle)
+        ]
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session

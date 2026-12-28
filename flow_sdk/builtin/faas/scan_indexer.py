@@ -14,6 +14,7 @@ query+projection layer over it (mirrors ``project_list.list_projects_from_indexe
 from __future__ import annotations
 
 import asyncio
+import collections
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -55,6 +56,20 @@ PARENT_KEY_MAP: dict[str, str] = {
 }
 
 
+# Types whose ``modified_at`` is their file's own mtime, one record a file: the newest page of an
+# unfiltered listing is known before any record is read, so only that page's files are.
+_DATED_BY_FILE = frozenset({EntityType.CLAUDE_SESSION})
+
+# The records a listing read, and how many there are with those it left unread.
+Listing = collections.namedtuple("Listing", "items total_count")
+
+# What makes two scans the same scan.
+ScanRoot = collections.namedtuple("ScanRoot", "path record_type scope project_id")
+ScanKey = collections.namedtuple("ScanKey", "simple roots start end parent_id limit offset")
+
+_inflight_scans: dict[ScanKey, asyncio.Task[dict]] = {}
+
+
 def get_system_resource_type(simple_name: str) -> str:
     return f"{SYSTEM_RESOURCE_PREFIX}{simple_name}"
 
@@ -89,10 +104,15 @@ def _normalize(d: dict, simple: str, full: str) -> dict:
 
 async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str) -> list[dict]:
     """Project the terminal FSRefs of one type into deduped, normalized dicts."""
+    return (await _list_nodes(nodes, entity_type, simple, full)).items
+
+
+async def _list_nodes(nodes, entity_type: EntityType, simple: str, full: str, newest: int | None = None) -> Listing:
+    """``_project_nodes``, with the total. ``newest`` reads only the files changed last, that many."""
     info = SchemaRegistry.get(str(entity_type))
     from_disk = (info.listing_fn or info.from_disk_fn) if info else None
     if from_disk is None:
-        return []
+        return Listing(items=[], total_count=0)
     et = str(entity_type)
     out: list[dict] = []
     seen: set[str] = set()
@@ -142,11 +162,14 @@ async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str)
                 ",".join(item.duplicate_paths),
             )
 
+    kept = [found for found in resolved if (found[1], found[2]) not in duplicates]
+
     def _read_all() -> list[tuple[str, Any]]:
+        wanted = kept
+        if newest is not None:
+            wanted = sorted(kept, key=lambda found: _iso_mtime(found[0].path) or "", reverse=True)[:newest]
         read = []
-        for n, resolved_id, path in resolved:
-            if (resolved_id, path) in duplicates:
-                continue
+        for n, resolved_id, _path in wanted:
             try:
                 read.append((resolved_id, from_disk(n, resolved_id)))
             except Exception:
@@ -168,20 +191,26 @@ async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str)
                     continue
                 seen.add(rid)
             out.append(_normalize(d, simple, full))
-    return out
+    return Listing(items=out, total_count=len(out) if newest is None else len(kept))
 
 
 async def _walk_type_records(
     entity_type: EntityType, scoped_roots, simple: str, full: str
 ) -> list[dict]:
     """Run the indexer for one type and project every terminal FSRef to a dict."""
+    return (await _walk_listing(entity_type, scoped_roots, simple, full)).items
+
+
+async def _walk_listing(
+    entity_type: EntityType, scoped_roots, simple: str, full: str, newest: int | None = None
+) -> Listing:
     # Resolve the indexer first — building it imports ``registrations`` and
     # populates SchemaRegistry, so ``from_disk_fn`` lookup is order-independent.
     idx = get_shared_indexer()
     nodes = await idx.scan(
         IndexerOptions(types=[RecordType(str(entity_type))], roots=scoped_roots)
     )
-    return await _project_nodes(nodes, entity_type, simple, full)
+    return await _list_nodes(nodes, entity_type, simple, full, newest)
 
 
 def _in_window(modified_at: str | None, start: str | None, end: str | None) -> bool:
@@ -203,10 +232,37 @@ async def scan_resources_from_indexer(
     limit: int = 100,
     offset: int = 0,
 ) -> dict:
-    """Serve ``scan-resources`` from the indexer. Preserves the legacy envelope."""
+    """Serve ``scan-resources`` from the indexer, one scan per distinct request at a time.
+
+    A page opened again while its scans run awaits those scans: a second set would walk the same
+    folders beside them and starve every other request. The scan is a task of its own, so a caller
+    that goes away does not stop it for the others. Nothing is kept once it ends, result or error:
+    a later opening reads the disk as it is then.
+    """
+    window = time_window or {}
+    key = ScanKey(
+        simple=get_simple_resource_type(resource_type),
+        roots=None if scoped_roots is None else tuple(
+            ScanRoot(path=root.path, record_type=root.record_type, scope=root.scope, project_id=root.project_id)
+            for root in scoped_roots
+        ),
+        start=window.get("start"), end=window.get("end"), parent_id=parent_id, limit=limit, offset=offset,
+    )
+    scan = _inflight_scans.get(key)
+    if scan is None or scan.done() or scan.get_loop() is not asyncio.get_running_loop():
+        scan = asyncio.create_task(_scan_resources(resource_type, scoped_roots, time_window, parent_id, limit, offset))
+        _inflight_scans[key] = scan
+        scan.add_done_callback(lambda done: _inflight_scans.pop(key, None) if _inflight_scans.get(key) is done else None)
+    return await asyncio.shield(scan)
+
+
+async def _scan_resources(
+    resource_type: str, scoped_roots, time_window: dict | None, parent_id: str | None, limit: int, offset: int
+) -> dict:
     simple = get_simple_resource_type(resource_type)
     full = get_system_resource_type(simple)
 
+    unread = 0
     if simple == "project":
         from flow_sdk.builtin.faas.project_list import list_projects_from_indexer
         items = (await list_projects_from_indexer())["projects"]
@@ -218,7 +274,10 @@ async def scan_resources_from_indexer(
                 "error": f"Unknown type: {resource_type}",
                 "resource_type": resource_type,
             }
-        items = await _walk_type_records(entity_type, scoped_roots, simple, full)
+        page_only = entity_type in _DATED_BY_FILE and limit > 0 and not time_window and not parent_id
+        listing = await _walk_listing(entity_type, scoped_roots, simple, full, offset + limit if page_only else None)
+        items = listing.items
+        unread = listing.total_count - len(items)
 
     if time_window:
         start, end = time_window.get("start"), time_window.get("end")
@@ -231,7 +290,7 @@ async def scan_resources_from_indexer(
 
     items.sort(key=lambda x: x.get("modified_at") or "", reverse=True)
 
-    total_count = len(items)
+    total_count = len(items) + unread
     # limit <= 0 means "no limit" (return everything from offset).
     if limit and limit > 0:
         page = items[offset:offset + limit]

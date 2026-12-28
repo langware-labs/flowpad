@@ -224,3 +224,26 @@ async def test_a_list_asks_for_the_rows_that_have_an_edge_to_one_entity():
 def test_a_malformed_edge_test_is_refused_before_any_query(operands):
     with pytest.raises(ValueError):
         _edge(*operands)
+
+
+@async_context
+async def test_a_link_added_or_removed_is_said_for_both_ends():
+    from flow_sdk.tags import event_bus
+
+    conv = await Conversation(title="c").save()
+    peer = _tid("spec")
+    ends = {f"conversation:{conv.id}", f"spec:{peer.id}"}
+    heard: list[str] = []
+    off = event_bus.on("context.changed", lambda event: heard.append(event.target))
+    try:
+        conv.add_shared_context_entities(peer)
+        await conv.save()
+        assert set(heard) == ends and len(heard) == 2
+        conv.title = "renamed"
+        await conv.save()
+        assert len(heard) == 2
+        conv.remove_shared_context_entities(peer)
+        await conv.save()
+        assert set(heard[2:]) == ends
+    finally:
+        off()

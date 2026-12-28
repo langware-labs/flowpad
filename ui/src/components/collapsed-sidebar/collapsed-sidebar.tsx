@@ -270,11 +270,9 @@ export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
 
   return (
     <>
-      {/* z-50 keeps the rail above the content column. It used to also be the
-          number that let the bookmarks flyout (z-40) emerge from behind it;
-          that menu now hangs off the top bar's star and out-ranks the rail
-          deliberately (z-[60]), since it opens on the far side of the window. */}
-      <Sidebar collapsible="none" className={`relative z-50 flex ${RAIL_WIDTH_CLASS} flex-col border-e`}>
+      {/* z-40 keeps the rail above the content column, yet under a full-screen display:
+          that is z-40 too and later in the DOM, below the menus and tooltips (z-50). */}
+      <Sidebar collapsible="none" className={`relative z-40 flex ${RAIL_WIDTH_CLASS} flex-col border-e`}>
         <SidebarContent className="flex-1">
           <SidebarGroup className="px-0 pb-2 pt-0">
             <SidebarMenu>{items.map(renderItem)}</SidebarMenu>

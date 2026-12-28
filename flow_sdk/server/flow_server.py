@@ -113,6 +113,7 @@ class FlowServer:
         from .middleware.http_timing_middleware import HttpTimingMiddleware
         from .middleware.json_body_relabel_middleware import JsonBodyRelabelMiddleware
         from .middleware.request_transaction_middleware import RequestTransactionMiddleware
+        from .middleware.shared_read_middleware import SharedReadMiddleware
         from .middleware.state_key_middleware import StateKeyMiddleware
 
         # Added first, so it runs innermost: it reads the database only for a request the gate already let in.
@@ -121,6 +122,8 @@ class FlowServer:
         # Who made a request, for the "Made by" line of a hub error's details.
         app.add_middleware(CallerMiddleware)
         app.add_middleware(RequestTransactionMiddleware)
+        # Every open page asks the same thing at the same moment: they get one answer.
+        app.add_middleware(SharedReadMiddleware)
         # Inside CORS (so its refusal carries the CORS headers a cross-origin page needs to read the
         # reason) and outside the transaction: a page this machine did not open gets no API.
         app.add_middleware(StateKeyMiddleware)

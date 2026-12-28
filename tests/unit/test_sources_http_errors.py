@@ -33,6 +33,18 @@ def test_the_services_own_words_are_always_said():
     assert "daily quota used up" in str(error_for_status(429, reason="daily quota used up"))
 
 
+@pytest.mark.parametrize("kind, error, says_wait", [("insufficient_quota", Rejected, False), ("requests", SourceUnavailable, True)])
+def test_an_openai_account_out_of_credit_is_not_called_a_rate_limit(kind, error, says_wait):
+    from openai import RateLimitError
+
+    from flow_sdk.external_apis.voice.live import asking_openai
+    body = {"type": kind, "message": "You have no credits remaining."}
+    answer = httpx.Response(429, request=httpx.Request("POST", "https://x.test/"))
+    with pytest.raises(error, match="no credits remaining") as said, asking_openai():
+        raise RateLimitError("429", response=answer, body=body)
+    assert ("the next pass tries again" in str(said.value)) is says_wait
+
+
 # ── the provider's name, and the opt-in rate-limit wait ──
 import pickle  # noqa: E402
 

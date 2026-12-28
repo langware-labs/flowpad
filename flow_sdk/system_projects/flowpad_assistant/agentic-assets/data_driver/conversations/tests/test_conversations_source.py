@@ -85,6 +85,7 @@ class _Hub:
         self.threads: dict[str, list[dict]] = {k: list(v) for k, v in (threads or {}).items()}
         self.signed_in_agent = agent
         self.calls: list[Call] = []
+        self.handling: list[dict] = []
 
     @staticmethod
     def _route(entity_type: str, entity_id: str, action: str) -> None:
@@ -102,6 +103,9 @@ class _Hub:
     async def post(self, entity_type, payload, entity_id, action, *, sub_path=None):
         self.calls.append(Call("post", entity_type, entity_id, action, sub_path or ""))
         self._route(entity_type, entity_id, action)
+        if action == "mark_handling":
+            self.handling.append(payload)
+            return {"updated": payload["flow_message_ids"], "skipped": []}
         assert action == "add_message", f"test setup failure: unexpected post {entity_id}/{action}"
         if entity_id not in self.threads or payload.get("conversation_id") != entity_id:
             raise NotFound("no such conversation")
@@ -180,6 +184,18 @@ async def test_conformance(check):
             recipient=UserProfile(origin=probe.origin(PERSON), name="Alice"),
         )
     )
+
+
+async def test_the_conversation_hears_what_the_agent_does_with_a_message(hub):
+    async with ConversationsSource(SourceBinding(config={}), hub=hub) as source:
+        asked = source.origin(MSG["id"], CONVERSATION)
+        await source.show_work(asked, "file_read", "orders.csv")
+        await source.show_work(asked, None)
+    assert hub.handling == [
+        {"flow_message_ids": [MSG["id"]], "state": "working", "doing": "file_read", "detail": "orders.csv"},
+        {"flow_message_ids": [MSG["id"]], "handling": False},
+    ]
+    assert {c.entity_id for c in hub.posts()} == {CONVERSATION}
 
 
 class TestTheSource:

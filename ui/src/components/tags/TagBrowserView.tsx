@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, GitFork, RefreshCw } from 'lucide-react';
 import { ActionInfo, dataContext, dataManager, FlowMessage, TypeId } from '@sdk';
+import { useFollowRows } from '@sdk/react/hooks';
 import { useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
@@ -14,12 +15,14 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { messageLabel } from './tag-chip';
 import { TagBrowserMap } from './TagBrowserMap';
-import { TagCard, TagMark } from './TagCard';
+import { TagMark } from './quick/TagEditForm';
+import { TagCard } from './TagCard';
 import { TagMap } from './TagMap';
 import {
   BrowserFooter,
   BrowserSearch,
   BrowserSwitch,
+  TagBrowserLogo,
   Column,
   color,
   Namespace,
@@ -47,7 +50,6 @@ import {
   type TagBranch,
   type TagIndex,
 } from './tag-browser-model';
-import { useFollowRows } from './use-blocks';
 import './tag-browser.css';
 
 // Repeated leaf names can have thousands of parents. Open the page containing the selected path.
@@ -298,15 +300,7 @@ function Browser({ index, refresh, busy }: { index: TagIndex; refresh: () => voi
     <div className="tag-browser" data-testid="tag-browser">
       <header>
         <div className="tb-brand">
-          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true" strokeWidth="4" strokeLinecap="round">
-            {[6, 18, 30].map((y, i) => (
-              <g key={y} style={{ color: ['var(--tb-iris)', 'var(--tb-sky)', 'var(--tb-jade)'][i] }}>
-                <path d={`M4 18C17 18 16 ${y} 29 ${y}`} stroke="currentColor" />
-                <circle cx="29" cy={y} r="3.5" fill="currentColor" />
-              </g>
-            ))}
-            <circle cx="5" cy="18" r="4" fill="currentColor" />
-          </svg>
+          <TagBrowserLogo />
           <h1>
             <Trans>Tag browser</Trans>
           </h1>

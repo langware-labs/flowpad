@@ -28,9 +28,10 @@ from typing import Any, Dict, List, Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 
 
-class DeckTemplate(Entity):
+class DeckTemplate(OwnIcon, Entity):
     type: str = APIField(default="deck_template")
     title: str = APIField("")
     description: Optional[str] = APIField(None, blob=True)

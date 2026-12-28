@@ -37,7 +37,8 @@ Me: whose LinkedIn or WhatsApp it is is not the project's business. Any other da
 Project. The same rule holds off the form (`DataSource._resolve_scope_project`): an agent's source
 goes with its agent; a request that NAMES a project (the form's Project, `flow source create
 --project`) lands there; a script run from a project folder places a data source in that project but
-never a person's message channel. A source saved for Me is no part of any project's setup.
+never a person's message channel. A source saved for Me is no part of any project's setup;
+its keys are still read from the project its driver is installed in (`ingest/credentials.py:credentials_project`).
 
 The file (`DataSourceSpec`) is what a person authors and nothing the engine writes: status,
 health, the cursor, the next poll, discovered identities and inbound access (`allowed_senders`, `open_to_all`,
@@ -99,7 +100,7 @@ call, recorded with its date and reason in `EXCEPTIONS` in
 runtime cannot work out for itself. Two rules keep it that way:
 
 * **The class is authoritative for what it is.** Its family is the base it extends
-  (`ObjectSource` / `RecordSource` / `CalendarSource` / `MessageSource`), and traits (`durable_cursor`,
+  (`ObjectSource` / `RecordSource` / `EventChannel` / `MessageSource`), and traits (`durable_cursor`,
   `stamps_identity`, `open_inbound`, …) are ClassVars on the source class or its family; a manifest copy would be "authoritative-looking, owned by nobody, and
   silently corrected later". A `traits` key in a manifest is a **load error**.
 * **Presence beats declaration.** A capability is a protocol the class implements,
@@ -359,7 +360,7 @@ never a frontend table.
 | `provider` | `name` is the registry key |
 | `runtime` | the folder answers it (below) |
 | `traits` | ClassVars on the source class |
-| `payload` / `family` | the base the class extends (`ObjectSource` / `RecordSource` / `CalendarSource` / `MessageSource`); the row computes `family` |
+| `payload` / `family` | the base the class extends (`ObjectSource` / `RecordSource` / `EventChannel` / `MessageSource`); the row computes `family` |
 | `sends` | the class is a `MessageSource` implementing `Messaging` and `message_for`; the row computes it |
 | `needs_setup` | the class is `Verifiable` |
 | `account_key` VALUE | lives on the `DataSource` row; the manifest only marks WHICH form field supplies it |

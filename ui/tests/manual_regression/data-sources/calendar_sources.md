@@ -12,8 +12,8 @@ Automated (`calendar_sources.md.ts`). Every test also fails on a console error o
 
 test 1: nothing connected
 - [browser] the rail shows Calendar right under Stream Inbox; press it
-- [browser] Upcoming: "Nothing coming up" with "Connect Google Calendar"; the bar has the Flowpad and Automations marks
-- [browser] + offers calendar sources only: Google Calendar, no Slack or Gmail
+- [browser] Upcoming: "Nothing coming up" with "Connect Google Calendar" and "Connect Outlook Calendar"; the bar has the Flowpad and Automations marks
+- [browser] + offers calendar sources only: Google Calendar and Outlook Calendar, no Slack or Gmail
 
 test 2: add it, finish the sign-in later
 - [browser] Connect Google Calendar: name and calendar, no "Saved for"; add
@@ -21,8 +21,8 @@ test 2: add it, finish the sign-in later
 - [browser] the bar counts it in the yellow chip ("1 calendar needs attention"); the list is not replaced
 
 test 3: signed in, the entries arrive by day
-- [browser] with the sign-in there, open the setup from the chip: 4 of 4 set up; Done
-- [browser] the entries are listed under their days; an unanswered one says so; the past is under Past
+- [browser] with the sign-in there, open the setup from the chip: it closes itself once all is set up
+- [browser] with no refresh pressed, the entries are listed under their days; an unanswered one says so; the past is under Past
 
 test 4: one entry
 - [browser] press it: its time, place, people and answers, its source, Join meeting and Open in Google
@@ -30,6 +30,7 @@ test 4: one entry
 
 test 5: answer an invitation
 - [browser] two meetings today not answered: the rail's Calendar counts 2
+- [browser] the bar says "2 pending events"; it lists the two by time, and a line opens its event; with none left the button is gone
 - [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 1; still so after Refresh and a reload
 - [browser] No on the other: the counter is gone
 

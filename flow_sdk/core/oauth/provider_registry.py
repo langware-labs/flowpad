@@ -342,7 +342,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
             "offline_access",
             "User.Read",
         ),
-        # Teams channels (work/school accounts only) and Outlook mail.
+        # Teams channels (work/school accounts only), Outlook mail and Outlook Calendar.
         optional_scopes=(
             "Team.ReadBasic.All",
             "Channel.ReadBasic.All",
@@ -350,6 +350,8 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
             "ChannelMessage.Send",
             "Mail.ReadWrite",
             "Mail.Send",
+            "Calendars.Read",
+            "Calendars.ReadWrite",
         ),
         endpoints=OAuthEndpoints(
             # `common` covers any work/school tenant. A single-tenant app

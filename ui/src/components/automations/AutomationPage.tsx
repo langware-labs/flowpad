@@ -9,7 +9,7 @@
  * A file-defined automation saves to its trigger.json (the backend routes it);
  * Flowpad's own are read-only here but can still be checked and run.
  */
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Trigger, type AutomationKind, type ITrigger } from '@sdk';
 import { ArrowLeft, CheckCircle2, FileJson, FlaskConical, FolderOpen, Lock, Save, Trash2 } from 'lucide-react';
@@ -92,7 +92,7 @@ export function AutomationPage({ route }: { route: AutomationsRoute }) {
 }
 
 function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const words = useAutomationWords();
   const { navigation } = useDockNavigation();

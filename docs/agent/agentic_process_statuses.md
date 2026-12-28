@@ -55,7 +55,10 @@ api_timeout  unknown
   While that list is not empty, `fetch_worker_status` returns `background_work`
   in place of `complete`. Each piece of work wakes the worker when it ends, and
   that turn's `Stop` reports the shorter list, so the status reaches `complete`
-  by itself. The list is stamped with the worker that reported it and is
+  by itself. Two things Claude lists as running are left out, because they are not
+  the session's work in progress (the driver's `work_in_progress`): a `!` command
+  the person started, and a teammate that is idle (it stays listed until it is
+  shut down). The list is stamped with the worker that reported it and is
   ignored after a restart. The turn IS over: `busy` is false, the session takes
   input, and `is_turn_over` / `isWorkerTurnOver` (terminal or `background_work`)
   is what a turn waiter keys on. It is in no helper set.
@@ -105,9 +108,12 @@ background work running in stays alive after it answers (see the glossary's
 (worker registered, turn task still running) are ignored while the worker is
 `parked`, and `busy` is false. Without that the chat read "working" for as long as
 the background work ran, a message the user typed waited in the queue until it
-ended, and the report of the work finishing could not reach them. The serialized
+ended, and the report of the work finishing could not reach them. The same holds for a
+worker that stays only until the session's title is made, and for either one while its
+process exits. The serialized
 `background_work` field says *why* a not-busy process still holds a worker; the UI
-reads it for the "Background tasks" chip and its stop button (`stop-background`).
+reads it for the "Background tasks" chip and its stop button (`stop-background`). It is
+false for a worker that only waits for the title.
 
 `is_turn_busy` is the single source consumed by:
 - the serialized `busy` field (`busy` ⇔ `is_turn_busy`),

@@ -237,20 +237,22 @@ describe('the conversation strip', () => {
     const a = strip({ state: 'open', until: inAnHour() });
     const banner = screen.getByTestId('remote-control-banner');
     expect(banner.getAttribute('data-state')).toBe('open');
-    expect(banner.textContent).toBe('Open · 59 min leftLock');
+    expect(banner.textContent).toBe('MacBook-Pro-2 is open · 59 min leftLock');
     fireEvent.click(screen.getByTestId('remote-control-banner-lock'));
     expect(a.lock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['you', false, 'Locked · you locked itUnlock'],
-    ['machine', true, 'Locked at the machineUnlock'],
-    ['expired', true, 'Locked · the time ended. The assistant is still working on your machine.Unlock'],
-    ['expired', false, 'Locked · the time ended.Unlock'],
-    [null, false, 'LockedUnlock'],
+    ['you', false, 'you locked it'],
+    ['machine', true, 'at the machine'],
+    ['expired', true, 'the time ended. The assistant is still working on your machine.'],
+    ['expired', false, 'the time ended'],
+    [null, false, ''],
   ] as const)('locked (%s, working: %s)', (why, running, text) => {
     strip({ state: 'locked', why, running });
-    expect(screen.getByTestId('remote-control-banner').textContent).toBe(text);
+    expect(screen.getByTestId('remote-control-banner').textContent).toBe(
+      `MacBook-Pro-2 is locked${text && ` · ${text}`}Unlock`,
+    );
   });
 
   it('Unlock opens the sheet and unlocks for the chosen hours', async () => {
@@ -267,7 +269,7 @@ describe('the conversation strip', () => {
     cleanup();
     strip({ state: 'disconnected' });
     expect(screen.getByTestId('remote-control-banner').textContent).toBe(
-      'Disconnected · the machine is off, or Flowpad is closed on it.Refresh',
+      'MacBook-Pro-2 is off, or Flowpad is closed on itRefresh',
     );
   });
 });

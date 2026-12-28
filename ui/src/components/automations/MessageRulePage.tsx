@@ -13,7 +13,7 @@
  * person can. On its own, the page has the Vibe button that opens it beside one.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, Trigger, TypeId, messageRuleFields, parseTarget, stepsOfThen, type AutomationForm, type AutomationProposal, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
+import { FlowMessage, Trigger, TypeId, messageRuleFields, parseTarget, stepsOfThen, swapTag, tagIsWithin, type AutomationForm, type AutomationProposal, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@src/components/ui/button';
@@ -51,11 +51,12 @@ import { notify } from '@src/notifications';
 import { messageRecipeById } from './automation-recipes';
 import { pillClass } from './Pills';
 import type { AutomationsRoute } from './automations-pointer';
-import { TagInput } from '@src/components/tags/TagInput';
+import { TagField } from '@src/components/tags/quick/TagField';
 import { ThenSteps } from './ThenSteps';
 import { ThenStepsEditor, missingInSteps, useStepKindWords } from './ThenStepsEditor';
 import { EntityChip } from '@src/components/conversation/EntityChip';
-import { tagChipStyle, useTagDefinitions } from '@src/components/tags/MessageTags';
+import { useTagDefinitions } from '@src/components/tags/MessageTags';
+import { tagChipStyle } from '@src/components/tags/tag-chip';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
 import { automateMessageTask } from '@src/components/conversation/AutomateMessage';
 import { VibeButton } from '@src/components/vibe-button/VibeButton';
@@ -205,6 +206,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const draft = loaded?.draft ?? null;
   const setDraft = (patch: Partial<Draft>) => setLoaded((l) => (l ? { ...l, draft: { ...l.draft, ...patch } } : l));
+  const setTags = (message_tags: string[]) => setDraft({ message_tags });
   // The default name's right-hand side: the first agent, else what the first step does.
   const firstAgent = draft?.steps.find((s) => s.kind === 'run_agent')?.agent;
   const agentName =
@@ -446,9 +448,17 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
                   <Trans>a message is tagged</Trans>
                 </span>
                 <span data-testid="message-rule-tags" className="min-w-[8rem] rounded-md border border-border px-1.5 py-0.5" title={t`Includes the tags under it. Runs once per message.`}>
-                  <TagInput tags={draft.message_tags}
-                    onAdd={(tag) => { if (!readOnly) setDraft({ message_tags: [...draft.message_tags, tag] }); }}
-                    onRemove={(tag) => { if (!readOnly) setDraft({ message_tags: draft.message_tags.filter((value) => value !== tag) }); }} />
+                  <TagField
+                    tags={draft.message_tags}
+                    readOnly={readOnly}
+                    onAdd={(tag) => setTags([...draft.message_tags, tag])}
+                    onReplace={(old, next) => setTags(swapTag(draft.message_tags, old, next))}
+                    onRenamed={(was, now) =>
+                      // The ones under it moved along. A saved rule was changed with everything else; this is the form.
+                      setTags(draft.message_tags.map((tag) => (tagIsWithin(tag, was) ? now + tag.slice(was.length) : tag)))
+                    }
+                    onRemove={(tag) => setTags(draft.message_tags.filter((value) => value !== tag))}
+                  />
                 </span>
                 <span className="text-muted-foreground">
                   <Trans>on</Trans>

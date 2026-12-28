@@ -29,6 +29,7 @@ DATA_DRIVER = TypeInfo(
     creatable=False,
     asset_class="repo",
     family="data_driver",
+    runs_when_installed="flowpad",
     retired_files=tuple((name, RETIRED_RUNTIME_UPGRADE) for name in RETIRED_RUNTIME_FILES),
     asset_spec=DataDriverSpec,
     fts_content=("name", "description"),

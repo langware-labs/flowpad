@@ -31,13 +31,12 @@ async function fetchFromBackend(): Promise<LocalUser | null> {
   const cloud = cloudLocalUser();
   if (cloud) return cloud;
   // Match the backend convention: local user has uname === 'local'.
-  // (User.isLocal checks the email domain, which doesn't match when git config sets a real email.)
   if (dataContext.user?.uname === 'local') {
     return { id: dataContext.user.id ?? '', name: (dataContext.user as any).name ?? '' };
   }
   try {
     const users = await dataManager.query(new QueryRequest({ type: User.type }));
-    const local = (users as User[]).find((u) => u.uname === 'local');
+    const local = (users as User[]).find((u) => u.isLocal);
     if (local) return { id: local.id ?? '', name: local.name ?? '' };
   } catch {
     // ignore

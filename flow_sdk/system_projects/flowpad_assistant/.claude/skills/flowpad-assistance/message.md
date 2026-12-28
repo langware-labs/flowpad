@@ -229,6 +229,21 @@ Report the message id and what the recipient can now do with it (download, run t
 If `delivery_status` stays `created` or `body_status` stays `uploading`, report that honestly —
 do not mark the send verified.
 
+## An asset for the people in it
+
+"Give Dana the release-notes skill", "this conversation needs that agent", "ask who has the app": not an attachment.
+Everyone then sees one line for the asset — who needs it, who has it, Install:
+
+```bash
+flow conversation asset share   <conversation> skill-<uuid>     # give it, with what it needs to work
+flow conversation asset need    <conversation> agent-<uuid>     # the conversation needs it
+flow conversation asset list    <conversation>                  # each asset named here, and its state on this machine
+flow conversation asset request <conversation> <typeid from list>   # ask everyone; installs by itself once shared
+```
+
+`--text "<words>"` says it as the user's own message too. `install` and `remove` act on this machine: only when the
+user asks.
+
 ## A task in the conversation
 
 A conversation can hold tasks (a help request, a task made from a message). **A message changes a task only
@@ -262,7 +277,9 @@ The outcome words:
   and/or `--description "<markdown>"` (`--description -` reads stdin). It reaches the other person and is
   said in the conversation ("<title> · Description updated"). **Never edit a shared task's `task.md` and
   re-index it**: that change stays on this machine, tells nobody, and the next sync puts the old status back.
-- `flow conversation close` / `solved` are a help-desk ticket's: on any other conversation they refuse.
+- Ending a conversation: `flow conversation close <id> ["last words"]` hangs up a call, closes a help-desk ticket,
+  and marks a channel's chat (WhatsApp, email …) ended until somebody writes again. It refuses Flowpad's own chats:
+  a task there is closed by its id. `flow conversation solved` is a help-desk ticket's only.
 
 ## Error map
 

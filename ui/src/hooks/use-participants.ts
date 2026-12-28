@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react';
 import {
-  dataContext,
   REMOTE_CONTROL_ASSISTANT_NAME,
   REMOTE_CONTROL_CHANNEL,
   User,
@@ -12,8 +11,7 @@ import {
   type TypeId,
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
-import { useContacts } from '@src/components/contact-picker/use-contacts';
-import { addPersonContact, findContact } from '@src/components/contacts/person';
+import { addPersonContact, usePeople } from '@src/components/contacts/person';
 import { isListedChannel, sourcesQuery, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { personName } from '@src/components/conversation/participant-display';
@@ -61,37 +59,32 @@ export function useParticipants(
 ): Participant[] {
   const isChannel = !!conversation?.isChannel;
   const { members } = useMembers(isChannel ? null : typeId);
-  const { contacts } = useContacts(undefined, withTrust);
+  const known = usePeople(withTrust);
   const { localUser } = useLocalUser();
   const { cloudUser } = useAuth();
-  // Every id this account goes by: the cloud user, and the backend's local user.
-  const cloudId = cloudUser?.id;
-  const localId = localUser?.id;
-  const bootstrapId = dataContext.bootstrapInfo?.user?.id;
   const channel = conversation?.channel ?? '';
+  const addressKind = conversation?.channel_spec?.address_kind;
   const profiles = conversation?.participants;
   const addresses = conversation?.address;
 
   return useMemo(() => {
-    const isMe = (id: string | null | undefined) => !!id && [cloudId, localId, bootstrapId].includes(id);
     if (isChannel) {
       // A conversation stamped before names were kept has only its bare addresses.
       const people = profiles?.length
         ? profiles
         : (addresses ?? []).map((address) => ({ channel, address, name: null }));
       return people.map((p) => {
-        const contact = findContact(contacts, { channel: p.channel, address: p.address });
-        const name = (p.name ?? contact?.name ?? '').trim() || p.address;
+        const who = { channel: p.channel, address: p.address, address_kind: addressKind };
+        const { name, contact, trusted, isMe } = known({ ...who, name: p.name });
         return {
           key: `${p.channel}:${p.address}`,
           name,
           address: p.address,
           channel: p.channel,
           saved: contact,
-          trusted: !!contact?.trusted,
-          // A help desk addresses its people by hub id, the user among them.
-          isSelf: isMe(p.address),
-          contact: { kind: 'person', name, channel: p.channel, address: p.address },
+          trusted,
+          isSelf: isMe,
+          contact: { kind: 'person', ...who, name },
         };
       });
     }
@@ -114,30 +107,31 @@ export function useParticipants(
     }
     return members.map((m, i) => {
       const member = contactFromMember(m);
-      const person = member.kind === 'person';
-      const saved = person ? findContact(contacts, { user_id: m.user_id, email: m.email }) : undefined;
-      const name = person ? personName(m) : (m.name ?? '').trim() || personName(m);
+      const person = member.kind === 'person' ? known(member) : null;
+      const name = person?.name ?? ((m.name ?? '').trim() || personName(m));
       return {
         key: m.user_id || (typeof m.id === 'string' && m.id) || m.email || String(i),
         name,
         address: m.email ?? '',
         channel,
         userId: m.user_id ?? undefined,
-        saved,
+        saved: person?.contact,
         // An agent, a team: added by a member, trusted through them — no trust mark of its own.
-        trusted: person ? !!saved?.trusted : true,
-        isSelf: isMe(m.user_id) || saved?.uname === 'local',
+        trusted: person?.trusted ?? true,
+        isSelf: !!person?.isMe,
         contact: { ...member, name },
       };
     });
-  }, [isChannel, profiles, addresses, members, contacts, channel, cloudId, localId, bootstrapId, cloudUser, localUser]);
+  }, [isChannel, profiles, addresses, members, known, channel, addressKind, cloudUser, localUser]);
 }
 
-/** The user's trust in a person: trust a participant (added to the contacts when new), or flip a contact. */
+/** The user's trust in a person: somebody new is added to the contacts, and an account of a contact's that is not on
+ *  their card yet is put there. */
 export function useTrust() {
   const trust = useCallback(async (p: Participant): Promise<void> => {
-    if (p.saved) return p.saved.setTrusted(true);
-    if (p.contact.kind === 'person') await addPersonContact(p.contact, true);
+    if (p.contact.kind !== 'person') return;
+    if (p.saved?.holds(p.contact)) await p.saved.setTrusted(true);
+    else await addPersonContact(p.contact, true);
   }, []);
   return { trust };
 }

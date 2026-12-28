@@ -62,6 +62,7 @@ async def test_an_event_made_here_is_kept_and_takes_an_answer_that_arrives():
     await _arrives(EventAnswer(event_id="another@flowpad", attendee=MAYA.address, answer="declined"))
     await _arrives(EventAnswer(event_id=kept.data.uid, attendee=MAYA.address, answer="accepted"))
     assert await pulled() == [("Pricing review", "accepted")]
+    await calendar.delete()  # a person has one: a later test's invitations would land on this one
 
 
 @async_context
@@ -90,3 +91,4 @@ async def test_an_invitation_that_arrives_is_an_entry_to_answer(monkeypatch):
     # An invitation that does not name this person is not theirs.
     other = invite.model_copy(update={"event_id": "e2@flowpad", "attendees": [MAYA]})
     assert await event_invites.take(await _arrives(other)) is False
+    await calendar.delete()

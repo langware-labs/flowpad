@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from functools import partial
 
 from sqlalchemy import select
 
@@ -20,7 +21,7 @@ from flow_sdk.api.api_types.identifier import is_valid_uuid, mint_uuid
 from flow_sdk.db.drivers.sqlite.connection import RelationshipSchema
 from flow_sdk.flowpad_types.enums import BuiltInRelationshipTypes
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
+from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_CHANGED, CONTEXT_VIA_KEY, ContextVia
 
 CONTEXT_TYPE = BuiltInRelationshipTypes.Context.value
 
@@ -115,16 +116,26 @@ def context_entries(data: Mapping | str | None, declared: Mapping[str, str]) -> 
     return out
 
 
-async def sync_context_rows(session, entity, stored: str | None, new_data: Mapping | str | None) -> None:
+async def announce_context_changed(ends: set[tuple[str, str]]) -> None:
+    """Say ``context.changed`` for each of ``ends``."""
+    from flow_sdk.tags import event_bus, ws_forward  # noqa: PLC0415
+    from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
+
+    for end in ends:
+        ws_forward.on_app_loop(partial(event_bus.emit, CONTEXT_CHANGED, target_of(*end), {}))
+
+
+async def sync_context_rows(session, entity, stored: str | None, new_data: Mapping | str | None) -> set[tuple[str, str]]:
     """Bring ``entity``'s outgoing context rows in step with ``new_data`` (same session as the save).
-    ``stored`` is the row's data JSON before this save, ``None`` for a new row.
+    ``stored`` is the row's data JSON before this save, ``None`` for a new row. Answers both ends
+    ``(type, id)`` of every entry added or removed, for ``announce_context_changed`` once it is committed.
 
     Writes ``RelationshipSchema`` rows directly, not through the relationship API: they must share
     the save's own transaction. Nothing caches these rows, so no cache is invalidated here."""
     declared = declared_context_fields(type(entity))
     wanted = context_entries(new_data, declared)
     if wanted == context_entries(stored, declared):
-        return
+        return set()
     from_type, from_id = (entity.type or entity.get_type()).lower(), str(entity.id)
     wanted = {key: value for key, value in wanted.items() if key[1] != from_id}
     rows = (
@@ -135,6 +146,7 @@ async def sync_context_rows(session, entity, stored: str | None, new_data: Mappi
     have = {(row.to_type, row.to_id, (json.loads(row.data) if row.data else {}).get("kind", "")): row for row in rows}
     now = datetime.now(UTC)
     by = getattr(entity, "updated_by", None) or getattr(entity, "created_by", None)
+    moved = {key[:2] for key in have.keys() ^ wanted.keys()}
     for (to_type, to_id, kind), (role, via) in wanted.items():
         held = have.pop((to_type, to_id, kind), None)
         if held is None:
@@ -147,3 +159,4 @@ async def sync_context_rows(session, entity, stored: str | None, new_data: Mappi
             held.data, held.updated_date, held.updated_by = json.dumps(updated), now, by
     for row in have.values():
         await session.delete(row)
+    return moved | {(from_type, from_id)} if moved else moved

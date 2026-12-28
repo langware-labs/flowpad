@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime, timezone
@@ -263,12 +264,21 @@ class SlackSource(MessageSource):
     # Signed in as a person, the account is shared: what that person types is answered, only the
     # agent's own replies (``sent_by_us``) are not. See ``agent_serve.answer``.
     answers_its_account = True
+    proves_sender = True
     #: While someone waits on the channel (an agent serving it, a viewer), poll it this often. Slack's
     #: ``conversations.history`` allows ~50 calls a minute; 5s is 12, or 24 (a pass makes one, two while a burst
     #: is still unread or the channel has older roots to look under), plus one ``conversations.replies`` per
     #: thread with a new reply.
     attention_poll_seconds = 5
     connection = "slack"
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        """The member id, when the token is a person's: a bot's token names its bot id (``B…``) beside the user it
+        posts as (``whoami``)."""
+        named = binding.account_identities
+        return () if any(re.fullmatch(r"B[A-Z0-9]{5,}", i) for i in named) else tuple(
+            i for i in named[:1] if re.fullmatch(r"[UW][A-Z0-9]{5,}", i))
 
     @classmethod
     async def profile(cls) -> dict:

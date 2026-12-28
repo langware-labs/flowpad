@@ -37,6 +37,7 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Iterator, Mappi
 
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources.base import on_stop, positive_int
+from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
@@ -178,6 +179,10 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         calls=Calls.NONE,
         account_key="address",
     )
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        return tuple(a for a in (str(binding.config.get("address") or "").strip(),) if a)
 
     async def _open(self) -> None:
         await super()._open()

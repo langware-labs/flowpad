@@ -18,11 +18,17 @@ const ctx = vi.hoisted(() => ({
 }));
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ctx }));
 const shown = vi.hoisted(() => new Map<string, string>());
+const own = vi.hoisted(() => new Map<string, { icon: string }>());
+vi.mock('@src/hooks/use-nano-app', () => ({ useNanoApp: () => null }));
 vi.mock('@src/hooks/use-shown-types', () => ({
   useShownType:
     () =>
     (type: string, { id }: { id: string }) =>
       shown.get(id) ?? type,
+  useOwnIcon:
+    () =>
+    ({ id }: { id: string }) =>
+      own.get(id) ?? null,
 }));
 import { dataManager, Tab, tabManager, TypeId } from '@sdk';
 import { canonicalWikiWord } from '@src/navigation/asset-doc-pointer-grammar';
@@ -120,8 +126,14 @@ describe('useEntityBreadcrumbs', () => {
       return { pointer: app.toString(), tabHash: 'tab-1', targetTypeId: app, viewType: 'app', options: { subject: DATASET } } as never;
     };
 
+    own.set(new TypeId(DATASET).id, { icon: 'Rocket' });
     const fromBrowser = renderHook(() => useEntityBreadcrumbs(openOn(BROWSER)));
     await waitFor(() => expect(fromBrowser.result.current.crumbs[1].pointer?.toUrl()).toContain(EDITOR.toString()));
+
+    // Its own icon, and a click on it changes the dataset's, not the app's.
+    expect(fromBrowser.result.current.crumbs[1].Icon).toBe(lucideByName('Rocket'));
+    expect(fromBrowser.result.current.crumbs[1].iconFor?.toString()).toBe(DATASET);
+    own.clear();
 
     const fromEditor = renderHook(() => useEntityBreadcrumbs(openOn(EDITOR)));
     await waitFor(() => expect(fromEditor.result.current.crumbs[1].label).toBe('SmartNavigator'));

@@ -823,8 +823,26 @@ def start_monitor_detached(port: int) -> int:
     return child.pid
 
 
+def _is_this_instances(monitor: psutil.Process) -> bool:
+    """Whether *monitor* was started as this instance, by the name and the Flowpad home in its env.
+
+    A port is not an owner: an instance with no record falls back to prod's port, and a Flowpad session
+    carries prod's, so ``flow stop`` there ended prod's monitor. An unreadable env is not ours.
+    """
+    from flow_sdk.instance_settings import get_instance_settings
+
+    try:
+        env = monitor.environ()
+    except (psutil.Error, SystemError, OSError):
+        return False
+    user_home = env.get("USERPROFILE" if os.name == "nt" else "HOME") or Path.home()
+    flow_home = Path(env.get("FLOW_HOME") or Path(user_home) / ".flow")
+    settings = get_instance_settings()
+    return (env.get("FLOW_INSTANCE") or "prod", flow_home) == (settings.instance_name, settings.flow_home)
+
+
 def _scan_for_monitors(port: int) -> list[int]:
-    """Pids of every ``flow_sdk.server.launch <port>`` process other than ourselves.
+    """Pids of this instance's ``flow_sdk.server.launch <port>`` processes other than ourselves.
 
     The fallback that depends on neither server.json nor the sidecar: a
     monitor from before the lock existed, started by any launcher, is still
@@ -837,7 +855,7 @@ def _scan_for_monitors(port: int) -> list[int]:
             cmd = proc.info["cmdline"] or []
             if proc.info["pid"] != me and _MONITOR_CMD_MARKER in cmd:
                 idx = cmd.index(_MONITOR_CMD_MARKER)
-                if idx + 1 < len(cmd) and cmd[idx + 1] == wanted:
+                if idx + 1 < len(cmd) and cmd[idx + 1] == wanted and _is_this_instances(proc):
                     found.append(proc.info["pid"])
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue

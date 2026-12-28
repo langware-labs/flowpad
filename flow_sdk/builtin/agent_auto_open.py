@@ -100,12 +100,13 @@ def rebase_auto_open(entries: list[DockPointerSpec] | None, *, roots: dict[str, 
     return tabs
 
 
-async def open_auto_tabs(process: "AgenticProcess", tabs: list[AutoOpenTab], *, resume: bool = False) -> None:
+async def open_auto_tabs(process: "AgenticProcess", tabs: list[AutoOpenTab]) -> None:
     """Open ``tabs`` as tabs of the session's Vibe workspace (children of its own tab).
 
-    Each is an ordinary workspace tab, idempotent by identity, so a resumed session
-    (``resume=True``) gets only what is not open yet. The first is SELECTED (shown)
-    only when the session shows nothing yet — a resume never steals the display."""
+    Each is an ordinary workspace tab, idempotent by identity, so a resumed session gets
+    only what is not open yet. The first is SELECTED (shown) only when the session shows
+    nothing yet: a resumed session keeps its display, and so does one that starts with a
+    page of its own (a Vibe button's)."""
     if not tabs:
         return
     from flow_sdk.builtin.tab import broadcast_tabs_changed, ensure_tab  # noqa: PLC0415
@@ -131,7 +132,7 @@ async def open_auto_tabs(process: "AgenticProcess", tabs: list[AutoOpenTab], *, 
         )
     # What a Vibe worker is told is already open (``auto_open_prompt_block``).
     process.context_data = {**(process.context_data or {}), "auto_open": auto_open_commands(tabs)}
-    if resume and (process.context_data or {}).get("last_shown"):
+    if (process.context_data or {}).get("last_shown"):
         await process.save()
     else:
         first = tabs[0]

@@ -1,5 +1,5 @@
 import { ImageUp, Trash2 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { AGENT_AVATAR_REF } from '@sdk';
 
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -9,6 +9,8 @@ import { EmojiGrid, ICON_PICKER_EMOJI, IconGrid } from '@src/components/ui/icon-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 
 export interface AgentAvatarPickerProps {
+  /** Stands beside the icon search. */
+  action?: ReactNode;
   value?: string | null;
   onValueChange: (value: string | null) => void | Promise<void>;
   onImageSelected: (file: File) => void | Promise<void>;
@@ -25,6 +27,7 @@ function tabFor(value: string | null | undefined): 'icon' | 'emoji' | 'image' {
 
 /** Agent identity picker: one tab row (icon / emoji / image) and the circle's color. */
 export function AgentAvatarPicker({
+  action,
   value,
   onValueChange,
   onImageSelected,
@@ -49,7 +52,7 @@ export function AgentAvatarPicker({
           </TabsTrigger>
         </TabsList>
         <TabsContent value="icon" className="mt-2">
-          <IconGrid value={value} onChange={(next) => void onValueChange(next)} />
+          <IconGrid value={value} onChange={(next) => void onValueChange(next)} action={action} />
         </TabsContent>
         <TabsContent value="emoji" className="mt-2">
           <EmojiGrid value={value} onChange={(next) => void onValueChange(next)} />

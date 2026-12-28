@@ -1,4 +1,4 @@
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { t } from '@lingui/core/macro';
 import { PrefDataType, PrefInfo, PrefOption, soundService } from '@sdk';
 import { usePreference } from '@src/hooks/use-preference';
@@ -35,7 +35,7 @@ function resolveOptions(info: PrefInfo): PrefOption[] {
  * `dataType`, wired to {@link usePreference}, rendered as a shared {@link SettingRow}.
  */
 export function PrefControl({ info }: { info: PrefInfo }) {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const [value, setValue] = usePreference<unknown>(info.key);
   const id = `pref-${info.key}`;
   const row = (control: React.ReactNode, block = false) => (

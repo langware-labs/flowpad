@@ -21,7 +21,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { ViewType } from '@src/types/ViewType';
 import { needsRecap, type RecapReason, type RecapState, recapState } from './recap-state';
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileTasks, NewTaskDialog } from './MobileTasks';
 import { useRecapCalls } from './use-recap-calls';
 
@@ -53,7 +53,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const people = useTaskPeople();
   const { contacts } = useContacts();
   const { rows, incoming, local, loading, failed: loadFailed } = useMyVibeTasks();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const [creating, setCreating] = useState(false);
   const tab: 'needs-me' | 'open' = pointer === 'open' ? 'open' : 'needs-me';
   /** A recap runs an agent on this machine: only where it can run one (not on the hub). */
@@ -104,11 +104,12 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
     }
   };
 
+  /** A row opens its task. The hub keeps no task file, so its task page is empty: there it opens the conversation. */
   const openRow = (row: VibeTaskRow) =>
     navigation.openDock(
-      row.conversationId
+      page === PageId.HUB && row.conversationId
         ? DockPointer.forConversation(row.conversationId)
-        : DockPointer.forAssetEditorByTypeId('task', row.task.typeId),
+        : DockPointer.forTasks(row.task.id),
     );
 
   /** Who may own a task: the people on it, me, then the address book. */
@@ -253,7 +254,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
-                          {canOpenContact(people.person(taskAssignee(task)), people.me) && (
+                          {canOpenContact(people.person(taskAssignee(task))) && (
                             <DropdownMenuItem onSelect={() => setContactCard(people.person(taskAssignee(task)))} data-testid="open-contact">
                               <Trans>Open contact</Trans>
                             </DropdownMenuItem>

@@ -37,6 +37,7 @@ import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolb
 import { localAttachmentUrl, dockPointerForLocalFile } from './attachment-url';
 import { AttachmentDownloadWarning } from './AttachmentDownloadWarning';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { ICON_BY_TYPE } from './EntityChip';
 import { buildAssistancePrompt } from './prompt-building';
 import { conversationMessagesRequest } from './conversation-messages-query';
@@ -471,7 +472,7 @@ function SharedEntityRow({
     entity?.displayName ?? typeId.id,
   );
   const assetRef = (entity as unknown as { asset_ref?: string | null })?.asset_ref ?? undefined;
-  const Icon = ICON_BY_TYPE[typeId.type] ?? ExternalLink;
+  const Icon = useThingIcon()(typeId.type, { id: typeId.id });
   // Tasks in a parent/child relationship get a refined type label
   // ("Group Task" / "Member Task"); everything else uses the plain type word.
   const role =

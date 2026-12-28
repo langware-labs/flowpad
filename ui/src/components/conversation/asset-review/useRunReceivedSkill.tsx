@@ -1,13 +1,18 @@
 import { dataContext, dataManager, MessageAttachment, Project, TypeId } from '@sdk';
 import { useProject } from '@sdk/react/hooks';
 import { useLingui } from '@lingui/react/macro';
+import { Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@src/components/ui/button';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { launchVibeSessionForProject } from '@src/pages/flow-page/use-start-vibe-session';
 import { ProjectSelectorModal, projectListToSelectorItems } from '@src/components/project-selector';
 import { useEnsureProject } from '@src/components/project-selector/use-ensure-project';
 import { useAllProjects } from '@src/hooks/use-all-projects';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { StartingFor } from '@src/pages/hub-home/PhoneMachineCard';
+import { homeMachineUrl } from '@src/pages/hub-home/use-open-machine';
 import { buildSkillTestPrompt, resolveRunProjectId } from './test-prompt';
 
 /**
@@ -64,6 +69,56 @@ export function useRunReceivedSkill(): (args: {
       })();
     },
     [navigation, t],
+  );
+}
+
+/**
+ * "Run skill" on the cloud, where nothing runs: opens the person's home machine on this same conversation, in this
+ * tab, once it is up. Beside it: that the machine is starting, or that it could not.
+ */
+export function RunSkillOnHomeMachine({ conversationId }: { conversationId: string }) {
+  const { t } = useLingui();
+  const [since, setSince] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const start = () => {
+    setSince(Date.now());
+    setFailed(false);
+    homeMachineUrl(DockPointer.forConversation(conversationId).toUrl())
+      .then((url) => {
+        if (here.current) window.location.assign(url);
+      })
+      .catch((error: unknown) => {
+        console.error('[skill-run] the home machine did not open', error);
+        if (!here.current) return;
+        setSince(null);
+        setFailed(true);
+      });
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="sm" onClick={start} disabled={since !== null} data-testid="skill-run-home-machine">
+        <Play aria-hidden />
+        {t`Run skill`}
+      </Button>
+      {(since !== null || failed) && (
+        <span className="text-xs text-muted-foreground" role="status">
+          {since !== null ? (
+            <>
+              {t`Home machine`} · <StartingFor since={since} />
+            </>
+          ) : (
+            t`Your home machine could not start. Run the skill again to retry.`
+          )}
+        </span>
+      )}
+    </div>
   );
 }
 

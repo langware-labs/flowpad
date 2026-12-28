@@ -131,7 +131,7 @@ async function feedForm(page: Page, name: string) {
 /** Presses Add and leaves the dialog, whatever setup the source goes on to. */
 async function add(dialog: Locator) {
   await dialog.getByRole('button', { name: 'Add source' }).click();
-  const leave = dialog.getByRole('button', { name: /^(Done|Finish later)$/ });
+  const leave = dialog.getByRole('button', { name: 'Finish later' });
   await expect.poll(async () => !(await dialog.isVisible()) || (await leave.isVisible())).toBe(true);
   if (await leave.isVisible()) await leave.click();
   await expect(dialog).toBeHidden();

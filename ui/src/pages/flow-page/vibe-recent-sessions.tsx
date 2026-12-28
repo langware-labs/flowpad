@@ -5,12 +5,13 @@ import { useProject } from '@sdk/react/hooks';
 import { Trans } from '@lingui/react/macro';
 import { WorkerIcon, pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
-import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Checkbox } from '@src/components/ui/checkbox';
 import type { WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
 import { ALL_SCOPE_FILTER, defaultScopeFilter, type ScopeFilter } from '@src/lib/scope-filter';
-import { navigateToResult } from '@src/navigation/record-type-nav';
+import { navigateToResult, resultTypeId } from '@src/navigation/record-type-nav';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';
 import { useRecentActivity, type RecentActivityItem } from './use-recent-activity';
@@ -39,11 +40,12 @@ function ActivityRows({
   openSession: (entry: WorkerHistoryEntry) => void;
 }) {
   const { navigation } = useDockNavigation();
+  const thingIcon = useThingIcon();
 
   return (
     <div className="divide-y divide-border/60">
       {items.map((item) => {
-        const EntityIcon = item.kind === 'session' ? null : iconForType(item.result.record_type);
+        const EntityIcon = item.kind === 'session' ? null : thingIcon(item.result.record_type, { id: resultTypeId(item.result)?.id });
         // A session row and an edited-entity row are the SAME row — icon,
         // truncated title, right-aligned muted meta — differing only in what
         // fills those three slots and where a click goes. Derived here rather

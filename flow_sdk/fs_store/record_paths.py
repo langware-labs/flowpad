@@ -99,4 +99,4 @@ def is_record_dir(path: Path) -> bool:
     The naming-agnostic "is this a record?" test — replaces sniffing the folder
     name for the retired ``-@`` separator.
     """
-    return path.is_dir() and (path / _METADATA_JSON).is_file()
+    return (path / _METADATA_JSON).is_file()  # one stat: a file under ``path`` makes ``path`` a folder

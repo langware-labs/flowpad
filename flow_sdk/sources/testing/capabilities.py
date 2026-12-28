@@ -4,15 +4,35 @@ from __future__ import annotations
 
 from typing import Any
 
-from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Calls,
+    ChannelCapabilitiesSpec,
+    EventCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.files import FileSupport
+
+
+_OFF: dict[str, Any] = {
+    "arrival": frozenset(),
+    "edits": Seen.NEVER,
+    "deletes": Seen.NEVER,
+    "permalink": Link.NONE,
+    "verify": False,
+    "picker": False,
+    "account_key": "address",
+}
 
 
 def no_capabilities(**changes: Any) -> ChannelCapabilitiesSpec:
     """A channel that does nothing, with ``changes`` applied."""
     return ChannelCapabilitiesSpec(
         **{
-            "arrival": frozenset(),
+            **_OFF,
             "history": History.NONE,
             "threads": Threads.NONE,
             "thread_read": False,
@@ -27,14 +47,23 @@ def no_capabilities(**changes: Any) -> ChannelCapabilitiesSpec:
             "reactions_out": False,
             "reactions_per_actor": 0,
             "read_marking": False,
-            "edits": Seen.NEVER,
-            "deletes": Seen.NEVER,
             "echoes_sends": False,
-            "permalink": Link.NONE,
-            "verify": False,
-            "picker": False,
             "calls": Calls.NONE,
-            "account_key": "address",
+            **changes,
+        }
+    )
+
+
+def no_event_capabilities(**changes: Any) -> EventCapabilitiesSpec:
+    """A calendar that only stands there, with ``changes`` applied."""
+    return EventCapabilitiesSpec(
+        **{
+            **_OFF,
+            "answers": False,
+            "writes": False,
+            "repeats": False,
+            "cancelled": False,
+            "own_events": False,
             **changes,
         }
     )

@@ -48,15 +48,18 @@ logger = logging.getLogger(__name__)
 
 
 async def run_hub_catchup(reason: str) -> None:
-    """Pull the hub's conversation + invitation lists into the local store.
+    """Pull the hub's conversation + invitation lists into the local store, once the user's own accounts are on
+    their profile (``contacts.own``), signed in or not: what arrives is judged by them.
 
-    Awaited form. No cloud session → returns immediately: every hub call would
+    Awaited form. No cloud session → returns there: every hub call would
     401 and only add noise to the warnings popover.
     """
     from flow_sdk.app.actions.flow_message_action import handle_conversation_list  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.cli.auth.hub_login import hub_auth_available  # noqa: PLC0415
+    from flow_sdk.contacts.own import learn_accounts  # noqa: PLC0415
 
+    await learn_accounts()
     if not hub_auth_available():
         logger.debug("[stream-inbox] catch-up (%s) skipped — no cloud session", reason)
         return

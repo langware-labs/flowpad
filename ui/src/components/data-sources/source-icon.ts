@@ -16,9 +16,9 @@
 import type { LucideIcon } from 'lucide-react';
 import { DataSource, type DataDriver } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { lucideByName } from '@src/lib/lucide-by-name';
+import { isCustomIconName, lucideByName } from '@src/lib/lucide-by-name';
 
-type SpecGlyphs = Partial<
+export type SpecGlyphs = Partial<
   Pick<DataDriver, 'icon_name' | 'channel_icon_names' | 'channel_badge_icon_names' | 'group_icon_name'>
 >;
 
@@ -39,13 +39,21 @@ export function sourceIcon(spec: SpecGlyphs | null | undefined, channel: string 
  * glyph with its own as the badge; a channel the driver badges (`channel_badge_icon_names`: reached through a browser)
  * carries that badge; anything else is its plain glyph. One rule for the choice card and the row, so the
  * two cannot drift apart.
+ *
+ * `own` is the icon somebody gave this one source: it is the glyph, and the channel's mark is its badge ("Work
+ * WhatsApp" still reads as WhatsApp). Read it with `useSourceGlyphs`.
  */
 export function sourceGlyphs(
   spec: SpecGlyphs | null | undefined,
   channel: string | null | undefined,
+  own?: string | null,
 ): { Base: LucideIcon; Badge: LucideIcon | null } {
   const Glyph = sourceIcon(spec, channel);
   const group = spec?.group_icon_name;
+  if (own && isCustomIconName(own)) {
+    const brand = group || sourceIconName(spec, channel);
+    return { Base: lucideByName(own), Badge: brand ? lucideByName(brand) : null };
+  }
   if (group && group !== spec?.icon_name) return { Base: lucideByName(group), Badge: Glyph };
   const badge = channel ? spec?.channel_badge_icon_names?.[channel] : undefined;
   return { Base: Glyph, Badge: badge ? lucideByName(badge) : null };

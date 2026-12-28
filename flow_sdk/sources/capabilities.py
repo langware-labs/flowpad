@@ -1,9 +1,9 @@
-"""What a message channel can do, stated once: ``MessageChannel.capabilities``.
+"""What a channel can do, stated once: ``MessageChannel.capabilities`` and ``EventChannel.capabilities``.
 
 Every field is required. A channel says ``False`` / ``none`` for what it lacks, so a missing feature is a
 declaration and never a default; the driver loader refuses a class whose value disagrees with the
-protocols it implements (``flow_sdk.sources.families.capability_problems``), and the shared channel suite
-picks a channel's cases from it. The rules are ``docs/message_channels.md``.
+protocols it implements (``flow_sdk.sources.families.capability_problems``), and the shared suites pick a
+channel's cases from it. The rules are ``docs/message_channels.md`` and ``docs/event_channels.md``.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from flow_sdk.sources.files import FileSupport
 
 
 class Arrival(StrEnum):
-    """How a message reaches us."""
+    """How what the channel carries reaches us."""
 
     POLL = "poll"  # a pass reads the provider (``fetch``)
     PUSH = "push"  # the provider calls our webhook or endpoint
@@ -73,11 +73,28 @@ class Calls(StrEnum):
         return self in (Calls.WEBRTC, Calls.DIAL)
 
 
-class ChannelCapabilitiesSpec(DataSpec):
-    spec_kind: ClassVar[str] = "channel.capabilities"
+class CapabilitiesSpec(DataSpec):
+    """What every channel states, whatever it carries."""
+
+    spec_kind: ClassVar[str] = "source.capabilities"
 
     #: Empty: nothing arrives by itself (a channel that only sends).
     arrival: frozenset[Arrival]
+    #: Whether what somebody changes, or removes, at the provider reaches us.
+    edits: Seen
+    deletes: Seen
+    permalink: Link
+    verify: bool
+    picker: bool
+    #: The config key that names the account a source serves; "" when the credential is the account.
+    account_key: str
+
+
+class ChannelCapabilitiesSpec(CapabilitiesSpec):
+    """What a message channel can do."""
+
+    spec_kind: ClassVar[str] = "channel.capabilities"
+
     history: History
     threads: Threads
     #: One thread can be read alone (``fetch(narrow={"conversation": ...})``).
@@ -102,16 +119,37 @@ class ChannelCapabilitiesSpec(DataSpec):
     #: Reactions one person keeps on a message: 1 = a new one replaces; 0 = any number, or none at all.
     reactions_per_actor: int = Field(ge=0)
     read_marking: bool
-    edits: Seen
-    deletes: Seen
     #: A send comes back as a record of its own.
     echoes_sends: bool
-    permalink: Link
-    verify: bool
-    picker: bool
     calls: Calls
-    #: The config key that names the account a source serves; "" when the credential is the account.
-    account_key: str
 
 
-__all__ = ["Arrival", "Calls", "ChannelCapabilitiesSpec", "History", "Link", "People", "Seen", "Threads"]
+class EventCapabilitiesSpec(CapabilitiesSpec):
+    """What an event channel (a calendar) can do."""
+
+    spec_kind: ClassVar[str] = "event_channel.capabilities"
+
+    #: An invitation can be answered Yes / No / Maybe from here (``EntryAnswering``).
+    answers: bool
+    #: An event can be made, changed and removed from here (``Mutable``).
+    writes: bool
+    #: A repeating event is one entry per occurrence.
+    repeats: bool
+    #: A meeting its organizer called off stays on the calendar, marked cancelled.
+    cancelled: bool
+    #: The calendar Flowpad's own events live on, one per person and made by itself: there is no outside provider.
+    own_events: bool
+
+
+__all__ = [
+    "Arrival",
+    "Calls",
+    "CapabilitiesSpec",
+    "ChannelCapabilitiesSpec",
+    "EventCapabilitiesSpec",
+    "History",
+    "Link",
+    "People",
+    "Seen",
+    "Threads",
+]

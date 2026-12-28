@@ -5,7 +5,7 @@ interface Props {
   onTagsChange: (tags: string[]) => void;
 }
 
-/** The tag filter of an asset list: the shared tag field, so it suggests and converts like every other. */
+/** The tag filter of an asset list: what is typed becomes a valid tag, and the names in use are suggested. */
 export function TagFilterBar({ tags, onTagsChange }: Props) {
   return (
     <TagInput

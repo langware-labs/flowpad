@@ -34,7 +34,8 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { StreamInboxView } from '@src/components/stream-inbox-view/StreamInboxView';
 import { ownerOf, sourceConversationsRequest } from '@src/components/stream-inbox-view/channel-owner';
 import { BusStream } from '@src/components/automations/BusStream';
-import { sourceGlyphs } from './source-icon';
+import { EntityIconPicker, useCanSetIcon } from '@src/components/icons/EntityIconPicker';
+import { useSourceGlyphs } from './SourceGlyph';
 import { SourceActions, SourceSetupDetails, SourceStatusLine } from './source-parts';
 import { useSourceVerify } from './use-source-verify';
 import { SourceFiles } from './SourceFiles';
@@ -68,6 +69,8 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
   const [project] = useEntityBatch<Project>(Project.type, source?.project_id ? [source.project_id] : []);
   const { navigation } = useDockNavigation();
   const hosted = useHostedDatasets(source);
+  const glyphsOf = useSourceGlyphs();
+  const canSetIcon = useCanSetIcon(source?.typeId);
   if (!source) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="data-source-page-missing">
@@ -88,7 +91,7 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
   // this source falls to its first one.
   const advanced = !!tab || !!conversation;
   const active = tabs.some((x) => x.key === tab) ? (tab as SourceTab) : tabs[0].key;
-  const { Base, Badge } = sourceGlyphs(spec, source.channel);
+  const { Base, Badge } = glyphsOf(spec, source.channel, source.id);
   const owner = ownerOf(source);
   // An agent's source answers in the agent's stream inbox: its conversations open agent-scoped.
   const agentPrefix = `${Agent.type}-`;
@@ -116,7 +119,9 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={`data-source-page-${source.id}`}>
       <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border px-4 py-3">
-        <IconWithBadge Base={Base} Badge={Badge} className="size-7 shrink-0" />
+        <EntityIconPicker typeId={source.typeId} disabled={!canSetIcon} testId="source-icon" className="rounded-md p-1 hover:bg-muted disabled:hover:bg-transparent">
+          <IconWithBadge Base={Base} Badge={Badge} className="size-7 shrink-0" />
+        </EntityIconPicker>
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold">{source.name || source.provider}</h2>
           {advanced && (

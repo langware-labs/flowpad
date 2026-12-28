@@ -453,10 +453,11 @@ class DBDriver(Generic[RecordType]):
         raise NotImplementedError("get_all_rows is not implemented")
 
     async def count_entities_grouped_by_type(
-        self, scope: "ScopeFilter | None" = None, *, shown: bool = False
+        self, scope: "ScopeFilter | None" = None, *, shown: bool = False, types: Sequence[str] | None = None
     ) -> dict[str, int]:
         """Entity count per type, optionally narrowed by ``scope``. A type with no rows is absent.
-        ``shown`` counts by the type a row is shown as (``TypeInfo.view_of``)."""
+        ``shown`` counts by the type a row is shown as (``TypeInfo.view_of``). ``types`` are the only
+        types the caller needs; any other type may be absent."""
         raise NotImplementedError("count_entities_grouped_by_type is not implemented")
 
     async def fts_upsert(

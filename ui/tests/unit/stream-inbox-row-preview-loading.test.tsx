@@ -33,6 +33,7 @@ const rowProps = {
   cloudUserId: null,
   onVisibilityChange: vi.fn(),
   attributionFor: () => null,
+  known: () => ({ name: '', isMe: false, trusted: false }),
   refSetter: vi.fn(),
 };
 

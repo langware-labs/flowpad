@@ -1,4 +1,4 @@
-import { CHANNEL_ACT, type AppAction, type AppCall, type AppShown } from '@sdk/apps/conversation-app';
+import { CHANNEL_ACT, type ActionDone, type AppAction, type AppCall, type AppShown } from '@sdk/apps/conversation-app';
 import type { IActionSpec } from '@sdk/models/ChannelSpec';
 import { mayDo } from './actions';
 
@@ -23,6 +23,13 @@ function readCall(value: unknown): AppCall | undefined {
   return { name: value.name, args: isObject(value.args) ? value.args : {} };
 }
 
+function readDone(value: unknown): ActionDone | undefined {
+  if (!isObject(value)) return undefined;
+  const label = words(value.label, 60);
+  if (!label) return undefined;
+  return { label, at: typeof value.at === 'string' && !Number.isNaN(Date.parse(value.at)) ? value.at : undefined };
+}
+
 function readAction(value: unknown, rules: ShownRules, verbs: readonly IActionSpec[]): AppAction | null {
   if (!isObject(value)) return null;
   const id = words(value.id, 80);
@@ -35,6 +42,7 @@ function readAction(value: unknown, rules: ShownRules, verbs: readonly IActionSp
   }
   const label = words(value.label, 60);
   if (!id || !label || (act && !mayDo(act.name, rules.shipped))) return null;
+  const done = readDone(value.done);
   return {
     id,
     label,
@@ -45,6 +53,7 @@ function readAction(value: unknown, rules: ShownRules, verbs: readonly IActionSp
     when: value.when === 'ended' || value.when === 'open' ? value.when : 'any',
     done_mark: words(value.done_mark, 60),
     ...(act ? { act } : {}),
+    ...(done ? { done } : {}),
   };
 }
 
@@ -76,6 +85,7 @@ export function readShown(raw: unknown, rules: ShownRules): AppShown | null {
         .filter(([, list]) => list.length),
     ),
     panel: title ? { title, badge: typeof badge === 'number' && badge > 0 ? Math.floor(badge) : undefined } : null,
+    page: raw.page === true,
     fold: Array.isArray(raw.fold) ? [...new Set(raw.fold.filter(known))] : [],
   };
 }

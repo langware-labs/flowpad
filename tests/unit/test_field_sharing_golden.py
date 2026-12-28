@@ -422,7 +422,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             "flow_sdk.builtin.message_attachment",
             "MessageAttachment",
             {},
-            ["origin"],
+            # `kept_files`, `stands_for`, `published_by`: what this machine found and fetched when it installed.
+            ["kept_files", "origin", "published_by", "stands_for"],
             BASE_LOCAL_ONLY,
             [
                 "env_vars",
@@ -463,6 +464,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             # `archived_at`/`dismissed_at`: this viewer's own archive/dismiss — never travel.
             # `marks`: the chips a local source puts on the whole conversation — local.
             # `plan_sessions_indexed_at`: when this machine last linked plan sessions — local.
+            # `required_app`: which app here is the one the conversation needs — this machine's.
             # `attachment_count`: a projection of the messages' files, like `message_count`.
             [
                 "hub_updated_date",
@@ -491,6 +493,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "archived_at",
                 "dismissed_at",
                 "marks",
+                "required_app",
                 "plan_sessions_indexed_at",
             ],
             BASE_LOCAL_ONLY,
@@ -527,6 +530,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 # A list of profile values, and a projection like `unread_count`: only the trust recount writes it.
                 "participants",
                 "room",
+                "required_app",
                 "untrusted_count",
                 "blocked",
                 "sender_contact",

@@ -11,6 +11,7 @@ import asyncio
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Awaitable, Callable
 
+from flow_sdk.contacts.identity import keys_of, like_patterns
 from flow_sdk.schema.data_spec.compute_call_spec import CallRecord
 from flow_sdk.schema.data_spec.contact_match_spec import ContactMatchDigestSpec, ContactMatchPerson
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
@@ -54,7 +55,8 @@ async def match_digest(contact: "User", people: list["User"]) -> ContactMatchDig
     from flow_sdk.stream_inbox.trust import _messages_where  # noqa: PLC0415
 
     profile = contact.profiles[0]
-    wrote = [m for m in await _messages_where("sender", "$LIKE", f"%{profile.address}%") if contact.is_sender(m.sender)]
+    seen = await _messages_where("sender", "$LIKE", *like_patterns(keys_of([profile])))
+    wrote = [m for m in seen if contact.is_sender(m.sender)]
     wrote.sort(key=lambda m: str(m.sent_at or m.created_date or ""))
     return ContactMatchDigestSpec(
         channel=profile.channel, address=profile.address, display_name=contact.name or profile.name or "",
@@ -64,10 +66,11 @@ async def match_digest(contact: "User", people: list["User"]) -> ContactMatchDig
     )
 
 
-async def _restamp(*contacts: "User") -> None:
-    from flow_sdk.stream_inbox.trust import restamp_contacts  # noqa: PLC0415
+async def _restamp(contact: "User | None") -> None:
+    from flow_sdk.stream_inbox.trust import restamp_people  # noqa: PLC0415
 
-    await restamp_contacts([c for c in contacts if c is not None])
+    if contact is not None:
+        await restamp_people(set(contact.person_keys))
 
 
 async def _set(contact_id: str, **fields) -> "User | None":
@@ -120,15 +123,10 @@ async def start_match(contact: "User") -> CallRecord | None:
 
 async def accept(contact: "User", target: "User") -> "User":
     """*contact* is *target*: its profiles and trust move onto *target*, and its own row goes."""
-    for profile in contact.profiles:
-        target = await target.add_profile(profile.channel, profile.address, profile.name)
     now = datetime.now(timezone.utc)
     target.linked_at = {**target.linked_at, **{f"{p.channel}:{p.address}": now for p in contact.profiles}}
-    target = await target.save()
-    if contact.trusted and not target.trusted:
-        target = await target.set_trusted(True)
-    await contact.delete()
-    await _restamp(target)
+    target = await target.absorb([contact])
+    await target.accounts_added(contact.profiles)
     return target
 
 

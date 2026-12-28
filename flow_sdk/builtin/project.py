@@ -53,6 +53,7 @@ from flow_sdk.fs_store.path_utils import (
     is_protected_path,
     is_valid_project_folder,
     legacy_project_scope_id,
+    stored_mount_keys,
 )
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import (
@@ -668,11 +669,12 @@ class Project(SetupSkippable, Entity):
         order. Duplicate paths are removed without sorting.
         """
         roots: list[str] = []
+        known = stored_mount_keys([self.fs_storage_mount_path or ""])
         for path in (self.fs_storage_mount_path, *self.include_dirs):
             if not path:
                 continue
             try:
-                canonical = canonical_posix_path(path)
+                canonical = known.get(path) or canonical_posix_path(path)
             except OSError:
                 continue
             if canonical not in roots:
@@ -1670,7 +1672,8 @@ class Project(SetupSkippable, Entity):
         """
         from flow_sdk.config import is_hidden_project  # noqa: PLC0415
 
-        return is_hidden_project(self.fs_storage_mount_path or "", self.system)
+        mount = self.fs_storage_mount_path or ""
+        return is_hidden_project(mount, self.system, canonical=stored_mount_keys([mount]).get(mount))
 
     @computed_field
     @property
@@ -2507,13 +2510,14 @@ class Project(SetupSkippable, Entity):
         """Attach a room (``kind="room"``) or a person's profile (``"person"``) to this project, or detach it.
         A person must be a contact the user trusts; a room attaches as it is. Idempotent."""
         from flow_sdk.builtin.user import User  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.message_sender_spec import MessageSender  # noqa: PLC0415
 
         channel, address = (channel or "").strip(), (address or "").strip()
         if kind not in ("room", "person") or not channel or not address:
             raise ValueError("A stakeholder is a room or a person, with a channel and an address.")
         if attached and kind == "person":
-            contact = await User.find_by_profile(channel, address)
-            if contact is None or not contact.trusted:
+            contact = await User.find_by_address(channel, address)
+            if contact is None or not contact.trusts(MessageSender.external(channel, address)):
                 raise PermissionError("Trust this person first: only a trusted contact can be attached to a project.")
             name = name or contact.name
         async with keyed_loop_lock(

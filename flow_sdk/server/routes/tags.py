@@ -43,32 +43,18 @@ def _doc_body(doc: dict[str, Any]) -> str:
 
 
 async def _header(name: str) -> dict[str, Any]:
-    from flow_sdk.builtin.tag import resolve_tag  # noqa: PLC0415
+    from flow_sdk.tags.definitions import definitions, ontologies  # noqa: PLC0415
     from flow_sdk.tags.grammar import tag_ancestors  # noqa: PLC0415
 
-    blessed = await resolve_tag(name)
-    ancestors: list[dict[str, Any]] = []
-    for ancestor in tag_ancestors(name):
-        entity = await resolve_tag(ancestor)
-        if entity is not None:
-            ancestors.append(
-                {
-                    "name": entity.name,
-                    "title": entity.title,
-                    "description": entity.description,
-                }
-            )
-    header: dict[str, Any] = {"name": name, "blessed": blessed is not None, "ancestors": ancestors}
-    if blessed is not None:
-        header.update(
-            {
-                "id": blessed.id,
-                "title": blessed.title,
-                "description": blessed.description,
-                "system": blessed.system,
-                "deprecated": blessed.deprecated,
-            }
-        )
+    known = await definitions()
+    shown = known.everywhere(await ontologies())
+    now = known.canonical(name)  # an old name leads to the one it was renamed to
+    ancestors = [{"name": parent, **{key: row.get(key) for key in ("title", "description")}}
+                 for parent in tag_ancestors(now) if (row := shown.get(parent)) is not None]
+    header: dict[str, Any] = {"name": name, "blessed": now in shown, "ancestors": ancestors}
+    if (row := shown.get(now)) is not None:
+        header |= {"system": bool(row.get("system")),
+                   **{key: row.get(key) for key in ("id", "title", "description", "status")}}
     return header
 
 

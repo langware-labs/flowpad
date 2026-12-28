@@ -114,6 +114,10 @@ export interface NodeStatus {
   status_msg?: string | null;
   /** The machine's own hostname — where to run `flow connect` when it is disconnected. */
   hostname?: string | null;
+  /** Set while the hub starts the machine: since when. */
+  starting_at?: string | null;
+  /** Why its last start failed; gone once it starts again. */
+  start_error?: string | null;
 }
 
 /**

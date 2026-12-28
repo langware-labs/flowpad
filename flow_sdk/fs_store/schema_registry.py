@@ -136,6 +136,8 @@ class TypeInfo:
     creatable: bool = field(default=False, metadata=_MERGE)
     api_visible: bool = field(default=False, metadata=_MERGE)
     icon: str | None = field(default=None, metadata=_MERGE)
+    # The field that holds ONE row's own icon (an agent's ``avatar``), when a row can have one. NOT in ``schema_hash``.
+    icon_field: str | None = field(default=None, metadata=_MERGE)
     parent_type: str | None = None
     locations: list[str] = field(default_factory=list)
     # UX-friendly label for the type (e.g. "Skills"). Presentational, surfaced to
@@ -456,6 +458,11 @@ class TypeInfo:
     # project to learn the vaults it names). Dispatched like a ``setup_skill`` type, and
     # held back the same way by ``auto_run=False`` (Git Download defers to explicit setup).
     receive_handler: bool = field(default=False, metadata=_MERGE)
+    # ``runs_when_installed``: what an installed asset of this type does with nobody starting it.
+    # "" ⇒ nothing. "session" ⇒ every new session of its project runs it (an MCP server).
+    # "flowpad" ⇒ Flowpad itself runs it (a source is polled, by its driver's code). A received
+    # one is never installed on arrival (``MessageAttachment.runs_when_installed``).
+    runs_when_installed: str = field(default="", metadata=_MERGE)
 
     @property
     def git_publishable(self) -> bool:
@@ -549,6 +556,17 @@ class TypeInfo:
     def retired_migration(self) -> str:
         """The migration that converts this type's retired main (markdown → ``<type>.json``), or ``""``."""
         return "flow_sdk.migrations.migration_2026_09_entity_json_mains" if self.manifest_layout == ENTITY_LAYOUT else ""
+
+    @property
+    def tags_in_header(self) -> bool:
+        """The type's tags live in the header of its markdown file, which no save re-renders: a doc, a skill."""
+        return self.asset_spec is not None and not self.owns_main_ref and "tags" in self.asset_spec.model_fields
+
+    @property
+    def keeps_its_id(self) -> bool:
+        """A copy of an asset has the same id wherever it lies: its files carry it, or it is made from
+        its own name. Otherwise it is made from the place of its folder, and every copy has another."""
+        return bool(getattr(self.identity_carrier, "writable", False)) or self.identity_key_fn is not None
 
     # --- SCAN declarations ---
 
@@ -778,6 +796,8 @@ class TypeInfo:
             "api_visible": self.api_visible,
             "cloud_file_transport": self.cloud_file_transport,
             "icon": self.icon,
+            # The field holding a row's OWN icon; None = this type's things all show ``icon``.
+            "icon_field": self.icon_field,
             "display_name": self.display_name,
             "parent_type": self.parent_type,
             "view_of": self.view_of._asdict() if self.view_of else None,
@@ -1199,6 +1219,14 @@ class SchemaRegistry:
             cls._kind_of_shape.pop(id(shape), None)
 
     @classmethod
+    def unregister_kinds_of(cls, package: str) -> None:
+        """Unbind every kind a driver's package defined, whichever version of its code defined it."""
+        gone = driver_module_identity(package)
+        for kind, shape in list(cls._kinds.items()):
+            if driver_module_identity(str(getattr(shape, "__module__", ""))).partition(".")[0] == gone:
+                cls.unregister_kind(kind)
+
+    @classmethod
     def kind_for(cls, shape: Any) -> "str | None":
         """The kind a class is registered under, or None. Inverse of ``kind_type``."""
         cls._ensure_loaded()
@@ -1598,6 +1626,12 @@ class SchemaRegistry:
         """The types that only show rows of another type (``TypeInfo.view_of``)."""
         cls._ensure_loaded()
         return [info for info in cls._types.values() if info.view_of]
+
+    @classmethod
+    def with_own_icon(cls) -> list[TypeInfo]:
+        """The types whose things can have an icon of their own (``TypeInfo.icon_field``)."""
+        cls._ensure_loaded()
+        return [info for info in cls._types.values() if info.icon_field]
 
     @classmethod
     def shown_type(cls, type_name: str, row: Any) -> str:

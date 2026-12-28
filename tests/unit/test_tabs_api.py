@@ -113,7 +113,7 @@ async def test_tab_target_remote_batches_once_per_type():
 @pytest.mark.asyncio
 async def test_tab_target_project_marks_a_guest_content_tab():
     """The content target's own project rides the response (never saved), so the
-    chip can mark a guest tab; shell/process targets never carry one."""
+    chip can mark a guest tab; a plain terminal never carries one."""
     own, other = str(uuid.uuid4()), str(uuid.uuid4())
     # REAL Project rows: a target's stamp counts only when that project exists.
     await Project(id=own, name=f"tab-own-{own[:8]}").save()

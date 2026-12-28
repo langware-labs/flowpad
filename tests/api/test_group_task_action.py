@@ -38,10 +38,10 @@ async def test_create_group_task_fans_out_and_is_idempotent(bootstrapped_client,
             "type": "contacts_group",
             "name": "Team",
             "contacts": [
-                {"email": "bob@x.com", "name": "Bob"},
-                {"email": "carol@x.com"},
-                {"email": "owner@x.com"},  # the owner — must be dropped
-                {"name": "No Email"},  # email-less — reported in failed[]
+                {"channel": "email", "address": "bob@x.com", "name": "Bob"},
+                {"channel": "email", "address": "carol@x.com"},
+                {"channel": "email", "address": "owner@x.com"},  # the owner — must be dropped
+                {"channel": "whatsapp", "address": "972500000000", "name": "No Email"},  # email-less — reported in failed[]
             ],
         },
     )
@@ -97,7 +97,7 @@ async def test_sync_group_merges_member_owned_fields(bootstrapped_client, hub_fa
     group = await _create(
         bootstrapped_client,
         "contacts_group",
-        {"type": "contacts_group", "name": "G", "contacts": [{"email": "bob@x.com"}]},
+        {"type": "contacts_group", "name": "G", "contacts": [{"channel": "email", "address": "bob@x.com"}]},
     )
     await bootstrapped_client.post(f"{GRAPH}/task/{parent['id']}/create-group-task", json={"group_id": group["id"]})
     child = (await Task.get_all({"parent_id": parent["id"]}))[0]

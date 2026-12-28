@@ -6,10 +6,11 @@ from pydantic import model_validator
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.schema.data_spec.spec_doc_spec import SpecType
 
 
-class Spec(Entity):
+class Spec(OwnIcon, Entity):
     type: str = APIField(default="spec")
     title: str = APIField("")
     content: Optional[str] = APIField(None, blob=True)

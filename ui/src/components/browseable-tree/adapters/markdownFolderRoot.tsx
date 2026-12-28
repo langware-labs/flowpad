@@ -3,7 +3,7 @@ import React from 'react';
 import { FileText, Folder, Library, Network, Plus, RefreshCw, User as UserIcon } from 'lucide-react';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { documentsTreeType, isDocumentFilePath, isMarkdownDocumentPath } from '@src/lib/markdown-path';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import apiClient from '@sdk/client';
 import { isPathUnderRoot, RecordType, TypeId } from '@sdk';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
@@ -260,12 +260,11 @@ export function childrenForPrefix(args: {
       const childRel = norm ? `${norm}/${name}` : name;
       const childAbs = vaultAbsForPrefix(vaultAbsPath, childRel);
       const leafType = documentsTreeType(name);
-      const LeafIcon = iconForType(leafType);
       const leaf: Browseable = {
         id: `md-file:${typeid}:${childAbs}`,
         kind: 'asset',
         label: name,
-        icon: <LeafIcon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />,
+        icon: <ShownEntityIcon type={leafType} path={childAbs} density="compact" className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />,
         hasChildren: false as const,
         pointer: DockPointer.forAssetEditor(leafType, childAbs),
         dragData: {

@@ -73,6 +73,7 @@ vi.mock('@src/contexts/view-mode-context', async (importOriginal) => {
 
 vi.mock('@src/components/conversation/asset-review/useRunReceivedSkill', () => ({
   useRunSkillWithProjectPrompt: () => ({ start: vi.fn(), picker: null }),
+  useContinueOnHomeMachine: () => ({ start: vi.fn(), line: null }),
 }));
 
 import { MessageEntityChip } from '@src/components/conversation/FlowMessageBubble';

@@ -391,7 +391,7 @@ class StreamInbox:
         given."""
         self.address = str(address).strip()
         self.provider = provider
-        self.senders = {s.strip().lower() for s in senders if s.strip()}
+        self.senders = [s for s in senders if s.strip()]
         self._config = {k: v for k, v in config.items() if v is not None}
         if api_key:
             self._config["api_key"] = api_key
@@ -521,6 +521,7 @@ class StreamInbox:
         rate of THIS loop — and only its fallback: an item pushed into the source (a webhook, a
         hub mirror) wakes the next cycle at once.
         """
+        from flow_sdk.builtin.agent_mailbox import on_list  # noqa: PLC0415
         from flow_sdk.builtin.consumer_position import ConsumerPosition, key_of  # noqa: PLC0415
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
         from flow_sdk.ingest.models import IngestMode  # noqa: PLC0415
@@ -570,9 +571,8 @@ class StreamInbox:
                             await project_source_item(item, source=source, announce=own or not storm)
                         except Exception:  # noqa: BLE001 — projection trouble must not kill the loop
                             logger.exception("blocks: projection failed for %s", item.id)
-                        sender = str(item.author_external_id or "").strip().lower()
                         if item.is_echo(source) or (
-                            self.senders and sender not in self.senders
+                            self.senders and not on_list(self.senders, item.author_external_id or "", source.channel)
                         ):
                             # Acked now while nothing in this page has been handed over — an ack is an
                             # offset, so once something has, the page's own ack (or a later item's) covers it.

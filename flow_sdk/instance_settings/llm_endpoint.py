@@ -410,18 +410,9 @@ async def fetch_hub_llm_endpoints(*, cached_only: bool = False) -> list["LLMEndp
         return stale
 
     key = (name, id(asyncio.get_running_loop()))
-    pending = _inflight.get(key)
-    if pending is None:
-        pending = asyncio.ensure_future(_read_hub_listing(name, stale))
-        _inflight[key] = pending
+    from flow_sdk.utils.loop_locks import join_flight  # noqa: PLC0415
 
-        def _settled(done: asyncio.Future) -> None:
-            if _inflight.get(key) is done:
-                _inflight.pop(key, None)
-            if not done.cancelled():
-                done.exception()  # retrieved: a refresh nobody awaits must not log "never retrieved"
-
-        pending.add_done_callback(_settled)
+    pending = join_flight(_inflight, key, lambda: _read_hub_listing(name, stale))
     # An expired memo is still the right answer to show NOW: the hub's scoped listing takes
     # seconds (p50 2.6s on prod), and waiting on it made every open after 30s idle pay it.
     # The refresh above lands in the memo for the next read; only a cold box waits.

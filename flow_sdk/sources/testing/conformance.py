@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.base import Source, read_context
 from flow_sdk.sources.errors import InvalidCursor, NotFound, Unsupported
-from flow_sdk.sources.families import CalendarSource, MessageSource, ObjectSource, RecordSource
+from flow_sdk.sources.families import EventChannel, MessageSource, ObjectSource, RecordSource
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.protocols import (
     ByteStore,
@@ -244,7 +244,7 @@ async def a_record_source_lists_records_never_files(subject: Subject) -> None:
         assert isinstance(item.data, RecordData), f"{type(item.data).__name__} is not a record"
 
 
-@check(CalendarSource)
+@check(EventChannel)
 async def a_calendar_source_lists_calendar_entries(subject: Subject) -> None:
     for item in await _first_page(subject):
         assert isinstance(item.data, CalendarEntryData), f"{type(item.data).__name__} is not a calendar entry"

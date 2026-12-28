@@ -73,7 +73,7 @@ class _CountedSeen(dict):
 # data:
 #   tags:
 #     breadcrumb.test.reused_parent_pid.rules: FAILING? read this tag's rules before
-#       editing - never key the worker walk on a raw ppid, and keep the circle real
+#       editing - never follow a raw ppid without the start check; keep the circle real
 #       (no mocked psutil)
 # flowpad:endcapsule tag
 def test_a_tool_holding_its_workers_dead_parent_pid_does_not_loop_the_scan(tmp_path, monkeypatch) -> None:
@@ -84,7 +84,6 @@ def test_a_tool_holding_its_workers_dead_parent_pid_does_not_loop_the_scan(tmp_p
     )
     worker = psutil.Process(int(launched.stdout))
     try:
-        list(psutil.process_iter(["ppid", "create_time"]))  # psutil's first look at a process is slow; the tick's is not
         deadline = time.monotonic() + 20
         while not status.exists() and time.monotonic() < deadline:
             time.sleep(0.2)

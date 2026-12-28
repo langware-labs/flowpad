@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
-from pydantic import PrivateAttr, computed_field
+from pydantic import PrivateAttr, ValidationError, computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.auth import LoginRequired
@@ -50,10 +50,11 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
-from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, HarnessField
+from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, HarnessField, SessionStartSpec
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+from flow_sdk.schema.data_spec.spec import validation_summary
 from flow_sdk.schema.types import EntityType
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
@@ -183,6 +184,7 @@ class Agent(Entity):
     # slug: get_agent_local_deployment("asset-cleanup") resolves on it.
     description: str = APIField(default="", description="One-line purpose, shown on the agent card.")
     avatar: Optional[str] = APIField(default=None, description="Emoji or image ref — presentation only.")
+    icon_pack: Optional[str] = APIField(default=None, description="The icon pack `avatar` comes from.")
     color: Optional[str] = APIField(
         default=None, description="Avatar background hex — presentation only. Unset = derived from the name."
     )
@@ -345,6 +347,11 @@ class Agent(Entity):
         "``vfs/project-<id>/<path>``), a ``navigate`` op in the agent's project that repairs it when it "
         'cannot be used yet (``{"op": name}``), or a wizard (``{"wizard": name}``). The first place '
         "is the session's active display, the rest open beside it.",
+    )
+    listed: bool = APIField(
+        default=False,
+        description="An agent that comes with Flowpad and stands among a project's own agents (the home, the Apps "
+        "menu). Presentation only.",
     )
 
     # ── requirements ──────────────────────────────────────────────────────
@@ -594,9 +601,12 @@ class Agent(Entity):
         owner=None,
         auto_prompt: bool = False,
         launch_surface: str | None = None,
+        start: SessionStartSpec | None = None,
         worker_type: str | None = None,
     ) -> "AgenticProcess":
         """Open a session AS this agent — saved, visible, no turn started.
+
+        ``start`` is the task a button gave the session (``SessionStartSpec``), on a local deployment.
 
         ``owner`` is the human opening it, recorded on the process row; a
         remote ``deployment`` opens through the hub (``Deployment.use``).
@@ -612,8 +622,9 @@ class Agent(Entity):
         deployment; an agent that enforces its worker keeps it.
         """
         target = deployment or await self.local_deployment()
+        options = start.options() if start else {}
         process = await target.use(
-            project_id=project_id, owner=owner, launch_surface=launch_surface, worker_type=worker_type
+            project_id=project_id, owner=owner, launch_surface=launch_surface, worker_type=worker_type, **options
         )
         prompt = self.auto_prompt_text
         if auto_prompt and prompt and target.is_local:
@@ -637,7 +648,7 @@ class Agent(Entity):
         await self._bring_up_to_date(process)
         try:
             plan = await self.auto_open_plan()
-            await open_auto_tabs(process, await self.auto_open_tabs(plan.places), resume=True)
+            await open_auto_tabs(process, await self.auto_open_tabs(plan.places))
         except Exception:  # noqa: BLE001 -- a tab that cannot open never fails the resume
             logger.warning("auto_open on resume for agent %s failed", self.id, exc_info=True)
 
@@ -698,6 +709,24 @@ class Agent(Entity):
         async with keyed_loop_lock(_AUTO_LAUNCH_LOCKS, str(project_id)):
             remaining = [i for i in Agent.auto_launched_ids(project_id) if i != str(agent_id)]
             update_project_device_state(project_id, **{_AUTO_LAUNCHED_KEY: remaining})
+
+    @staticmethod
+    async def hold_auto_launch(project_id: str, folder: Any) -> None:
+        """The agents in ``folder`` came with something nobody pressed Install on: marked as already launched,
+        so none opens by itself with the project. Turning ``auto_launch`` on here clears the mark."""
+        from flow_sdk.builtin.project import Project, assets_under_roots  # noqa: PLC0415
+        from flow_sdk.project_device_state import update_project_device_state  # noqa: PLC0415
+
+        project = await Project.get_by_id(project_id)
+        if project is None:
+            return
+        await project.index_missing_assets("hold_auto_launch", {"agent"}, _launches_on_open, once=False)
+        came = assets_under_roots(await Agent.get_all({"match": {"auto_launch": True}}), [str(folder)])
+        if not came:
+            return
+        async with keyed_loop_lock(_AUTO_LAUNCH_LOCKS, str(project_id)):
+            marks = {*Agent.auto_launched_ids(project_id), *(agent.id for agent in came)}
+            update_project_device_state(project_id, **{_AUTO_LAUNCHED_KEY: sorted(marks)})
 
     @staticmethod
     def auto_launched_ids(project_id: str) -> list[str]:
@@ -1595,6 +1624,9 @@ class Agent(Entity):
         opened through the hub when it is not on this machine. Omitted, the
         local placement is used, as before.
 
+        The optional body ``start`` is what the session starts with beyond the agent
+        (``SessionStartSpec``): a Vibe button's name, task, key and page.
+
         The optional body ``worker_type`` is the person's choice of worker for this session
         (see ``Agent.use``).
         """
@@ -1609,6 +1641,11 @@ class Agent(Entity):
         auto_prompt = (body or {}).get("auto_prompt") is True
         launch_surface = (body or {}).get("launch_surface")
         worker_type = str((body or {}).get("worker_type") or "").strip() or None
+
+        try:
+            start = SessionStartSpec.model_validate((body or {}).get("start") or {})
+        except ValidationError as exc:
+            return ApiFailResponse(message=f"start: {validation_summary(exc)}", status_code=400)
 
         agent = await self.fresh()
         if deployment_id:
@@ -1628,6 +1665,7 @@ class Agent(Entity):
                 owner=owner,
                 auto_prompt=auto_prompt,
                 launch_surface=launch_surface,
+                start=start,
                 worker_type=worker_type,
             )
         except NotImplementedError as exc:

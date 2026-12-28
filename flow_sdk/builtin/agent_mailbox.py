@@ -193,32 +193,29 @@ def _mailbox_id_from(config: Mapping[str, Any]) -> str:
         return ""
 
 
-def on_list(entries, address: str) -> bool:
-    """Whether ``address`` matches an entry of ``entries``: the exact address, or its whole domain written ``@domain``.
+def on_list(entries, address: str, channel: str = "email") -> bool:
+    """Whether ``address`` on ``channel`` matches an entry of ``entries``: the same person's address there, however
+    it is written (``contacts.identity.key_of``), or its whole domain written ``@domain``."""
+    from flow_sdk.contacts.identity import key_of  # noqa: PLC0415
 
-    Case- and whitespace-insensitive through ``normalize_email``, the funnel every address comparison
-    uses, so this keeps agreeing with ``is_self_address``; a non-email handle passes through it unchanged.
-    """
-    from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
-
-    candidate = normalize_email(address or "")
-    if not candidate:
+    who = key_of(channel, address)
+    if not who:
         return False
-    domain = "@" + candidate.rsplit("@", 1)[1] if "@" in candidate else ""
+    domain = "@" + who.rpartition("@")[2] if who.startswith("email:") else ""
     for raw in entries or []:
-        entry = str(raw or "").strip().lower()
+        entry = str(raw or "").strip()
         if entry.startswith("@"):
-            if domain and entry == domain:
+            if entry.lower() == domain:
                 return True
-        elif candidate == normalize_email(entry):
+        elif key_of(channel, entry) == who:
             return True
     return False
 
 
-def sender_allowed(allowlist, address: str, blocked=(), *, open_to_all: bool = False) -> bool:
+def sender_allowed(allowlist, address: str, blocked=(), *, channel: str = "email", open_to_all: bool = False) -> bool:
     """Whether ``address`` may write in — THE Receiving fold: Blocked wins, then Open to all, then the Allowed
     list. An empty Allowed list admits nobody."""
-    return not on_list(blocked, address) and (open_to_all or on_list(allowlist, address))
+    return not on_list(blocked, address, channel) and (open_to_all or on_list(allowlist, address, channel))
 
 
 #: The mailbox's address lists (Receiving: senders; Sending: recipients) and its two "Open to all" switches —
@@ -305,13 +302,9 @@ class AgentMailbox(Entity):
 
         Pure and synchronous — the inbound path calls this per message.
 
-        Case- and whitespace-insensitive: an address is an identifier a human
-        types, and ``Alice@Example.com `` is the same correspondent as
-        ``alice@example.com``. Nothing normalizes on the way in, so it happens
-        here — through ``normalize_email``, the funnel every other email
-        comparison uses. This gate decides who may drive an agent holding tools,
-        so it must keep agreeing with ``is_self_address`` rather than carrying
-        its own casefold.
+        However it is written: an address is an identifier a human types, and
+        ``Alice@Example.com `` is the same correspondent as ``alice@example.com``
+        (``on_list``). Nothing normalizes on the way in, so it happens here.
 
         A mailbox that is not active refuses everyone: the switch is a kill switch
         and must beat a populated list. An empty allowlist admits nobody — see

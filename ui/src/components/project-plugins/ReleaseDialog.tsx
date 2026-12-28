@@ -10,10 +10,11 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Textarea } from '@src/components/ui/textarea';
 import { describeApiError } from '@src/lib/error-message';
+import { listOf } from '@src/lib/list-of';
 import { cn } from '@src/lib/utils';
 
 import { Heads, Refused } from './plugin-ui';
-import { listOf, partName, PlaceIcon, placeName, refusalWords } from './plugin-words';
+import { partName, PlaceIcon, placeName, refusalWords } from './plugin-words';
 import { useRefreshPlugin, useReleasePlan } from './use-plugin';
 
 const BUMPS: PluginVersionBump[] = ['first', 'fix', 'new', 'gone'];

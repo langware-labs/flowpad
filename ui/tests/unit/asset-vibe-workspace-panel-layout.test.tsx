@@ -109,7 +109,7 @@ describe('AssetVibeWorkspace panel layout', () => {
   });
 
   it('switches Chat and Display by URL without remounting the editor or losing the desktop split', () => {
-    const mobile = vi.spyOn(layout, 'useMobileLayout').mockReturnValue(true);
+    const mobile = vi.spyOn(layout, 'useIsMobile').mockReturnValue(true);
     const renderWorkspace = () => <AssetVibeWorkspace chatBeside session={null} />;
     const view = render(renderWorkspace());
     const editor = screen.getByTestId('asset-content');

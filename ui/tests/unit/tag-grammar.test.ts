@@ -15,6 +15,7 @@ import {
   tagMatches,
   tagPatternProblem,
   tagTree,
+  tagTreeRows,
   toTag,
   toTags,
   tryTag,
@@ -92,5 +93,13 @@ describe('tag grammar behavior', () => {
     expect(tree['']).toEqual(['entity', 'graph_workflow']);
     expect(tree['graph_workflow']).toEqual(['graph_workflow.done', 'graph_workflow.step']);
     expect(tree['graph_workflow.step']).toEqual(['graph_workflow.step.done']);
+  });
+
+  it('tagTreeRows walks the root subtree depth-first, intermediates included', () => {
+    expect(tagTreeRows(['stream_inbox.support.billing', 'stream_inbox.sales', 'other.x'], 'stream_inbox')).toEqual([
+      { name: 'stream_inbox.sales', depth: 0 },
+      { name: 'stream_inbox.support', depth: 0 },
+      { name: 'stream_inbox.support.billing', depth: 1 },
+    ]);
   });
 });

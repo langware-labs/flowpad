@@ -51,6 +51,11 @@ class FlowSlackSource(FlowChannel):
     )
     noun = "Slack account"
 
+    @classmethod
+    def own_address_on_hub(cls, provider: str, external_id: str) -> str:
+        # A Slack id holds in one workspace: the hub files it as ``<workspace>:<id>``.
+        return external_id.rpartition(":")[2] if provider == "slack_channel" else ""
+
     def sender_of(self, value: Any) -> str:
         text = str(value or "").strip()
         return text if text.isalnum() else ""

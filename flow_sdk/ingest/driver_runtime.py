@@ -226,10 +226,13 @@ def identity_stamped(row: Any) -> bool:
 
 async def stamp_identity(row: Any, *, account_key: str, identities: list[str]) -> None:
     """Record the account a source reads and posts as: without it the stream inbox attributes our own
-    posts to a stranger and a listening loop answers itself."""
+    posts to a stranger and a listening loop answers itself. A person's account joins their own profile."""
+    from flow_sdk.contacts.own import learn_account  # noqa: PLC0415
+
     row.account_key = account_key
     row.account_identities = [v for v in identities if v]
     await row.save_runtime()
+    await learn_account(row)
 
 
 def message_files_root(source_id: Any) -> Path:
@@ -1022,6 +1025,11 @@ class DriverRuntime:
                 await source.unreact(target, emoji)  # type: ignore[attr-defined]
             else:
                 await source.react(target, emoji)  # type: ignore[attr-defined]
+
+    async def show_work(self, row: Any, origin: CloudOrigin, doing: Optional[str], detail: str = "") -> None:
+        source = await self.open(row)
+        async with source:
+            await source.show_work(origin, doing, detail)  # type: ignore[attr-defined]
 
     async def queued_steers(self, row: Any) -> list[dict]:
         """The steers waiting for the row's agent on a channel whose host cannot push them here (live read)."""

@@ -35,7 +35,7 @@ message — a change of state reported as `SET`, `ADD` or `REMOVE`, never a mess
 message; the state at fetch time rides the message itself as `MessageData.read`, `None` when the provider
 does not say), `DataPage`,
 the `DataQuery` family, `DataSourceEvent`. A source class extends one
-**family** — `ObjectSource` (files), `RecordSource` (records), `CalendarSource` (a record source of calendar
+**family** — `ObjectSource` (files), `RecordSource` (records), `EventChannel` (a record source of calendar
 entries) or `MessageSource` (a record source of messages) — which is declared, because it is what the items
 ARE and where the application lands them;
 the conformance kit checks the listed items match it. A family also carries the facts only its kind has,

@@ -64,7 +64,7 @@ const session = (browser_tab: string | null, more: object = {}, open: object = t
     id: 'p1',
     browser_tab,
     ...more,
-    browserTabs: vi.fn(() => Promise.resolve(open)),
+    browserTabs: vi.fn(() => Promise.resolve({ ...open })),
     useTab: vi.fn(() => Promise.resolve('bt1')),
   }) as unknown as AgenticProcess & { useTab: ReturnType<typeof vi.fn> };
 const line = (p: AgenticProcess) =>
@@ -124,6 +124,33 @@ describe("a session's browser tab line", () => {
     fireEvent.click(screen.getByTestId('session-tab-name'));
     fireEvent.click(screen.getAllByTestId('session-tab-option').at(-1)!);
     expect(p.useTab).toHaveBeenCalledWith({});
+  });
+
+  it("shows the site its page is on now, and Refresh reads the tab again; the person's own browser has none", async () => {
+    status = machine([debug, own]);
+    tab = { ...docs, site: 'old.example.com' } as BrowserTab;
+    const open = { ...tabs };
+    const refreshTab = vi.fn(() => {
+      open.tabs = [{ ...tabs.tabs[0], host: 'sheets.google.com' }]; // where the page went
+      return Promise.resolve();
+    });
+    const { unmount } = line(session('bt1', { refreshTab }, open));
+    await waitFor(() => expect(screen.getByTestId('session-tab-link').textContent).toBe('docs.google.com'));
+    fireEvent.click(screen.getByTestId('session-tab-refresh'));
+    expect(screen.getByTestId('session-tab-status').textContent).toBe('docs.google.com·Checking…');
+    expect(screen.getByTestId<HTMLButtonElement>('session-tab-refresh').disabled).toBe(true);
+    const said = new Set<string | null>();
+    await waitFor(() => {
+      said.add(screen.getByTestId('session-tab-status').textContent);
+      expect(screen.getByTestId<HTMLButtonElement>('session-tab-refresh').disabled).toBe(false);
+    });
+    expect(screen.getByTestId('session-tab-status').textContent).toBe('sheets.google.com·Ready');
+    expect(said).not.toContain('docs.google.com·Ready');
+    expect(refreshTab).toHaveBeenCalledOnce();
+    unmount();
+    line(session('bt1', {}, { browser: 'chrome:Default', tabs: [] }));
+    await waitFor(() => expect(screen.getByTestId('session-tab-link').textContent).toBe('old.example.com'));
+    expect(screen.queryByTestId('session-tab-refresh')).toBeNull();
   });
 
   it('moves the session to another browser, or removes its browser', async () => {

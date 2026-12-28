@@ -22,6 +22,7 @@ import { useIncomingProjectStore } from '@src/store/use-incoming-project-store';
 import { useProjects } from '@src/hooks/use-projects';
 import { notify } from '@src/notifications';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { NavigationActions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import {
   dockForGlobalEntry,
@@ -38,6 +39,7 @@ import {
 } from '@src/tabs/use-tab-manager';
 import { useTabStripItems } from '@src/tabs/tab-row-item';
 import { ProjectLaunchBar } from './project-launch-bar';
+import { ProjectQuickOpen } from './project-quick-open';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
 import { WikiButton } from '@src/components/wiki-tip/WikiButton';
 import { hubProjectUrl } from '@src/lib/hub-page-url';
@@ -424,6 +426,8 @@ export interface ProjectListMenu {
   /** Whether the list popover is showing. The trigger's Popover is controlled by this. */
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** Close the list after a pick that navigates (see `onCloseAutoFocus`). */
+  closeForNavigation: () => void;
   /** For the host's `PopoverContent`: a close that navigated leaves focus to the
    *  destination view instead of returning it to the trigger. */
   onCloseAutoFocus: (event: Event) => void;
@@ -595,9 +599,14 @@ export function useProjectListMenu({
   const closeScope = async (rowId: string, leave: (() => DockPointer | Promise<DockPointer>) | null, close: TabProjectBucket['closeAll']) => {
     setClosingId(rowId);
     try {
-      await close(async () => {
-        if (leave) navigation.openDock(await leave());
-      });
+      await close(
+        leave
+          ? async () => {
+              navigation.openDock(await leave());
+              await NavigationActions.whenSettled();
+            }
+          : undefined,
+      );
     } catch (error) {
       notify.error({
         title: t`Couldn't close the tabs`,
@@ -648,6 +657,7 @@ export function useProjectListMenu({
   return {
     open,
     setOpen,
+    closeForNavigation,
     onCloseAutoFocus,
     currentProjectId,
     buckets,
@@ -884,7 +894,11 @@ function HubProjectList({ menu }: { menu: ProjectListMenu }) {
 }
 
 export function ProjectListPopoverContent({ menu }: { menu: ProjectListMenu }) {
-  return dataContext.caps.localFiles ? <DesktopProjectList menu={menu} /> : <HubProjectList menu={menu} />;
+  return (
+    <ProjectQuickOpen menu={menu}>
+      {dataContext.caps.localFiles ? <DesktopProjectList menu={menu} /> : <HubProjectList menu={menu} />}
+    </ProjectQuickOpen>
+  );
 }
 
 function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {

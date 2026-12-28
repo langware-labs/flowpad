@@ -1,4 +1,4 @@
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   instancePreferences,
@@ -63,7 +63,7 @@ function PrefRows({ infos }: { infos: PrefInfo[] }) {
  * resolves to its tab now), and every click only navigates.
  */
 export function PreferencesView() {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const { navigation, currentDock } = useDockNavigation();
   const { t } = useLingui();
   const [query, setQuery] = useState('');

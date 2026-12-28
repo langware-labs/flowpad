@@ -1,4 +1,4 @@
-"""``ContextRelationSpec`` — one row of an entity's context, as the Context menu lists it.
+"""``ContextRelationSpec`` — one row of an entity's context, as the Context menu and the Related list show it.
 
 An entity's context has two directions: what it holds (``out``) and who holds it
 (``in``). Both come from the ``context`` relationship rows; this value is one peer
@@ -20,6 +20,9 @@ ContextVia = Literal["static", "dynamic", "user"]
 #: already uses that key for how its dependency is reached.
 CONTEXT_VIA_KEY = "context_via"
 
+#: Said for both ends of a context entry that was added or removed.
+CONTEXT_CHANGED = "context.changed"
+
 
 class ContextRelationSpec(DataSpec):
     spec_kind: ClassVar[str] = "context.relation"
@@ -39,3 +42,7 @@ class ContextRelationSpec(DataSpec):
     via: list[ContextVia] = []
     #: When the newest of the entries was made (ISO); ``""`` when unknown.
     time: str = ""
+    #: When the peer itself last changed (ISO); ``""`` when unknown.
+    updated: str = ""
+    #: The worker a session runs on, for its mark; ``""`` for anything else.
+    worker_type: str = ""

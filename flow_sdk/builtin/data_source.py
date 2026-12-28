@@ -21,7 +21,7 @@ import logging
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from math import ceil
-from typing import TYPE_CHECKING, Any, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional
 
 from pydantic import computed_field, field_validator, model_validator
 
@@ -35,6 +35,7 @@ from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import _SUPPRESS_STORE
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.named_lookup import NameAmbiguous, NameNotFound
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
@@ -150,7 +151,7 @@ def channel_from_driver(source) -> str:
         return ""
 
 
-class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, Entity):
+class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, OwnIcon, Entity):
     type: str = APIField(default=EntityType.DATA_SOURCE.value)
 
     # A file asset, so it OWNS its path: ``<scope>/agentic-assets/data_source/<name>/``. Declaring it is
@@ -327,6 +328,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.FALSE)
 
     _api_visible: ClassVar[bool] = True
+
+    @classmethod
+    def fields_not_in_bundle(cls) -> frozenset[str]:
+        """Someone it is shared with gets what its file holds. The rest of the row — whose account this is, where
+        its reading stands, what it still needs — is this machine's, and ``config`` holds its private fields too."""
+        row_only = {name for name, info in cls.model_fields.items() if persist_policy(info) is Persist.FALSE}
+        return super().fields_not_in_bundle() | row_only | {"config"}
 
     @model_validator(mode="before")
     @classmethod
@@ -685,18 +693,20 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             row = await self.save_fields(
                 self.model_dump(mode="json", include=changed, context={"skip_api_serializer": True})
             )
-        if row is not None and "status" in changed and _on_status_moved:
-            # What was checked against the old status (a project's load verdict, ``core/setup/load``) forgets it.
-            project = await self.setup_project()
-            if project is not None:
+        if row is not None and "status" in changed:
+            # What a listener starts is not the person's doing: a read begun by a resume keeps their next pause.
+            token = _PERSON_SETS_STATUS.set(False)
+            try:
                 for listener in _on_status_moved:
-                    listener(str(project.id))
+                    await listener(self)
+            finally:
+                _PERSON_SETS_STATUS.reset(token)
 
-    async def reload_runtime(self) -> None:
+    async def reload_runtime(self, *only: str) -> None:
         """Take what the engine last saved of this source (position, account, health): a copy held while
-        another read ran is older than the row."""
+        another read ran is older than the row. ``only`` names the fields to take: the rest is the caller's."""
         stored = await type(self).get_by_id(str(self.id)) if self.exist_in_db else None
-        for name in RUNTIME_FIELDS if stored is not None else ():
+        for name in only or RUNTIME_FIELDS if stored is not None else ():
             setattr(self, name, getattr(stored, name))
 
     async def _existing_account(self) -> "Optional[DataSource]":
@@ -938,6 +948,21 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             # ``follow_up``: a poll already in flight may have read before the news landed — it makes one more pass.
             create_detached_task(poll_source(row, follow_up=True), name=f"source-nudge-{row.id}")
         return len(rows)
+
+    @classmethod
+    async def wake_refused(
+        cls,
+        provider: str,
+        *,
+        codes: tuple[str, ...] = (ACCESS_DENIED,),
+        reads: Callable[["DataSource"], bool] = lambda source: True,
+    ) -> None:
+        """Make due the sources of ``provider`` that a refused login parked, once that login works again. Whoever owns
+        them: every source on a machine reads with its one login, a person's and an agent's alike. ``reads`` keeps it
+        to the ones the login may read."""
+        for source in await cls.get_all({"provider": provider}) or []:
+            if source.health == SourceHealth.CONFIG_ERROR.value and source.error_code in codes and reads(source):
+                await source.poll_now()
 
     @core_action.post(action_name="request_poll")
     async def request_poll_action(self) -> ApiResponse:
@@ -1964,12 +1989,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
+        from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
 
         # The loaded driver first: `setup-run` asks this every second, and an authored one is re-read from disk.
         driver = DataDriver.loaded(self.provider or "") or await driver_of(self.provider or "")
         if driver is not None and not driver.supports_projects:
             return None  # never a project's, so no project's tree holds it
-        return await owning_project(self) or await self._own_project()
+        return await owning_project(self) or await owner_project(self)
 
     @core_action.post(action_name="verify")
     async def verify_action(self) -> ApiResponse:
@@ -2046,13 +2072,16 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
                 "status": self.status,
                 "detail": f"could not check — {verdict}",
             }
+        # Two checks can run at once (a landed sign-in and the open setup window), and the first to pass starts a
+        # read: this one keeps what that read saved.
+        await self.reload_runtime("cursor", "manifest", "high_water", "last_synced_at", "health", "consecutive_failures")
         self.verified_at = datetime.now(timezone.utc)
         if verdict.ready:
             self.status = SourceStatus.ACTIVE.value
             self.setup_detail = ""
             self.setup_needs = []
-            # Due on the next tick rather than after a full interval (the user just finished setting it up
-            # and is watching), and no longer parked on what this verdict just disproved.
+            # Due at once rather than after a full interval (``poller.read_once_active``), and no longer
+            # parked on what this verdict just disproved.
             await self._make_due()
         else:
             self.status = SourceStatus.SETUP.value
@@ -2326,11 +2355,12 @@ async def _hub_claims(*, strict: bool = False) -> list[dict]:
 async def reverify_waiting(name: str, project: Any) -> None:
     """The project's sources still in setup that read credential ``name`` check again now: setting the credential
     is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
+    from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
+
     for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
-        auth = source._auth()
-        if getattr(auth, "credential", "") != name or (
-            project is not None and str(source.project_id) != str(project.id)
-        ):
+        if getattr(source._auth(), "credential", "") != name:
+            continue
+        if project is not None and str(getattr(await credentials_project(source), "id", "")) != str(project.id):
             continue
         try:
             await source.verify()
@@ -2377,13 +2407,14 @@ async def teardown_sources() -> dict[str, str]:
     return {str(s.name or s.id): r for s, r in zip(sources, reports)}
 
 
-#: Told ``(project_id)`` when one of the project's sources changes status. A layer above registers (setup's load
-#: verdicts); a cache whose module is not loaded holds nothing to forget.
+#: Awaited with the source once its row holds a new status. A layer above registers: setup's load verdicts, the
+#: server's poller.
 _on_status_moved: list = []
 
 
 def on_status_moved(listener) -> None:
-    _on_status_moved.append(listener)
+    if listener not in _on_status_moved:
+        _on_status_moved.append(listener)
 
 
 def _listen_for_sign_ins() -> None:

@@ -52,18 +52,31 @@ export interface ProcessRouteCarry {
   scope?: ScopeFilter | null;
   viewMode?: ViewMode | null;
   options?: Record<string, string>;
+  /** A framed view (`isEmbeddedView`). */
+  embedded?: boolean;
   /** The RESOLVE phase already ran for this navigation (the dock loader runs it at
    *  step 3, before a tab is minted). Resolving again re-reads the process and, for a
    *  projectless one, re-resolves its project path — inside the warm visit's budget. */
   resolved?: boolean;
+  /** This navigation created the session's tab, so no child of it was ever closed. False for a
+   *  closed tab it reopened: the user may have closed its display before. */
+  newTab?: boolean;
 }
 
 /** What a shell route carries through a redirect, read off its dock. */
 export function processRouteCarry(dock: DockPointer, extra: Partial<ProcessRouteCarry> = {}): ProcessRouteCarry {
-  return { scope: dock.scopeFilter, viewMode: dock.viewMode, options: dock.options, ...extra };
+  return {
+    scope: dock.scopeFilter,
+    viewMode: dock.viewMode,
+    options: dock.options,
+    embedded: isEmbeddedView(dock),
+    ...extra,
+  };
 }
 import { ViewType } from '@sdk';
-import { projectScope, scopeFilterEqual, type ScopeFilter } from '@src/lib/scope-filter';
+import { pinnedProjectId, projectScope, scopeFilterEqual, type ScopeFilter } from '@src/lib/scope-filter';
+import { isEmbeddedView } from '@src/tabs/embedded-tab';
+import { goesHome, isGuestTab } from '@src/tabs/guest-tab';
 import { redirect } from 'react-router';
 import { perfLog, perfTime } from './_perf';
 import { loadProcess, ProcessLoadError, resolveProcessIdentity } from './load-process';
@@ -225,6 +238,17 @@ async function routeDefaultShell(shellUrl: ShellUrlBuilder): Promise<void> {
 }
 
 /**
+ * The other project's strip a session stays in: its open tab was put there by `flow show`.
+ * Null when the URL takes the tab home (`goesHome`), and for a framed view, which saves no tab.
+ */
+async function guestProject(processId: string, carry?: ProcessRouteCarry): Promise<string | null> {
+  if (carry?.embedded) return null;
+  await tabManager.snapshotOrRefresh().catch(() => null); // unread: its own project, as with no tab
+  const tab = tabManager.sessionTab(processId);
+  return tab && !goesHome(tab, pinnedProjectId(carry?.scope)) && isGuestTab(tab) ? tab.project_id : null;
+}
+
+/**
  * URL-scope ⇐ opened-entity SSOT (the chats-side-menu-wrong-project fix).
  *
  * The opened AgenticProcess's `project_id` is the single source of truth for
@@ -239,6 +263,9 @@ async function routeDefaultShell(shellUrl: ShellUrlBuilder): Promise<void> {
  * projectless target actively removes any seeded project scope so its tab and
  * the mounted view agree on the Global owner.
  *
+ * One exception: a session shown in another project's strip (`guestProject`) keeps
+ * that project on screen, or its tab would leave the strip it was clicked in.
+ *
  * Keyed off entity IDENTITY only and run BEFORE the runtime phase, so the scope
  * follows `project_id` regardless of how `loadProcess` later resolves — PTY
  * soft-failure, a stale-instance unexpected throw, or success all land on the
@@ -251,7 +278,7 @@ async function reconcileProcessScope(processId: string, requestPath: string, car
     (await AgenticProcess.getById<AgenticProcess>(processId).catch(() => null));
   if (!proc) return;
   const pathProject = !proc.project_id && proc.workdir ? await Project.getProjectByPath(proc.workdir) : null;
-  const ownerProjectId = proc.project_id ?? pathProject?.id ?? null;
+  const ownerProjectId = (await guestProject(processId, carry)) ?? proc.project_id ?? pathProject?.id ?? null;
   // The mode rides the same identity redirect, so the route takes ONE redirect
   // before a tab is minted (I2): a bare URL states the session's remembered
   // mode, else the last mode the user selected.
@@ -305,9 +332,10 @@ export function restoreDisplayRedirect(processId: string, requestPath: string, c
     projectId: process?.project_id ?? null,
   });
   if (!placed) return null;
-  // An explicit close or move takes precedence over the last show. A session
-  // without a tab can still carry a pin that was never placed by any client.
-  const host = tabManager.sessionTab(processId);
+  // An explicit close or move takes precedence over the last show. A session that
+  // never had a tab can still carry a pin that was never placed by any client. The
+  // dock loader opens the tab before this runs, so `newTab` says which case it is.
+  const host = carry.newTab ? null : tabManager.sessionTab(processId);
   if (host && tabManager.findByDockKey(placed.tabHash)?.parent_tab_id !== host.id) return null;
   return placed.toUrl(requestPath);
 }
@@ -364,7 +392,7 @@ async function routeProcessPointer(
     throw redirect(earlyDisplayUrl);
   }
   try {
-    await loadProcess(processId);
+    await loadProcess(processId, { keepProject: !!(await guestProject(processId, carry)) });
     // The URL states its mode by here — `reconcileProcessScope` redirected a bare
     // one onto the session's remembered mode before any tab was minted.
     // Successful load — clear any prior runtime-error banner.

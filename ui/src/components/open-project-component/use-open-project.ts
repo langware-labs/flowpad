@@ -7,7 +7,8 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { dockForProjectEntry } from '@src/tabs/project-entry';
 import { newProjectLocale } from '@src/contexts/locale-context';
 import { notify } from '@src/notifications';
-import { dataContext, isHubOnly, PageId, Project } from '@sdk';
+import { useActiveWorkspace } from '@src/hooks/use-workspaces';
+import { dataContext, isHubOnly, PageId, Project, workspaceForPath } from '@sdk';
 import { useCallback } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { withHomePage } from '@src/project-home-page/home-page-state';
@@ -52,6 +53,7 @@ export function useProjectOpener({ onProjectChanged, onPicked, onError }: UsePro
   // target's build process (Vibe) or last-active tab (Standard/Advanced).
   // Keeps the hero buttons, the modal, AND the footer Switch Project consistent.
   const isHome = useIsHomeSurface();
+  const { workspaces } = useActiveWorkspace();
 
   const setCurrentProjectContext = useCallback(
     async (project: Project) => {
@@ -77,6 +79,11 @@ export function useProjectOpener({ onProjectChanged, onPicked, onError }: UsePro
           navigation.openDock(DockPointer.forProject(project.id).withPage(PageId.HUB));
           return;
         }
+        // A project of another workspace opens IN that workspace: the project list shows only the
+        // active one's, so keeping the old workspace would hide the project just opened.
+        const path = project.fs_storage_mount_path;
+        const owner = path ? workspaceForPath(path, workspaces) : undefined;
+        const workspace = owner && (owner.is_default ? null : owner.id);
         // Opening a project just opens the project — whatever surface is on screen.
         // (Vibe used to resume the project's build process or land on a
         // no-process Vibe pane; everything is a tab now, so the project's last tab
@@ -84,7 +91,11 @@ export function useProjectOpener({ onProjectChanged, onPicked, onError }: UsePro
         if (isHome) {
           // URL-first: the scope-carrying HOME dock's loader
           // (adoptScopeProject) is the single writer of project context.
-          navigation.openDock(withHomePage(DockPointer.forHome().withScopeFilter(projectScope(project.id))));
+          navigation.openDock(
+            withHomePage(DockPointer.forHome().withScopeFilter(projectScope(project.id))),
+            undefined,
+            { workspace },
+          );
           return;
         }
         // Plain switch (footer Switch Project included): navigate to the
@@ -101,10 +112,10 @@ export function useProjectOpener({ onProjectChanged, onPicked, onError }: UsePro
         const landing = entry.viewType === ViewType.PROJECT || entry.viewType === ViewType.HOME;
         // A resumed tab is a TOP-LEVEL tab, the same as its chip in the strip:
         // never a child of the workspace being left, never painted in its mode.
-        navigation.openDock(landing ? withHomePage(entry) : entry, undefined, { topLevel: true });
+        navigation.openDock(landing ? withHomePage(entry) : entry, undefined, { topLevel: true, workspace });
       }
     },
-    [isHome, onProjectChanged, onPicked, navigation, currentDock],
+    [isHome, onProjectChanged, onPicked, navigation, currentDock, workspaces],
   );
 
   const ensureProjectAndSetContext = useCallback(

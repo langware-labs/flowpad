@@ -60,6 +60,7 @@ export function paintTags(
   title: string,
   counts: string,
   focus?: MapNode,
+  streamInboxSearch?: string,
 ): Label[] {
   const { x, y, sx, sy, width, height } = camera;
   const scale = Math.abs(sx);
@@ -82,8 +83,10 @@ export function paintTags(
   for (let n = focus; n?.parent; n = n.parent) path.set(n.depth * n.side, n);
   const tintOf = (n: MapNode) => n.tag.color ?? colors[n.colorIndex];
   const pathNode = (n: MapNode) => path.get(n.depth * n.side);
-  const dim = (n: MapNode) => type && type !== 'tag' && !itemCount(n.tag, type);
-  const outside = (n: MapNode) => focus && !n.tag.name.startsWith(focus.tag.name + '.');
+  const streamInbox = streamInboxSearch !== undefined;
+  const dim = (n: MapNode) =>
+    streamInbox ? !n.tag.search.includes(streamInboxSearch) : type && type !== 'tag' && !itemCount(n.tag, type);
+  const outside = (n: MapNode) => !streamInbox && focus && !n.tag.name.startsWith(focus.tag.name + '.');
   function connect(n: MapNode, active: boolean) {
     const parent = n.parent!;
     const start = screenX(camera, parent.x + (n.side * parent.width) / 2);
@@ -141,8 +144,8 @@ export function paintTags(
     if (box.w > 45) labels.push(box);
   }
 
-  const peer = (n: MapNode) => focusLeaf === leaf(n.tag.name);
-  if (focus) {
+  const peer = (n: MapNode) => (streamInbox ? focus === n : focusLeaf === leaf(n.tag.name));
+  if (focus && !streamInbox) {
     const end = (n: MapNode) => screenX(camera, n.x + (n.side * n.width) / 2);
     const start = end(focus),
       from = y + focus.y * sy;
@@ -175,9 +178,10 @@ export function paintTags(
       selected = peer(n),
       strong = pathNode(n) === n;
     const tint = tintOf(n),
-      side = n.side * Math.sign(sx);
+      side = (streamInbox ? 1 : n.side) * Math.sign(sx);
     const size = Math.max(0.65, Math.min(w / n.width, h / (main ? 25 : 17)));
-    const opacity = selected || strong ? 1 : dim(n) ? 0.3 : outside(n) ? 0.48 : 1;
+    const highlight = !streamInbox && (selected || strong);
+    const opacity = highlight ? 1 : dim(n) ? 0.3 : outside(n) ? 0.48 : 1;
     if (main || selected || strong) {
       ctx.beginPath();
       ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 10 * size);
@@ -227,7 +231,8 @@ export function paintTags(
       ctx.fillText(count, cx + side * (w / 2 - pad), cy);
       room -= ctx.measureText(count).width + 6 * size;
     }
-    ctx.font = (main ? '650 ' : '550 ') + Math.max(10.5, (main ? 16.5 : n.depth === 2 ? 14 : 13) * size) + 'px ' + font;
+    const fontSize = streamInbox ? (main ? 14 : 12) : main ? 16.5 : n.depth === 2 ? 14 : 13;
+    ctx.font = (main ? '650 ' : '550 ') + Math.max(10.5, fontSize * size) + 'px ' + font;
     ctx.fillStyle = ink;
     ctx.textAlign = side > 0 ? 'left' : 'right';
     const label = n.tag.label;
@@ -242,7 +247,7 @@ export function paintTags(
   const half = (layout.root.width * scale) / 2;
   ctx.textAlign = 'center';
   ctx.fillStyle = ink;
-  ctx.font = '700 ' + Math.max(12, 30 * scale) + 'px ' + font;
+  ctx.font = '700 ' + Math.max(12, (streamInbox ? 21 : 30) * scale) + 'px ' + font;
   ctx.fillText(title, x, y - Math.max(6, 9 * scale), half * 1.75);
   ctx.fillStyle = muted;
   ctx.font = '550 ' + Math.max(10, 12.5 * scale) + 'px ' + font;

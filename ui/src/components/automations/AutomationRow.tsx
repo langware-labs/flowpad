@@ -5,7 +5,7 @@
  * hover shows the description. Clicking anywhere but the switch and the button opens the automation
  * (URL-first: the click only navigates).
  */
-import { useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
 import { AlertTriangle, Play } from 'lucide-react';
@@ -131,7 +131,7 @@ export function LineShell({
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
   const stop = { onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(), onKeyDown: (e: { stopPropagation: () => void }) => e.stopPropagation() };
   return (
     <div

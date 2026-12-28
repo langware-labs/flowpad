@@ -12,6 +12,8 @@ import {
   assertPreconditions,
   openInstance,
   openConversationFromStrip,
+  bootApp,
+  navigateInApp,
   type InstanceConfig,
 } from './helpers';
 
@@ -84,33 +86,28 @@ async function person(inst: InstanceConfig): Promise<Page> {
   let page = pages.get(inst.name);
   if (!page) {
     page = (await openInstance(shared!, inst)).page;
-    // Two loading stages, each its own step: the dev bundle's modules, then the app's first render.
-    await page.goto('/dock/stream_inbox?viewMode=standard', { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('vibe-assign-task').waitFor();
+    await bootApp(page, '/dock/stream_inbox?viewMode=standard', page.getByTestId('vibe-assign-task'));
     pages.set(inst.name, page);
   }
   return page;
-}
-
-async function open(page: Page, path: string) {
-  await page.evaluate((to) => {
-    window.history.pushState({}, '', to);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }, path);
 }
 
 async function gotoConversation(page: Page, conv: string) {
   // As a person goes: back to the Stream Inbox, then the conversation's row.
   const back = page.getByRole('button', { name: 'Back to stream inbox' });
   if (await back.isVisible()) await back.click();
-  else await open(page, '/dock/stream_inbox?viewMode=standard');
+  else await navigateInApp(page, '/dock/stream_inbox?viewMode=standard');
   await openConversationFromStrip(page, conv);
 }
 
+// One hook per person: each cold load has its own hook budget. One at a time: two dev
+// bundles booting together starve each other.
 test.beforeAll(async ({ browser }) => {
   await assertPreconditions();
   shared = browser;
-  await person(ALICE); // one at a time: two dev bundles booting together starve each other
+  await person(ALICE);
+});
+test.beforeAll(async () => {
   await person(BOB);
 });
 
@@ -162,10 +159,10 @@ test('chat alone moves nothing and lights no badge', async () => {
 test("a task's editor sends you to its conversation instead of a second comment thread", async () => {
   const { conv, task } = requests['editor'];
   const bob = await person(BOB);
-  await open(bob, `/dock/assets/editor/task/typeid/task-${task}`);
-  await expect(bob.getByTestId('task-discuss-in-conversation')).toBeVisible();
+  await navigateInApp(bob, `/dock/assets/editor/task/typeid/task-${task}`);
+  await expect(bob.getByTestId('task-related-message')).toBeVisible();
   await expect(bob.locator('textarea[placeholder^="Add a comment"]')).toHaveCount(0);
   await shot(bob, '8-bob-editor');
-  await bob.getByTestId('task-discuss-in-conversation').getByRole('button').click();
+  await bob.getByTestId('task-related-message').click();
   await bob.waitForURL(new RegExp(`/dock/conversation/${conv}`));
 });

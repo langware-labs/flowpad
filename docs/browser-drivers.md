@@ -121,7 +121,8 @@ Its life is `open` → `init` → `ready` → `terminating`, and one module move
   closed — on a site that allows one tab (WhatsApp Web) they are dead anyway.
 - **During the run** its session's browser tools see that tab only: the run hands the tab to its session
   (the session's tab file, below), and `agent_browser` attaches Playwright MCP through
-  `one_tab_cdp`, which hides every other page. The tab is current from the first call, so the run never
+  `one_tab_cdp`, which hides every other page. A tab with no live page (crashed, or unloaded by Chrome) is loaded again
+  first; Chrome is started so that it unloads none for memory, and keeps drawing while the screen is off. The tab is current from the first call, so the run never
   selects a tab — selecting one calls `bringToFront` and raises the window over the person's work — and
   `browser_tabs` new / select / close are refused.
 - **Show tab** on the channel's line shows that tab (`target`), and the line reads the row's `state`.
@@ -167,9 +168,13 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
   open any more, and a new tab for a session that has no browser (one it cannot use is never replaced by another).
 - A tab that is released, or closed in the browser itself (a browser restart closes them all), leaves the session with
   no tab: its tools answer that the tab is closed, and its card shows `No tab`. A deleted session closes the tabs it held.
+- `AgenticProcess.refresh_tab()` (`POST …/agentic_process/<id>/refresh-tab`, the card's Refresh) reads the tab again: the
+  row's address, site and title become the page's own, and a tab closed since is opened again, in the background, on its
+  last address. A tab in a browser of the person's own cannot be read, so its card has no Refresh.
 - The session's tab card, and the globe under its terminal, show it (`SessionTabLine`, the same `BrowserLineView` as a
   channel's line): the browser, `No tab` / `<site> · Opening the tab` / `<site> · Ready` / `Not running`. The site is a
-  link that shows the tab; a button is there only when something is left to do (Add tab, Open, Restart, Pick browser).
+  link that shows the tab, Refresh is the icon at the end; a button is there only when something is left to do (Add tab,
+  Open, Restart, Pick browser).
   A click on the name lists the browsers its worker can use, Remove the browser, and the browser's tabs.
 
 A session's browser server starts Flowpad's own browser when it finds it down. Each of these servers is a process of
@@ -365,7 +370,7 @@ statements:
       - flow_sdk/core/browser_drivers.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/agent/browser_driver.json
   - text: A browser of Flowpad's own is created through the SDK, together with its profile; Flowpad can have several, each with its own profile and window.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/browsers.py
       - flow_sdk/core/own_browsers.py
@@ -425,7 +430,7 @@ statements:
       - flow_sdk/server/routes/browser_profiles.py
       - flow_sdk/system_projects/flowpad_assistant/agentic-assets/browser_driver/extension/instructions.md
   - text: A change to this computer's browsers shows in every open Flowpad window in real time.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/core/browser_drivers.py
       - ui/src/components/footer/BrowserChip.tsx
@@ -473,7 +478,7 @@ statements:
       - flow_sdk/core/agent_browser.py
       - flow_sdk/system_projects/flowpad_assistant/.claude/skills/real-browser/scripts/browser.mjs
   - text: flow browser create and flow browser delete do what the SDK does.
-    basis: stated
+    basis: proposed
     about:
       - flow_sdk/cli/commands/browser_cmd.py
       - flow_sdk/builtin/project.py

@@ -152,8 +152,14 @@ identity, its own durable row, and the replaceable one is left alone.
 `restoreDisplayRedirect` (`ui/src/routes/loaders/load-shell.ts`) redirects a
 landing on a Vibe process URL (`/dock/vibe/<process>`, whose address states the mode
 — the effective mode is not settled at loader time) to the display it left off on,
-`replace()`, **unconditionally, every time** — there is no once-per-session memory
-any more. `NavigationActions.openDock`'s same-URL no-op is what stops it looping.
+`replace()`, on every visit. A display the user closed or moved out stays that way: when
+the session already had a tab and the display's tab is not open inside it, there is no
+redirect. The dock loader opens the session's tab before this check and passes `newTab`,
+the backend's `created`: true only when this navigation created the tab, so none of its
+children was ever closed and the display is restored. A closed tab is a hidden row, so
+reopening the session is not `newTab`: only the children that closed together with it come
+back, and something shown while it was closed is not opened.
+`NavigationActions.openDock`'s same-URL no-op stops the redirect from looping.
 
 An earlier version required the workspace's active-display Tab row to be visible,
 as a record that the user still HAS a display. It does not work: the row is minted
@@ -324,11 +330,21 @@ carry the right-aligned actions: annotate, **open-in-window** (`display-open-in-
 for entities/files → in-app dock tab; `display-open-external` for webapps →
 `window.open`), and a `historySlot`.
 
+The row starts with **full screen** (`full-screen-toggle`): what is shown fills the window under
+this same row, without the chat, tabs and rail. The same button or Esc returns.
+
+Full screen is one mechanism, `ui/src/components/ui/full-screen.tsx`: Esc leaves the innermost one
+first, a menu open inside takes it before that, and it works from inside a page or app that was
+clicked (`ui/src/lib/frame-escape.ts`). Three exceptions: a frame Flowpad does not serve (an outside
+web page, a PDF, a server shown only by its port, a code editor's HTML preview) keeps the keyboard once
+clicked, so use the button; a terminal keeps Esc for its agent; a deck's own button is the browser's
+full screen.
+
 A viewer with actions of its own (an HTML page's refresh and open in browser) wraps them
 in `<ViewerActions>`: they join this same row, or a slim bar above the viewer where there
 is no strip (the page in its own tab). Never float them over the content. A web page and
 an app are the exception: they draw the row themselves and take the generic actions
-through `useDisplayChromeSlot()`.
+through `useDisplayChromeSlot()` (an app renders in the pool, so its `AppSlot` does).
 
 The `historySlot` is `<DisplayHistoryButton>` (`ui/src/pages/flow-page/display-history-button.tsx`):
 a `History`-icon popover listing the stack **newest-first**, each row an "ago" label

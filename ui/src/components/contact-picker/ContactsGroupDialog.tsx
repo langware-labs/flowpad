@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Trash2, UsersRound } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ContactsGroup, type ConversationParticipant } from '@sdk';
+import { accountOf, ContactsGroup, participantFromAccount, type ConversationParticipant } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContext as useDataContext } from '@src/hooks/useContext';
 import { notify } from '@src/notifications';
@@ -44,7 +44,7 @@ export function ContactsGroupDialog({ open, onOpenChange, group = null, initialM
   useEffect(() => {
     if (!open) return;
     setName(group?.name ?? '');
-    setMembers(group ? [...group.contacts] : (initialMembers ?? []));
+    setMembers(group ? group.contacts.map(participantFromAccount) : (initialMembers ?? []));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded once per opening
   }, [open, group]);
 
@@ -65,13 +65,14 @@ export function ContactsGroupDialog({ open, onOpenChange, group = null, initialM
   const handleSave = () => {
     if (!canSave) return;
     const trimmed = name.trim();
+    const contacts = members.map(accountOf).filter((a) => a !== null);
     void run(async () => {
       if (group) {
         group.name = trimmed;
-        group.contacts = members;
+        group.contacts = contacts;
         await group.save();
       } else {
-        await new ContactsGroup({ name: trimmed, contacts: members }).save();
+        await new ContactsGroup({ name: trimmed, contacts }).save();
         notify.success({ title: t`Contacts group "${trimmed}" created` });
       }
     }, group ? t`Failed to save contacts group` : t`Failed to create contacts group`);

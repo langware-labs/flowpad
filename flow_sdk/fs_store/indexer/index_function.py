@@ -8,8 +8,11 @@ for the contract.
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import logging
+import os
+import sys
 import time
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
@@ -329,11 +332,31 @@ def _read_disk_record_scope(
     / non-dict — caller treats that as "unknown provenance" and refuses to
     match a narrowing filter (safer for DELETE: corrupt metadata can't bleed
     cross-scope).
+
+    A sweep asks this of every record home on the machine, so an unchanged file
+    is answered from memory: metadata.json is only ever replaced whole
+    (``_write_json_atomic``), so inode + mtime + size name one version of it.
     """
+    from flow_sdk.fs_store.record_paths import shadow_dir_for  # noqa: PLC0415
+
+    try:
+        st = os.stat(shadow_dir_for(type_name, eid) / "metadata.json")
+        return _record_scope_of_version(type_name, eid, (st.st_ino, st.st_mtime_ns, st.st_size))
+    except (OSError, LookupError):
+        return _SCOPE_UNREADABLE
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _record_scope_of_version(
+    type_name: str,
+    eid: str,
+    _version: tuple[int, int, int],
+) -> tuple[str, str]:
+    """``_read_disk_record_scope`` for one version of the file (``_version`` is only the memo key)."""
     data = _read_disk_metadata(type_name, eid)
     if data is None:
-        return _SCOPE_UNREADABLE
-    return (str(data.get("scope") or ""), str(data.get("project_id") or ""))
+        raise LookupError(eid)  # raised, so not remembered: the next sweep reads it again
+    return (sys.intern(str(data.get("scope") or "")), sys.intern(str(data.get("project_id") or "")))
 
 
 def _empty_scope_keeps(type_name: str) -> bool:
@@ -585,7 +608,7 @@ def _under_roots(type_name: str, candidates: set[str], db_rows: dict[str, tuple]
 def _scope_filtered_orphans(
     sf: ScopeFilter,
     type_name: str,
-    missing: list[str],
+    missing: Collection[str],
     disk_ids: set[str],
     db_rows: dict[str, tuple],
 ) -> list[str]:
@@ -614,6 +637,32 @@ def _scope_filtered_orphans(
     return [
         eid for eid in missing if (_scope_filter_keeps(sf, type_name, eid) if eid in disk_ids else _db_row_keeps(eid))
     ]
+
+
+def _sweep_orphans(
+    sf: ScopeFilter | None,
+    type_name: str,
+    candidates: set[str],
+    disk_ids: set[str],
+    db_rows: dict[str, tuple],
+) -> set[str]:
+    """The candidates inside ``sf`` whose declared source is gone.
+
+    The store holds every project's records, so nearly every candidate of a
+    project's sweep fails one of the two tests: ask the cheap one first. A row
+    names its source, so one stat settles it. A record home without a row has to
+    be read for its source anyway, and its scope is remembered
+    (``_read_disk_record_scope``), so another project's home costs one stat too.
+    """
+    if sf is None:
+        return _source_gone_orphans(type_name, candidates, db_rows)
+    with_row = candidates & db_rows.keys()
+    gone = _source_gone_orphans(type_name, with_row, db_rows)
+    homes = _scope_filtered_orphans(sf, type_name, candidates - with_row, disk_ids, db_rows)
+    return {
+        *_scope_filtered_orphans(sf, type_name, gone, disk_ids, db_rows),
+        *_source_gone_orphans(type_name, set(homes), db_rows),
+    }
 
 
 class FSIndexer:
@@ -1413,37 +1462,25 @@ class FSIndexer:
             disk_ids = disk_ids_per_type.get(type_name, set())
             db_rows = db_rows_per_type.get(type_name, {})
             seen = seen_ids.get(rt, set())
-            # Unseen is only a candidate; ``_source_gone_orphans`` keeps the
-            # ones whose declared source is gone (strict orphan definition).
-            # Stat-per-candidate work — off the loop with the other disk probes.
+            # Unseen is only a candidate; ``_sweep_orphans`` keeps the ones in
+            # scope whose declared source is gone (strict orphan definition).
+            # Per-candidate file I/O — off the loop with the other disk probes.
             candidates = (disk_ids | db_rows.keys()) - seen
             if opts.orphan_roots:
                 # Narrowed first: the stat below then touches only what lies under those folders.
                 candidates = await asyncio.to_thread(_under_roots, type_name, candidates, db_rows, opts.orphan_roots)
             missing = sorted(
                 await asyncio.to_thread(
-                    _source_gone_orphans,
+                    _sweep_orphans,
+                    opts.scope_filter,
                     type_name,
                     candidates,
+                    disk_ids,
                     db_rows,
                 )
             )
             if not missing:
                 continue
-
-            if opts.scope_filter is not None:
-                # Reads each disk orphan's metadata.json — file I/O, keep
-                # it off the loop.
-                missing = await asyncio.to_thread(
-                    _scope_filtered_orphans,
-                    opts.scope_filter,
-                    type_name,
-                    missing,
-                    disk_ids,
-                    db_rows,
-                )
-                if not missing:
-                    continue
 
             orphan_records[rt] = missing
             if db_rows_known:

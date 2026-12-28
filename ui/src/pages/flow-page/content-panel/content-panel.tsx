@@ -217,6 +217,9 @@ const GraphWorkflowsView = lazy(() =>
 const AutomationsView = lazy(() =>
   import('@src/components/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })),
 );
+const IconBuilderPage = lazy(() =>
+  import('@src/components/icons/IconBuilderPage').then((m) => ({ default: m.IconBuilderPage })),
+);
 const CalendarView = lazy(() =>
   import('@src/components/calendar-view/CalendarView').then((m) => ({ default: m.CalendarView })),
 );
@@ -520,13 +523,16 @@ function ContentPanelBody({
         // (a new one reloads the frame once), never as a remount.
         const app = appDockAddress(currentDock);
         const appTarget = currentDock?.targetTypeId;
-        return app && appTarget ? (
+        if (!app || !appTarget) return null;
+        const viewKey = appViewKey(currentDock?.hostProcessId, appTarget.toString(), app.route);
+        return (
           <AppSlot
-            viewKey={appViewKey(currentDock?.hostProcessId, appTarget.toString(), app.route)}
+            key={viewKey}
+            viewKey={viewKey}
             tabHash={currentDock?.tabHash ?? ''}
             viewer={{ ...app, reloadKey: contentEpoch }}
           />
-        ) : null;
+        );
       }
       case ViewType.DIFF:
         if (currentDock?.pointer?.startsWith('asset-compare/')) {
@@ -614,6 +620,12 @@ function ContentPanelBody({
         return (
           <Suspense fallback={<ScreenLoading />}>
             <AutomationsView />
+          </Suspense>
+        );
+      case ViewType.ICON_BUILDER:
+        return (
+          <Suspense fallback={<ScreenLoading />}>
+            <IconBuilderPage />
           </Suspense>
         );
       case ViewType.CAPABILITIES:

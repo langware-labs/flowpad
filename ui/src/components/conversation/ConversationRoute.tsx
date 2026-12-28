@@ -20,9 +20,8 @@ import { useAllProjects } from '@src/hooks/use-all-projects';
 import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
-import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { PhoneMenuButton, TOUCH } from '@src/components/phone-shell/PhoneTopBar';
-import { useIsMobile, useMobileLayout } from '@src/hooks/use-mobile';
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@src/components/ui/dialog';
 import { ConversationAttachmentsButton } from '@src/components/stream-inbox-view/ConversationAttachmentsButton';
 import { ConversationTasksButton } from './ConversationTasksButton';
@@ -131,8 +130,7 @@ export function ConversationRoute() {
   // Signed in as a person OR an agent Identity: `cloudUser` alone is empty on an agent's box.
   const signedIn = useCloudAuthed();
   const hub = isHubOnly();
-  const isMobile = useIsMobile();
-  const mobile = useMobileLayout();
+  const mobile = useIsMobile();
 
   // Hidden tabs are kept mounted by Radix Tabs (data-[state=inactive]:hidden),
   // so when the URL points at a different view this component still re-renders
@@ -361,23 +359,6 @@ export function ConversationRoute() {
             </div>
           </DialogContent>
         </Dialog>
-      ) : isMobile ? (
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className={TOUCH}
-              title={t`More`}
-              aria-label={t`More`}
-              data-testid="conversation-phone-menu"
-            >
-              <EllipsisVertical className="h-5 w-5" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="flex w-auto flex-col items-end gap-2 p-2">
-            {headerTools}
-          </PopoverContent>
-        </Popover>
       ) : (
         <div className="flex min-w-0 items-center justify-end gap-2">{headerTools}</div>
       )}
@@ -424,7 +405,7 @@ export function ConversationRoute() {
   return (
     <div className={mobile ? 'mobile-page' : 'flex h-full flex-col'}>
       {header}
-      {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />}
+      {!mobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <ConversationPanel
           task={task}

@@ -132,7 +132,8 @@ def put_block(
 ) -> None:
     """Write one block: replace the block with this tag, or add it at the end of the doc.
 
-    Refused when it would reword, drop or downgrade a stated statement: its owner does that in the app."""
+    A new statement is proposed; leave its basis out. Only its owner marks one stated, or changes one that is, in the
+    app: refused here."""
     from flow_sdk.lw.collection import put, short  # noqa: PLC0415
     from flow_sdk.schema.data_spec.lw_spec import BLOCK_KINDS  # noqa: PLC0415
 

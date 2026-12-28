@@ -30,6 +30,7 @@ AGENT = TypeInfo(
     display_name="Agents",
     # Not Bot — that is SUBAGENT's; Brain is claude_memory's; graph_context has its own pack glyph.
     icon="BrainCog",
+    icon_field="avatar",
     browseable_by=ViewMode.STANDARD,
     creatable=True,
     indexed_by_default=True,
