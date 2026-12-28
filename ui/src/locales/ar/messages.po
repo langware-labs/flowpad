@@ -5402,6 +5402,10 @@ msgstr "الكل"
 msgid "All"
 msgstr "الكل"
 
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "All events"
+msgstr "كل الأحداث"
+
 #. placeholder {0}: numbers.length + mailboxes.length
 #: src/components/inbound/InboundView.tsx
 msgid "All {0}"
@@ -42073,6 +42077,10 @@ msgstr "التفكير"
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "Thinking:"
 msgstr "التفكير:"
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "This event"
+msgstr "هذا الحدث"
 
 #. placeholder {0}: surface === 'worldview' ? 'WorldView' : 'graph'
 #: src/routes/loaders/load-dock-pointer.ts

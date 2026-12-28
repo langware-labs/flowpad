@@ -123,9 +123,14 @@ class InviteAnswering(Protocol):
 class EntryAnswering(Protocol):
     """Answer a calendar entry the account owner is invited to, at the provider itself (no reply mail, unlike
     ``InviteAnswering``). ``target`` is the entry; only the owner's own answer changes. Answers the entry as it
-    now is. One the owner is not invited to is refused (``Rejected``)."""
+    now is. One the owner is not invited to is refused (``Rejected``).
 
-    async def answer_entry(self, target: CloudOrigin, answer: CalendarAnswer) -> SourceItemSpec: ...
+    ``whole_series``: the answer is for the repeating event ``target`` is an occurrence of (its ``series``), so
+    for every occurrence. On an entry that does not repeat it changes nothing."""
+
+    async def answer_entry(
+        self, target: CloudOrigin, answer: CalendarAnswer, *, whole_series: bool = False
+    ) -> SourceItemSpec: ...
 
 
 @runtime_checkable

@@ -144,6 +144,22 @@ async def an_answer_is_kept_and_reaches_the_organizer(s: EventSubject) -> None:
             assert later[id].data == now[id].data, "what is stored at once is what the next pass reads"
 
 
+@case(lambda c: c.answers and c.repeats)
+async def an_answer_is_one_occurrences_or_the_whole_series(s: EventSubject) -> None:
+    made = s.needs(Repeating).repeat("Stand-up", _soon(), 4, invited=True)
+    first, *rest = made["occurrences"]
+    held = await s.after(made)
+    await s.source.answer_item(str(held[first].id), "maybe")
+    alone = await s.entries()
+    assert [alone[id].data.my_answer for id in rest] == [CalendarAnswer.NONE] * 3, "an answer for one occurrence is its alone"
+    await s.source.answer_item(str(held[first].id), "accepted", whole_series=True)
+    now, later = await s.entries(), await s.after()
+    assert {id: r.id for id, r in now.items()} == {id: r.id for id, r in held.items()}
+    assert {r.data.my_answer for r in now.values()} == {CalendarAnswer.ACCEPTED}, "every occurrence says it at once"
+    assert s.needs(Outside).told(made["external_id"]) == CalendarAnswer.ACCEPTED, "the series was answered, not each day"
+    assert {id: r.data for id, r in later.items()} == {id: r.data for id, r in now.items()}
+
+
 async def _refused(s: EventSubject, row: Any) -> None:
     from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
 

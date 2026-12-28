@@ -8,7 +8,8 @@ from datetime import datetime, timedelta
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.sources.testing.calendar import AccountCalendarDouble
 
-from .test_outlook_calendar_source import DANA, TOKEN, FakeGraph, event, invited, said, seed
+from .test_outlook_calendar_source import DANA, TOKEN, FakeGraph, event, said, seed
+from .test_outlook_calendar_source import invited as invited_event
 
 _TOLD = {"accept": "accepted", "tentativelyAccept": "maybe", "decline": "declined"}
 
@@ -26,7 +27,7 @@ class Double(AccountCalendarDouble):
         return self.keep(event(self.new_id(), title, start, 24 * 60 if all_day else 60, isAllDay=all_day))
 
     def invite(self, title: str, start: datetime) -> dict:
-        return self.keep(invited(self.new_id(), title, start))
+        return self.keep(invited_event(self.new_id(), title, start))
 
     def change(self, external_id: str, *, title: str = "", start: datetime | None = None) -> dict:
         held = self.held(external_id)
@@ -44,9 +45,10 @@ class Double(AccountCalendarDouble):
         self.api.events.remove(self.held(external_id))
         return {"external_id": external_id}
 
-    def repeat(self, title: str, start: datetime, times: int) -> dict:
+    def repeat(self, title: str, start: datetime, times: int, *, invited: bool = False) -> dict:
         id = self.new_id()
-        made = [event(f"{id}_{n}", title, start + timedelta(days=n), seriesMasterId=id) for n in range(times)]
+        make = invited_event if invited else event
+        made = [make(f"{id}_{n}", title, start + timedelta(days=n), seriesMasterId=id) for n in range(times)]
         return {"external_id": id, "occurrences": [self.keep(e)["external_id"] for e in made]}
 
     def told(self, external_id: str) -> str:

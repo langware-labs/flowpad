@@ -148,9 +148,11 @@ class CallingOff(Protocol):
 
 @runtime_checkable
 class Repeating(Protocol):
-    """The owner makes an event that repeats daily, ``times`` times: ``{"external_id", "occurrences": [ids]}``."""
+    """The owner makes an event that repeats daily, ``times`` times: ``{"external_id", "occurrences": [ids]}``.
+    ``invited``: the organizer makes it and invites the owner. The series is an event too: an answer on it is every
+    occurrence's."""
 
-    def repeat(self, title: str, start: datetime, times: int) -> dict: ...
+    def repeat(self, title: str, start: datetime, times: int, *, invited: bool = False) -> dict: ...
 
 
 @runtime_checkable

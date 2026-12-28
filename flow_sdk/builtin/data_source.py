@@ -1635,9 +1635,10 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             written = await live.source.update(origin, dict(changes))
         return await self._record(written, "updated")
 
-    async def answer_item(self, item_id: str, answer: str) -> dict:
+    async def answer_item(self, item_id: str, answer: str, *, whole_series: bool = False) -> dict:
         """Answer an invitation on this calendar, at the provider (as ``update_item``): ``accepted``, ``maybe`` or
-        ``declined`` (``CalendarAnswer``). The entry as it then is is kept here at once."""
+        ``declined`` (``CalendarAnswer``). The entry as it then is is kept here at once. ``whole_series``: the
+        answer is for every occurrence of the repeating meeting the entry is one of, and each says so at once."""
         from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
         from flow_sdk.sources.values.items import CalendarAnswer  # noqa: PLC0415
 
@@ -1646,8 +1647,11 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             raise ValueError("an answer is accepted, maybe or declined")
         origin = await self._item_origin(item_id)
         async with await self._writable("answer", EntryAnswering) as live:
-            written = await live.source.answer_entry(origin, given)
-        return await self._record(written, "answered")
+            written = await live.source.answer_entry(origin, given, whole_series=whole_series)
+        kept = await self._record(written, "answered")
+        if whole_series:
+            await self.sync()  # the other occurrences are entries too: a pass reads each as the provider now has it
+        return kept
 
     async def delete_item(self, item_id: str) -> dict:
         """Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as ``update_item``), and the
@@ -1697,11 +1701,14 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     async def answer_item_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/answer_item — answer an invitation on this calendar.
 
-        Body: ``{"item_id", "answer"}``. 404 no such entry · 403 a read-only source · 400 a calendar that takes
-        no answers, or no such answer · 422 the provider refused it."""
+        Body: ``{"item_id", "answer", "whole_series"?}`` (``whole_series``: every occurrence of a repeating
+        meeting). 404 no such entry · 403 a read-only source · 400 a calendar that takes no answers, or no such
+        answer · 422 the provider refused it."""
         body = await self._body()
         return await self._write_back(
-            lambda: self.answer_item(str(body.get("item_id") or ""), str(body.get("answer") or ""))
+            lambda: self.answer_item(
+                str(body.get("item_id") or ""), str(body.get("answer") or ""), whole_series=body.get("whole_series") is True
+            )
         )
 
     @core_action.post(action_name="delete_item")

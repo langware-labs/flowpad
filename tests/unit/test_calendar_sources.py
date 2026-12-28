@@ -182,7 +182,7 @@ async def test_an_answer_is_stored_at_once_and_a_calendar_that_takes_none_says_s
         await source.answer_item(item.id, "accepted")
 
     class _Answering(_Calendar, EntryAnswering):
-        async def answer_entry(self, target, answer):
+        async def answer_entry(self, target, answer, *, whole_series=False):
             written = self._item(target.key, self.entries[target.key])
             return written.model_copy(update={"data": written.data.model_copy(update={"my_answer": answer})})
 

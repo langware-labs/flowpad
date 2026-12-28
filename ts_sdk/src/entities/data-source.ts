@@ -463,9 +463,14 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.post('update_item', { item_id: itemId, changes });
   }
 
-  /** Answer an invitation on this calendar, at its provider (as `updateItem`). 422 the provider refused it. */
-  async answerItem(itemId: string, answer: Exclude<CalendarAnswer, 'none'>): Promise<DataSourceWriteBack> {
-    return this.post('answer_item', { item_id: itemId, answer });
+  /** Answer an invitation on this calendar, at its provider (as `updateItem`). `wholeSeries`: the answer is for
+   *  every occurrence of the repeating meeting the entry is one of. 422 the provider refused it. */
+  async answerItem(
+    itemId: string,
+    answer: Exclude<CalendarAnswer, 'none'>,
+    wholeSeries = false,
+  ): Promise<DataSourceWriteBack> {
+    return this.post('answer_item', { item_id: itemId, answer, whole_series: wholeSeries });
   }
 
   /** Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as `updateItem`). */

@@ -63,7 +63,7 @@ each `this.post('<action>')` → `dataManager.callAction(ActionInfo)` →
 | `verify()` | `verify` | card **Verify** (setup panel) |
 | `replay(since?)` | `replay` | `ReplayDialog` |
 | `requestPoll()` | `request_poll` | `useAttentionPolling` |
-| `answerItem(itemId, answer)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`) |
+| `answerItem(itemId, answer, wholeSeries?)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`); on a repeating meeting each asks **This event / All events** |
 | `reset()`, `purgeItems()` | `reset`, `purge_items` | not wired to this screen |
 
 Pause/resume is not an action: the card sets `status` to `'disabled'` or back to

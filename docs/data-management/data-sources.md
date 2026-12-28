@@ -240,6 +240,8 @@ error rather than crashing the poller.
 
 `DataSource.create_item` / `update_item` / `delete_item` change one record in the outside system (a `Mutable`
 driver); `answer_item` sets only the person's own Yes / No / Maybe on a calendar entry (an `EntryAnswering` driver).
+With `whole_series` the answer is for the repeating meeting the entry is an occurrence of: it is given on the series
+itself, and a pass follows at once, so every occurrence kept here says it.
 A read-only source refuses all four before any provider I/O. The record the provider answers is stored at once
 through `ingest_items`; a deleted one is removed here too. Over REST a failure is 404 (no such record), 403 (a
 read-only source, or the provider denied access), 400 (bad input, or a driver that cannot) or 422 (the provider

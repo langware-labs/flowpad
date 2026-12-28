@@ -5402,6 +5402,10 @@ msgstr "all"
 msgid "All"
 msgstr "All"
 
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "All events"
+msgstr "All events"
+
 #. placeholder {0}: numbers.length + mailboxes.length
 #: src/components/inbound/InboundView.tsx
 msgid "All {0}"
@@ -42073,6 +42077,10 @@ msgstr "Thinking"
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "Thinking:"
 msgstr "Thinking:"
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "This event"
+msgstr "This event"
 
 #. placeholder {0}: surface === 'worldview' ? 'WorldView' : 'graph'
 #: src/routes/loaders/load-dock-pointer.ts

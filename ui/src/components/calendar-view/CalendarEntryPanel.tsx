@@ -122,10 +122,11 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
           key={entry.id}
           mobile={mobile}
           answer={PARTSTAT[data.my_answer ?? 'none']}
-          onAnswer={async (value) => {
+          repeats={!own && event.recurring}
+          onAnswer={async (value, wholeSeries) => {
             // An answer to another Flowpad person's invitation also tells the conversation it came in.
             if (own) await answerOwn(source, entry, value);
-            else await source.answerItem(entry.id, ANSWER[value]);
+            else await source.answerItem(entry.id, ANSWER[value], wholeSeries);
           }}
         />
       )}

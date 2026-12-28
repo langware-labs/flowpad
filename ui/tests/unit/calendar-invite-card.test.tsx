@@ -3,6 +3,7 @@
  * channel answers invites (`ChannelSpec.answers_invites`) and the calendar is a REQUEST.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const ICS = (method: string) =>
@@ -25,6 +26,7 @@ vi.mock('@src/hooks/use-fs-ref-content', () => ({
 }));
 
 import { CalendarInviteCard } from '@src/components/conversation/CalendarInviteCard';
+import { AnswerRow } from '@src/components/ics-viewer/AnswerRow';
 
 const message = (answerInvite = vi.fn((_answer: string) => Promise.resolve())) =>
   ({
@@ -76,5 +78,21 @@ describe('CalendarInviteCard', () => {
     render(<CalendarInviteCard fm={message()} file="data/invite.ics" canAnswer />);
     await waitFor(() => expect(screen.getByText('Voyage planning')).toBeTruthy());
     expect(screen.queryByTestId('calendar-invite-accepted')).toBeNull();
+  });
+});
+
+describe('AnswerRow', () => {
+  afterEach(cleanup);
+
+  it('on a repeating meeting an answer asks: this event, or all of them', async () => {
+    const onAnswer = vi.fn(() => Promise.resolve());
+    render(<AnswerRow answer="accepted" repeats onAnswer={onAnswer} />);
+    await userEvent.click(screen.getByTestId('calendar-invite-accepted'));
+    expect(onAnswer).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByTestId('calendar-invite-accepted-all'));
+    expect(onAnswer).toHaveBeenLastCalledWith('accepted', true);
+    await userEvent.click(screen.getByTestId('calendar-invite-declined'));
+    await userEvent.click(await screen.findByTestId('calendar-invite-declined-one'));
+    expect(onAnswer).toHaveBeenLastCalledWith('declined', false);
   });
 });

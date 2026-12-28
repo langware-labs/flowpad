@@ -14,6 +14,12 @@ from .test_google_calendar_source import all_day as all_day_event
 _TOLD = {"accepted": "accepted", "tentative": "maybe", "declined": "declined"}
 
 
+def _invited(id: str, title: str, start: datetime, **more) -> dict:
+    """Dana's meeting, the owner invited."""
+    people = [person(DANA, "accepted", "Dana Levi"), person(ME)]
+    return event(id, title, start, organizer={"email": DANA, "displayName": "Dana Levi"}, attendees=people, **more)
+
+
 class Double(AccountCalendarDouble):
     """google_calendar as a test double (``EventDouble``); ``count`` events are on it."""
 
@@ -28,9 +34,7 @@ class Double(AccountCalendarDouble):
         return self.keep(all_day_event(id, title, start.date()) if all_day else event(id, title, start))
 
     def invite(self, title: str, start: datetime) -> dict:
-        people = [person(DANA, "accepted", "Dana Levi"), person(ME)]
-        organizer = {"email": DANA, "displayName": "Dana Levi"}
-        return self.keep(event(self.new_id(), title, start, organizer=organizer, attendees=people))
+        return self.keep(_invited(self.new_id(), title, start))
 
     def change(self, external_id: str, *, title: str = "", start: datetime | None = None) -> dict:
         held = self.held(external_id)
@@ -51,9 +55,10 @@ class Double(AccountCalendarDouble):
             me["responseStatus"] = "declined"
         return {"external_id": external_id}
 
-    def repeat(self, title: str, start: datetime, times: int) -> dict:
+    def repeat(self, title: str, start: datetime, times: int, *, invited: bool = False) -> dict:
         id = self.new_id()
-        made = [event(f"{id}_{n}", title, start + timedelta(days=n), recurringEventId=id) for n in range(times)]
+        make = _invited if invited else event
+        made = [make(f"{id}_{n}", title, start + timedelta(days=n), recurringEventId=id) for n in range(times)]
         return {"external_id": id, "occurrences": [self.keep(e)["external_id"] for e in made]}
 
     def told(self, external_id: str) -> str:
