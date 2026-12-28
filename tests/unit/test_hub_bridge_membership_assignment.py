@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_bridge import HubWsBridge
 from flow_sdk.schema.type_info import register_all
+from flow_sdk.server.routes._hub_reflect import mirror_answer, parse_graph_path
 from tests.unit.agent._seed import seed_agent, seed_project
 
 register_all()
@@ -122,3 +124,19 @@ async def test_an_agent_of_a_project_kept_here_is_never_written_from_its_hub_row
     await announced("child_created", new := mint_uuid(), "reporter")
     assert await Agent.get_one({"id": new}) is None
     assert updated == [project.id, project.id]
+
+
+async def test_reading_an_agent_of_a_project_kept_here_never_writes_the_hubs_older_values(tmp_path):
+    """A member's computer published nothing, so only the hub's row says the agent's files come by the repo."""
+    project = await seed_project(tmp_path / "shared", remote=True)
+    agent = await seed_agent(Path(project.fs_storage_mount_path), "monitoring", project_id=project.id)
+    document = Path(agent.asset_ref) / "agent.json"
+    before = document.read_bytes()
+
+    origin = {"kind": "hub_repo", "repo": f"git_repo-{mint_uuid()}", "rel_path": "agentic-assets/agent/monitoring"}
+    row = {"id": agent.id, "type": "agent", "name": "monitoring", "description": "older", "git_origin": origin}
+    path = parse_graph_path(f"/api/v1/graph/agent/{agent.id}")
+    await mirror_answer("GET", path, agent, json.dumps({"status": "SUCCESS", "data": row}).encode())
+
+    assert document.read_bytes() == before
+    assert (await Agent.get_one({"id": agent.id})).description != "older"

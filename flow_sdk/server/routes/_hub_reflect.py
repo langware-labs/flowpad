@@ -453,11 +453,17 @@ async def route_ws_to_hub(
 async def _without_repo_definition(local: Entity, row: dict) -> dict:
     """``row`` as a READ may land on ``local``. An asset published into its project's repo takes its definition from
     that repo: the hub's row can be older than the file here, and saving it would write the old values back."""
+    from flow_sdk.builtin.asset_publishing import comes_as_files, owning_project  # noqa: PLC0415
     from flow_sdk.core.entity.entity_model import _definition_travels_by_repo  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     info = SchemaRegistry.get(local.get_type())
-    if info is None or info.asset_spec is None or not await _definition_travels_by_repo(local, row):
+    if info is None or info.asset_spec is None:
+        return row
+    # A member's computer published nothing, so only the hub's row says the files come by the repo.
+    if not await _definition_travels_by_repo(local) and not await comes_as_files(
+        row, local.get_type(), await owning_project(local), local
+    ):
         return row
     held = info.asset_spec.model_fields.keys() - {"id"}
     return {name: value for name, value in row.items() if name not in held}

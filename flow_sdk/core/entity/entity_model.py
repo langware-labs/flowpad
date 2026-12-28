@@ -5,13 +5,12 @@ import inspect
 import logging
 import os
 import time
-import types
 import uuid
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
+
+DEFAULT_BROWSE_LIMIT = 20
+import types
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -29,6 +28,24 @@ from typing import (
     TypeGuard,
     TypeVar,
 )
+
+# Make logfire optional
+try:
+    import logfire
+except ImportError:
+    # Provide no-op decorator fallback
+    class logfire:
+        @staticmethod
+        def instrument(msg):
+            def decorator(func):
+                return func
+
+            return decorator
+
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
 
 from pydantic import (
     Field,
@@ -65,24 +82,7 @@ from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tag, to_tags
 from .blob_index_entity_model import BLOB_INDEX_VFS_PATH, BlobIndexEntity
 from .entity_env.env_types import EntityEnvVars, EnvVar, EnvVarType
 
-# Make logfire optional
-try:
-    import logfire
-except ImportError:
-    # Provide no-op decorator fallback
-    class logfire:
-        @staticmethod
-        def instrument(msg):
-            def decorator(func):
-                return func
-
-            return decorator
-
-
-DEFAULT_BROWSE_LIMIT = 20
-
 EntityType = TypeVar("EntityType", bound="Entity")
-
 
 # When set, ``Entity.save`` skips the disk write-back (``store()``). Used by the
 # disk→DB adopt path (``from_record``) so the source-of-truth file is never
@@ -151,9 +151,6 @@ _PENDING_PROVEN_NEW_FTS: "ContextVar[list[FtsEntry] | None]" = ContextVar("_pend
 if TYPE_CHECKING:
     from flow_sdk.db.drivers.db_driver import DBDriver
     from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
-    from flow_sdk.fs_store.fs_record import FSRecord
-    from flow_sdk.fs_store.fs_ref import FSRef
-    from flow_sdk.responses.response import ApiResponse
 
 
 async def _flush_pending_fts(driver: "DBDriver", pending: "list[FtsEntry] | None") -> None:
@@ -171,7 +168,6 @@ def _as_proven_new(entity_id: str, persist: Callable[[], Awaitable[None]]) -> Ca
     """``persist`` for a create of a ``_VERIFIED_ABSENT`` id: the driver skips the existence read and
     the FTS delete of a row that cannot be there (``PROVEN_NEW_ROW``) — two of a new row's five
     statements, each a round trip to the database."""
-
     async def run() -> None:
         token = PROVEN_NEW_ROW.set(entity_id)
         try:
@@ -706,6 +702,7 @@ class Entity(DBEntity):
             }
         return super().apply_field_updates(fields)
 
+
     # Display label. BOTH are declared on the base and BOTH are optional, so
     # every entity type carries the same two slots on both sides of the hub
     # boundary — a payload that arrives under the "other" key is stored, not
@@ -872,14 +869,8 @@ class Entity(DBEntity):
         if not hasattr(driver, "fts_search"):
             return []
         return await driver.fts_search(
-            query=query,
-            limit=limit,
-            record_type=record_type,
-            status=status,
-            calibration=calibration,
-            match=match,
-            tags=tags,
-            shown=shown,
+            query=query, limit=limit, record_type=record_type, status=status, calibration=calibration, match=match,
+            tags=tags, shown=shown,
         )
 
     @classmethod
@@ -1091,7 +1082,9 @@ class Entity(DBEntity):
         # would be decided by SchemaRegistry iteration order, i.e. correct for a
         # type registered before it and silently wrong for one registered after.
         candidates = cls.asset_owner_classes()
-        hit = await cls.first_across_asset_owners("asset_ref", spellings, strict=strict, candidates=candidates)
+        hit = await cls.first_across_asset_owners(
+            "asset_ref", spellings, strict=strict, candidates=candidates
+        )
         if hit is not None:
             return hit
 
@@ -1206,7 +1199,6 @@ class Entity(DBEntity):
         try:
             all_hits = await cls._db.get_all_across_types(folder_type_names, match)
         except NotImplementedError:
-
             async def _hits(ecls: type) -> "list[Entity]":
                 try:
                     return await ecls.get_all(QueryFilter(type=ecls.get_type(), match=match))
@@ -1258,7 +1250,7 @@ class Entity(DBEntity):
         return None
 
     @classmethod
-    async def from_record(cls, record: "FSRecord", notify: bool = True) -> Entity:
+    async def from_record(cls, record: "Record", notify: bool = True) -> Entity:
         """Create or update an Entity from a Record's meta_dict()."""
         record_type = record.type or record._record_type
         entity_cls = SchemaRegistry.get_entity_cls(record_type) or cls
@@ -1292,7 +1284,6 @@ class Entity(DBEntity):
             # key): the update branch below validates the bare field TYPE, never its validator.
             data["tags"] = to_tags(data["tags"])
         from flow_sdk.core.asset_type_bindings import compose_asset_row_defaults
-
         compose_asset_row_defaults(record_type, entity_cls, data)
 
         # Tripwire on the universal FS→DB path. An asset-backed record arrives
@@ -1307,9 +1298,7 @@ class Entity(DBEntity):
             logging.warning(
                 "[asset-id] %s for %s has no seam-resolved id (%r) — identity must come "
                 "through the type's carrier (reconcile), not allocate_id.",
-                record_type,
-                asset_ref,
-                rid,
+                record_type, asset_ref, rid,
             )
         entity_uuid = entity_cls.allocate_id(data)
         # Filter by the *record's* type, not entity_cls.get_type(). The latter
@@ -1509,7 +1498,6 @@ class Entity(DBEntity):
         # call on every load.
         register_all()
         from flow_sdk.core.asset_type_bindings import register_asset_runtime_bindings
-
         register_asset_runtime_bindings()
 
         rt = cls._resolve_fs_ref_type(ref, record_type)
@@ -1523,14 +1511,12 @@ class Entity(DBEntity):
 
         try:
             record = (
-                info.record_for(
-                    ref, reconcile(info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref)
-                )
+                info.record_for(ref, reconcile(info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref))
                 if info is not None
                 else None
             )
         except UnclaimedPath:
-            return None  # the caller named a type this path is not shaped as
+            return None   # the caller named a type this path is not shaped as
         return Entity._build_from_fs_record(record, fallback_cls=cls) if record is not None else None
 
     @classmethod
@@ -1692,7 +1678,7 @@ class Entity(DBEntity):
         asset file carries, which every rewrite of the record shadow has to keep."""
         return self.model_dump(mode="json", include=_shadow_kept_names(type(self)), exclude_none=True)
 
-    async def store(self) -> "FSRecord | None":
+    async def store(self) -> "Record | None":
         """Sync entity metadata DOWN to its record on disk.
 
         Discovers the record for this entity type and id, writes the persisted
@@ -1701,7 +1687,7 @@ class Entity(DBEntity):
         """
         return await self._store()
 
-    async def _store(self) -> "FSRecord | None":
+    async def _store(self) -> "Record | None":
         """Sync entity metadata DOWN to its record on disk.
 
         Callable as self._store() or Entity._store(entity) for testing and internal use.
@@ -1807,7 +1793,9 @@ class Entity(DBEntity):
                 return None
         return None
 
-    async def _resolve_scope_root(self, scope_project: "Entity | None" = None, *, asset_class=None) -> "Path | None":
+    async def _resolve_scope_root(
+        self, scope_project: "Entity | None" = None, *, asset_class=None
+    ) -> "Path | None":
         """Resolve filesystem scope root from request_context.
 
         Project context (POST /api/v1/graph/project/<id>/<type>) →
@@ -2540,13 +2528,7 @@ class Entity(DBEntity):
             raise HubError(
                 409,
                 " ".join(
-                    filter(
-                        None,
-                        (
-                            f"A {self.get_type()} already exists in the cloud at id {self.id}, and this account cannot reach it.",
-                            remedy,
-                        ),
-                    )
+                    filter(None, (f"A {self.get_type()} already exists in the cloud at id {self.id}, and this account cannot reach it.", remedy))
                 ),
                 code=HubErrorCode.ID_TAKEN.value,
                 kind=HubFailureKind.REJECTED,
@@ -2772,13 +2754,9 @@ class Entity(DBEntity):
             from flow_sdk.cloud_client.shared.errors import is_permission_refusal  # noqa: PLC0415
 
             logging.getLogger(__name__).warning(
-                "[create] auto-share child %s under %s %s%s",
-                child.typeid,
-                self.typeid,
+                "[create] auto-share child %s under %s %s%s", child.typeid, self.typeid,
                 "REFUSED by the hub (permissions, not transient — it will never propagate): "
-                if is_permission_refusal(e)
-                else "failed (non-fatal): ",
-                e,
+                if is_permission_refusal(e) else "failed (non-fatal): ", e,
             )
         return child
 
@@ -2954,7 +2932,7 @@ class Entity(DBEntity):
         if in_repo := _in_hub_repo(origin):
             sanitized["origin"] = origin  # the row knows where its files are (``is_file_backed``)
         here = existing is not None and bool(getattr(existing, "asset_ref", None))
-        if here and (in_repo or await _definition_travels_by_repo(existing, data)):
+        if here and (in_repo or await _definition_travels_by_repo(existing)):
             # An asset published into its project's hub repo gets its definition back through that repo
             # (pull → index), never through this row: the hub's copy carries the hub's defaults, and saving it
             # printed them into the author's file — a just-published agent read "1 change not published".
@@ -3098,6 +3076,7 @@ class Entity(DBEntity):
         merged["fetched_at"] = datetime.now(timezone.utc)
         return merged
 
+
     async def _merge_stored_context_links(self) -> bool:
         """Never let a save NARROW the context link projection. Says whether a stored row was found.
 
@@ -3158,7 +3137,9 @@ class Entity(DBEntity):
                 await self._db.after_commit(row.notify_updated)
             return row
 
-    async def _save_in_turn(self: EntityType, owner: DBEntity | TypeId | types.NoneType, notify: bool) -> EntityType:
+    async def _save_in_turn(
+        self: EntityType, owner: DBEntity | TypeId | types.NoneType, notify: bool
+    ) -> EntityType:
         user_id = owner
         if isinstance(owner, Entity):
             user_id = owner.typeid
@@ -3312,11 +3293,8 @@ class Entity(DBEntity):
                 # Disk-to-row hydration keeps the requesting project membership
                 # (e.g. an attached context directory). Fresh destinations instead
                 # carry their own scope; a URL cannot reassign an outside file.
-                belongs = (
-                    _SUPPRESS_STORE.get()
-                    or not existing_path
-                    or (mount and Path(existing_path).resolve().is_relative_to(Path(mount).resolve()))
-                )
+                belongs = (_SUPPRESS_STORE.get() or not existing_path or
+                           (mount and Path(existing_path).resolve().is_relative_to(Path(mount).resolve())))
                 if belongs:
                     self.project_id = scope_proj.id
         type_name = self.get_type()
@@ -3612,7 +3590,9 @@ class Entity(DBEntity):
 
         await send_flow_data_to_entity(self.typeid, frontend_flow_data, also=also)
 
-    async def emit_entity_event(self, event: str, payload: dict | None = None, *, also: tuple[str, ...] = ()) -> None:
+    async def emit_entity_event(
+        self, event: str, payload: dict | None = None, *, also: tuple[str, ...] = ()
+    ) -> None:
         """Outbound entity event — push a typed event to all WS watchers of this entity.
 
         Counterpart to :meth:`entity_event` (which dispatches inbound events from
@@ -4504,9 +4484,7 @@ async def _http_tag(self: Entity):
     try:
         body = await info.get_post_data() if method == "POST" else None
         old = body.get("replaces") if isinstance(body, dict) else None
-        await (
-            self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(name)
-        )
+        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(name))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data={"tags": list(self.tags)})
@@ -4645,21 +4623,17 @@ def _in_hub_repo(origin: Any) -> bool:
     return resolve_origin_kind(origin) == HUB_REPO_ORIGIN_KIND
 
 
-async def _definition_travels_by_repo(entity, hub_row: dict) -> bool:
+async def _definition_travels_by_repo(entity) -> bool:
     """Is ``entity`` an asset published into its project's hub repo? Then the repo carries its definition
     both ways, and a hub row echo is not an edit of it. Off the loop: without the row's own origin the
-    answer is in this desk's sync ledger, on disk. A member's desk published nothing: ``comes_as_files``."""
+    answer is in this desk's sync ledger, on disk."""
     if not getattr(entity, "asset_ref", None):
         return False
     import asyncio  # noqa: PLC0415
 
     from flow_sdk.assets.hub_repo_sync import published_origin  # noqa: PLC0415 — circular at module level
 
-    if await asyncio.to_thread(published_origin, entity) is not None:
-        return True
-    from flow_sdk.builtin.asset_publishing import comes_as_files, owning_project  # noqa: PLC0415
-
-    return await comes_as_files(hub_row, entity.get_type(), await owning_project(entity), entity)
+    return await asyncio.to_thread(published_origin, entity) is not None
 
 
 def _git_tracks(path: str) -> bool:
