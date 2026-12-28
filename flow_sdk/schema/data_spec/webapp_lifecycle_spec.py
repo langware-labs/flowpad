@@ -86,6 +86,8 @@ class FailureCode(StrEnum):
     CREDENTIAL_MISSING = "credential_missing"
     #: Its setup waits for first-run setup (``core/wizard/first_run``): the person finishes that wizard first.
     FIRST_RUN_SETUP = "first_run_setup"
+    #: Its commands came with its project and nobody let them run on this machine yet (``commands_allowed``).
+    APPROVAL_NEEDED = "approval_needed"
     UNKNOWN = "unknown"
 
 
@@ -152,6 +154,8 @@ class WebappLifecycleSpec(DataSpec):
     agent_call: str = ""
     #: What setup still owes (a declared dependency not set up): shown on a running app.
     setup_owed: str = ""
+    #: A person let this app's own commands (install, build, start) run on this machine. Opening it is not that.
+    commands_allowed: bool = False
 
     @property
     def showable(self) -> bool:

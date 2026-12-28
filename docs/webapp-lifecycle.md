@@ -62,6 +62,13 @@ Health: below 500 for `/` (a 404 page is still a server), below 400 for a declar
       `AGENT_COOLDOWN`; a person's Fix it may run it again;
    4. **`needs_person`**, with what was tried.
 
+**An Open is not a yes to the app's commands.** Install, build and start commands (and the setup of what the app
+stands on) are the project's own text, run through a shell. Until a person let them run on this machine
+(`commands_allowed` in the record) the run stops at `approval_needed` — straight to `needs_person`, no handling
+and no fixer. The yes is the screen's **Fix it** on that question, or `flow app open` / `restart` at a shell. A
+machine the hub runs (a sandbox, a deployed agent) needs none: the deploy was its owner's. An app that is already
+running is shown as it is.
+
 `report_page(app, errors, load_id)` enters at step 4: the page's errors (from the reporter relay) are matched
 against the handlings; one no handling ignores moves the app to `degraded` and starts recovery. A report for an
 older document than the relay last served (`load_id`) decides nothing.

@@ -225,6 +225,24 @@ async def app_named(name_or_id: str, project_id: str = ""):
     return rows[0] if len(rows) == 1 else None
 
 
+async def allow_commands(app) -> None:
+    """A person's yes to the app's own commands on this machine: its Fix it, or ``flow app open`` at a shell."""
+    await record.change(str(app.id), project_id=str(app.project_id or ""), commands_allowed=True, push=False)
+
+
+def approval_owed(app) -> Optional[ReturnedValue]:
+    """The failure an Open answers with instead of running the app's commands, None once a person let them run
+    here. They are its project's text run through a shell, so opening the app is never that yes. A machine the
+    hub runs (a sandbox, a deployed agent) has its owner's: the deploy."""
+    from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
+
+    if record.read(str(app.id)).commands_allowed or get_assigned_runtime() is not None:
+        return None
+    return _failed("setup", "approval_needed",
+                   f"{app.name} runs commands that came with its project. Fix it lets them run on this machine.",
+                   ran=False, folder=app.asset_ref)
+
+
 async def _start_one(app, service: str, *, check: bool) -> ReturnedValue:
     """One process of the app (``service``: a service's name, ``page`` for the page) and the services declared
     before it — what it calls first. The dependency another app declares on this one (``webapp-service-up``)."""
@@ -264,6 +282,11 @@ async def _up(webapp_id: str, *, check: bool, display: str = "") -> ReturnedValu
                 await record.set_state(webapp_id, LifecycleState.FAILED, str(exc), project_id=project_id,
                                        failure=of_step(answer.value))
                 return answer
+        owed = approval_owed(app) if which != "present" else None
+        if owed is not None:
+            await record.set_state(webapp_id, LifecycleState.FAILED, owed.detail, project_id=project_id,
+                                   failure=of_step(owed.value))
+            return owed
         await record.set_state(webapp_id, LifecycleState(_STEP_STATE[which]), held.detail or which,
                                project_id=project_id)
         answer = await step(webapp_id, which, check=False, display=display)

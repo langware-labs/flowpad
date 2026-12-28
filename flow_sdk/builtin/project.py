@@ -970,6 +970,14 @@ class Project(SetupSkippable, Entity):
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        if setup:
+            # The setup page comes with a page key of its own, which Remove access would never take back.
+            from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+            from flow_sdk.server import page_state  # noqa: PLC0415
+
+            info = get_current_request_info()
+            if info is None or not page_state.may_mint(info.request, app_shell=True):
+                return ApiFailResponse(message="Only Flowpad on this computer may set up a browser.", status_code=403)
         if process_id:
             from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
             from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
@@ -1386,19 +1394,22 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"ports": rows})
 
     @action.post(action_name="app-stop")
-    async def app_stop_action(self, app: str = "", restart: bool = False, wait: bool = False) -> "ApiResponse":
+    async def app_stop_action(self, app: str = "", restart: bool = False, wait: bool = False,
+                              asked: bool = False) -> "ApiResponse":
         """Stop the app's processes on this machine, whoever started them; ``restart`` brings them up again
         (``app-start``)."""
-        return await self._run_apps(app, stop=True, start=restart, wait=wait)
+        return await self._run_apps(app, stop=True, start=restart, wait=wait, asked=asked)
 
     @action.post(action_name="app-start")
-    async def app_start_action(self, app: str = "", wait: bool = False) -> "ApiResponse":
+    async def app_start_action(self, app: str = "", wait: bool = False, asked: bool = False) -> "ApiResponse":
         """Bring the app up the one way (``core/webapp/coordinator``): warm check → setup when owed → up →
         bounded recovery. Answers each app's load verdict — a running one is followed through ``load-state``,
-        or waited for (``wait``)."""
-        return await self._run_apps(app, stop=False, start=True, wait=wait)
+        or waited for (``wait``). ``asked``: someone at a shell named this app (``flow app open``) — the yes
+        to its own commands on this machine, which an Open alone is not."""
+        return await self._run_apps(app, stop=False, start=True, wait=wait, asked=asked)
 
-    async def _run_apps(self, app: str, *, stop: bool, start: bool, wait: bool = False) -> "ApiResponse":
+    async def _run_apps(self, app: str, *, stop: bool, start: bool, wait: bool = False,
+                        asked: bool = False) -> "ApiResponse":
         from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
         from flow_sdk.core.setup.load import bring_up  # noqa: PLC0415
         from flow_sdk.core.webapp import coordinator  # noqa: PLC0415
@@ -1423,6 +1434,8 @@ class Project(SetupSkippable, Entity):
                     results.append(row)
                     continue
             if start:
+                if asked:
+                    await webapp_setup.allow_commands(one)
                 loaded = await bring_up(self, asset=one, wait=wait)
                 page = next((p for p in await webapp_setup.ports(str(one.id)) if p["process"] == "page"), {})
                 row.update(

@@ -230,6 +230,10 @@ async def _setup_owed(app, *, display: str) -> Optional[WebappFailureSpec]:
     if not owed:
         await _note_owed(str(app.id), "")
         return None
+    from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
+
+    if (held := webapp_setup.approval_owed(app)) is not None:
+        return of_step(held.value)
     try:
         run = await start_setup(project, root=target, tree=tree, load_after=False, connect_here=False)
     except FirstRunPending as exc:
@@ -284,6 +288,10 @@ async def _ladder(app, failure: WebappFailureSpec, *, display: str, reason: Reas
     key = str(app.id)
     folder = app.asset_ref
     tried: list[str] = []
+    if failure.code is FailureCode.APPROVAL_NEEDED:
+        # Only the person's yes moves it: never a handling the project wrote, never the fixer.
+        await _needs_person(key, failure, failure.raw or failure.text)
+        return
     try:
         own = await asyncio.to_thread(handlings.load, folder)
     except handlings.HandlingFileError as exc:
