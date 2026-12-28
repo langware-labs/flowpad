@@ -88,6 +88,13 @@ const cases = contract.url_cases.filter(
 /** Run a flow CLI verb against the sweep instance. */
 const flow = (args: string[]) => runFlow(args, INSTANCE);
 
+/** The ids of every tab open on the sweep instance. */
+async function openTabIds(): Promise<string[]> {
+  const res = await fetch(`${BACKEND}/api/v1/graph/tab/list_all`);
+  expect(res.ok, `tab/list_all: HTTP ${res.status}`).toBe(true);
+  return ((await res.json()) as { data: { tabs: { id: string }[] } }).data.tabs.map((tab) => tab.id);
+}
+
 test.describe('dock sweep', () => {
   test.beforeAll(() => {
     // Fail loudly rather than sweep against the wrong (or no) backend.
@@ -161,7 +168,30 @@ test.describe('dock sweep', () => {
     });
   }
 
+  // The shows below really open tabs, beside a process made for them. Both go when the test ends, however it
+  // ends: a hook has a budget of its own, so a sweep that timed out is cleaned up too.
+  let tabsBefore: Set<string> | null = null;
+  let processId = '';
+  test.afterEach(async () => {
+    if (!tabsBefore) return;
+    const opened = (await openTabIds()).filter((id) => !tabsBefore?.has(id));
+    tabsBefore = null;
+    if (opened.length) {
+      const closed = await fetch(`${BACKEND}/api/v1/graph/tab/close_many`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tab_ids: opened }),
+      });
+      expect(closed.ok, `tab/close_many: HTTP ${closed.status}`).toBe(true);
+    }
+    if (processId) {
+      const removed = await fetch(`${BACKEND}/api/v1/graph/agentic_process/${processId}`, { method: 'DELETE' });
+      expect(removed.ok, `delete process ${processId}: HTTP ${removed.status}`).toBe(true);
+    }
+  });
+
   test('show mints a tab exactly when can_be_tab says so', async ({ page }) => {
+    tabsBefore = new Set(await openTabIds());
     // `flow show` answers `no_browser` unless a tab is connected to place the result in.
     await page.goto('/dock/desktop');
     await awaitSteerable(page, BACKEND);
@@ -182,7 +212,7 @@ test.describe('dock sweep', () => {
       ],
       { encoding: 'utf8' },
     );
-    const processId = (JSON.parse(created).data || {}).id as string;
+    processId = (JSON.parse(created).data || {}).id as string;
     expect(processId, `could not create a process on ${BACKEND}: ${created}`).toBeTruthy();
 
     const views = JSON.parse(flow(['schema', 'views']).out) as {
