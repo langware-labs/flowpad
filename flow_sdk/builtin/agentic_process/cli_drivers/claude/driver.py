@@ -558,6 +558,7 @@ class ClaudeDriver:
                 )
 
         worker = ClaudeCLIStreamWorker()
+        worker.launch_options = process.turn_launch_options(context.permission_mode, context.developer_instructions)
         composed = self.compose_prompt(instruction, process.get_agents_json())
 
         async def _strip_materialised_fork() -> None:

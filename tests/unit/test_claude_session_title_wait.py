@@ -12,6 +12,7 @@ import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
+import psutil
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
@@ -40,7 +41,7 @@ TITLE = "Colour of the sea"
 # Answers every message at once. The title request waits for the file ``title``, which says how it goes.
 FAKE_CLAUDE = textwrap.dedent(
     """
-    import json, os, sys, threading, time
+    import json, os, subprocess, sys, threading, time
     from pathlib import Path
 
     transcript, title, sid = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
@@ -73,6 +74,10 @@ FAKE_CLAUDE = textwrap.dedent(
             answer = {"role": "assistant", "content": [{"type": "text", "text": "done"}], "stop_reason": "end_turn"}
             record({"type": "assistant", "uuid": text + "-answer", "message": answer})
             emit({"type": "assistant", "message": answer})
+            if "server" in text:
+                quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+                server = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], **quiet)
+                title.with_name("server").write_text(str(server.pid))
             tasks = [{"task_id": "b1"}] if "in the background" in text else []
             emit({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks})
             emit({"type": "result", "subtype": "success", "is_error": "fail" in text})
@@ -224,6 +229,49 @@ async def test_a_message_in_another_permission_mode_does_not_go_to_the_waiting_p
 
     assert not await session.process._deliver_to_parked_worker("plan it", permission_mode="plan")
     assert session.worker._proc.returncode is not None and session.process.id not in _PROMPT_WORKERS
+
+
+OPTIONS = {
+    "model": {"model": "opus"},
+    "allowed_tools": {"allowed_tools": ["Read(/tmp/invoice.pdf)"]},
+    "disallowed_tools": {"disallowed_tools": ["Write"]},
+}
+
+
+@pytest.mark.parametrize("changed", [*OPTIONS, "instructions"])
+async def test_a_message_with_other_launch_options_does_not_go_to_the_waiting_process(session: _Session, changed: str):
+    """The options are fixed when the process starts, so the message needs a process of its own."""
+    await session.send(PROMPT)
+    await session.turn_ends()
+    process = await session.stored()  # each request reads its own copy
+    if changed == "instructions":
+        process.instructions = "Answer in one word."
+    else:
+        process.cli_config = {**(process.cli_config or {}), **OPTIONS[changed]}
+
+    assert not await process._deliver_to_parked_worker("and the sky?")
+    assert session.worker._proc.returncode is not None and process.id not in _PROMPT_WORKERS
+
+
+async def test_a_message_read_from_the_stored_session_still_goes_to_the_waiting_process(session: _Session):
+    await session.send(PROMPT)
+    await session.turn_ends()
+
+    assert await (await session.stored())._deliver_to_parked_worker("and the sky?")
+
+
+async def test_ending_the_waiting_process_leaves_the_server_the_agent_started(session: _Session):
+    """A server started with ``nohup ... &`` outlives a CLI that exits by itself, so the CLI is let to do that."""
+    await session.send("start a server")
+    await session.turn_ends()
+    server = psutil.Process(int(session.title.with_name("server").read_text()))
+    try:
+        assert not await session.process._deliver_to_parked_worker("plan it", permission_mode="plan")
+        assert session.worker._proc.returncode == 0
+        assert server.is_running()
+    finally:
+        if server.is_running():
+            server.kill()
 
 
 async def test_real_background_work_still_shows_while_the_title_is_pending(session: _Session):

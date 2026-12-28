@@ -4533,13 +4533,12 @@ class AgenticProcess(Entity):
         False when no worker is parked: the caller starts one as usual (one on its way out is
         gone by then).
 
-        The per-turn permission mode cannot change on a live CLI, so a message delivered to a worker
-        with background work runs in the mode the worker started with. One that only waits for the
-        title is not worth that: a message in another mode ends it and starts its own worker.
+        The launch options (permission mode, model, tools, instructions) cannot change on a live CLI,
+        so a message delivered to a worker with background work runs with those the worker started
+        with. One that only waits for the title is not worth that: a message with other options ends
+        it and starts its own worker.
         """
-        wanted_mode = permission_mode or (self.cli_config or {}).get("permission_mode") or "bypassPermissions"
-        started_mode = getattr(_PROMPT_WORKERS.get(self.id), "permission_mode", None)
-        if prompt_worker_finishing(self.id) and started_mode != wanted_mode:
+        if prompt_worker_finishing(self.id) and await self._launch_options_changed(permission_mode):
             await self._end_finishing_worker()
         turns = worker_turns_for(self.id)
         delivered = False
@@ -4549,6 +4548,26 @@ class AgenticProcess(Entity):
         if not delivered:
             await self._wait_for_finishing_worker()
         return delivered
+
+    def turn_launch_options(self, permission_mode: str, instructions: str | None) -> str:
+        """What a print-mode worker started now is started with, as one comparable value.
+
+        The restart snapshot, with this turn's own permission mode and its composed instructions. The
+        session id is left out: a worker's first report can change it, and that is the same session."""
+        snapshot = self._restart_snapshot_payload()
+        generic = {k: v for k, v in snapshot["generic"].items() if k != "session_id"}
+        worker = {k: v for k, v in snapshot["worker"].items() if k not in ("session_id", "permission_mode")}
+        turn = {"permission_mode": permission_mode, "instructions": instructions}
+        return self._restart_snapshot({"generic": generic, "worker": worker, "turn": turn})
+
+    async def _launch_options_changed(self, permission_mode: str | None) -> bool:
+        """Whether a worker started for this message would differ from the one that is waiting."""
+        started_with = getattr(_PROMPT_WORKERS.get(self.id), "launch_options", None)
+        await self.get_project()  # its context folders are among the options, as at a launch
+        prepared = await self.prepare_process_assets()
+        instructions = prepared.instruction_assets.instructions if prepared.instruction_assets else None
+        wanted_mode = permission_mode or (self.cli_config or {}).get("permission_mode") or "bypassPermissions"
+        return started_with != self.turn_launch_options(wanted_mode, instructions)
 
     async def prompt(self, instruction: str) -> ApiSuccessResponse | ApiFailResponse:
         """Schedule a worker run with *instruction* and return immediately.
@@ -5279,6 +5298,7 @@ class AgenticProcess(Entity):
             composed_prompt = self.driver.compose_prompt(message, self.get_agents_json())
             handler = StreamingResponseHandler()
             worker = self.driver.stream_worker(self)
+            worker.launch_options = self.turn_launch_options(context.permission_mode, context.developer_instructions)
             turns = WorkerTurns(self, worker, log_prefix="prompt", lock=lock)
             # Attached before the task exists: whatever way the turn ends, this stream ends with it.
             turns.sink = handler

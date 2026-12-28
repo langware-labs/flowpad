@@ -214,8 +214,9 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._pending_wakeup: float | None = None
         #: Id of the session-title request the CLI has not answered yet, or None.
         self._title_request_id: str | None = None
-        #: The mode the CLI was started in; it cannot change while the process lives.
-        self.permission_mode: str | None = None
+        #: What the CLI was started with (``AgenticProcess.turn_launch_options``), set by whoever starts it;
+        #: none of it can change while the process lives.
+        self.launch_options: str | None = None
         self._result_seen = False
         self._result_ok = False  # the turn's result came back without is_error
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=40)
@@ -255,12 +256,27 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         There is no turn to interrupt: the CLI is idle, alive only for work the agent left running
         (a dev server, a watcher) or for the session title. Ending it means ending the process, so the process tree goes
         with it — SIGTERM first, as the CLI documents, then the usual escalation.
+
+        One that waits only for the title is let to exit by itself: the CLI holds no work, and a server
+        the agent detached (``nohup ... &``) must outlive it, as it does when the title arrives.
         """
         if not self.parked:
             return False
+        only_title_left = self._only_title_left
         self._stopped_while_parked = True
         self._cancel_requested = True
-        await self._terminate_process()
+        if not (only_title_left and await self._exited_on_closed_stdin()):
+            await self._terminate_process()
+        return True
+
+    async def _exited_on_closed_stdin(self) -> bool:
+        """Close stdin, which an idle CLI answers by exiting. False when it did not within the kill path's grace."""
+        self._close_stdin()
+        try:
+            await asyncio.wait_for(self._proc.wait(), CANCEL_GRACE_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning("claude did not exit when its stdin closed; escalating to kill")
+            return False
         return True
 
     def claim_for_message(self) -> bool:
@@ -316,7 +332,6 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._schedule_calls = {}
         self._pending_wakeup = None
         self._title_request_id = None
-        self.permission_mode = context.permission_mode
         self._result_seen = self._result_ok = False
         self._auth_failure, self._failure_taken = None, False
         self._stderr_tail.clear()

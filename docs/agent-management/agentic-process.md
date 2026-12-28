@@ -260,7 +260,10 @@ Such a worker (`parked_for_title`) holds no work, so it differs from one parked 
 * `background_work` is false, `stop-background` and `cancel-prompt` have nothing to stop, closing the tab asks
   nothing, and it does not keep an idle machine awake;
 * a switch to the terminal, or any PTY start, ends it instead of being refused;
-* a message in another permission mode ends it and starts its own worker; any other goes to it as usual;
+* a message with other launch options (permission mode, model, tools, instructions: `turn_launch_options`) ends it
+  and starts its own worker; any other goes to it as usual;
+* ending it closes stdin and lets the CLI exit, so a server the agent detached stays up; the process is killed only
+  if it does not exit;
 * a failed turn does not wait for its title: the process exits, and a retry starts a new one.
 
 The late title reaches the name by the `ai-title` transcript event and again when the process exits
@@ -279,7 +282,7 @@ restart does not bring the work back.
 
 **What it costs.** A parked worker is a live `claude` process (~290MB) for as long as the work runs,
 and a work that never ends (a dev server) holds it until stopped. A per-turn `permission_mode` cannot
-change on a live CLI, so a delivered message runs in the mode the worker started with.
+change on a live CLI, so a message delivered to a worker with background work runs in the mode the worker started with.
 
 Claude print mode uses `ClaudeCLIStreamWorker`:
 
