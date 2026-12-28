@@ -306,3 +306,16 @@ async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, 
         answer = await getattr(module, main)()
         assert getattr(answer, "status_code", 200) == status, f"{sub_path}: {answer.message}"
         assert ("s3cret" in str(answer.data)) is (status == 200)
+
+
+def test_a_persons_click_is_the_app_windows_own_key_and_no_other():
+    """Sharing a secret takes a click in Flowpad: a worker's token or a page's own key is not one."""
+    from flow_sdk.server.middleware.cookie_gate_middleware import from_flowpad_ui
+
+    def post(**headers: str) -> Request:
+        return Request({"type": "http", "method": "POST", "query_string": b"", "headers": [(k.encode(), v.encode()) for k, v in headers.items()]})  # fmt: skip
+
+    assert from_flowpad_ui(post(**{page_state.HEADER: page_state.app_key()}))
+    assert not from_flowpad_ui(post(**{page_state.HEADER: _key()}))
+    assert not from_flowpad_ui(post(**MACHINE))
+    assert not from_flowpad_ui(post(**{page_state.HEADER: page_state.app_key(), "referer": f"{LOCAL}/service/app/"}))
