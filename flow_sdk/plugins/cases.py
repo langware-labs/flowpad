@@ -108,7 +108,7 @@ async def _used(executor: str) -> set[str]:
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
 
     process = await AgenticProcess.get_by_id(TypeId(executor).id)
-    transcript = await asyncio.to_thread(process._load_transcript) if process else None
+    transcript = await process._parsed_transcript() if process else None
     named = (getattr(e, "skill_name", "") or _opencode_skill(e) for e in (transcript.entries if transcript else ()))
     return {Path(name.rsplit(":", 1)[-1]).name for name in named if name}
 

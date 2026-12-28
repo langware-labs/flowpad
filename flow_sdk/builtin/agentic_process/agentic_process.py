@@ -115,6 +115,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     wakes_the_agent,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
+from flow_sdk.utils.loop_locks import SharedReads
 from flow_sdk.utils.process_tree import CAN_KILLPG
 
 if TYPE_CHECKING:
@@ -131,6 +132,8 @@ if TYPE_CHECKING:
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
     from flow_sdk.transcript_analyzer import AgentTranscriptFile
     from flow_sdk.transcript_analyzer.counters import FocusedAsset
+    from flow_sdk.transcript_analyzer.entries import UserMessageEntry
+    from flow_sdk.transcript_streamer.streamer import TranscriptStreamer
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +158,8 @@ SHOW_TAG = "flow_show"
 # reference to running tasks, so without a strong ref here they could be
 # garbage-collected mid-flight. Tasks remove themselves on completion.
 _DETACHED_TASKS: set["asyncio.Task"] = set()
+
+_TRANSCRIPT_READS = SharedReads()
 
 #: Why a trigger's prompt did not reach its session: a worker runs it with no terminal attached.
 DETACHED_REASON = "Detached process"
@@ -845,9 +850,13 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
             _last_turn_assistant_text,
             _last_turn_error_text,
         )
+        from flow_sdk.transcript_analyzer.entry import opens_turn  # noqa: PLC0415
 
-        transcript = await proc._caught_up_transcript()
+        transcript = await proc._caught_up_transcript(whole=False)
         entries = transcript.entries if transcript is not None else []
+        if transcript is not None and transcript.before.entries and not any(map(opens_turn, entries)):
+            # Taken up in the middle of this turn: what the agent said before that is only in the file.
+            entries = (await proc._caught_up_transcript()).entries
         text = _last_turn_assistant_text(entries)
         error_reason = _last_turn_error_text(entries)
     except Exception:  # noqa: BLE001 — the reply is a courtesy; the verdict does not depend on it
@@ -6441,7 +6450,7 @@ class AgenticProcess(Entity):
             logger.debug("AgenticProcess %s transcript_path: driver lookup failed", self.id, exc_info=True)
             return None
 
-    def _load_transcript(self, descriptor=None) -> "AgentTranscriptFile | None":
+    def _load_transcript(self, descriptor=None, *, prompts_only: bool = False) -> "AgentTranscriptFile | None":
         """Worker-agnostic transcript loader.
 
         Resolves the JSONL via the vendor driver and parses it through the
@@ -6463,6 +6472,7 @@ class AgenticProcess(Entity):
                 descriptor.path,
                 session_id=descriptor.session_id,
                 transcript_format=descriptor.format,
+                prompts_only=prompts_only,
             )
         except ValueError:
             # Parser DISPATCH failed — an unregistered worker/format, i.e. our
@@ -6554,8 +6564,7 @@ class AgenticProcess(Entity):
     async def transcript_action(self) -> ApiSuccessResponse | ApiFailResponse:
         """Generic transcript surface dispatched by sub-path.
 
-        Reads the transcript once via ``_current_transcript()`` (the streamer's
-        copy when one is live) and routes on the URL sub-path:
+        Reads what the sub-path needs, off the streamer's copy when one is live:
 
           * ``transcript/plan``   → resolve + persist + return latest plan.
           * ``transcript/prompts`` → return the user-prompt list.
@@ -6571,14 +6580,12 @@ class AgenticProcess(Entity):
 
         descriptor = self.transcript
         await self._persist_transcript_session_id(descriptor)
-        transcript = await self._caught_up_transcript(whole=sub_path is not TranscriptSubpath.PLAN)
-
         if sub_path is TranscriptSubpath.PLAN:
-            return await self._transcript_plan(transcript)
+            return await self._transcript_plan(await self._caught_up_transcript(whole=False))
         if sub_path in {TranscriptSubpath.PROMPT, TranscriptSubpath.PROMPTS}:
-            return self._transcript_prompts(transcript)
+            return self._transcript_prompts(await self._caught_up_prompts())
         if sub_path is TranscriptSubpath.FULL:
-            return self._transcript_full(transcript, descriptor)
+            return self._transcript_full(await self._caught_up_transcript(), descriptor)
         return ApiFailResponse(message=f"unknown transcript sub-path: {sub_path_raw!r}")
 
     async def _transcript_plan(
@@ -6667,10 +6674,7 @@ class AgenticProcess(Entity):
             logger.exception("AgenticProcess %s transcript/plan error: %s", self.id, e)
             return ApiFailResponse(message=str(e))
 
-    def _transcript_prompts(
-        self,
-        transcript: "AgentTranscriptFile | None",
-    ) -> ApiSuccessResponse:
+    def _transcript_prompts(self, prompts: "list[UserMessageEntry]") -> ApiSuccessResponse:
         """Return the user-prompt list straight from the transcript.
 
         Filters applied by ``AgentTranscriptFile.prompts`` (sidechain, empty,
@@ -6678,13 +6682,7 @@ class AgenticProcess(Entity):
         ``to_dict()`` envelope so the TS analyzer mirror's ``fromJson``
         factory can hydrate ``UserMessageEntry`` instances directly.
         """
-        if transcript is None:
-            return ApiSuccessResponse(data={"prompts": []})
-        return ApiSuccessResponse(
-            data={
-                "prompts": [e.to_dict() for e in transcript.prompts],
-            }
-        )
+        return ApiSuccessResponse(data={"prompts": [e.to_dict() for e in prompts]})
 
     def _transcript_full(
         self,
@@ -9620,12 +9618,35 @@ class AgenticProcess(Entity):
         streamer = self._transcript_streamer()
         if streamer is not None:
             return await streamer.read(fn)
-        transcript = await asyncio.to_thread(self._load_transcript)
+        transcript = await self._parsed_transcript()
         return fn(transcript) if transcript is not None else None
+
+    async def _parsed_transcript(self, *, prompts_only: bool = False) -> "AgentTranscriptFile | None":
+        """The file parsed off the loop from its first line. It belongs to whoever asked and is kept nowhere: it is
+        several times the file's size. Whoever asks the same at the same time shares one parse."""
+        return await _TRANSCRIPT_READS.get(
+            f"{self.id}:{prompts_only}", lambda: asyncio.to_thread(self._load_transcript, prompts_only=prompts_only)
+        )
 
     async def _caught_up_transcript(self, *, whole: bool = True) -> "AgentTranscriptFile | None":
         """The conversation, first catching the streamer up to the file on disk. Without ``whole``,
-        ``_current_transcript``: enough for a reader of its last lines or its last plan.
+        ``_current_transcript``: enough for a reader of its last lines or its last plan."""
+        streamer = await self._caught_up_streamer()
+        if streamer is not None and not (whole and streamer.transcript.before.offset):
+            return streamer.transcript
+        # Taken up at a checkpoint, or no streamer (a restored session before its first delta).
+        return await self._parsed_transcript()
+
+    async def _caught_up_prompts(self) -> "list[UserMessageEntry]":
+        """Every prompt of the conversation, as the file stands; never by keeping the whole of it."""
+        streamer = await self._caught_up_streamer()
+        if streamer is not None:
+            return await streamer.prompts()
+        transcript = await self._parsed_transcript(prompts_only=True)
+        return transcript.prompts if transcript is not None else []
+
+    async def _caught_up_streamer(self) -> "TranscriptStreamer | None":
+        """This session's streamer, first caught up to the file on disk.
 
         The streamer's copy only advances when the file watcher reports a change. A
         codex PTY rollout was seen whose streamer stopped at the header (2 entries)
@@ -9645,11 +9666,7 @@ class AgenticProcess(Entity):
                 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry  # noqa: PLC0415
 
                 await transcript_streamer_registry.notify_change(Path(path))
-            return await streamer.whole() if whole else streamer.transcript
-        if path is None:
-            return None
-        # No streamer (a restored session before its first delta): parse the whole file off the loop.
-        return await asyncio.to_thread(self._load_transcript)
+        return streamer
 
     def _collect_touched_from_transcript_tail(self) -> list[str]:
         """Files this turn wrote/edited, read from the transcript tail.

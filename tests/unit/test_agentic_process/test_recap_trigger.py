@@ -172,7 +172,7 @@ async def test_the_agent_that_wrote_a_recap_is_deleted_and_never_listed_under_th
     behind = SimpleNamespace(transcript=SimpleNamespace(_byte_offset=3))
     monkeypatch.setattr(type(proc), "_transcript_streamer", lambda _self: behind)
     monkeypatch.setattr(type(proc), "transcript_path", property(lambda _self: str(file)))
-    monkeypatch.setattr(type(proc), "_load_transcript", lambda _self: "the file")
+    monkeypatch.setattr(type(proc), "_load_transcript", lambda *_, **__: "the file")
     monkeypatch.setattr(recap_run, "recap_digest", lambda transcript: f"digest of {transcript}")
     await recap_run.write_recap(proc)
     assert "digest of the file" in seen["prompt"]

@@ -333,6 +333,9 @@ class AgentTranscriptFile:
     ``parse_delta()`` returns what follows it. Of the unread part ``before`` says what
     it adds up to, and ``landmarks`` holds its last prompt, todo list and plan. Both are
     empty for a transcript read from its first line.
+
+    With ``prompts_only`` just the prompts are kept, and with ``until`` just the lines that begin
+    before that byte are read: a long session is hundreds of megabytes parsed, its prompts a few.
     """
 
     def __init__(
@@ -344,6 +347,8 @@ class AgentTranscriptFile:
         session_id: str = "",
         transcript_format: TranscriptFormat | str | None = None,
         head_only: bool = False,
+        prompts_only: bool = False,
+        until: int | None = None,
     ) -> None:
         self.worker_type = worker_type
         self.path = Path(path)
@@ -354,6 +359,7 @@ class AgentTranscriptFile:
         self._parser = parser_cls(session_id=session_id)
         # Read no further than the line that names the session: enough to ask whose file this is.
         self._head_only = head_only
+        self._prompts_only = prompts_only
 
         # ── delta state ──
         # Bytes already consumed from the file.
@@ -390,7 +396,7 @@ class AgentTranscriptFile:
                 logger.warning("transcript_analyzer: %s is read from its start: %r", self.path, why)
                 self._parser.session_id = ""
                 self._reset_state()
-        self._read_and_fold()
+        self._read_and_fold(until=until)
 
     @property
     def session_id(self) -> str:
@@ -538,6 +544,8 @@ class AgentTranscriptFile:
                 self._line_idx += 1
                 continue
             for entry in self._parser.feed(raw, self._line_idx):
+                if self._prompts_only and not _is_prompt(entry):
+                    continue
                 self._unfolded.append(entry)
                 if kind := _landmark(entry):
                     self._landmark_at[kind] = place

@@ -265,3 +265,9 @@ class TranscriptEntry:
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(id={self.id!r}, kind={self.kind.value})"
+
+
+def opens_turn(entry) -> bool:
+    """A prompt: what is before it belongs to an earlier turn. A ``is_meta`` user entry (a reminder, a tool's result
+    fed back) comes in the middle of one."""
+    return getattr(entry, "kind", None) is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False)
