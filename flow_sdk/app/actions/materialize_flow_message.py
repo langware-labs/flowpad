@@ -318,7 +318,9 @@ async def materialize_flow_message(
             # fabricate it from sender_id/'system', and never let the driver
             # stamp the local request user — the reflection block guarantees the
             # latter.
-            payload = {**payload, "remote": True}
+            # An app is posted on this machine, never taken from a sender: a sender's
+            # ``app`` would make their page an app of ours, with a key of its own.
+            payload = {**payload, "remote": True, "app": None}
         fm = FlowMessage.model_validate(payload)
         if not payload.get("id"):
             fm.id = FlowMessage.allocate_id(payload)
