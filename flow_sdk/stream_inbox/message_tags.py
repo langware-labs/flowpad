@@ -52,8 +52,9 @@ async def enroll(message) -> None:
         agent = await Agent.get_by_id(sender.id)
         if agent is not None and (not agent.remote or str(agent.created_by or "").removeprefix("user-") in self_ids):
             return
-    elif not await User.sender_trusted(sender) and not await admitted_by_agent(message):
+    if not await User.sender_trusted(sender) and not await admitted_by_agent(message):
         # Nothing runs on a message until its sender is trusted, or the agent whose channel it is admits them.
+        # An agent that is not ours is nobody's contact, so its message waits like a stranger's.
         message.message_processing = MessageProcessing(classification=BLOCKED)
         return
     message.message_processing = MessageProcessing(classification="pending", queue=_classifier_entry(await classifier()))

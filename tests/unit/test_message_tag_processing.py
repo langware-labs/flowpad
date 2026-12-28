@@ -289,7 +289,7 @@ async def test_source_scoped_rule_does_not_enqueue_other_channel(explicit_drain)
 
 
 @async_context
-async def test_arrival_enrollment_excludes_own_but_includes_foreign_agents(monkeypatch):
+async def test_arrival_enrollment_excludes_own_and_holds_agents_that_are_not_ours(monkeypatch):
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.user import User
     from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
@@ -307,7 +307,7 @@ async def test_arrival_enrollment_excludes_own_but_includes_foreign_agents(monke
     outgoing = FlowMessage(text="outgoing", outbound=True)
     for row in [foreign, own, outgoing]:
         await processing.enroll(row)
-    assert foreign.message_processing.classification == "pending"
+    assert foreign.message_processing.classification == "blocked"  # nobody's contact: held like a stranger's
     assert own.message_processing is None
     assert outgoing.message_processing is None
 
