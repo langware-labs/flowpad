@@ -5127,6 +5127,7 @@ class AgenticProcess(Entity):
             disallowed_tools=(self.cli_config or {}).get("disallowed_tools") or [],
             allowed_tools=(self.cli_config or {}).get("allowed_tools") or [],
             ignore_user_instructions=bool((self.cli_config or {}).get("ignore_user_instructions")),
+            ignore_user_env=bool((self.cli_config or {}).get("ignore_user_env")),
             **self._process_asset_context_kwargs(process_assets),
         )
 

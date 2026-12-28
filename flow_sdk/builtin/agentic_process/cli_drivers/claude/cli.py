@@ -131,6 +131,7 @@ class ClaudeAgentOptions(AgentOptions):
         allowed_tools: list[str] | None = None,
         ignore_user_instructions: bool = False,
         ignore_user_mcp_servers: bool = False,
+        ignore_user_env: bool = False,
     ) -> None:
         super().__init__(workdir=workdir, env_vars=env_vars)
         self.session_id = session_id
@@ -182,6 +183,9 @@ class ClaudeAgentOptions(AgentOptions):
         # From its agent's ``cli_options``: the launch carries the session's own MCP servers only, not the
         # owner's (``ProcessAssets._mcp_runtime`` makes it strict). Read off ``cli_config``; no flag of its own.
         self.ignore_user_mcp_servers = ignore_user_mcp_servers
+        # From its agent's ``cli_options``: the worker starts with no stored credential and nothing of the backend's
+        # environment but what the OS needs (``apply_worker_secret_env``, ``build_worker_spawn_env``). No flag of its own.
+        self.ignore_user_env = ignore_user_env
 
         # Auto-inject CLAUDE_PROJECT_DIR from workdir
         if workdir:
@@ -355,7 +359,7 @@ class ClaudeAgentOptions(AgentOptions):
         "verbose",
         "effort",
     )
-    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions", "ignore_user_mcp_servers")
+    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions", "ignore_user_mcp_servers", "ignore_user_env")
     _COERCE = {
         "resume": bool,
         "debug": bool,
@@ -368,6 +372,7 @@ class ClaudeAgentOptions(AgentOptions):
         "allowed_tools": lambda v: list(v or []),
         "ignore_user_instructions": bool,
         "ignore_user_mcp_servers": bool,
+        "ignore_user_env": bool,
     }
 
 

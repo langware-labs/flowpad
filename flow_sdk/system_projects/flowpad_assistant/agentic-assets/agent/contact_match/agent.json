@@ -6,9 +6,12 @@
   "avatar": "🔗",
   "worker_type": "claude",
   "model": "sm",
-  "permission_mode": "bypassPermissions",
+  "permission_mode": "dontAsk",
+  "allowed_tools": ["Read", "Write"],
+  "disallowed_tools": ["Bash", "WebFetch", "WebSearch"],
   "cli_options": {
-    "ignore_user_mcp_servers": true
+    "ignore_user_mcp_servers": true,
+    "ignore_user_env": true
   },
   "enabled": true
 }
