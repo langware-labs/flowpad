@@ -578,6 +578,17 @@ class HubWsBridge:
             logger.debug("hub_bridge: child op for unknown type %s", child_type)
             return
 
+        # A frame may only touch a row the hub knows: one it holds a counterpart of (``remote``), or
+        # our own child of the frame's parent whose echo this is. A row that never left this machine
+        # is nobody's to delete or rewrite from outside, whatever id the frame names.
+        envelope_ref = f"{parent_type}-{parent_id}" if parent_type and parent_id else None
+        existing = await cls.get_one({"id": child_id})
+        if existing is not None and not existing.remote:
+            parent = str(existing.parent_type_id or "")
+            if not parent or parent not in (envelope_ref, data.get("parent_type_id")):
+                logger.warning("hub_bridge: %s refused, %s-%s is local only", op, child_type, child_id)
+                return
+
         if op == "child_deleted":
             try:
                 await cls.delete_by_id(child_id)
@@ -591,7 +602,6 @@ class HubWsBridge:
         if isinstance(data, dict) and not data.get("id"):
             data = {**data, "id": child_id}
         data = await _fill_empty_blobs(cls, child_type, child_id, data)
-        envelope_ref = f"{parent_type}-{parent_id}" if parent_type and parent_id else None
         local_user = await User.get_local()
         someone_typeid = local_user.typeid if local_user else None
         try:
