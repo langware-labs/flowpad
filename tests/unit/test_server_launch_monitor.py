@@ -1,4 +1,5 @@
 import os
+import re
 import urllib.error
 import urllib.request
 from unittest.mock import patch
@@ -155,6 +156,20 @@ def _stop_after(monkeypatch, n_sleeps: int) -> None:
             raise StopMonitor
 
     monkeypatch.setattr(launch.time, "sleep", fake_sleep)
+
+
+def test_the_resource_line_tells_what_the_server_really_holds(monkeypatch, caplog):
+    """Its resident size leaves out what is compressed or swapped: prod's 1.2 GB read as 300 MB."""
+    _stop_after(monkeypatch, 1)
+    monkeypatch.setattr(launch, "_load_info", lambda: {"server_pid": os.getpid()})
+    monkeypatch.setattr(launch, "check_server_health", lambda _port: True)
+    monkeypatch.setattr(type(psutil.Process()), "cpu_percent", lambda self, interval: 0.0)  # it sleeps to measure
+
+    with caplog.at_level("INFO", logger="flow.monitor"), pytest.raises(StopMonitor):
+        launch.monitor_loop(9007, interval=0)
+
+    held = float(re.search(r"footprint=([\d.]+)MB", caplog.text)[1])
+    assert 10 < held < 10_000
 
 
 def test_monitor_loop_does_not_restart_alive_server_before_failure_threshold(monkeypatch):
