@@ -43,7 +43,8 @@ PLAYWRIGHT_MCP = "@playwright/mcp@latest"
 #: and gives it a new target id: the channel or session that holds it (``BrowserTab.target``) then holds nothing.
 #: And an experiment it switches on for some profiles draws by the screen's own clock: with the screen off no page
 #: gets a frame, and one that builds itself in frames (Telegram Web) stays blank.
-WORK_UNSEEN = "--disable-features=UrgentPageDiscarding,CADisplayLinkInGpu"
+#: Another one (MemoryBallast) makes the browser hold a tenth of the computer's memory for nothing, 3.7 GB of 36.
+WORK_UNSEEN = "--disable-features=UrgentPageDiscarding,CADisplayLinkInGpu,MemoryBallast"
 
 
 class AgentBrowserStatus(DataSpec):
