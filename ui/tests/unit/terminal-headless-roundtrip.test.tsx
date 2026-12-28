@@ -130,10 +130,6 @@ vi.mock('@sdk/pty-sync/ui/XTermHarness.js', () => ({
     setHoverHighlight() {}
   },
 }));
-vi.mock('@src/components/terminal/interactive-terminal/PtySyncContext', () => ({
-  PtySyncProvider: ({ children }: { children: React.ReactNode }) => children,
-  usePtySyncSession: () => PTY_SNAPSHOT,
-}));
 
 // ---------------------------------------------------------------------------
 // Peripheral chrome — not the unit under test; keep the mount tree light. The
@@ -220,7 +216,6 @@ vi.mock('@src/components/terminal/interactive-terminal/use-annotation-gutter', (
     sessionAnnotations: [],
   }),
 }));
-vi.mock('@src/components/terminal/interactive-terminal/use-time-gutter', () => ({ useTimeGutter: () => [] }));
 vi.mock('@src/components/terminal/interactive-terminal/pty-replay', () => ({
   fetchPtyStream: () => Promise.resolve(null),
   replayPtyStream: () => Promise.resolve(null),

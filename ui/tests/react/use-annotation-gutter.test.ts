@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 
 // Controllable mock for useEntitiesQuery — lets us push new data mid-test
 const useEntitiesQueryMock = vi.fn(() => ({ data: [], refetch: vi.fn() }));
@@ -26,6 +26,23 @@ function makeAdapter(lines: Map<number, string>) {
   } as any;
 }
 
+/** Helper: the part of a PtySyncSession the hook reads; `output()` is new text in the buffer. */
+function makeSession() {
+  let contentVersion = 1;
+  let listener = () => {};
+  return {
+    subscribe: (cb: () => void) => {
+      listener = cb;
+      return () => {};
+    },
+    getSnapshot: () => ({ contentVersion }),
+    output: () => {
+      contentVersion++;
+      listener();
+    },
+  } as any;
+}
+
 /** Helper: configure useEntitiesQueryMock to return given annotations. */
 function mockAnnotations(data: any[]) {
   useEntitiesQueryMock.mockImplementation((req: any) => {
@@ -35,35 +52,37 @@ function mockAnnotations(data: any[]) {
 }
 
 describe('useAnnotationGutter', () => {
+  let session: ReturnType<typeof makeSession>;
   beforeEach(() => {
+    session = makeSession();
     useEntitiesQueryMock.mockReset();
     useEntitiesQueryMock.mockReturnValue({ data: [], refetch: vi.fn() });
   });
 
   it('returns empty elements when no adapter', () => {
     const { result } = renderHook(() =>
-      useAnnotationGutter('sess-1', true, null),
+      useAnnotationGutter('sess-1', true, null, session),
     );
     expect(result.current.elements).toEqual([]);
   });
 
   it('returns empty elements when no workerSessionId', () => {
     const { result } = renderHook(() =>
-      useAnnotationGutter(null, true, mockAdapter),
+      useAnnotationGutter(null, true, mockAdapter, session),
     );
     expect(result.current.elements).toEqual([]);
   });
 
   it('returns empty elements when terminalReady is false', () => {
     const { result } = renderHook(() =>
-      useAnnotationGutter('sess-1', false, mockAdapter),
+      useAnnotationGutter('sess-1', false, mockAdapter, session),
     );
     expect(result.current.elements).toEqual([]);
   });
 
   it('exposes createBookmark, createComment, deleteBookmark callbacks', () => {
     const { result } = renderHook(() =>
-      useAnnotationGutter('sess-1', true, mockAdapter),
+      useAnnotationGutter('sess-1', true, mockAdapter, session),
     );
     expect(typeof result.current.createBookmark).toBe('function');
     expect(typeof result.current.createComment).toBe('function');
@@ -71,7 +90,7 @@ describe('useAnnotationGutter', () => {
   });
 
   describe('annotation positioning and reactivity', () => {
-    it('resolves plan annotation after bufferVersion bumps (text arrives later)', () => {
+    it('resolves a prompt annotation when its text arrives later', () => {
       const lines = new Map<number, string>();
       lines.set(0, '$ /plan create a plan');
       const adapter = makeAdapter(lines);
@@ -84,10 +103,8 @@ describe('useAnnotationGutter', () => {
         return { data: [], refetch: vi.fn() };
       });
 
-      let bufferVersion = 1;
-      const { result, rerender } = renderHook(
-        ({ version }) => useAnnotationGutter('sess-1', true, adapter, undefined, true, version),
-        { initialProps: { version: bufferVersion } },
+      const { result, rerender } = renderHook(() =>
+        useAnnotationGutter('sess-1', true, adapter, session, undefined, true),
       );
 
       expect(result.current.elements).toEqual([]);
@@ -95,26 +112,27 @@ describe('useAnnotationGutter', () => {
       // ── Annotation arrives, text NOT in buffer yet ──
       annotationData = [{
         id: 'ann-1',
-        subkind: 'plan',
+        subkind: 'prompt',
         session_id: 'sess-1',
         content: '# Hello World Plan',
         data: { file_path: '/plans/hello.md' },
         created_date: '2026-03-15T00:00:00Z',
       }];
-      rerender({ version: bufferVersion });
+      rerender();
 
       // Text not in buffer → annotation not resolved
       expect(result.current.elements).toEqual([]);
 
-      // ── PTY chunk arrives → buffer now has the text, version bumps ──
+      // ── PTY chunk arrives → buffer now has the text, contentVersion bumps ──
       lines.set(1, '❯ Hello World Plan');
-      bufferVersion = 2;
-      rerender({ version: bufferVersion });
+      act(() => {
+        session.output();
+      });
 
       // Matched via stripped heading: "# Hello World Plan" → "Hello World Plan"
       expect(result.current.elements).toHaveLength(1);
       expect(result.current.elements[0]).toMatchObject({
-        kind: 'plan',
+        kind: 'prompt',
         absRow: 1,
         annotation: expect.objectContaining({ id: 'ann-1' }),
       });
@@ -133,7 +151,7 @@ describe('useAnnotationGutter', () => {
       // renders the heading without the `#` prefix.
       mockAnnotations([{
         id: 'ann-md',
-        subkind: 'plan',
+        subkind: 'prompt',
         session_id: 'sess-1',
         content: '# Hello World Plan\n\nContext\nCreate a simple hello',
         data: { file_path: '/plans/hello.md' },
@@ -141,12 +159,12 @@ describe('useAnnotationGutter', () => {
       }]);
 
       const { result } = renderHook(() =>
-        useAnnotationGutter('sess-1', true, adapter, undefined, true, 1),
+        useAnnotationGutter('sess-1', true, adapter, session, undefined, true),
       );
 
       expect(result.current.elements).toHaveLength(1);
       expect(result.current.elements[0]).toMatchObject({
-        kind: 'plan',
+        kind: 'prompt',
         absRow: 2, // matches "Hello World Plan" (stripped heading)
       });
     });
@@ -160,7 +178,7 @@ describe('useAnnotationGutter', () => {
       // First line "# My Test Plan" appears verbatim (e.g. raw markdown in buffer)
       mockAnnotations([{
         id: 'ann-verbatim',
-        subkind: 'plan',
+        subkind: 'prompt',
         session_id: 'sess-1',
         content: '# My Test Plan\n\n1. Do something\n2. Do another thin',
         data: { file_path: '/plans/test.md' },
@@ -168,11 +186,11 @@ describe('useAnnotationGutter', () => {
       }]);
 
       const { result } = renderHook(() =>
-        useAnnotationGutter('sess-1', true, adapter, undefined, true, 1),
+        useAnnotationGutter('sess-1', true, adapter, session, undefined, true),
       );
 
       expect(result.current.elements).toHaveLength(1);
-      expect(result.current.elements[0]).toMatchObject({ kind: 'plan', absRow: 1 });
+      expect(result.current.elements[0]).toMatchObject({ kind: 'prompt', absRow: 1 });
     });
 
     it('resolves prompt annotation whose content has newlines (first line match)', () => {
@@ -192,7 +210,7 @@ describe('useAnnotationGutter', () => {
       }]);
 
       const { result } = renderHook(() =>
-        useAnnotationGutter('sess-1', true, adapter, undefined, true, 1),
+        useAnnotationGutter('sess-1', true, adapter, session, undefined, true),
       );
 
       expect(result.current.elements).toHaveLength(1);
@@ -208,7 +226,7 @@ describe('useAnnotationGutter', () => {
       // "Plan created" doesn't appear in buffer → skipped
       mockAnnotations([{
         id: 'ann-skip',
-        subkind: 'plan',
+        subkind: 'prompt',
         session_id: 'sess-1',
         content: 'Plan created',
         data: { file_path: '/plans/hello.md' },
@@ -216,7 +234,7 @@ describe('useAnnotationGutter', () => {
       }]);
 
       const { result } = renderHook(() =>
-        useAnnotationGutter('sess-1', true, adapter, undefined, true, 1),
+        useAnnotationGutter('sess-1', true, adapter, session, undefined, true),
       );
 
       expect(result.current.elements).toEqual([]);

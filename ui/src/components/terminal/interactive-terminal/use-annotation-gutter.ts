@@ -6,6 +6,7 @@ import type { PtyAnchor } from '@sdk/pty-sync/PtySegment.js';
 import { AnnotationRowResolver } from '@sdk/pty-sync/AnnotationRowResolver.js';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePtySyncSession } from './PtySyncContext';
 
 /** Extract prompt anchors from annotations for anchor-based PTY alignment. */
 export function getAnchors(annotations: Annotation[]): PtyAnchor[] {
@@ -73,7 +74,7 @@ export function useAnnotationGutter(
   ptySyncSession: PtySyncSession,
   targetTimestamp?: string,
   replayComplete?: boolean,
-  bufferVersion?: number,
+  live = true,
   workdir?: string,
 ) {
 
@@ -128,14 +129,12 @@ export function useAnnotationGutter(
     resolverRef.current.clear();
   }, [workerSessionId]);
 
-  // The gutter's text-search work depends only on xterm buffer text, which
-  // changes when PtySyncSession bumps `contentVersion`. Using that
-  // (instead of the all-purpose snapshot `version`) keeps the useMemo
-  // stable across segment-only bumps. Fall back to the legacy
-  // `bufferVersion` arg when the snapshot doesn't expose `contentVersion`
-  // yet (older callers).
-  const contentVersion =
-    ptySyncSession?.getSnapshot()?.contentVersion ?? bufferVersion ?? 0;
+  // Prompt and plan rows follow the output: the gutter's text-search work depends
+  // only on xterm buffer text, which changes when PtySyncSession bumps
+  // `contentVersion`. Bookmarks and comments keep the row they were made on, so a
+  // session with only those is not re-rendered by its output.
+  const followsOutput = sessionAnnotations.some((a) => a.subkind !== 'comment');
+  const contentVersion = usePtySyncSession(ptySyncSession, (s) => (followsOutput ? s.contentVersion : 0), live);
 
   // Build unified elements array from bookmarks + annotations.
   // Prompt/plan annotations use text search — only run after replayComplete so the buffer is populated.
@@ -168,7 +167,7 @@ export function useAnnotationGutter(
       const kind = getAnnotationKind(annotation);
 
       let absRow: number | null = null;
-      if (kind === 'plan' && ptySyncSession) {
+      if (kind === 'plan') {
         const timestamp = new Date(annotation.iso_timestamp!).getTime();
         absRow = ptySyncSession.bucketTimestamp(timestamp);
         if (absRow === null) continue;
