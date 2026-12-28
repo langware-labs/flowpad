@@ -34,6 +34,15 @@ export function VersionChoiceHost() {
             </li>
           ))}
         </ul>
+        {asked.publishes && (
+          <p className="text-sm text-muted-foreground" data-testid="version-choice-publishes">
+            {asked.publishes.commits ? (
+              <Trans>Your changes are then committed, pushed and published to everyone in the project.</Trans>
+            ) : (
+              <Trans>Your changes are then published to everyone in the project.</Trans>
+            )}
+          </p>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>
             <Trans>Cancel</Trans>

@@ -38697,6 +38697,10 @@ msgstr "Someone"
 msgid "Someone else changed the same lines"
 msgstr "Someone else changed the same lines"
 
+#: src/components/version-choice/VersionConflictChip.tsx
+msgid "Someone else changed the same lines · Choose"
+msgstr "Someone else changed the same lines · Choose"
+
 #: src/lib/publish-state.ts
 msgid "Someone else changed the same thing. Let the assistant merge the two versions."
 msgstr "Someone else changed the same thing. Let the assistant merge the two versions."
@@ -43845,6 +43849,7 @@ msgstr "Try"
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/task-receive/LaunchDialog.tsx
 #: src/components/terminal/TerminalPanel.tsx
+#: src/components/version-choice/VersionConflictChip.tsx
 #: src/components/vibe-button/VibeButton.tsx
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
@@ -47043,6 +47048,18 @@ msgstr "your budget: {short}"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Your business number in your own Meta app. Meta calls the hub's webhook URL."
 msgstr "Your business number in your own Meta app. Meta calls the hub's webhook URL."
+
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "Your changes are then committed, pushed and published to everyone in the project."
+msgstr "Your changes are then committed, pushed and published to everyone in the project."
+
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "Your changes are then published to everyone in the project."
+msgstr "Your changes are then published to everyone in the project."
+
+#: src/components/version-choice/VersionConflictChip.tsx
+msgid "Your choice was not published"
+msgstr "Your choice was not published"
 
 #: src/components/footer/HostedAppRow.tsx
 msgid "Your Chrome"

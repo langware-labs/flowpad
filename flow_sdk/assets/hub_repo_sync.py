@@ -32,7 +32,7 @@ import os
 import re
 import shutil
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -727,11 +727,13 @@ _HELD = "refs/flowpad/held"
 
 @dataclass(frozen=True)
 class HubProjectSync:
-    """What a project publish or update did: the hub's head commit, and the project paths other people published
-    that were written into the folder here."""
+    """What a project publish or update did: the hub's head commit, the project paths other people published
+    that were written into the folder here, and those left as they are until the person chooses whose version of
+    the same lines stays."""
 
     head_commit: str
     came_home: list[str]
+    waiting: list[str] = field(default_factory=list)
 
 
 def is_hub_checkout(checkout: Path, repo_id: str) -> bool:
@@ -768,17 +770,17 @@ async def _paths_between(mirror: HubRepoMirror, old: str, new: str) -> list[str]
     return [rel for rel in listed.split("\0") if rel]
 
 
-async def _snapshot(mirror: HubRepoMirror, checkout: Path, message: str) -> tuple[str, dict]:
-    """Commit, in the mirror, the files a folder that is no git checkout would publish, on top of the hub's version
-    it last held: what differs is what was changed here. Answers the commit, and what was read for it."""
+async def _snapshot(mirror: HubRepoMirror, checkout: Path, message: str, base: str | None) -> tuple[str, dict]:
+    """Commit, in the mirror, the files a folder would publish, on top of ``base``, the version it started from:
+    what differs is what was changed here. Answers the commit, and what was read for it."""
     _, listed = await mirror.git(
         *_git_view(mirror, checkout), "ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=checkout
     )
     files = [rel for rel in listed.split("\0") if rel and _project_file_is_publishable(rel)]
     read = await asyncio.to_thread(_replace_tree, checkout, files, mirror.root)
     await mirror.git("add", "-A")
-    if held := await mirror.commit_of(_HELD):
-        await mirror.git("reset", "-q", "--soft", held)
+    if base:
+        await mirror.git("reset", "-q", "--soft", base)
     same, _ = await mirror.git("diff", "--cached", "--quiet", check=False)
     if same != 0 or not await mirror.commit_of("HEAD"):
         await mirror.git("commit", "-q", "-m", message)
@@ -800,7 +802,7 @@ async def _publish_folder(
 ) -> HubProjectSync:
     """Publish a folder that is no git checkout: a snapshot of it, with what the others published merged in."""
     upstream = await mirror.commit_of("HEAD")
-    ours, read = await _snapshot(mirror, checkout, message)
+    ours, read = await _snapshot(mirror, checkout, message, await mirror.commit_of(_HELD))
     if upstream:
         await _as_flowpad(mirror, mirror.root)
         merged = await (await mirror.open_repo(str(mirror.root))).pull(commit=upstream, on_conflict=on_conflict)
@@ -943,8 +945,8 @@ async def sync_project_with_hub(
 
 async def update_folder_from_hub(*, mirror: HubRepoMirror, checkout: Path) -> HubProjectSync | None:
     """Bring into the project folder what other people published, and publish nothing. None when there is nothing
-    new. A change made here always stays: when it is of the same lines, the folder is left as it is and the
-    person's own publish says so."""
+    new. A change made here always stays: when it is of the same lines, the folder is left as it is and those files
+    are ``waiting`` for the person to choose."""
     async with _lock(mirror.root):
         await mirror.sync()
         upstream = await mirror.commit_of("HEAD")
@@ -953,21 +955,31 @@ async def update_folder_from_hub(*, mirror: HubRepoMirror, checkout: Path) -> Hu
         state = await asyncio.to_thread(git_source_state, checkout)
         if state is not None:
             return await _update_checkout(mirror, checkout, state, upstream)
-        if await mirror.commit_of(_HELD) in (None, upstream):  # never published from here, or nothing new
+        held = await mirror.commit_of(_HELD)
+        if held in (None, upstream):  # never published from here, or nothing new
             return None
-        ours, read = await _snapshot(mirror, checkout, "What this folder has now")
-        await _as_flowpad(mirror, mirror.root)
-        merged = await (await mirror.open_repo(str(mirror.root))).pull(commit=upstream, on_conflict=OnConflict.UNDO)
-        came_home = await _folder_holds(mirror, checkout, ours, read, upstream) if merged.ok else []
-        await mirror.git("reset", "-q", "--hard", upstream)
-        return HubProjectSync(upstream, came_home) if came_home else None
+        return await _merge_in_mirror(mirror, checkout, held, upstream, bring_home=True)
+
+
+async def _merge_in_mirror(
+    mirror: HubRepoMirror, checkout: Path, base: str, upstream: str, *, bring_home: bool
+) -> HubProjectSync | None:
+    """Merge the hub's version with what a folder has beyond ``base``, in the mirror: the folder is written only by
+    ``bring_home``, and only when both fit together. None when nothing came and nothing waits."""
+    ours, read = await _snapshot(mirror, checkout, "What this folder has now", base)
+    await _as_flowpad(mirror, mirror.root)
+    merged = await (await mirror.open_repo(str(mirror.root))).pull(commit=upstream, on_conflict=OnConflict.UNDO)
+    came_home = await _folder_holds(mirror, checkout, ours, read, upstream) if merged.ok and bring_home else []
+    await mirror.git("reset", "-q", "--hard", upstream)
+    return HubProjectSync(upstream, came_home, merged.conflicted) if came_home or merged.conflicted else None
 
 
 async def _update_checkout(
     mirror: HubRepoMirror, checkout: Path, state: GitSourceState, upstream: str
 ) -> HubProjectSync | None:
     """``update_folder_from_hub`` for a git checkout: it moves forward, or stays where it is. A member's follows the
-    hub's branch even where that was replaced, and commits of their own wait for their publish."""
+    hub's branch even where that was replaced, and commits of their own wait for their publish: only lines both
+    changed are said before it."""
     member = await asyncio.to_thread(is_hub_checkout, checkout, mirror.repo_id)
     tracking = f"refs/remotes/origin/{mirror.branch}"
     await _fetch_into(mirror, checkout, tracking if member else "")
@@ -975,16 +987,21 @@ async def _update_checkout(
         return None
     # Git itself refuses, and nothing moves, when a file changed here would be written over.
     forward, _ = await mirror.git("merge-base", "--is-ancestor", state.head, upstream, cwd=checkout, check=False)
+    moved = False
     if forward == 0:
         moved = (await (await mirror.open_repo(str(checkout))).pull(commit=upstream, on_conflict=OnConflict.UNDO)).ok
-    else:
+    elif member:
         _, was_the_hubs = await mirror.git("merge-base", "--fork-point", tracking, "HEAD", cwd=checkout, check=False)
-        if not member or was_the_hubs != state.head:
-            return None
-        moved = (await mirror.git("reset", "-q", "--keep", upstream, cwd=checkout, check=False))[0] == 0
+        if was_the_hubs == state.head:
+            moved = (await mirror.git("reset", "-q", "--keep", upstream, cwd=checkout, check=False))[0] == 0
     if not moved:
-        logger.warning("%s: could not move to the hub's %s, left as it is", checkout, upstream[:8])
-        return None
+        await mirror.git("fetch", "-q", str(checkout.resolve()), state.head)
+        if await mirror.is_ancestor(upstream, state.head):
+            return None
+        logger.info("%s: not moved to the hub's %s, left as it is", checkout, upstream[:8])
+        related, _ = await mirror.git("merge-base", state.head, upstream, check=False)
+        base = state.head if related == 0 else await mirror.commit_of(_HELD)
+        return await _merge_in_mirror(mirror, checkout, base, upstream, bring_home=False) if base else None
     await mirror.git("update-ref", _HELD, upstream)
     return HubProjectSync(upstream, await _paths_between(mirror, state.head, upstream))
 

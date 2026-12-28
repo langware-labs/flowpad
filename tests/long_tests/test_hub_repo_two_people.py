@@ -127,7 +127,8 @@ async def test_the_same_lines_wait_for_the_person_to_choose(shared, keep):
     await shared.publish(shared.member)
     shared.save(agent="owner\n", old="changed\n")
 
-    assert await shared.update(shared.owner) is None, "an update never writes over what was changed here"
+    waiting = await shared.update(shared.owner)
+    assert (waiting.waiting, waiting.came_home) == (["agent.md", "old.md"], []), "nothing is written over here"
     with pytest.raises(AssetPublishError, match="same lines you changed: agent.md, old.md") as refused:
         await shared.publish(shared.owner)
     assert refused.value.code is AssetPublishCode.ASSET_CONFLICT
@@ -137,3 +138,22 @@ async def test_the_same_lines_wait_for_the_person_to_choose(shared, keep):
     kept = "owner\n" if keep is OnConflict.MINE else "member\n"
     assert shared.on_hub("agent") == (shared.owner / "agent.md").read_text() == kept
     assert (shared.owner / "old.md").exists() is (keep is OnConflict.MINE)
+    assert await shared.update(shared.owner) is None
+
+
+@pytest.mark.parametrize("committed", [True, False])
+async def test_the_member_is_told_too_and_their_checkout_is_left_as_it_is(shared, committed):
+    (shared.member / "agent.md").write_text("member\n")
+    if committed:  # as Flowpad does when an agent is saved
+        _git(shared.member, "commit", "-qam", "mine")
+    head, status = _git(shared.member, "rev-parse", "HEAD"), _git(shared.member, "status", "--porcelain")
+    shared.save(agent="owner\n", new="new\n")
+    await shared.publish(shared.owner)
+
+    assert (await shared.update(shared.member)).waiting == ["agent.md"]
+    assert (shared.member / "agent.md").read_text() == "member\n"
+    assert (head, status) == (_git(shared.member, "rev-parse", "HEAD"), _git(shared.member, "status", "--porcelain"))
+
+    await shared.publish(shared.member, on_conflict=OnConflict.THEIRS)
+    assert (shared.member / "agent.md").read_text() == "owner\n"
+    assert await shared.update(shared.member) is None

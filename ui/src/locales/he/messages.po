@@ -38697,6 +38697,10 @@ msgstr "מישהו"
 msgid "Someone else changed the same lines"
 msgstr "מישהו אחר שינה את אותן שורות"
 
+#: src/components/version-choice/VersionConflictChip.tsx
+msgid "Someone else changed the same lines · Choose"
+msgstr "מישהו אחר שינה את אותן שורות · לבחירה"
+
 #: src/lib/publish-state.ts
 msgid "Someone else changed the same thing. Let the assistant merge the two versions."
 msgstr "מישהו אחר שינה את אותו הדבר. ניתן לתת לעוזר למזג את שתי הגרסאות."
@@ -43845,6 +43849,7 @@ msgstr "ניסיון"
 #: src/components/project-setup/SetupFailureActions.tsx
 #: src/components/task-receive/LaunchDialog.tsx
 #: src/components/terminal/TerminalPanel.tsx
+#: src/components/version-choice/VersionConflictChip.tsx
 #: src/components/vibe-button/VibeButton.tsx
 #: src/components/web-url-display/WebUrlDisplay.tsx
 #: src/pages/entry/AgentLaunchLanding.tsx
@@ -47043,6 +47048,18 @@ msgstr "התקציב שלך: {short}"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Your business number in your own Meta app. Meta calls the hub's webhook URL."
 msgstr "מספר העסק באפליקציית Meta שלכם. Meta קוראת לכתובת ה-webhook של ה-hub."
+
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "Your changes are then committed, pushed and published to everyone in the project."
+msgstr "השינויים שלך יעברו אחר כך commit ו-push ויפורסמו לכל מי שבפרויקט."
+
+#: src/components/version-choice/VersionChoiceHost.tsx
+msgid "Your changes are then published to everyone in the project."
+msgstr "השינויים שלך יפורסמו אחר כך לכל מי שבפרויקט."
+
+#: src/components/version-choice/VersionConflictChip.tsx
+msgid "Your choice was not published"
+msgstr "הבחירה שלך לא פורסמה"
 
 #: src/components/footer/HostedAppRow.tsx
 msgid "Your Chrome"

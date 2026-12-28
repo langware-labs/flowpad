@@ -603,6 +603,8 @@ export class Project extends APIEntity<Project> {
   origin: GitOrigin | null = null;
   /** When this desktop instance successfully published the Project to Hub. */
   hub_published_at: string | null = null;
+  /** Files of which another member published a change to the same lines changed here; they wait for `keepVersion`. */
+  version_conflicts: string[] = [];
   /** Last UI view mode used in this project (vibe|standard|advanced|dev);
    *  applied on project load so the mode is remembered per project. */
   last_mode: string | null = null;
@@ -658,6 +660,7 @@ export class Project extends APIEntity<Project> {
     const hubOrigin = (entity as { git_origin?: GitOrigin | null }).git_origin;
     this.origin = (entity.origin as GitOrigin | null | undefined) ?? hubOrigin ?? null;
     this.hub_published_at = (entity.hub_published_at as string | null | undefined) ?? null;
+    this.version_conflicts = entity.version_conflicts ?? [];
     this.last_mode = (entity.last_mode as string | null | undefined) ?? null;
     this.locale = (entity.locale as string | null | undefined) ?? null;
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
@@ -828,10 +831,11 @@ export class Project extends APIEntity<Project> {
     return (await this.post('deploy', Object.keys(body).length ? body : undefined)) as ProjectDeployResult;
   }
 
-  /** Publish the project's files after a publish was refused because someone else published a change to the same
-   *  lines (`asset_conflict`), keeping *keep*'s version of them. */
-  async keepVersion(keep: KeepVersion): Promise<void> {
-    await this.post('keep-version', { keep });
+  /** Publish the project's files, keeping *keep*'s version of the lines someone else changed too
+   *  (`version_conflicts`, or a publish refused as `asset_conflict`). `commitChanges` commits and pushes a git
+   *  project's changes first; without it they are refused (`not_committed`). */
+  async keepVersion(keep: KeepVersion, { commitChanges = false }: { commitChanges?: boolean } = {}): Promise<void> {
+    await this.post('keep-version', { keep, commit_changes: commitChanges });
   }
 
   /**

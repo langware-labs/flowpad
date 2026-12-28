@@ -596,6 +596,12 @@ class Project(SetupSkippable, Entity):
         ),
         sharing=Sharing.PRIVATE,
     )
+    version_conflicts: list[str] = APIField(
+        default_factory=list,
+        description="Files of which another member published a change to the same lines changed here: they stay as "
+        "they are on this computer until the person chooses whose version to keep (``keep-version``).",
+        sharing=Sharing.PRIVATE,
+    )
     # ── Indexer-denormalized fields (project consolidation, Path A 2026-05-09) ──
     # Written by the indexer at adopt time via ``Project.from_record`` so the
     # frontend can render activity hints (session count, last activity) without
@@ -2261,9 +2267,14 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
         from flow_sdk.assets.hub_repo_sync import remember_project, sync_project_with_hub  # noqa: PLC0415
         from flow_sdk.builtin.asset_publishing import actor_author  # noqa: PLC0415
+        from flow_sdk.builtin.project_manifest import ensure_manifest_indexed, ensure_project_namespace  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
         mount = Path(self.fs_storage_mount_path or "")
+        if not (mount / ".git").exists():  # in a checkout a file made now is one more change to commit
+            # Members get the project's name for its kinds with its files: they never make one of their own.
+            await asyncio.to_thread(ensure_project_namespace, self)
+            await ensure_manifest_indexed(self)
         repo = await HubProxy.call("POST", BuiltinEntityType.PROJECT, self.id, "hosted_repo", payload={})
         if not repo or not repo.get("repo"):
             raise RuntimeError("The hub has no repository for this project")
@@ -2283,7 +2294,10 @@ class Project(SetupSkippable, Entity):
             )
         except AssetPublishError as exc:
             exc.data["project_id"] = str(self.id)  # whose files the person is asked to choose between
+            if "files" in exc.data:
+                await self._keep_version_conflicts(exc.data["files"])
             raise
+        await self._keep_version_conflicts([])
         await asyncio.to_thread(remember_project, origin.repo_id, repo=origin.repo, project_id=str(self.id))
         if synced.came_home:
             await self._files_came_home(mirror, origin.repo_id)
@@ -2294,8 +2308,9 @@ class Project(SetupSkippable, Entity):
 
     @action.post(action_name="keep-version")
     async def keep_version_action(self) -> "ApiResponse":
-        """`POST /project/<id>/keep-version {keep: mine | theirs}` — publish the project's files after a publish
-        was refused as ``asset_conflict``, keeping that version of the lines both people changed."""
+        """`POST /project/<id>/keep-version {keep: mine | theirs, commit_changes?}` — publish the project's files,
+        keeping that version of the lines both people changed (``version_conflicts``, or a publish refused as
+        ``asset_conflict``). ``commit_changes`` commits and pushes its checkout's changes before."""
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
@@ -2305,6 +2320,8 @@ class Project(SetupSkippable, Entity):
         if keep not in (OnConflict.MINE, OnConflict.THEIRS):
             return ApiFailResponse(message="keep is mine or theirs", status_code=400)
         try:
+            if body.get("commit_changes") is True and await self.has_work_to_push():
+                await self.commit_and_push()
             await self.publish_files_to_hub(on_conflict=OnConflict(keep))
         except AssetPublishError as exc:
             return ApiFailResponse(
@@ -2354,17 +2371,27 @@ class Project(SetupSkippable, Entity):
 
     async def update_files_from_hub(self) -> bool:
         """Bring what other members published into this computer's folder; whether anything came. Publishes
-        nothing, and never writes over a change made here."""
+        nothing, and never writes over a change made here: ``version_conflicts`` says what waits for a choice."""
         from flow_sdk.assets.hub_repo_sync import update_folder_from_hub  # noqa: PLC0415
 
         origin = await self.followed_repo()
         mirror = self._hub_mirror(origin) if origin is not None else None
         if mirror is None:
             return False
-        if await update_folder_from_hub(mirror=mirror, checkout=Path(self.fs_storage_mount_path)) is None:
+        synced = await update_folder_from_hub(mirror=mirror, checkout=Path(self.fs_storage_mount_path))
+        await self._keep_version_conflicts(synced.waiting if synced else [])
+        if synced is None or synced.waiting:
             return False
         await self._files_came_home(mirror, origin.repo_id)
         return True
+
+    async def _keep_version_conflicts(self, files: list[str]) -> None:
+        """Record what waits for the person's choice, on the row as it is now: the screens of the project follow it."""
+        row = await Project.get_one({"id": self.id})
+        if row is not None and row.version_conflicts != files:
+            row.version_conflicts = files
+            await row.save()
+        self.version_conflicts = files
 
     @classmethod
     def schedule_files_update(cls, project_id: str) -> None:
