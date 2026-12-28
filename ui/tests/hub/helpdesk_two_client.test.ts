@@ -37,6 +37,7 @@ import {
   HELPDESK_DISPLAY_NAME,
   hubLogin,
   HUB_URL,
+  type HubLoginResult,
 } from './_hub';
 import { pollUntil } from './_matrix';
 import {
@@ -154,6 +155,30 @@ afterAll(async () => {
   }
 });
 
+/** What the hub answers the holder of `token` for a roster read of the ticket (`members/<id>`, `list_members`). */
+async function readRoster(convId: string, suffix: string, token: string): Promise<RosterRow[]> {
+  const resp = await fetch(`${HUB_URL}/api/v1/graph/conversation/${convId}/${suffix}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(resp.status, suffix).toBe(200);
+  return ((await resp.json()) as { data: RosterRow[] }).data;
+}
+
+/** The guest's view of the ticket's people: themselves, and everyone else as ONE desk row with no id and no email. */
+async function expectStaffMasked(convId: string, guestAuth: HubLoginResult, staffId: string): Promise<void> {
+  // Looking up another person — a real staffer — reads as no membership at all.
+  expect(await readRoster(convId, `members/${staffId}`, guestAuth.token)).toEqual([]);
+
+  const listed = await readRoster(convId, 'list_members', guestAuth.token);
+  expect(listed).toHaveLength(2);
+  expect(listed[0].user_id).toBe(guestAuth.user.id);
+  expect(listed[1].name).toBe(HELPDESK_DISPLAY_NAME);
+  expect(listed[1].user_id ?? null).toBeNull();
+  expect(listed[1].id ?? null).toBeNull();
+  expect(listed[1].user_email ?? null).toBeNull();
+  expect(JSON.stringify(listed), 'no staff identity leaves the hub').not.toContain(staff.email);
+}
+
 describe('help desk — authorization', () => {
   it('a ticket guest cannot enumerate the queue or resolve members (exposure closed)', async () => {
     const ts = Date.now();
@@ -178,29 +203,13 @@ describe('help desk — authorization', () => {
     expect(queueResp.ok).toBe(false);
     expect(denied).toContain(queueResp.status);
 
-    const roster = async (suffix: string): Promise<RosterRow[]> => {
-      const resp = await fetch(`${HUB_URL}/api/v1/graph/conversation/${convId}/${suffix}`, { headers: authHeader });
-      expect(resp.status, suffix).toBe(200);
-      return ((await resp.json()) as { data: RosterRow[] }).data;
-    };
-
-    // Looking up another person — a real staffer — reads as no membership at all.
-    const staffAuth = await hubLogin(staff.email, staffPassword);
-    expect(await roster(`members/${staffAuth.user.id}`)).toEqual([]);
-
     // Their own membership is theirs to read.
-    const own = await roster(`members/${guestAuth.user.id}`);
+    const own = await readRoster(convId, `members/${guestAuth.user.id}`, guestAuth.token);
     expect(own.map((m) => m.user_id)).toEqual([guestAuth.user.id]);
 
-    // list_members: the guest, and everyone else as ONE desk row with no id and no email.
-    const listed = await roster('list_members');
-    expect(listed).toHaveLength(2);
-    expect(listed[0].user_id).toBe(guestAuth.user.id);
-    expect(listed[1].name).toBe(HELPDESK_DISPLAY_NAME);
-    expect(listed[1].user_id ?? null).toBeNull();
-    expect(listed[1].id ?? null).toBeNull();
-    expect(listed[1].user_email ?? null).toBeNull();
-    expect(JSON.stringify(listed), 'no staff identity leaves the hub').not.toContain(staff.email);
+    // No staffer is in this ticket yet; the third test repeats this once one is.
+    const staffAuth = await hubLogin(staff.email, staffPassword);
+    await expectStaffMasked(convId, guestAuth, staffAuth.user.id);
   });
 
   // The canonical queue is readable only by staff the hub was started with (HELPDESK_STAFF_EMAILS): a hub started
@@ -270,6 +279,11 @@ describe('help desk — authorization', () => {
       'ticket shows picked_up in queue',
     );
     expect(afterPickup.picked_up).toBe(true);
+
+    // The staffer is in the ticket now, and reads so themselves — the guest still sees only the desk.
+    const seated = await readRoster(convId, `members/${staffAuth.user.id}`, staffAuth.token);
+    expect(seated.map((m) => m.user_id)).toEqual([staffAuth.user.id]);
+    await expectStaffMasked(convId, await hubLogin(guest.email, guestPassword), staffAuth.user.id);
 
     // 4. Staff reply — posted directly to the hub. Masking happens in the hub's
     //    add_message_action, whose response returns the stored (masked) FM.
