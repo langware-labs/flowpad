@@ -30,8 +30,10 @@ def _presents(conn, secret) -> bool:
     return _refusal(conn, secret) is None
 
 
-def _conn(*, cookie=None, header=None, query=""):
-    headers = []
+def _conn(*, cookie=None, header=None, query="", origin=None):
+    headers = [(b"host", b"box.example")]
+    if origin:
+        headers.append((b"origin", origin.encode()))
     if cookie:
         headers.append((b"cookie", f"{COOKIE_NAME}={cookie}".encode()))
     if header:
@@ -53,6 +55,13 @@ def test_header_presents_the_secret():
 
 def test_a_system_grant_cookie_presents():
     assert _presents(_conn(cookie=_grant()), SECRET) is True
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "null"])
+def test_a_grant_cookie_presents_only_from_the_boxs_own_pages(origin):
+    assert _presents(_conn(cookie=_grant(), origin="https://box.example"), SECRET) is True
+    assert _presents(_conn(cookie=_grant(), origin=origin), SECRET) is False
+    assert _presents(_conn(header=SECRET, origin=origin), SECRET) is True  # a machine caller is not a page
 
 
 def test_a_system_ticket_in_the_query_presents():

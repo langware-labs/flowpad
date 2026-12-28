@@ -17,6 +17,9 @@ Two credentials, three transports — not three special cases:
                                box, the hub's relay, the hub's loopback curl. Never a browser.
 * cookie ``__Host-grant``    — a GRANT (``server/grants.py``): who may enter the ``system`` door,
                                signed by this process. The browser, on every request after its first.
+                               Only from the box's own pages: a browser sends it with another
+                               site's request too (``SameSite=None``), so a request that states
+                               another ``Origin`` is refused.
 * query  ``?ticket=``        — the hub's TICKET for the system door, signed with the secret: the
                                browser's *first* contact, which is necessarily cookie-less. It is
                                what ``GET /auth/gate`` trades for the cookie, and it admits the one
@@ -37,6 +40,7 @@ from __future__ import annotations
 
 import secrets
 from typing import Optional
+from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -78,6 +82,8 @@ def _refusal(conn: HTTPConnection, secret: Optional[str]) -> Optional[tuple[dict
     if presented and secrets.compare_digest(presented, secret):
         return None
     cookie, _ = grants.check_cookie(conn.cookies.get(grants.COOKIE_NAME), audience=SYSTEM_AUDIENCE, secret=secret)
+    if cookie == "ok" and _from_another_site(conn):
+        cookie = "sent by another site's page"
     if cookie == "ok":
         return None
     ticket, _ = grants.check_ticket(conn.query_params.get(grants.TICKET_PARAM), audience=SYSTEM_AUDIENCE, secret=secret)
@@ -88,6 +94,14 @@ def _refusal(conn: HTTPConnection, secret: Optional[str]) -> Optional[tuple[dict
     if presented:
         reasons["machine header"] = "wrong"
     return reasons, _context(conn)
+
+
+def _from_another_site(conn: HTTPConnection) -> bool:
+    """Whether a page that is not the box's own made this request. A browser states the ``Origin`` of every
+    request a script makes and of every one that is not a plain read; ``null`` is a sandboxed frame. Hosts are
+    compared, not schemes: TLS ends at the edge, so the box sees ``http`` where the page says ``https``."""
+    origin = conn.headers.get("origin")
+    return origin is not None and urlsplit(origin).netloc != conn.headers.get("host")
 
 
 def _context(conn: HTTPConnection) -> dict[str, str]:

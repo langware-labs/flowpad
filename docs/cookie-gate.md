@@ -98,6 +98,11 @@ grant for one door opens no other: the `system` door (the box's own UI on 9007) 
 grant, and an audience door (`server/audience_listener.py`, ports `AUDIENCE_PORTS`) refuses a
 `system` one. With no secret to check against, the sandbox gate refuses.
 
+**A grant cookie admits the box's own pages only.** The cookie is `SameSite=None`, so a browser sends it with
+another site's request too. A request that states an `Origin` whose host is not the box's own `Host` — another
+site, or `null` (a sandboxed frame) — is refused, HTTP and WebSocket alike (`_from_another_site`). A plain read
+states no `Origin` and passes; the machine header and the ticket are not a page's and are not checked.
+
 **The off switch.** `FLOWPAD_COOKIE_GATE=off`, read on every request, turns both gates off. The test
 suite, instance_ctl dev instances, docker-compose and CI e2e set it. Hub-launched boxes must not.
 With the switch unset, a token that can be neither read nor created refuses every request.
