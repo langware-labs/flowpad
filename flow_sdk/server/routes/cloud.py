@@ -145,10 +145,8 @@ def _render_result_page(
 
 @router.get("/logout_callback", response_class=HTMLResponse)
 async def logout_callback():
-    """Cloud-redirect logout callback. Clears local credentials."""
-    from flow_sdk.cli.auth.cloud_login import clear_cloud_credentials
-
-    await clear_cloud_credentials()
+    """Where the cloud sends the browser back after a logout. A page and nothing else: ``POST /logout``
+    signed this machine out before the browser left, and a plain navigation any site can cause must not."""
     blank_script = '<script>setTimeout(function(){ document.body.innerHTML = ""; }, 10000);</script>'
     return _render_result_page(
         title="Logout Successful",
