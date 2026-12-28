@@ -16,6 +16,8 @@ import { cn } from '@src/lib/utils';
  * tighter host — the bar's star is 14px, where the rail's inset would put the
  * chip in the middle of the icon.
  *
+ * `urgent` is the red chip: something is going on right now (a meeting in progress).
+ *
  * `glowOnIncrease` plays the one-shot notification glow (the one a shown tab
  * gets) each time the count goes up.
  */
@@ -24,11 +26,13 @@ export function NavBadge({
   className,
   testId,
   glowOnIncrease,
+  urgent,
 }: {
   count: number;
   className?: string;
   testId?: string;
   glowOnIncrease?: boolean;
+  urgent?: boolean;
 }) {
   const chip = useRef<HTMLSpanElement>(null);
   const previous = useRef(count);
@@ -43,7 +47,8 @@ export function NavBadge({
       ref={chip}
       data-testid={testId}
       className={cn(
-        'pointer-events-none absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-0.5 text-[9px] font-bold leading-none text-white',
+        'pointer-events-none absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-0.5 text-[9px] font-bold leading-none text-white',
+        urgent ? 'bg-red-600' : 'bg-blue-600',
         className,
       )}
     >

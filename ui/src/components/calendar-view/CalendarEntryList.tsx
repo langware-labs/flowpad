@@ -3,8 +3,9 @@ import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { CHIP_FAILED, ROW_CHIP, RunChip, RunsMenu } from './run-rows';
-import { useRunSource } from './run-words';
+import { CHIP_FAILED, NowChip, ROW_CHIP, RunChip, RunsMenu } from './run-rows';
+import { useEndsIn, useRunSource } from './run-words';
+import { useNow } from './use-calendar';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
@@ -35,6 +36,9 @@ interface Props {
 export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOpen }: Props) {
   const { t, i18n } = useLingui();
   const locale = i18n.locale || undefined;
+  // `now` is the day the lists are split on; a meeting going on is told by the minute.
+  const minute = useNow();
+  const endsIn = useEndsIn();
   const days = useMemo(() => byDay(entries, now, past), [entries, now, past]);
 
   const dayLabel = (day: Date): string => {
@@ -93,6 +97,7 @@ export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOp
                   locale={locale}
                   selected={entry.id === selectedId}
                   narrow={!!selectedId}
+                  ends={endsIn(entry, minute)}
                   onOpen={onOpen}
                 />
               ),
@@ -211,6 +216,7 @@ const EntryRow = memo(function EntryRow({
   locale,
   selected,
   narrow,
+  ends,
   onOpen,
 }: {
   entry: CalendarEntry;
@@ -219,6 +225,8 @@ const EntryRow = memo(function EntryRow({
   selected: boolean;
   /** An entry is open beside the list, which leaves every row less room. */
   narrow: boolean;
+  /** Going on now: "Ends in 48 min". */
+  ends?: string;
   onOpen: (entry: CalendarRow) => void;
 }) {
   const { t } = useLingui();
@@ -237,13 +245,17 @@ const EntryRow = memo(function EntryRow({
       data-testid="calendar-entry-row"
       data-entry={entry.id}
       data-status={data.status}
+      data-now={ends ? true : undefined}
     >
       <IconWithBadge Base={Base} Badge={Badge} className="size-3.5 shrink-0" />
-      <span className={ROW_TIME}>{data.all_day ? t`All day` : timeRange(entry, locale)}</span>
+      <span className={cn(ROW_TIME, ends && 'text-foreground')}>
+        {ends ?? (data.all_day ? t`All day` : timeRange(entry, locale))}
+      </span>
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span dir="auto" className={cn('truncate text-foreground', cancelled && 'line-through')}>
           {data.title || t`Untitled event`}
         </span>
+        {ends && <NowChip />}
         {data.series && <Repeat className="size-3.5 shrink-0 text-muted-foreground" aria-label={t`Repeats`} />}
         {chip && (
           <span

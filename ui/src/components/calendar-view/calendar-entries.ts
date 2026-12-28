@@ -69,12 +69,11 @@ export const entriesRequest = (name: string, sourceIds: readonly string[], narro
 export const calendarEntriesRequest = (sourceIds: readonly string[]): QueryRequest =>
   entriesRequest('calendar:entries', sourceIds, []);
 
-/** The unanswered entries on `today` (local midnight), and perhaps an all-day one of tomorrow: `unansweredToday` is
- *  exact. Bounded by the entry's END, so one that began earlier and still runs is in it. */
-export const unansweredTodayRequest = (sourceIds: readonly string[], today: Date): QueryRequest => {
+/** The entries on `today` (local midnight), and perhaps an all-day one of tomorrow: what `unansweredToday` and
+ *  `runningNow` pick from. Bounded by the entry's END, so one that began earlier and still runs is in it. */
+export const todayRequest = (sourceIds: readonly string[], today: Date): QueryRequest => {
   const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  return entriesRequest('calendar:unanswered-today', sourceIds, [
-    new ExpressionNode({ op: '$EQ', operands: ['data.my_answer', 'none'] }),
+  return entriesRequest('calendar:today', sourceIds, [
     new ExpressionNode({ op: '$LT', operands: ['occurred_at', tomorrow.toISOString()] }),
     new ExpressionNode({ op: '$GE', operands: ['data.end', today.toISOString()] }),
   ]);
@@ -166,6 +165,18 @@ export const unansweredToday = (entries: CalendarEntry[], now: Date): CalendarEn
   byDay(entries, now, false)
     .find(({ day }) => day.getTime() === dayOf(now).getTime())
     ?.entries.filter((row): row is CalendarEntry => !isRun(row) && waitsForAnswer(row)) ?? [];
+
+/** A meeting going on at `now`: one with hours, still on, that the person did not answer No to. */
+export const isRunning = ({ start, end, data }: CalendarEntry, now: Date): boolean =>
+  !data.all_day && data.status !== 'cancelled' && data.my_answer !== 'declined' && start <= now && now < end;
+
+/** The meetings going on at `now`, the first to end first. */
+export const runningNow = (entries: CalendarEntry[], now: Date): CalendarEntry[] =>
+  entries.filter((e) => isRunning(e, now)).sort((a, b) => a.end.getTime() - b.end.getTime());
+
+/** The whole minutes a running entry still has. */
+export const minutesLeft = (entry: CalendarEntry, now: Date): number =>
+  Math.ceil((entry.end.getTime() - now.getTime()) / 60_000);
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A date formatter, built once per locale and shape: one costs more than the hundreds of rows it formats. */

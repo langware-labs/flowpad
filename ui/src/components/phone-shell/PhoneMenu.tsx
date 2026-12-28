@@ -59,7 +59,7 @@ function PhoneMenuBody() {
   return (
     <div className="flex h-full flex-col pb-[var(--sab)] pt-[var(--sat)]" data-testid="phone-menu">
       <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
-        {places.map(({ key, id, title, icon: Icon, active, open, badge }) => (
+        {places.map(({ key, id, title, icon: Icon, active, open, badge, ...more }) => (
           <button
             key={key}
             type="button"
@@ -69,7 +69,7 @@ function PhoneMenuBody() {
           >
             <Icon className="h-5 w-5 shrink-0" />
             {title}
-            <NavBadge count={badge ?? 0} className="static ms-auto" />
+            <NavBadge count={badge ?? 0} urgent={'hint' in more && !!more.hint} className="static ms-auto" />
           </button>
         ))}
         {tabs.items.length > 0 && (

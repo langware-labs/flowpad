@@ -4,7 +4,7 @@
  * or a drag over several hours — starts a new event there; an event of the person's own can be dragged to another
  * time, and by its lower edge to another length.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronLeft, ChevronRight, Zap } from 'lucide-react';
 import { cn } from '@src/lib/utils';
@@ -18,7 +18,9 @@ import {
   type CalendarRow,
 } from './calendar-entries';
 import { MonthPopover } from './MonthPopover';
-import { CHIP_FAILED, RunsMenu } from './run-rows';
+import { useNow } from './use-calendar';
+import { CHIP_FAILED, NowChip, RunsMenu } from './run-rows';
+import { useEndsIn } from './run-words';
 import {
   addDays,
   DAY_MINUTES,
@@ -113,14 +115,11 @@ export function CalendarGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const columns = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [minuteNow, setMinuteNow] = useState(() => minuteOf(new Date()));
+  const now = useNow();
+  const endsIn = useEndsIn();
 
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = OPENS_AT_HOUR * HOUR;
-  }, []);
-  useEffect(() => {
-    const tick = setInterval(() => setMinuteNow(minuteOf(new Date())), 60_000);
-    return () => clearInterval(tick);
   }, []);
 
   // Each day's rows: timed entries as placed blocks, all-day entries and the day's automation runs for the line above.
@@ -481,6 +480,7 @@ export function CalendarGrid({
                   const movable = canMove(entry);
                   const lifted = moving?.entry.id === entry.id && moving.moved;
                   const cancelled = entry.data.status === 'cancelled';
+                  const ends = endsIn(entry, now);
                   return (
                     <button
                       key={entry.id}
@@ -493,6 +493,8 @@ export function CalendarGrid({
                       className={cn(
                         BLOCK,
                         look(entry),
+                        // Going on now: red edge, frame and tint over the entry's own look.
+                        ends && 'border-red-600 bg-red-600/20 shadow-[inset_0_0_0_1.5px_theme(colors.red.600)]',
                         movable && 'cursor-grab',
                         lifted && 'opacity-30',
                         cancelled && 'opacity-60',
@@ -503,16 +505,29 @@ export function CalendarGrid({
                       data-testid="calendar-grid-event"
                       data-entry={entry.id}
                       data-movable={movable || undefined}
+                      data-now={ends ? true : undefined}
                     >
-                      <span className={cn('block truncate font-medium text-foreground', cancelled && 'line-through')}>
+                      <span
+                        className={cn(
+                          'block truncate font-medium text-foreground',
+                          cancelled && 'line-through',
+                          ends && 'pe-10',
+                        )}
+                      >
                         {entry.data.title || t`Untitled event`}
                       </span>
-                      {minutes >= 45 && (
-                        <span className="block truncate text-muted-foreground">
-                          {timeRange(entry, locale)}
-                          {waitsForAnswer(entry) && ` · ${t`Not answered`}`}
-                        </span>
-                      )}
+                      {ends && <NowChip className="absolute end-1 top-1" />}
+                      {minutes >= 45 &&
+                        (ends ? (
+                          <span className="block truncate text-foreground">
+                            {ends} · {time.format(entry.end)}
+                          </span>
+                        ) : (
+                          <span className="block truncate text-muted-foreground">
+                            {timeRange(entry, locale)}
+                            {waitsForAnswer(entry) && ` · ${t`Not answered`}`}
+                          </span>
+                        ))}
                       {movable && (
                         <span
                           className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
@@ -554,7 +569,7 @@ export function CalendarGrid({
                 {isToday && (
                   <div
                     className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-red-500"
-                    style={{ top: (minuteNow / 60) * HOUR }}
+                    style={{ top: (minuteOf(now) / 60) * HOUR }}
                     data-testid="calendar-grid-now"
                   >
                     <span className="absolute -start-1 -top-[3px] size-2 rounded-full bg-red-500" />

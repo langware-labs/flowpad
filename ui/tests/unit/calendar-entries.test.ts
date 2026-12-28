@@ -8,6 +8,7 @@ import {
   byDay,
   isPast,
   othersOn,
+  runningNow,
   timeRange,
   toEntry,
   toRun,
@@ -151,5 +152,25 @@ describe('automation runs', () => {
     expect(isPast(run('yesterday', at(15, 8).toISOString()), NOW)).toBe(true);
     expect(isPast(run('all yesterday', '2026-12-15T00:00:00Z', true), NOW)).toBe(true);
     expect(timeRange(run('summary', at(16, 8).toISOString()), 'en-US')).toBe('8:00 AM');
+  });
+});
+
+describe('running now', () => {
+  it('holds the meetings with hours that are on at this minute, the first to end first: nothing declined, cancelled, all-day, over or still ahead', () => {
+    const entries = [
+      entry('ends later', at(16, 12), at(16, 15)),
+      entry('ends first, not answered', at(16, 12, 30), at(16, 13, 30), { my_answer: 'none' }),
+      entry('began yesterday, still on', at(15, 9), at(16, 14)),
+      entry('declined', at(16, 12), at(16, 14), { my_answer: 'declined' }),
+      entry('called off', at(16, 12), at(16, 14), { status: 'cancelled' }),
+      allDay('all day', '2026-12-16', '2026-12-17'),
+      entry('just ended', at(16, 12), at(16, 13)),
+      entry('starts in a minute', at(16, 13, 1), at(16, 14)),
+    ];
+    expect(runningNow(entries, NOW).map((e) => e.data.title)).toEqual([
+      'ends first, not answered',
+      'began yesterday, still on',
+      'ends later',
+    ]);
   });
 });

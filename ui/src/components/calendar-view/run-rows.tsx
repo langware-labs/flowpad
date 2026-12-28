@@ -16,6 +16,23 @@ import { useEnded, useRunSource } from './run-words';
 export const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
 export const CHIP_FAILED = 'border-destructive bg-destructive/10 text-foreground';
 
+/** The mark of a meeting going on now, the same in the grid, the lists and on the phone. */
+export function NowChip({ className }: { className?: string }) {
+  const { t } = useLingui();
+  return (
+    <span
+      className={cn(
+        'inline-flex h-4 shrink-0 items-center gap-[3px] rounded-full bg-red-600 px-1.5 text-[9px] font-bold leading-none text-white',
+        className,
+      )}
+      data-testid="calendar-now-chip"
+    >
+      <span className="size-[5px] rounded-full bg-white" aria-hidden />
+      {t`Now`}
+    </span>
+  );
+}
+
 /** How a run ended, as its chip; nothing for one still to come. */
 export function RunChip({ run }: { run: AutomationRun['run'] }) {
   const ended = useEnded()(run);

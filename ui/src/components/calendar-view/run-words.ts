@@ -2,6 +2,7 @@
 import { useLingui } from '@lingui/react/macro';
 import type { AutomationOccurrence } from '@sdk';
 import { useAutomationWords } from '@src/components/automations/automation-words';
+import { isRunning, minutesLeft, type CalendarEntry } from './calendar-entries';
 
 /** How often an automation runs, in the few words a row has room for ("Every day", "Every 10 min"). */
 export function useHowOften(): (run: AutomationOccurrence) => string {
@@ -24,5 +25,15 @@ export function useRunSource(): (run: AutomationOccurrence) => string {
     if (!run.session_type_id) return howOften(run);
     const session = run.session_name ?? '';
     return session ? t`Session · ${session}` : t`Session`;
+  };
+}
+
+/** "Ends in 48 min" for a meeting going on at `now`; nothing for any other entry. */
+export function useEndsIn(): (entry: CalendarEntry, now: Date) => string | undefined {
+  const { t } = useLingui();
+  return (entry, now) => {
+    if (!isRunning(entry, now)) return undefined;
+    const left = minutesLeft(entry, now);
+    return t`Ends in ${left} min`;
   };
 }

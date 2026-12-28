@@ -2043,6 +2043,10 @@ msgstr "{first}–{last} of {total}"
 msgid "{firstName} is still uploading the bundle. Try again in a moment."
 msgstr "{firstName} is still uploading the bundle. Try again in a moment."
 
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
+msgid "{firstTitle} · now, until {until}"
+msgstr "{firstTitle} · now, until {until}"
+
 #~ msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} other {Try again}}"
 #~ msgstr "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} other {Try again}}"
 
@@ -2216,6 +2220,10 @@ msgstr "{left, plural, one {# thing to set up before this project can run} other
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "{left} left"
 msgstr "{left} left"
+
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
+msgid "{left} min left"
+msgstr "{left} min left"
 
 #: src/components/token-plan/token-plan-math.ts
 msgid "{left} of {limit} requests left {windowText}"
@@ -16154,6 +16162,10 @@ msgstr "Endpoints appear here once the hub allocates one to you, or somebody sha
 msgid "Ends"
 msgstr "Ends"
 
+#: src/components/calendar-view/run-words.ts
+msgid "Ends in {left} min"
+msgstr "Ends in {left} min"
+
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Enforced"
 msgstr "Enforced"
@@ -28025,6 +28037,7 @@ msgstr "Notify Entity (Increment Counter)"
 msgid "Notify people about this push"
 msgstr "Notify people about this push"
 
+#: src/components/calendar-view/run-rows.tsx
 #: src/components/stream-inbox-view/StreamInboxPager.tsx
 msgid "Now"
 msgstr "Now"
@@ -28041,6 +28054,10 @@ msgstr "Now using {0}"
 #: src/components/icons/IconBuilderPage.tsx
 msgid "Now, at real size"
 msgstr "Now, at real size"
+
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
+msgid "Now:"
+msgstr "Now:"
 
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Nowhere yet"
@@ -29438,6 +29455,10 @@ msgstr "Open the live session in a terminal"
 #: src/components/conversation/MessageComposer.tsx
 msgid "Open the live session on {hostName}'s machine"
 msgstr "Open the live session on {hostName}'s machine"
+
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
+msgid "Open the meeting in the calendar"
+msgstr "Open the meeting in the calendar"
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Open the message this replies to"
@@ -44348,7 +44369,9 @@ msgstr "Untitled automation"
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
 msgid "Untitled event"
 msgstr "Untitled event"
 

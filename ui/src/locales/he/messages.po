@@ -2043,6 +2043,10 @@ msgstr "{first}–{last} מתוך {total}"
 msgid "{firstName} is still uploading the bundle. Try again in a moment."
 msgstr "{firstName} עדיין מעלה את החבילה. נסו שוב בעוד רגע."
 
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
+msgid "{firstTitle} · now, until {until}"
+msgstr "{firstTitle} · עכשיו, עד {until}"
+
 #~ msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} other {Try again}}"
 #~ msgstr ""
 
@@ -2216,6 +2220,10 @@ msgstr "{left, plural, one {# דבר אחד להגדיר לפני שהפרויק
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "{left} left"
 msgstr "יתרה: {left}"
+
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
+msgid "{left} min left"
+msgstr "נותרו {left} דק׳"
 
 #: src/components/token-plan/token-plan-math.ts
 msgid "{left} of {limit} requests left {windowText}"
@@ -16154,6 +16162,10 @@ msgstr "נקודות קצה יופיעו כאן לאחר שה-Hub יקצה לכ�
 msgid "Ends"
 msgstr ""
 
+#: src/components/calendar-view/run-words.ts
+msgid "Ends in {left} min"
+msgstr "מסתיים בעוד {left} דק׳"
+
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Enforced"
 msgstr "נאכף"
@@ -28025,6 +28037,7 @@ msgstr "הודיעו לישות (הגדילו מונה)"
 msgid "Notify people about this push"
 msgstr "להודיע לאנשים על הדחיפה הזו"
 
+#: src/components/calendar-view/run-rows.tsx
 #: src/components/stream-inbox-view/StreamInboxPager.tsx
 msgid "Now"
 msgstr "עכשיו"
@@ -28041,6 +28054,10 @@ msgstr "עכשיו בשימוש: {0}"
 #: src/components/icons/IconBuilderPage.tsx
 msgid "Now, at real size"
 msgstr "עכשיו, בגודל אמיתי"
+
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
+msgid "Now:"
+msgstr "עכשיו:"
 
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Nowhere yet"
@@ -29438,6 +29455,10 @@ msgstr "פתיחת סשן זמן האמת בטרמינל"
 #: src/components/conversation/MessageComposer.tsx
 msgid "Open the live session on {hostName}'s machine"
 msgstr "פתיחת סשן זמן האמת במחשב של {hostName}"
+
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
+msgid "Open the meeting in the calendar"
+msgstr "פתיחת הפגישה ביומן"
 
 #: src/components/conversation/ConversationView.tsx
 msgid "Open the message this replies to"
@@ -44348,7 +44369,9 @@ msgstr ""
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
 msgid "Untitled event"
 msgstr ""
 

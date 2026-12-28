@@ -19,10 +19,11 @@ import {
   calendarEntriesRequest,
   dayOf,
   entriesRequest,
+  runningNow,
   toEntry,
   toRun,
   unansweredToday,
-  unansweredTodayRequest,
+  todayRequest,
   type AutomationRun,
   type CalendarEntry,
 } from './calendar-entries';
@@ -139,13 +140,28 @@ export function useAnswerEvent() {
   );
 }
 
-/** How many of today's meetings the person has not answered, over all their calendars, live. */
-export function useUnansweredToday(options?: { enabled?: boolean }): number {
+/** Today's meetings over all the person's calendars, live, from one list: how many of them the person has not
+ *  answered, and the ones going on at this minute (`now`), the first to end first. */
+export function useMeetingsToday(options?: { enabled?: boolean }) {
   const { sources } = useCalendarSources(options);
   const today = useToday();
-  const requestOf = useCallback((ids: string[]) => unansweredTodayRequest(ids, today), [today]);
+  const now = useNow();
+  const requestOf = useCallback((ids: string[]) => todayRequest(ids, today), [today]);
   const { entries } = useCalendarEntries(sources, requestOf);
-  return useMemo(() => unansweredToday(entries, today).length, [entries, today]);
+  return useMemo(
+    () => ({ unanswered: unansweredToday(entries, today).length, running: runningNow(entries, now), now }),
+    [entries, today, now],
+  );
+}
+
+/** This minute, for a page left open: a new value once a minute. */
+export function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
 }
 
 /** Today, for a page left open: a new value only once the day changes. */

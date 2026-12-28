@@ -26,7 +26,8 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TAB_LINE_HEIGHT_CLASS } from '@src/components/tabs/TabStrip';
 import { JourneyBadge } from '@src/journey/JourneyBadge';
 import { AMBIENT_JOURNEYS_ENABLED } from '@src/journey/journeys-enabled';
-import { useUnansweredToday } from '@src/components/calendar-view/use-calendar';
+import { useMeetingsToday } from '@src/components/calendar-view/use-calendar';
+import { formatter } from '@src/components/calendar-view/calendar-entries';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { useLingui } from '@lingui/react/macro';
 import { tagAttrs } from '@src/tags/tag-attrs';
@@ -68,6 +69,8 @@ type NavItem = {
   viewType: ViewType;
   open: () => void;
   badge?: number;
+  /** Set while the badge counts what is going on right now (a meeting in progress): it says which, and the badge is red. */
+  hint?: string;
   /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
   needsYou?: AgenticProcess[];
 };
@@ -81,6 +84,8 @@ export type RailEntry = {
   active: boolean;
   open: () => void;
   badge?: number;
+  /** Set while the badge counts what is going on right now (a meeting in progress): it says which, and the badge is red. */
+  hint?: string;
   /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
   needsYou?: AgenticProcess[];
   /** Desk slots are tagged; the hub rail is not. */
@@ -95,8 +100,11 @@ function useRailItems(): RailEntry[] {
   // Hub page has its own minimal rail — Home + the browse entries. It bypasses
   // the desk RAIL_ITEMS entirely (those views don't exist on hub).
   const hubMode = currentDock?.page === PageId.HUB;
-  const unanswered = useUnansweredToday({ enabled: !hubMode });
-  const { t } = useLingui();
+  const { unanswered, running } = useMeetingsToday({ enabled: !hubMode });
+  const { t, i18n } = useLingui();
+  const first = running[0];
+  const firstTitle = first?.data.title || t`Untitled event`;
+  const until = first && formatter(i18n.locale, { timeStyle: 'short' }).format(first.end);
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
   const navMeta: Record<RailItemId, NavItem> = {
@@ -124,7 +132,9 @@ function useRailItems(): RailEntry[] {
       icon: CalendarDays,
       viewType: ViewType.CALENDAR,
       open: () => navigation.openDock(DockPointer.forCalendar()),
-      badge: unanswered,
+      // A meeting in progress takes the chip: red, how many are running. The unanswered count is back after.
+      badge: running.length || unanswered,
+      hint: first ? t`${firstTitle} · now, until ${until}` : undefined,
     },
     automations: {
       title: t`Automations`,
@@ -182,6 +192,7 @@ function useRailItems(): RailEntry[] {
         active: currentView === navMeta[id].viewType,
         open: navMeta[id].open,
         badge: navMeta[id].badge,
+        hint: navMeta[id].hint,
         needsYou: navMeta[id].needsYou,
         tag: railTag(id),
       }));
@@ -202,6 +213,7 @@ function railEntriesEqual(a: RailEntry[] | null, b: RailEntry[]): boolean {
       x.icon !== y.icon ||
       x.active !== y.active ||
       x.badge !== y.badge ||
+      x.hint !== y.hint ||
       x.tag !== y.tag ||
       x.needsYou !== y.needsYou
     ) {
@@ -253,7 +265,7 @@ export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
     return (
       <SidebarMenuItem key={item.key}>
         <SidebarMenuButton
-          tooltip={item.title}
+          tooltip={item.hint ?? item.title}
           data-rail-item={item.id}
           {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
           isActive={item.active}
@@ -262,7 +274,7 @@ export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
           className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
         >
           <Icon className="h-5 w-5" />
-          <NavBadge count={item.badge ?? 0} />
+          <NavBadge count={item.badge ?? 0} urgent={!!item.hint} />
         </SidebarMenuButton>
       </SidebarMenuItem>
     );
