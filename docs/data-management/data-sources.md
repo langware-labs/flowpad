@@ -64,7 +64,9 @@ records health `transient` with code `read_stopped`, the per-source lock is rele
 not move, and a late result is never placed (placing is on the cycle's own path). The limit comes from
 `limits_for(source, driver)`: the source's `read_limit_seconds`, else the manifest's
 `limits.read_seconds`, else 30s for a `MessageSource` — a non-message driver with no declaration has
-none. `limits.concurrent_reads` caps a driver's reads at once; a read waiting for a slot is `queued`
+none. A read the limit stopped saved nothing and would stop the same way again, so each such stop in a
+row (`read_timeouts`) doubles the next read's limit; after `READ_STOPS_BEFORE_PARK` (4) of them the
+source is parked as `config_error` / `read_too_long` until a person pulls. `limits.concurrent_reads` caps a driver's reads at once; a read waiting for a slot is `queued`
 and its clock starts at the slot (the agent driver: 120s, 2 at a time). Sends follow the same rule
 with `send_seconds` / `concurrent_sends`; one past its limit raises `OutcomeUnknown` — *"the message
 may or may not have been sent"*. A driver whose reads and sends share one thing only one can use at a
@@ -92,7 +94,7 @@ after the write returns, so a crash costs a partial re-fetch and can never open 
 gap. And a failed pass leaves the cursor *unadvanced* and records why on the row
 (`health`, `error_code`, `consecutive_failures`) — re-delivery is a digest-gate
 no-op, so re-fetching is free and losing a window is not. The cadence *is* the
-retry rate; there is no backoff.
+retry rate; there is no backoff (a stopped read gets a longer limit, not a later try).
 
 `sync_source` also stamps `DataSource.kind` and `DataSource.channel` from the
 driver on every run, so a row written before either field existed self-heals on

@@ -125,6 +125,9 @@ def parse_since(raw: str) -> "tuple[Optional[datetime], Optional[str]]":
 
 #: A source in one of these states is not picked for a channel on its own (``pick``).
 _UNUSABLE_HEALTH = ("config_error",)
+#: Parks that end on the page itself, where nothing tells Flowpad: only a new read sees a sign-in. A channel
+#: parked on one is still picked, so the command's own read (or send) looks again instead of repeating the old word.
+_LOOKED_AT_AGAIN = ("browser_signed_out",)
 _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 
 #: What a data source that arrived as a file waits for.
@@ -287,8 +290,9 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     )
     #: Times a request waits out the provider's rate limit (its Retry-After) before failing. 0 = fail at once.
     rate_limit_retries: int = APIField(default=0, ge=0, le=10, description="Rate-limit waits before a request fails")
-    #: Seconds one read may take before it is stopped and retried at the next check. None = the driver's own
-    #: limit (``data_driver.json`` ``limits.read_seconds``; a message channel's default is 30s).
+    #: Seconds one read may take before it is stopped and retried at the next check, with twice as long after
+    #: each stop (``read_run.limits_for``). None = the driver's own limit (``data_driver.json``
+    #: ``limits.read_seconds``; a message channel's default is 30s).
     read_limit_seconds: Optional[int] = APIField(
         default=None, ge=1, description="Seconds one read may take; empty = the channel's own limit"
     )
@@ -305,6 +309,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         default=None, persist=Persist.FALSE, description="ISO-8601: the newest record seen"
     )
     consecutive_failures: int = APIField(default=0, persist=Persist.FALSE)
+    #: Reads in a row that their limit stopped: each one doubles the next read's limit (``read_run.limits_for``).
+    read_timeouts: int = APIField(default=0, persist=Persist.FALSE)
 
     # ── health of the last pass ──
     health: str = APIField(default=SourceHealth.NEVER_SYNCED.value, persist=Persist.FALSE)
@@ -594,6 +600,11 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     def usable(self) -> bool:
         """Set up and not broken: a source work can go through now."""
         return self.health not in _UNUSABLE_HEALTH and self.status not in _NOT_RUNNING
+
+    @property
+    def pickable(self) -> bool:
+        """``usable``, or parked on something only a new look can end (``_LOOKED_AT_AGAIN``)."""
+        return self.usable or (self.error_code in _LOOKED_AT_AGAIN and self.status not in _NOT_RUNNING)
 
     async def rooms(self) -> list:
         """The rooms this source's account can post in, as its driver lists them (``ChatRoom``); none
@@ -1769,10 +1780,10 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             return refuse(
                 "NO_CHANNEL", f"no {name!r} channel is set up here — set one up first (connect-data-source)", 404
             )
-        usable = [i for i, r in enumerate(rows) if r.usable]
-        if len(usable) == 1 and not (body.get("sending") and len(rows) > 1):
-            return ApiSuccessResponse(data={"source": choices[usable[0]]})
-        if not usable:
+        pickable = [i for i, r in enumerate(rows) if r.pickable]
+        if len(pickable) == 1 and not (body.get("sending") and len(rows) > 1):
+            return ApiSuccessResponse(data={"source": choices[pickable[0]]})
+        if not pickable:
             return refuse("CHANNEL_BROKEN", f"every {name!r} source needs fixing first")
         return refuse("AMBIGUOUS_SOURCE", f"{name!r} has several sources — pass --source")
 
@@ -2082,7 +2093,9 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             }
         # Two checks can run at once (a landed sign-in and the open setup window), and the first to pass starts a
         # read: this one keeps what that read saved.
-        await self.reload_runtime("cursor", "manifest", "high_water", "last_synced_at", "health", "consecutive_failures")
+        await self.reload_runtime(
+            "cursor", "manifest", "high_water", "last_synced_at", "health", "consecutive_failures", "read_timeouts"
+        )
         self.verified_at = datetime.now(timezone.utc)
         if verdict.ready:
             self.status = SourceStatus.ACTIVE.value
@@ -2305,6 +2318,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         if self.health == SourceHealth.CONFIG_ERROR.value:
             self.health = SourceHealth.NEVER_SYNCED.value if self.last_synced_at is None else SourceHealth.OK.value
             self.consecutive_failures = 0
+            self.read_timeouts = 0  # a parked read starts over from its first limit; a stopped one keeps its longer one
         self.error_code = None
         self.error_detail = None
 

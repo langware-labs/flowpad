@@ -216,3 +216,75 @@ async def test_reads_and_sends_that_share_one_thing_take_turns(monkeypatch):
         await _until(lambda: sent == ["hi"])
         read_run.stop(b.id)
         await asyncio.gather(sending, waiting, return_exceptions=True)
+
+
+def _slow_fetch(monkeypatch, seconds: float) -> list[float]:
+    """The channel's fetch answers, but only after ``seconds``: more work than one limit holds."""
+    cls = DRIVERS.get(P)._cls
+    real = cls.fetch
+    limits: list[float] = []
+
+    async def fetch(self, cursor=None, *, page_size=None, narrow=None):
+        limits.append(read_run.current_run().limit_s)
+        await asyncio.sleep(seconds)
+        return await real(self, cursor, page_size=page_size, narrow=narrow)
+
+    monkeypatch.setattr(cls, "fetch", fetch)
+    return limits
+
+
+async def test_a_read_that_needs_longer_than_its_limit_gets_longer_and_ends(monkeypatch):
+    """A backlog bigger than one limit holds: the same read under the same limit would stop the same way for
+    good, with nothing saved. Each stop in a row doubles the next read's limit, so it catches up."""
+    with scripted_provider(P, pages=[[{"key": "m1", "text": "hello"}]]):
+        DRIVERS.get(P).limits = _limits(read_seconds=0.1)
+        limits = _slow_fetch(monkeypatch, 0.25)
+        src = await _source()
+        reports = []
+        for _ in range(4):
+            reports.append(await sync_source(src, trigger="pull"))
+            if reports[-1].created:
+                break
+        row = await DataSource.get_one({"id": src.id})
+
+    assert [r.created for r in reports] == [0, 0, 1], f"the third read holds the work (limits given: {limits})"
+    assert limits == [0.1, 0.2, 0.4]
+    assert (row.health, row.error_code, row.read_timeouts) == (SourceHealth.OK.value, None, 0)
+
+
+async def test_a_read_that_never_fits_is_parked_instead_of_repeated_for_good(monkeypatch):
+    """Past the longest limit a read is given, repeating it only spends: the channel is parked, saying so,
+    and a person's Pull tries again from the first limit."""
+    with scripted_provider(P, pages=[[{"key": "m1", "text": "hello"}]]):
+        DRIVERS.get(P).limits = _limits(read_seconds=0.05)
+        limits = _slow_fetch(monkeypatch, 5)
+        src = await _source()
+        healths = []
+        for _ in range(read_run.READ_STOPS_BEFORE_PARK):
+            await sync_source(src, trigger="pull")
+            healths.append((await DataSource.get_one({"id": src.id})).health)
+        row = await DataSource.get_one({"id": src.id})
+        parked = (row.error_code, row.read_timeouts, row.is_due())
+        await row._make_due()
+
+    assert healths[:-1] == [SourceHealth.TRANSIENT_ERROR.value] * (read_run.READ_STOPS_BEFORE_PARK - 1)
+    assert healths[-1] == SourceHealth.CONFIG_ERROR.value
+    assert parked == ("read_too_long", read_run.READ_STOPS_BEFORE_PARK, False), "parked: no check reads it again by itself"
+    assert limits == [0.05 * 2**n for n in range(read_run.READ_STOPS_BEFORE_PARK)]
+    assert (row.read_timeouts, row.is_due()) == (0, True), "a Pull starts over from the first limit"
+
+
+async def test_a_pull_between_two_stopped_reads_keeps_the_longer_limit(monkeypatch):
+    """A person's Pull (and a find, which pulls) makes a stopped source due again: it must not hand the read
+    its first limit back, or pulling by hand would be the one way to stay stuck."""
+    with scripted_provider(P, pages=[[{"key": "m1", "text": "hello"}]]):
+        DRIVERS.get(P).limits = _limits(read_seconds=0.1)
+        limits = _slow_fetch(monkeypatch, 0.15)
+        src = await _source()
+        await sync_source(src, trigger="pull")
+        row = await DataSource.get_one({"id": src.id})
+        await row._make_due()
+        await row.save_runtime()
+        second = await sync_source(row, trigger="pull")
+
+    assert (limits, second.created) == ([0.1, 0.2], 1)
