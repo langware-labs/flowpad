@@ -24,6 +24,7 @@ from typing import Optional
 from flow_sdk.schema.data_spec.task_spec import TaskStatus
 from flow_sdk.tasks import ledger
 from flow_sdk.tasks.identity import ref_kind
+from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,9 @@ MAX_RUNS = 3
 #: No ledger entry on a working task for this long → ``stalled``.
 STALL_AFTER_S = 15 * 60
 _LIVE = (TaskStatus.WORKING.value, TaskStatus.INPUT_REQUIRED.value)
+#: One dispatch at a time per creator: reading its run count and saving the run that count allows are
+#: one step, or tasks created together each read "room for one more" and all start.
+_DISPATCHING = new_registry()
 
 
 def run_turns(process) -> int:
@@ -46,6 +50,11 @@ async def live_runs(creator: str) -> int:
 
 async def dispatch(task) -> Optional[str]:
     """Start the run a subagent-owned task needs. Returns the run's typeid, or ``None`` (not ours / waiting)."""
+    async with keyed_loop_lock(_DISPATCHING, task.creator or ""):
+        return await _dispatch(task)
+
+
+async def _dispatch(task) -> Optional[str]:
     kind, name = ref_kind(task.owner or "")
     if kind != "subagent" or task.status != TaskStatus.SUBMITTED.value or await ledger.run_of(task) is not None:
         return None
