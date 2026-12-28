@@ -7,7 +7,7 @@ import asyncio
 import dataclasses
 import functools
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -563,8 +563,9 @@ async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_messag
     src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
                      config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
     await src.save()
+    yesterday = (datetime.now() - timedelta(days=1)).date().isoformat()  # inside the source's read window
     said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "mine": False, "sender_id": "972541234567",
-            "date": "2026-12-21", "time": "09:43", "text": "deployed",
+            "date": yesterday, "time": "09:43", "text": "deployed",
             "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
     page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")
 
