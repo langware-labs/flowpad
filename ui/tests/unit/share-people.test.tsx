@@ -141,14 +141,15 @@ describe('Sharing by name', () => {
     await waitFor(() => expect(members.removeMember).toHaveBeenCalledWith('u2'));
   });
 
-  it('says so when the agent runs on your own machine, which no link or code opens', () => {
-    expect(screen.queryByText(/your own machine/)).toBeNull();
-    expect(screen.getByTestId('share-choose-link')).toBeTruthy();
+  it.each([
+    ['gcp_vm', false],
+    ['user_machine', true],
+  ])('offers a link and codes wherever it runs (%s), and says when that is their own machine', (provider, own) => {
     cleanup();
-    render(<ShareDeploymentDialog agent={agent} deployment={deployment('user_machine')} onClose={onClose} />);
-    expect(screen.getByText(/your own machine/)).toBeTruthy();
-    expect(screen.queryByTestId('share-choose-link')).toBeNull();
-    expect(screen.queryByTestId('share-choose-codes')).toBeNull();
+    render(<ShareDeploymentDialog agent={agent} deployment={deployment(provider)} onClose={onClose} />);
+    expect(screen.getByTestId('share-choose-link')).toBeTruthy();
+    expect(screen.getByTestId('share-choose-codes')).toBeTruthy();
+    expect(screen.queryAllByText(/It is your own machine/)).toHaveLength(own ? 1 : 0);
   });
 
   it('of a private deployment: removing a person deletes their machine, so it is asked first', async () => {

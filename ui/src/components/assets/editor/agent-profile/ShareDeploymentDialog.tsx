@@ -1,8 +1,7 @@
 /**
  * Share a deployment. People are added by name or email; anyone else comes in by invite codes the owner hands out, or by
- * one public link. All may be on together. What whoever is let in gets is the deployment's mode: their own machine, a
- * copy of this one (private), or a conversation with the one agent everybody shares (shared). The codes and the link are
- * managed on the deployment's page.
+ * one public link. All may be on together, and all let people into a machine: their own, a copy of this one (private),
+ * or this one (shared), wherever it runs. The codes and the link are managed on the deployment's page.
  */
 import { Deployment, type Agent, type NewPublicInviteCode, type PublicDeploymentsState } from '@sdk';
 import { Trans, Plural, useLingui } from '@lingui/react/macro';
@@ -22,12 +21,11 @@ import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import {
-  codeLink,
   DEFAULT_CAP_USD,
   DEFAULT_MAX_DEPLOYMENTS,
   joinsOneMachine,
   openPcLink,
-  opensByLink,
+  onOwnMachine,
   turnOnPublicDeployments,
   useVisitorRole,
 } from './agent-public-access';
@@ -62,7 +60,6 @@ export function ShareDeploymentDialog({
   const { copied, copy } = useCopied();
   const people = useSharePeople(deployment);
   const joins = joinsOneMachine(deployment);
-  const byLink = opensByLink(deployment);
   const [step, setStep] = useState(ShareStep.Choose);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
   const [role, setRole, roleKnown] = useVisitorRole(agent, true);
@@ -96,8 +93,8 @@ export function ShareDeploymentDialog({
     }
   }, [agent, deployment.id, t]);
   useEffect(() => {
-    if (byLink) void read();
-  }, [byLink, read]);
+    void read();
+  }, [read]);
 
   const { endpoints, isLoading: endpointsLoading } = useLlmEndpoints();
   const settings = state?.settings ?? null;
@@ -164,7 +161,7 @@ export function ShareDeploymentDialog({
       t`Could not make the codes.`,
     );
 
-  const linkOf = (code: NewPublicInviteCode) => codeLink(link ?? '', code.code, joins);
+  const linkOf = (code: NewPublicInviteCode) => `${link}#code=${encodeURIComponent(code.code)}`;
   const nameOf = (code: NewPublicInviteCode) => (names[code.id] ?? code.name ?? '').trim();
 
   /** Leave the codes: the names typed beside them are kept first. */
@@ -243,23 +240,21 @@ export function ShareDeploymentDialog({
           >
             {step === ShareStep.Link ? (
               joins ? (
-                <Trans>Anyone with the link can sign in and talk to it.</Trans>
+                <Trans>Anyone with the link can open it, on the same machine.</Trans>
               ) : (
                 <Trans>Anyone with the link can open it, and gets their own machine.</Trans>
               )
             ) : !joins ? (
               <Trans>Each code opens its own machine. Give one code to each user.</Trans>
             ) : step === ShareStep.Choose ? (
-              <Trans>
-                Everyone you let in works with the same agent, on the same machine, in their own conversation.
-              </Trans>
+              <Trans>Everyone you let in works on the same machine, and can see and change everything on it.</Trans>
             ) : (
-              <Trans>Each code lets one person sign in and talk to it. Give one code to each user.</Trans>
+              <Trans>Every code opens the same machine. Give one code to each user.</Trans>
             )}
-            {step === ShareStep.Choose && !byLink && (
+            {onOwnMachine(deployment) && (
               <>
                 {' '}
-                <Trans>It runs on your own machine.</Trans>
+                <Trans>It is your own machine: they can use its files and terminal as you do.</Trans>
               </>
             )}
           </DialogDescription>
@@ -268,11 +263,11 @@ export function ShareDeploymentDialog({
         {step === ShareStep.Choose && (
           <div className="flex flex-col gap-3">
             <p className="text-sm font-medium">
-              {joins ? <Trans>Who can talk to it</Trans> : <Trans>Who can open it</Trans>}
+              <Trans>Who can open it</Trans>
             </p>
             <SharePeople people={people} />
-            {!joins && <KeysTheyCanRead agent={agent} deployment={deployment} />}
-            {!byLink ? null : elsewhere ? (
+            <KeysTheyCanRead agent={agent} deployment={deployment} />
+            {elsewhere ? (
               <p className="text-sm" data-testid="share-elsewhere">
                 <Trans>
                   This agent is already shared from{' '}
@@ -297,7 +292,7 @@ export function ShareDeploymentDialog({
                 />
                 <Choice
                   title={t`Public link`}
-                  text={joins ? t`Anyone with the link can talk to it.` : t`Anyone with the link can open it.`}
+                  text={t`Anyone with the link can open it.`}
                   disabled={!state}
                   onClick={() => setStep(ShareStep.Link)}
                   testId="share-choose-link"

@@ -1,5 +1,5 @@
 import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
-import type { Agent, AgentTokenAllocation, Project } from '@sdk';
+import type { Agent, AgentTokenAllocation, MoveSharing, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Trash2 } from 'lucide-react';
@@ -24,7 +24,7 @@ import {
   useHubMakesCloudKey,
 } from './DeploymentEnvironmentTable';
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
-import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
+import { findDeploymentMove, isOpenByLink, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 import { useAgentSecrets } from './use-agent-secrets';
 import { useEnvironmentNeeds } from './use-environment-needs';
@@ -38,6 +38,8 @@ interface OwnMachine {
   deploymentId?: string;
   /** The person confirmed moving `deploymentId` here from the machine it runs on. */
   move?: boolean;
+  /** What they chose for its open public link and invite codes. */
+  sharing?: MoveSharing;
 }
 
 /** By agent, until its deploy lands: a machine already approved shows no second code, so a retry reuses it. */
@@ -46,8 +48,9 @@ const unfinished = new Map<string, OwnMachine>();
 /**
  * "Your own machine": the person runs one command on any machine, types the code it shows, approves it, and
  * the agent is deployed on that machine at once. A refused or failed deploy stays here with what it lacks and a
- * retry on the same machine. An agent already running elsewhere is moved here only once confirmed. The hub only accepts it for a machine the person owns and an agent that is not open
- * to others (`project_deploy.own_machine_for`).
+ * retry on the same machine. An agent already running elsewhere is moved here only once confirmed, and its open public
+ * link and invite codes come along only when the person says so. The hub only accepts it for a machine the person owns
+ * (`project_deploy.own_machine_for`).
  */
 export function OwnMachineDeploy({
   agent,
@@ -182,12 +185,16 @@ export function OwnMachineDeploy({
     const before = activity?.activity_id;
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
-      if (move) return setAsking({ ...move, nodeId: target.nodeId });
+      if (move) {
+        const openByLink = await isOpenByLink(agent, move.deploymentId);
+        return setAsking({ ...move, openByLink, nodeId: target.nodeId });
+      }
       onDeploying?.();
       const data = await project.deploy({
         nodeId: target.nodeId,
         deploymentId: target.deploymentId,
         confirmMove: target.move,
+        moveSharing: target.sharing,
         mainAgentId: agent.typeId.toString(),
         identity: 'deployment',
         tokenAllocation: chosenAllocation,
@@ -381,8 +388,8 @@ export function OwnMachineDeploy({
         agentName={agent.name ?? ''}
         move={asking}
         onClose={() => setAsking(null)}
-        onConfirm={() =>
-          asking && void deployOn({ nodeId: asking.nodeId, deploymentId: asking.deploymentId, move: true })
+        onConfirm={(move, sharing) =>
+          asking && void deployOn({ nodeId: asking.nodeId, deploymentId: move.deploymentId, move: true, sharing })
         }
       />
       <AddMachineDialog

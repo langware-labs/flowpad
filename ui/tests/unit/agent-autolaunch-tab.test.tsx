@@ -11,10 +11,8 @@ const llmEndpoints: { current: unknown[] } = { current: [] };
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpoints: () => ({ endpoints: llmEndpoints.current }),
 }));
-const members = vi.hoisted(() => ({ roster: [] as object[], refresh: vi.fn() }));
-vi.mock('@src/hooks/use-members', () => ({
-  useMembers: () => ({ members: members.roster, refresh: members.refresh }),
-}));
+const members = vi.hoisted(() => ({ roster: [] as object[] }));
+vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: members.roster }) }));
 
 const { Agent, AgentMode, cloudManager, dataManager, Deployment } = await import('@sdk');
 const { AgentAutoLaunchTab } = await import('@src/components/assets/editor/agent-profile/AgentAutoLaunchTab');
@@ -103,12 +101,12 @@ describe('AgentAutoLaunchTab', () => {
     llmEndpoints.current = [];
   });
 
-  it('on a shared deployment: who each code let in, and nothing about machines', async () => {
+  it('on a shared deployment: which codes were used, and nothing about machines of their own', async () => {
     const DEPLOYMENT_ID = '22222222-2222-4222-8222-222222222222';
     const [used, , unused] = PAYLOAD.codes;
     const answer = {
       settings: { ...PAYLOAD.settings, deployment_id: DEPLOYMENT_ID },
-      codes: [{ ...used, node_typeid: null, used_by: 'noa@x.com' }, unused],
+      codes: [{ ...used, node_typeid: null }, unused],
       deployments: [],
     };
     vi.spyOn(dataManager, 'callAction').mockImplementation((info) => {
@@ -127,11 +125,12 @@ describe('AgentAutoLaunchTab', () => {
     } as never);
     render(<AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />);
 
-    expect(await screen.findByTestId('agent-invite-used-by')).toHaveTextContent('noa@x.com');
+    const usedRow = (await screen.findByTestId('agent-invite-used')).closest('li') as HTMLElement;
+    expect(screen.getAllByText('Not used yet')).toHaveLength(1);
     expect(screen.getByTestId('agent-invite-count')).toHaveTextContent('2 codes');
     expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent(/^Only with a codeEdit$/);
-    for (const id of ['agent-autolaunch-consent', 'agent-autolaunch-no-source', 'invite-machine-size'])
-      expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent('works on the same machine');
+    for (const id of ['agent-autolaunch-no-source', 'invite-machine-size']) expect(screen.queryByTestId(id)).toBeNull();
 
     // Opening it to anyone with the link needs no budget.
     fireEvent.click(screen.getByTestId('agent-invite-edit-settings'));
@@ -146,15 +145,10 @@ describe('AgentAutoLaunchTab', () => {
       wrong_code_limit_per_hour: 100,
     });
 
-    // A revoke puts the person out: the roster behind "can talk to it" is read again.
-    members.refresh.mockClear();
-    answer.codes = [unused];
-    const usedRow = screen.getByTestId('agent-invite-used-by').closest('li') as HTMLElement;
+    // A revoke puts out whoever came in with it: the machine itself stays.
     await rowMenu(usedRow);
     fireEvent.click(screen.getByTestId('agent-invite-revoke'));
-    expect(await screen.findByRole('alertdialog')).toHaveTextContent('can no longer talk to the agent');
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-    await waitFor(() => expect(members.refresh).toHaveBeenCalled());
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('whoever came in with it is out');
   });
 
   it('offers the endpoints this account may allocate from, not the ones it only reads or administers', async () => {

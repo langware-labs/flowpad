@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent, ComputeNode, Deployment, Project } from '@sdk';
+import { Agent, ComputeNode, Deployment, MoveSharing, Project } from '@sdk';
 
 vi.mock('@src/components/hub/AddMachineDialog', () => ({
   AddMachineDialog: ({ open, onApproved }: { open: boolean; onApproved: (id: string) => void }) =>
@@ -133,7 +133,11 @@ describe('Your own machine', () => {
     expect(await screen.findByTestId('own-machine-remove-failure')).toHaveTextContent('still running a deployment');
   });
 
-  it('moves an agent running elsewhere only once confirmed', async () => {
+  it.each([
+    { link: 'closed', press: 'confirm', sent: undefined },
+    { link: 'open', press: 'confirm', sent: MoveSharing.Keep },
+    { link: 'open', press: 'alternative', sent: MoveSharing.Close },
+  ])('moves an agent running elsewhere only once confirmed (link $link, $press)', async ({ link, press, sent }) => {
     const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
     vi.spyOn(project, 'requirements').mockResolvedValue([]);
     const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment_id: 'dep-1' } as never);
@@ -148,6 +152,9 @@ describe('Your own machine', () => {
       } as never),
     ]);
     vi.spyOn(ComputeNode, 'fetchShared').mockResolvedValue({ name: 'box-x' } as never);
+    vi.spyOn(agent, 'publicDeployments').mockResolvedValue({
+      settings: { allow_visitor_deployment: link === 'open', deployment_id: 'dep-1' },
+    } as never);
     render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
 
     fireEvent.click(screen.getByTestId('own-machine-enter-code'));
@@ -155,8 +162,11 @@ describe('Your own machine', () => {
     expect(await screen.findByTestId('move-deployment')).toHaveTextContent('brief already runs on box-x');
     expect(deploy).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId('move-deployment-confirm'));
+    expect(!!screen.queryByTestId('move-deployment-sharing')).toBe(link === 'open');
+
+    fireEvent.click(screen.getByTestId(`move-deployment-${press}`));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
     expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-1', deploymentId: 'dep-1', confirmMove: true });
+    expect(deploy.mock.calls[0][0].moveSharing).toBe(sent);
   });
 });

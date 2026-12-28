@@ -97,32 +97,17 @@ export function inviteLines(state: PublicDeploymentsState): InviteLine[] {
   return lines;
 }
 
-/**
- * The switch is the link and the codes only: whoever was added by name stays in when it is off. On a shared deployment
- * so does whoever came by the link or a code, and the roster does not tell them apart: it is read again when who came by
- * the codes (`byCode`) changes.
- */
-function NamedPeople({ deploymentId, joins, byCode }: { deploymentId: string; joins: boolean; byCode: string }) {
-  const { sharedWith, refresh } = useSharedWith(deploymentId);
-  useEffect(() => {
-    if (joins) void refresh();
-  }, [joins, refresh, byCode]);
+/** The switch is the link and the codes only: whoever was added by name stays in when it is off. */
+function NamedPeople({ deploymentId }: { deploymentId: string }) {
+  const { sharedWith } = useSharedWith(deploymentId);
   if (sharedWith.length === 0) return null;
   return (
     <p className="text-xs text-muted-foreground" data-testid="agent-named-people">
-      {joins ? (
-        <Plural
-          value={sharedWith.length}
-          one="# person can talk to it, and keeps access when Sharing is off. Remove them with Share, on the agent's page."
-          other="# people can talk to it, and keep access when Sharing is off. Remove them with Share, on the agent's page."
-        />
-      ) : (
-        <Plural
-          value={sharedWith.length}
-          one="# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page."
-          other="# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page."
-        />
-      )}
+      <Plural
+        value={sharedWith.length}
+        one="# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page."
+        other="# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page."
+      />
     </p>
   );
 }
@@ -137,7 +122,7 @@ export function AgentAutoLaunchTab({
   deployment?: Deployment;
 }) {
   const deploymentId = deployment?.id;
-  // On a shared deployment nobody gets a machine: none to limit, fund or manage, only who each code let in.
+  // Everybody enters the one machine of a shared deployment: none is made for them to limit, fund or manage.
   const joins = joinsOneMachine(deployment);
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
@@ -285,7 +270,7 @@ export function AgentAutoLaunchTab({
     code?.name ? code.name : code ? maskCode(code.last4) : t`this visitor`;
   const resettingWho = whoOf(state.codes.find((c) => c.id === resetting?.code_id));
   const resettingCode = resetting?.code_last4 ? maskCode(resetting.code_last4) : '';
-  const revokingWho = revoking?.name || revoking?.used_by || whoOf(revoking);
+  const revokingWho = whoOf(revoking);
 
   const enable = async () => {
     if (!ready) return;
@@ -470,7 +455,7 @@ export function AgentAutoLaunchTab({
     revoke: {
       title: t`Revoke ${pickedCodes.length} invites?`,
       description: joins
-        ? t`The codes stop working, and whoever they let in can no longer talk to the agent.`
+        ? t`The codes stop working, and whoever came in with them is out.`
         : t`The codes stop working and their machines are deleted.`,
       label: t`Revoke`,
     },
@@ -665,24 +650,18 @@ export function AgentAutoLaunchTab({
           </div>
         </div>
       )}
-      {deployment && (
-        <NamedPeople
-          deploymentId={deployment.id}
-          joins={joins}
-          byCode={lines.map((l) => l.code?.used_by ?? '').join()}
-        />
-      )}
-      {!joins && (
-        <>
-          <KeysTheyCanRead agent={agent} deployment={deployment} />
-          <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
-            <Trans>
-              Each visitor gets a copy of this agent&apos;s project in their own sandbox. Review the Git history before
-              enabling public deployments. Earlier commits may include names and email addresses.
-            </Trans>
-          </p>
-        </>
-      )}
+      {deployment && <NamedPeople deploymentId={deployment.id} />}
+      <KeysTheyCanRead agent={agent} deployment={deployment} />
+      <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
+        {joins ? (
+          <Trans>Everyone you let in works on the same machine, and can see and change everything on it.</Trans>
+        ) : (
+          <Trans>
+            Each visitor gets a copy of this agent&apos;s project in their own sandbox. Review the Git history before
+            enabling public deployments. Earlier commits may include names and email addresses.
+          </Trans>
+        )}
+      </p>
       {!joins && !enabled && sources.length === 0 && (
         <p className="text-xs text-destructive" data-testid="agent-autolaunch-no-source">
           <Trans>Add an LLM endpoint you administer first (LLM Endpoints): visitors are funded from it.</Trans>
@@ -796,12 +775,12 @@ export function AgentAutoLaunchTab({
                     {rowSize && t(machineSizeName[rowSize])}
                   </span>
                 )}
-                <span className={cn('shrink-0', joins ? 'max-w-[50%]' : 'w-24')}>
+                <span className="w-24 shrink-0">
                   {boxState ? (
                     <StatePill state={boxState} label={boxLabel} />
-                  ) : code?.used_by ? (
-                    <span className="block truncate text-xs" title={code.used_by} data-testid="agent-invite-used-by">
-                      {code.used_by}
+                  ) : joins && code?.state === 'in_use' ? (
+                    <span className="text-xs text-muted-foreground" data-testid="agent-invite-used">
+                      {formatTimeAgo(code.last_used_at)}
                     </span>
                   ) : (
                     <span className="text-xs text-muted-foreground">{t`Not used yet`}</span>
@@ -962,7 +941,7 @@ export function AgentAutoLaunchTab({
           revoking?.state !== 'in_use'
             ? t`The code stops working.`
             : joins
-              ? t`The code stops working, and whoever it let in can no longer talk to the agent.`
+              ? t`The code stops working, and whoever came in with it is out.`
               : t`The code stops working and its machine is deleted.`
         }
         confirmLabel={t`Revoke`}

@@ -364,13 +364,16 @@ uv tool install flowpad && flow connect        # on that machine: shows a code y
 ```
 
 Then deploy naming it: `POST /project/<id>/deploy {node_id, main_agent_id, identity}`. A node is only ever
-*named*: the hub accepts it for a machine you own and an agent that is not open to others, and a private agent
-is refused. A redeploy continues the placement already on that machine.
+*named*: the hub accepts it for a machine you own, and a private agent is refused. A redeploy continues the placement already on that machine.
 
 An agent already running elsewhere is **moved**, once you confirm it (`{confirm_move: true}`; the deploy dialogs
 ask, and so does `flow agent deploy` in a terminal, else pass `--move`): the same deployment, with its schedules, stored values and conversations, is set up on the new
 machine, and the old one is cleaned only once the new one runs. A failed move leaves it where it was. What lived on
 the old machine itself (its run history) does not move.
+
+Moved to your own machine while its public link or invite codes are open, whoever has one enters that machine. So you say
+what becomes of them: `{move_sharing: "keep"}` (the same link and codes go on) or `"close"` (they stop working). The
+dialog asks; a request that says nothing is refused (409 `sharing_open`).
 
 That machine is yours, so nothing is installed on it unasked. It refuses the deployment (409), saying what to do,
 while the agent's worker CLI is missing or signed out, or a `tool` requirement Flowpad can install is not

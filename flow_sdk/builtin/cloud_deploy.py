@@ -67,9 +67,8 @@ async def deploy_entity_to_cloud(
 
     Deliberately takes no principal. Were it passable from here it would be passable from anywhere, which is
     the exact hole the hub's pentest guards exist to keep shut. A node is only ever *named* (``node_id`` in
-    ``mode_fields``): the hub accepts it for a machine the caller owns and an agent that is not open to others,
-    and refuses anything else. This call says only *which entity*, on which
-    ``provider`` (the hub's name; none: :data:`DEFAULT_CLOUD_PROVIDER`), and
+    ``mode_fields``): the hub accepts it for a machine the caller owns, and refuses anything else. This call says
+    only *which entity*, on which ``provider`` (the hub's name; none: :data:`DEFAULT_CLOUD_PROVIDER`), and
     which credential ``environment`` the placement reads (``production`` by
     default) — a name, never a value. ``require`` names the variables the hub must already hold for
     the placement; it refuses (``not_ready``) before paying for a machine otherwise. ``deployment_id`` names

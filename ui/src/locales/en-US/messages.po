@@ -559,10 +559,9 @@ msgstr "{0, plural, one {# new message since} other {# new messages since}}"
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {# package is behind} other {# packages are behind}}"
 
-#. placeholder {0}: sharedWith.length
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-msgid "{0, plural, one {# person can talk to it, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people can talk to it, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
-msgstr "{0, plural, one {# person can talk to it, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people can talk to it, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
+#~ msgid "{0, plural, one {# person can talk to it, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people can talk to it, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
+#~ msgstr "{0, plural, one {# person can talk to it, and keeps access when Sharing is off. Remove them with Share, on the agent's page.} other {# people can talk to it, and keep access when Sharing is off. Remove them with Share, on the agent's page.}}"
 
 #. placeholder {0}: sharedWith.length
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
@@ -3806,8 +3805,8 @@ msgid "A contact with no email address cannot be copied."
 msgstr "A contact with no email address cannot be copied."
 
 #: src/pages/entry/OpenPcLanding.tsx
-msgid "A conversation with this agent, in your Flowpad account."
-msgstr "A conversation with this agent, in your Flowpad account."
+#~ msgid "A conversation with this agent, in your Flowpad account."
+#~ msgstr "A conversation with this agent, in your Flowpad account."
 
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "a credential"
@@ -4066,7 +4065,6 @@ msgid "A room is the conversation: nobody else to add"
 msgstr "A room is the conversation: nobody else to add"
 
 #: src/pages/entry/OpeningSandbox.tsx
-#: src/pages/entry/OpenPcLanding.tsx
 msgid "A sandbox of your own, ready in about a minute."
 msgstr "A sandbox of your own, ready in about a minute."
 
@@ -6206,6 +6204,10 @@ msgid "Anyone with the link can open it, and gets their own machine."
 msgstr "Anyone with the link can open it, and gets their own machine."
 
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Anyone with the link can open it, on the same machine."
+msgstr "Anyone with the link can open it, on the same machine."
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Anyone with the link can open it."
 msgstr "Anyone with the link can open it."
 
@@ -6214,12 +6216,12 @@ msgstr "Anyone with the link can open it."
 #~ msgstr "Anyone with the link can run it"
 
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-msgid "Anyone with the link can sign in and talk to it."
-msgstr "Anyone with the link can sign in and talk to it."
+#~ msgid "Anyone with the link can sign in and talk to it."
+#~ msgstr "Anyone with the link can sign in and talk to it."
 
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-msgid "Anyone with the link can talk to it."
-msgstr "Anyone with the link can talk to it."
+#~ msgid "Anyone with the link can talk to it."
+#~ msgstr "Anyone with the link can talk to it."
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Anyone with the link can view"
@@ -12929,8 +12931,8 @@ msgstr "Couldn’t open item. Refresh tags and try again."
 
 #: src/pages/entry/DeploymentLanding.tsx
 #: src/pages/entry/OpenPcLanding.tsx
-msgid "Couldn't open the conversation."
-msgstr "Couldn't open the conversation."
+#~ msgid "Couldn't open the conversation."
+#~ msgstr "Couldn't open the conversation."
 
 #: src/components/tags/BlockBrowserView.tsx
 msgid "Couldn’t open the document. Refresh and try again."
@@ -15596,13 +15598,13 @@ msgid "each channel's own pace"
 msgstr "each channel's own pace"
 
 #: src/pages/entry/OpenPcLanding.tsx
-msgid "Each code lets one person in."
-msgstr "Each code lets one person in."
+#~ msgid "Each code lets one person in."
+#~ msgstr "Each code lets one person in."
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-msgid "Each code lets one person sign in and talk to it. Give one code to each user."
-msgstr "Each code lets one person sign in and talk to it. Give one code to each user."
+#~ msgid "Each code lets one person sign in and talk to it. Give one code to each user."
+#~ msgstr "Each code lets one person sign in and talk to it. Give one code to each user."
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
@@ -16475,6 +16477,11 @@ msgstr "Every allowance given, changed or removed here and in everything funded 
 msgid "Every channel that sends and receives messages, and where its messages arrive. A channel on Flowpad's own accounts arrives through the hub, which only hands each message to the place below."
 msgstr "Every channel that sends and receives messages, and where its messages arrive. A channel on Flowpad's own accounts arrives through the hub, which only hands each message to the place below."
 
+#: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Every code opens the same machine. Give one code to each user."
+msgstr "Every code opens the same machine. Give one code to each user."
+
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Every command this wizard ran, and what it printed"
 msgstr "Every command this wizard ran, and what it printed"
@@ -16619,18 +16626,31 @@ msgstr "Everyone who installed it has it under the old name. They stop getting u
 #~ msgid "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
 #~ msgstr "Everyone you add works with the same agent, on the same machine. Their invitation opens a conversation with it."
 
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
+#~ msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
+#~ msgstr "Everyone you let in can read these keys on their machine: <0>{0}</0>"
+
 #. placeholder {0}: keys.join(', ')
 #: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
-msgid "Everyone you let in can read these keys on their machine: <0>{0}</0>"
-msgstr "Everyone you let in can read these keys on their machine: <0>{0}</0>"
+msgid "Everyone you let in can read these keys: <0>{0}</0>"
+msgstr "Everyone you let in can read these keys: <0>{0}</0>"
 
 #: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
-msgid "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
-msgstr "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
+#~ msgid "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
+#~ msgstr "Everyone you let in can read this agent's keys on their machine. The list of keys could not be read."
+
+#: src/components/assets/editor/agent-profile/KeysTheyCanRead.tsx
+msgid "Everyone you let in can read this agent's keys. The list of keys could not be read."
+msgstr "Everyone you let in can read this agent's keys. The list of keys could not be read."
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "Everyone you let in works on the same machine, and can see and change everything on it."
+msgstr "Everyone you let in works on the same machine, and can see and change everything on it."
 
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-msgid "Everyone you let in works with the same agent, on the same machine, in their own conversation."
-msgstr "Everyone you let in works with the same agent, on the same machine, in their own conversation."
+#~ msgid "Everyone you let in works with the same agent, on the same machine, in their own conversation."
+#~ msgstr "Everyone you let in works with the same agent, on the same machine, in their own conversation."
 
 #. placeholder {0}: team.name
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -21140,6 +21160,10 @@ msgstr "It is no longer one of the endpoints the hub lists for you — or this m
 msgid "It is on GitHub"
 msgstr "It is on GitHub"
 
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "It is your own machine: they can use its files and terminal as you do."
+msgstr "It is your own machine: they can use its files and terminal as you do."
+
 #: src/components/items/IssueView.tsx
 msgid "it lasted"
 msgstr "it lasted"
@@ -21232,8 +21256,8 @@ msgid "It runs on every message."
 msgstr "It runs on every message."
 
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-msgid "It runs on your own machine."
-msgstr "It runs on your own machine."
+#~ msgid "It runs on your own machine."
+#~ msgstr "It runs on your own machine."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs when a session starts."
@@ -21377,6 +21401,10 @@ msgstr "Its name works everywhere"
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #~ msgid "its own servers"
 #~ msgstr "its own servers"
+
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
+msgstr "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
@@ -24305,6 +24333,14 @@ msgstr "Move"
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "Move {0} to {1}?"
 msgstr "Move {0} to {1}?"
+
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Move and keep them"
+msgstr "Move and keep them"
+
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Move and revoke them"
+msgstr "Move and revoke them"
 
 #: src/components/milkdown-editor/plugins/fence-render/node-view.ts
 msgid "Move block down"
@@ -32469,6 +32505,11 @@ msgstr "Ready"
 msgid "ready · Open"
 msgstr "ready · Open"
 
+#: src/pages/entry/OpeningSandbox.tsx
+#: src/pages/entry/OpenPcLanding.tsx
+msgid "Ready in about a minute."
+msgstr "Ready in about a minute."
+
 #: src/components/credentials/credential-test-verdict.ts
 msgid "Ready on this machine — this credential has no test."
 msgstr "Ready on this machine — this credential has no test."
@@ -38008,8 +38049,8 @@ msgid "Sign in to choose one of your GitHub repositories."
 msgstr "Sign in to choose one of your GitHub repositories."
 
 #: src/pages/entry/OpenPcLanding.tsx
-msgid "Sign in to continue"
-msgstr "Sign in to continue"
+#~ msgid "Sign in to continue"
+#~ msgstr "Sign in to continue"
 
 #: src/pages/hub-home/HubHome.tsx
 msgid "Sign in to create sandboxes"
@@ -38607,8 +38648,8 @@ msgid "Someone"
 msgstr "Someone"
 
 #: src/pages/entry/OpenPcLanding.tsx
-msgid "Someone else already used this code. Ask whoever gave it to you for a new one."
-msgstr "Someone else already used this code. Ask whoever gave it to you for a new one."
+#~ msgid "Someone else already used this code. Ask whoever gave it to you for a new one."
+#~ msgstr "Someone else already used this code. Ask whoever gave it to you for a new one."
 
 #: src/lib/publish-state.ts
 msgid "Someone else changed the same thing. Let the assistant merge the two versions."
@@ -40160,8 +40201,8 @@ msgid "Talk to the agent from this browser."
 msgstr "Talk to the agent from this browser."
 
 #: src/pages/entry/OpenPcLanding.tsx
-msgid "Talk to this agent"
-msgstr "Talk to this agent"
+#~ msgid "Talk to this agent"
+#~ msgstr "Talk to this agent"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "talks to the customer"
@@ -40856,8 +40897,12 @@ msgid "The code stops working and its machine is deleted."
 msgstr "The code stops working and its machine is deleted."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-msgid "The code stops working, and whoever it let in can no longer talk to the agent."
-msgstr "The code stops working, and whoever it let in can no longer talk to the agent."
+msgid "The code stops working, and whoever came in with it is out."
+msgstr "The code stops working, and whoever came in with it is out."
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#~ msgid "The code stops working, and whoever it let in can no longer talk to the agent."
+#~ msgstr "The code stops working, and whoever it let in can no longer talk to the agent."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The code stops working."
@@ -40868,8 +40913,12 @@ msgid "The codes stop working and their machines are deleted."
 msgstr "The codes stop working and their machines are deleted."
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-msgid "The codes stop working, and whoever they let in can no longer talk to the agent."
-msgstr "The codes stop working, and whoever they let in can no longer talk to the agent."
+msgid "The codes stop working, and whoever came in with them is out."
+msgstr "The codes stop working, and whoever came in with them is out."
+
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#~ msgid "The codes stop working, and whoever they let in can no longer talk to the agent."
+#~ msgstr "The codes stop working, and whoever they let in can no longer talk to the agent."
 
 #: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "The comment could not be written into this document."
@@ -46103,8 +46152,8 @@ msgid "Who can read"
 msgstr "Who can read"
 
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
-msgid "Who can talk to it"
-msgstr "Who can talk to it"
+#~ msgid "Who can talk to it"
+#~ msgstr "Who can talk to it"
 
 #. placeholder {0}: members.length
 #: src/pages/hub-project/HubProjectGitView.tsx

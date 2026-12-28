@@ -66,6 +66,13 @@ import type {
 } from './project-types';
 export type * from './project-types';
 
+/** A shared deployment's public link and invite codes when it moves to a person's own machine: they go on, and open
+ *  that machine, or they end. */
+export enum MoveSharing {
+  Keep = 'keep',
+  Close = 'close',
+}
+
 /** Who a Project share invites beyond the bare people list. */
 export interface ProjectInviteOptions {
   /** Teams (``team-<uuid>``) the backend grants on the hub as one group principal each. */
@@ -2002,6 +2009,9 @@ export interface ProjectDeployArgs {
   nodeId?: string;
   /** The person confirmed moving `deploymentId` to the machine this deploy names; the old one is cleaned after. */
   confirmMove?: boolean;
+  /** `deploymentId` comes to the person's own machine with its public link or invite codes open: what becomes of
+   *  them. The hub refuses the deploy (409 `sharing_open`) without it. */
+  moveSharing?: MoveSharing;
   /** Commit and push the project's changes first, as a step of the deploy; without it a deploy refuses them. */
   commitChanges?: boolean;
   /** The person saw what the machine still lacks (409 `not_ready`) and publishes without it. */
@@ -2044,5 +2054,6 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),
     ...(args.nodeId ? { node_id: args.nodeId } : {}),
     ...(args.confirmMove ? { confirm_move: true } : {}),
+    ...(args.moveSharing ? { move_sharing: args.moveSharing } : {}),
   };
 }

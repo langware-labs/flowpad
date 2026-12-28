@@ -158,8 +158,6 @@ export interface PublicInviteCode {
   name?: string;
   state: 'unused' | 'in_use' | 'revoked';
   node_typeid: string | null;
-  /** The email of whoever it let into a shared deployment. */
-  used_by?: string | null;
   created_at: string;
   last_used_at: string | null;
   /** The size its machine runs (or will run) at: the code's own, else the agent's. */
@@ -773,7 +771,7 @@ export class Agent extends APIEntity<Agent> {
     await this.publicDeploymentsCall('rename_public_code', 'POST', { code_id: codeId, name });
   }
 
-  /** Revoke a code: it stops working, and its sandbox is deleted, or whoever it let into a shared deployment is out. */
+  /** Revoke a code: it stops working. Its sandbox is deleted; a shared deployment's machine stays, and they are out. */
   async revokePublicCode(codeId: string): Promise<void> {
     await this.publicDeploymentsCall('revoke_public_code', 'POST', { code_id: codeId });
   }

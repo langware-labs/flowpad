@@ -29,7 +29,6 @@ import { startDeploymentSession } from '@src/components/agents/use-agent-launche
 import { useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { AgentAutoLaunchTab } from '@src/components/assets/editor/agent-profile/AgentAutoLaunchTab';
-import { opensByLink } from '@src/components/assets/editor/agent-profile/agent-public-access';
 import { canDo } from '@src/components/items/role';
 import { AgentPeopleList } from '@src/components/assets/editor/agent-profile/AgentPeopleList';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
@@ -139,9 +138,9 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   const selectedId = options[THREAD_OPTION] ?? threads?.[0]?.conversation_id ?? null;
   const selected = threads?.find((th) => th.conversation_id === selectedId) ?? null;
   const isPrivate = deployment?.agent_mode === AgentMode.Private;
-  // Who a shared one is open to is its owner's to see and change; one on their own machine has no link and no codes.
+  // Who a shared one is open to is its owner's to see and change; the agent on this computer is shared with nobody.
   const hasPeople =
-    !!agent && !!deployment && (isPrivate || (opensByLink(deployment) && canDo(deployment, 'members') !== false));
+    !!agent && !!deployment && (isPrivate || (!deployment.isLocal && canDo(deployment, 'members') !== false));
   const asked = options[TAB_OPTION] as PageTab;
   const tab = asked === PageTab.Settings || (asked === PageTab.People && hasPeople) ? asked : PageTab.Conversations;
   const openTab = (next: string) =>

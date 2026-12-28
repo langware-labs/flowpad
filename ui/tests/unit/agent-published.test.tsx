@@ -165,26 +165,28 @@ describe('Published', () => {
 });
 
 describe('Share a shared deployment', () => {
-  /** Everyone talks to the one machine: nobody gets one, so none is limited or paid for, and no key is on it to read. */
+  /** Everyone enters the one machine: none is made for them, so none is limited or paid for. */
   const noMachineEach = () => {
-    for (const id of ['share-max', 'share-cap', 'share-no-source', 'share-keys-notice'])
-      expect(screen.queryByTestId(id)).toBeNull();
+    for (const id of ['share-max', 'share-cap', 'share-no-source']) expect(screen.queryByTestId(id)).toBeNull();
   };
 
-  it('by codes: each link says that it opens a conversation', async () => {
+  it('by codes, saying what whoever comes in can do there', async () => {
+    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue([]);
+    vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);
     show(deployment(AgentMode.Shared));
     fireEvent.click(await screen.findByTestId('item-action-share'));
     const dialog = await screen.findByTestId('share-deployment-dialog');
-    expect(dialog).toHaveTextContent('works with the same agent, on the same machine');
+    expect(dialog).toHaveTextContent('works on the same machine, and can see and change everything on it');
+    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY'));
     expect(screen.getByTestId('share-people-input')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('share-choose-codes')).toBeEnabled());
     noMachineEach();
     fireEvent.click(screen.getByTestId('share-choose-codes'));
-    expect(dialog).toHaveTextContent('Each code lets one person sign in and talk to it.');
+    expect(dialog).toHaveTextContent('Every code opens the same machine.');
     noMachineEach();
     await waitFor(() => expect(screen.getByTestId('share-generate')).toBeEnabled());
     fireEvent.click(screen.getByTestId('share-generate'));
-    expect(await screen.findByTestId('share-code')).toHaveTextContent('#code=ABCD-EFGH&join=1');
+    expect(await screen.findByTestId('share-code')).toHaveTextContent(/#code=ABCD-EFGHCopy$/);
     expect(body('enable_public_deployments')).toEqual({ mode: 'code', deployment_id: CLOUD_ID });
   });
 

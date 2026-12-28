@@ -38,7 +38,7 @@ export function InviteCodesDialog({
   onChanged,
 }: {
   agent: Agent;
-  /** The codes let people into a shared deployment: they open no machine, so none is sized. */
+  /** The codes let people into the one machine of a shared deployment: they make none, so none is sized. */
   joins: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -100,7 +100,7 @@ export function InviteCodesDialog({
           </DialogTitle>
           <DialogDescription>
             {joins ? (
-              <Trans>Each code lets one person sign in and talk to it. Give one code to each user.</Trans>
+              <Trans>Every code opens the same machine. Give one code to each user.</Trans>
             ) : (
               <Trans>Each code opens its own machine. Give one code to each user.</Trans>
             )}
