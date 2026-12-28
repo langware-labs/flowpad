@@ -5613,8 +5613,8 @@ class AgenticProcess(Entity):
         from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
             entry_to_flowdata,
         )
-        from flow_sdk.transcript_analyzer import AgentTranscriptFile
         from flow_sdk.transcript_analyzer.entry import EntryKind
+        from flow_sdk.transcript_analyzer.follow import FollowedTranscript
         from flow_sdk.transcript_analyzer.resolver import transcript_change_signature
 
         poll_interval = 0.3
@@ -5640,12 +5640,8 @@ class AgenticProcess(Entity):
             except Exception:
                 return None, None, None
 
-        # Read the FULL transcript and return its folded entries. We do NOT use
-        # the incremental ``parse_delta`` byte-offset path here: copilot (and
-        # any vendor that rewrites its session file rather than pure-appending)
-        # invalidates a cached byte offset, silently dropping the turn. Full
-        # reparse keyed off entry COUNT is immune to rewrites; we gate it on a
-        # (size, mtime) change so idle polls stay cheap.
+        transcript = FollowedTranscript(worker_type, self.session_id or "")
+
         # The vendor writes an assistant message to its transcript only once that
         # message is COMPLETE, so the file is untouched for the whole time the
         # model is thinking, generating, or running a tool. Transcript silence is
@@ -5673,19 +5669,6 @@ class AgenticProcess(Entity):
                 # to transcript-only liveness rather than holding the turn open.
                 return None
 
-        def _read_entries(path: "Path", fmt: "Any") -> list:
-            try:
-                tf = AgentTranscriptFile(
-                    worker_type,
-                    path,
-                    session_id=self.session_id or "",
-                    transcript_format=fmt,
-                )
-                return list(tf.entries)
-            except Exception:
-                logger.exception("prompt-pty: transcript parse failed for %s", path)
-                return []
-
         # Session bookkeeping that is not part of the conversation. Skipped from
         # the live stream so the chat + dense chips show only "what the agent
         # did", not the system prompt / session-start markers (which otherwise
@@ -5693,31 +5676,29 @@ class AgenticProcess(Entity):
         _NOISE_KINDS = live_stream_noise_kinds()
 
         # Watermark BEFORE routing the message: a resumed/booted session already
-        # has entries on disk (history, session.start). Count them now so the
-        # loop streams only entries appended for THIS turn.
-        emitted = 0
+        # has entries on disk (history, session.start). ``_run_turn`` counts them
+        # first, so the loop streams only entries appended for THIS turn.
         wm_path, wm_fmt, wm_descriptor = _resolve_transcript()
-        wm_derived = bool(getattr(wm_descriptor, "derived", False))
-        if wm_path is not None and wm_path.exists():
-            emitted = len(_read_entries(wm_path, wm_fmt))
-        else:
-            wm_descriptor = None
+        if wm_path is None or not wm_path.exists():
+            wm_path = wm_descriptor = None
 
         handler = StreamingResponseHandler()
 
         async def _run_turn() -> None:
-            nonlocal emitted
+            emitted = 0
             # Set when the turn's user message shows up in the transcript —
             # the submission signal the cold-boot nudge loop waits for.
             user_turn_landed = asyncio.Event()
             nudge_task: asyncio.Task | None = None
-            resolved_path: "Path | None" = wm_path if (wm_path and wm_path.exists()) else None
+            resolved_path: "Path | None" = wm_path
             resolved_fmt = wm_fmt
-            resolved_derived = wm_derived
+            resolved_derived = bool(getattr(wm_descriptor, "derived", False))
             last_sig: "tuple | None" = None
             last_pty_sig: "PtySignature | None" = None
             active_codex_turn_id: str | None = None
             try:
+                if resolved_path is not None:
+                    emitted = len(await transcript.entries(resolved_path, resolved_fmt, derived=resolved_derived))
                 async with lock:
                     # A PTY vendor can mint its own durable session id (Codex
                     # does). Adopt it as soon as the canonical descriptor is
@@ -5892,7 +5873,9 @@ class AgenticProcess(Entity):
                             # Only reparse when the file actually changed.
                             if sig is not None and sig != last_sig:
                                 last_sig = sig
-                                entries = _read_entries(resolved_path, resolved_fmt)
+                                entries = await transcript.entries(
+                                    resolved_path, resolved_fmt, derived=resolved_derived
+                                )
                                 if len(entries) > emitted:
                                     last_activity = time.monotonic()
                                     provider_turn_complete = False
@@ -6148,7 +6131,7 @@ class AgenticProcess(Entity):
         from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
             entry_to_flowdata,
         )
-        from flow_sdk.transcript_analyzer import AgentTranscriptFile
+        from flow_sdk.transcript_analyzer.follow import FollowedTranscript
         from flow_sdk.transcript_analyzer.resolver import transcript_change_signature
 
         poll_interval = 0.3
@@ -6156,41 +6139,21 @@ class AgenticProcess(Entity):
         noise = live_stream_noise_kinds()
         handler = StreamingResponseHandler()
 
-        def _transcript_path() -> "tuple[Path | None, bool]":
-            """Return ``(path, derived)`` — see ``TranscriptDescriptor.derived``."""
+        def _resolve_transcript() -> "tuple[Path | None, Any, bool]":
+            """Return ``(path, format, derived)`` — see ``TranscriptDescriptor.derived``."""
             try:
                 desc = self.driver.transcript_descriptor(self)
             except Exception:
                 desc = None
             if desc is not None:
-                return desc.path, desc.derived
+                return desc.path, desc.format, desc.derived
             try:
-                return self.driver.transcript_path(self), False
+                return self.driver.transcript_path(self), None, False
             except Exception:
-                return None, False
+                return None, None, False
 
-        def _read_entries(path: "Path") -> list:
-            """Full reparse keyed off entry COUNT — same choice the prompt
-            stream makes, because a vendor that rewrites its session file
-            (copilot) invalidates a cached byte offset and silently drops the
-            turn. Gated on a (size, mtime) change so idle polls stay cheap."""
-            try:
-                desc = self.driver.transcript_descriptor(self)
-            except Exception:
-                desc = None
-            try:
-                tf = AgentTranscriptFile(
-                    worker_type,
-                    path,
-                    session_id=self.session_id or "",
-                    transcript_format=desc.format if desc is not None else None,
-                )
-                return list(tf.entries)
-            except Exception:
-                logger.debug("observe-turn: transcript parse failed for %s", path, exc_info=True)
-                return []
-
-        path, derived = _transcript_path()
+        transcript = FollowedTranscript(worker_type, self.session_id or "")
+        path, fmt, derived = _resolve_transcript()
         # Where this stream starts.
         #
         # DEFAULT (no ``after_entry_id``) — watermark at open: the caller's pane
@@ -6213,7 +6176,9 @@ class AgenticProcess(Entity):
         # An UNKNOWN id degrades to the watermark-at-open default rather than
         # replaying from zero: a stale, rotated, or foreign id should behave like
         # today, never flood a pane with the whole session.
-        entries_at_open = _read_entries(path) if path is not None and path.exists() else []
+        entries_at_open = (
+            await transcript.entries(path, fmt, derived=derived) if path is not None and path.exists() else []
+        )
         emitted = len(entries_at_open)
         if from_start:
             # The client holds NOTHING of this session — it mounted before the transcript existed,
@@ -6243,14 +6208,14 @@ class AgenticProcess(Entity):
                     # A derived transcript is rebuilt by the driver, so it must
                     # be re-resolved every tick (see ``TranscriptDescriptor``).
                     if derived or path is None or not path.exists():
-                        p, _ = _transcript_path()
+                        p, p_fmt, p_derived = _resolve_transcript()
                     else:
-                        p = path
+                        p, p_fmt, p_derived = path, fmt, derived
                     if p is not None and p.exists():
                         sig = transcript_change_signature(p)
                         if sig is not None and sig != last_sig:
                             last_sig = sig
-                            entries = _read_entries(p)
+                            entries = await transcript.entries(p, p_fmt, derived=p_derived)
                             fresh, emitted = entries[emitted:], max(emitted, len(entries))
                             for entry in fresh:
                                 if entry.kind in noise:

@@ -34,10 +34,10 @@ interface UseProjectDependenciesOptions {
  *    straight off the watched entity (`include_dirs`, `context_dir_infos`).
  *  - `dependencies` / `warnings` — every DECLARED dependency with its state,
  *    including ones with no local folder (missing, optional not installed).
- *    Refetched whenever the entity's context fields change (the backend
- *    resolves in the background when a project opens, and the entity update
- *    is the signal that it finished) and whenever a dependency verb on this
- *    project settles ANYWHERE — the SDK announces every one
+ *    Answered at once, `resolving` while the backend still resolves in the
+ *    background (it does when a project opens). Refetched whenever the
+ *    entity's context fields change, when that resolve ended, and whenever a
+ *    dependency verb on this project settles ANYWHERE — the SDK announces both
  *    (`onProjectDependenciesChanged`), so an add from a dialog refreshes the
  *    card, the navigator and the warnings alike.
  *

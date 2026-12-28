@@ -97,11 +97,6 @@ export function MissingDependenciesDialog({ open, warnings, onNotNow, onFix }: M
   );
 }
 
-/** How often the warnings are re-read while the backend is still resolving.
- *  A display refresh, not a wait: the dialog's decision waits for `resolving`
- *  to turn false, however long that takes. */
-const RESOLVING_POLL_MS = 1000;
-
 /** Warnings this page already put in front of the user and they closed with
  *  "Not now" (without dismissing them) — not raised again for the same project
  *  until the page reloads. A dismissal is the backend's to remember. */
@@ -120,20 +115,14 @@ export function resetMissingDependenciesSeen(): void {
  *
  * Opening a project starts a background resolve on the backend. While it runs
  * (`resolving`), `missing` may only mean "not fetched yet", so the dialog stays
- * closed and the warnings are re-read until the resolve is done — only then is
- * a warning a warning.
+ * closed; the hook reads the warnings again when the resolve is done — only then
+ * is a warning a warning.
  */
 export function MissingDependenciesDialogRoot() {
   const projectId = useContext().project?.id ?? null;
   const projectTypeId = useMemo(() => (projectId ? new TypeId(Project.type, projectId) : null), [projectId]);
   const { data: project } = useEntity<Project>(projectTypeId, { watch: true, enabled: !!projectTypeId });
   const { warnings, resolving, refetch } = useProjectDependencies(project);
-
-  useEffect(() => {
-    if (!resolving) return;
-    const timer = setInterval(() => void refetch(), RESOLVING_POLL_MS);
-    return () => clearInterval(timer);
-  }, [resolving, refetch]);
   const [closedTick, setClosedTick] = useState(0);
 
   const pending = useMemo(

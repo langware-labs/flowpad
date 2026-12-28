@@ -65,14 +65,12 @@ describe('project dependencies — the TypeScript fence', () => {
     });
 
     expect((ns.added as { state: string }).state).toBe('ready');
-    expect(calls.map((c) => `${c.method} ${c.name}`)).toEqual([
-      'GET dependencies',
-      'POST add-dependency',
-      'POST install-dependency',
-      'POST dismiss-dependency-warning',
-    ]);
-    expect(calls[1].body).toMatchObject({ source: OS_SOURCE });
-    expect(calls[3].body).toEqual({ name: 'gone' });
+    expect(calls[0].name).toBe('dependencies');
+    // The states are read again in the background after each verb.
+    const verbs = calls.filter((c) => c.method === 'POST');
+    expect(verbs.map((c) => c.name)).toEqual(['add-dependency', 'install-dependency', 'dismiss-dependency-warning']);
+    expect(verbs[0].body).toMatchObject({ source: OS_SOURCE });
+    expect(verbs[2].body).toEqual({ name: 'gone' });
     expect(project.context_roots).toEqual(['/work/site', '/work/handbook']); // adopted from the response
   });
 });

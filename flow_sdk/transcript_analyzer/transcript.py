@@ -397,6 +397,11 @@ class AgentTranscriptFile:
         """Session id, resolved from whichever line first carries one."""
         return self._parser.session_id
 
+    @property
+    def rewritten(self) -> bool:
+        """The vendor writes this file anew instead of only adding to it: a kept position goes bad."""
+        return getattr(self._parser, "rewrites_file", False)
+
     # ── checkpoints ──────────────────────────────────────────────────────────
 
     def checkpoint(self) -> TranscriptCheckpoint:

@@ -84,6 +84,42 @@ async def test_get_worker_history_shares_identical_in_flight_scan(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_everyone_who_joins_a_scan_shares_one_fresh_read_of_the_processes(monkeypatch):
+    """One title change reloads the history in every open page: ten pages read every process ten times."""
+    started, release = asyncio.Event(), asyncio.Event()
+    process = SimpleNamespace(id="ap", session_id="shared", name=None, last_active_at=1)
+    reads = 0
+
+    async def _claude(_limit, _idx, _pids=None, _cwd_map=None):
+        started.set()
+        await release.wait()
+        return [_entry(WorkerType.CLAUDE, "shared", "2026-05-06T12:00:00")]
+
+    async def _processes():
+        nonlocal reads
+        reads += 1
+        return [SimpleNamespace(**vars(process))]
+
+    monkeypatch.setattr(wh, "WORKER_HISTORY_PROVIDERS", {WorkerType.CLAUDE: _claude})
+    monkeypatch.setattr(wh, "load_project_mounts", _no_projects)
+    monkeypatch.setattr(wh, "_load_agentic_processes", _processes)
+    monkeypatch.setattr(wh, "_agentic_process_only_entries", lambda *_: [])
+    monkeypatch.setattr(wh, "_load_processes_by_id", lambda _ids: _noop_processes())
+
+    pages = [asyncio.create_task(wh.get_worker_history(limit=10))]
+    await started.wait()
+    process.last_active_at = 2  # opened after the scan read the processes, before the others ask
+    pages += [asyncio.create_task(wh.get_worker_history(limit=10)) for _ in range(9)]
+    await asyncio.sleep(0)
+    release.set()
+    answers = await asyncio.gather(*pages)
+
+    assert reads == 2
+    assert {answer[0].last_active_at for answer in answers[1:]} == {2}
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_get_worker_history_waiter_cancellation_does_not_cancel_scan(monkeypatch):
     started = asyncio.Event()
     release = asyncio.Event()

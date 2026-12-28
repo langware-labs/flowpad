@@ -780,6 +780,16 @@ Forwarded to the clients (`FORWARDED_TAG_PATTERNS`), but only for an entity some
 `tags/ws_forward.py`): a mail sync links messages by the thousand. `onContextChanged(typeId, …)` in the
 TypeScript SDK has a list read `context-relations` again, on this event and after a reconnect. A save that leaves the links as they were says nothing.
 
+## `dependencies.changed` — a project's packages are done being fetched  ✅ (2026-12-28)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `builtin/project_dependencies.py` `_fetch_ended`: the last fetching resolve of the project ended (opening it, adding a package, "Fetch missing") and no other is queued | `dependencies.changed` | `project:<id>` | `{}` |
+
+Forwarded to the app. A page asks for the dependencies with `now=1` and is answered at once, `resolving` true, while
+such a resolve fetches and indexes; `onProjectDependenciesChanged` in the TypeScript SDK then has it ask again, on this
+event and after a reconnect. A page that was not answered in the middle of one asks nothing.
+
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 
 | site | tag | target | data |

@@ -101,6 +101,8 @@ logger = logging.getLogger(__name__)
 # the hub answered about it: one frame per such change, carrying nothing; the conversation reads its assets again.
 # `context.changed` says what an entity (the target) is linked to changed, in either direction: one frame per save that
 # adds or removes a link, carrying nothing; its list reads again. Passed on only while a page watches the entity.
+# `dependencies.changed` says a project's (the target) packages are done being fetched: one frame per project open,
+# package added or fetch asked for, carrying nothing; a page answered meanwhile reads them again, any other does nothing.
 FORWARDED_TAG_PATTERNS: list[str] = [
     "app.ready",
     "graph_workflow.*",
@@ -122,6 +124,7 @@ FORWARDED_TAG_PATTERNS: list[str] = [
     "browsers.changed",
     "asset_exchange.changed",
     "context.changed",
+    "dependencies.changed",
 ]
 
 #: Said of far more entities than any page shows (a mail sync links messages by the thousand): passed on only for a

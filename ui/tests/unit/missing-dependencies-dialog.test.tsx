@@ -12,7 +12,8 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DependencyState } from '@sdk';
+import { dataManager, DEPENDENCIES_CHANGED_TAG, Project, type DependencyState } from '@sdk';
+import { EventBus } from '@sdk/tags/EventBus';
 
 const h = vi.hoisted(() => ({
   project: null as null | Record<string, unknown>,
@@ -82,7 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
   h.project = null;
 });
 
@@ -169,76 +170,31 @@ describe('MissingDependenciesDialog', () => {
     expect(screen.queryByTestId('missing-dependencies-dialog')).toBeNull();
   });
 
-  it('stays closed while the backend is still resolving, then decides on the settled answer', async () => {
-    vi.useFakeTimers();
-    try {
-      const project = makeProject();
-      // Opening the project started a resolve: twice "still resolving", then settled.
-      let calls = 0;
-      project.dependencies = vi.fn(() => {
-        calls += 1;
-        return Promise.resolve({ dependencies: [MISSING], warnings: [MISSING], resolving: calls < 3 });
-      });
-      h.project = project;
-      renderRoot();
-
-      await act(async () => {
+  it.each([
+    ['is still not here: now it is a warning', [MISSING], true],
+    ['was fetched: nothing to say', [], false],
+  ])('stays closed while the backend resolves, asks once more when that ended, and what was missing %s', async (_what, warnings, opens) => {
+    const answers = [
+      { dependencies: [MISSING], warnings: [MISSING], resolving: true },
+      { dependencies: [MISSING], warnings, resolving: false },
+    ];
+    const asked = vi.spyOn(dataManager, 'callAction').mockImplementation(() => Promise.resolve(answers.shift()) as never);
+    h.project = new Project({ id: PID, type: 'project', name: 'Demo' } as Partial<Project>) as never;
+    const ended = () =>
+      act(async () => {
+        EventBus.emit(DEPENDENCIES_CHANGED_TAG, `project:${PID}`, {});
         await Promise.resolve();
       });
-      expect(project.dependencies).toHaveBeenCalledTimes(1);
-      expect(screen.queryByTestId('missing-dependencies-dialog')).toBeNull();
+    renderRoot();
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('missing-dependencies-dialog')).toBeNull();
 
-      // Re-read while resolving — still nothing shown.
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      expect(project.dependencies).toHaveBeenCalledTimes(2);
-      expect(screen.queryByTestId('missing-dependencies-dialog')).toBeNull();
+    await ended();
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(!!screen.queryByTestId('missing-dependencies-dialog')).toBe(opens);
 
-      // The resolve finished and the dependency is still not here: now it's a warning.
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      expect(project.dependencies).toHaveBeenCalledTimes(3);
-      expect(screen.getByTestId('missing-dependencies-dialog')).toBeInTheDocument();
-
-      // Settled: no more polling.
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(3000);
-      });
-      expect(project.dependencies).toHaveBeenCalledTimes(3);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('never opens when the resolve fetched what was missing', async () => {
-    vi.useFakeTimers();
-    try {
-      const project = makeProject();
-      let calls = 0;
-      project.dependencies = vi.fn(() => {
-        calls += 1;
-        return Promise.resolve(
-          calls < 2
-            ? { dependencies: [MISSING], warnings: [MISSING], resolving: true }
-            : { dependencies: [{ ...MISSING, state: 'ready' as const }], warnings: [], resolving: false },
-        );
-      });
-      h.project = project;
-      renderRoot();
-
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(screen.queryByTestId('missing-dependencies-dialog')).toBeNull();
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      expect(project.dependencies).toHaveBeenCalledTimes(2);
-      expect(screen.queryByTestId('missing-dependencies-dialog')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    // Another window opens the project: this page has the last word already.
+    await ended();
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 });

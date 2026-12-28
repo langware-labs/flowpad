@@ -29,7 +29,8 @@ interface ProjectDependenciesCardProps {
 export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = ({ project }) => {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { dependencies, warnings, update, install, turnOn, remove, resolve, refetch } = useProjectDependencies(project);
+  const { dependencies, warnings, resolving, update, install, turnOn, remove, resolve, refetch } =
+    useProjectDependencies(project);
   // The row whose action is running (`<name>` for install/remove, '*' for a resolve).
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<DependencyState | null>(null);
@@ -67,11 +68,11 @@ export const ProjectDependenciesCard: React.FC<ProjectDependenciesCardProps> = (
             variant="outline"
             size="sm"
             className="ms-auto h-7 gap-1.5 text-xs"
-            disabled={busy !== null}
+            disabled={busy !== null || resolving}
             onClick={() => void run('*', () => resolve(), t`Could not fetch the packages`)}
             data-testid="dependency-resolve"
           >
-            {busy === '*' ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+            {busy === '*' || resolving ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
             <Trans>Fetch missing</Trans>
           </Button>
         )}

@@ -33,6 +33,7 @@ import {
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
 import type { AssetSource } from '../process/asset-descriptor';
+import { targetOf } from '../tags/EventBus';
 import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
 import { EntityEnv, EnvVarType } from '../models/env_var';
@@ -448,32 +449,49 @@ interface ProjectAssetMenuResponse {
   menu?: ProjectAssetMenu;
 }
 
-/** Listeners for "this project's dependencies changed", keyed by project id. */
-const dependencyListeners = new Map<string, Set<() => void>>();
+/** Said when a project's (the target) packages are done being fetched: an answer given meanwhile is not the last word. */
+export const DEPENDENCIES_CHANGED_TAG = 'dependencies.changed';
+
+/** Listeners for "this project's dependencies changed", keyed by project id, and how to stop hearing its news. */
+const dependencyListeners = new Map<string, { calls: Set<() => void>; offNews: () => void }>();
 
 /**
  * Call `listener` whenever a dependency verb on `projectId` settles — from ANY
  * Project instance or surface — so every view showing its dependencies reads
  * them again. Fires after failures too: a refused add may still have written
- * `flow.json`, and the states are the backend's to report. Returns the
- * unsubscribe.
+ * `flow.json`, and the states are the backend's to report. Fires as well when a
+ * background resolve ended after answering this page in the middle of it.
+ * Returns the unsubscribe.
  */
 export function onProjectDependenciesChanged(projectId: string, listener: () => void): () => void {
-  let set = dependencyListeners.get(projectId);
-  if (!set) dependencyListeners.set(projectId, (set = new Set()));
-  set.add(listener);
+  let held = dependencyListeners.get(projectId);
+  if (!held) {
+    const target = targetOf('project', projectId);
+    held = { calls: new Set(), offNews: onNews(DEPENDENCIES_CHANGED_TAG, () => onResolveEnded(projectId), target) };
+    dependencyListeners.set(projectId, held);
+  }
+  held.calls.add(listener);
   return () => {
-    set.delete(listener);
-    if (!set.size) dependencyListeners.delete(projectId);
+    if (!held.calls.delete(listener) || held.calls.size) return;
+    dependencyListeners.delete(projectId);
+    held.offNews();
   };
 }
 
 const dependencyReads = new Map<string, Promise<ProjectDependencies>>();
+/** The projects answered while the backend was still resolving. */
+const answeredMidResolve = new Set<string>();
+
+/** Every window hears of every project opened: only one still owed an answer has anything to read again. */
+function onResolveEnded(projectId: string): void {
+  const reading = [...dependencyReads.keys()].some((key) => key.startsWith(`${projectId} `));
+  if (answeredMidResolve.delete(projectId) || reading) notifyDependenciesChanged(projectId);
+}
 
 function notifyDependenciesChanged(projectId: string): void {
   // A read started before this change answers for the old state: the refetches below start new ones.
   for (const key of [...dependencyReads.keys()]) if (key.startsWith(`${projectId} `)) dependencyReads.delete(key);
-  for (const listener of [...(dependencyListeners.get(projectId) ?? [])]) listener();
+  for (const listener of [...(dependencyListeners.get(projectId)?.calls ?? [])]) listener();
 }
 
 /** Dependency load outcomes are announced to presentation surfaces; SDK never approves setup. */
@@ -1121,7 +1139,9 @@ export class Project extends APIEntity<Project> {
 
   /** Every dependency declared in this project's `flow.json`, as it stands on
    *  this machine, plus the warnings (required, not here, not dismissed). Never
-   *  fetches: a dependency not on this machine yet reads `missing`. */
+   *  fetches: a dependency not on this machine yet reads `missing`. Nor waits for
+   *  the resolve opening the project started: it answers `resolving` meanwhile, and
+   *  {@link onProjectDependenciesChanged} fires when that ended. */
   dependencies(options: { asset?: string; declarers?: boolean } = {}): Promise<ProjectDependencies> {
     // Every surface showing a project's dependencies mounts with it, so a project switch asked
     // twice at once; identical calls in flight share one request.
@@ -1139,10 +1159,11 @@ export class Project extends APIEntity<Project> {
     const { declarers, ...params } = options;
     const response = await this.get<(Partial<ProjectDependencies> & Partial<ProjectContextPayload>) | null>(
       'dependencies',
-      declarers ? { ...params, declarers: '1' } : params,
+      { ...params, now: '1', ...(declarers ? { declarers: '1' } : {}) },
     );
     // The listing carries the project's resolved context: a background add lands here.
     this.adoptContext(response);
+    if (response?.resolving) answeredMidResolve.add(this.id);
     return {
       dependencies: response?.dependencies ?? [],
       warnings: response?.warnings ?? [],
@@ -1200,29 +1221,28 @@ export class Project extends APIEntity<Project> {
       this.adoptContext(response);
       if (!response?.dependency) throw new Error('add-dependency returned no dependency');
       // The backend fetches, indexes and loads it in the background — announce it once that lands.
-      if (!options.asset) void this.announceWhenResolved(response.dependency.name);
+      if (!options.asset) this.announceWhenResolved(response.dependency.name);
       else for (const listener of dependencyLoadListeners) listener(response.dependency, this.id);
       return response.dependency;
     });
   }
 
-  /** Wait (without holding the caller) for the background add to finish, then tell
-   *  the dependency listeners and refresh the dependency list. */
-  private async announceWhenResolved(name: string): Promise<void> {
-    try {
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 1000));
-        const { dependencies, resolving } = await this.dependencies();
-        if (resolving) continue;
-        const dependency = dependencies.find((d) => d.name === name && !d.via);
-        if (dependency) for (const listener of dependencyLoadListeners) listener(dependency, this.id);
-        return;
-      }
-    } catch (err) {
-      console.warn('[project] dependency announce failed', err);
-    } finally {
-      notifyDependenciesChanged(this.id);
-    }
+  /** Tell the load listeners once the background add of `name` ended. Asks when the add's own change is told
+   *  (right after this) and again when the resolve ends, so it shares the read every other listener starts. */
+  private announceWhenResolved(name: string): void {
+    let told = false;
+    const off = onProjectDependenciesChanged(this.id, () => {
+      void this.dependencies().then(
+        ({ dependencies, resolving }) => {
+          if (resolving || told) return;
+          told = true;
+          off();
+          const dependency = dependencies.find((d) => d.name === name && !d.via);
+          if (dependency) for (const listener of dependencyLoadListeners) listener(dependency, this.id);
+        },
+        (err) => console.warn('[project] dependency announce failed', err),
+      );
+    });
   }
 
   /** Run a dependency verb, then tell every listener for this project

@@ -4087,14 +4087,19 @@ class Project(SetupSkippable, Entity):
         return [s.model_dump(mode="json") for s in states]
 
     @action.get(action_name="dependencies")
-    async def dependencies_action(self, asset: str = "", declarers: bool = False) -> "ApiResponse":
+    async def dependencies_action(self, asset: str = "", declarers: bool = False, now: bool = False) -> "ApiResponse":
         """`GET /project/<id>/dependencies` — every declared dependency, and the warnings.
         ``?declarers=1`` adds ``declarers``: every asset whose own flow.json declares
-        dependencies, with all its entries (the walk above lists each dependency once)."""
+        dependencies, with all its entries (the walk above lists each dependency once).
+        ``?now=1``: do not wait for a resolve that is running, answer as things stand; with ``resolving``
+        true, ``dependencies.changed`` says when to ask again. A script wants the last word."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         try:
-            states = await self.dependencies(asset=asset or None)
+            if now and not asset and project_dependencies.turn_taken(str(self.id)):
+                states = await project_dependencies.states_now(self)
+            else:
+                states = await self.dependencies(asset=asset or None)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         warnings = project_dependencies.warnings_for(str(self.id), states)
@@ -4102,7 +4107,7 @@ class Project(SetupSkippable, Entity):
             data={
                 "dependencies": self._states(states),
                 "warnings": self._states(warnings),
-                # True while the resolve opening the project started is still fetching: a
+                # True while a resolve (the one opening the project started, say) is still fetching: a
                 # ``missing`` dependency may be on its way — the caller should not warn yet.
                 "resolving": project_dependencies.is_resolving(str(self.id)),
                 # The context the resolved dependencies give: a background add lands it, and a listing
