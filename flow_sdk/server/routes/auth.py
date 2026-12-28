@@ -277,15 +277,17 @@ async def login_callback(
         armed = get_cookie_gate()
         switching = is_switching_principal(user_info)
         rearming = cookie_gate and cookie_gate != armed
+        # A machine with a runtime asks pages for no state key, so the label is the hub's to set too.
+        relabeling = bool(runtime)
         # Nobody is signed in, so nobody is switched out -- and a valid key alone would sign the
         # machine in to whoever put theirs in a link. Only a sign-in this machine started passes.
         unasked = not get_principal() and not tickets.is_valid(login_ticket)
-        if armed and (switching or rearming or unasked) and not _carries_gate_secret(request, armed):
+        if armed and (switching or rearming or relabeling or unasked) and not _carries_gate_secret(request, armed):
             if unasked and HEADER_NAME not in request.headers:
                 # A browser that followed a link: open what the link asked for, still signed out.
                 logger.warning("login_callback: a sign-in this machine did not start; not signed in")
                 return RedirectResponse(url=safe_next(next), status_code=302)
-            logger.warning("login_callback: refused switch/re-arm without the gate secret")
+            logger.warning("login_callback: refused switch/re-arm/relabel without the gate secret")
             return _render_result_page(
                 title="Login Failed",
                 heading="Not permitted",

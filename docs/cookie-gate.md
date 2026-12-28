@@ -217,7 +217,7 @@ top-level GET navigation does, and the hub/provider redirects back into the app 
 
 1. `arm_gate` writes the hub's secret into the box at every launch; `_configure_box` does again on
    login. A local-machine node is not armed at launch. `/auth/login_callback` switches the logged-in
-   identity or re-arms an already-armed box only for a caller that presents the secret as
+   identity, re-arms an already-armed box or sets its `runtime` only for a caller that presents the secret as
    `X-Cookie-Gate` — the same "hub's hop only" rule as `/auth/revoke`, so a door ticket or grant that
    passed the gate cannot drive it; a clean (unarmed, signed-out) box still takes a first login with none.
    A signed-out machine with a gate signs in only for the hub's hop or for a sign-in it started itself:
