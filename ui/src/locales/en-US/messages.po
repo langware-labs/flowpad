@@ -4271,6 +4271,7 @@ msgstr "Accepts runs for"
 msgid "Accepts runs until"
 msgstr "Accepts runs until"
 
+#: src/components/connections-manager.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -4298,8 +4299,8 @@ msgid "Access keys"
 msgstr "Access keys"
 
 #: src/components/connections-manager.tsx
-msgid "Access requested"
-msgstr "Access requested"
+#~ msgid "Access requested"
+#~ msgstr "Access requested"
 
 #. placeholder {0}: vault.name
 #: src/components/credentials/VaultRow.tsx
@@ -5402,10 +5403,6 @@ msgstr "all"
 msgid "All"
 msgstr "All"
 
-#: src/components/ics-viewer/AnswerRow.tsx
-msgid "All events"
-msgstr "All events"
-
 #. placeholder {0}: numbers.length + mailboxes.length
 #: src/components/inbound/InboundView.tsx
 msgid "All {0}"
@@ -5470,6 +5467,10 @@ msgstr "All entries"
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "All errors have been triaged."
 msgstr "All errors have been triaged."
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "All events"
+msgstr "All events"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "All git operations — click for simplified actions"
@@ -19172,6 +19173,8 @@ msgstr "Got it"
 msgid "Got it — your answer was sent."
 msgstr "Got it — your answer was sent."
 
+#: src/components/connections-manager.tsx
+#: src/components/connections-manager.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Granted"
 msgstr "Granted"
@@ -33976,6 +33979,7 @@ msgid "requested"
 msgstr "requested"
 
 #: src/components/asset-exchange/AssetExchangeLine.tsx
+#: src/components/connections-manager.tsx
 #: src/components/credentials/VaultRow.tsx
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Requested"
@@ -42078,10 +42082,6 @@ msgstr "Thinking"
 msgid "Thinking:"
 msgstr "Thinking:"
 
-#: src/components/ics-viewer/AnswerRow.tsx
-msgid "This event"
-msgstr "This event"
-
 #. placeholder {0}: surface === 'worldview' ? 'WorldView' : 'graph'
 #: src/routes/loaders/load-dock-pointer.ts
 msgid "This {0} URL is malformed or unavailable."
@@ -42397,6 +42397,10 @@ msgstr "This entry is no longer on your calendar."
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "This entry was removed since the last stamp — it exists only in the baseline."
 msgstr "This entry was removed since the last stamp — it exists only in the baseline."
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "This event"
+msgstr "This event"
 
 #: src/components/automations/TestPanel.tsx
 msgid "This event would not start it."
@@ -44158,6 +44162,7 @@ msgid "unknown"
 msgstr "unknown"
 
 #: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/connections-manager.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr "Unknown"
@@ -47291,8 +47296,8 @@ msgstr "ZIP files will be added as codebase connections"
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
-#: src/components/tags/TagMap.tsx
 #: src/components/media-viewer/ZoomableImage.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Zoom in"
 msgstr "Zoom in"
 
@@ -47301,7 +47306,7 @@ msgstr "Zoom in"
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
-#: src/components/tags/TagMap.tsx
 #: src/components/media-viewer/ZoomableImage.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Zoom out"
 msgstr "Zoom out"

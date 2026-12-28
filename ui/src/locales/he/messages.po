@@ -4271,6 +4271,7 @@ msgstr "מקבלת הרצות במשך"
 msgid "Accepts runs until"
 msgstr "מקבלת הרצות עד"
 
+#: src/components/connections-manager.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
@@ -4298,8 +4299,8 @@ msgid "Access keys"
 msgstr "מפתחות גישה"
 
 #: src/components/connections-manager.tsx
-msgid "Access requested"
-msgstr "בקשת הרשאה נשלחה"
+#~ msgid "Access requested"
+#~ msgstr "בקשת הרשאה נשלחה"
 
 #. placeholder {0}: vault.name
 #: src/components/credentials/VaultRow.tsx
@@ -5402,10 +5403,6 @@ msgstr "הכל"
 msgid "All"
 msgstr "הכל"
 
-#: src/components/ics-viewer/AnswerRow.tsx
-msgid "All events"
-msgstr "כל האירועים"
-
 #. placeholder {0}: numbers.length + mailboxes.length
 #: src/components/inbound/InboundView.tsx
 msgid "All {0}"
@@ -5470,6 +5467,10 @@ msgstr "כל הערכים"
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "All errors have been triaged."
 msgstr "כל השגיאות מוינו."
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "All events"
+msgstr "כל האירועים"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "All git operations — click for simplified actions"
@@ -19172,6 +19173,8 @@ msgstr "הבנתי"
 msgid "Got it — your answer was sent."
 msgstr "קיבלנו — התשובה שלכם נשלחה."
 
+#: src/components/connections-manager.tsx
+#: src/components/connections-manager.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "Granted"
 msgstr "ניתנה"
@@ -33976,6 +33979,7 @@ msgid "requested"
 msgstr "התבקש"
 
 #: src/components/asset-exchange/AssetExchangeLine.tsx
+#: src/components/connections-manager.tsx
 #: src/components/credentials/VaultRow.tsx
 #: src/components/hub/AddMachineDialog.tsx
 msgid "Requested"
@@ -42078,10 +42082,6 @@ msgstr "חשיבה"
 msgid "Thinking:"
 msgstr "חשיבה:"
 
-#: src/components/ics-viewer/AnswerRow.tsx
-msgid "This event"
-msgstr "האירוע הזה"
-
 #. placeholder {0}: surface === 'worldview' ? 'WorldView' : 'graph'
 #: src/routes/loaders/load-dock-pointer.ts
 msgid "This {0} URL is malformed or unavailable."
@@ -42397,6 +42397,10 @@ msgstr ""
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "This entry was removed since the last stamp — it exists only in the baseline."
 msgstr "ערך זה הוסר מאז הלהט האחרון — הוא קיים רק בקו הבסיס."
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "This event"
+msgstr "האירוע הזה"
 
 #: src/components/automations/TestPanel.tsx
 msgid "This event would not start it."
@@ -44158,6 +44162,7 @@ msgid "unknown"
 msgstr "לא ידוע"
 
 #: src/components/assets/editor/office/CommentsPanel.tsx
+#: src/components/connections-manager.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr ""
@@ -47291,8 +47296,8 @@ msgstr "קבצי ZIP יתווספו כחיבורי קוד בסיס"
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
-#: src/components/tags/TagMap.tsx
 #: src/components/media-viewer/ZoomableImage.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Zoom in"
 msgstr "הגדילו"
 
@@ -47301,7 +47306,7 @@ msgstr "הגדילו"
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/graph-view/GraphView.tsx
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
-#: src/components/tags/TagMap.tsx
 #: src/components/media-viewer/ZoomableImage.tsx
+#: src/components/tags/TagMap.tsx
 msgid "Zoom out"
 msgstr "הקטינו"
