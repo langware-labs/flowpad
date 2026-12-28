@@ -53,6 +53,7 @@ from flow_sdk.fs_store.path_utils import (
     is_protected_path,
     is_valid_project_folder,
     legacy_project_scope_id,
+    stored_mount_keys,
 )
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import (
@@ -661,11 +662,12 @@ class Project(SetupSkippable, Entity):
         order. Duplicate paths are removed without sorting.
         """
         roots: list[str] = []
+        known = stored_mount_keys([self.fs_storage_mount_path or ""])
         for path in (self.fs_storage_mount_path, *self.include_dirs):
             if not path:
                 continue
             try:
-                canonical = canonical_posix_path(path)
+                canonical = known.get(path) or canonical_posix_path(path)
             except OSError:
                 continue
             if canonical not in roots:
@@ -1663,7 +1665,8 @@ class Project(SetupSkippable, Entity):
         """
         from flow_sdk.config import is_hidden_project  # noqa: PLC0415
 
-        return is_hidden_project(self.fs_storage_mount_path or "", self.system)
+        mount = self.fs_storage_mount_path or ""
+        return is_hidden_project(mount, self.system, canonical=stored_mount_keys([mount]).get(mount))
 
     @computed_field
     @property
