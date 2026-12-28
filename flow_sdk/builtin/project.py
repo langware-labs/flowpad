@@ -971,8 +971,7 @@ class Project(SetupSkippable, Entity):
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         if setup:
-            # The setup page comes with a page key of its own, which Remove access would never take back.
-            from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+            # The setup page opens with a key of its own, and a page's key never mints (`may_mint`).
             from flow_sdk.server import page_state  # noqa: PLC0415
 
             info = get_current_request_info()
