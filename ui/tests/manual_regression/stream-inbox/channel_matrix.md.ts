@@ -61,8 +61,10 @@ test.beforeAll(async () => {
   localUserId = users.find((u) => u.uname === 'local')?.id ?? '';
   expect(localUserId, 'no local user row').toBeTruthy();
 
-  // The doubles: one process, every driver's Double, credentials planted on this instance.
-  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin()], {
+  // The doubles: one process, the Double of every channel walked here, credentials planted on this instance.
+  // Only those: with no list the script enters every driver's Double, and flow_conversation's replaces the hub
+  // client the agent mailbox sends through.
+  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin(), '--channels', CHANNELS.join(',')], {
     cwd: REPO_ROOT,
     // An explicitly exported hub URL beats the instance env file's: the doubles' mailbox driver must reach the
     // same hub the run was pointed at (the file's launcher default is the cloud hub, which answers 301).

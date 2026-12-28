@@ -607,12 +607,14 @@ A headless (`claude -p`) worker normally lives for one turn. When the agent leav
 background work running (a dev server, a deploy watcher) the CLI stays alive for it, and
 between turns the worker is **parked**: alive and idle, registered but *not a turn* —
 `busy` is false, a message the user sends is written to the SAME process, and
-`background_work` tells the UI why a not-busy process still holds a worker.
+`background_work` tells the UI why a not-busy process still holds a worker. A first turn's
+worker is parked too until the CLI has made the session's title (`parked_for_title`).
 
 * **parked worker** — ours (`ClaudeCLIStreamWorker.parked`, `prompt_worker_parked`).
   Not a provider concept: Claude Code's own words are "background session" and
   "supervisor", which flowpad does not use, and its work cannot move between processes.
-* **`background_work`** — the entity field that says a parked worker exists.
+* **`background_work`** — the entity field that says a worker is parked on the agent's work
+  (not on the title alone).
   **`stop-background`** ends it (and the work with it).
 * **`WorkerTurns`** (`worker_turns.py`) — the turns of one worker that outlives them: when
   each begins and ends, and who listens to it.

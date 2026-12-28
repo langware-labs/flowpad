@@ -14,6 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { apiBase, apiContext } from '../_shared/api';
 import { navigateInApp } from '../_shared/navigation';
+import { selectViewMode } from '../_shared/view-mode';
 import { clickPrintedLink, printLink, printedLinkPoint, sdkModule } from '../_shared/xterm';
 import { openVibe } from '../vibe/_helpers';
 import { adjusted } from '../../adjustableTimeout';
@@ -356,6 +357,10 @@ const SURFACES: Surface[] = [
     },
     reopen: async (page) => {
       await navigateInApp(page, `/dock/shell/agentic_process-${processId}?viewMode=standard`);
+      // A followed link can leave this session saved in Vibe, and the saved layout wins over the address:
+      // leave through the session's own switch.
+      await expect(page.locator('[data-testid="vibe-switch"]:visible').first()).toBeVisible();
+      await selectViewMode(page, 'standard');
       await expect(page.getByTestId('simple-chat-pane')).toBeVisible();
       await expect(assistantTurn(page)).toContainText('k01');
     },

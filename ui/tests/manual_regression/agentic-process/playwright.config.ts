@@ -4,6 +4,7 @@ import { adjusted } from '../../adjustableTimeout';
 export default defineConfig({
   testDir: '.',
   testMatch: '*.md.ts',
+  globalSetup: '../_shared/claude-launch-seed.global.ts',
   timeout: adjusted(60_000),
   expect: { timeout: adjusted(20_000) },
   fullyParallel: false,

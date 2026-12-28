@@ -1,10 +1,16 @@
 import { test, expect } from '@playwright/test';
-import { dismissSetupModal, gotoShell, addTerminalTab } from './helpers';
+import { dismissSetupModal, gotoShell, addTerminalTab, closeAllOpenTabs } from './helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 test.describe('Multiple Terminal Tabs', () => {
   test.beforeEach(async ({ page }) => {
+    // Tabs left by earlier specs shrink every chip to its icon, and an icon chip renders no title.
+    await closeAllOpenTabs();
     await dismissSetupModal(page);
+  });
+
+  test.afterEach(async () => {
+    await closeAllOpenTabs().catch(() => {});
   });
 
   test('create multiple tabs and switch between them', async ({ page }) => {

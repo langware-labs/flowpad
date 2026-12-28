@@ -3383,6 +3383,18 @@ async def _sync_shared_context_subtree(conv_id: str, someone_typeid: str | None)
         logger.warning("[subtree-sync] conv=%s failed (non-fatal): %s", conv_id, e)
 
 
+async def link_installed_shared_docs(conv_id: str, someone_typeid: str | None) -> None:
+    """A shared doc was just installed here: link it to its conversation, so a comment made on it is shared, and give it
+    the comments that arrived before it. The local part of ``_sync_shared_context_subtree`` — the hub is not read."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    conv = await Conversation.get_one({"id": conv_id})
+    if conv is not None and conv.shared_context_entities:
+        await conv._link_context_to_conversation(someone_typeid=someone_typeid)
+        for child_type in SchemaRegistry.get_shared_child_types():
+            await _rebind_orphan_children(conv, child_type, someone_typeid)
+
+
 async def _rebind_orphan_children(conv, child_type: str, someone_typeid: str | None) -> None:
     """Recreate missing local parent edges for this conversation's remote children.
 
@@ -4630,7 +4642,9 @@ async def conversation_message_sync() -> ApiResponse:
 
     The conversation view calls this on open to pull new/changed hub messages
     for ONE conversation, instead of running the global conversation-list
-    pipeline. Awaits the optimized ``_fetch_conversation_messages``
+    pipeline, and later with ``missing``: the ids it lists and does not show. When all of
+    those are stored here already (its own list was behind) the hub is not read.
+    Awaits the optimized ``_fetch_conversation_messages``
     (children-list route in a single request + ``is_stale`` new∪changed diff),
     so by the time it returns the local live query already reflects the hub
     state — the UI doesn't need a per-message backfill loop.
@@ -4665,11 +4679,17 @@ async def conversation_message_sync() -> ApiResponse:
         # spurious "Cloud sign-in expired" toast). Nothing to catch up.
         if not local_conv.remote:
             return ApiSuccessResponse(data={"conversation_id": conv_id, "skipped": "local-only"})
-        await _fetch_conversation_messages(conv_id, request_info.someone_typeid)
+        missing = {str(message_id) for message_id in body.get("missing") or []}
+        if missing and len(await FlowMessage.get_all_rows((), list(missing))) == len(missing):
+            return ApiSuccessResponse(data={"conversation_id": conv_id, "skipped": "present"})
+        fetched = await _fetch_conversation_messages(conv_id, request_info.someone_typeid)
         # Recursive-share catch-up: pull shared-context children (e.g. the
         # shared markdown) + their comments so a recipient sees the doc and
         # everyone's comments without a live subscription.
         await _sync_shared_context_subtree(conv_id, request_info.someone_typeid)
+        if missing and fetched is False:
+            # Whoever asked for these messages asks again; a success would say the hub has been read.
+            return ApiFailResponse(message="the hub could not be read")
         return ApiSuccessResponse(data={"conversation_id": conv_id})
     except Exception as e:
         logger.error("[flow_message_action] conversation-message-sync error: %s", e, exc_info=True)

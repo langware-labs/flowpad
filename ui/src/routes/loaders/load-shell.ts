@@ -58,6 +58,9 @@ export interface ProcessRouteCarry {
    *  step 3, before a tab is minted). Resolving again re-reads the process and, for a
    *  projectless one, re-resolves its project path — inside the warm visit's budget. */
   resolved?: boolean;
+  /** This navigation created the session's tab, so no child of it was ever closed. False for a
+   *  closed tab it reopened: the user may have closed its display before. */
+  newTab?: boolean;
 }
 
 /** What a shell route carries through a redirect, read off its dock. */
@@ -330,9 +333,10 @@ export function restoreDisplayRedirect(processId: string, requestPath: string, c
     projectId: process?.project_id ?? null,
   });
   if (!placed) return null;
-  // An explicit close or move takes precedence over the last show. A session
-  // without a tab can still carry a pin that was never placed by any client.
-  const host = tabManager.sessionTab(processId);
+  // An explicit close or move takes precedence over the last show. A session that
+  // never had a tab can still carry a pin that was never placed by any client. The
+  // dock loader opens the tab before this runs, so `newTab` says which case it is.
+  const host = carry.newTab ? null : tabManager.sessionTab(processId);
   if (host && tabManager.findByDockKey(placed.tabHash)?.parent_tab_id !== host.id) return null;
   return placed.toUrl(requestPath);
 }

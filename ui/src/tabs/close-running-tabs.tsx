@@ -1,7 +1,8 @@
 import { Plural, Trans } from '@lingui/react/macro';
 import type { ReactElement, ReactNode } from 'react';
-import { Tab, tabManager, ViewType, type TabRuntime } from '@sdk';
+import { Tab, tabForDockKey, tabManager, ViewType, type TabRuntime } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { NavigationActions } from '@src/navigation/NavigationActions';
 import { cleanupTab, closeTabWithLifecycle, closeTabsWithLifecycle } from './tab-content-lifecycle';
 import { create } from 'zustand';
 import {
@@ -25,7 +26,12 @@ interface ClosePrompt {
 const useClosePrompt = create<{ prompt: ClosePrompt | null }>(() => ({ prompt: null }));
 const pending = new Set<string>();
 
-/** Decide once for the complete group, before changing the URL or starting cleanup. */
+/**
+ * Decide once for the complete group, before changing the URL or starting cleanup.
+ *
+ * `leave` moves off the closing tabs. When it returns a promise, the tabs close only
+ * after it: a refresh in between would reload the old URL, which opens its tab again.
+ */
 export async function closeFromUI(
   tabs: Tab[],
   leave?: () => void | Promise<void>,
@@ -67,7 +73,11 @@ export async function closeFromUI(
       const leaving = leave?.();
       if (leaving) await leaving;
       if (projectId === undefined) await closeTabWithLifecycle(tabs[0]);
-      else await closeTabsWithLifecycle(tabs, projectId);
+      else {
+        // Leaving can land on one of these tabs (a home agent resumes its last chat): that one stays open.
+        const landed = leaving ? tabForDockKey(tabs, NavigationActions.currentBrowserDock().tabHash) : null;
+        await closeTabsWithLifecycle(tabs.filter((tab) => tab !== landed), projectId);
+      }
     }
     await tabManager.refresh();
   } catch (error) {

@@ -81,6 +81,7 @@ class QAIterationSpec(_QAChildDocument):
     status: str = "running"
     commit_sha: Optional[str] = None
     cost_usd: Optional[float] = None
+    active_s: Optional[float] = None
     started_at: Optional[str] = None
     ended_at: Optional[str] = None
     notes: Optional[str] = None
@@ -108,3 +109,4 @@ class QATestExecutionSpec(_QAChildDocument):
     process_id: Optional[str] = None
     attachment_ids: list[str] = []
     rca_id: Optional[str] = None
+    commit: Optional[str] = None

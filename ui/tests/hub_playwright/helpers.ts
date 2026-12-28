@@ -13,7 +13,7 @@
  * `new-conversation-dialog`, `participant-input`, `initial-message-input`)
  * and the home-landing "Start conversation" button by text.
  */
-import { type Browser, type BrowserContext, type Page, expect } from '@playwright/test';
+import { type Browser, type BrowserContext, type Locator, type Page, expect } from '@playwright/test';
 import { adjusted } from '../adjustableTimeout';
 
 export interface InstanceConfig {
@@ -89,10 +89,23 @@ export async function openInstance(browser: Browser, inst: InstanceConfig): Prom
  *  or Project Home once a project is selected — which has no conversations strip). */
 const NEW_CONVERSATION = 'stream-inbox-new-conversation-button';
 
-/** Navigate to the STANDARD Stream Inbox and wait for its "New conversation" button. */
+/** Load the app into a page from scratch and wait until ``ready`` is on screen. */
+export async function bootApp(page: Page, url: string, ready: Locator) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await ready.waitFor({ state: 'visible' });
+}
+
+/** Change the URL inside the running app, as a click does: the router loads it, nothing is reloaded. */
+export async function navigateInApp(page: Page, path: string) {
+  await page.evaluate((to) => {
+    window.history.pushState({}, '', to);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+}
+
+/** Load the STANDARD Stream Inbox from scratch and wait for its "New conversation" button. */
 export async function gotoHome(page: Page) {
-  await page.goto('/dock/stream_inbox?viewMode=standard');
-  await page.getByTestId(NEW_CONVERSATION).waitFor({ state: 'visible' });
+  await bootApp(page, '/dock/stream_inbox?viewMode=standard', page.getByTestId(NEW_CONVERSATION));
 }
 
 /**
@@ -198,15 +211,24 @@ export async function waitForReceipt(
 }
 
 /**
- * Navigate a page to /dock/conversation/<id> and wait until the composer is
- * mounted AND the feed has rendered its first bubble. The composer appears
- * while the dev build's boot burst is still in flight; the feed rendering a
- * message proves the conversation's messages loaded, which is what every
- * later step reads. (Network-idle is not a usable signal here: the page keeps
- * watch requests alive.)
+ * Put a page on /dock/conversation/<id> and wait until the composer is mounted AND the feed has
+ * rendered its first bubble. The composer appears while the dev build's boot burst is still in
+ * flight; the feed rendering a message proves the conversation's messages loaded, which is what every
+ * later step reads. (Network-idle is not a usable signal here: the page keeps watch requests alive.)
+ *
+ * Only a fresh page loads the app; an open one moves inside it (or stays, when already there), as a
+ * person would. A full reload per step costs the whole dev bundle each time.
  */
 export async function gotoConversation(page: Page, convId: string) {
-  await page.goto(`/dock/conversation/${convId}`);
+  const path = `/dock/conversation/${convId}`;
+  if (page.url() === 'about:blank') {
+    await page.goto(path);
+    await waitForConversationReady(page);
+    return;
+  }
+  if (new URL(page.url()).pathname !== path) await navigateInApp(page, path);
+  // The session view has a composer of its own: it must be gone before the conversation's counts.
+  await expect(page.getByTestId('live-session-view')).toHaveCount(0, { timeout: adjusted(5_000) });
   await waitForConversationReady(page);
 }
 
@@ -219,8 +241,7 @@ export async function waitForConversationReady(page: Page) {
 /**
  * Open a conversation the way a person does from the home strip: click its
  * row (``navigation.openDock`` → URL → loader). The app is already booted, so
- * this is a warm in-app navigation — unlike ``gotoConversation``, which
- * reloads the whole dev bundle (~1900 modules) in the page.
+ * this is a warm in-app navigation.
  */
 export async function openConversationFromStrip(page: Page, convId: string) {
   await page.locator(`[data-testid="stream-inbox-conversation-row"][data-conversation-id="${convId}"]`).click();

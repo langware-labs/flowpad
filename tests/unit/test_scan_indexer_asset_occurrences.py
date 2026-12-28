@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import os
 from pathlib import Path
 
 import pytest
 
+import flow_sdk.builtin.faas.scan_indexer as scan_indexer
 import flow_sdk.fs_store.asset_occurrences as occurrence_module
 import flow_sdk.fs_store.indexer.registrations  # noqa: F401
 from flow_sdk.builtin.faas.scan_indexer import _project_nodes
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.schema.types import EntityType
 
 
@@ -108,3 +112,68 @@ async def test_a_session_listing_does_not_parse_the_transcripts(tmp_path: Path, 
         "system_resource_claude_claude_session",
     )
     assert listed["session_id"] == session.stem and not parsed
+
+
+def _write_session(folder: Path, number: int) -> FSRef:
+    """Session ``number``, changed later than every lower one."""
+    path = folder / f"687e6011-3912-4933-817d-787b735ef91{number}.jsonl"
+    path.write_text(f'{{"type": "user", "cwd": "/w", "sessionId": "{path.stem}"}}\n', encoding="utf-8")
+    os.utime(path, (1_700_000_000 + number, 1_700_000_000 + number))
+    return FSRef(path, record_type=RecordType.CLAUDE_SESSION)
+
+
+class _GatedWalk:
+    """The indexer's ``scan``, held until ``gate`` opens."""
+
+    def __init__(self, nodes: list[FSRef]) -> None:
+        self.nodes, self.gate, self.walks, self.error = nodes, asyncio.Event(), 0, None
+
+    async def scan(self, _opts) -> list[FSRef]:
+        self.walks += 1
+        await self.gate.wait()
+        if self.error is not None:
+            raise self.error
+        return list(self.nodes)
+
+
+@pytest.mark.asyncio
+async def test_a_page_opened_twice_shares_the_running_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two sets of scans side by side held every other request for more than 15s."""
+    walk = _GatedWalk([_write_session(tmp_path, 1)])
+    monkeypatch.setattr(scan_indexer, "get_shared_indexer", lambda: walk)
+
+    async def open_twice() -> list[asyncio.Task]:
+        opened = [asyncio.create_task(scan_indexer.scan_resources_from_indexer("claude_session", None)) for _ in range(2)]
+        await asyncio.sleep(0.01)
+        return opened
+
+    left, stayed = await open_twice()
+    assert walk.walks == 1
+    left.cancel()  # the first page goes away; the second still gets its answer
+    walk.gate.set()
+    assert (await stayed)["total_count"] == 1
+
+    # Nothing outlives the scan: not its answer, and not an error.
+    walk.nodes.append(_write_session(tmp_path, 2))
+    walk.error = OSError("disk went away")
+    failed = await asyncio.gather(*await open_twice(), return_exceptions=True)
+    assert [type(error) for error in failed] == [OSError, OSError]
+    walk.error = None
+    assert (await scan_indexer.scan_resources_from_indexer("claude_session", None))["total_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_a_page_of_sessions_reads_only_its_own_transcripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first 100 sessions cost a read of every transcript on the machine: 5.5 GB."""
+    walk = _GatedWalk([_write_session(tmp_path, number) for number in (2, 4, 1, 3)])
+    walk.gate.set()
+    monkeypatch.setattr(scan_indexer, "get_shared_indexer", lambda: walk)
+    info = SchemaRegistry.get(str(EntityType.CLAUDE_SESSION))
+    listing_fn, read = info.listing_fn, []
+    monkeypatch.setattr(info, "listing_fn", lambda ref, rid: read.append(rid[-1]) or listing_fn(ref, rid))
+
+    page = await scan_indexer.scan_resources_from_indexer("claude_session", None, limit=1, offset=1)
+
+    assert [item["id"][-1] for item in page["items"]] == ["3"]
+    assert (page["total_count"], page["has_more"]) == (4, True)
+    assert read == ["4", "3"]

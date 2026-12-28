@@ -173,10 +173,11 @@ test.describe('vibe exit — the end-to-end proof', () => {
   });
 
   test('re-entering Vibe remounts the workspace', async () => {
-    // By the session's own Vibe address, not "Back to tabs": a session keeps the
-    // surface it was last switched to, and the test above left this one on Chat —
-    // going back to its tab would land there, with no workspace to leave.
-    await openVibe(page, fixture.processId);
+    // A session keeps the layout it was last switched to, over any address, and the test above left this
+    // one outside Vibe: only the session's own switch takes it back in.
+    await page.goto(`/dock/vibe/agentic_process-${fixture.processId}`);
+    await expect(page.locator('[data-testid="vibe-switch"]:visible').first()).toBeVisible();
+    await selectViewMode(page, 'vibe');
     await expect(page.locator('[data-tag="VibeDisplay"]')).toBeVisible();
     await selectViewMode(page, 'standard');
     await expect(page.locator('[data-tag="VibeDisplay"]')).toHaveCount(0);

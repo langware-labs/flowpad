@@ -34,6 +34,8 @@ import { loadAgentStreamInboxRoute } from './load-agent-stream-inbox';
 
 export interface DockLoaderContext {
   requestPath: string;
+  /** This navigation created the dock's tab. False for a closed tab it reopened. */
+  newTab?: boolean;
 }
 
 /** The project the URL puts on screen: its session's when it is a sub tab of one, whatever
@@ -311,7 +313,11 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
       case ViewType.SHELL:
       case ViewType.VIBE:
         // Step 3 ran in the dispatcher, before the tab was minted.
-        await loadShellRoute(dock.pointer, context.requestPath, processRouteCarry(dock, { resolved: true }));
+        await loadShellRoute(
+          dock.pointer,
+          context.requestPath,
+          processRouteCarry(dock, { resolved: true, newTab: context.newTab }),
+        );
         break;
       case ViewType.PROJECT:
         await loadProjectRoute(dock.pointer, { viewMode: dock.viewMode });

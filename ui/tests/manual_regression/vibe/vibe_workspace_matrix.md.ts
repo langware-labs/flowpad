@@ -544,7 +544,13 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       // History can revisit the document, but only the switch can undo Exit.
       await page.goBack();
       await expect(page).not.toHaveURL(displayUrlRe(fixture.projectId, fixture.processId));
-      await expect.poll(nested).toEqual([false]);
+      // Back may resolve the file by entity ID: that tab takes the slot and the session-suffixed one is folded
+      // behind it, so look for the document in either form.
+      const documentTabs = async () =>
+        (await listTabs(request)).filter(
+          (row) => row.pointer?.includes(fixture.projectId) && row.pointer.includes('/editor/markdown/'),
+        );
+      await expect.poll(async () => (await documentTabs()).map((t) => !!t.parent_tab_id)).toEqual([false]);
       await page.locator(`[data-terminal-target="shell|agentic_process-${fixture.processId}"]`).click();
       await expect(sw).toHaveAttribute('data-vibe-mode', 'off');
       await sw.click();

@@ -42,6 +42,9 @@ ACK_KIND = FlowMessageKind.SEALED_ACK.value
 PENDING_KIND = FlowMessageKind.SEALED_PENDING.value
 REQUEST_KIND = FlowMessageKind.SEALED_REQUEST.value
 NOTE_KIND = FlowMessageKind.SEALED_NOTE.value
+#: Said when a conversation's sealed values changed (one arrived, was sent or answered here, or was withdrawn): its
+#: card is read again. The TypeScript side is ``SEALED_CHANGED_TAG`` (``credentials-service.ts``).
+CHANGED_TAG = "sealed_values.changed"
 #: A device rotates its keys this often; the retired keys stay until what was sealed to them expired.
 ROTATE_AFTER = timedelta(days=30)
 DEVICE_KEYS = "device_keys"
@@ -70,21 +73,32 @@ def _hub():
     return HubProxy, BuiltinEntityType
 
 
+def sealed_changed(conversation_id: str) -> None:
+    """Tell every open window to read the conversation's sealed-values card again (:data:`CHANGED_TAG`)."""
+    from flow_sdk.tags import emit_tag, target_of  # noqa: PLC0415
+
+    emit_tag(CHANGED_TAG, target_of("conversation", conversation_id), {})
+
+
+#: The conversation of each hub-only message a card here was drawn from: the hub's removal names the message alone.
+_drawn_from: dict[str, str] = {}
+
+
+def on_message_removed(message_id: str) -> None:
+    """The hub removed a message: when a card here was drawn from it (its sender withdrew it), read that card again."""
+    conversation_id = _drawn_from.pop(message_id, None)
+    if conversation_id is not None:
+        sealed_changed(conversation_id)
+
+
 async def on_sealed_arrival(conversation_id: str) -> None:
     """A hub-only secured-transfer message arrived live: answer any "get it" request this install owes (the sender
-    already approved the share), then refresh the conversation so its card re-reads the hub."""
+    already approved the share), then have the conversation's card read again."""
     try:
         await answer_requests(conversation_id)
     except Exception:  # noqa: BLE001 — retried by the next arrival and by the catch-up after sign-in
         logger.info("[sealed] could not answer requests in %s", conversation_id, exc_info=True)
-    try:
-        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
-
-        conv = await Conversation.get_one({"id": conversation_id})
-        if conv is not None:
-            await conv.notify_updated()
-    except Exception:  # noqa: BLE001 — a missed refresh is repaired by the next open
-        logger.debug("[sealed] could not refresh conversation %s", conversation_id, exc_info=True)
+    sealed_changed(conversation_id)
 
 
 # ── this install's keys ─────────────────────────────────────────────────────
@@ -442,6 +456,7 @@ class _Snapshot:
     @classmethod
     async def read(cls, conversation_id: str) -> "_Snapshot":
         messages = await _hub_messages(conversation_id)
+        _drawn_from.update({str(m["id"]): conversation_id for m in messages if FlowMessageKind.hub_only(m.get("kind"))})
         has_sealed = any(m.get("kind") == SEALED_KIND for m in messages)
         keys = await member_keys(conversation_id) if has_sealed else {}
         return cls(conversation_id, messages, _acks(messages), keys)
@@ -541,6 +556,7 @@ async def _seal_and_post(
         meta["typed"] = True
     await _post(conversation_id, SEALED_KIND, meta)
     _record_sent(env.transfer_id, conversation_id, users, env.expires_at)
+    sealed_changed(conversation_id)
     return env.transfer_id
 
 
@@ -571,6 +587,7 @@ async def _promise(conversation_id: str, credential_typeid: str, users: list[str
                                 "recipients": users, "answered": [], "root": root, "expires_at": expires,
                                 "message_id": str((msg or {}).get("id") or "")}  # fmt: skip
         _write_json("pending.json", pending)
+    sealed_changed(conversation_id)
     return transfer_id
 
 
@@ -663,6 +680,7 @@ async def get_secret(conversation_id: str, transfer_id: str) -> dict:
         write_instance_pref(PREF_SECURE_RECEIVING, True)
     await publish_device_key()
     await _post(conversation_id, REQUEST_KIND, {"transfer_id": transfer_id})
+    sealed_changed(conversation_id)
     await _note(conversation_id, f"{_my_name()} shared public key for secured transfer", meta.get("root"))
     return {"requested": transfer_id}
 
@@ -881,6 +899,7 @@ async def _answer(conversation_id: str, transfer_id: str, outcome: str) -> None:
 async def _ack(conversation_id: str, transfer_id: str, outcome: str, **extra: str) -> None:
     await _post(conversation_id, ACK_KIND, {"transfer_id": transfer_id, "outcome": outcome,
                                             "at": _now().isoformat(timespec="seconds"), **extra})  # fmt: skip
+    sealed_changed(conversation_id)
 
 
 async def _validate(conversation_id: str, transfer_id: str, spec, project=None) -> str:
@@ -932,6 +951,7 @@ async def track_vault_share(credential_typeid: str, conversation_id: str) -> dic
     sent = _read_json("sent.json")
     sent[tid] = {"conversation_id": conversation_id, "recipients": users, "expires_at": None, "route": VAULT_ROUTE}
     _write_json("sent.json", sent)
+    sealed_changed(conversation_id)
     return {"transfer_id": tid, "recipients": users}
 
 
@@ -959,6 +979,7 @@ async def report_fetched(conversation_id: str, spec, project=None) -> str:
 
 
 __all__ = [
+    "CHANGED_TAG",
     "KeychainKeyStore",
     "decline",
     "answer_pending",
@@ -972,10 +993,12 @@ __all__ = [
     "incoming",
     "key_info",
     "member_keys",
+    "on_message_removed",
     "on_sealed_arrival",
     "publish_device_key",
     "receivers",
     "seal_credential",
+    "sealed_changed",
     "sent_status",
     "set_key_store",
     "state",

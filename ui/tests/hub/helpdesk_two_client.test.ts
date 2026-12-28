@@ -7,9 +7,9 @@
  * Proves the v1 contract AND the authorization hardening:
  *   1. The guest opens a ticket via `askForHelp` (to a desk) — routed through the
  *      hub help desk project, landing locally as a `kind=helpdesk`, remote
- *      conversation. The guest gets only a minimal `guest` role on it.
- *   2. A guest CANNOT enumerate the staff queue (`helpdesk_conversations`) or
- *      resolve anyone via the `members` lookup — the `guest` role grants neither.
+ *      conversation. The guest gets `reader` + `runner` on it.
+ *   2. A guest CANNOT enumerate the staff queue (`helpdesk_conversations`), and
+ *      the `members` lookups answer masked: nobody but the guest is named.
  *      (This is the exposure that the old `authenticated_role` broadcast opened;
  *      these assertions need only the guest and always run.)
  *   3. Staff (owner/member of the desk project — provisioned for this run via
@@ -37,6 +37,7 @@ import {
   HELPDESK_DISPLAY_NAME,
   hubLogin,
   HUB_URL,
+  type HubLoginResult,
 } from './_hub';
 import { pollUntil } from './_matrix';
 import {
@@ -46,6 +47,14 @@ import {
   instanceAvailable,
   type ResolvedInstance,
 } from './_instances';
+
+/** A row of the hub's `members` / `list_members` answer. */
+interface RosterRow {
+  id?: string | null;
+  user_id?: string | null;
+  name?: string | null;
+  user_email?: string | null;
+}
 
 let skipReason: string | null = null;
 let guest: ResolvedInstance;
@@ -107,6 +116,19 @@ beforeEach((context: any) => { console.error("PROBE skip", skipReason);
 const openedTickets: string[] = [];
 let disposeStaffDesk: (() => Promise<void>) | null = null;
 
+/** askForHelp returns once the request is written here; opening it on the hub follows. The guest's local
+ *  conversation turns remote when the hub has answered — only then is the guest a member of the ticket. */
+async function waitForTicketOnHub(convId: string): Promise<any> {
+  return pollUntil(
+    async () => {
+      const conv: any = await guest.sdk.Conversation.getById(convId);
+      return conv?.remote ? conv : null;
+    },
+    3_000,
+    'guest local helpdesk conversation, opened on the hub',
+  );
+}
+
 async function openTicket(text: string, deskProjectId?: string): Promise<{ conversation_id: string }> {
   const started = await guest.sdk.askForHelp({
     recipient: { kind: 'desk', ...(deskProjectId ? { desk_project_id: deskProjectId } : {}) },
@@ -133,21 +155,46 @@ afterAll(async () => {
   }
 });
 
+/** What the hub answers the holder of `token` for a roster read of the ticket (`members/<id>`, `list_members`). */
+async function readRoster(convId: string, suffix: string, token: string): Promise<RosterRow[]> {
+  const resp = await fetch(`${HUB_URL}/api/v1/graph/conversation/${convId}/${suffix}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(resp.status, suffix).toBe(200);
+  return ((await resp.json()) as { data: RosterRow[] }).data;
+}
+
+/** The guest's view of the ticket's people: themselves, and everyone else as ONE desk row with no id and no email. */
+async function expectStaffMasked(convId: string, guestAuth: HubLoginResult, staffId: string): Promise<void> {
+  // Looking up another person — a real staffer — reads as no membership at all.
+  expect(await readRoster(convId, `members/${staffId}`, guestAuth.token)).toEqual([]);
+
+  const listed = await readRoster(convId, 'list_members', guestAuth.token);
+  expect(listed).toHaveLength(2);
+  expect(listed[0].user_id).toBe(guestAuth.user.id);
+  expect(listed[1].name).toBe(HELPDESK_DISPLAY_NAME);
+  expect(listed[1].user_id ?? null).toBeNull();
+  expect(listed[1].id ?? null).toBeNull();
+  expect(listed[1].user_email ?? null).toBeNull();
+  expect(JSON.stringify(listed), 'no staff identity leaves the hub').not.toContain(staff.email);
+}
+
 describe('help desk — authorization', () => {
   it('a ticket guest cannot enumerate the queue or resolve members (exposure closed)', async () => {
     const ts = Date.now();
     const started = await openTicket(`negative-probe ${ts}`);
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
+    await waitForTicketOnHub(convId);
 
     const guestAuth = await hubLogin(guest.email, guestPassword);
     const authHeader = { Authorization: `Bearer ${guestAuth.token}` };
 
-    // The guest holds only the `guest` conversation role (read + add_message +
-    // leave). It does NOT allow `helpdesk_conversations` on the project, so the
-    // guest — an authenticated non-member — must be denied the staff queue.
-    // Denials surface as 401/403 (this hub returns 401 for "no authorizing
-    // role on target"); either is a hard deny.
+    // The guest holds `reader` + `runner` on their ticket: nothing on the desk project, so the staff queue
+    // is denied, and a roster that is answered but MASKED — every other person is one row under the desk's
+    // name, so a wire `sender_id` never resolves to a staffer's real name/email.
+    // Denials surface as 401/403 (this hub returns 401 for "no authorizing role on target"); either is a
+    // hard deny.
     const denied = [401, 403];
     const queueResp = await fetch(
       `${HUB_URL}/api/v1/graph/project/${helpdeskProjectId}/helpdesk_conversations`,
@@ -156,21 +203,13 @@ describe('help desk — authorization', () => {
     expect(queueResp.ok).toBe(false);
     expect(denied).toContain(queueResp.status);
 
-    // The `guest` role also does NOT allow the members lookup, so the guest
-    // cannot turn a wire `sender_id` into a staffer's real name/email — even on
-    // their OWN ticket. (Probe an arbitrary id; denial is role-level, not id-level.)
-    const membersResp = await fetch(
-      `${HUB_URL}/api/v1/graph/conversation/${convId}/members/${guestAuth.user.id}`,
-      { headers: authHeader },
-    );
-    expect(denied).toContain(membersResp.status);
+    // Their own membership is theirs to read.
+    const own = await readRoster(convId, `members/${guestAuth.user.id}`, guestAuth.token);
+    expect(own.map((m) => m.user_id)).toEqual([guestAuth.user.id]);
 
-    // list_members is likewise outside the guest role.
-    const listResp = await fetch(
-      `${HUB_URL}/api/v1/graph/conversation/${convId}/list_members`,
-      { headers: authHeader },
-    );
-    expect(denied).toContain(listResp.status);
+    // No staffer is in this ticket yet; the third test repeats this once one is.
+    const staffAuth = await hubLogin(staff.email, staffPassword);
+    await expectStaffMasked(convId, guestAuth, staffAuth.user.id);
   });
 
   // The canonical queue is readable only by staff the hub was started with (HELPDESK_STAFF_EMAILS): a hub started
@@ -211,16 +250,8 @@ describe('help desk — authorization', () => {
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
 
-    // It lands locally as a hub-mirrored helpdesk ticket. askForHelp returns once the request is
-    // written here; delivery (stage 0 opens it on the hub) follows, so wait for it to go remote.
-    const guestConv: any = await pollUntil(
-      async () => {
-        const conv: any = await guest.sdk.Conversation.getById(convId);
-        return conv?.remote ? conv : null;
-      },
-      3_000,
-      'guest local helpdesk conversation, opened on the hub',
-    );
+    // It lands locally as a hub-mirrored helpdesk ticket.
+    const guestConv = await waitForTicketOnHub(convId);
     expect(guestConv.kind).toBe('helpdesk');
     const guestHubId: string = guestConv.created_by; // guest's hub id (initiated_by)
 
@@ -248,6 +279,11 @@ describe('help desk — authorization', () => {
       'ticket shows picked_up in queue',
     );
     expect(afterPickup.picked_up).toBe(true);
+
+    // The staffer is in the ticket now, and reads so themselves — the guest still sees only the desk.
+    const seated = await readRoster(convId, `members/${staffAuth.user.id}`, staffAuth.token);
+    expect(seated.map((m) => m.user_id)).toEqual([staffAuth.user.id]);
+    await expectStaffMasked(convId, await hubLogin(guest.email, guestPassword), staffAuth.user.id);
 
     // 4. Staff reply — posted directly to the hub. Masking happens in the hub's
     //    add_message_action, whose response returns the stored (masked) FM.

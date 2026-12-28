@@ -790,6 +790,16 @@ Forwarded to the app. A page asks for the dependencies with `now=1` and is answe
 such a resolve fetches and indexes; `onProjectDependenciesChanged` in the TypeScript SDK then has it ask again, on this
 event and after a reconnect. A page that was not answered in the middle of one asks nothing.
 
+## `sealed_values.changed` — a conversation's sealed values changed
+
+| site | tag | target | data |
+|---|---|---|---|
+| `secrets/sealed_transfer.py` `sealed_changed`: a sealed message arrived, was sent or answered here or from another of this person's computers, or was withdrawn | `sealed_values.changed` | `conversation:<id>` | `{}` — no name, no value |
+
+Forwarded to the app (`FORWARDED_TAG_PATTERNS`): `credentialsService.onSealedChanged` has the conversation's card read
+again, on this event and after a reconnect. The conversation itself is not announced, so nothing else reads. See
+[secret_share](secret_share.md).
+
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 
 | site | tag | target | data |

@@ -2647,7 +2647,7 @@ async def _runtime_generation(tab: Tab, target: Entity) -> str | None:
         shell = await Shell.get_by_id(target.shell_id) if target.shell_id else None
         pid = ap.prompt_worker_pid(target.id)
         running = (
-            ap.prompt_worker_active(target.id) or ap.prompt_worker_parked(target.id)
+            ap.prompt_worker_active(target.id) or ap.prompt_worker_has_background_work(target.id)
             or ap.prompt_task_active(target.id) or has_worker(target.status, pty_mode=target.pty_mode)
             or target.status == READY_BACKGROUND or family(target.status) == "waiting"
         )

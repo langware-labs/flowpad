@@ -618,7 +618,7 @@ class HubWsBridge:
         parent_conv_id: Optional[str] = None,
     ) -> None:
         """CREATE → materialize locally + auto-ack delivery. UPDATE → status sync."""
-        from flow_sdk.builtin.flow_message import FlowMessage
+        from flow_sdk.builtin.flow_message import FlowMessage, FlowMessageKind
         from flow_sdk.builtin.user import User
 
         if op == "create":
@@ -720,15 +720,14 @@ class HubWsBridge:
                             conversation_id,
                         )
                         return
-                    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
-                    from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
-
                     if FlowMessageKind.hub_only(str(payload.get("kind") or "")):
-                        # Never a local row (materialize refuses it); the conversation's sealed-values card re-reads.
+                        # Never a local row (materialize refuses it): only the conversation's sealed-values card reads again.
                         from flow_sdk.secrets.sealed_transfer import on_sealed_arrival  # noqa: PLC0415
 
                         await on_sealed_arrival(conversation_id)
                         return
+                    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
+
                     materialized = await materialize_flow_message(
                         payload,
                         conversation_id=conversation_id,
@@ -842,6 +841,12 @@ class HubWsBridge:
                         fm_id,
                         _err,
                     )
+                    # The hub says it once, and a message that was not stored is listed nowhere here: read the
+                    # conversation from the hub now, not at the next reconnect.
+                    if not self.conversation_materialization_suppressed(conversation_id):
+                        from flow_sdk.app.actions.flow_message_action import _fetch_conversation_messages
+
+                        await _fetch_conversation_messages(conversation_id, someone_typeid)
 
             persist = asyncio.create_task(_persist_inbound())
             self._inbound_persists[fm_id] = persist
@@ -889,6 +894,14 @@ class HubWsBridge:
             return
 
         if op == "update":
+            if FlowMessageKind.hub_only(str(data.get("kind") or "")):
+                # What this person sent, from here or from another of their computers: the hub confirms a send to
+                # all of them with an UPDATE, and gives them no CREATE.
+                if parent_conv_id:
+                    from flow_sdk.secrets.sealed_transfer import sealed_changed  # noqa: PLC0415
+
+                    sealed_changed(parent_conv_id)
+                return
             pending = self._inbound_persists.get(fm_id)
             if pending is not None and not pending.done():
                 # The CREATE is still persisting. Dropping this UPDATE lost the
@@ -902,15 +915,18 @@ class HubWsBridge:
                 return
             existing = await FlowMessage.get_one({"id": fm_id})
             if existing is None:
-                # A graph requester can act directly on the hub. Its own replies and
-                # lifecycle events arrive as a full UPDATE, with no preceding local send.
-                from flow_sdk.cli.app_config import graph_principal
+                # What this principal sent from elsewhere (the browser, another computer; a graph
+                # requester acts directly on the hub) arrives only as a full UPDATE: the hub gives
+                # the sender no CREATE. A send from here has its row before the hub hears of it.
+                from flow_sdk.cli.app_config import get_principal, graph_principal
+                from flow_sdk.cli.auth.credentials import credential_id
 
                 graph = graph_principal()
+                me = graph["typeid"] if graph else credential_id(get_principal())
                 parent = parent_conv_id or data.get("conversation_id")
                 if (
-                    graph
-                    and data.get("sender_id") == graph["typeid"]
+                    me
+                    and data.get("sender_id") == me
                     and data.get("id") == fm_id
                     and "text" in data
                     and parent
@@ -919,8 +935,14 @@ class HubWsBridge:
                 ):
                     from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
 
+                    local_user = None if graph else await User.get_local()
                     await materialize_flow_message(
-                        data, conversation_id=parent, someone_typeid=graph["typeid"], remote=True
+                        data,
+                        conversation_id=parent,
+                        someone_typeid=me if graph else (local_user.typeid if local_user else None),
+                        # Its place in the conversation is when it was sent: a receipt can bring an old one.
+                        bundle_ts=str(data.get("created_date") or "") or None,
+                        remote=True,
                     )
                 return
             local_user = await User.get_local()
@@ -955,7 +977,7 @@ class HubWsBridge:
                 data = {**data, "issue_reply": issue}
                 fields = (*fields, "issue_reply", *(("text",) if isinstance(data.get("text"), str) else ()))
             # A guest message is screened and a steer is delivered on the hub: their metadata moves with them.
-            from flow_sdk.builtin.flow_message import FlowMessageKind, hub_refs  # noqa: PLC0415
+            from flow_sdk.builtin.flow_message import hub_refs  # noqa: PLC0415
             from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus  # noqa: PLC0415
 
             for kind, ref in hub_refs(data).items():
@@ -1088,6 +1110,9 @@ class HubWsBridge:
             return
 
         if op == "delete":
+            from flow_sdk.secrets.sealed_transfer import on_message_removed  # noqa: PLC0415
+
+            on_message_removed(fm_id)
             existing = await FlowMessage.get_one({"id": fm_id})
             conv_id = parent_conv_id or (getattr(existing, "conversation_id", None) if existing is not None else None)
             if existing is not None:
