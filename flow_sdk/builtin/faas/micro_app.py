@@ -149,8 +149,8 @@ class WebApp(SetupSkippable, Entity):
         """``POST micro_app/<id>/fix`` — a person's Fix it: bring the app up again; the fixer may run again."""
         from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
         from flow_sdk.core.webapp import coordinator, record  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.webapp_lifecycle_spec import FailureCode  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.webapp_lifecycle_spec import FailureCode  # noqa: PLC0415
 
         failure = record.read(str(self.id)).failure
         if failure is not None and failure.code is FailureCode.APPROVAL_NEEDED:
