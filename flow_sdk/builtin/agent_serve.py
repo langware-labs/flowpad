@@ -1845,6 +1845,9 @@ def outbox_files(outbox) -> list[str]:
 
 
 def _sender_line(sender: str, sender_id: str) -> str:
+    """Who sent a message. The sender picks both strings and this line can stand inside the runtime's own
+    ``<flowpad>`` element, so neither may hold a tag or start a line of its own."""
+    sender, sender_id = (" ".join(text.replace("<", "").replace(">", "").split()) for text in (sender, sender_id))
     return f"sender: {sender or sender_id}" + (f" (id: {sender_id})" if sender and sender_id else "")
 
 
