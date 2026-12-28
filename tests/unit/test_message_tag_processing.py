@@ -711,3 +711,17 @@ async def test_run_on_existing_of_an_archive_rule_takes_what_is_still_in_the_str
     assert len(await processing.existing_targets(str(archives.id))) == 1
     both = await rule(tag, then={"steps": [{"id": "r", "ref": "mark-message-read"}, {"id": "a", "ref": "archive-conversation"}]})
     assert len(await processing.existing_targets(str(both.id))) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_message_tag_rule_stops_at_its_fire_cap(explicit_drain):
+    tag, runs, statuses = f"qa.{mint_uuid()}", [], []
+    await rule(tag, lambda *_: runs.append(1), max_fires_per_minute=2)
+    for n in range(3):  # three tagged messages inside one minute
+        message = await FlowMessage(text=f"incoming {n}").save()
+        await processing.change_tags(message.id, add=[tag])
+        await processing.process_message(message.id)
+        entry = (await FlowMessage.get_by_id(message.id)).message_processing.queue[0]
+        statuses.append((entry.status, entry.error))
+    assert len(runs) == 2
+    assert statuses == [("succeeded", ""), ("succeeded", ""), ("skipped", "storm")]

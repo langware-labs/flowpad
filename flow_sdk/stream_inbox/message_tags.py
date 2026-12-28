@@ -519,7 +519,11 @@ async def process_message(message_id: str) -> None:
             cause = await message_event(message)
             token = automation_assignment.set((message_id, entry.trigger_id, entry.run_id, entry.tag))
             try:
-                result = await tag_triggers._run_tag_fire(rule, cause, None, is_test=False, run_id=entry.run_id)
+                # The rule's own per-minute cap, as on the bus path: this queue is the other way a rule runs.
+                if tag_triggers._storm_allows(rule, rule.max_fires_per_minute, cause):
+                    result = await tag_triggers._run_tag_fire(rule, cause, None, is_test=False, run_id=entry.run_id)
+                else:
+                    result = {"reason_code": "storm"}
                 status = "failed" if result.get("error") else "succeeded" if result.get("accepted") else "skipped"
                 error = result.get("error") or result.get("reason_code") or ""
                 if result.get("agentic_process_id") and not rule.then:
