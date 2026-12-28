@@ -210,14 +210,15 @@ describe('the tag itself', () => {
     const rename = vi.spyOn(Tag, 'rename');
     const { user, onRenamed } = mount();
     await openForm(user);
-    await user.type(screen.getByLabelText('Description'), 'Money back.');
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    expect(screen.queryByLabelText('Description')).toBeNull();
     await user.selectOptions(screen.getByTestId('tag-status'), 'proposed');
     expect(api.usage).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await closed();
     expect(api.edit).toHaveBeenCalledWith(
       REFUNDS,
-      { title: 'Refunds', description: 'Money back.', color: null, icon_key: null, status: 'proposed' },
+      { title: 'Refunds', description: null, color: null, icon_key: null, status: 'proposed' },
       'p1',
     );
     expect(rename).not.toHaveBeenCalled();

@@ -25,6 +25,7 @@ export function TagCard({ tag, type, onEditing, streamInbox }: CardProps) {
     return (
       <TagEditForm
         tag={tag}
+        details
         {...(streamInbox && { asks: t`When does a message belong here?`, fields: { stream_inbox: true } })}
         onSaved={(name) => {
           edit(false);

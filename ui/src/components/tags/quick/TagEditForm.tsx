@@ -123,13 +123,14 @@ export function TagDescription({ draft, onChange, testId, asks, readOnly }: Fiel
   );
 }
 
-/** What a tag says about itself, to change it. With `rename` its name too, everywhere it is used. */
+/** A tag, to change it: its name first. With `rename` the name can change, everywhere it is used. */
 export function TagEditForm({
   tag,
   project,
   asks,
   fields,
   rename,
+  details,
   onSaved,
   onCancel,
 }: {
@@ -142,6 +143,8 @@ export function TagEditForm({
   fields?: TagFields;
   /** The name can change. `before` runs first: what this place holds and has not saved yet. */
   rename?: { before?: () => Promise<unknown> };
+  /** The title and the description are edited here too: both are optional, so a quick edit leaves them out. */
+  details?: boolean;
   onSaved: (name: string) => void;
   onCancel: () => void;
 }) {
@@ -185,15 +188,14 @@ export function TagEditForm({
         if (e.key === 'Escape' && !save.isPending && e.currentTarget.contains(e.target as Node)) onCancel();
       }}
     >
-      <h2>
+      {/* An h2: the Tag Browser draws its lines to the card's heading (TagBrowserMap). */}
+      <h2 className="tag-name">
         <TagMark tag={draft} />
-        <TagTitle autoFocus draft={draft} onChange={setDraft} fallback={last} />
-      </h2>
-      <div className="tag-name">
         {rename ? (
           <span dir="ltr">
             {path && <code title={path}>{path}</code>}
             <input
+              autoFocus
               aria-label={t`Name`}
               data-testid="tag-edit-name"
               value={typed}
@@ -204,13 +206,18 @@ export function TagEditForm({
           <code dir="ltr">{name}</code>
         )}
         <TagStatusBadge status={draft.status} onChange={(next) => setDraft({ ...draft, status: next })} />
-      </div>
+      </h2>
       {renamed && !!usage.data?.count && (
         <p data-testid="tag-edit-places">
           <Plural value={usage.data.count} one="Renames it in # place" other="Renames it in # places" />
         </p>
       )}
-      <TagDescription draft={draft} onChange={setDraft} asks={asks} />
+      {details && (
+        <>
+          <TagTitle autoFocus draft={draft} onChange={setDraft} fallback={last} />
+          <TagDescription draft={draft} onChange={setDraft} asks={asks} />
+        </>
+      )}
       <TagError error={save.error} fallback={t`Could not save tag`} />
       <div className="tag-card-actions">
         <Popover>

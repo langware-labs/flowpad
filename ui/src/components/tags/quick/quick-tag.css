@@ -216,11 +216,16 @@
     gap: 8px;
     min-width: 0;
 
-    & > :first-child {
+    & > [dir='ltr'] {
       flex: 1;
       display: flex;
       align-items: center;
       min-width: 0;
+    }
+    /* The name as the form's heading; the card that only shows a tag keeps its small one. */
+    &:is(h2) > code {
+      font-size: 15px;
+      color: hsl(var(--foreground));
     }
     & > span > code {
       flex: 0 1 auto;
@@ -232,9 +237,8 @@
     & input {
       flex: 1 1 6em;
       min-width: 6em;
-      padding: 3px 6px;
       font:
-        11px ui-monospace,
+        14px ui-monospace,
         SFMono-Regular,
         Menlo,
         monospace;
