@@ -78,11 +78,15 @@ def cdp_up(port: object) -> bool:
 
 def _window_process(port: int) -> Optional[tuple[str, str, int]]:
     """``(executable, profile folder, pid)`` of the browser serving the debugging ``port`` — whoever
-    started it (a pinned port is reused when a person started a browser on it). Read off the
+    started it (a pinned port is reused when a person started a browser on it); None when none is found."""
+    return _launched_with(f"--remote-debugging-port={port}")
+
+
+def _launched_with(flag: str) -> Optional[tuple[str, str, int]]:
+    """``(executable, profile folder, pid)`` of the browser launched with ``flag``. Read off the
     process's own command line, the same way on every OS; None when none is found."""
     import psutil  # noqa: PLC0415
 
-    flag = f"--remote-debugging-port={port}"
     for proc in psutil.process_iter(["cmdline"]):
         line = proc.info.get("cmdline") or []
         # The browser itself, not one of its helpers (a renderer, the GPU process: ``--type=``),
@@ -327,6 +331,10 @@ def _start(own: OwnBrowser) -> AgentBrowserStatus:
         raise AgentBrowserError(f"NO_BROWSER: {own.app or 'a browser it can run'} is not installed")
     own.profile.mkdir(parents=True, exist_ok=True)
     port = own.port or free_port()
+    # A browser already open on the profile takes this launch as "open a tab" and never answers on
+    # the port: every ask would leave one more blank tab in it.
+    if held := _launched_with(f"--user-data-dir={own.profile}"):
+        raise AgentBrowserError(f"BROWSER_NOT_ANSWERING: the window open on this profile (pid {held[2]}) does not answer on 127.0.0.1:{port}; close it and ask again ({own.profile})")
     with open(own.folder / "browser.log", "w") as log:
         child = subprocess.Popen(
             [exe, f"--remote-debugging-port={port}", *_profile_args(own.profile),

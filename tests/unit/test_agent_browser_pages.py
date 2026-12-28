@@ -444,3 +444,16 @@ def test_a_launch_of_the_window_always_names_its_profile(tmp_path):
     (tmp_path / "Local State").write_text('{"profile": {"last_used": "Profile 1"}}')
     for os_name in ("mac", "linux", "windows"):
         assert "--profile-directory=Profile 1" in agent_browser._front_launch(exe, str(tmp_path), "", os_name)
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_a_window_that_does_not_answer_is_not_started_again(window, tmp_path):
+    """Its profile is open but it is not on the port asked: a second start would only add a blank tab to it
+    (a headless window shows none, so the refusal is what is checked)."""
+    from flow_sdk.core import browser_drivers
+    from flow_sdk.core.own_browsers import OwnBrowser
+
+    own = OwnBrowser(driver=browser_drivers.INTERNAL, name="t", app="", folder=tmp_path, profile=tmp_path, port=_free_port())
+
+    with pytest.raises(agent_browser.AgentBrowserError, match="BROWSER_NOT_ANSWERING"):
+        agent_browser._start(own)
