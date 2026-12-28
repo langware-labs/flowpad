@@ -184,8 +184,10 @@ def test_a_session_is_over_when_only_what_it_left_behind_runs() -> None:
 needs_bash = pytest.mark.skipif(sys.platform == "win32", reason="a bash script")
 TOOLS = {
     "uv": 'env > "$FLOW_HOME/env.tmp"; mv "$FLOW_HOME/env.tmp" "$FLOW_HOME/uv.env"',
+    "npm": ":",
+    "node": 'printf %s "$1" > "$FLOW_HOME/node.tmp"; mv "$FLOW_HOME/node.tmp" "$FLOW_HOME/vite.started"',
     "lsof": "exit 1",  # nobody listens anywhere
-    **dict.fromkeys(("npm", "curl", "sleep", "ps"), ":"),
+    **dict.fromkeys(("curl", "sleep", "ps"), ":"),
 }
 
 
@@ -229,6 +231,16 @@ def test_launch_records_the_session_whose_end_ends_the_instance(tmp_path, name, 
     while not started.exists():
         time.sleep(0.01)
     assert WORKER_ENV not in started.read_text()  # nobody in a terminal there is a worker
+
+
+@needs_bash
+def test_the_frontend_of_an_instance_has_a_heap_limit(tmp_path) -> None:
+    """2026-12-28: six dev servers held 11 GB, most of it garbage node had no reason to collect."""
+    _script(tmp_path, "launch", "x-71", "--no-signup")
+    started = tmp_path / "vite.started"
+    while not started.exists():
+        time.sleep(0.01)
+    assert started.read_text() == "--max-old-space-size=768"
 
 
 @needs_bash
