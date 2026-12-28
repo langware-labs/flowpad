@@ -38,6 +38,8 @@ electron/
   ├── preload.js                    # Context bridge (IPC security layer)
   ├── uv-manager.js                # Installs/manages Python backend via uv + flow CLI
   ├── loading.html                  # Splash screen shown while backend starts
+  ├── eula.html, eula-renderer.js   # First-launch Terms / EULA / Privacy Policy screen
+  ├── eula-gate.js                  # When the EULA screen is shown (versions from langware.ai/legal/index.json)
   ├── package.json                  # Scripts, dependencies
   ├── electron-builder.json         # Platform-specific packaging config
   ├── electron-builder.config.cjs   # Config wrapper (custom sign function)
@@ -61,7 +63,9 @@ pyproject.toml                      # Python package config (published to PyPI a
 ```
 1. User launches app
 2. Electron main process starts (main.js)
-3. BrowserWindow created, loading.html displayed (splash screen)
+3. BrowserWindow created, loading.html displayed (splash screen). The legal index read starts here too.
+3a. EULA gate (eula-gate.js): unless the user accepted the current Terms of Use, EULA and Privacy Policy, eula.html is shown;
+    I Agree continues, Decline or closing the window quits. Nothing below starts before it. Deep links wait.
 4. Check MINIHUB_DEV env var:
    - Dev mode (true):  Assume backend running externally
    - Prod mode (false): Run uv-based install and start:

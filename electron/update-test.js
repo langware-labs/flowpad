@@ -16,6 +16,8 @@
  *     move    — macOS: the app runs from a transient place     ("Move to Applications" / "Not now")
  *     restart — an update set is ready: "Update Ready" ("Restart" applies it / "Later" leaves the toast unshown)
  *     engine  — the recovery's pre-start engine question  ("Upgrade" / "Later")
+ *     eula    — the first-launch Terms / EULA / Privacy Policy screen   ("I Agree" / "Decline", which quits); a harness on a
+ *               fresh profile must script eula=accept or the launch stops at that screen
  *   Accepted values: accept|update|upgrade|restart|yes|0 → button 0; anything else → button 1. An UNSCRIPTED
  *   prompt answers button 1 (defer), so a harness run can never hang on an unexpected native dialog — except
  *   `restart`: unscripted, the real "Update Ready" toast is shown (it blocks nothing), so a run can click it.
