@@ -12,7 +12,9 @@ from types import SimpleNamespace
 import pytest
 
 from flow_sdk.app.actions import flow_message_action
-from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.builtin.conversation import Conversation
+from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.cloud_client.hub_proxy import HubError, HubProxy
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 
 
@@ -101,3 +103,47 @@ async def test_message_sync_materializes_exact_assigned_conversation_after_misse
         ("messages", conv_id),
         ("context", conv_id),
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_message_sync_reads_the_hub_only_for_a_message_that_is_not_here(bootstrapped_client, monkeypatch):
+    conv = await Conversation(title="missing-message", remote=True).save()
+    stored = await FlowMessage(conversation_id=conv.id, text="here", remote=True).save()
+    pulled: list[str] = []
+
+    async def fake_fetch(target_id, _someone_typeid):
+        pulled.append(target_id)
+
+    monkeypatch.setattr(flow_message_action, "_fetch_conversation_messages", fake_fetch)
+    monkeypatch.setattr(flow_message_action, "_sync_shared_context_subtree", fake_fetch)
+
+    async def sync(*missing: str) -> dict:
+        body = {"conversation_id": conv.id, "missing": list(missing)}
+        return (await bootstrapped_client.post("/api/v1/graph/conversation-message-sync", json=body)).json()["data"]
+
+    assert await sync(stored.id) == {"conversation_id": conv.id, "skipped": "present"}
+    assert pulled == []
+    assert await sync(stored.id, "20000000-0000-4000-8000-000000000002") == {"conversation_id": conv.id}
+    assert pulled == [conv.id, conv.id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_message_sync_fails_when_the_hub_could_not_be_read_for_a_missing_message(bootstrapped_client, monkeypatch):
+    conv = await Conversation(title="hub-down", remote=True).save()
+
+    async def hub_down(*_args, **_kwargs):
+        raise HubError(503, "hub is down")
+
+    async def no_hub_answer(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(hub_down))
+    monkeypatch.setattr(HubProxy, "try_call", staticmethod(no_hub_answer))
+    response = await bootstrapped_client.post(
+        "/api/v1/graph/conversation-message-sync",
+        json={"conversation_id": conv.id, "missing": ["20000000-0000-4000-8000-000000000003"]},
+    )
+    # An HTTP error, not only a FAIL body: that is what the page's call throws on.
+    assert response.status_code == 500 and response.json()["status"] == "FAIL", response.text

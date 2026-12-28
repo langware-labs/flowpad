@@ -24,6 +24,7 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TabStrip } from '@src/components/tabs/TabStrip';
 import { isTypeIdLikeName } from '@src/components/terminal/rename-rules';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { NavigationActions } from '@src/navigation/NavigationActions';
 import { landAfterClose } from '@src/tabs/project-entry';
 import { useTabCloser } from '@src/tabs/tab-close-request';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -177,7 +178,9 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     (keys: string[]) => {
       const closing = keys.map((k) => tabByKey.get(k)).filter((t): t is Tab => t != null);
       void closeFromUI(closing, () => {
-        if (keys.some((k) => isCurrentTab(k))) navigateAfterClose(closing);
+        if (!keys.some((k) => isCurrentTab(k))) return undefined;
+        navigateAfterClose(closing);
+        return NavigationActions.whenSettled();
       }, projectId);
     },
     [tabByKey, isCurrentTab, navigateAfterClose, projectId],

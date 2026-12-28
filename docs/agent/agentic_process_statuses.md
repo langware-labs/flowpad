@@ -108,9 +108,12 @@ background work running in stays alive after it answers (see the glossary's
 (worker registered, turn task still running) are ignored while the worker is
 `parked`, and `busy` is false. Without that the chat read "working" for as long as
 the background work ran, a message the user typed waited in the queue until it
-ended, and the report of the work finishing could not reach them. The serialized
+ended, and the report of the work finishing could not reach them. The same holds for a
+worker that stays only until the session's title is made, and for either one while its
+process exits. The serialized
 `background_work` field says *why* a not-busy process still holds a worker; the UI
-reads it for the "Background tasks" chip and its stop button (`stop-background`).
+reads it for the "Background tasks" chip and its stop button (`stop-background`). It is
+false for a worker that only waits for the title.
 
 `is_turn_busy` is the single source consumed by:
 - the serialized `busy` field (`busy` ⇔ `is_turn_busy`),

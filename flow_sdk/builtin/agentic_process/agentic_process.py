@@ -363,16 +363,35 @@ def prompt_worker_parked(process_id: str) -> bool:
     """True while a print-mode worker is alive but idle between turns (see ``worker_turns``).
 
     It stays registered — exit and cancel still find it — but it is waiting on background
-    work, not running a turn, so it must not read as one: ``busy`` is false and a new
-    message goes to this same process.
+    work or the session's title, not running a turn, so it must not read as one: ``busy`` is
+    false and a new message goes to this same process.
     """
     return bool(getattr(_PROMPT_WORKERS.get(process_id), "parked", False))
+
+
+def prompt_worker_has_background_work(process_id: str) -> bool:
+    """Parked on work the agent started, which ends with the process. A worker that only waits for the
+    session's title has none."""
+    return prompt_worker_parked(process_id) and not getattr(
+        _PROMPT_WORKERS.get(process_id), "parked_for_title", False
+    )
+
+
+def prompt_worker_between_turns(process_id: str) -> bool:
+    """The worker's turn has ended, whether its process is parked, exiting or already gone."""
+    turns = worker_turns_for(process_id)
+    return prompt_worker_parked(process_id) or (turns is not None and turns.between_turns)
+
+
+def prompt_worker_finishing(process_id: str) -> bool:
+    """The turn has ended and the process holds no work: it waits for the title, or is on its way out."""
+    return prompt_worker_between_turns(process_id) and not prompt_worker_has_background_work(process_id)
 
 
 def prompt_task_active(process_id: str) -> bool:
     """A headless turn's task is still running its tail (slot release, turn-end bookkeeping)."""
     task = _PROMPT_TASKS.get(process_id)
-    return task is not None and not task.done() and not prompt_worker_parked(process_id)
+    return task is not None and not task.done() and not prompt_worker_between_turns(process_id)
 
 
 async def selected_worker_type() -> "str | None":
@@ -413,7 +432,9 @@ def prompt_worker_active(process_id: str) -> bool:
     worker exists; worker registration then keeps every serializer's ``busy``
     projection true until the driver has emitted its final FlowData.
     """
-    return process_id in _PROMPT_ADMISSIONS or (process_id in _PROMPT_WORKERS and not prompt_worker_parked(process_id))
+    return process_id in _PROMPT_ADMISSIONS or (
+        process_id in _PROMPT_WORKERS and not prompt_worker_between_turns(process_id)
+    )
 
 
 def any_prompt_in_flight() -> bool:
@@ -424,8 +445,10 @@ def any_prompt_in_flight() -> bool:
     keep-alive loop, which must hold a sandbox awake while an agent works in it
     unattended. A native-xterm turn is not seen here -- it holds no lock -- but a
     person is typing into it, and that is reported as user activity instead.
+    A worker that only waits for its session's title does no work to stay awake for.
     """
-    return bool(_PROMPT_ADMISSIONS or _PROMPT_WORKERS) or any_keyed_lock_held(_PROMPT_LOCKS)
+    working = any(not prompt_worker_finishing(process_id) for process_id in _PROMPT_WORKERS)
+    return bool(_PROMPT_ADMISSIONS) or working or any_keyed_lock_held(_PROMPT_LOCKS)
 
 
 def try_admit_prompt(process_id: str) -> object | None:
@@ -2211,6 +2234,7 @@ class AgenticProcess(Entity):
         (e.g. two browser tabs) can't both run recovery from stale process
         snapshots and double-spawn Claude.
         """
+        await self._end_finishing_worker()  # two processes must not hold one session
         t_lock = time.monotonic()
         async with keyed_loop_lock(_OPEN_LOCKS, str(self.id)):
             toplog.log(
@@ -2753,6 +2777,22 @@ class AgenticProcess(Entity):
             if worker is not None:
                 unregister_prompt_worker(self.id, worker)
 
+    async def _wait_for_finishing_worker(self) -> None:
+        """Until the print-mode process of a finished turn is gone, so the next worker can take its place.
+
+        Its stdin is closed or it was stopped, so this is the exit itself, not a wait for work."""
+        task = _PROMPT_TASKS.get(self.id)
+        if prompt_worker_finishing(self.id) and task is not None and task is not asyncio.current_task():
+            await asyncio.wait({task})
+
+    async def _end_finishing_worker(self) -> None:
+        """End a print-mode process that stayed after its turn only for the session's title."""
+        if prompt_worker_finishing(self.id):
+            worker = _PROMPT_WORKERS.get(self.id)
+            if worker is not None and prompt_worker_parked(self.id):
+                await worker.stop_parked()
+            await self._wait_for_finishing_worker()
+
     @action.post(action_name="exit")
     async def exit(self) -> ApiSuccessResponse | ApiFailResponse:
         """Kill worker process but keep shell entity alive (status=stopped). Use before restart."""
@@ -2942,8 +2982,9 @@ class AgenticProcess(Entity):
             return await self._enter_cli_mode()
         # A print-mode worker parked on background work still has the session open: a
         # terminal started now would resume the same session beside it. The same wait
-        # as the other direction — the work, not the turn, is what is still running.
-        if prompt_worker_parked(self.id):
+        # as the other direction — the work, not the turn, is what is still running. One that
+        # only waits for the session's title is ended by ``start_pty``.
+        if prompt_worker_has_background_work(self.id):
             return ApiFailResponse(message=BACKGROUND_TASKS_RUNNING, status_code=409)
         # INTERACTIVE: locked start_pty (not _perform_open) so a watchdog race
         # can't double-spawn. Connection id is the one request-scoped value the
@@ -4475,24 +4516,61 @@ class AgenticProcess(Entity):
 
     # ── Execution ─────────────────────────────────────────────────────────────
 
-    async def _deliver_to_parked_worker(self, message: str, *, sink: "StreamingResponseHandler | None" = None) -> bool:
-        """Hand ``message`` to this process's worker if it is parked on background work.
+    async def _deliver_to_parked_worker(
+        self,
+        message: str,
+        *,
+        sink: "StreamingResponseHandler | None" = None,
+        permission_mode: str | None = None,
+    ) -> bool:
+        """Hand ``message`` to this process's worker if it is parked.
 
-        A print-mode worker the agent left background work running in stays alive between
-        turns (see ``worker_turns``). The message goes to THAT process — answered in about a
+        A print-mode worker the agent left background work running in, or whose session title is
+        still to come, stays alive between turns (see ``worker_turns``). The message goes to THAT process — answered in about a
         second while the work carries on — rather than waiting for the work to end or starting
         a second CLI on the same session. ``sink`` is the response stream of the request that
         sent it; a delivery with none (the queue's) is followed through the transcript.
-        False when no worker is parked: the caller starts one as usual.
+        False when no worker is parked: the caller starts one as usual (one on its way out is
+        gone by then).
 
-        The per-turn permission mode cannot change on a live CLI, so a delivered message runs in
-        the mode the worker started with.
+        The launch options (permission mode, model, tools, instructions) cannot change on a live CLI,
+        so a message delivered to a worker with background work runs with those the worker started
+        with. One that only waits for the title is not worth that: a message with other options ends
+        it and starts its own worker.
         """
+        if prompt_worker_finishing(self.id) and await self._launch_options_changed(permission_mode):
+            await self._end_finishing_worker()
         turns = worker_turns_for(self.id)
-        if turns is None or not prompt_worker_parked(self.id):
-            return False
-        composed = self.driver.compose_prompt(message, self.get_agents_json())
-        return await turns.deliver(composed, sink)
+        delivered = False
+        if turns is not None and prompt_worker_parked(self.id):
+            composed = self.driver.compose_prompt(message, self.get_agents_json())
+            delivered = await turns.deliver(composed, sink)
+        if not delivered:
+            await self._wait_for_finishing_worker()
+        return delivered
+
+    def turn_launch_options(self, permission_mode: str, instructions: str | None) -> str:
+        """What a print-mode worker started now is started with, as one comparable value.
+
+        The restart snapshot, with this turn's own permission mode and its composed instructions. The
+        session id is left out: a worker's first report can change it, and that is the same session."""
+        snapshot = self._restart_snapshot_payload()
+        generic = {k: v for k, v in snapshot["generic"].items() if k != "session_id"}
+        worker = {k: v for k, v in snapshot["worker"].items() if k not in ("session_id", "permission_mode")}
+        turn = {"permission_mode": permission_mode, "instructions": instructions}
+        return self._restart_snapshot({"generic": generic, "worker": worker, "turn": turn})
+
+    async def _launch_options_changed(self, permission_mode: str | None) -> bool:
+        """Whether a worker started for this message would differ from the one that is waiting."""
+        started_with = getattr(_PROMPT_WORKERS.get(self.id), "launch_options", None)
+        try:
+            await self.get_project()  # its context folders are among the options, as at a launch
+        except RuntimeError:  # no project yet: a launch goes ahead without one too
+            logger.debug("launch options: get_project failed", exc_info=True)
+        prepared = await self.prepare_process_assets()
+        instructions = prepared.instruction_assets.instructions if prepared.instruction_assets else None
+        wanted_mode = permission_mode or (self.cli_config or {}).get("permission_mode") or "bypassPermissions"
+        return started_with != self.turn_launch_options(wanted_mode, instructions)
 
     async def prompt(self, instruction: str) -> ApiSuccessResponse | ApiFailResponse:
         """Schedule a worker run with *instruction* and return immediately.
@@ -5185,13 +5263,12 @@ class AgenticProcess(Entity):
             await self.reconcile_name(first_prompt=message)
             return self._run_pty_prompt(message)
 
-        # A worker parked on background work takes the message itself: the same process
-        # answers in about a second while the work carries on. Only when there is none
-        # does a message start a fresh worker below.
-        if prompt_worker_parked(self.id):
-            delivery = StreamingResponseHandler()
-            if await self._deliver_to_parked_worker(message, sink=delivery):
-                return _sse_response(delivery)
+        # A parked worker takes the message itself: the same process answers in about a
+        # second while its work carries on. Only when there is none does a message start
+        # a fresh worker below.
+        delivery = StreamingResponseHandler()
+        if await self._deliver_to_parked_worker(message, sink=delivery, permission_mode=_turn_permission_mode):
+            return _sse_response(delivery)
 
         admission = try_admit_prompt(self.id)
         if admission is None:
@@ -5224,6 +5301,7 @@ class AgenticProcess(Entity):
             composed_prompt = self.driver.compose_prompt(message, self.get_agents_json())
             handler = StreamingResponseHandler()
             worker = self.driver.stream_worker(self)
+            worker.launch_options = self.turn_launch_options(context.permission_mode, context.developer_instructions)
             turns = WorkerTurns(self, worker, log_prefix="prompt", lock=lock)
             # Attached before the task exists: whatever way the turn ends, this stream ends with it.
             turns.sink = handler
@@ -5258,7 +5336,7 @@ class AgenticProcess(Entity):
             wrong". What is genuinely common is about six lines.
 
             The part that MUST stay aligned with it is the finally: both
-            unregister the prompt worker and then ``end_headless_turn``, on
+            unregister the prompt worker and then ``turns.finish``, on
             every exit. Change one, change the other.
             """
             adopt_session = self.make_turn_session_adopter("prompt")
@@ -5322,14 +5400,13 @@ class AgenticProcess(Entity):
                 cleanup(self)
                 await turns.close()
                 turns.release_lock()
-                turns.discard()
                 unregister_prompt_worker(self.id, worker)
                 await worker_identity.forget(self, worker)
                 # Shared turn-end tail (broadcast, reindex, default-name stamp,
                 # queue drain) — every exit lands here: complete, crash, AND
                 # cancel-prompt kill, so the UI flips Stop→Send without polling
                 # and mid-turn enqueued prompts don't park until the next edge.
-                await self.end_headless_turn("prompt")
+                await turns.finish()
 
         try:
             turn_task = asyncio.create_task(_run_turn())
@@ -5347,7 +5424,7 @@ class AgenticProcess(Entity):
                 async for xml_chunk in handler:
                     yield xml_chunk
             finally:
-                if not turn_task.done() and not prompt_worker_parked(self.id):
+                if not turn_task.done() and not prompt_worker_between_turns(self.id):
                     # Client disconnected; let the turn finish to keep JSONL coherent,
                     # but don't block the HTTP handler beyond a short grace.
                     try:
@@ -5390,7 +5467,8 @@ class AgenticProcess(Entity):
         """
         if self.hub_route:
             return await self._relay_json("cancel-prompt", body={})
-        worker = _PROMPT_WORKERS.get(self.id)
+        # A worker whose turn is over has nothing to cancel: the answer stands, and its title may still come.
+        worker = None if prompt_worker_finishing(self.id) else _PROMPT_WORKERS.get(self.id)
         if worker is not None:
             turn_cut.note_stop(str(self.id))
             await worker.close_session()
@@ -5433,12 +5511,12 @@ class AgenticProcess(Entity):
 
         ``cancel-prompt`` stops a TURN; here no turn is running — the agent answered and left work
         behind, kept alive by its own process. Stopping it ends that process and the work with it.
-        Nothing is stopped when no worker is parked (409): the work may have just ended on its own.
+        Nothing is stopped when no worker holds such work (409): the work may have just ended on its own.
         """
         if self.hub_route:
             return await self._relay_json("stop-background", body={})
         worker = _PROMPT_WORKERS.get(self.id)
-        if worker is None or not prompt_worker_parked(self.id) or not await worker.stop_parked():
+        if worker is None or not prompt_worker_has_background_work(self.id) or not await worker.stop_parked():
             return ApiFailResponse(message="no background work to stop", status_code=409)
         return ApiSuccessResponse(data={"stopped": True})
 
@@ -8284,7 +8362,7 @@ class AgenticProcess(Entity):
         data["busy"] = busy
         # A worker parked on background work: not a turn (``busy`` is false) but the agent's process
         # is alive and holds the work. The UI offers to end it; see ``stop-background``.
-        data["background_work"] = prompt_worker_parked(self.id)
+        data["background_work"] = prompt_worker_has_background_work(self.id)
         data["subagents"] = [agent.model_dump(mode="json") for agent in listed_subagents(str(self.id))]
         data["ready_for_input"] = (
             ss.accepts_prompt(self.status, pty_mode=bool(self.pty_mode), has_session=bool(self.session_id))
