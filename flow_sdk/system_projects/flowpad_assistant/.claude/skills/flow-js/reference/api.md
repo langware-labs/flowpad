@@ -69,7 +69,7 @@ throws (read `e.response?.data?.message`, or `sdk.errorText(e)`). It sends the p
 | need | call |
 |---|---|
 | this app / its project / the asset that contains it | `await sdk.resolveAppHost()` → `{app, subject}` |
-| move the Flowpad tab | `sdk.navigateHost({typeid})` / `({address: '/dock/…'})` |
+| move the Flowpad tab | `sdk.navigateHost({typeid})` / `({address: '/dock/…'})`; `topLevel: true` opens it in its own tab, not beside the chat |
 | an outside URL | `sdk.openExternal(url)` (http/https; opens in the person's browser) |
 | talk to the parent | `sdk.postToHost({type, …})`, `sdk.onHostMessage(type, fn)` — no secrets in a host message |
 | query options the dock passed | `sdk.appOption(name)` |
@@ -90,15 +90,19 @@ slots; the host asks for one with `?slot=`:
   const sdk = await import((new URLSearchParams(location.search).get('api') ?? '') + '/sdk/flowpad-sdk.js');
   const app = await sdk.nano.start();   // theme, the slot mounted, initSdk, its data read, its height reported
   app.slot;                             // 'block' | 'page'
-  app.input;                            // {kind, value}: what the message its STATE KEY names carries for it, or null
+  app.input;                            // {kind, value}: what its STATE KEY names carries for it, or null
   app.saved;                            // what the app saved on an earlier visit, or null
-  await app.save({rejected: [...]});    // keep plain JSON on that message: a reload and the other slot read it
+  await app.save({rejected: [...]});    // keep plain JSON there: a reload and the other slot read it
   app.open('page');                     // ask the host for the full page
 </script>
 ```
 
-**The state key is the one thing an opener hands the app** (`?state=<key>`, SKILL.md §4). The key names the
-message that carries the app, and `app.input` / `app.saved` come from the backend through it — never a path in
+**To open an app on a value**, an agent writes the file as `app.html` with `<input kind>.value.json` (`{"spec_kind": …, …}`)
+beside it and runs `flow show file <folder>/app.html`. `app.save` keeps `app.saved.json` there. A copy with another name,
+or one opened from the file tree, opens on nothing: `app.input` is null, and the page says so.
+
+**The state key is the one thing an opener hands the app** (`?state=<key>`, SKILL.md §4). The key names what
+carries the app (a message, or the `app.html` shown), and `app.input` / `app.saved` come from the backend through it — never a path in
 the address, never a file the app looks for. So the same file opens in a message, in a tab, and as a plain
 `file:///…/app.html?state=<key>&api=<backend origin>` in a browser ("Open in browser" builds that address).
 Decisions a person makes in the app go through `app.save`, not page memory; work on Flowpad's data goes through

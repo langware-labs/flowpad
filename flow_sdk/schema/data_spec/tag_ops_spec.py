@@ -30,6 +30,8 @@ class TagNodeSpec(DataSpec):
     stream_inbox: bool = False
     #: How many things carry exactly this tag.
     count: int = 0
+    #: The names it was renamed from: a thing tagged with one of them gets this tag.
+    was: list[str] = []
 
 
 class TagTreeSpec(DataSpec):

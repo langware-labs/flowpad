@@ -1,4 +1,7 @@
 """A nano-app is one ``.html`` file: its manifest and slots are read from the file, its header is text."""
+import json
+from pathlib import Path
+
 import pytest
 
 from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec, read_nano_app, render_header
@@ -44,3 +47,32 @@ def test_the_kind_is_registered():
 
     register_builtin_kinds()
     assert SchemaRegistry.kind_for(NanoAppSpec) == "nano_app"
+
+
+async def test_an_app_an_agent_shows_opens_on_the_value_beside_it(tmp_path):
+    """The page's key names the shown file, so the app reads and saves in that folder and in no other."""
+    from flow_sdk.builtin.faas.desktop_actions import _app_launcher
+    from flow_sdk.core.display_target import resolve_display_target
+    from flow_sdk.core.navigate import with_state_key
+    from flow_sdk.schema.data_spec.nano_app_spec import read_app_data, save_app_data
+    from flow_sdk.server import page_state
+
+    page = tmp_path / "app.html"
+    page.write_text(APP, encoding="utf-8")
+    shown = lambda path: page_state.lookup(with_state_key({"kind": "vfs", "path": str(path)}, None)["state_key"]).context  # noqa: E731
+    assert shown(page) == {}, "no value beside it: an ordinary page"
+
+    (tmp_path / "crm.lead.value.json").write_text(json.dumps({"spec_kind": "crm.lead", "name": "Dana"}), encoding="utf-8")
+    assert shown(page) == {"app": str(page)}
+    assert (await resolve_display_target(path=str(page)))["name"] == read_nano_app(APP).title, "not app.html"
+    assert "state=" in Path(_app_launcher(str(page), "http://localhost:1")).read_text(encoding="utf-8")
+    (tmp_path / "other.html").write_text(APP, encoding="utf-8")
+    assert shown(tmp_path / "other.html") == {}
+
+    assert (read_app_data(page).input, read_app_data(page).saved) == ({"spec_kind": "crm.lead", "name": "Dana"}, None)
+    save_app_data(page, {"rejected": ["a"]})
+    assert read_app_data(page).saved == {"rejected": ["a"]}
+
+    page.write_text(APP.replace("crm.lead", "../crm.lead"), encoding="utf-8")
+    with pytest.raises(ValueError):
+        read_app_data(page)

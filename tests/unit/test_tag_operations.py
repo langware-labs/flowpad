@@ -150,6 +150,24 @@ async def test_notes_in_code_follow_and_a_failed_file_is_finished_by_a_second_ru
     assert (locked / "b.py").read_text() == NOTE.format(name=name).replace(f"{name}:", f"{new}:"), "its text stays"
 
 
+async def test_a_tag_its_file_refused_can_be_added_again(tmp_path, root):
+    folder = tmp_path / "p"
+    await _project(folder, {"docs/a.md": f"---\ntags:\n- {root}.old\n---\n# A\n"})
+    doc = await Markdown.get_one({"asset_ref": str(folder / "docs/a.md")})
+    (folder / "docs").chmod(0o555)
+    try:
+        with pytest.raises(OSError):
+            await doc.add_tag(f"{root}.new")
+    finally:
+        (folder / "docs").chmod(0o755)
+    doc = await Markdown.get_by_id(doc.id)
+    assert doc.tags == [f"{root}.old"]
+
+    await doc.add_tag(f"{root}.new", f"{root}.old", f"{root}.more")
+    assert doc.tags == [f"{root}.old", f"{root}.new", f"{root}.more"]
+    assert f"{root}.more" in (folder / "docs/a.md").read_text(encoding="utf-8")
+
+
 async def test_a_loosely_written_tag_is_renamed_too(tmp_path, root):
     project = await _project(tmp_path / "one", {"plan.md": f"---\ntags: [{root} Notes]\n---\n"})
     (tmp_path / "one/plan.md").write_text(f"---\ntags: [{root} Notes]\n---\n")

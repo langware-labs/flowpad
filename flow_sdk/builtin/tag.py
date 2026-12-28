@@ -180,8 +180,12 @@ class Tag(Entity):
         # Another ontology's tag used here is written with its marker, and counted here only.
         counts |= {name: n for name, n in used.get(here.project_id, {}).items() if not here.owns(here.full(name))}
         names = {*counts, *(here.written(full) for full in _defined(known, here))}
+        was: dict[str, list[str]] = {}
+        for old in sorted(here.written(full) for full in known.rows if here.owns(full)):
+            if (now := known.canonical(old, here)) != old:
+                was.setdefault(now, []).append(old)
         return TagTreeSpec(project=here.project_id, tags=[
-            TagNodeSpec(name=name, count=counts.get(name, 0), **_shown(known.of(here.full(name)))) for name in sorted(names)])
+            TagNodeSpec(name=name, count=counts.get(name, 0), was=was.get(name, []), **_shown(known.of(here.full(name)))) for name in sorted(names)])
 
     @classmethod
     async def usage(cls, name: str, *, project: Any = None) -> TagUsageSpec:

@@ -13,3 +13,4 @@ export { iconTag, kebab, resolveIcon } from './resolve';
 export type { IconPackSpec, IconResolution, IconSpec } from './types';
 export { bundleIcon, registerBundleRenderer } from './bundle';
 export type { BundleIcon, BundleRenderer } from './bundle';
+export { COMMON_GROUP, COMMON_ICONS, iconValueTag, pickableIcons } from './pickable';

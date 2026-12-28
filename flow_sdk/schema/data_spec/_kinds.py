@@ -147,6 +147,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.statement_doc_spec  # noqa: F401  — registers ``lw.statement_doc`` / ``lw.statement_doc.block`` / ``lw.statement_doc.placed``
     import flow_sdk.schema.data_spec.status_spec  # noqa: F401  — registers ``status`` / ``status.harness`` / ``status.key`` / ``status.hub`` / ``status.account``
     import flow_sdk.schema.data_spec.stream_inbox_classification_spec  # noqa: F401  — registers ``stream_inbox.classification`` (+ ``.conversation`` / ``.tree_change``)
+    import flow_sdk.schema.data_spec.tag_map_spec  # noqa: F401  — registers ``tags.map`` / ``tags.map.tag``
     import flow_sdk.schema.data_spec.tag_classification_spec  # noqa: F401  — registers ``tags.classification`` / ``stream_inbox.message.context``
     import flow_sdk.schema.data_spec.tag_ops_spec  # noqa: F401  — registers ``tags.node`` / ``tags.tree`` / ``tags.usage`` / ``tags.failure`` / ``tags.rename``
     import flow_sdk.schema.data_spec.task_outcome_spec  # noqa: F401  — registers ``task.outcome``

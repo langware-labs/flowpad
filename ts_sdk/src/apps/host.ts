@@ -73,8 +73,9 @@ export async function resolveAppHost(): Promise<AppHost> {
 
 /** Ask the host to open a dock (`{address: '/dock/...'}`) or an entity where its type lives
  *  (`{typeid}`). URL-first: the HOST navigates; an app never moves the window itself. The host
- *  honours it only from this app's own frame (`app-display-viewer.tsx`). */
-export function navigateHost(target: { address: string } | { typeid: string }): void {
+ *  honours it only from this app's own frame (`app-display-viewer.tsx`). `topLevel`: in a tab of its own,
+ *  also when this app is shown beside a chat, where the target would open beside it too. */
+export function navigateHost(target: ({ address: string } | { typeid: string }) & { topLevel?: boolean }): void {
   postToHost({ type: 'flowpad:navigate', ...target });
 }
 

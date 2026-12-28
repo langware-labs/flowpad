@@ -3729,10 +3729,10 @@ class Entity(DBEntity):
         next index of the file would put the old list back. Any other type keeps them in
         the row and its record shadow, which ``save`` already writes.
         """
-        before = self.tags
-        self.tags = to_tags(tags)
+        before, tags = self.tags, to_tags(tags)
+        await _write_header_tags(self, tags)   # first: a row with a tag its file refused would say it is done
+        self.tags = tags
         await self.save()
-        await _write_header_tags(self)
         await tags_attached(self, before)
         return self
 
@@ -3742,9 +3742,10 @@ class Entity(DBEntity):
 
         return await current_name(_require_tag(name), self)
 
-    async def add_tag(self: EntityType, name: str) -> EntityType:
-        tag = await self._tag_now(name)
-        return self if tag in self.tags else await self.set_tags([*self.tags, tag])
+    async def add_tag(self: EntityType, *names: str) -> EntityType:
+        """Put the tags on this, all in one write."""
+        new = [tag for name in names if (tag := await self._tag_now(name)) not in self.tags]
+        return await self.set_tags([*self.tags, *new]) if new else self
 
     async def remove_tag(self: EntityType, name: str) -> EntityType:
         tag = _require_tag(name)
@@ -4461,8 +4462,8 @@ def _shadow_kept_fields(entity_cls: type, record_type: str, entity_id: Any) -> d
     return {name: held[name] for name in kept if held.get(name) is not None}
 
 
-async def _write_header_tags(entity: Entity) -> None:
-    """Write ``entity.tags`` into the file header of a type that carries them there."""
+async def _write_header_tags(entity: Entity, tags: list[str]) -> None:
+    """Write ``tags`` into the file header of a type that carries them there."""
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
 
     info = SchemaRegistry.get(entity.get_type())
@@ -4477,12 +4478,12 @@ async def _write_header_tags(entity: Entity) -> None:
 
     from flow_sdk.assets.serialization import write_header_field  # noqa: PLC0415
 
-    await asyncio.to_thread(write_header_field, info, info.serializer(origin).root(origin), "tags", list(entity.tags))
+    await asyncio.to_thread(write_header_field, info, info.serializer(origin).root(origin), "tags", tags)
 
 
 async def _http_tag(self: Entity):
-    """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove one tag; answers the full list.
-    ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
+    """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove a tag; answers the full list.
+    ``POST …/tags/<name>,<name>`` adds several in one write. ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
 
     Named ``tags``, not ``tag``: ``tag`` is an entity TYPE, and ``/graph/tag`` must stay its list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -4494,9 +4495,11 @@ async def _http_tag(self: Entity):
     try:
         body = await info.get_post_data() if method == "POST" else None
         old = body.get("replaces") if isinstance(body, dict) else None
-        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(name))
+        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(*name.split(",")))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
+    except OSError as exc:
+        return ApiFailResponse(message=f"Its file cannot be written: {exc.strerror}.", status_code=500)
     return ApiSuccessResponse(data={"tags": list(self.tags)})
 
 

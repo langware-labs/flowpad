@@ -480,6 +480,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
 
   // A page can name its tab once it knows what it shows.
   const tabName = useTabName(dock?.tabHash);
+  const nanoApp = useNanoApp(targetTypeId ? null : dock?.resourceVfsPath?.machinePath);
   const targetTitle = useMemo(() => {
     // The wiki word, ahead of the resolved page's own name: it is right on the
     // first frame — before the route has resolved, and still when it resolves
@@ -497,13 +498,12 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // A raw VFS file is not an entity, so nothing resolves for it — but it is
     // still a file with a name, and the tab label ("<project>'s Assets") names
     // the container it was opened in, not the thing on screen.
-    if (dock?.resourceVfsPath?.filename) return dock.resourceVfsPath.filename;
+    if (dock?.resourceVfsPath?.filename) return nanoApp?.title || dock.resourceVfsPath.filename;
     return viewLabel(dock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName]);
+  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName, nanoApp]);
 
   const thingIcon = useThingIcon();
-  const nanoApp = useNanoApp(targetTypeId ? null : dock?.resourceVfsPath?.machinePath);
   const crumbs = useMemo<Crumb[]>(() => {
     const out: Crumb[] = [];
     const isAgentStreamInbox = agentRoute?.view === 'stream_inbox' && !!agentRoute.agentId;
@@ -832,8 +832,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // A wiki word that hasn't resolved yet (or resolves to nothing) is
             // still a wiki word, not an unidentified view — the registry has a
             // glyph for exactly that. `iconForType`, so it moves with TypeInfo.
-            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(FILE_TYPE, { id: nanoApp.id }) : viewIcon(dock),
-            iconFor: nanoApp ?? undefined,
+            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(FILE_TYPE, { id: nanoApp.typeId.id }) : viewIcon(dock),
+            iconFor: nanoApp?.typeId,
             pointer: null,
             kind: 'current',
             path,

@@ -3,9 +3,8 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { getIconPacks, loadIconPacks, resolveIcon } from '@sdk/icons';
+import { COMMON_ICONS, getIconPacks, loadIconPacks, resolveIcon } from '@sdk/icons';
 import { IconGrid, IconPicker, ICON_PICKER_EMOJI } from '@src/components/ui/icon-picker';
-import { COMMON_ICONS } from '@src/lib/pickable-icons';
 
 describe('IconPicker (generic, lucide + emoji tabs)', () => {
   it('offers only names the shipped icon packs can render', () => {

@@ -20,6 +20,7 @@ const node = (name: string, more: Partial<TagNode> = {}): TagNode => ({
   system: false,
   stream_inbox: false,
   count: 0,
+  was: [],
   ...more,
 });
 const REFUNDS = 'support.billing.refunds';

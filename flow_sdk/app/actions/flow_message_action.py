@@ -5348,10 +5348,12 @@ async def app_key(self: FlowMessage) -> ApiResponse:
 
 @action.all(action_name="app-data", types=["flow_message"], methods=["get", "post"])
 async def app_data() -> ApiResponse:
-    """What a nano-app opens on, for the message its STATE KEY names -- never an id the page chooses. GET
-    answers ``{input, saved}`` (both None for a key that names no message); POST ``{saved}`` keeps the app's
-    own JSON for its next visit."""
-    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
+    """What a nano-app opens on, for what its STATE KEY names -- a message, or the ``app.html`` an agent showed;
+    never one the page chooses. GET answers ``{input, saved}`` (both None for a key that names neither); POST
+    ``{saved}`` keeps the app's own JSON for its next visit."""
+    from pathlib import Path
+
+    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, read_app_data, save_app_data
     from flow_sdk.server import page_state
 
     info = get_current_request_info()
@@ -5359,16 +5361,17 @@ async def app_data() -> ApiResponse:
         return ApiFailResponse(message="No request context available", status_code=400)
     # Looked up here, not read off the middleware: a server that does not demand keys still knows them.
     state = page_state.lookup(page_state.presented_key(info.request))
-    named = state.context.get("message") if state is not None else None
-    message = await FlowMessage.get_one({"id": TypeId(named).id}) if named else None
+    named = state.context if state is not None else {}
+    page = Path(named["app"]) if named.get("app") else None
+    if named.get("message"):
+        message = await FlowMessage.get_one({"id": TypeId(named["message"]).id})
+        page = message.app_page() if message is not None else None
     if info.request.method.upper() == "GET":
-        return ApiSuccessResponse(
-            data=(message.app_data() if message is not None else NanoAppData()).model_dump(mode="json")
-        )
+        return ApiSuccessResponse(data=(read_app_data(page) if page else NanoAppData()).model_dump(mode="json"))
     body = await info.get_post_data()
-    if message is None or not isinstance(body, dict) or "saved" not in body:
-        return ApiFailResponse(message="Expected {saved}, from a page opened on a message's app", status_code=400)
-    message.save_app_data(body["saved"])
+    if page is None or not isinstance(body, dict) or "saved" not in body:
+        return ApiFailResponse(message="Expected {saved}, from a page opened on a value", status_code=400)
+    save_app_data(page, body["saved"])
     return ApiSuccessResponse(data={"saved": body["saved"]})
 
 

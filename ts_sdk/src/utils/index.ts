@@ -1,4 +1,6 @@
 export { defineGlobal } from './globals';
+export { ENTITY_COLOR_PALETTE } from './color-palette';
+export { humanizeType } from './humanize';
 export * from './icon-asset';
 export * from './wiki-word';
 export * from './shell-quote';

@@ -792,13 +792,13 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     return (await dataManager.callAction<unknown, { key: string }>(action))!.key;
   }
 
-  /** For a nano-app: what the message its state key names carries for it — `input` (a `{spec_kind, …}`
-   *  value) and `saved` (what the app kept). Both null when the key names no message. */
+  /** For a nano-app: what its state key names (a message, or the `app.html` an agent showed) carries for it —
+   *  `input` (a `{spec_kind, …}` value) and `saved` (what the app kept). Both null when the key names neither. */
   static async appData(): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
     return (await dataManager.callAction(new ActionInfo('app-data', FlowMessage.type, null, 'GET')))!;
   }
 
-  /** For a nano-app: keep `saved` (plain JSON) on the message its state key names. */
+  /** For a nano-app: keep `saved` (plain JSON) on what its state key names. */
   static async saveAppData(saved: unknown): Promise<void> {
     const action = new ActionInfo('app-data', FlowMessage.type, null, 'POST');
     action.bodyParameters = { saved };

@@ -1712,9 +1712,9 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     return [...parsed];
   }
 
-  /** Add a tag to this entity; `tags` becomes the list the backend returns. */
-  public async addTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'POST');
+  /** Add tags to this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async addTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'POST');
   }
 
   /** Remove a tag from this entity; `tags` becomes the list the backend returns. */

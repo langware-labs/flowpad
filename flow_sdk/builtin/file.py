@@ -24,7 +24,7 @@ from flow_sdk.core import Entity
 from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.fs_store.path_utils import canonical_posix_path
-from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec, read_nano_app
+from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec, nano_app_at
 from flow_sdk.schema.types import EntityType
 from flow_sdk.utils.git import find_project_root, git_remote_url
 from flow_sdk.utils.git_identity import canonical_git_origin_repo_key, parse_git_origin_url
@@ -105,12 +105,7 @@ async def nano_app_file(path: str | Path) -> tuple[File, NanoAppSpec] | None:
     from flow_sdk.fs_store.indexer.roots import owning_project_id  # noqa: PLC0415
 
     page = Path(path)
-    if page.suffix.lower() not in (".html", ".htm") or not page.is_file():
-        return None
-    try:
-        app = read_nano_app(await asyncio.to_thread(page.read_text, encoding="utf-8"))
-    except ValueError:  # not text, or a manifest that does not say what it is
-        return None
+    app = await asyncio.to_thread(nano_app_at, page)
     if app is None:
         return None
     file = await ensure_file_entity(page)

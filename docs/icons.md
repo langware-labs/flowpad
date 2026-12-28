@@ -77,7 +77,7 @@ folder is gone leaves the list.
 
 One grid, `IconGrid` (`ui/src/components/ui/icon-picker.tsx`), is behind every
 icon picker: tab, quick prompt, tag, agent, web app, and the icon of any asset or channel. It lists every pack
-(`ui/src/lib/pickable-icons.ts`): the user's and the project's own packs first,
+(`ts_sdk/src/icons/pickable.ts`): the user's and the project's own packs first,
 then the common lucide icons, then the shipped packs; a search also covers every
 other lucide icon. An icon is listed once per resolved tag, so `Slack`, which
 lucide's old name and `brands.slack` both answer for, shows once.

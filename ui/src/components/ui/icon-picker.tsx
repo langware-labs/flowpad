@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { Input } from '@src/components/ui/input';
+import { COMMON_GROUP, iconValueTag, pickableIcons } from '@sdk/icons';
 import { useIconPacks } from '@sdk/react/hooks';
-import { lucideByName } from '@src/lib/lucide-by-name';
-import { COMMON_GROUP, iconValueTag, pickableIcons } from '@src/lib/pickable-icons';
+import { getLucideIconNames, lucideByName } from '@src/lib/lucide-by-name';
 import { cn } from '@src/lib/utils';
 import { humanizeType } from '@src/utils/humanize';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -64,7 +64,7 @@ export const IconGrid: React.FC<IconGridProps> = ({ value, onChange, action, gri
   const { t } = useLingui();
   const [query, setQuery] = useState('');
   const packs = useIconPacks();
-  const icons = useMemo(() => pickableIcons(packs), [packs]);
+  const icons = useMemo(() => pickableIcons(packs, getLucideIconNames()), [packs]);
   const q = query.trim().toLowerCase();
   const shown = useMemo(
     () => (q ? icons.filter((icon) => icon.words.includes(q)).slice(0, 200) : icons.filter((icon) => icon.group)),

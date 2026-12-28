@@ -283,8 +283,9 @@ The URL is the first tier now, so most of the old ladder is gone:
    mounted whenever the stack is non-empty: it is workspace chrome, not viewer chrome,
    so stepping back to the Display home must not lose the way back into the stack.
 
-`showNonce` and `refreshStamp` remain component state and reach the body through
-`ContentPanel`'s `contentEpoch` key. They cannot be URL state: a re-show of the SAME
+Each show, and each turn end that may have written, raises the session's `contentEpoch` (`useContentEpoch`), which
+reaches the body through `ContentPanel`. It is counted per session, outside the component: a workspace that Back builds
+again must not count from 0, or the page it comes back to reloads. It cannot be URL state: a re-show of the SAME
 target is a no-op navigation, yet the file behind it may have been rebuilt, and the
 iframe registry keys by `src`. A nonce in the URL would make every re-show a distinct
 address, re-introducing the history churn `replaceDock` exists to avoid.
@@ -355,8 +356,8 @@ live Display). The Display pane keeps showing the latest.
   `useEntity(process.typeId)` re-renders on the `context_data` broadcast, and
   `displayStack = reactiveProcess.data?.displayStack`. It is **not** a hand-appended
   local mirror (that would drift from the authoritative server timestamps).
-- The **`shown` pin** is gone for addressable targets; what survives is a `showNonce`
-  bumped on every show. It has two jobs, and both are load-bearing:
+- The **`shown` pin** is gone for addressable targets; what survives is the
+  `contentEpoch`, raised on every show. It has two jobs, and both are load-bearing:
   1. **Render trigger.** The SDK mutates cached entities IN PLACE, so a new
      `display_stack` arrives behind a referentially identical object and React never
      re-renders. The old pane got this for free (every show called `setShown`);

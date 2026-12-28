@@ -1,6 +1,6 @@
-import { iconTag, resolveIcon, type IconPackSpec } from '@sdk/icons';
-import { getLucideIconNames } from '@src/lib/lucide-by-name';
-import { humanizeType } from '@src/utils/humanize';
+import { humanizeType } from '../utils/humanize';
+import { iconTag, resolveIcon } from './resolve';
+import type { IconPackSpec } from './types';
 
 /** The lucide icons offered before a search (export names). */
 export const COMMON_ICONS: readonly string[] = [
@@ -43,10 +43,11 @@ export function iconValueTag(value: string, packs: IconPackSpec[]): string {
 const isMade = (pack: IconPackSpec) => !!pack.base?.startsWith('icon-packs/');
 
 /**
- * Every icon there is to pick, once each: made packs, the common lucide icons, the shipped packs, the rest of lucide.
+ * Every icon there is to pick, once each: made packs, the common lucide icons, the shipped packs, then `lucide` — the
+ * names the caller can draw, since lucide's own list comes with the app and not with the SDK.
  * A lucide name a pack answers for (`Slack` draws `brands.slack`) is that pack's icon, not a second one.
  */
-export function pickableIcons(packs: IconPackSpec[]): PickableIcon[] {
+export function pickableIcons(packs: IconPackSpec[], lucide: readonly string[] = []): PickableIcon[] {
   const found = new Map<string, PickableIcon>();
   const add = (icon: PickableIcon) => {
     if (!found.has(icon.tag)) found.set(icon.tag, icon);
@@ -63,6 +64,6 @@ export function pickableIcons(packs: IconPackSpec[]): PickableIcon[] {
   packs.filter(isMade).forEach(addPack);
   COMMON_ICONS.forEach((name) => addLucide(name, COMMON_GROUP));
   packs.filter((pack) => !isMade(pack)).forEach(addPack);
-  getLucideIconNames().forEach((name) => addLucide(name));
+  lucide.forEach((name) => addLucide(name));
   return [...found.values()];
 }

@@ -266,8 +266,8 @@ from — see [§8](#8-open-questions) Q1.
    (SDK) and `RECORD_TYPE_NAV` (UI); entity icons come from backend
    `TypeInfo.icon` but viewer/tab icons from a separate hardcoded
    `VIEWER_REGISTRY` — parallel systems kept aligned by hand.
-6. **No unified refresh contract**: webapp iframe reloads on
-   `showNonce+refreshStamp`; `HtmlPreview` on the FS store's per-path
+6. **No unified refresh contract**: webapp iframe reloads on the session's
+   `contentEpoch`; `HtmlPreview` on the FS store's per-path
    `revision` carried in its src query (the response is `no-store`, but a
    frame keeps its document until src changes); McpApp preview on React key
    remount; asset editors on turn-edge remount.

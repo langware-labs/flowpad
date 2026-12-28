@@ -17,7 +17,7 @@ from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccess
 
 
 def _app_launcher(path: str, backend: str) -> Optional[str]:
-    """For an app message's ``app.html``: a one-line page that sends the browser to
+    """For an ``app.html`` that opens on something (``opened_on``): a one-line page that sends the browser to
     ``file://<path>?state=<key>&api=<backend>``; None for any other path.
 
     A page, not the address itself: the OS drops the query of a ``file://`` address it is asked to open
@@ -28,14 +28,17 @@ def _app_launcher(path: str, backend: str) -> Optional[str]:
     from pathlib import Path  # noqa: PLC0415
     from urllib.parse import urlencode  # noqa: PLC0415
 
-    from flow_sdk.builtin.flow_message import app_message_at, app_state_key  # noqa: PLC0415
+    from flow_sdk.builtin.flow_message import opened_on  # noqa: PLC0415
     from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
+    from flow_sdk.server import page_state  # noqa: PLC0415
 
-    message = app_message_at(path)
-    if message is None:
+    context = opened_on(path)
+    if not context:
         return None
-    target = f"{Path(path).as_uri()}?{urlencode({'state': app_state_key(message), 'api': backend.rstrip('/')})}"
+    key = page_state.mint(PageState(context=context, title=Path(path).name))
+    target = f"{Path(path).as_uri()}?{urlencode({'state': key, 'api': backend.rstrip('/')})}"
     launcher = get_instance_settings().instance_dir / "open_in_browser.html"
     atomic_write(launcher, f'<!doctype html><meta http-equiv="refresh" content="0;url={html.escape(target)}">'.encode())
     return str(launcher)
@@ -157,7 +160,7 @@ class DesktopActionsMixin:
                     # opening the parent directory is the consistent fallback.
                     subprocess.Popen(["xdg-open", os.path.dirname(resolved_path)])
             else:
-                # An app message's page opens in the browser as the file itself, handed what every opener
+                # A page that opens on something opens in the browser as the file itself, handed what every opener
                 # hands it: its state key, and -- since no backend serves a file -- where the backend is.
                 opened = _app_launcher(resolved_path, str(request_info.request.base_url)) or resolved_path
                 if system == "Darwin":

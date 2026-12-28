@@ -16,7 +16,7 @@ import { VibeChatPane } from './vibe-chat-pane';
 import { WorkspaceSessionPane } from './workspace-session-pane';
 import { useNewBuild } from './use-new-build';
 import { VibeNoProcessPane } from './vibe-no-process-pane';
-import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
+import { type VibeWorkspaceSession, useContentEpoch, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
 import { assetWorkContextForDock } from './asset-work-context';
 
 interface AssetVibeWorkspaceProps {
@@ -121,13 +121,13 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   //  - it is the cache-buster. A re-show of the SAME target is a no-op
   //    navigation, yet the file behind it may have been rebuilt, and the iframe
   //    registry keys by `src`.
-  const [showNonce, setShowNonce] = useState(0);
+  const [contentEpoch, contentChanged] = useContentEpoch(session?.processId ?? null);
   // The newest show's payload and the first-show push flag, per session.
   const { latestShown, setLatestShown, hasPushedDisplayRef } = useSessionShowState(session?.processId ?? null);
 
   const openShownTarget = useCallback((target: ShowTarget) => {
     try {
-      setShowNonce((n) => n + 1);
+      contentChanged();
       setLatestShown(target);
       const pushed = hasPushedDisplayRef.current;
       const committed = openActiveDisplay({
@@ -142,7 +142,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
     } catch (error) {
       console.error('[asset-vibe] failed to open show target', target, error);
     }
-  }, [hasPushedDisplayRef, setLatestShown]);
+  }, [hasPushedDisplayRef, setLatestShown, contentChanged]);
 
   // On a child URL, the parent process remains authoritative. A new asset/file
   // `flow show` is focused by URL and the destination loader materializes it.
@@ -162,7 +162,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   // job it was written for: restore is the loader's (`routeProcessPointer`),
   // and the `process.onShow` subscription above is — in that note's words — the
   // only channel left. Reviving it would have added a duplicate handler that
-  // double-bumps `showNonce`, reloading the iframe an extra time per show.
+  // double-bumps the epoch, reloading the iframe an extra time per show.
 
   // The durable `last_shown` replay that used to live here is GONE, along with the
   // `useEntityOps` channel and the mount-time baseline that arbitrated between them.
@@ -267,7 +267,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
                 mode toggle, or the dirty editor beneath it remounts and loses its
                 buffer. The chrome hides itself instead. */}
             <DisplayChrome process={process} latestShown={latestShown} active={chatBeside && !!session}>
-              <ContentPanel minimalChrome={chatBeside} contentEpoch={showNonce} />
+              <ContentPanel minimalChrome={chatBeside} contentEpoch={contentEpoch} />
             </DisplayChrome>
           </div>
         </div>

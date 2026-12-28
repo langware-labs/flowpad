@@ -1,6 +1,6 @@
 /**
  * Sticky-note colours. Tokens share names with `ENTITY_COLOR_PALETTE`
- * (`@src/lib/color-palette`), but the values are paper tones, not text colours:
+ * (`@sdk/utils/color-palette`), but the values are paper tones, not text colours:
  * `face` is the note's gradient (light → dark), `fold` the crease line and the
  * flap's shadowed edge, `flap` the lit tip of the curled corner.
  */

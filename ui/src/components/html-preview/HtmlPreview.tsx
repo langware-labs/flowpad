@@ -1,11 +1,13 @@
 import { t } from '@lingui/core/macro';
 import { RefreshCw } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ActionInfo, dataManager, TypeId, type AnyEntity } from '@sdk';
+import { ActionInfo, dataContext, dataManager, TypeId, type AnyEntity } from '@sdk';
+import { SKIN_PLEASE_MESSAGE, THEME_MESSAGE } from '@sdk/apps/nano-protocol';
 import { withStateKey } from '@sdk/page-state';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { GitShareFrame } from '@src/components/assets/editor/GitShareBar';
 import { ViewerActions } from '@src/components/display-toolbar';
+import { hostBrand, hostSkin, onHostSkin } from '@src/components/nano-app/skin';
 import { Button, buttonVariants } from '@src/components/ui/button';
 import { ContentEpochContext } from '@src/contexts/content-epoch-context';
 import PersistentIframe, { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
@@ -13,6 +15,8 @@ import { useFS } from '@src/hooks/useFS';
 import { PREVIEW_SANDBOX } from './sandbox';
 import { openShareLink, previewShareUrl } from './share-links';
 import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
+import { guestNavigation } from '@src/navigation/guest-navigation';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 
 /**
@@ -96,18 +100,29 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
   useEffect(() => {
     if (src) reloadOnNewEpoch(src, contentEpoch, () => frameRef.current?.refresh());
   }, [src, contentEpoch]);
-  // The page's share menu asks the host to open WhatsApp, a mail draft or the mail app,
-  // none of which the sandboxed frame can open itself. Only this frame's own page, and
-  // only the closed list in `previewShareUrl`.
+  // What the page asks of its host, heard only from this frame's own page: to open something in the app
+  // (`navigateHost`, as a served app does), or WhatsApp, a mail draft or the mail app, which the sandboxed
+  // frame cannot open itself (the closed list in `previewShareUrl`).
+  // And the look of this window: asked for when the page is ready, and told again when it changes.
+  const { navigation } = useDockNavigation();
   useEffect(() => {
+    const wear = () =>
+      frameRef.current?.postToGuest({ type: THEME_MESSAGE, view: document.documentElement.dataset.view, ...hostSkin(), ...hostBrand() });
     const onGuest = (event: MessageEvent) => {
       if (!frameRef.current?.isGuest(event.source)) return;
+      if (event.data?.type === SKIN_PLEASE_MESSAGE) return wear();
+      const dock = guestNavigation(event.data, dataContext.project?.id);
+      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true });
       const url = previewShareUrl(event.data);
       if (url) openShareLink(url);
     };
     window.addEventListener('message', onGuest);
-    return () => window.removeEventListener('message', onGuest);
-  }, []);
+    const off = onHostSkin(wear);
+    return () => {
+      window.removeEventListener('message', onGuest);
+      off();
+    };
+  }, [navigation]);
   // A page received by git is an artifact naming this file: its share bar
   // (version, newer versions, send edits back) sits above the page.
   const [sharedAs, setSharedAs] = useState<AnyEntity | null>(null);

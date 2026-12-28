@@ -1481,3 +1481,15 @@ async def test_reopen_with_no_hint_leaves_a_closed_parents_group() -> None:
     assert reopened.parent_tab_id is None, (
         "reopened tab is still grouped under a closed parent, so no tab chip can show it"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_nano_apps_tab_is_called_by_its_title(tmp_path):
+    """``app.html`` says nothing of what the app shows; any other page keeps its file's name."""
+    manifest = '<script type="application/json" id="nano-app">{"name": "tag-map", "title": "What customers ask"}</script>'
+    names = {}
+    for name, html in (("app.html", manifest), ("report.html", "<p>hi</p>")):
+        (tmp_path / name).write_text(html, encoding="utf-8")
+        tab = await ensure_tab(f"assets|editor/html/vfs/compute_node-@local{tmp_path / name}", name=name)
+        names[name] = tab.name
+    assert names == {"app.html": "What customers ask", "report.html": "report.html"}

@@ -98,7 +98,7 @@ no second field: `labels` is gone, and the two things it held have their own
   is the lenient door for a name a person typed; `normalize_tag` stays the strict
   gate for a kind and for a `Tag` entity's name.
 - **One write door:** `Entity.set_tags` (`add_tag` / `remove_tag`), reached as
-  `POST|DELETE /graph/<type>/<id>/tags/<name>` and `flow tag add|remove <name> <type-id>`.
+  `POST|DELETE /graph/<type>/<id>/tags/<name>` (`<name>,<name>` adds several in one write) and `flow tag add|remove <name> <type-id>`.
   The action is `tags`, not `tag`: `tag` is an entity type.
 - **Where the tag is kept follows the type.** A type whose file header declares
   `tags` (a doc, a task, a skill) keeps them in that file, so they travel with it.
@@ -200,6 +200,23 @@ One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick
   browser and the map edit a tag with the same form, but not its name: they show all projects at once.
 - **The layers**, each using only the ones below it (`ui/tests/unit/tag-layers.test.ts`): `Tag` in the TS SDK →
   `useTags(project)` → `tags/quick/` → the places above.
+
+### The tag map
+
+`/langit map <subject>` reads a subject's documents and shows the tags that cover them on a page beside the chat. The page
+is a nano-app, `langit/tag-map.html`, that opens on a `tags.map` value (`TagMapSpec`: the subject, and per tag its name,
+title, description and documents), written by `langit/scripts/tag_map_ctl.py`.
+
+- **A tag the project has** is shown as it is now, with its status and the things it is on, and is edited in place: Save
+  changes it everywhere.
+- **A new tag** is only on the page: dashed, and marked `new`. The project does not know it. Its edits and rejections are
+  kept beside the page (`app.save`), so they stay when the map is shown again.
+- **Approve** saves the tag as `stated`, with the new tags above it, and puts it on its documents. It is the person's
+  click: an agent's own tag calls can write only `proposed`. A document that could not be tagged is said on the card, and
+  Approve again finishes the rest.
+
+Every call is the tag interface above and `addTag`; the page adds no tag logic. Its look is the tag browser's:
+`/sdk/tags.css` is made from the app's own tag sheets (`build_ui.py`). Desktop only, like the tag browser.
 
 ### A tag in the text of a doc
 

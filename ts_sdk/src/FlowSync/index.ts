@@ -7,3 +7,4 @@ export * from './schema';
 export * from './store';
 export * from '../models/TypeId';
 export * from './expand';
+export * from './entity-ops';

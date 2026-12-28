@@ -13,9 +13,9 @@ Four slots, one file: ``header`` (one line of text, filled here by ``render_head
 ``block`` (inside a message or a section), ``panel`` (beside what it is about, as tall as its place: a
 conversation app's tab) and ``page`` (a tab; the default, and what a bare browser shows).
 
-An opener hands the app one thing, its state key (``flow_sdk/server/page_state.py``): the key names the
-message that carries the app, and the value it opens on (``<input kind>.value.json`` on that message) is read
-through it -- ``FlowMessage.app_data``.
+An opener hands the app one thing, its state key (``flow_sdk/server/page_state.py``): the key names the app
+message that carries it, or the ``app.html`` an agent shows. Both keep the same files side by side -- the app, the
+value it opens on (``<input kind>.value.json``) and what it keeps (``app.saved.json``) -- read and written here.
 """
 
 from __future__ import annotations
@@ -24,11 +24,16 @@ import json
 import re
 from functools import lru_cache
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any, ClassVar, Literal, Optional
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 NanoSlot = Literal["header", "block", "panel", "page"]
+#: A nano-app that opens on something, as it lies in its folder; the value beside it is ``<input kind>.value.json``.
+APP_FILE = "app.html"
+#: What the app keeps between visits (``sdk.nano``'s ``app.save``): plain JSON the app owns.
+APP_SAVED_FILE = "app.saved.json"
 #: The manifest's element: ``<script type="application/json" id="nano-app">``.
 MANIFEST_ID = "nano-app"
 _MANIFEST = re.compile(
@@ -105,6 +110,8 @@ def _read(html: str) -> _Reader:
 def read_nano_app(html: str) -> Optional[NanoAppSpec]:
     """The nano-app ``html`` is, or None for an ordinary page (no manifest). A manifest that is not a JSON
     object with a ``name`` raises ``ValueError``: a nano-app that cannot say what it is must not pass silently."""
+    if MANIFEST_ID not in html:   # most pages: not worth reading the markup of
+        return None
     reader = _read(html)
     if reader.manifest is None:
         return None
@@ -120,6 +127,43 @@ def read_nano_app(html: str) -> Optional[NanoAppSpec]:
         name=said["name"], slots=slots, input=said.get("input") or None,
         **{key: str(said.get(key) or "") for key in ("title", "icon", "icon_pack", "description")},
     )
+
+
+def nano_app_at(page: Path) -> Optional[NanoAppSpec]:
+    """The nano-app the file at ``page`` is; None for any other file, a page that does not say what it is included."""
+    if page.suffix.lower() not in (".html", ".htm") or not page.is_file():
+        return None
+    try:
+        return read_nano_app(page.read_text(encoding="utf-8"))
+    except ValueError:  # not text, or a manifest with a mistake
+        return None
+
+
+def read_app_data(page: Path) -> NanoAppData:
+    """What the ``app.html`` at ``page`` opens on, from the files beside it."""
+
+    def beside(name: str) -> Any:
+        path = page.with_name(name)  # raises on a name that leaves the folder
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+    app = read_nano_app(page.read_text(encoding="utf-8")) if page.is_file() else None
+    return NanoAppData(input=beside(f"{app.input}.value.json") if app and app.input else None, saved=beside(APP_SAVED_FILE))
+
+
+def save_app_data(page: Path, saved: Any) -> None:
+    """Keep ``saved`` (plain JSON) beside the ``app.html`` at ``page``, for its next visit in any slot."""
+    from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
+
+    atomic_write(page.with_name(APP_SAVED_FILE), json.dumps(saved).encode("utf-8"))
+
+
+def opens_on_a_value(path: str) -> bool:
+    """Whether the file at ``path`` is an ``app.html`` with its value beside it: what an agent shows to open an
+    app on something. A page whose files cannot be read is an ordinary page, which says so itself."""
+    try:
+        return Path(path).name == APP_FILE and read_app_data(Path(path)).input is not None
+    except (OSError, ValueError):
+        return False
 
 
 def with_manifest_keys(html: str, keys: dict[str, str]) -> str:

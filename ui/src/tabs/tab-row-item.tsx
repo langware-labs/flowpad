@@ -385,7 +385,9 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         } else if (tab.id) {
           item.childTabs = () => childrenOfTab(openTabs(), tab.id).map((child) => tabLink(child, navigation, tab));
         }
-        if (key === currentDock?.tabHash && activeAssetTitle) {
+        // A file's own tab is named already, a nano-app's by its title: only a tab that shows other files follows them.
+        const named = !!focusVfsFilename && tab.dockPointer?.pointer === currentDock?.pointer;
+        if (key === currentDock?.tabHash && activeAssetTitle && !named) {
           item.title = activeAssetTitle;
         }
         // A view that folds several screens into one chip is named by the screen on show (the
@@ -428,7 +430,7 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         }
         return item;
       }),
-    [tabs, lifecycles, currentDock, navigation, focusType, focusId, focusEditable, focusEntity, activeAssetTitle],
+    [tabs, lifecycles, currentDock, navigation, focusType, focusId, focusEditable, focusEntity, activeAssetTitle, focusVfsFilename],
   );
 }
 

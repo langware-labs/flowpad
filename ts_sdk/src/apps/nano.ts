@@ -32,12 +32,11 @@ import { NANO_READY_MESSAGE, postToHost } from './nano-protocol';
 export type { NanoApp } from './nano-core';
 export * from './nano-protocol';
 
-/** A page the backend does not serve (a file in a browser): it has no `/sdk/flowpad.css`, so the backend's is
+/** A page the backend does not serve (a file in a browser): its `/sdk/…` sheets are not there, so the backend's are
  *  linked; and with no key in its address it can ask the backend nothing — said in the page, not left blank. */
 function asBareFile(): void {
   if (sdkConfig.apiUrl === location.origin) return;
-  const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${sdkConfig.apiUrl}/sdk/flowpad.css` });
-  document.head.prepend(sheet);
+  for (const sheet of document.querySelectorAll<HTMLLinkElement>('link[href^="/sdk/"]')) sheet.href = `${sdkConfig.apiUrl}${sheet.getAttribute('href')}`;
   if (!stateKey()) {
     showPageStateError('missing');
     void askForAccess();
@@ -50,7 +49,7 @@ async function start(): Promise<NanoApp> {
   const slot = mountSlot(appOption('slot'));
   asBareFile();
   await initSdk({ setupWorkspace: false });
-  // What the key names carries the value and what the app kept: a message today, the only thing with app data.
+  // What the key names carries the value and what the app kept: a message, or the `app.html` an agent showed.
   const data = await FlowMessage.appData();
   const read = data.input ? readValue(data.input) : null;
   postToHost({ type: NANO_READY_MESSAGE });

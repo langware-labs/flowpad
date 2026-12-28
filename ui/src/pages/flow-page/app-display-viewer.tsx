@@ -10,8 +10,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { probePageKey, vouchedContext } from '@src/components/page-allow/probe-page-key';
 import { stateKey as appPageKey, withStateKey } from '@sdk/page-state';
 import { useContext } from '@src/hooks/useContext';
-import { tryParseDock } from '@src/navigation/try-parse-dock';
-import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { guestNavigation } from '@src/navigation/guest-navigation';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Agent, isTypeId, TypeId, WebApp } from '@sdk';
 import { Loader2 } from 'lucide-react';
@@ -93,24 +92,6 @@ async function reloadIfAppChanged(src: string, reload: () => void): Promise<void
   const seen = loadedVersion.get(src);
   loadedVersion.set(src, version);
   if (seen !== undefined && seen !== version) reload();
-}
-
-/**
- * The dock a guest app asks the host to open, or null: `{type: 'flowpad:navigate', address: '/dock/…'}`
- * (only a `/dock/` address that parses is honoured — a guest navigates the app, never the window to
- * an arbitrary URL), or `{…, typeid}` — an entity, opened where its type lives, inside the current
- * project: the same rule an entity chip follows (`buildDockPointer`, then rebased onto the project).
- */
-export function guestNavigation(data: unknown, projectId?: string | null): DockPointer | null {
-  const message = data as { type?: unknown; address?: unknown; typeid?: unknown } | null;
-  if (message?.type !== 'flowpad:navigate') return null;
-  if (typeof message.typeid === 'string' && isTypeId(message.typeid)) {
-    const typeId = new TypeId(message.typeid);
-    const pointer = buildDockPointer({ type: typeId.type, id: typeId.id }, undefined);
-    return pointer ? DockPointer.rebaseAssetsOntoProject(pointer, projectId) : null;
-  }
-  if (typeof message.address !== 'string' || !message.address.startsWith('/dock/')) return null;
-  return tryParseDock(message.address);
 }
 
 /** The agent a guest app asks the host to open the chat of (`{type: 'flowpad:open-agent', agent}`), or null. */
@@ -241,7 +222,7 @@ export function AppDisplayViewer({
       if ((event.data as { type?: string } | null)?.type === SKIN_PLEASE_MESSAGE) return pushSkin();
       if (!frameRef.current?.isGuest(event.source)) return;
       const dock = guestNavigation(event.data, project?.id);
-      if (dock) return navigation.openDock(dock);
+      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true });
       const outside = guestExternalUrl(event.data);
       if (outside) return openExternal(outside);
       const agent = guestAgent(event.data);

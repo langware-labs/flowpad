@@ -33,6 +33,7 @@ from flow_sdk.schema.data_spec.message_invite_spec import MessageInvite
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender, SenderKind
+from flow_sdk.schema.data_spec.nano_app_spec import APP_FILE, opens_on_a_value
 from flow_sdk.schema.data_spec.page_state_spec import PageAccessRequest
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.values.items import MessageMarkSpec, UserProfile
@@ -42,7 +43,6 @@ from flow_sdk.tags.envelope import parse_target
 ProgressCallback = Callable[[int, int], Awaitable[None]]
 
 if TYPE_CHECKING:
-    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
     from flow_sdk.schema.data_spec.open_link_spec import OpenLinkSpec
 
 logger = logging.getLogger(__name__)
@@ -549,11 +549,6 @@ HELP_REQUEST_FILE = "help_request.value.json"
 #: The value a message is drawn by, when it carries one: a ``<kind>`` value its kind's viewer shows in place
 #: of the text (``FlowMessage.card``).
 CARD_FILE = "card.value.json"
-#: The nano-app an app message carries: the conversation draws its ``block`` slot in place of the text, opened
-#: on the ``<kind>.value.json`` beside it (``FlowMessage.app``).
-APP_FILE = "app.html"
-#: What a message's app keeps between visits (``sdk.nano``'s ``app.save``): plain JSON the app owns.
-APP_SAVED_FILE = "app.saved.json"
 
 
 def carrier_attachment(fm: "FlowMessage") -> "Attachment | None":
@@ -793,6 +788,14 @@ def app_message_at(path: str) -> Optional[str]:
     return str(typeid) if own and Path(own).resolve() == shown else None
 
 
+def opened_on(path: str) -> dict[str, str]:
+    """What the page at ``path`` opens on, as its state key says it: the app message that carries it, or itself, an
+    agent's ``app.html`` with its value beside it. Empty for any other page."""
+    if message := app_message_at(path):
+        return {"message": message}
+    return {"app": path} if opens_on_a_value(path) else {}
+
+
 def app_state_key(message: str) -> str:
     """The state key a message's nano-app is opened with: it names the message (typeid), so the app reads
     what it was opened on through it. One message, one key -- whoever opens it."""
@@ -859,10 +862,10 @@ class FlowMessage(Entity):
     async def set_tags(self, tags: list[str]):
         return await self._change_tags(replace=tags)
 
-    async def add_tag(self, name: str):
+    async def add_tag(self, *names: str):
         from flow_sdk.core.entity.entity_model import _require_tag
 
-        return await self._change_tags(add=[_require_tag(name)])
+        return await self._change_tags(add=[_require_tag(name) for name in names])
 
     async def remove_tag(self, name: str):
         from flow_sdk.core.entity.entity_model import _require_tag
@@ -1565,23 +1568,10 @@ class FlowMessage(Entity):
         path = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{name}")
         return json.loads(Path(path).read_text(encoding="utf-8")) if path else None
 
-    def app_data(self) -> "NanoAppData":
-        """What this message's nano-app opens on, read through its state key: the value of the kind its
-        manifest names, and what the app kept (``save_app_data``)."""
-        from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, read_nano_app  # noqa: PLC0415
-
-        page = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{APP_FILE}")
-        app = read_nano_app(Path(page).read_text(encoding="utf-8")) if page else None
-        return NanoAppData(
-            input=self.attached_value(app.input) if app and app.input else None, saved=self._value_file(APP_SAVED_FILE)
-        )
-
-    def save_app_data(self, saved: Any) -> None:
-        """Keep ``saved`` (plain JSON) beside this message's app, for its next visit in any slot."""
-        from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
-
-        path = self._embedded_storage().get_storage_path(f"{FILE_VFS_PREFIX}{APP_SAVED_FILE}")
-        atomic_write(Path(path), json.dumps(saved).encode("utf-8"))
+    def app_page(self) -> Path:
+        """This message's ``app.html``: beside it are the value its nano-app opens on and what the app kept
+        (``read_app_data``, ``save_app_data``)."""
+        return Path(self._embedded_storage().get_storage_path(f"{FILE_VFS_PREFIX}{APP_FILE}"))
 
     def file_names(self) -> list[str]:
         """The names of the files uploaded onto this message (``FILE_VFS_PREFIX`` stripped)."""

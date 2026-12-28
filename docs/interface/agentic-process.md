@@ -175,7 +175,9 @@ A page shown in the display can report its live state to the agent beside it
   gets the same key. The one page that always has a key of its own is an app message's nano-app: its key names
   the message (`context.message`), the app reads what it was opened on through it (`app-data`), and the app
   shell asks the backend for it (`FlowMessage.appKey` → `app-key`; one message, one key — `app_state_key`),
-  so the frame, its page tab and the file opened in a browser (`?state=<key>&api=<backend>`) share it. Either way the app hands the key to the frame: `?state=` for a served page (the server also writes
+  so the frame, its page tab and the file opened in a browser (`?state=<key>&api=<backend>`) share it. An agent hands a
+  nano-app its value the same way: it shows a file named `app.html` with `<kind>.value.json` beside it, and that key also
+  names the file (`context.app`), so `app-data` reads the value there and keeps `app.saved.json` in the same folder. Either way the app hands the key to the frame: `?state=` for a served page (the server also writes
   `__FLOWPAD_STATE_KEY__` into it), the head prelude for an MCP page. The SDK sends it as `X-Flowpad-State`
   (and `?state=` on the WebSocket). `sdk.htmlPage()` returns what the key stands for —
   `{context, params, process}` — so `process` is state, not a second global. A dock with no known key (a link from

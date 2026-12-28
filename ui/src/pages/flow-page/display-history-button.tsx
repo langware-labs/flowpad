@@ -13,10 +13,10 @@ import { FileText, FolderOpen, Globe, History } from 'lucide-react';
 import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
-/** Human label for a display target — an app's name, a file's basename, or the
+/** Human label for a display target — an app's name (a nano-app's too), a file's basename, or the
  *  entity's type/id. */
 function entryLabel(entry: DisplayEntry): string {
-  if (entry.kind === 'app' && entry.name) return entry.name;
+  if ((entry.kind === 'app' || entry.kind === 'vfs') && entry.name) return entry.name;
   if (entry.path) return entry.path.split('/').pop() || entry.path;
   if (entry.type && entry.id) return `${entry.type} · ${entry.id.slice(0, 8)}`;
   return entry.typeid || entry.type || 'display';

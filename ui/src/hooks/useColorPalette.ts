@@ -1,6 +1,6 @@
 import { ISiteConfig } from '@sdk';
 import { useEffect, useState } from 'react';
-import { contrastRatio, hslTripleToRgb } from '@src/lib/color-palette';
+import { contrastRatio, hslTripleToRgb } from '@sdk/utils/color-palette';
 
 /**
  * Convert a hex color to the `H S% L%` triple `hsl(var(--x))` expects.

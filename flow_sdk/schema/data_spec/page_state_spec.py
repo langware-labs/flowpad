@@ -2,10 +2,11 @@
 
 A page that runs in Flowpad (a shown HTML file, a mock, an MCP UI, a served app) presents a state
 key on every call it makes to the local server; the key names this value. ``context`` is what the
-page was opened about, as named typed ids: ``process`` (the session it was shown beside,
-``agentic_process-<id>``) and ``message`` (the app message a nano-app was opened on, ``flow_message-<id>``). ``grant`` is ``app`` for the app's own shell (the only
-holder that may mint more keys), ``page`` for everything it opens, and ``approved`` for a page Flowpad
-did not open that the user let in (``flow_sdk/server/page_access.py``).
+page was opened about: ``process`` (the session it was shown beside, ``agentic_process-<id>``), and for a nano-app
+what it opens on: ``message`` (the app message that carries it, ``flow_message-<id>``) or ``app`` (the path of the
+``app.html`` an agent showed). ``grant`` is ``app`` for the app's own shell (the only holder that may mint more
+keys), ``page`` for everything it opens, and ``approved`` for a page Flowpad did not open that the user let in
+(``flow_sdk/server/page_access.py``).
 
 The value is immutable: a different context is a different key. Live data a page reports about
 itself goes through ``setDisplayContext``, not here.
