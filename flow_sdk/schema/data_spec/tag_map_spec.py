@@ -28,6 +28,8 @@ class MappedTagSpec(DataSpec):
     icon_key: Optional[str] = None
     #: The typeids of the things it goes on (``markdown-<id>``), once each. One it was put on leaves the list.
     items: list[str] = Field(default_factory=list)
+    #: Saved by an approval on this map: the things it was put on. The screen offers to take that back.
+    approved: Optional[list[str]] = None
 
     @field_validator("name")
     @classmethod

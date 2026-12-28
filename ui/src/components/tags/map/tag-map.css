@@ -20,6 +20,11 @@
   & :is(.tag-map-dash,[data-status=new]) .tag-mark svg:not(.tag-mark-badge) {stroke-dasharray:3.4 2.8}
   & .tag-map-dim > button:first-child > :not(small) {opacity:.5}
 
+  & .tag-quick {
+    color:var(--tb-active);
+    &:not(:hover) svg:has(rect) path {opacity:0} /* the check, before the click */
+  }
+
   & .tag-map-body {
     flex:1; min-height:0; display:grid;
     grid-template-columns:clamp(218px,36cqw,310px) minmax(0,1fr); grid-template-rows:100%;

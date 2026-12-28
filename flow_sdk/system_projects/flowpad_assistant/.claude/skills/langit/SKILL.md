@@ -219,7 +219,7 @@ person edits, deletes or approves each one there. Its script is `"$FLOWPAD_PYTHO
    approve it."
 
 The person works in the open file (`map`): an edit, a tag they added and one they deleted are written there at once. When they
-ask for a change in the chat, read that file again, change only what they asked for, and `show` it. `notes` name what their own
+ask for a change in the chat, read that file again, change only what they asked for, and `show` it. Leave `approved` as it is: the screen's undo reads it. `notes` name what their own
 tags lack: keep those tags, and put a description or documents on one only when they ask.
 
 ## Rules

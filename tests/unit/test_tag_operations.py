@@ -166,6 +166,8 @@ async def test_a_tag_its_file_refused_can_be_added_again(tmp_path, root):
     await doc.add_tag(f"{root}.new", f"{root}.old", f"{root}.more")
     assert doc.tags == [f"{root}.old", f"{root}.new", f"{root}.more"]
     assert f"{root}.more" in (folder / "docs/a.md").read_text(encoding="utf-8")
+    await doc.remove_tag(f"{root}.old", f"{root}.more", f"{root}.never")
+    assert doc.tags == [f"{root}.new"]
 
 
 async def test_a_loosely_written_tag_is_renamed_too(tmp_path, root):

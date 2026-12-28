@@ -132,7 +132,7 @@ test('from the map to the project', async ({ page, request }) => {
   await form.getByLabel('Description').fill('A date in the code.');
   const now = inFile();
   now.tags.find(({ name }) => name === 'leftover.weak.guess')!.description = 'Said by nobody.';
-  expect(show(now, map!).problems).toEqual([]);
+  expect(show(now, map).problems).toEqual([]);
   await expect(card(page, 'leftover.weak.guess')).toContainText('Said by nobody.');
   await expect(form.getByLabel('Description')).toHaveValue('A date in the code.');
   await form.getByRole('button', { name: 'Save' }).click();
@@ -161,18 +161,54 @@ test('from the map to the project', async ({ page, request }) => {
     'leftover.missing.auto-test': 'stated 1',
   });
 
-  await on('leftover.weak.copy', 'approve').click();
-  await expect(said).toHaveText('1 new, not saved until you approve · 2 saved');
-  await expect(card(page, 'leftover.weak.copy')).toHaveAttribute('data-status', 'stated');
-  expect(await tree()).toMatchObject({ 'leftover.weak': 'stated 0', 'leftover.weak.copy': 'stated 2' });
-  for (const name of ['docs/gift-cards.md', 'docs/refunds.md'])
-    expect(readFileSync(file(name), 'utf8')).toContain('- leftover.weak.copy');
-  expect(Object.keys(await tree())).not.toContain('leftover.weak.date');
+  const row = (name: string) =>
+    page.locator('.tag-tree-row', { has: page.getByTestId(`stream-inbox-tag-row-${name}`) });
+  await row('leftover.weak.date').dragTo(row('leftover.missing'));
+  await expect(card(page, 'leftover.missing.date')).toBeVisible();
+  expect(names()).toContain('leftover.missing.date');
+  await row('leftover.missing.date').dragTo(row('leftover.weak'));
+  await expect(card(page, 'leftover.weak.date')).toBeVisible();
+  await row('leftover.missing.auto-test').dragTo(row('leftover'));
+  await page.getByTestId('tag-move-confirm-confirm').click();
+  await expect(card(page, 'leftover.auto-test')).toHaveAttribute('data-status', 'stated');
+  expect(readFileSync(file('docs/gift-cards.md'), 'utf8')).toContain('- leftover.auto-test');
 
-  await on('leftover.missing.auto-test', 'delete').click();
+  const both = () => ['docs/gift-cards.md', 'docs/refunds.md'].map((name) => readFileSync(file(name), 'utf8'));
+  const waiting = () => inFile().tags.flatMap(({ name, items }) => items.map((item) => `${name} ${item}`));
+  const asWas = [await tree(), both(), waiting()];
+  const quick = async (what: string) => {
+    await row('leftover.weak.copy').hover();
+    await row('leftover.weak.copy').getByTestId(`tag-map-${what}`).click();
+  };
+  const approved = async () => {
+    await expect(said).toHaveText('1 new, not saved until you approve · 2 saved');
+    await expect(card(page, 'leftover.weak.copy')).toHaveAttribute('data-status', 'stated');
+    expect(await tree()).toMatchObject({ 'leftover.weak': 'stated 0', 'leftover.weak.copy': 'stated 2' });
+    for (const text of both()) expect(text).toContain('- leftover.weak.copy');
+    expect(Object.keys(await tree())).not.toContain('leftover.weak.date');
+  };
+  await quick('check');
+  await approved();
+  await quick('undo');
+  await expect(said).toHaveText('3 new, not saved until you approve');
+  expect([await tree(), both(), waiting()]).toEqual(asWas);
+
+  await on('leftover.weak', 'delete').click();
   await page.getByRole('button', { name: 'Delete' }).last().click();
-  await expect(card(page, 'leftover.missing.auto-test')).toHaveAttribute('data-status', '');
-  expect(readFileSync(file('docs/gift-cards.md'), 'utf8')).toContain('- leftover.missing.auto-test');
+  await expect(card(page, 'leftover.weak')).toHaveAttribute('data-status', '');
+  await expect(card(page, 'leftover.weak.copy')).toHaveAttribute('data-status', 'new');
+  await edit('leftover.weak');
+  await form.getByLabel('Description').fill('It can break.');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'leftover.weak')).toHaveAttribute('data-status', 'new');
+  expect(Object.keys(await tree())).not.toContain('leftover.weak');
+  await on('leftover.weak.copy', 'approve').click();
+  await approved();
+
+  await on('leftover.auto-test', 'delete').click();
+  await page.getByRole('button', { name: 'Delete' }).last().click();
+  await expect(card(page, 'leftover.auto-test')).toHaveAttribute('data-status', '');
+  expect(readFileSync(file('docs/gift-cards.md'), 'utf8')).toContain('- leftover.auto-test');
 
   await page.getByTestId('tag-map-approve-all').click();
   await expect(said).toHaveText('All 6 tags are saved');

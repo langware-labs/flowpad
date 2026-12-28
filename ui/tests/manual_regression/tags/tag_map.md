@@ -37,9 +37,16 @@ The project has `leftover.missing.test` on `Gift cards`, and the two tags above 
    agent's change on the screen, and the form as it was left. **Save**. **Expect** both changes in the file.
 6. **Delete** `guess`. **Expect** it out of the file. Open `copy`'s documents and click one. **Expect** the document in its own tab.
    Back. **Expect** `copy` still selected. Reload. **Expect** no `guess`.
-7. **Approve** `copy`. **Expect** it and the new `leftover.weak` in the project as `stated`, it in both files, and `date` nowhere.
-8. **Delete** `auto-test`. **Expect** it on the map with no status, and its name still in the document.
-9. **Approve all**. **Expect** "All 6 tags are saved", and no document left in the map's file.
+7. **Drag** `date` onto `missing`. **Expect** it there in the map's file, with no question, and drag it back. Drag `auto-test` onto
+   `leftover`. **Expect** the question "Move tag", and after **Move** the new name in the document's file.
+8. With the pointer on `copy`, click the checkbox in the place of its icon. **Expect** it and the new `leftover.weak` in the project as
+   `stated`, it in both files, and `date` nowhere. Click the undo in the same place. **Expect** the project, the documents and the
+   map as they were.
+9. **Delete** the new group `leftover.weak`. **Expect** the tags under it still there, and its place only a name, with no status. Give it a
+   description with **Edit**. **Expect** it `new` again, and not in the project.
+10. **Approve** `copy` with the button. **Expect** the same as from the checkbox.
+11. **Delete** `auto-test`. **Expect** it on the map with no status, and its name still in the document.
+12. **Approve all**. **Expect** "All 6 tags are saved", and no document left in the map's file.
 
 ### 2. Two maps that cannot be shown
 

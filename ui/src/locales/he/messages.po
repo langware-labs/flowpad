@@ -18,7 +18,7 @@ msgstr ""
 msgid " — not set"
 msgstr " — לא מוגדר"
 
-#. placeholder {0}: number(saved)
+#. placeholder {0}: number(approved.size)
 #: src/components/tags/map/TagMapScreen.tsx
 msgid " · {0} saved"
 msgstr ""
@@ -674,7 +674,7 @@ msgstr "{0, plural, one {מארח מאגר נתונים אחד} other {מארח 
 msgid "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 msgstr "{0, plural, one {פתחו את ציר הזמן של הניתוח האחרון (הרצה אחת לסשן הזה)} other {פתחו את ציר הזמן של הניתוח האחרון (# הרצות לסשן הזה)}}"
 
-#. placeholder {0}: usage.data.count
+#. placeholder {0}: data.count
 #: src/components/tags/quick/TagEditForm.tsx
 msgid "{0, plural, one {Renames it in # place} other {Renames it in # places}}"
 msgstr ""
@@ -798,6 +798,12 @@ msgstr "{0} אוטומציות נכשלו בהרצה האחרונה."
 #: src/components/harness-login/HarnessLoginModal.tsx
 msgid "{0} available"
 msgstr "זמינים: {0}"
+
+#. placeholder {0}: asking.name
+#. placeholder {1}: asking.next
+#: src/components/tags/TagTree.tsx
+msgid "{0} becomes {1}, with everything under it."
+msgstr ""
 
 #. placeholder {0}: triggers.length
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
@@ -6549,7 +6555,7 @@ msgstr "האישור נכשל"
 msgid "Approve"
 msgstr "אישור"
 
-#. placeholder {0}: number(waits.length)
+#. placeholder {0}: number(n)
 #: src/components/tags/map/TagMapScreen.tsx
 msgid "Approve {0}"
 msgstr ""
@@ -8463,6 +8469,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 #: src/components/tags/TagTree.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
@@ -12549,6 +12556,7 @@ msgstr "שמירת התזמון נכשלה"
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Could not save tag"
 msgstr "לא ניתן היה לשמור את התגית"
 
@@ -14100,6 +14108,7 @@ msgstr "מחיקה"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/TagTree.tsx
@@ -15823,6 +15832,7 @@ msgstr "קצוות לפי סוג"
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/tags/TagCard.tsx
 msgid "Edit"
 msgstr "ערכו"
@@ -24478,6 +24488,7 @@ msgid "Mount Flowpad Assistant"
 msgstr "חברו את Flowpad Assistant"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Move"
 msgstr "העברה"
 
@@ -24502,6 +24513,10 @@ msgstr "הזזת שלב {number} למטה"
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Move step {number} up"
 msgstr "הזזת שלב {number} למעלה"
+
+#: src/components/tags/TagTree.tsx
+msgid "Move tag"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Move the agent into a project to try it here."
@@ -27278,7 +27293,11 @@ msgid "Not available yet. The machine is still starting."
 msgstr "עדיין לא זמין. המחשב עדיין עולה."
 
 #: src/components/tags/quick/TagEditForm.tsx
-msgid "Not changed yet. Save again to finish:"
+#~ msgid "Not changed yet. Save again to finish:"
+#~ msgstr ""
+
+#: src/components/tags/quick/TagEditForm.tsx
+msgid "Not changed yet. Try again to finish:"
 msgstr ""
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
@@ -35792,6 +35811,7 @@ msgstr ""
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/spec-editor/SpecEditor.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Saving…"
 msgstr "שומר…"
@@ -44261,6 +44281,15 @@ msgstr "תחת OAuth & Permissions הוסיפו את ה-bot scopes channels:hist
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Undo"
 msgstr "בטלו"
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Undo approve"
+msgstr ""
+
+#. placeholder {0}: number(n)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Undo approve {0}"
+msgstr ""
 
 #: src/components/assets/editor/task/MobileTaskDetails.tsx
 msgid "Undo change"

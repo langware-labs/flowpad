@@ -1,28 +1,30 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, Crosshair, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Crosshair, SquareCheck, Trash2, Undo2 } from 'lucide-react';
 import { dataContext, dataManager, QueryRequest, TypeId } from '@sdk';
 import { isTagEditable, Tag, type TagNode } from '@sdk/entities/tag';
 import { useFollowRows, useTags } from '@sdk/react/hooks';
-import { tagIsWithin } from '@sdk/tags/grammar';
+import { movedTag, tagIsWithin } from '@sdk/tags/grammar';
 import type { GraphNodePayload, GraphPayload } from '@src/components/graph-view/graph/loadDepGraph';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
 import type { ValueScreenProps } from '@src/components/value-viewer/ValueViewer';
 import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { TagError } from '../quick/TagError';
+import { renameTag, type TagDraft } from '../quick/TagEditForm';
 import { TagStatusBadge } from '../quick/TagStatusBadge';
 import { TagCard } from '../TagCard';
 import { ItemRows } from '../TagItemRows';
 import { AddTagForm, DeleteTagDialog, TagTree, tagUnder } from '../TagTree';
 import { LoadingTags, number, TagBrowserLogo, TagsFailed, TagsOnDesktop, useDockOptions } from '../tag-browser-parts';
 import { itemKey, outdates, rowTags, subtagCount, type TagBranch } from '../tag-browser-model';
-import { approve } from './approve';
+import { approve, unapprove } from './approve';
 import {
   dropTag,
   editTag,
   layMap,
+  putTags,
   settle,
   today,
   topOf,
@@ -65,7 +67,11 @@ function useLaidMap(map: TagMap, busy: boolean) {
     queryFn: async (): Promise<GraphPayload> => (await fetchSubgraph('tag', root ? { root } : {})) ?? {},
     enabled: !!tree,
   });
-  const ids = useMemo(() => [...new Set(map.tags.flatMap((tag) => tag.items))].sort(), [map]);
+  // With those already approved: an approval moves them, and nothing is read again.
+  const ids = useMemo(
+    () => [...new Set(map.tags.flatMap((tag) => [...tag.items, ...(tag.approved ?? [])]))].sort(),
+    [map],
+  );
   const things = useQuery({ ...read, queryKey: ['tags', 'map', 'things', ids], queryFn: () => readThings(ids) });
   const laid = useMemo(
     () => (tree && graph.data && things.data ? layMap(map, tree, graph.data, things.data) : null),
@@ -126,9 +132,10 @@ function LaidTags({
   const { t } = useLingui();
   const { navigation, options, open } = useDockOptions();
   const client = useQueryClient();
-  const { root, rows, index, tags, left, statusOf, todo } = laid;
+  const { root, rows, index, tags, left, approved, statusOf, mapOnly, todo } = laid;
   const all = [...tags.keys()];
   const top = index.tags.get('')!;
+  const isNew = (name: string) => statusOf(name) === 'new';
   const count = (status: MapStatus) => all.filter((name) => statusOf(name) === status).length;
   const fresh = count('new');
   const things = (n: number) => `${number(n)} ${n === 1 ? map.noun.replace(/s$/, '') : map.noun}`;
@@ -136,7 +143,6 @@ function LaidTags({
   const selected = options.node ?? null;
   const [opened, setOpened] = useState<string | null>(selected);
   const [query, setQuery] = useState('');
-  const [saved, setSaved] = useState(0);
   const [failed, setFailed] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TagBranch | null>(null);
@@ -159,20 +165,32 @@ function LaidTags({
   const adding = options.adding === TOP ? '' : (options.adding ?? null);
   const [child, setChild] = useState('');
   const childName = adding === null ? '' : tagUnder(adding, child);
-  const refuse = (name: string) => {
+  const refuse = (name: string, was?: string) => {
     const [head] = name.split('.');
-    const why = laid.taken(name);
+    const why = laid.taken(name, was);
     if (why === 'map') return t`${name} is already on this map. Use another name.`;
     if (why === 'project') return t`${name} is already a tag of this project. Use another name.`;
     return why ? t`“${head}” is Flowpad’s own. Use another name.` : undefined;
   };
 
+  const reason = ([id, why]: [string, string]) => `${index.items.get(id)?.label ?? id}: ${why}`;
   async function run(work: () => Promise<unknown>) {
     setError(null);
     try {
       await work();
     } catch (e) {
       setError(errorMessage(e, t`Could not save tag`));
+    }
+  }
+  /** A change to many things: what they carry is read once, when it is done. */
+  async function saving<T>(work: (progress: (done: number, of: number) => void) => Promise<T>): Promise<T> {
+    setBusy({ done: 0, of: 0 });
+    try {
+      return await work((done, of) => setBusy({ done, of }));
+    } finally {
+      // The things themselves are the same.
+      await client.invalidateQueries({ queryKey: ['tags'], predicate: ({ queryKey }) => queryKey[2] !== 'things' });
+      setBusy(null);
     }
   }
   const add = () =>
@@ -184,7 +202,7 @@ function LaidTags({
     });
   const remove = ({ name, parent }: TagBranch) =>
     run(async () => {
-      if (statusOf(name) !== 'new') {
+      if (!isNew(name)) {
         await Tag.remove(name, { project: map.project, detach: true });
         // What carries it keeps the name, and then it stays here: used, and not defined.
         if ((await Tag.tree(map.project)).some((tag: TagNode) => tag.name === name)) return open({ node: name });
@@ -194,18 +212,40 @@ function LaidTags({
     });
   const save = (names: string[]) =>
     run(async () => {
-      setBusy({ done: 0, of: 0 });
-      try {
-        const did = await approve(laid, names, map.project, (done, of) => setBusy({ done, of }));
-        setSaved((n) => n + did.saved);
-        setFailed(did.failed);
-        // What is on them now, before the map lets go of them. The things themselves are the same.
-        await client.invalidateQueries({ queryKey: ['tags'], predicate: ({ queryKey }) => queryKey[2] !== 'things' });
-        await change((now) => settle(now, did.done));
-      } finally {
-        setBusy(null);
-      }
+      const did = await saving((progress) => approve(laid, names, map.project, progress));
+      setFailed(did.failed);
+      await change((now) => settle(now, did)); // the tags are read as on their things by now, so no count drops
     });
+  const undo = (back: MapTag[]) =>
+    run(() =>
+      saving(async (progress) => {
+        // The map first: if this is cut off, it says what a tag is not on any more, and Approve finishes it.
+        await change((now) =>
+          putTags(
+            now,
+            back.map((tag) => ({ ...tag, approved: null })),
+          ),
+        );
+        const failed = await unapprove(back, map.project, progress);
+        if (!failed.size) return;
+        await change((now) =>
+          putTags(
+            now,
+            back.filter(({ name }) => failed.has(name)),
+          ),
+        );
+        throw new Error([...new Map([...failed.values()].flatMap((why) => [...why]))].map(reason).join('\n'));
+      }),
+    );
+  /** `own`, the project's (`laid.owned`), are renamed there; the new ones only in the map, `name` with what `draft` says. */
+  const move = (own: string[], name: string, next: string, draft: TagDraft | null) => {
+    const work = async () => {
+      for (const one of own) await renameTag(one, movedTag(one, name, next), map.project);
+      if (mapOnly(name)) await change((now) => editTag(now, name, next, draft, mapOnly));
+      if (selected) open({ node: movedTag(selected, name, next) });
+    };
+    return own.length ? saving(work) : work();
+  };
 
   function select(name: string) {
     setOpened(name);
@@ -213,23 +253,46 @@ function LaidTags({
     if (!name) main.current!.scrollTop = 0;
   }
 
+  const canChange = (tag: TagBranch) => isTagEditable({ ...tag, id: tag.entityId });
+
   const fresher = <span className="basis-badge tag-map-new">{t`new`}</span>;
   const badge = (name: string) => {
     const status = statusOf(name);
     return status === 'new' ? fresher : <TagStatusBadge status={status} />;
   };
 
+  // ── approve, and take it back ──
+  const waitsOf = (name: string) => todo.filter((one) => tagIsWithin(one, name));
+  const approveText = (n: number) => (n > 1 ? t`Approve ${number(n)}` : t`Approve`);
+  const approveTag = (name: string) => {
+    select(name);
+    void save(waitsOf(name));
+  };
+  /** One click on a tag's mark: approve a new one, or take back what was approved here. */
+  const quick = (name: string) => {
+    const mark = (what: string, text: string, icon: React.ReactNode, act: () => void) => (
+      <button className="tag-quick" aria-label={text} title={text} data-testid={`tag-map-${what}`} onClick={act}>
+        {icon}
+      </button>
+    );
+    if (busy) return null;
+    if (isNew(name)) return mark('check', approveText(waitsOf(name).length), <SquareCheck />, () => approveTag(name));
+    const back = laid.undo(name);
+    if (!back.length) return null;
+    // A group above that goes too is not counted, as in Approve.
+    const n = back.filter((tag) => tagIsWithin(tag.name, name)).length;
+    return mark('undo', n > 1 ? t`Undo approve ${number(n)}` : t`Undo approve`, <Undo2 />, () => void undo(back));
+  };
+
   // ── a tag: its card, or the head of those under it ──
   function card(tag: TagBranch) {
     const { name } = tag;
-    const status = statusOf(name);
-    const isNew = status === 'new';
     const head = tag.children.length > 0;
     const isOpen = opened === name && !head;
-    const waits = name === root ? [] : todo.filter((one) => tagIsWithin(one, name)); // the root's are Approve all
+    const waits = name === root ? 0 : waitsOf(name).length; // the root's are Approve all
     const missing = left.get(name);
-    const gone = busy ? 0 : tags.get(name)!.items.filter((id) => !index.items.has(id)).length;
-    const deletable = isNew || (tag.entityId && isTagEditable({ ...tag, id: tag.entityId }));
+    const gone = busy ? 0 : (tags.get(name)?.items ?? []).filter((id) => !index.items.has(id)).length;
+    const deletable = isNew(name) || (!!tag.entityId && canChange(tag));
     const toggle = () => {
       setOpened(isOpen ? null : name);
       if (selected !== name) open({ node: name });
@@ -240,7 +303,7 @@ function LaidTags({
         className="tag-map-card"
         data-tag={name}
         data-testid="tag-map-card"
-        data-status={status ?? ''}
+        data-status={statusOf(name) ?? ''}
         data-head={head || undefined}
         data-on={selected === name}
       >
@@ -253,67 +316,68 @@ function LaidTags({
             open({ node: name });
           }}
           place={{
-            badge: isNew ? fresher : undefined,
+            badge: isNew(name) ? fresher : undefined,
             busy: !!busy,
+            quick: quick(name),
+            corner: deletable && (
+              <button
+                className="tag-card-icon -me-1 ms-auto"
+                aria-label={t`Delete`}
+                title={t`Delete`}
+                disabled={!!busy}
+                data-testid="tag-map-delete"
+                onClick={() => setDeleting(tag)}
+              >
+                <Trash2 />
+              </button>
+            ),
             form: {
               project: map.project,
               rename: {},
-              refuse,
+              refuse: (next) => refuse(next, name),
               onSaved: (next) => open({ node: next }),
-              unsaved: isNew
-                ? (next, draft) => change((now) => editTag(now, name, next, draft, (one) => statusOf(one) === 'new'))
+              unsaved: mapOnly(name)
+                ? (next, draft) => move(next === name ? [] : laid.owned(name), name, next, draft)
                 : undefined,
             },
-            before: head ? (
-              <div className="tb-counts">
-                <span>
-                  {number(subtagCount(tag))} {subtagCount(tag) === 1 ? t`subtag` : t`subtags`}
-                </span>
-                <span>{things(tag.items.size)}</span>
-              </div>
-            ) : tag.items.size ? (
-              <button className="tag-map-docs" aria-expanded={isOpen} data-testid="tag-map-docs" onClick={toggle}>
-                <ChevronRight />
-                {things(tag.items.size)}
-              </button>
-            ) : (
-              <span className="tag-map-docs">{things(0)}</span>
-            ),
-            after: (
+            row: (
               <>
-                {deletable && (
-                  <button disabled={!!busy} data-testid="tag-map-delete" onClick={() => setDeleting(tag)}>
-                    <Trash2 />
-                    {t`Delete`}
+                {head ? (
+                  <div className="tb-counts">
+                    <span>
+                      {number(subtagCount(tag))} {subtagCount(tag) === 1 ? t`subtag` : t`subtags`}
+                    </span>
+                    <span>{things(tag.items.size)}</span>
+                  </div>
+                ) : tag.items.size ? (
+                  <button className="tag-map-docs" aria-expanded={isOpen} data-testid="tag-map-docs" onClick={toggle}>
+                    <ChevronRight />
+                    {things(tag.items.size)}
                   </button>
+                ) : (
+                  <span className="tag-map-docs">{things(0)}</span>
                 )}
-                {!!waits.length && (
+                {!!waits && (
                   <button
                     className="tag-map-go"
                     disabled={!!busy}
                     data-testid="tag-map-approve"
-                    title={waits.length > 1 ? t`Saves the new tags here` : t`Saves the tag, and the new tags above it`}
-                    onClick={() => {
-                      select(name);
-                      void save(waits);
-                    }}
+                    title={waits > 1 ? t`Saves the new tags here` : t`Saves the tag, and the new tags above it`}
+                    onClick={() => approveTag(name)}
                   >
                     <Check />
-                    {waits.length > 1 ? t`Approve ${number(waits.length)}` : t`Approve`}
+                    {approveText(waits)}
                   </button>
                 )}
               </>
             ),
             children: (
               <>
-                {!isNew && !busy && missing && (
+                {!isNew(name) && !busy && missing && (
                   <TagError
                     error={[
                       t`Not on ${things(missing.length)} yet. Approve again to finish.`,
-                      ...Array.from(
-                        failed.get(name) ?? [],
-                        ([id, why]) => `${index.items.get(id)?.label ?? id}: ${why}`,
-                      ),
+                      ...[...(failed.get(name) ?? [])].map(reason),
                     ].join('\n')}
                   />
                 )}
@@ -339,7 +403,9 @@ function LaidTags({
       .filter(({ status, count: n }) => n || status !== 'agreed'),
   ];
   const said = busy
-    ? t`Saving: ${number(busy.done)} of ${things(busy.of)}`
+    ? busy.of
+      ? t`Saving: ${number(busy.done)} of ${things(busy.of)}`
+      : t`Saving…`
     : fresh
       ? t`${number(fresh)} new, not saved until you approve`
       : t`All ${number(all.length)} tags are saved`;
@@ -358,7 +424,7 @@ function LaidTags({
           aria-label={t`Open in Tag Browser`}
           title={t`Open in Tag Browser`}
           data-testid="tag-map-browser"
-          onClick={() => navigation.openDock(DockPointer.forTagBrowser(statusOf(root) === 'new' ? '' : root))}
+          onClick={() => navigation.openDock(DockPointer.forTagBrowser(mapOnly(root) ? '' : root))}
         >
           <Crosshair />
         </button>
@@ -404,7 +470,18 @@ function LaidTags({
           onSelect={select}
           onAdd={(name) => open({ adding: name || TOP })}
           badge={badge}
-          rowClass={(name) => `${statusOf(name) === 'new' ? 'tag-map-dash' : ''} ${fits(name) ? '' : 'tag-map-dim'}`}
+          quick={quick}
+          moves={{
+            project: map.project,
+            // A form that is open would lose what is typed in it.
+            can: (name) => !busy && canChange(index.tags.get(name)!) && !main.current!.querySelector('form'),
+            taken: (next, name) => !!laid.taken(next, name),
+            plan: (name, next) => {
+              const own = laid.owned(name);
+              return { saved: !!own.length, run: () => move(own, name, next, null) };
+            },
+          }}
+          rowClass={(name) => `${isNew(name) ? 'tag-map-dash' : ''} ${fits(name) ? '' : 'tag-map-dim'}`}
         >
           <AddTagForm
             name={childName}
@@ -416,7 +493,7 @@ function LaidTags({
           />
         </TagTree>
         <main ref={main}>
-          {root && tags.has(root) && fits(root) && <section>{card({ ...top, name: root })}</section>}
+          {root && fits(root) && <section>{card({ ...top, name: root })}</section>}
           {top.children.filter(shown).map((tag) => (
             <section key={tag.name} data-one={!tag.children.length || undefined}>
               {[tag, ...under(tag).filter(({ name }) => fits(name))].map(card)}
@@ -427,13 +504,13 @@ function LaidTags({
       <footer>
         <p data-testid="tag-map-said">
           {said}
-          {!busy && !!fresh && !!saved && t` · ${number(saved)} saved`}
+          {!busy && !!fresh && !!approved.size && t` · ${number(approved.size)} saved`}
         </p>
       </footer>
       <DeleteTagDialog
         open={!!deleting}
         description={
-          deleting && statusOf(deleting.name) === 'new'
+          deleting && isNew(deleting.name)
             ? t`Take this tag off the map. Nothing of it was saved.`
             : t`Remove this tag's assignments and disable matching automations. Messages are kept. Documents keep the name.`
         }

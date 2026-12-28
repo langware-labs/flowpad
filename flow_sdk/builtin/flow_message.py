@@ -867,10 +867,10 @@ class FlowMessage(Entity):
 
         return await self._change_tags(add=[_require_tag(name) for name in names])
 
-    async def remove_tag(self, name: str):
+    async def remove_tag(self, *names: str):
         from flow_sdk.core.entity.entity_model import _require_tag
 
-        return await self._change_tags(remove=[_require_tag(name)])
+        return await self._change_tags(remove=[_require_tag(name) for name in names])
 
     async def replace_tag(self, old: str, new: str):
         from flow_sdk.core.entity.entity_model import _require_tag

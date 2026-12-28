@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Plus, TriangleAlert } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
+import { writeBrowseableDrag } from '@src/components/browseable-tree/drag';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { humanizeType } from '@src/utils/humanize';
+import { tagIsWithin } from '@sdk/tags/grammar';
 import { TagError } from './quick/TagError';
-import { TagMark, type TagDraft } from './quick/TagEditForm';
+import { RenamePlaces, TagMark, type TagDraft } from './quick/TagEditForm';
 import { leaf, searchKey, type TagIndex } from './tag-browser-model';
 import { StreamInboxSearch, number } from './tag-browser-parts';
 import './TagTree.css';
@@ -32,6 +35,19 @@ export function NoDescription({ short }: { short?: boolean }) {
   );
 }
 
+/** Moving a tag under another, with all that is under it. */
+export interface TagMoves {
+  /** The project the names are written in. */
+  project?: string | null;
+  /** Whether the tag can move now. */
+  can: (name: string) => boolean;
+  /** Whether `name` cannot be called `next`, though the tree has no such tag. */
+  taken?: (next: string, name: string) => boolean;
+  /** `saved`: its new name goes everywhere the tag is used, so the tree asks before it calls `run`. */
+  plan: (name: string, next: string) => { saved: boolean; run: () => Promise<unknown> };
+}
+type Move = { name: string; next: string; run: () => Promise<unknown>; error?: string };
+
 type TreeProps = {
   index: TagIndex;
   root: string;
@@ -47,6 +63,10 @@ type TreeProps = {
   /** What a row says beside the tag's count. */
   badge?: (name: string) => ReactNode;
   rowClass?: (name: string) => string;
+  /** Over a row's mark: what one click does with the tag. */
+  quick?: (name: string) => ReactNode;
+  /** A row can be dropped on another. */
+  moves?: TagMoves;
   /** The name field, under the tag `adding` names. */
   children: ReactNode;
 };
@@ -65,6 +85,8 @@ export function TagTree({
   adding,
   badge,
   rowClass,
+  quick,
+  moves,
   children,
 }: TreeProps) {
   const { t } = useLingui();
@@ -111,6 +133,32 @@ export function TagTree({
     return () => document.removeEventListener('keydown', search);
   }, []);
 
+  // ── drag a tag onto another ──
+  const [drag, setDrag] = useState<{ name: string; over?: string } | null>(null);
+  const [asking, setAsking] = useState<Move | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  // The dragged row stays in the page when it scrolls out of sight: the browser drops one that is gone.
+  const held = drag ? entries.findIndex(({ name }) => name === drag.name) : -1;
+  const away = held >= 0 && (held < start || held >= end);
+  const shown = entries.slice(start, end);
+  if (away) shown.splice(held < start ? 0 : shown.length, 0, entries[held]);
+  /** The name the dragged tag gets under `parent`; null where it cannot go. */
+  const landing = (parent: string) => {
+    if (held < 0 || tagIsWithin(parent, drag!.name)) return null;
+    const next = tagUnder(parent, leaf(drag!.name));
+    return index.tags.has(next) || moves!.taken?.(next, drag!.name) ? null : next;
+  };
+  async function run(move: Move) {
+    setMoving(move.name);
+    try {
+      await move.run();
+    } catch (e) {
+      setAsking({ ...move, error: errorMessage(e, t`Could not save tag`) }); // the same move again finishes it
+    } finally {
+      setMoving(null);
+    }
+  }
+
   return (
     <div className="tag-tree" data-testid="stream-inbox-tags-tree">
       <StreamInboxSearch query={query} onChange={onQuery} />
@@ -121,18 +169,50 @@ export function TagTree({
       )}
       <ul ref={list} onScroll={(e) => setFirst(Math.floor(e.currentTarget.scrollTop / ROW_HEIGHT))}>
         {!!start && <li aria-hidden style={{ height: start * ROW_HEIGHT }} />}
-        {entries.slice(start, end).map(({ name, depth }) => {
+        {shown.map(({ name, depth }) => {
           const tag = index.tags.get(name === root ? '' : name)!;
           const active = name === selected;
           const preview = active && draft;
           const label = tag.label || t`All tags`;
           return (
-            <li key={name} style={{ marginInlineStart: depth < 0 ? 0 : Math.min(12 + depth * 16, 72) }}>
+            <li
+              key={name}
+              hidden={away && name === drag?.name}
+              style={{ marginInlineStart: depth < 0 ? 0 : Math.min(12 + depth * 16, 72) }}
+            >
               <div
                 className={cn('tag-tree-row', rowClass?.(name))}
                 data-depth={depth}
                 data-selected={active}
+                data-drop={drag?.over === name || undefined}
+                data-moving={moving === name || undefined}
                 style={{ height: ROW_HEIGHT }}
+                draggable={!!moves && name !== root}
+                onDragStart={(e) => {
+                  if (moving || !moves!.can(name)) return e.preventDefault();
+                  writeBrowseableDrag(e, { kind: 'tag', id: name, label: name });
+                  setDrag({ name });
+                }}
+                onDragEnd={() => setDrag(null)}
+                onDragOver={(e) => {
+                  if (landing(name) === null) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (drag!.over !== name) setDrag({ ...drag!, over: name });
+                }}
+                onDragLeave={(e) => {
+                  if (drag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag({ name: drag.name });
+                }}
+                onDrop={(e) => {
+                  const next = landing(name);
+                  if (next === null) return;
+                  e.preventDefault();
+                  setDrag(null);
+                  const { saved, run: go } = moves!.plan(drag!.name, next);
+                  const move = { name: drag!.name, next, run: go };
+                  if (saved) setAsking(move);
+                  else void run(move);
+                }}
               >
                 <button
                   aria-current={active || undefined}
@@ -153,6 +233,7 @@ export function TagTree({
                   {badge?.(name)}
                   <small>{number(tag.items.size)}</small>
                 </button>
+                {quick?.(name)}
                 <button
                   aria-label={t`Add a tag under ${name || label}`}
                   data-testid={`stream-inbox-tag-add-${name}`}
@@ -167,6 +248,23 @@ export function TagTree({
         })}
         {end < entries.length && <li aria-hidden style={{ height: (entries.length - end) * ROW_HEIGHT }} />}
       </ul>
+      {asking && (
+        <ConfirmDialog
+          open
+          onOpenChange={() => setAsking(null)}
+          testId="tag-move-confirm"
+          title={t`Move tag`}
+          description={t`${asking.name} becomes ${asking.next}, with everything under it.`}
+          confirmLabel={t`Move`}
+          cancelLabel={t`Cancel`}
+          onConfirm={() => void run(asking)}
+        >
+          <div className="text-sm text-muted-foreground">
+            <RenamePlaces name={asking.name} project={moves?.project} />
+          </div>
+          <TagError error={asking.error} />
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

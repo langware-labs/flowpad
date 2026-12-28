@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2, Ellipsis, Play, RotateCw, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, tagTreeRows, TypeId } from '@sdk';
+import { FlowMessage, movedTag, QueryFilter, QueryRequest, Tag, tagIsWithin, tagTreeRows, TypeId } from '@sdk';
 import type { MessageClassification, MessageClassificationSettings } from '@sdk/entities/flow-message';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
@@ -108,10 +108,14 @@ export function StreamInboxTags() {
   const draft = edit ?? stored;
   const dirty = !!edit && draftChanged(draft, stored);
   const blocked = dirty || iconOpen || mapEditing;
-  const editable =
-    !!selected &&
-    (!!row || tagIsWithin(selected, root)) &&
-    isTagEditable({ name: selected, id: row?.id, system: !!row?.system, status: row?.status ?? null });
+  const canChange = (name: string) => {
+    const tag = byName.get(name);
+    return (
+      (!!tag || tagIsWithin(name, root)) &&
+      isTagEditable({ name, id: tag?.id, system: !!tag?.system, status: tag?.status ?? null })
+    );
+  };
+  const editable = !!selected && canChange(selected);
   useEffect(() => {
     setEdit(null);
     setIconOpen(false);
@@ -128,23 +132,23 @@ export function StreamInboxTags() {
     }
     await refetch();
   };
+  const move = async (name: string, next: string) => {
+    await renameTag(name, next);
+    await refresh(true);
+    if (selected) open({ node: movedTag(selected, name, next) });
+  };
   const save = useMutation({
     mutationFn: async () => {
       if (!editable || !selected) return;
-      if (rename !== null) {
-        await renameTag(selected, rename.trim());
-      } else {
-        await saveTagDetails(selected, draft, { fields: { stream_inbox: true } });
-      }
-      await refresh(rename !== null);
+      if (rename !== null) return move(selected, rename.trim());
+      await saveTagDetails(selected, draft, { fields: { stream_inbox: true } });
+      await refresh();
     },
     onSuccess: () => {
       setEdit(null);
       setError(null);
-      if (rename !== null) {
-        open({ node: rename.trim() });
-        setRename(null);
-      } else setSaved(selected);
+      if (rename !== null) setRename(null);
+      else setSaved(selected);
     },
     onError: (e) => setError(errorMessage(e, t`Could not save tag`)),
   });
@@ -257,6 +261,10 @@ export function StreamInboxTags() {
               adding={adding}
               onSelect={(node) => open({ node })}
               onAdd={(name) => open({ adding: name })}
+              moves={{
+                can: (name) => !blocked && !save.isPending && canChange(name),
+                plan: (name, next) => ({ saved: true, run: () => move(name, next) }),
+              }}
             >
               <AddTagForm
                 name={childName}

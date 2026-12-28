@@ -18,7 +18,7 @@ msgstr ""
 msgid " — not set"
 msgstr " — not set"
 
-#. placeholder {0}: number(saved)
+#. placeholder {0}: number(approved.size)
 #: src/components/tags/map/TagMapScreen.tsx
 msgid " · {0} saved"
 msgstr " · {0} saved"
@@ -674,7 +674,7 @@ msgstr "{0, plural, one {Hosts # dataset} other {Hosts # datasets}}"
 msgid "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 msgstr "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 
-#. placeholder {0}: usage.data.count
+#. placeholder {0}: data.count
 #: src/components/tags/quick/TagEditForm.tsx
 msgid "{0, plural, one {Renames it in # place} other {Renames it in # places}}"
 msgstr "{0, plural, one {Renames it in # place} other {Renames it in # places}}"
@@ -798,6 +798,12 @@ msgstr "{0} automations failed last time they ran."
 #: src/components/harness-login/HarnessLoginModal.tsx
 msgid "{0} available"
 msgstr "{0} available"
+
+#. placeholder {0}: asking.name
+#. placeholder {1}: asking.next
+#: src/components/tags/TagTree.tsx
+msgid "{0} becomes {1}, with everything under it."
+msgstr "{0} becomes {1}, with everything under it."
 
 #. placeholder {0}: triggers.length
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
@@ -6549,7 +6555,7 @@ msgstr "Approval failed"
 msgid "Approve"
 msgstr "Approve"
 
-#. placeholder {0}: number(waits.length)
+#. placeholder {0}: number(n)
 #: src/components/tags/map/TagMapScreen.tsx
 msgid "Approve {0}"
 msgstr "Approve {0}"
@@ -8463,6 +8469,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 #: src/components/tags/TagTree.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
@@ -12549,6 +12556,7 @@ msgstr "Could not save schedule"
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/quick/TagEditForm.tsx
 #: src/components/tags/StreamInboxTags.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Could not save tag"
 msgstr "Could not save tag"
 
@@ -14100,6 +14108,7 @@ msgstr "delete"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/StreamInboxTags.tsx
 #: src/components/tags/TagTree.tsx
@@ -15823,6 +15832,7 @@ msgstr "Edges by kind"
 #: src/components/notes/QuickPromptsMenu.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/TagCard.tsx
 #: src/components/tags/TagCard.tsx
 msgid "Edit"
 msgstr "Edit"
@@ -24478,6 +24488,7 @@ msgid "Mount Flowpad Assistant"
 msgstr "Mount Flowpad Assistant"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+#: src/components/tags/TagTree.tsx
 msgid "Move"
 msgstr "Move"
 
@@ -24502,6 +24513,10 @@ msgstr "Move step {number} down"
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Move step {number} up"
 msgstr "Move step {number} up"
+
+#: src/components/tags/TagTree.tsx
+msgid "Move tag"
+msgstr "Move tag"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Move the agent into a project to try it here."
@@ -27278,8 +27293,12 @@ msgid "Not available yet. The machine is still starting."
 msgstr "Not available yet. The machine is still starting."
 
 #: src/components/tags/quick/TagEditForm.tsx
-msgid "Not changed yet. Save again to finish:"
-msgstr "Not changed yet. Save again to finish:"
+#~ msgid "Not changed yet. Save again to finish:"
+#~ msgstr "Not changed yet. Save again to finish:"
+
+#: src/components/tags/quick/TagEditForm.tsx
+msgid "Not changed yet. Try again to finish:"
+msgstr "Not changed yet. Try again to finish:"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/connections-manager/connection-state-visual.ts
@@ -35792,6 +35811,7 @@ msgstr "Saving: {0} of {1}"
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/spec-editor/SpecEditor.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Saving…"
 msgstr "Saving…"
@@ -44261,6 +44281,15 @@ msgstr "Under OAuth & Permissions add the bot scopes channels:history, groups:hi
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Undo"
 msgstr "Undo"
+
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Undo approve"
+msgstr "Undo approve"
+
+#. placeholder {0}: number(n)
+#: src/components/tags/map/TagMapScreen.tsx
+msgid "Undo approve {0}"
+msgstr "Undo approve {0}"
 
 #: src/components/assets/editor/task/MobileTaskDetails.tsx
 msgid "Undo change"

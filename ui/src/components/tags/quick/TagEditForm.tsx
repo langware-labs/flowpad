@@ -48,7 +48,7 @@ export async function renameTag(name: string, next: string, project?: string | n
   const { failed } = await Tag.rename(name, next, project);
   if (!failed.length) return;
   const files = failed.map((file) => `${file.path}: ${file.reason}`).join('\n');
-  throw new Error(say`Not changed yet. Save again to finish:` + `\n${files}`);
+  throw new Error(say`Not changed yet. Try again to finish:` + `\n${files}`);
 }
 
 /** For a stylesheet: the tag's color, as `--tag-color`. */
@@ -123,6 +123,22 @@ export function TagDescription({ draft, onChange, testId, asks, readOnly }: Fiel
   );
 }
 
+/** How many places a new name for this tag changes. */
+export function RenamePlaces({ name, project }: { name: string; project?: string | null }) {
+  const { data } = useQuery({
+    queryKey: ['tags', 'usage', project ?? '', name],
+    queryFn: () => Tag.usage(name, project),
+    staleTime: 0,
+    retry: false,
+  });
+  if (!data?.count) return null;
+  return (
+    <p data-testid="tag-edit-places">
+      <Plural value={data.count} one="Renames it in # place" other="Renames it in # places" />
+    </p>
+  );
+}
+
 /** A tag, to change it: its name first. With `rename` the name can change, everywhere it is used. */
 export function TagEditForm({
   tag,
@@ -169,13 +185,6 @@ export function TagEditForm({
   const part = toTag(typed);
   const renamed = part !== last;
   const refused = renamed && part ? refuse?.(path + part) : undefined;
-  const usage = useQuery({
-    queryKey: ['tags', 'usage', project ?? '', name],
-    queryFn: () => Tag.usage(name, project),
-    enabled: renamed && !unsaved,
-    staleTime: 0,
-    retry: false,
-  });
   const save = useMutation({
     mutationFn: async () => {
       const next = path + part;
@@ -226,11 +235,7 @@ export function TagEditForm({
         )}
         {badge ?? <TagStatusBadge status={draft.status} onChange={(next) => setDraft({ ...draft, status: next })} />}
       </h2>
-      {renamed && !refused && !!usage.data?.count && (
-        <p data-testid="tag-edit-places">
-          <Plural value={usage.data.count} one="Renames it in # place" other="Renames it in # places" />
-        </p>
-      )}
+      {renamed && !refused && <RenamePlaces name={name} project={project} />}
       {details && (
         <>
           <TagTitle autoFocus draft={draft} onChange={setDraft} fallback={last} />

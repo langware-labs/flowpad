@@ -247,6 +247,10 @@ export function tagTreeRows(names: string[], root = '', order: (name: string) =>
   return rows;
 }
 
+/** `tag` after `from`, and all under it, became `to`; one outside `from` stays as it is. */
+export const movedTag = (tag: string, from: string, to: string) =>
+  tagIsWithin(tag, from) ? to + tag.slice(from.length) : tag;
+
 /** A thing's tags with `to` where `from` was; added when `from` is not there (any more). */
 export function swapTag(tags: unknown, from: string, to: string): string[] {
   const list: string[] = toTags(tags);

@@ -3747,9 +3747,10 @@ class Entity(DBEntity):
         new = [tag for name in names if (tag := await self._tag_now(name)) not in self.tags]
         return await self.set_tags([*self.tags, *new]) if new else self
 
-    async def remove_tag(self: EntityType, name: str) -> EntityType:
-        tag = _require_tag(name)
-        return await self.set_tags([t for t in self.tags if t != tag]) if tag in self.tags else self
+    async def remove_tag(self: EntityType, *names: str) -> EntityType:
+        """Take the tags off this, all in one write."""
+        gone = {_require_tag(name) for name in names}
+        return await self.set_tags([t for t in self.tags if t not in gone]) if gone & {*self.tags} else self
 
     async def replace_tag(self: EntityType, old: str, new: str) -> EntityType:
         """``new`` in the place of ``old``, in one write; just added when ``old`` is not there (any more)."""
@@ -4483,7 +4484,7 @@ async def _write_header_tags(entity: Entity, tags: list[str]) -> None:
 
 async def _http_tag(self: Entity):
     """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove a tag; answers the full list.
-    ``POST …/tags/<name>,<name>`` adds several in one write. ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
+    ``…/tags/<name>,<name>`` is several in one write. ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
 
     Named ``tags``, not ``tag``: ``tag`` is an entity TYPE, and ``/graph/tag`` must stay its list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -4495,7 +4496,8 @@ async def _http_tag(self: Entity):
     try:
         body = await info.get_post_data() if method == "POST" else None
         old = body.get("replaces") if isinstance(body, dict) else None
-        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(*name.split(",")))
+        names = name.split(",")
+        await (self.remove_tag(*names) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(*names))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     except OSError as exc:

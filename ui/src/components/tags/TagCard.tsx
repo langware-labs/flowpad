@@ -18,9 +18,12 @@ type CardProps = {
     badge?: ReactNode;
     /** It cannot be edited right now. */
     busy?: boolean;
-    /** In the place of its counts, on one line with Edit and what comes after it. */
-    before: ReactNode;
-    after: ReactNode;
+    /** Over its mark: what one click does with it. */
+    quick?: ReactNode;
+    /** In its far corner. */
+    corner?: ReactNode;
+    /** In the place of its counts. */
+    row: ReactNode;
     form: Partial<ComponentProps<typeof TagEditForm>>;
     children?: ReactNode;
   };
@@ -58,17 +61,24 @@ export function TagCard({ tag, type, onEditing, streamInbox, place }: CardProps)
   const editable = isTagEditable({ ...tag, id: tag.entityId });
   const descendants = subtagCount(tag, type);
   const count = itemCount(tag, type);
-  const editButton = editable && (
-    <button disabled={place?.busy} onClick={() => edit(true)}>
-      <Pencil />
-      {t`Edit`}
-    </button>
-  );
   return (
     <div className="tag-card" style={tagColor(tag)}>
       <h2>
         {tag.name && <TagMark tag={tag} />}
+        {place?.quick}
         {tag.name ? tag.label : t`All tags`}
+        {editable && (
+          <button
+            className="tag-card-icon"
+            aria-label={t`Edit`}
+            title={t`Edit`}
+            disabled={place?.busy}
+            onClick={() => edit(true)}
+          >
+            <Pencil />
+          </button>
+        )}
+        {place?.corner}
         {streamInbox && (
           <button className="ms-auto" aria-label={t`Close`} onClick={streamInbox.onClose}>
             <X />
@@ -105,15 +115,7 @@ export function TagCard({ tag, type, onEditing, streamInbox, place }: CardProps)
           <Trans>{number(tag.events)} events observed</Trans>
         </p>
       )}
-      {place ? (
-        <div className="tag-card-row">
-          {place.before}
-          {editButton}
-          {place.after}
-        </div>
-      ) : (
-        editButton
-      )}
+      {place && <div className="tag-card-row">{place.row}</div>}
       {place?.children}
     </div>
   );
