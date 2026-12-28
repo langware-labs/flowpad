@@ -4563,7 +4563,10 @@ class AgenticProcess(Entity):
     async def _launch_options_changed(self, permission_mode: str | None) -> bool:
         """Whether a worker started for this message would differ from the one that is waiting."""
         started_with = getattr(_PROMPT_WORKERS.get(self.id), "launch_options", None)
-        await self.get_project()  # its context folders are among the options, as at a launch
+        try:
+            await self.get_project()  # its context folders are among the options, as at a launch
+        except RuntimeError:  # no project yet: a launch goes ahead without one too
+            logger.debug("launch options: get_project failed", exc_info=True)
         prepared = await self.prepare_process_assets()
         instructions = prepared.instruction_assets.instructions if prepared.instruction_assets else None
         wanted_mode = permission_mode or (self.cli_config or {}).get("permission_mode") or "bypassPermissions"
