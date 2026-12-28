@@ -245,6 +245,16 @@ def test_the_app_key_goes_to_the_app_opened_from_outside_but_never_to_a_page_of_
     assert not any("__FLOWPAD_STATE_KEY__" in r.text for r in (own_open, own_fetch, framed))
 
 
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none"])
+def test_a_window_given_the_app_key_is_cut_off_from_the_page_that_opened_it(site):
+    """A page that opens the app through another site's redirect is same-origin with that window: without
+    this header it reads the app's key out of it."""
+    keyed = _client().get("/", headers={**DIRECT_OPEN, "sec-fetch-site": site})
+
+    assert "__FLOWPAD_STATE_KEY__" in keyed.text
+    assert keyed.headers["cross-origin-opener-policy"] == "same-origin"
+
+
 def test_the_app_has_one_key_that_page_churn_cannot_evict(monkeypatch):
     monkeypatch.setattr(page_state, "_MAX_STATES", 3)
     app = page_state.app_key()

@@ -86,11 +86,13 @@ def serve_index_html(html: str, request: Request | None = None) -> HTMLResponse:
 
     # The app's own key goes to the app's window opened from outside it: typed, bookmarked, the OS launch, the
     # reload button (`Sec-Fetch-Site: none`) or a link in another app, page or tool (`cross-site`/`same-site`).
-    # What the link names still asks first (the Allow cards), and the opener cannot read the window it opened.
-    # A page's own `fetch('/')` or `window.open('/')` is same-origin, so no page can take the app's reach.
+    # What the link names still asks first (the Allow cards). A page's own `fetch('/')` or `window.open('/')` is
+    # same-origin and gets no key. One that opens the app through another site's redirect arrives as `cross-site`
+    # yet is same-origin with that window, so the keyed window cuts itself off from its opener.
     if request is not None and page_state.enforced() and _opens_the_app(request):
         return HTMLResponse(
-            content=inject_state_key(inject_api_origin(html), page_state.app_key()), headers={"Cache-Control": "no-store"}
+            content=inject_state_key(inject_api_origin(html), page_state.app_key()),
+            headers={"Cache-Control": "no-store", "Cross-Origin-Opener-Policy": "same-origin"},
         )
     return HTMLResponse(content=inject_api_origin(html))
 
