@@ -172,11 +172,16 @@ class SourceMessaging:
         cc: str = "",
         html: str = "",
     ) -> dict:
+        from flow_sdk.builtin.agent_mailbox import on_list  # noqa: PLC0415
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
         driver = await DataDriver.find(self.provider or "")
         if driver is None or not driver.sends:
             raise RuntimeError(f"{self.provider} cannot send")
+        # A blocked person is never written to, as they are never called (``agent_serve.call_refusal``).
+        blocked = [a.strip() for a in f"{to},{cc}".split(",") if on_list(self.blocked_senders, a.strip(), self.channel)]
+        if blocked:
+            raise PermissionError(f"{', '.join(blocked)} is blocked on this line")
         if not (text or "").strip():
             if not (html or "").strip():
                 raise ValueError("text is required")
