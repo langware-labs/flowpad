@@ -26,7 +26,8 @@ MISSING_RESULT = "Missing result — the run ended without reporting how it went
 async def run_process_call(call: ProcessCall, *, workdir: Path) -> ReturnedValue:
     """Never raises. good = ``OK``; bad = ``NOT_YET`` + ``reported``; error = ``NOT_YET``, not reported."""
     exe = call.exe
-    if not isinstance(exe, AgentOp):
+    # The call is the sender's: which agent runs here is never theirs to pick.
+    if not isinstance(exe, AgentOp) or exe.agent != PROMPT_AGENT:
         return ReturnedValue.not_applicable("This kind of call cannot run here yet.")
     with tempfile.TemporaryDirectory(prefix="process-call-") as tmp:
         path = Path(tmp) / "result.json"  # a fresh folder: no stale receipt to clear

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.core.compute import process_call as runner
-from flow_sdk.schema.data_spec.compute_op_spec import CliOp
+from flow_sdk.schema.data_spec.compute_op_spec import AgentOp, CliOp
 from flow_sdk.schema.data_spec.process_call_spec import (
     ProcessCall,
     answer_attachment,
@@ -101,6 +101,14 @@ async def test_only_agent_calls_run(tmp_path):
     call = ProcessCall(call_id="c", exe=CliOp(commands={"darwin": "ls"}))
     answer = await runner.run_process_call(call, workdir=tmp_path)
     assert answer.exit_code is ExitCode.NOT_APPLICABLE and not answer.ran
+
+
+async def test_a_received_call_never_picks_its_own_agent(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner, "launch_step_process", _fake_launch(None, calls))
+    call = ProcessCall(call_id="c", exe=AgentOp(agent="migration-runner", prompt="say hello"))
+    answer = await runner.run_process_call(call, workdir=tmp_path)
+    assert answer.exit_code is ExitCode.NOT_APPLICABLE and calls == []
 
 
 def test_declined_never_ran():
