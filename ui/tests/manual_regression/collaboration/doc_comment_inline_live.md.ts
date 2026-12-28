@@ -51,6 +51,8 @@ test('binding criterion: a doc comment is drawn in the doc and replies arrive li
     await expect(card.locator('[data-testid="comment-status"]')).toHaveText('Done');
   } finally {
     if (convId) for (const api of [ALICE_API, BOB_API]) await rq.delete(`${api}/api/v1/graph/conversation/${convId}`).catch(() => undefined);
+    // The doc too: a leftover one shows up in later specs' markdown lists.
+    for (const api of [ALICE_API, BOB_API]) await rq.delete(`${api}/api/v1/graph/markdown/${mdId}`).catch(() => undefined);
     rmSync(path, { force: true });
     await rq.dispose();
   }

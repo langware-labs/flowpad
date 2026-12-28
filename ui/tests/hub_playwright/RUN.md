@@ -18,6 +18,7 @@ npx playwright test --config=tests/hub_playwright/playwright.config.ts -g "test 
 `ALICE_UI_URL`, `ALICE_BACKEND_URL`, `BOB_UI_URL`, `BOB_BACKEND_URL`, `Q_UI_URL`, `Q_BACKEND_URL`, `FLOWPAD_HUB_URL`, `BOB_CLOUD_EMAIL`, `HOST_PROJECT_ID`, `HOST_RESTART`, `GUEST_RESTART`, `HOST_BAD_WORKDIR`, `LIVE_SESSION_SHOTS`, `CROSSOS_SHOTS`, `TAGIT_E2E_BACKEND_URL`, `TAGIT_E2E_UI_URL`, `TAGIT_E2E_HUB_UI_URL`, `TAGIT_E2E_HUB_EMAIL`, `TAGIT_E2E_HUB_PASSWORD`, `TAGIT_E2E_GITHUB_TOKEN`, `TAGIT_E2E_REPO`.
 
 ## Pitfalls
+- A full page load of the dev build takes 6-8 s. Load once (`bootApp` / `gotoHome`, in its own hook), then move inside the app (`gotoConversation`, `navigateInApp`).
 - Config budget is tiny by design (10 s per test, 2 s expect, 5 s actions) because the realtime SLO is sub-second; a slow host fails these on latency, which is a finding, not a reason to loosen. Specs that need more carry their own timeout.
 - Both backends must be logged in as DIFFERENT hub users; a wrong-user login fails the pair: redo cloud login.
 - Backends do not hot-reload; relaunch after changing `flow_sdk`.

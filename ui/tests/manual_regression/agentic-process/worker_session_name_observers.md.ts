@@ -90,7 +90,9 @@ test('two browsers receive native title changes and same-text pinning with an id
     // Open the observer before any process tab exists. It never selects a
     // process, even when the other browser later materializes a shared Tab.
     await observer.goto(withViewMode(`/dock/project/${projectId}`, 'standard'));
-    await observer.goto(withViewMode('/dock/shell', 'standard'));
+    // State the project in the address: URL-first, a bare /dock/shell names none, so the chats navigator
+    // would not list this project's session.
+    await observer.goto(withViewMode(`/dock/shell?scope-mode=project&scope-activeProjectId=${projectId}`, 'standard'));
     await expect(observer.getByRole('button', { name: 'Current project: naming-observer-fixture', exact: true }))
       .toHaveAttribute('aria-pressed', 'true');
     await observerIsIdle(observer);
@@ -118,17 +120,23 @@ test('two browsers receive native title changes and same-text pinning with an id
     };
 
     // Controlled first-input event; it exercises production fallback policy
-    // without sending a prompt to a paid worker.
-    const reported = await api.get(`${AP}/${id}/report_event/first_prompt`, {
-      params: { data: JSON.stringify({ prompt: fallback }) },
-    });
-    expect(reported.ok(), await reported.text()).toBe(true);
+    // without sending a prompt to a paid worker. It is also a lifecycle edge:
+    // nothing watches the native files, and Copilot has no transcript events, so
+    // its titles are read on such an edge only (docs/interface/session-naming.md).
+    const reportFirstPrompt = async () => {
+      const reported = await api.get(`${AP}/${id}/report_event/first_prompt`, {
+        params: { data: JSON.stringify({ prompt: fallback }) },
+      });
+      expect(reported.ok(), await reported.text()).toBe(true);
+    };
+    await reportFirstPrompt();
     await expectBoth(fallback);
     await recordPhase('prompt_fallback');
 
-    // The real native-file watcher, adapter, transaction and WebSocket fan-out
-    // must promote B over C in both independently connected browser contexts.
+    // The real native adapter, transaction and WebSocket fan-out must promote
+    // B over C in both independently connected browser contexts.
     nativeMetadata(harnessTitle, 1);
+    await reportFirstPrompt();
     await expectBoth(harnessTitle);
     await recordPhase('harness');
 
@@ -145,8 +153,9 @@ test('two browsers receive native title changes and same-text pinning with an id
     const cursor = before.naming_state.cursors['copilot.workspace'].revision;
 
     nativeMetadata(laterTitle, 2);
+    await reportFirstPrompt();
     // Advancing the source cursor proves the late automatic title was consumed,
-    // rather than passing because the watcher never saw the update.
+    // rather than passing because nothing ever read the update.
     await expect.poll(async () => (await processData(api, id!)).naming_state.cursors['copilot.workspace'].revision)
       .not.toBe(cursor);
     await expectBoth(harnessTitle);

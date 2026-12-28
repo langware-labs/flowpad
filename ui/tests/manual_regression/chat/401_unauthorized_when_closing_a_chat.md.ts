@@ -42,6 +42,11 @@ test('home prompt → close chat emits no 401', async ({ page }) => {
   const close = chip.getByRole('button', { name: 'Close tab' });
   await expect(close).toBeVisible();
   await close.click();
+  // A tab whose turn is still working asks first; Terminate stops and closes it, the path with the most
+  // requests to go unauthorized. A turn that already finished closes without a question.
+  const prompt = page.getByTestId('close-running-tabs');
+  await expect.poll(async () => (await prompt.isVisible()) || page.url() !== chatUrl).toBe(true);
+  if (await prompt.isVisible()) await prompt.getByRole('button', { name: 'Terminate' }).click();
   await expect(page).not.toHaveURL(chatUrl);
 
   expect(unauthorizedResponses).toEqual([]);

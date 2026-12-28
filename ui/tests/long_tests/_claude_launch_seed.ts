@@ -11,8 +11,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const REPO_ROOT = path.resolve(__dirname, '../../..');
+// ui/ is ESM ("type": "module"), and Playwright gives such a module no `__dirname`.
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 export interface ClaudeLaunchAnswers {
   /** Folders whose trust prompt to answer. A trusted folder covers its plain subfolders, not a git repo inside. */

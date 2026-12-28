@@ -44,6 +44,7 @@ import { RIBBON_TABS,
   startClaudeSession,
 } from './helpers';
 import { apiOrigin } from '../_shared/api';
+import type { NavigationActions } from '../../../src/navigation/NavigationActions';
 import { adjusted } from '../../adjustableTimeout';
 
 const API_URL = apiOrigin();
@@ -112,7 +113,11 @@ async function gotoAgenticProcess(page: import('@playwright/test').Page) {
     await page.goto(cachedAgenticUrl);
     await page.locator('[data-testid="terminal-panels"]').waitFor({ state: 'visible', timeout: adjusted(15_000) });
     await ensureAdvancedView(page);
-    const visible = await ribbon.isVisible({ timeout: adjusted(10_000) }).catch(() => false);
+    // waitFor, not isVisible: isVisible never waits, and the panel is still starting at this point.
+    const visible = await ribbon.waitFor({ state: 'visible', timeout: adjusted(10_000) }).then(
+      () => true,
+      () => false,
+    );
     if (visible) return;
     // Cached process is gone — fall through to full navigation.
 }
@@ -170,13 +175,14 @@ async function getComputeNodeId(): Promise<string | null> {
 async function openGitTab(page: import('@playwright/test').Page) {
   const tabStrip = getSideWindow(page).locator('.border-b').first();
   if (await tabStrip.getByText('Git', { exact: true }).isVisible({ timeout: adjusted(1_000) }).catch(() => false)) return;
-  const url = new URL(page.url());
-  const open = (url.searchParams.get('sideWindows') ?? '').split(',').filter(Boolean);
+  // Inside the mounted app, not `page.goto`: a reload re-fetches the whole unbundled app and restarts the
+  // terminal, which outlasts the wait below on a loaded box. Callers are already in Advanced, where Git lives.
+  const open = (new URL(page.url()).searchParams.get('sideWindows') ?? '').split(',').filter(Boolean);
   if (!open.includes('git')) open.push('git');
-  url.searchParams.set('sideWindows', open.join(','));
-  url.searchParams.delete('activeSideWindow');
-  url.searchParams.set('viewMode', 'advanced'); // Git is an advanced-only side tab
-  await page.goto(url.toString());
+  await page.evaluate((windows) => {
+    const { navigation } = window as unknown as { navigation: NavigationActions };
+    navigation.openDock(navigation.here.withSideWindows({ windows, active: 'git' }));
+  }, open);
   await tabStrip.getByText('Git', { exact: true }).waitFor({ state: 'visible', timeout: adjusted(10_000) });
 }
 

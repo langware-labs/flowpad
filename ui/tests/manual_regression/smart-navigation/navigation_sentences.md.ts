@@ -12,7 +12,7 @@
  *   VITE_PORT=5021 FLOW_INSTANCE=nav-7 npx playwright test \
  *     --config tests/manual_regression/smart-navigation/playwright.config.ts navigation_sentences
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -110,7 +110,6 @@ function score(r: Row, url: URL, asked: boolean, log: LogRow | null): { verdict:
 
 /** The SmartNavigationLog dataset's id — '' until the first logged decision creates it. */
 async function logDataset(): Promise<string> {
-  const api = await apiContext();
   const res = await api.get(`/api/v1/graph/dataset?filter=${encodeURIComponent('{"name":"SmartNavigationLog"}')}`);
   const [row] = ((await res.json()).data ?? []) as { id: string }[];
   return row?.id ?? '';
@@ -119,13 +118,17 @@ async function logDataset(): Promise<string> {
 async function logRows(): Promise<LogRow[]> {
   const datasetId = await logDataset();
   if (!datasetId) return [];
-  const api = await apiContext();
   return ((await (await api.get(`/api/v1/graph/dataset/${datasetId}/rows`)).json()).data.rows ?? []) as LogRow[];
 }
 
-const api = () => apiContext();
+/** One request context for the whole run: tracing follows every context that is never disposed. */
+let api: APIRequestContext;
 const ROWS = sentences();
 let page: Page;
+
+// One page serves all 200 sentences, and each trace chunk copies the whole network log so far: the copies
+// grow quadratically and fill the disk before the run is a quarter done.
+test.use({ trace: 'off' });
 
 test.describe.serial('navigation sentences', () => {
   test.beforeAll(async ({ browser }) => {
@@ -133,6 +136,7 @@ test.describe.serial('navigation sentences', () => {
     mkdirSync(OUT, { recursive: true });
     // NAV_RESUME=1 keeps the rows already run (rerun the rest with -g); otherwise start clean.
     if (!process.env.NAV_RESUME) writeFileSync(JSONL, '');
+    api = await apiContext();
     page = await browser.newPage();
     if (!prefOn()) {
       await page.goto('/dock/preferences/advanced');
@@ -190,12 +194,13 @@ test.describe.serial('navigation sentences', () => {
       if (asked) await page.keyboard.press('Escape');
       // Sentence "log out" really signs the instance out of the hub, which is the decision API's only
       // door: every later sentence would then be decided with no endpoint. Sign back in (env mode, no body).
-      const status = await (await api().then((a) => a.get('/api/v1/cloud/status'))).json();
-      if (status?.data?.login?.status === 'logged_out') await (await api()).post('/api/v1/cloud/login');
+      const status = await (await api.get('/api/v1/cloud/status')).json();
+      if (status?.data?.login?.status === 'logged_out') await api.post('/api/v1/cloud/login');
     });
   }
 
-  test.afterAll(() => {
+  test.afterAll(async () => {
+    await api?.dispose();
     if (!existsSync(JSONL)) return;
     // Last run of each sentence wins, re-scored with the current rules (so a rule fix re-scores old rows).
     const byN = new Map<number, any>();

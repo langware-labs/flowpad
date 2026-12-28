@@ -59,6 +59,8 @@ let processId = '';
 let taskId = '';
 let conversationId = '';
 let fmId = '';
+/** The help request reached bob: the browser review has nothing to open before that. */
+let delivered = false;
 
 const getApi = (apiUrl: string, p: string) => fetch(`${apiUrl}/api/v1${p}`).then((r) => r.json());
 
@@ -327,6 +329,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
         50_000,
         'the message READY on bob',
       );
+      delivered = true;
       expect(received.kind, 'bob reads it as a help request too (re-derived from its carrier)').toBe('help_request');
       await postApi(bob.apiUrl, `/graph/flow_message/${received.id}/download_body`, {});
 
@@ -366,6 +369,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
   it(
     "in bob's browser the diagnosis opens the same message review — before installing",
     async () => {
+      expect(delivered, 'the help request never reached bob: see the delivery test above').toBe(true);
       const bobPage = await openInstancePage(browser, INST_2);
       const { page } = bobPage;
       await page.goto(`${bobPage.feUrl}/dock/conversation/${conversationId}`, { waitUntil: 'domcontentloaded' });

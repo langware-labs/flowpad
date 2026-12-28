@@ -20,6 +20,9 @@ test('Start new chat from landing page', async ({ page }) => {
     networkErrors.push(`[Network Error] ${request.url()} - ${request.failure()?.errorText}`);
   });
 
+  // Keep the first-run "Assistants & keys" modal shut: on a box with no funded source its backdrop blocks Send.
+  await page.addInitScript(() => localStorage.setItem('llm-setup-modal-seen', 'true'));
+
   console.log('Step 1: Navigate to landing page');
   await page.goto(`${APP_URL}/dock/home`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(3000); // Wait for initial render
@@ -27,15 +30,6 @@ test('Start new chat from landing page', async ({ page }) => {
   console.log('Step 2: Validate landing page is visible');
   // Wait for landing page to render - could be project grid or home page
   await page.waitForTimeout(2000);
-
-  // Check for Desktop Setup modal and skip if present
-  const skipButton = page.getByRole('button', { name: /skip/i });
-  const isSkipVisible = await skipButton.isVisible().catch(() => false);
-  if (isSkipVisible) {
-    console.log('Desktop Setup modal detected, clicking Skip');
-    await skipButton.click();
-    await page.waitForTimeout(1000);
-  }
 
   // Check for console errors after page load
   if (consoleErrors.length > 0) {
