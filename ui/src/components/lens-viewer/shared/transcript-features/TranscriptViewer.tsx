@@ -22,6 +22,7 @@ import { useTranscript, TranscriptFetchError, type WorkerType } from '@src/hooks
 import { useSyncTranscriptTabName } from '@src/tabs/use-tab-manager';
 
 import { ContextWorkerToolbar, WORKER_ICON_BUTTON_CLASS } from '@src/components/workers/ContextWorkerToolbar';
+import { cn } from '@src/lib/utils';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { ViewModeToggle } from '../ViewModeToggle';
 import { AnalysisSidePanel, useAnalysisControls } from './AnalysisControls';
@@ -701,11 +702,12 @@ export function TranscriptViewer({
                 <button
                   type="button"
                   onClick={handleOpenInTerminal}
-                  className={WORKER_ICON_BUTTON_CLASS}
-                  title={`Open ${workerLabel(workerType)} in terminal`}
+                  className={cn(WORKER_ICON_BUTTON_CLASS, 'w-auto gap-1.5 px-2 text-xs font-medium')}
+                  title={t`Resume this session with ${workerLabel(workerType)}`}
                   data-testid="transcript-open-in-terminal"
                 >
                   <VendorIcon className="h-3.5 w-3.5" />
+                  <Trans>Resume</Trans>
                 </button>
               )}
             </div>

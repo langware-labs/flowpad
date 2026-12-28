@@ -613,7 +613,7 @@ async def test_classifier_is_the_first_queue_entry_and_its_switch_decides(explic
 
 
 @async_context
-async def test_run_again_requeues_only_a_failed_entry_as_a_new_run(explicit_drain):
+async def test_run_again_requeues_an_ended_entry_as_a_new_run(explicit_drain):
     tag = f"qa.{mint_uuid()}"
     calls = []
 
@@ -632,7 +632,10 @@ async def test_run_again_requeues_only_a_failed_entry_as_a_new_run(explicit_drai
     await processing.process_message(message.id)
     again = (await FlowMessage.get_by_id(message.id)).message_processing.queue[0]
     assert again.status == "succeeded" and again.id == entry.id and len(set(calls)) == 2
-    assert await processing.run_again(message.id, entry.id) is None  # nothing to run again
+    # A run that ended well runs again too, when a person asks: a third run, queued.
+    queued = (await processing.run_again(message.id, entry.id)).message_processing.queue[0]
+    assert queued.status == "queued" and queued.run_id != again.run_id
+    assert await processing.run_again(message.id, entry.id) is None  # queued: nothing to run again
 
 
 @async_context

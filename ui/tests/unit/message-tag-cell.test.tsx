@@ -10,7 +10,14 @@ const { openDock, dock } = vi.hoisted(() => {
   const dock = { options: {} as Record<string, string>, withOption: vi.fn((key: string, value: string) => ({ key, value, toUrl: () => `/dock/stream_inbox?${key}=${value}` })) };
   return { openDock: vi.fn(), dock };
 });
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock }, currentDock: dock }) }));
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openDock }, currentDock: dock }),
+  useNavigationActions: () => ({ openDock }),
+}));
+const openAgenticProcess = vi.hoisted(() => vi.fn());
+vi.mock('@src/navigation/agentic-process-open', () => ({ openAgenticProcess }));
+// The menu's live read of the message's sessions; the list takes them as a prop.
+vi.mock('@src/hooks/conversation/useMessageAutomationSessions', async (original) => ({ ...(await original<object>()), useRunSessions: () => new Map() }));
 const { conversation } = vi.hoisted(() => ({ conversation: [] as unknown[] }));
 vi.mock('@src/hooks/entity-hooks', () => ({
   // Only the conversation's messages are read with `enabled`; every other read is the tags.
@@ -126,15 +133,15 @@ describe('the quick menu', () => {
     dock.options = {};
   });
 
-  it('is for creating an automation, and says how many there are only when there are some', () => {
+  it('is for creating an automation, and lists the ones there are under a title, with nothing to open', () => {
     const none = open(['stream_inbox.support']);
     expect(none.queryByTestId('message-tags-automations')).toBeNull();
     fireEvent.click(none.getByTestId('message-tags-create-automation'));
     expect(openDock.mock.calls[0][0].options).toMatchObject({ creating: 'message', tag: 'stream_inbox.support', message: M1 });
     rules.push(rule('r1'));
-    expect(open(['stream_inbox.support']).getByTestId('message-tags-automations').textContent).toBe('You have 1 automation');
-    rules.push(rule('r2'), rule('r3'));
-    expect(open(['stream_inbox.support']).getByTestId('message-tags-automations').textContent).toBe('You have 3 automations');
+    const some = open(['stream_inbox.support']);
+    expect(some.getByTestId('message-tags-automations').textContent).toBe('Automations');
+    expect(some.getByTestId('automation-run')).toBeTruthy();   // the list is there without a click
     const untagged = open([]);
     expect(untagged.getByText('No tags yet')).toBeTruthy();
     expect(untagged.queryByTestId('message-tags-automations')).toBeNull();
@@ -151,7 +158,7 @@ describe('the quick menu', () => {
       const own = mail(M1, ran);
       conversation.splice(0, conversation.length, mail('m2', true), own);
       const { message_processing } = own;
-      return open(['stream_inbox.support'], ':automations', { message_processing }).getAllByTestId(/^conversation-automation-/).map((row) => row.dataset.testid);
+      return open(['stream_inbox.support'], '', { message_processing }).getAllByTestId(/^conversation-automation-/).map((row) => row.dataset.testid);
     };
     expect(rows(true)).toEqual([`conversation-automation-run-${M1}`]);
     // Not run on this one yet: it runs here, whatever it did on the other.
@@ -302,5 +309,22 @@ describe('AutomationRunList', () => {
     expect(screen.getByText('archive the conversation').title).toBe('Archive later');
     fireEvent.click(screen.getByTestId('automation-run'));
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('a run that has a session shows the session instead of its status, and an ended one runs again', () => {
+    const again = vi.fn(() => Promise.resolve());
+    const entry = { id: 'e1', trigger_id: 't1', automation_name: 'Review', tag: 'stream_inbox.newsletter', status: 'succeeded', run_id: 'r1' } as const;
+    const session = new AgenticProcess({ id: 'p-1', name: 'prompt-runner', status: 'ready.done', context_data: { automation: { run_id: 'r1' } } } as never);
+    const other = new AgenticProcess({ id: 'p-2', status: 'working', context_data: { automation: { run_id: 'r9' } } } as never);
+    render(<AutomationRunList entries={[entry, { ...entry, id: 'e2', run_id: undefined, status: 'queued' }]} context={{}} sessions={new Map([['r9', other], ['r1', session]])} onRunAgain={again} />);
+    const row = screen.getByTestId('conversation-automation-e1');
+    expect(row.textContent).toBe('ReviewOpen');
+    fireEvent.click(within(row).getByTestId('automation-session'));
+    expect(openAgenticProcess.mock.calls[0][0]).toBe('p-1');
+    // Queued: no session yet, nothing to run again.
+    expect(screen.getByTestId('conversation-automation-e2').textContent).toBe('ReviewScheduled');
+    expect(screen.getAllByTestId('automation-run-again')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('automation-run-again'));
+    expect(again).toHaveBeenCalledWith(entry);
   });
 });

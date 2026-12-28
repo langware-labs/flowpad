@@ -5455,7 +5455,7 @@ async def message_run_automation(self: FlowMessage) -> ApiResponse:
 
 @action.post(action_name="rerun-automation", types=["flow_message"])
 async def message_rerun_automation(self: FlowMessage) -> ApiResponse:
-    """A person asks for one failed or interrupted automation of this message's queue to run again."""
+    """A person asks for one ended automation of this message's queue (done, failed or interrupted) to run again."""
     from flow_sdk.stream_inbox.message_tags import run_again
 
     info = get_current_request_info()
@@ -5464,7 +5464,7 @@ async def message_rerun_automation(self: FlowMessage) -> ApiResponse:
         return ApiFailResponse(message="Expected the queue entry's id", status_code=400)
     message = await run_again(str(self.id), body["entry"])
     if message is None:
-        return ApiFailResponse(message="Only a failed or interrupted automation can run again.", status_code=409)
+        return ApiFailResponse(message="Only an automation that ended can run again.", status_code=409)
     return ApiSuccessResponse(data=_tag_state(message))
 
 

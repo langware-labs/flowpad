@@ -15,7 +15,6 @@ import {
   Tags,
   Trash2,
   X,
-  Zap,
   Laptop,
 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
@@ -51,8 +50,6 @@ import {
   leaveConversation,
   unarchiveConversation,
   conversationRowMessageIds,
-  isSessionError,
-  isWorking,
   type AgenticProcess,
   type DataSource,
   drivenMachineOf,
@@ -71,6 +68,7 @@ import { Checkbox } from '@src/components/ui/checkbox';
 import { BulkConfirmDialog } from '@src/components/ui/bulk-confirm-dialog';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { RunSessionButton } from '@src/components/workers/RunSessionButton';
 import {
   DockPointer,
   STREAM_INBOX_CHANNEL_PARAM,
@@ -135,7 +133,7 @@ import {
 import { agentWrote, authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
+import { CategoryChips } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
 import { ContactName } from '@src/components/contacts/ContactName';
@@ -961,29 +959,8 @@ export const ConversationListRow = memo(function ConversationListRow({
           </span>
         )}
         {automationMark && (
-          // An automation ran on a message in here: ⚡ + who. Opens that session; the row opens the conversation.
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigation.openDockOnThisPage(DockPointer.forProcessRuns({ run: automationMark.id }));
-            }}
-            className={cn(
-              'me-1 inline-flex items-center',
-              COMPACT,
-              isWorking(automationMark.status) || automationMark.status === 'starting'
-                ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                : isSessionError(automationMark.status)
-                  ? 'border-dashed border-border text-muted-foreground'
-                  : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-            )}
-            title={automationMark.name ?? undefined}
-            data-testid="stream-inbox-row-automation"
-            data-status={String(automationMark.status ?? '')}
-          >
-            <Zap className="h-2.5 w-2.5" aria-hidden />
-            {automationMark.name}
-          </button>
+          // An automation ran on a message in here: its session's button. The row itself opens the conversation.
+          <RunSessionButton process={automationMark} size="row" testId="stream-inbox-row-automation" />
         )}
         <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />
         <ConversationMarkChips marks={conv.marks} />

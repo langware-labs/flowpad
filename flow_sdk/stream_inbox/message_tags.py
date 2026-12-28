@@ -691,14 +691,14 @@ async def run_on_existing(trigger_id: str) -> int:
 
 
 async def run_again(message_id: str, entry_id: str):
-    """A person asks for one failed or interrupted automation to run again on this message: a new
-    run, queued behind whatever is running. Nothing is ever replayed by itself."""
+    """A person asks for one automation that ended (done, failed or interrupted) to run again on this
+    message: a new run, queued behind whatever is running. Nothing is ever replayed by itself."""
     found = False
 
     def requeue(m, s):
         nonlocal found
         entry = next((e for e in s.queue if e.id == entry_id and e.tag), None)
-        if entry is not None and entry.status in {"failed", "interrupted"}:
+        if entry is not None and entry.status in {"succeeded", "failed", "interrupted"}:
             entry.status, entry.error, entry.run_id, found = "queued", "", str(mint_uuid()), True
         return m.tags
 

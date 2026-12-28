@@ -830,7 +830,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     await this.tagAction('run-automation', { trigger });
   }
 
-  /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */
+  /** Run one ended automation of this message's queue (done, failed or interrupted) again (`entry` is its id). */
   async rerunAutomation(entry: string): Promise<void> {
     await this.tagAction('rerun-automation', { entry });
   }

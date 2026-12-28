@@ -1,6 +1,6 @@
 import { forwardRef, Fragment, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Loader2, Play, Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
-import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { ChevronDown, ChevronRight, Loader2, Play, Plus, RefreshCw, Tag as TagIcon, X, Zap } from 'lucide-react';
+import { Trans, useLingui } from '@lingui/react/macro';
 import {
   dataManager,
   FlowMessage,
@@ -38,7 +38,12 @@ import { messageTagContext, messageTagEditor, messageTagReturn, newMessageAutoma
 import { useMessagePanel } from './use-message-panel';
 import { AutomateSessionChip, automateMessageTask } from '@src/components/conversation/AutomateMessage';
 import { VibeButton } from '@src/components/vibe-button/VibeButton';
-import { automateMessageIds, automateState } from '@src/hooks/conversation/useMessageAutomationSessions';
+import {
+  automateMessageIds,
+  automateState,
+  useRunSessions,
+} from '@src/hooks/conversation/useMessageAutomationSessions';
+import { RunSessionButton } from '@src/components/workers/RunSessionButton';
 import { dataContext } from '@sdk';
 import { formatTimeAgo } from '@src/components/project-activity-strip/project-activity-utils';
 
@@ -235,11 +240,13 @@ export function TagTreeList({
   );
 }
 
-/** The queue statuses a person can act on with Run again. */
+/** The queue statuses that ended badly: marked as a warning. */
 const FAILED = ['failed', 'interrupted'];
 /** The queue statuses still to come: what the ⚡ counts. */
 const PENDING = ['queued', 'running'];
 const NO_TAGS: string[] = [];
+/** The statuses a run can be started again from in the tag menu (`run_again`, Python side). */
+const ENDED = ['succeeded', ...FAILED];
 
 /** An entry that has run has a run to open; queued, cancelled and skipped ones do not. */
 const hasRun = (entry: Pick<AutomationRow, 'run_id' | 'status'>) =>
@@ -499,10 +506,16 @@ export function AutomationRunList({
   context,
   tags = [],
   onRun,
+  onRunAgain,
+  sessions,
 }: {
   entries: AutomationRow[];
   /** Runs a `not_run` row once; absent → no Run button. */
   onRun?: (entry: AutomationRow) => Promise<void>;
+  /** Runs an ended row again, as a new run; absent → no Run again button. */
+  onRunAgain?: (entry: AutomationRow) => Promise<void>;
+  /** Each run's session, by run id: a run that has one shows it instead of its status. */
+  sessions?: ReadonlyMap<string, AgenticProcess>;
   context: Record<string, string>;
   /** The message's tags: each is a group with its own "+", even with no automation yet. */
   tags?: string[];
@@ -512,7 +525,10 @@ export function AutomationRunList({
   const colors = useTagColors();
   const words = useAutomationWords();
   const { data: rules = [] } = useAutomations({ poll: false });
-  const [starting, setStarting] = useState<string | null>(null);
+  const start = useMutation({
+    mutationFn: ({ entry, run }: { entry: AutomationRow; run: (entry: AutomationRow) => Promise<void> }) => run(entry),
+  });
+  const starting = (entry: AutomationRow) => start.isPending && start.variables?.entry.id === entry.id;
   const label: Partial<Record<AutomationRow['status'], string>> = {
     not_run: t`Not run`,
     succeeded: t`Done`,
@@ -550,6 +566,7 @@ export function AutomationRunList({
         const last = rules.find((rule) => rule.id === entry.trigger_id)?.then?.at(-1);
         // A bare prompt says what it does better than the worker it runs on.
         const does = last?.target === PROMPT_WORKER && last.prompt ? last.prompt : last && words.then(last);
+        const session = hasRun(entry) ? sessions?.get(entry.run_id ?? '') : undefined;
         return (
           <li
             key={entry.id}
@@ -575,23 +592,42 @@ export function AutomationRunList({
                 size="sm"
                 className="h-5 shrink-0 gap-1 px-1.5 text-[11px]"
                 data-testid="automation-run"
-                disabled={starting === entry.id}
-                onClick={() => {
-                  setStarting(entry.id);
-                  void onRun(entry).finally(() => setStarting(null));
-                }}
+                disabled={starting(entry)}
+                onClick={() => start.mutate({ entry, run: onRun })}
               >
                 ▶ <Trans>Run</Trans>
               </Button>
             )}
-            <span className="shrink-0 rounded-full border border-border px-1.5 text-[10px] text-muted-foreground">
-              {label[entry.status] ?? entry.status}
-            </span>
+            {/* A run with a session shows the session; one that failed still says so. */}
+            {(!session || FAILED.includes(entry.status)) && (
+              <span className="shrink-0 rounded-full border border-border px-1.5 text-[10px] text-muted-foreground">
+                {label[entry.status] ?? entry.status}
+              </span>
+            )}
+            {session && <RunSessionButton process={session} size="menu" testId="automation-session" />}
+            {onRunAgain && ENDED.includes(entry.status) && (
+              <button
+                type="button"
+                title={t`Run again`}
+                aria-label={t`Run again`}
+                data-testid="automation-run-again"
+                disabled={starting(entry)}
+                onClick={() => start.mutate({ entry, run: onRunAgain })}
+                className="grid size-6 shrink-0 place-items-center rounded border border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                <RefreshCw className="size-3" />
+              </button>
+            )}
           </li>
         );
       })}
         </Fragment>
       ))}
+      {start.error != null && (
+        <li>
+          <TagError error={start.error} fallback={t`Could not run the automation`} />
+        </li>
+      )}
     </ul>
   );
 }
@@ -648,9 +684,9 @@ function NoTags({ message }: { message: FlowMessage }) {
 }
 
 /** What a click on a message's tag is for: automating messages like it. The tags are one line; the automations
- *  they start are a line that opens in place; everything about the tags themselves waits under Advanced. */
+ *  they start are listed under it; everything about the tags themselves waits under Advanced. */
 function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => void }) {
-  const { navigation, currentDock, section, setSection } = useMessagePanel(message.id);
+  const { navigation, currentDock, advancedOpen, setAdvancedOpen } = useMessagePanel(message.id);
   const rulesOf = useTagAutomations();
   const { removeError, remove } = useTagRemove(message);
   const quick = useQuickTags(message);
@@ -658,9 +694,9 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
   const keys = useTagKeys(tags);
   const context = messageTagContext(message, currentDock);
   const automationCount = enabledRuleCount(rulesOf, tags);
-  const listOpen = section === 'automations';
-  const advancedOpen = section === 'advanced';
-  const ListChevron = listOpen ? ChevronDown : ChevronRight;
+  const entries = messageAutomations(message, rulesOf);
+  // Read only when a run of this message can have a session.
+  const sessions = useRunSessions(entries.some(hasRun) ? message.conversation_id : null);
   const AdvancedChevron = advancedOpen ? ChevronDown : ChevronRight;
   return (
     <>
@@ -675,28 +711,19 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
         <TagAdd quick={quick()} />
       </div>
       {automationCount > 0 && (
-        <div className={cn('mb-2', listOpen && 'flex min-h-0 flex-col')}>
-          <button
-            type="button"
-            aria-expanded={listOpen}
-            data-testid="message-tags-automations"
-            onClick={() => setSection(listOpen ? null : 'automations')}
-            className="flex w-full items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"
-          >
+        <div className="mb-2 flex min-h-0 flex-col">
+          <div className="flex items-center gap-2 px-1 py-1 text-sm font-medium" data-testid="message-tags-automations">
             <Zap className="size-3.5 shrink-0 text-primary" />
-            <span className="min-w-0 flex-1 truncate text-start">
-              <Plural value={automationCount} one="You have # automation" other="You have # automations" />
-            </span>
-            <ListChevron className="size-3.5 shrink-0 text-muted-foreground" />
-          </button>
-          {listOpen && (
-            <AutomationRunList
-              entries={messageAutomations(message, rulesOf)}
-              onRun={(row) => message.runAutomation(row.trigger_id)}
-              context={context}
-              tags={tags}
-            />
-          )}
+            <Trans>Automations</Trans>
+          </div>
+          <AutomationRunList
+            entries={entries}
+            onRun={(row) => message.runAutomation(row.trigger_id)}
+            onRunAgain={(row) => message.rerunAutomation(row.id)}
+            sessions={sessions}
+            context={context}
+            tags={tags}
+          />
         </div>
       )}
       <div className="flex items-center gap-2">
@@ -719,7 +746,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
         type="button"
         aria-expanded={advancedOpen}
         data-testid="message-tags-advanced"
-        onClick={() => setSection(advancedOpen ? null : 'advanced')}
+        onClick={() => setAdvancedOpen(!advancedOpen)}
         className="mt-2 flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground"
       >
         <AdvancedChevron className="size-3.5" />

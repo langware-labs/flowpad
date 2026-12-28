@@ -227,6 +227,18 @@ export function useMessageAutomationSessions(
   return useNewestBy(useConversationProcesses(conversationId), sessionMessageIds);
 }
 
+const runIds = (p: AgenticProcess): string[] => {
+  const run = automationLineage(p)?.run_id;
+  return run ? [run] : [];
+};
+
+/** The session of each automation run in this conversation, by the run's id (its newest, when a run started
+ *  several): the tag menu shows a run by its session. No conversation id → no query. */
+export function useRunSessions(conversationId: string | null | undefined): ReadonlyMap<string, AgenticProcess> {
+  const processes = useConversationProcesses(conversationId);
+  return useMemo(() => newestBy(processes, runIds), [processes]);
+}
+
 const NO_IDS: readonly string[] = [];
 
 /** What the rows of a list of conversations say about automations, per conversation: the newest session a rule
