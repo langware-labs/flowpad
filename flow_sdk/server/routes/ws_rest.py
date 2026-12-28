@@ -38,7 +38,21 @@ def forget_keystroke_nodes(connection_id: str) -> None:
     _keystroke_nodes.pop(connection_id, None)
 
 
-async def setup_rest_context(connection_id: str, message_json: dict) -> ExecutionContext:
+def _caller_headers(websocket: WebSocket | None) -> list[tuple[bytes, bytes]]:
+    """Who opened the socket, as the headers an HTTP request of theirs would carry: the handshake's own (the
+    machine's token, the browser's cookie and origin) and the page key it presented, which a browser can only
+    put in the socket's URL. A check that reads them then judges that caller as it does over HTTP: with none
+    of them a worker passed for a person's click."""
+    if websocket is None:
+        return []
+    from flow_sdk.server import page_state  # noqa: PLC0415
+
+    headers = [h for h in websocket.scope["headers"] if h[0] not in (b"content-type", b"content-length")]
+    key = page_state.presented_key(websocket)
+    return [*headers, (page_state.HEADER.encode(), key.encode())] if key else headers
+
+
+async def setup_rest_context(connection_id: str, message_json: dict, websocket: WebSocket | None = None) -> ExecutionContext:
     """Set up execution context for a REST API message over WebSocket."""
     api_message = APIMessage(**message_json)
 
@@ -65,7 +79,7 @@ async def setup_rest_context(connection_id: str, message_json: dict) -> Executio
             "method": api_message.method or "GET",
             "path": api_message.api_path,
             "query_string": api_message.query_string.encode("utf-8") if api_message.query_string else b"",
-            "headers": [(b"content-type", b"application/json")],
+            "headers": [(b"content-type", b"application/json"), *_caller_headers(websocket)],
         },
         receive=receive,
     )
@@ -187,7 +201,7 @@ async def handle_rest_message(connection_id: str, websocket: WebSocket, message_
         return body
 
     try:
-        execution_context = await setup_rest_context(connection_id, message_json)
+        execution_context = await setup_rest_context(connection_id, message_json, websocket)
         async with execution_context.transaction_scope():
             req_info = get_current_request_info()
             if not req_info:
