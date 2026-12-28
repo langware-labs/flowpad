@@ -248,6 +248,7 @@ async def _recover(watched: set[str], *, idle_limit: bool = True) -> None:
     from flow_sdk.builtin.agentic_process.agentic_process import NOT_ON_PTY_TRANSPORT
     from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES, STARTING
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+    from flow_sdk.server.routes.websocket import on_screen
 
     # Only a live (RUNNING/STARTING), watched process can be respawned: query just those rows.
     live = [*LIVE_STATUSES, STARTING]
@@ -283,6 +284,8 @@ async def _recover(watched: set[str], *, idle_limit: bool = True) -> None:
                 continue  # headless transport → reconcile_orphaned_workers owns it
             if not proc.shell_id:
                 continue
+            if proc.resting and idle_limit and not on_screen(proc.id, proc.shell_id):
+                continue  # its worker was given back; a panel nobody looks at does not bring it back
             # On-demand gate (the query already narrows to watched rows; kept as the backstop).
             if f"agentic_process:{proc.id}" not in watched and f"shell:{proc.shell_id}" not in watched:
                 continue
@@ -369,11 +372,7 @@ async def _recover_bare_shells(watched: set[str], *, idle_limit: bool) -> None:
     # a bare terminal: a fresh shell there would drop the worker's --resume
     # session. The agentic pass above is its only respawn path.
     try:
-        owners = await AgenticProcess.local_rows(
-            entities_filter=QueryFilter(
-                match=ExpressionNode(op=QueryOp.IN, operands=["shell_id", [shell.id for shell in shells]])
-            )
-        )
+        owners = await AgenticProcess.of_shells(shell.id for shell in shells)
     except Exception:
         # Can't tell which shells are agentic-owned this tick — skip the pass.
         logger.exception("pty-recovery: failed to resolve shell owners")

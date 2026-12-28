@@ -72,6 +72,8 @@ class PtyState(BaseModel):
     #: Kept alive whoever watches: a process that must outlive its viewers (a deployment's loop) is
     #: never reaped as an orphan or evicted at the cap (``pin``).
     pinned: bool = False
+    last_input_at: float = 0.0  # monotonic
+    has_unsent_text: bool = False  # typed or pasted, and no Enter since: gone with the program
     name: Optional[str] = None  # Display name for the session
     terminal_id: Optional[str] = None
     last_seq_received: Optional[int] = None
@@ -112,6 +114,18 @@ class PtyState(BaseModel):
                 self.output_bytes = {s: n for s, n in self.output_bytes.items() if s > slot - _OUTPUT_SLOTS}
             self.output_bytes[slot] = self.output_bytes.get(slot, 0) + nbytes
         return self.seq
+
+    def note_input(self, data: bytes) -> None:
+        """What goes to the program. A longer escape sequence is the terminal's own answer (focus, cursor position) or
+        moves the cursor: neither use nor text, unless it is a paste."""
+        paste = data.startswith(b"\x1b[200~")
+        if data[:1] == b"\x1b" and len(data) > 1 and not paste and data != b"\x1b\r":
+            return
+        self.last_input_at = time.monotonic()
+        if data == b"\x03" or (data.endswith(b"\r") and not data.endswith(b"\x1b\r")):
+            self.has_unsent_text = False
+        elif paste or (data[:1] >= b" " and data != b"\x7f"):
+            self.has_unsent_text = True
 
     def output_last_minute(self) -> int:
         """Bytes this PTY printed in the last minute."""
@@ -388,6 +402,10 @@ class PtyRegistry:
                     f"[PtyRegistry] Resumed connection {connection_id} on {pty_key} "
                     f"(attached={len(state.attached_connections)})"
                 )
+
+    def unpinned(self) -> dict[str, "PtyState"]:
+        """The terminals that may end when nobody uses them, by shell id. A deployed agent's never does."""
+        return {key[_SHELL_ID_PART]: state for key, state in list(self.states.items()) if not state.pinned}
 
     def pin(self, shell_id: str) -> bool:
         """Keep *shell_id*'s PTY alive whoever watches it; whether one is live to pin."""

@@ -105,12 +105,12 @@ function mkTab(tabId: string, dock: DockPointer, targetType: string, targetId: s
 }
 
 /** The backend's save after the worker exited, as the store applies the WS op. */
-const deliverStatus = (procId: string, status: SessionStatus) =>
+const deliverStatus = (procId: string, status: SessionStatus, more: object = {}) =>
   act(() => {
     (dataManager as unknown as { onDataOp(t: string, op: string, d: object): void }).onDataOp(
       `agentic_process-${procId}`,
       'update',
-      { type: AgenticProcess.type, id: procId, status },
+      { type: AgenticProcess.type, id: procId, status, ...more },
     );
   });
 
@@ -181,6 +181,18 @@ describe('an ended agent behind another tab', () => {
     expect(tabIsOpen(dockB), 'the tab itself was closed').toBe(true);
     expect(t.agent(PROC_A), 'the shown panel was rebuilt').toBe(nodeA);
     expect(t.agent(PROC_A)!.getAttribute('data-active')).toBe('true');
+  });
+
+  it('is given back for one whose worker rests, which keeps its status', async () => {
+    const t = await mount();
+    await t.goTo(dockB);
+    await t.goTo(dockA);
+
+    deliverStatus(PROC_B, SessionStatus.READY_DONE, { resting: true });
+    await t.settle();
+
+    expect(t.agent(PROC_B)).toBeNull();
+    expect(tabIsOpen(dockB)).toBe(true);
   });
 
   it('is given back for a failed process as for a stopped one', async () => {

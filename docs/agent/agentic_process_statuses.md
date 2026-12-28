@@ -186,6 +186,16 @@ an error there. If a genuinely dead PTY is briefly shown as ready (`running` and
 not `busy`), typing into it relaunches it via `--resume` (the prompt path), so it
 fails safe.
 
+**A session nobody uses rests** (`idle_rest.py`). After two awake hours in which a
+Claude session ran no turn, got no key and was on no screen, its worker is ended.
+The row keeps its status and says `resting`: the session stays in "Needs you", and
+is what a restart leaves. The watchdog leaves it alone, and the page gives its
+hidden panel back. Opening the tab or a message starts it again (`_perform_open`,
+with `--resume`). `idle_rest.keeps` lists what keeps a worker: a turn, a question,
+background work, schedules of its own (`/loop`, `CronCreate`; the `Stop` hook names
+them), a queued prompt, text typed and not sent. The backend log has a line when a
+session rests, with the memory it held, and one when it is back.
+
 ## 5. Broadcast seams
 
 `_flush_transcript_change` (`agentic_process.py`) runs after a debounce on any

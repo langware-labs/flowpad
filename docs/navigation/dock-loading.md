@@ -86,7 +86,7 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
   prod 0.2.179, FLOWPAD-2193.)
 
   **One narrowing — an ended agent.** A process that has ended (`stopped` /
-  `failed`, `isProcessEnded`) has no PTY left to follow, so its pooled terminal
+  `failed`, `isProcessEnded`) or whose worker rests (`resting`) has no PTY left to follow, so its pooled terminal
   is given back while its tab is **not the one shown**: when the process ends
   behind another tab, or when the user leaves a tab whose process had already
   ended. The panel unmounts through the same path a closed tab takes (the xterm

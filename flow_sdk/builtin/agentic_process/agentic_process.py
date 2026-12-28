@@ -39,7 +39,7 @@ from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import transcript_cache, turn_cut, worker_identity
+from flow_sdk.builtin.agentic_process import idle_rest, transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -559,6 +559,8 @@ _VALID_PERMISSION_MODES = frozenset({"plan", "default", "acceptEdits", "bypassPe
 # concurrent refresh-driven calls can't both run recovery on the same process.
 # Weak-valued, like ``_PROMPT_LOCKS``.
 _OPEN_LOCKS = new_registry()
+#: Sessions whose worker is ended now because nobody uses them (``rest``).
+_GOING_TO_REST: set[str] = set()
 
 #: Every field ``_perform_open`` mints during a launch. ``start_pty`` runs the
 #: launch on a DB-fresh copy (so two concurrent opens can't double-spawn), then
@@ -1037,6 +1039,8 @@ class AgenticProcess(Entity):
     #: A worker still runs this session with no terminal attached (``Shell.detached_workers``): not dead,
     #: so nothing may relaunch beside it. Refreshed by ``is_detached``.
     detached: bool = APIField(default=False)
+    #: Its worker was ended because nobody used the session (``idle_rest``); the next open or message starts it again.
+    resting: bool = APIField(default=False)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -2424,6 +2428,8 @@ class AgenticProcess(Entity):
             shell = await self.shell() if self.shell_id else None
             if shell is not None and not await shell.ensure_live_compute_node_binding():
                 return ApiFailResponse(message=f"Compute node not found for linked shell {shell.id}")
+            rested, self.resting = self.resting, False
+            reattach_changed = reattach_changed or rested
 
             if (self.status == ss.STARTING or ss.worker_up(self.status)) and self.shell_id:
                 # Reattach gate: both the PTY session AND the worker PID must be
@@ -2709,6 +2715,8 @@ class AgenticProcess(Entity):
                 except Exception:
                     logger.debug("recovered-event emit skipped", exc_info=True)
 
+            if rested:
+                logger.info("Session %s (%s) is back from its rest in %.1f s", self.id, self.name, time.monotonic() - t0)
             toplog.log(
                 "agentic_process.load",
                 "open done process=%s recovery=%s resume=%s ms=%.0f",
@@ -2841,31 +2849,8 @@ class AgenticProcess(Entity):
             return ApiSuccessResponse(data={"status": "stopped"})
 
         try:
-            from flow_sdk.builtin.shell import Shell
-
-            shell = await Shell.get_by_id(self.shell_id)
-            self._adopt_shell_tab_order(shell)
-
-            # Set flag so the PTY exit callback knows to preserve shell_id.
-            # Clear sidecar but NOT shell_id — shell entity stays alive for restart.
-            self.context_data = {**self.context_data, "_shell_exit_pending": True}
-            self.sidecar_shell_id = None
             self.apply_status(StatusEvent.EXIT_REQUESTED)
-            await self.save()
-
-            if shell:
-                await shell.stop()  # terminates worker + kills PTY, status=idle
-                logger.info("AgenticProcess %s: exited (shell entity %s preserved)", self.id, self.shell_id)
-            else:
-                logger.warning("AgenticProcess %s: Shell entity %s not found on exit", self.id, self.shell_id)
-
-            from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
-
-            cleanup(self)
-
-            self.apply_status(StatusEvent.WORKER_EXITED)
-            self.context_data = {k: v for k, v in self.context_data.items() if k != "_shell_exit_pending"}
-            await self.save()
+            await self._end_terminal_worker()
             logger.info(
                 "AgenticProcess %s: exited (session_id preserved: %s)",
                 self.id,
@@ -2886,6 +2871,53 @@ class AgenticProcess(Entity):
             self.apply_status(StatusEvent.CRASHED)
             await self.save()
             return ApiFailResponse(message=str(e))
+
+    async def _end_terminal_worker(self) -> None:
+        """End the PTY worker, keep the shell entity for the next start. The status goes on to closed only
+        when an exit was asked for (``closing``)."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
+        from flow_sdk.builtin.shell import Shell
+
+        shell = await Shell.get_by_id(self.shell_id)
+        self._adopt_shell_tab_order(shell)
+
+        # Set flag so the PTY exit callback knows to preserve shell_id.
+        # Clear sidecar but NOT shell_id — shell entity stays alive for restart.
+        self.context_data = {**self.context_data, "_shell_exit_pending": True}
+        self.sidecar_shell_id = None
+        await self.save()
+
+        try:
+            if shell:
+                await shell.stop()  # terminates worker + kills PTY, status=idle
+                logger.info("AgenticProcess %s: worker ended (shell entity %s preserved)", self.id, self.shell_id)
+            else:
+                logger.warning("AgenticProcess %s: Shell entity %s not found on exit", self.id, self.shell_id)
+            cleanup(self)
+            if self.status == ss.CLOSING:
+                self.apply_status(StatusEvent.WORKER_EXITED)
+        except BaseException:
+            self.resting = False  # it may still run
+            raise
+        finally:
+            self.context_data = {k: v for k, v in self.context_data.items() if k != "_shell_exit_pending"}
+            await self.save()
+
+    async def rest(self) -> bool:
+        """End the worker of a session nobody uses and leave the session as a restart of Flowpad would: its status,
+        tab and recording stay, and ``_perform_open`` starts it again. False when it is in use after all."""
+        key = str(self.id)
+        async with keyed_loop_lock(_OPEN_LOCKS, key):
+            _GOING_TO_REST.add(key)
+            try:
+                fresh = await AgenticProcess.get_by_id(self.id)
+                if fresh is None or idle_rest.keeps(fresh) or is_turn_busy(fresh):
+                    return False
+                fresh.resting = True
+                await fresh._end_terminal_worker()
+                return True
+            finally:
+                _GOING_TO_REST.discard(key)
 
     async def _enter_cli_mode(self) -> ApiSuccessResponse | ApiFailResponse:
         """Switch to CLI (headless) transport: kill the PTY worker, keep the session.
@@ -6968,7 +7000,7 @@ class AgenticProcess(Entity):
             BACKGROUND_TASKS_KEY, {"worker_started_at": started_at, "tasks": tasks} if tasks else None
         )
 
-    async def _note_in_context(self, key: str, value: dict | None) -> None:
+    async def _note_in_context(self, key: str, value: dict | int | None) -> None:
         """Write the one ``context_data`` key a hook reported (None removes it) and announce the row as it is then.
 
         Never a whole-row save: every other field on this copy may be older than the row, and the save
@@ -7029,7 +7061,12 @@ class AgenticProcess(Entity):
         if event is HookEventType.PRE_TOOL_USE:
             await self._note_pending_user_input(data.hook_data.get("raw_hook_data") or {})
         elif event is HookEventType.STOP:
-            await self._note_background_tasks(data.hook_data.get("raw_hook_data") or {})
+            raw = data.hook_data.get("raw_hook_data") or {}
+            idle_rest.note_turn_end(self.id)
+            await self._note_background_tasks(raw)
+            schedules = len(raw.get("session_crons") or [])
+            if schedules != (self.context_data or {}).get(idle_rest.SCHEDULES_KEY):
+                await self._note_in_context(idle_rest.SCHEDULES_KEY, schedules)
 
         payload = data.model_dump(mode="python")
         try:
@@ -7686,6 +7723,7 @@ class AgenticProcess(Entity):
             not self.hub_route  # a route row's hash belongs to the worker's own tier
             and not self._is_in_start_lifecycle()
             and ss.worker_up(self.status)
+            and not self.resting  # it starts with today's config
             and self.last_started_hash
         ):
             # Compare against a hash RECOMPUTED from the persisted snapshot,
@@ -7926,7 +7964,7 @@ class AgenticProcess(Entity):
         return ApiSuccessResponse(
             data={
                 "restart_required": self.restart_required,
-                "running": bool(self.shell_id) and ss.worker_up(self.status),
+                "running": bool(self.shell_id) and ss.worker_up(self.status) and not self.resting,
                 "worker_type": current.get("generic", {}).get("worker_type"),
                 "loaded": loaded,
                 "current": current,
@@ -8143,6 +8181,15 @@ class AgenticProcess(Entity):
         caller-less mechanism that acts on process rows (boot sweeps, drains,
         headless reuse, transcript routing): a route row has no local worker."""
         return [row for row in await cls.get_all(*args, **kwargs) if not row.hub_route]
+
+    @classmethod
+    async def of_shells(cls, shell_ids: Iterable[str]) -> list["AgenticProcess"]:
+        """The sessions of this machine that run in one of these terminals."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
+        ids = list(shell_ids)
+        match = ExpressionNode(op=QueryOp.IN, operands=["shell_id", ids])
+        return await cls.local_rows(entities_filter=QueryFilter(match=match)) if ids else []
 
     @classmethod
     async def adopt_route(cls, *, process_id: str, deployment, agent, owner=None) -> "AgenticProcess":
@@ -8514,7 +8561,7 @@ class AgenticProcess(Entity):
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
         return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(
-            self.status, pty_mode=bool(self.pty_mode)
+            self.status, pty_mode=bool(self.pty_mode), resting=self.resting
         )
 
     async def is_detached(self) -> bool:
@@ -8541,6 +8588,8 @@ class AgenticProcess(Entity):
 
     async def is_running(self) -> bool:
         """True when the Claude CLI worker process is actively running in the PTY."""
+        if str(self.id) in _GOING_TO_REST:
+            return False  # a prompt starts it again, once it is down (``_OPEN_LOCKS``), instead of being typed into it
         shell = await self.shell()
         if shell is None:
             return False

@@ -161,7 +161,7 @@ def note_descendants() -> None:
             del seen[pid]  # finished tools are not kept
 
 
-def _members(ident: dict) -> list[psutil.Process]:
+def members(ident: dict) -> list[psutil.Process]:
     """The worker's session, every process carrying its marker, and what was noted under it — all
     started at or after the worker, none of another instance."""
     sid, since, of = ident.get("sid"), ident.get("started_at"), ident.get("of")
@@ -195,12 +195,12 @@ def kill_session(ident: dict | None) -> int:
     """End the worker's session and what it left behind. Returns how many processes were found."""
     if not ident:
         return 0
-    members = _members(ident)
+    found = members(ident)
     _SEEN.pop(ident.get("of") or "", None)
-    if members:
-        killed, _survivors, _refused = terminate_tree(members)
+    if found:
+        killed, _survivors, _refused = terminate_tree(found)
         logger.info("worker_identity: ended session %s (%d processes)", ident.get("sid"), len(killed))
-    return len(members)
+    return len(found)
 
 
 async def record(process: "AgenticProcess", pid: int | None) -> None:
