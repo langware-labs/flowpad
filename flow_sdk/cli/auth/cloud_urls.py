@@ -46,15 +46,16 @@ def get_login_url(redirect_url: str) -> str:
 
 def wrap_url_auth_gate(url: str, base_url: str | None = None) -> str:
     """``url`` entered through ``/auth/gate`` on ``base_url`` (this instance by
-    default): the browser presents the token once, gets the gate cookie on that host,
+    default): the browser presents a one-minute pass, gets the gate cookie on that host,
     and is redirected on to ``url``. The login / OAuth return to this host then
-    carries the cookie, even in a browser that never opened Flowpad."""
+    carries the cookie, even in a browser that never opened Flowpad. The link is
+    answered to callers (a page among them), so it never carries the token itself."""
     from starlette.datastructures import URL  # noqa: PLC0415
 
     from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
 
     gate = URL(f"{base_url or _desktop_base_url()}/auth/gate").include_query_params(next=url)
-    return str(cookie_gate.add_query_param(gate))
+    return str(cookie_gate.add_gate_pass(gate))
 
 
 def wrap_url_auth_gate_if_desktop(url: str, base_url: str | None = None) -> str:

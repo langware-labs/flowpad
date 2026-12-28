@@ -116,9 +116,9 @@ async def gate(request: Request, ticket: str = Query(None), next: str = Query(No
     Not a path exemption — ``CookieGateMiddleware`` gates this route like every
     other, and it is reachable precisely *because* the caller presented the ticket.
 
-    On this machine (a loopback host) it is the local gate's door instead: the
-    ``?cookie-gate=`` token sets the local cookie. ``next`` may be an absolute ``http(s)``
-    URL only when that token is in the URL: the backend opens the hub login and OAuth
+    On this machine (a loopback host) it is the local gate's door instead: a one-minute
+    ``?gate-pass=`` (or the ``?cookie-gate=`` token) sets the local cookie. ``next`` may be an
+    absolute ``http(s)`` URL only when one of them is in the URL: the backend opens the hub login and OAuth
     authorize pages through here (``cloud_urls.wrap_url_auth_gate``), so the return to
     this host carries the cookie. A link without the token in its URL still reaches this
     route -- a click from a desktop app passes the gate's direct-open rule, and a click

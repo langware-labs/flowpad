@@ -11,8 +11,9 @@ attributes) stay in this module. Callers use:
 
 * ``verify_cookie``     — does a request (or a presented string) carry the token
 * ``get_header``        — the ``GateHeader(name, value)`` a machine caller sends
-* ``add_query_param``   — a URL that carries the token once (``/auth/gate``)
-* ``verify_query_param`` — does a request's URL itself carry the token
+* ``add_query_param``   — a URL that carries the token (a redirect this backend sends, never an answer)
+* ``add_gate_pass``     — a ``/auth/gate`` link good for a minute, safe to hand to a caller
+* ``verify_query_param`` — does a request's URL itself carry the token or a pass
 * ``set_cookie_header`` — the ``Set-Cookie`` value that hands a browser its cookie
 * ``set_cookie`` / ``clear_cookie_gate`` — write / delete the token
 * ``install_gate_opener`` — every urllib request in this process presents it
@@ -25,10 +26,13 @@ Keeping the token on this machine is the caller's job:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import http.cookiejar
 import logging
 import os
 import secrets
+import time
 import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -49,6 +53,10 @@ logger = logging.getLogger(__name__)
 _HEADER_NAME = "x-cookie-gate"
 # A browser's first, cookie-less contact presents it in this query param.
 _QUERY_NAME = "cookie-gate"
+# A link handed to a caller carries a pass instead: good at ``/auth/gate`` only, for a minute.
+_PASS_QUERY_NAME = "gate-pass"
+_PASS_PATH = "/auth/gate"
+_PASS_SECONDS = 60
 _TOKEN_FILENAME = ".cookie_gate"
 # Per port: cookies ignore the port, so one name would let two local instances in
 # the same browser overwrite each other's cookie.
@@ -123,6 +131,8 @@ def verify_cookie(presented: HTTPConnection | str) -> bool:
             presented.headers.get(_HEADER_NAME),
             presented.query_params.get(_QUERY_NAME),
         )
+        if verify_gate_pass(presented):
+            return True
     return any(c and secrets.compare_digest(c, token) for c in candidates)
 
 
@@ -147,12 +157,30 @@ def add_query_param(url: URL) -> URL:
     return url.include_query_params(**{_QUERY_NAME: token}) if token else url
 
 
+def add_gate_pass(url: URL) -> URL:
+    """``url`` (a ``/auth/gate`` link) carrying a pass that ``/auth/gate`` trades for the cookie.
+    This is the link to hand to a caller: whoever reads it holds a minute at that one route,
+    never the token, so nothing they can present as the machine. ``url`` unchanged without a token."""
+    token = _token()
+    return url.include_query_params(**{_PASS_QUERY_NAME: _pass(token, int(time.time()) + _PASS_SECONDS)}) if token else url
+
+
+def verify_gate_pass(conn: HTTPConnection) -> bool:
+    """Whether ``conn`` is a request to ``/auth/gate`` with a pass of this token that has not run out."""
+    presented = conn.query_params.get(_PASS_QUERY_NAME) or ""
+    expires = presented.partition(".")[0]
+    if conn.url.path != _PASS_PATH or not expires.isdigit() or int(expires) < time.time():
+        return False
+    token = get_cookie_gate()
+    return bool(token and secrets.compare_digest(presented.encode(), _pass(token, int(expires)).encode()))
+
+
 def verify_query_param(conn: HTTPConnection) -> bool:
-    """Whether ``conn``'s URL itself carries the token as its query param, as only a URL
-    built by ``add_query_param`` does. Unlike ``verify_cookie``, the cookie a browser
-    attaches on its own does not count: the token in the URL is what shows the link was
-    made by someone who holds it."""
-    return verify_cookie(conn.query_params.get(_QUERY_NAME) or "")
+    """Whether ``conn``'s URL itself carries the token as its query param, or a gate pass, as only a
+    URL built by ``add_query_param`` or ``add_gate_pass`` does. Unlike ``verify_cookie``, the cookie a
+    browser attaches on its own does not count: what is in the URL shows the link was made by someone
+    who holds the token."""
+    return verify_cookie(conn.query_params.get(_QUERY_NAME) or "") or verify_gate_pass(conn)
 
 
 def set_cookie_header(conn: HTTPConnection) -> str | None:
@@ -236,6 +264,12 @@ def _token() -> str | None:
     if not token:
         logger.error("cookie-gate: no token at %s; refusing every request", _token_path())
     return token
+
+
+def _pass(token: str, expires: int) -> str:
+    """The pass that runs out at ``expires``: the time, signed with the token."""
+    signature = hmac.new(token.encode(), f"flowpad.gate-pass.{expires}".encode(), hashlib.sha256).hexdigest()
+    return f"{expires}.{signature}"
 
 
 def _create_token() -> str | None:

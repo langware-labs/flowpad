@@ -31,7 +31,8 @@ cookie names and attributes. Callers use its functions and never see those detai
 |---|---|
 | `verify_cookie(conn \| str)` | does a request (or a presented string) carry the token |
 | `get_header()` | the `GateHeader(name, value)` a machine caller sends |
-| `add_query_param(url)` | a URL that carries the token once |
+| `add_query_param(url)` | a URL that carries the token: only a redirect this backend sends itself, never an answer to a caller |
+| `add_gate_pass(url)` | an `/auth/gate` link that carries a one-minute pass in place of the token: the link to hand to a caller |
 | `set_cookie_header(conn)` | the `Set-Cookie` value that hands a browser its cookie |
 | `set_cookie(value)` / `clear_cookie_gate()` | write / delete the token |
 | `install_gate_opener()` | every `urllib` request in this process presents it |
@@ -154,11 +155,17 @@ diagnosis sends; the desktop app's log has the same rule (`electron/support-bund
 
 The route that hands a cold browser its cookie, on either gate's terms.
 
-### On this machine: `/auth/gate?cookie-gate=<token>&next=<url>`
+### On this machine: `/auth/gate?gate-pass=<pass>&next=<url>`
 
 For a loopback `Host`. It is gated like everything else. It sets the cookie for the host the
-browser addressed when the request carries the token, and redirects to `next`: a path on this
-instance, or an absolute `http(s)` URL **only when the token is in the URL itself**. A crafted link
+browser addressed when the request carries a pass (or the token), and redirects to `next`: a path on this
+instance, or an absolute `http(s)` URL **only when the pass or the token is in the URL itself**.
+
+**The pass, not the token, is what a link carries.** A login or OAuth link is answered to whoever asks
+for it, and a page holding only a state key may ask. With the token in it, that page read the token and
+called as the machine (`X-Cookie-Gate`), past every `machine_only` line. The pass is the expiry time
+signed with the token (`cookie_gate.add_gate_pass`): it opens `/auth/gate` and no other path, for one
+minute, and what it is traded for is an `HttpOnly` cookie a page cannot read. A crafted link
 reaches the route without its sender holding the token -- a click from a desktop app passes the
 direct-open rule, a click from a web page carries the browser's `Lax` cookie -- so without the token
 in the URL an absolute `next` falls back to `/`, and the route is no open redirect.
@@ -167,7 +174,7 @@ The absolute form is what makes login and OAuth work in a browser that never ope
 hub, Auth0 and the OAuth providers return the browser to `127.0.0.1:<port>/auth/login_callback` or
 `/auth/oauth/*`, and those returns would be refused without the cookie. So the CLI's login URL, the
 hub code-flow OAuth URL and the LLM chooser are all built through `cloud_urls.wrap_url_auth_gate(url)`, which
-enters through `/auth/gate` first; the provider's return is a top-level GET, so the `Lax` cookie rides
+enters through `/auth/gate` first, with a pass; the provider's return is a top-level GET, so the `Lax` cookie rides
 it.
 
 ### Through a box's public URL: `/auth/gate?ticket=T&next=/`
