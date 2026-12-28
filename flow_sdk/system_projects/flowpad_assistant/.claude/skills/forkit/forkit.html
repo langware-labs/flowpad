@@ -93,7 +93,7 @@ import * as sdk from '/sdk/flowpad-sdk.js';
 
 const CFG = window.FORKIT || {};
 const $ = (id) => document.getElementById(id);
-const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
+const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), recent: [], ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
 const TEMPLATE = 'Lets review issue #{identifier}, {title}';
@@ -219,10 +219,12 @@ function renderMain() {
   const row = state.rows.find((r) => r.key === state.sel);
   const pid = row?.input.process_id;
   const want = pid ? `/win/shell/agentic_process-${pid}` : null;
-  // One terminal per fork, kept for the page's life: switching issues hides it, never reloads it.
+  // One terminal per fork: switching issues hides it. Each is a whole copy of the app (20-40 MB), so only the
+  // last 4 shown stay; an older one loads again when its issue is picked, with the text not sent yet.
   const live = new Set(state.rows.map((r) => r.input.process_id).filter(Boolean));
+  state.recent = [...new Set([pid, ...state.recent])].filter((p) => live.has(p)).slice(0, 4);
   for (const t of main.querySelectorAll(':scope > .term')) {
-    if (!live.has(t.dataset.pid)) t.remove();
+    if (!state.recent.includes(t.dataset.pid)) t.remove();
     else t.hidden = t.dataset.pid !== pid;
   }
   const view = main.querySelector(':scope > .view');
