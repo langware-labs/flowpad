@@ -27,8 +27,10 @@ request, locked_node, devices, device_request}``; ``devices`` is ``[{device_id, 
 ``state`` ``approved`` or ``pending``; ``reason`` is ``signed_out``, ``private`` or ``identity`` when a person is not signed in to a hub here,
 and then nothing can be added or turned on. ``on`` is true only until ``open_until``.
 
-Called by this machine's own UI, behind the cookie gate like every local route. After a change of ``on`` or of
-the accepted-key count the node is told (``compute_node/<id>/remote-control``): best effort, the local state stands.
+Called by this machine's own UI, behind the cookie gate like every local route; ``allow`` and ``device-approve``
+answer only Flowpad's own window (``from_flowpad_ui``), 403 to a page that holds a key, the CLI or an agent.
+After a change of ``on`` or of the accepted-key count the node is told (``compute_node/<id>/remote-control``):
+best effort, the local state stands.
 The window running out is such a change: every route records it first, and a task reports it at the deadline.
 """
 
@@ -40,11 +42,12 @@ from datetime import datetime
 from typing import Callable, Optional
 from urllib.parse import urlencode, urlsplit
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from flow_sdk.core.compute import access_keys, hub_node, remote_control_ops
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
+from flow_sdk.server.middleware.cookie_gate_middleware import from_flowpad_ui
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +73,12 @@ def _ok(data: dict) -> JSONResponse:
 def _fail(status_code: int, message: str, data: dict | None = None) -> JSONResponse:
     body = ApiFailResponse(message=message, status_code=status_code, data=data).model_dump(mode="json")
     return JSONResponse(status_code=status_code, content=body)
+
+
+def _a_person_here(request: Request) -> None:
+    """403 unless Flowpad's own window asks: letting a key or a device in takes a person's click."""
+    if not from_flowpad_ui(request):
+        raise HTTPException(status_code=403, detail="Approve this in Flowpad itself.")
 
 
 async def _body(request: Request) -> dict:
@@ -319,7 +328,7 @@ async def refresh():
     return await _changed(before, after)
 
 
-@router.post("/allow")
+@router.post("/allow", dependencies=[Depends(_a_person_here)])
 async def allow(request: Request):
     credential_id = (await _body(request)).get("credential_id")
     if not isinstance(credential_id, str) or not credential_id:
@@ -407,7 +416,7 @@ async def device_request():
     return await _setup_link("device-request", access_keys.new_device_request)
 
 
-@router.post("/device-approve")
+@router.post("/device-approve", dependencies=[Depends(_a_person_here)])
 async def device_approve(request: Request):
     from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
 
