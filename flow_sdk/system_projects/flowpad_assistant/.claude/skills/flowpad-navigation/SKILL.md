@@ -9,8 +9,8 @@ description: Shows a file, entity or screen to the user in Flowpad with `flow sh
   run (`flow show snippet`). Never use the operating system's `open`
   command for this; Flowpad has its own surface. NOT for building the deliverable
   itself (building-deliverables), or creating and indexing records
-  (flowpad-assistance). A request to generate something is also a request to open it,
-  after every change. Never open anything else unless the user or another explicit
+  (flowpad-assistance). Generate means generate and open, after every change too.
+  Never open anything else unless the user or another explicit
   instruction asks for it — "X won't open" is a bug to fix, not a request to open X.
 ---
 
@@ -39,9 +39,8 @@ Key on the **intent**, not on the mode and not on who authored the file:
 
 Between the two, when in doubt, `flow show` — the failure mode of showing is a tab the
 user ignores; the failure mode of navigating is yanking them out of their work. Whether
-to show at all is a separate question: show what they asked to see, and the deliverable
-they asked you to generate — when it is ready and again after every change to it; a file
-saved for them is reported by its path.
+to show at all is a separate question: show what they asked to see and what they asked
+you to generate, after every change too; a file saved for them is reported by its path.
 
 **A session opens as a live-session tab, not its transcript.** `flow show entity` opens
 nothing for a `claude_session` or `agentic_process`, and `flow navigate entity` lands
