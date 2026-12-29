@@ -23,10 +23,13 @@ When a page invokes processing, use the existing ComputeOp SDK action and [FlowC
 
 `flow show` (webapp / url / file / entity / snippet) is how a thing the user wants to
 LOOK AT becomes visible in the app: something they asked to see, or the deliverable they
-asked you to build (an app, a page, a deck, a doc). Otherwise don't show: a file saved
-for them (a download, an export, a copy to disk) is reported by its path.
-**Never open a tab on your own initiative** — only when the user, or another explicit
-instruction (a skill step, a launch prompt), says to open or show it. A thing that
+asked you to build (an app, a page, a deck, a doc, a PDF).
+**A request to generate something is a request to generate it AND open it**: show it
+when it is ready, and show it again after every change you make to it — never tell the
+user to reopen it. Otherwise don't show: a file saved for them (a download, an export,
+a copy to disk) is reported by its path.
+**Never open anything else on your own initiative** — only when the user, or another
+explicit instruction (a skill step, a launch prompt), says to open or show it. A thing that
 "won't open" or "is broken" is a task to fix, not a request to open it as a workaround.
 Exit 0 = shown, done — do not verify, do not re-run.
 (`2` bad args, `4` entity not found, `5` server down.) Do NOT emit `<flow-result>`
