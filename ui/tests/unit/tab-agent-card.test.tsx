@@ -14,6 +14,7 @@ import { ProcessTabCard } from '@src/tabs/provider-meta';
 const openDock = vi.hoisted(() => vi.fn());
 const openExternal = vi.hoisted(() => vi.fn());
 const launchingAgent = vi.hoisted(() => ({ current: null as unknown }));
+const entity = vi.hoisted(() => ({ current: { id: 'p1', deployment_id: 'd1', workdir: '/work/qa-target' } as Record<string, unknown> }));
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock } }),
@@ -28,7 +29,7 @@ vi.mock('@src/contexts/view-mode-context', async (importOriginal) => ({
 }));
 vi.mock('@src/hooks/use-launching-agent', () => ({ useLaunchingAgent: () => launchingAgent.current }));
 vi.mock('@src/hooks/entity-hooks', () => ({
-  useEntity: () => ({ data: { id: 'p1', deployment_id: 'd1', workdir: '/work/qa-target' } }),
+  useEntity: () => ({ data: entity.current }),
 }));
 
 afterEach(() => {
@@ -63,5 +64,22 @@ describe('ProcessTabCard', () => {
     expect(screen.getByTestId('tab-session-card')).toBeInTheDocument();
     expect(screen.getByTestId('tab-workdir')).toHaveTextContent('/work/qa-target');
     expect(screen.queryByTestId('tab-agent-card')).not.toBeInTheDocument();
+  });
+
+  it('a session on "Needs you" gets Dismiss and Remind me in its card', () => {
+    launchingAgent.current = null;
+    const dismiss = vi.fn(() => Promise.resolve());
+    const base = entity.current;
+    entity.current = { ...base, needs_you: true, visible: true, dismiss };
+    const { unmount } = render(<ProcessTabCard processId="3f2b8c1e-6a4d-4e2b-9c1a-5d7e8f901234" fallbackName="my session" />);
+    fireEvent.click(screen.getByTestId('needs-you-remind'));
+    expect(screen.getByTestId('remind-form')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('needs-you-dismiss'));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    unmount();
+
+    entity.current = base;
+    render(<ProcessTabCard processId="3f2b8c1e-6a4d-4e2b-9c1a-5d7e8f901234" fallbackName="my session" />);
+    expect(screen.queryByTestId('tab-needs-you-actions')).toBeNull();
   });
 });

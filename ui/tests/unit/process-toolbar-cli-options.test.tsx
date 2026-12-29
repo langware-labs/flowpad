@@ -190,28 +190,10 @@ describe('ProcessToolbar — one bar for every surface', () => {
     expect(screen.getByTestId('session-action-debug')).toBeTruthy();
   });
 
-  it('Dismiss sits after + New only while the session needs its person; its tooltip is what it waits on', async () => {
-    const recap = { summary: 'Tests pass; nothing is committed yet.' };
-    // A first load, as the backend sends it: what the bar reads must survive the constructor.
-    const load = (over: Record<string, unknown>) => {
-      const row = { id: crypto.randomUUID(), name: 'Fix upload test', worker_type: 'claude', status: SessionStatus.READY_DONE };
-      const process = new AgenticProcess({ ...row, visible: true, needs_you: true, ...over } as never);
-      return Object.assign(process, { dismiss: vi.fn(() => Promise.resolve()) });
-    };
-    const waiting = load({ recap });
-    renderToolbar('claude', waiting, false);
-    const dismiss = screen.getByTestId('needs-you-dismiss');
-    expect(screen.getByTestId('entity-execution-new').nextElementSibling).toBe(dismiss);
-    expect(dismiss.title).toBe(`Dismiss: ${recap.summary}`);
-    await userEvent.click(dismiss);
-    expect(waiting.dismiss).toHaveBeenCalledTimes(1);
-    cleanup();
-
-    renderToolbar('claude', load({}), false);
-    expect(screen.getByTestId('needs-you-dismiss').title).toBe('Dismiss: take this off the list');
-    cleanup();
-
-    renderToolbar('claude', load({ needs_you: false, recap }), false);
+  it('a session that needs its person gets no Dismiss on the bar: it is in the tab card', () => {
+    const row = { id: crypto.randomUUID(), name: 'Fix upload test', worker_type: 'claude', status: SessionStatus.READY_DONE };
+    renderToolbar('claude', new AgenticProcess({ ...row, visible: true, needs_you: true } as never), false);
+    expect(screen.getByTestId('entity-execution-new')).toBeTruthy();
     expect(screen.queryByTestId('needs-you-dismiss')).toBeNull();
   });
 

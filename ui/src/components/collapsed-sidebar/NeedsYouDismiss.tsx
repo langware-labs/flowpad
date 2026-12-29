@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { statusFamily, toplog, type AgenticProcess } from '@sdk';
 import { Button } from '@src/components/ui/button';
-import { COMPACT } from './NeedsYouRemind';
+import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
 
 /** toplog `needs_you`: every click on a session that needs its person, and its outcome when it fails. */
 export function traceNeedsYou(process: AgenticProcess, what: string, run: () => Promise<unknown>) {
@@ -25,19 +26,36 @@ export function needsYouLine(p: AgenticProcess): string {
   return statusFamily(p.status) === 'error' ? (p.worker_status_detail ?? '') : '';
 }
 
-/** Takes a session off "Needs you": on its menu row, and in the session's own top bar. Its tooltip is the item's line. */
+/** Takes a session off "Needs you": on its menu row, and in the session's tab card. It carries the tab's
+ *  "Needs you" dot; its tooltip is the item's line. */
 export function DismissButton({ process }: { process: AgenticProcess }) {
   const { t } = useLingui();
   const what = needsYouLine(process);
   return (
     <Button
       size="sm"
-      className={`${COMPACT} shrink-0 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
+      className={`${COMPACT} shrink-0 gap-1.5 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
       title={what ? t`Dismiss: ${what}` : t`Dismiss: take this off the list`}
       onClick={() => traceNeedsYou(process, 'dismiss', () => process.dismiss())}
       data-testid="needs-you-dismiss"
     >
+      <span aria-hidden className="h-2 w-2 rounded-full bg-blue-600 ring-1 ring-white" />
       {t`Dismiss`}
     </Button>
+  );
+}
+
+/** "Needs you" in the session's tab card: Dismiss, and the clock that opens the reminder form under it. */
+export function NeedsYouCardActions({ process }: { process: AgenticProcess }) {
+  const [reminding, setReminding] = useState(false);
+  const close = () => setReminding(false);
+  return (
+    <div className="text-xs" data-testid="tab-needs-you-actions">
+      <div className="flex items-center gap-2">
+        <DismissButton process={process} />
+        {!process.hub_route && <RemindButton process={process} onClick={() => setReminding(true)} />}
+      </div>
+      {reminding && <RemindForm process={process} onBack={close} onDone={close} />}
+    </div>
   );
 }

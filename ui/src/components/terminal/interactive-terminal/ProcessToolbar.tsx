@@ -17,7 +17,6 @@
 import { AgenticProcess, dataManager, Shell } from '@sdk';
 import { WorkerStatus } from '@sdk/process/agentic-types.js';
 import { InteractiveTabHeader } from './InteractiveTabHeader';
-import { DismissButton, needsYouLine } from '@src/components/collapsed-sidebar/NeedsYouDismiss';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
 import { NewSessionPill } from '@src/components/entity-execution-panel/NewSessionPill';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -28,7 +27,6 @@ import { useLingui } from '@lingui/react/macro';
 import { useSessionSurface } from '@src/contexts/view-mode-context';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { isOnNeedsYou } from '@src/store/session-queries';
 import type { DebugControls } from './DebugMenu';
 import { ProcessSourceChips } from './ProcessSourceChips';
 import { RestartButton } from './RestartButton';
@@ -87,8 +85,7 @@ export function ProcessToolbar({
   const onTerminalSurface = workspace ? workspace.terminal : tabSurface === 'terminal' || !!embedded;
 
   // Entities mutate in place. Observe names as well as runtime state so a
-  // title arriving after the turn settles still repaints the header, and what
-  // Dismiss shows (it is on "Needs you", and its line there).
+  // title arriving after the turn settles still repaints the header.
   // initialFetch=false avoids fetching again while subscribing.
   const snapshot = () =>
     JSON.stringify([
@@ -96,7 +93,6 @@ export function ProcessToolbar({
       process.restart_required,
       process.status,
       process.workerStatus,
-      isOnNeedsYou(process) && needsYouLine(process),
     ]);
   useSyncExternalStore(
     useCallback((cb) => dataManager.subscribe(process.typeId, cb, false), [process]),
@@ -140,7 +136,6 @@ export function ProcessToolbar({
         disabled={workspace ? workspace.newPending : startingChat}
         title={workspace ? t`New build` : t`New chat`}
       />
-      {isOnNeedsYou(process) && <DismissButton process={process} />}
     </span>
   );
 
