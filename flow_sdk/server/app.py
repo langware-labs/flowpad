@@ -368,6 +368,11 @@ async def _on_server_startup():
     # expiry rebuild every schema on the HTTP path (~500 ms).
     await initialize_bootstrap()
     await _start_app_ready_signal()
+    # Last, so worker starts do not compete with the rest of startup: carry on what the restart cut.
+    from flow_sdk.request_context.detached import create_detached_task
+    from flow_sdk.server.pty_recovery import resume_cut_sessions
+
+    create_detached_task(resume_cut_sessions(), name="resume-cut-sessions")
 
 
 async def _start_keep_alive_loop() -> None:

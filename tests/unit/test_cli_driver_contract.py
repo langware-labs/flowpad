@@ -325,6 +325,8 @@ def test_opencode_submits_on_paste():
 def test_opencode_composer_pattern_is_a_regex_trait():
     assert OpenCodeDriver.pty_composer_ready_pattern is not None
     assert OpenCodeDriver.pty_composer_ready_pattern.search("  Ask anything... \"Fix broken tests\"")
+    # a resumed session paints no placeholder, only the composer's key hint
+    assert OpenCodeDriver.pty_composer_ready_pattern.search("resume/opencodetab agentsctrl+p commands")
 
 
 def test_opencode_fork_is_a_resume_modifier():

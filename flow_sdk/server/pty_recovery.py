@@ -13,6 +13,7 @@ while a live connection is *watching* it (its process/shell is open in a UI);
 an unopened session stays dead until the user loads it. Respawning every dead
 PTY at startup mass-allocated ptys and exhausted the OS pty device pool
 (``OSError: out of pty devices`` — the crash-loop this guards against). The
+one exception is ``resume_cut_sessions``: a turn the restart cut goes on. The
 sweep runs periodically (``start_recovery_task``), so a worker that dies
 *mid-session* (a claude crash while an open UI keeps watching) is also
 respawned; at boot nothing is watched yet, so restart recovery lands on the
@@ -181,6 +182,42 @@ async def reconcile_orphaned_workers() -> None:
                 logger.info("reconcile: session %s is now %s after the restart", proc.id, proc.status)
         except Exception:
             logger.exception("reconcile: failed on %s", getattr(proc, "id", "?"))
+
+
+#: What a session cut by a restart is told, so its turn goes on.
+RESTART_PROMPT = "Flowpad restart took place, Continue"
+RESTART_SOURCE = "restart"
+
+
+async def resume_cut_sessions() -> None:
+    """Send ``RESTART_PROMPT`` to each session the restart cut whose tab is open and that was not
+    dismissed (``deliver_when_idle`` starts a stopped one). The one boot-time start in this module:
+    bounded to turns that were running with their tab open, and one by one, as a start allocates a pty.
+    A live session's host process is left to ``recover_interrupted_sessions``, which re-runs its prompt."""
+    from flow_sdk.app.actions.execute_prompt import _sessions_in
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.session_status import CUT_BY_APP, interrupted
+    from flow_sdk.builtin.remote_worker_session import ACTIVE_STATUSES
+    from flow_sdk.builtin.tab import process_tab
+    from flow_sdk.server.routes.bootstrap import ensure_secret_recovery
+
+    try:
+        await ensure_secret_recovery()  # a worker's launch reads its secrets
+        procs = await AgenticProcess.local_rows({"status": interrupted(CUT_BY_APP)})
+        hosting = {str(s.host_process_id) for s in await _sessions_in(ACTIVE_STATUSES)} if procs else set()
+    except Exception:
+        logger.exception("resume: failed to enumerate the sessions the restart cut")
+        return
+    for proc in procs:
+        try:
+            if proc.dismissed or str(proc.id) in hosting or await process_tab(str(proc.id)) is None:
+                continue
+            if any(e.get("source") == RESTART_SOURCE for e in proc.queue.read().get("entries") or []):
+                continue  # a paused queue still holds the last restart's prompt
+            result = await proc.deliver_when_idle(RESTART_PROMPT, source=RESTART_SOURCE)
+            logger.info("resume: session %s after the restart: %s", proc.id, result.detail)
+        except Exception:
+            logger.exception("resume: failed on %s", getattr(proc, "id", "?"))
 
 
 async def _deployments_running_their_own_process() -> set[str]:

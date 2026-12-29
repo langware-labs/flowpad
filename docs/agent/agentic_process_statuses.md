@@ -284,6 +284,10 @@ abort line as a stopped one, and a Copilot or opencode terminal ended from outsi
 | the worker was ended from outside | `ready.interrupted.process_closed` |
 | Exit, a tab close, or a quit typed in the terminal | `closed`, with `turn_cut: true` |
 
+A session cut by Flowpad closing goes on by itself at the next start: when its tab is still open and its
+person did not dismiss it, it is sent "Flowpad restart took place, Continue" (`resume_cut_sessions` in
+`server/pty_recovery.py`), which starts it when it is stopped. A background run, which has no tab, is not.
+
 A terminal worker that lives on without its turn was stopped by its person. One that is gone is judged by its
 exit callback: exit code 0 is a quit only when a key was typed just before. A plain `ready.interrupted` has no
 known cause: a row older than the causes, or a live worker that went silent. Test with `is_interrupted`, never

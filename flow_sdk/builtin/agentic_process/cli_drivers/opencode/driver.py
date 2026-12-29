@@ -119,11 +119,12 @@ class OpenCodeDriver:
     # created a real session from a single paste write. OpenCode sides with
     # claude here, not with codex/copilot.
     pty_submits_on_paste = True
-    # The composer's placeholder. OpenCode paints no directory-trust or
-    # first-run interstitial (verified against a pristine XDG data home), so
-    # this marker is unambiguous: it appears only once input is accepted.
+    # The composer's placeholder, or its key hint: a resumed session (``--session``) opens on an empty
+    # composer with no placeholder (measured on 1.19.6), and both paint the hint with the composer.
+    # OpenCode paints no directory-trust or first-run interstitial (verified against a pristine XDG
+    # data home), so the marker is unambiguous: it appears only once input is accepted.
     launch_screen = None
-    pty_composer_ready_pattern = re.compile(r"Ask anything")
+    pty_composer_ready_pattern = re.compile(r"Ask anything|ctrl\+p")
     # The bare TUI ignores a ``-- <prompt>`` launch argument (measured on 1.19.6: it boots to an
     # empty composer), so ``prompt()`` types it once the composer is ready.
     pty_launch_drops_prompt = True
@@ -373,13 +374,14 @@ class OpenCodeDriver:
         the stdout tee lacks the user message. Here the tee is the richer of the
         two for a headless turn — the worker writes the user prompt into it —
         and the vendor store is a SQLite database with nothing tail-readable, so
-        it is used only through a projection, for PTY sessions that never had a
-        tee at all.
+        it is used only through a projection, for PTY sessions. A session that
+        had a chat turn and is back on a terminal still has its tee, which no
+        longer grows: the terminal's turns are in the store alone.
         """
         local = self._process_local_descriptor(process)
-        if local is not None:
-            return local
-        return self._session_descriptor(process)
+        if local is None or getattr(process, "pty_mode", False):
+            return self._session_descriptor(process) or local
+        return local
 
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         descriptor = self.transcript_descriptor(process)

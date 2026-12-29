@@ -30,9 +30,12 @@ from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.shell import Shell, ShellStatus
 from flow_sdk.responses.response import ApiSuccessResponse
+from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 from flow_sdk.server.pty_recovery import (
+    RESTART_PROMPT,
     mark_recovered,
     reconcile_orphaned_workers,
+    resume_cut_sessions,
     run_pty_recovery,
     was_recovered,
 )
@@ -81,6 +84,32 @@ async def test_reconcile_orphaned_workers_keys_on_pty_mode(status, visible, pty_
     reloaded = await AgenticProcess.get_by_id(proc.id)
     assert reloaded is not None
     assert reloaded.status == expected
+
+
+@pytest.mark.asyncio
+async def test_a_session_cut_by_the_restart_is_told_to_continue(monkeypatch):
+    """Resumed: cut off by Flowpad closing, its tab still open, not dismissed — terminal or chat."""
+    cut = ss.interrupted("app_closed")
+    terminal, chat = _proc(status=cut), _proc(status=cut, pty_mode=False, visible=False)
+    dismissed, no_tab, stopped = _proc(status=cut, dismissed=True), _proc(status=cut), _proc(status=ss.interrupted("user"))
+    mine = {p.id for p in (terminal, chat, dismissed, no_tab, stopped)}
+    for proc in (terminal, chat, dismissed, no_tab, stopped):
+        await proc.save()
+    sent: set[tuple[str, str]] = set()
+
+    async def _deliver(self, prompt, *, source, trigger=None):
+        sent.add((self.id, prompt))
+        return PromptResult.satisfied("Queued for the session.")
+
+    async def _tab(process_id):
+        return None if process_id == no_tab.id else object()
+
+    monkeypatch.setattr(AgenticProcess, "deliver_when_idle", _deliver)
+    monkeypatch.setattr("flow_sdk.builtin.tab.process_tab", _tab)
+
+    await resume_cut_sessions()
+
+    assert {s for s in sent if s[0] in mine} == {(terminal.id, RESTART_PROMPT), (chat.id, RESTART_PROMPT)}
 
 
 @pytest.mark.asyncio
