@@ -3,10 +3,11 @@
 import pytest
 
 from flow_sdk.builtin.llm_endpoint import LLMEndpoint, LLMEndpointConfig
-from flow_sdk.external_apis.llm.errors import LLMError
+from flow_sdk.external_apis.llm.errors import LLMError, LLMTimeout
 from flow_sdk.external_apis.llm.model_selection import EndpointModelConfig, resolve_completion_model
+from flow_sdk.instance_settings import llm_endpoint as endpoint_settings
 from flow_sdk.instance_settings.llm_endpoint import fetch_model_config
-from tests.utils.hub_proxy_fake import FakeHub, model_config_transport
+from tests.utils.hub_proxy_fake import FakeHub, hub_error, model_config_transport
 
 ENDPOINT = "llm_endpoint-11111111-2222-4333-8444-555555555555"
 
@@ -104,6 +105,7 @@ def test_native_openai_binding_is_an_explicit_key_backed_provider():
 
 @pytest.mark.parametrize("status", [0, 401, 403, 404, 405, 500, 501])
 async def test_metadata_failure_is_not_an_unset_default(monkeypatch, status):
+    monkeypatch.setattr(endpoint_settings, "_MODEL_CONFIG_PAUSE_SECONDS", 0)
     FakeHub().on("GET", "llm_endpoint", action="model-config", fail=status).install_model_config_transport(monkeypatch)
     with pytest.raises(LLMError):
         await fetch_model_config(ENDPOINT, public=True)
@@ -123,6 +125,48 @@ async def test_successful_malformed_metadata_never_uses_old_hub_compatibility(mo
     FakeHub().on("GET", "llm_endpoint", action="model-config", answer=payload).install_model_config_transport(monkeypatch)
     with pytest.raises(LLMError):
         await fetch_model_config(ENDPOINT, public=True, model="vendor/exact")
+
+
+@pytest.mark.parametrize("status", [0, 500, 502])
+async def test_a_hub_that_is_slow_for_a_moment_is_asked_again(monkeypatch, status):
+    """Prod, 2026-12-29: the hub answered in 14 s, the box gave up at 10, and the person got no answer."""
+    monkeypatch.setattr(endpoint_settings, "_MODEL_CONFIG_PAUSE_SECONDS", 0)
+    hub = FakeHub()
+
+    def answer(_call):
+        if len(hub.calls) < 3:
+            raise hub_error(status)
+        return {
+            "endpoint_typeid": ENDPOINT,
+            "tiers": {"sm": "small"},
+            "default_model": None,
+            "effective_default_model": "small",
+        }
+
+    hub.on("GET", "llm_endpoint", action="model-config", answer=answer).install_model_config_transport(monkeypatch)
+    assert (await fetch_model_config(ENDPOINT)).resolve() == "small"
+    assert len(hub.calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("status", "tries", "error"),
+    [
+        (0, 3, LLMTimeout),
+        (503, 3, LLMTimeout),
+        (401, 1, LLMError),
+        (403, 1, LLMError),
+        (404, 1, LLMError),
+        (501, 1, LLMError),
+    ],
+)
+async def test_only_a_hub_that_did_not_answer_is_asked_again(monkeypatch, status, tries, error):
+    monkeypatch.setattr(endpoint_settings, "_MODEL_CONFIG_PAUSE_SECONDS", 0)
+    hub = FakeHub().on("GET", "llm_endpoint", action="model-config", fail=status)
+    hub.install_model_config_transport(monkeypatch)
+    with pytest.raises(LLMError) as raised:
+        await fetch_model_config(ENDPOINT)
+    assert type(raised.value) is error
+    assert len(hub.calls) == tries
 
 
 async def test_fresh_metadata_and_unavailable_default_keep_explicit_model_usable(monkeypatch):

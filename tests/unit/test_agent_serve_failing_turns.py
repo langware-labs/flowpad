@@ -118,6 +118,8 @@ def test_the_live_procurement_box_reads_failing_with_the_refusal_named():
     [
         ("error.turn.signed_out", None, "", "signed out"),
         ("error.not_installed", {"code": "not_installed"}, "", "missing or broken"),
+        ("error.timeout", {"code": "timeout"}, "", "did not answer in time"),
+        ("error.model_unavailable", {"code": "model_unavailable"}, "", "model it is set to is unavailable"),
         (
             "error.turn",
             None,
