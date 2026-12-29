@@ -7,6 +7,7 @@ import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Check, Copy, Download, Pencil } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { folderOf } from '@src/components/simple-file-manager/folderViewStore';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { FileNotFound } from '@src/components/ui/file-not-found';
 import { useCopyImage } from '@src/components/ui/media-lightbox';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
@@ -98,6 +99,12 @@ export function MediaViewer({
         <span className="truncate text-sm text-foreground" data-testid="media-viewer-name">
           {name}
         </span>
+        <CopyButton
+          value={subPath || path}
+          testId="media-viewer-copy-path"
+          title={t`Copy path: ${subPath || path}`}
+          className="shrink-0 self-center rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        />
         {day && (
           <span className="shrink-0 text-xs text-muted-foreground" data-testid="media-viewer-created">
             <Trans>

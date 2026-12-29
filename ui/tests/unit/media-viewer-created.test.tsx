@@ -61,4 +61,9 @@ describe('the media viewer hands the image over', () => {
     await show(undefined);
     expect(screen.getByTestId('media-viewer-copy').textContent).toBe('Copy image');
   });
+
+  it('offers to copy the full path, beside the name', async () => {
+    await show(undefined);
+    expect(screen.getByTestId('media-viewer-copy-path').getAttribute('title')).toBe('Copy path: /pics/a.png');
+  });
 });
