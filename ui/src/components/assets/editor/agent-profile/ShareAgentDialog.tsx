@@ -10,6 +10,7 @@ import { useAuth } from '@sdk/react/hooks';
 
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
+import { EditorAccessNote } from '@src/components/conversation/EditorAccessNote';
 import { participantLabel } from '@src/components/conversation/participant-display';
 import { Button } from '@src/components/ui/button';
 import {
@@ -134,10 +135,7 @@ export function ShareAgentDialog({ agent, project, onClose }: { agent: Agent; pr
               />
               <p className="text-xs text-muted-foreground" data-testid="share-agent-access-means">
                 {access === AgentAccess.Edit ? (
-                  <Trans>
-                    They can change the project and publish new versions. Your deployments of it then run those
-                    versions, with your keys.
-                  </Trans>
+                  <EditorAccessNote />
                 ) : (
                   <Trans>They can open the project and run its agents on their own computer.</Trans>
                 )}

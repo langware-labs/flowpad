@@ -157,6 +157,7 @@ class UserMachineWorker:
         remote_chat: Any = None,
         web_origin: Callable[[], tuple[str, str, str] | None] | None = None,
         report_state: Callable[[tuple[bool, int], dict], Awaitable[None]] | None = None,
+        workspace_port: int | None = None,
     ) -> None:
         # Remote control's seams: the store file, the assistant chat, the hub's web origin (the passkey's RP) and
         # the report of a changed window to the hub node. Each defaults to this machine's own.
@@ -180,7 +181,8 @@ class UserMachineWorker:
         self._tasks: set[asyncio.Task] = set()
         self._provider = None  # LocalComputeProvider, created lazily (imports pty machinery)
         self._pty_sessions: set[str] = set()
-        self._tunnels = Tunnels()
+        # The Flowpad the hub is given (``flow connect``); None: only the Remote control conversation.
+        self._tunnels = Tunnels(workspace_port)
         # Windows: the hub's commands run in the machine's control shells (PowerShell).
         self._powershells: ControlShells | None = None
         # Commands acknowledged but still waiting for a warm PowerShell.
@@ -793,8 +795,9 @@ async def run_worker(
     api_key: str,
     on_connected: Callable[[], None] | None = None,
     on_activity: Callable[[str], None] | None = None,
+    workspace_port: int | None = None,
 ) -> None:
-    """Serve this machine to the hub until stopped or rejected."""
+    """Serve this machine, and the Flowpad on *workspace_port*, to the hub until stopped or rejected."""
     from flow_sdk.cloud_client.client_hooks import attach_machine_id
 
     ws_url = build_hub_node_ws_url(api_base_url, node_id)
@@ -808,5 +811,6 @@ async def run_worker(
         ssl_context=_hub_ssl_context() if ws_url.startswith("wss://") else None,
         on_connected=on_connected,
         on_activity=on_activity,
+        workspace_port=workspace_port,
     )
     await worker.run_forever()

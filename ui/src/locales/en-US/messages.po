@@ -42012,10 +42012,6 @@ msgstr "They are not: never suggested again"
 msgid "They are still in the list — Execute to try again."
 msgstr "They are still in the list — Execute to try again."
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
-msgstr "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
-
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 msgid "They can no longer view this agent. To give access again, share one of its deployments."
 msgstr "They can no longer view this agent. To give access again, share one of its deployments."
@@ -46284,6 +46280,10 @@ msgstr "Who was given how much, and by whom"
 #: src/components/token-plan/MembersTable.tsx
 msgid "Who's spending"
 msgstr "Who's spending"
+
+#: src/components/conversation/EditorAccessNote.tsx
+msgid "Whoever can edit the project can also publish new versions. Your deployments of it then run them with your keys, on your own computer too."
+msgstr "Whoever can edit the project can also publish new versions. Your deployments of it then run them with your keys, on your own computer too."
 
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Whoever runs it can change it"

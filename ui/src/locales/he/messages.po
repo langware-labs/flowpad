@@ -42012,10 +42012,6 @@ msgstr ""
 msgid "They are still in the list — Execute to try again."
 msgstr "הם עדיין ברשימה — יש ללחוץ על «הרצה» כדי לנסות שוב."
 
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
-msgstr "הם יכולים לשנות את הפרויקט ולפרסם גרסאות חדשות. הפריסות שלכם יריצו את הגרסאות האלה, עם המפתחות שלכם."
-
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 msgid "They can no longer view this agent. To give access again, share one of its deployments."
 msgstr "לא תהיה להם יותר אפשרות לצפות בסוכן הזה. כדי לתת גישה שוב, אפשר לשתף אחת מהפריסות שלו."
@@ -46284,6 +46280,10 @@ msgstr "מי קיבל כמה, ועל ידי מי"
 #: src/components/token-plan/MembersTable.tsx
 msgid "Who's spending"
 msgstr "מי מוציא?"
+
+#: src/components/conversation/EditorAccessNote.tsx
+msgid "Whoever can edit the project can also publish new versions. Your deployments of it then run them with your keys, on your own computer too."
+msgstr "מי שיכול לערוך את הפרויקט יכול גם לפרסם גרסאות חדשות. הפריסות שלכם יריצו אותן עם המפתחות שלכם, גם במחשב שלכם."
 
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Whoever runs it can change it"
