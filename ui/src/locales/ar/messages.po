@@ -6577,15 +6577,14 @@ msgstr "فشلت الموافقة"
 #: src/components/hub/AddMachineDialog.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/tags/map/TagMapScreen.tsx
+#: src/components/tags/map/TagMapScreen.tsx
+#: src/components/tags/map/TagMapScreen.tsx
 msgid "Approve"
 msgstr "الموافقة"
 
-#. placeholder {0}: number(n)
-#: src/components/tags/map/TagMapScreen.tsx
-msgid "Approve {0}"
-msgstr ""
-
 #. placeholder {0}: number(todo.length)
+#. placeholder {0}: number(waits.length)
+#: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/map/TagMapScreen.tsx
 msgid "Approve all {0}"
 msgstr ""
@@ -44407,11 +44406,6 @@ msgstr "تراجع"
 
 #: src/components/tags/map/TagMapScreen.tsx
 msgid "Undo approve"
-msgstr ""
-
-#. placeholder {0}: number(n)
-#: src/components/tags/map/TagMapScreen.tsx
-msgid "Undo approve {0}"
 msgstr ""
 
 #: src/components/assets/editor/task/MobileTaskDetails.tsx

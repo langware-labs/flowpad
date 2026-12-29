@@ -45,17 +45,22 @@ async function eachThing(
   return failed;
 }
 
+/** What an approval of `asked` saves: the new tags among them, and the new ones above. */
+export const savedBy = ({ statusOf }: LaidMap, asked: string[]) =>
+  new Set(asked.flatMap((name) => tagAncestors(name, true)).filter((name) => statusOf(name) === 'new'));
+
 /**
  * Save the new tags among `asked` and the new ones above them, as stated, then put each on its things. It can be cut
  * off anywhere: the map still says what is not done, and the next one does that.
  */
 export async function approve(
-  { tags, left, statusOf }: LaidMap,
+  laid: LaidMap,
   asked: string[],
   project: string | null,
   progress: Progress,
 ): Promise<Approval> {
-  const saved = new Set(asked.flatMap((name) => tagAncestors(name, true)).filter((name) => statusOf(name) === 'new'));
+  const { tags, left } = laid;
+  const saved = savedBy(laid, asked);
   const names = [...new Set([...saved, ...asked])];
   for (const name of saved) {
     const { title, description, color, icon_key } = tags.get(name)!;
@@ -71,10 +76,12 @@ export async function approve(
   return { saved, done: new Map(done), failed };
 }
 
-/** Take approvals back (`LaidMap.undo`): off the things first, then out of the project. One still on a thing stays. */
-export async function unapprove(back: MapTag[], project: string | null, progress: Progress): Promise<Failed> {
-  const on = back.map(({ name, approved }): [string, string[]] => [name, approved ?? []]);
-  const failed = await eachThing(on, (thing, names) => thing.removeTag(...names), progress);
-  for (const { name } of back) if (!failed.has(name)) await Tag.remove(name, { project });
-  return failed;
+/**
+ * Take an approval back (`LaidMap.approved`): off the things first, then out of the project. Still on a thing, it stays:
+ * the answer is those things, each with the reason.
+ */
+export async function unapprove({ name, approved }: MapTag, project: string | null, progress: Progress) {
+  const failed = await eachThing([[name, approved ?? []]], (thing) => thing.removeTag(name), progress);
+  if (!failed.size) await Tag.remove(name, { project });
+  return failed.get(name);
 }

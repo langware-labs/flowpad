@@ -214,9 +214,10 @@ tags. The tree, the card, the form and the Delete question are the ones the Stre
   change the file at once, so nothing is lost when the agent is asked for a change; it works in the same file.
 - **Approve** saves the tag as `stated`, with the new tags above it, and puts them on their documents. It is the
   person's click: an agent's own tag calls can write only `proposed`.
-- **Quick approve**: with the pointer on a new tag, its icon is a checkbox that does the same in one click. On a tag
-  approved on this map it is an undo: the tag comes off its documents, leaves the project, and is `new` again. It is
-  not offered once anything else carries the tag, and never for a tag the project already had.
+  Approving a group does not approve the tags under it: that is **Approve all** on its card, and on the whole map.
+- **The toggle**, in the place of the tag's icon, does the same in one click. Turned off, it takes that tag only back:
+  it comes off its documents, leaves the project, and is `new` again. A tag the project already had has its icon and no
+  toggle, and so has one that anything else carries since.
 - **Delete** a new group, and what is under it stays: its place is then only a name, which no approval saves.
 - **Drag a tag onto another** to move it there with everything under it (the Stream Inbox tags too: one tree,
   `TagTree.tsx`). A new tag moves in the file. A tag the project has is renamed everywhere, so that asks first.

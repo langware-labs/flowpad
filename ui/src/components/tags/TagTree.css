@@ -9,7 +9,7 @@
   }
 
   & .tag-tree-row {
-    position:relative; display:flex; align-items:center; gap:8px; padding-inline-end:3px;
+    display:flex; align-items:center; gap:8px; padding-inline-end:3px;
     border:1px solid transparent; border-radius:7px; font-size:13px; font-weight:500;
     &[data-depth="-1"] {font-weight:650; font-size:14px; letter-spacing:-.02em}
     &:not([data-depth="-1"],[data-depth="0"]) {border-inline-start-color:var(--tb-line); padding-inline-start:8px}
@@ -27,11 +27,8 @@
     &:not(:hover,:focus-within) button:last-child {opacity:.55}
     & button:last-child svg {width:13px; height:13px}
     & .tag-mark {width:15px; height:15px}
-    & .tag-quick {
-      inset-inline-start:3px; width:23px; height:23px;
-      & svg {width:16px; height:16px}
-    }
-    &:not([data-depth="-1"],[data-depth="0"]) .tag-quick {inset-inline-start:11px}
+    & .tag-quick {order:-1; margin-inline-start:7px} /* it cannot be inside the row's button */
+    &:has(> .tag-quick) button:first-child {padding-inline-start:0}
     & .basis-badge, & small {margin-inline-start:auto}
     & small {font-size:11px}
     & .basis-badge + small {margin-inline-start:0; min-width:16px; text-align:end}

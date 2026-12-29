@@ -18,7 +18,7 @@ type CardProps = {
     badge?: ReactNode;
     /** It cannot be edited right now. */
     busy?: boolean;
-    /** Over its mark: what one click does with it. */
+    /** In the place of its mark: what one click does with it. */
     quick?: ReactNode;
     /** In its far corner. */
     corner?: ReactNode;
@@ -64,8 +64,7 @@ export function TagCard({ tag, type, onEditing, streamInbox, place }: CardProps)
   return (
     <div className="tag-card" style={tagColor(tag)}>
       <h2>
-        {tag.name && <TagMark tag={tag} />}
-        {place?.quick}
+        {place?.quick ?? (tag.name && <TagMark tag={tag} />)}
         {tag.name ? tag.label : t`All tags`}
         {editable && (
           <button

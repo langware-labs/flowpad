@@ -1,13 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, Crosshair, SquareCheck, Trash2, Undo2 } from 'lucide-react';
+import { Check, ChevronRight, Crosshair, Trash2 } from 'lucide-react';
 import { dataContext, dataManager, QueryRequest, TypeId } from '@sdk';
 import { isTagEditable, Tag, type TagNode } from '@sdk/entities/tag';
 import { useFollowRows, useTags } from '@sdk/react/hooks';
 import { movedTag, tagIsWithin } from '@sdk/tags/grammar';
 import type { GraphNodePayload, GraphPayload } from '@src/components/graph-view/graph/loadDepGraph';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
+import { Switch } from '@src/components/ui/switch';
 import type { ValueScreenProps } from '@src/components/value-viewer/ValueViewer';
 import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -19,12 +20,12 @@ import { ItemRows } from '../TagItemRows';
 import { AddTagForm, DeleteTagDialog, TagTree, tagUnder } from '../TagTree';
 import { LoadingTags, number, TagBrowserLogo, TagsFailed, TagsOnDesktop, useDockOptions } from '../tag-browser-parts';
 import { itemKey, outdates, rowTags, subtagCount, type TagBranch } from '../tag-browser-model';
-import { approve, unapprove } from './approve';
+import { approve, savedBy, unapprove } from './approve';
 import {
   dropTag,
   editTag,
   layMap,
-  putTags,
+  putTag,
   settle,
   today,
   topOf,
@@ -146,6 +147,8 @@ function LaidTags({
   const [failed, setFailed] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TagBranch | null>(null);
+  /** The tags being approved or taken back: their toggles are where they will be. */
+  const [turning, setTurning] = useState<{ names: ReadonlySet<string>; on: boolean } | null>(null);
 
   const main = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -174,13 +177,15 @@ function LaidTags({
   };
 
   const reason = ([id, why]: [string, string]) => `${index.items.get(id)?.label ?? id}: ${why}`;
-  async function run(work: () => Promise<unknown>) {
+  async function run(work: () => Promise<unknown>, turns: typeof turning = null) {
     setError(null);
+    setTurning(turns);
     try {
       await work();
     } catch (e) {
       setError(errorMessage(e, t`Could not save tag`));
     }
+    setTurning(null);
   }
   /** A change to many things: what they carry is read once, when it is done. */
   async function saving<T>(work: (progress: (done: number, of: number) => void) => Promise<T>): Promise<T> {
@@ -211,31 +216,26 @@ function LaidTags({
       open({ node: parent || root || null });
     });
   const save = (names: string[]) =>
-    run(async () => {
-      const did = await saving((progress) => approve(laid, names, map.project, progress));
-      setFailed(did.failed);
-      await change((now) => settle(now, did)); // the tags are read as on their things by now, so no count drops
-    });
-  const undo = (back: MapTag[]) =>
-    run(() =>
-      saving(async (progress) => {
-        // The map first: if this is cut off, it says what a tag is not on any more, and Approve finishes it.
-        await change((now) =>
-          putTags(
-            now,
-            back.map((tag) => ({ ...tag, approved: null })),
-          ),
-        );
-        const failed = await unapprove(back, map.project, progress);
-        if (!failed.size) return;
-        await change((now) =>
-          putTags(
-            now,
-            back.filter(({ name }) => failed.has(name)),
-          ),
-        );
-        throw new Error([...new Map([...failed.values()].flatMap((why) => [...why]))].map(reason).join('\n'));
-      }),
+    run(
+      async () => {
+        const did = await saving((progress) => approve(laid, names, map.project, progress));
+        setFailed(did.failed);
+        await change((now) => settle(now, did)); // the tags are read as on their things by now, so no count drops
+      },
+      { names: savedBy(laid, names), on: true },
+    );
+  const undo = (back: MapTag) =>
+    run(
+      () =>
+        saving(async (progress) => {
+          // The map first: if this is cut off, it says what the tag is not on any more, and Approve finishes it.
+          await change((now) => putTag(now, { ...back, approved: null }));
+          const failed = await unapprove(back, map.project, progress);
+          if (!failed) return;
+          await change((now) => putTag(now, back));
+          throw new Error([...failed].map(reason).join('\n'));
+        }),
+      { names: new Set([back.name]), on: false },
     );
   /** `own`, the project's (`laid.owned`), are renamed there; the new ones only in the map, `name` with what `draft` says. */
   const move = (own: string[], name: string, next: string, draft: TagDraft | null) => {
@@ -262,26 +262,28 @@ function LaidTags({
   };
 
   // ── approve, and take it back ──
-  const waitsOf = (name: string) => todo.filter((one) => tagIsWithin(one, name));
-  const approveText = (n: number) => (n > 1 ? t`Approve ${number(n)}` : t`Approve`);
-  const approveTag = (name: string) => {
+  const approveAt = (name: string, names: string[]) => {
     select(name);
-    void save(waitsOf(name));
+    void save(names);
   };
-  /** One click on a tag's mark: approve a new one, or take back what was approved here. */
+  /** In the place of a tag's mark: on approves a new one, off takes back one approved here. Those under it are not touched. */
   const quick = (name: string) => {
-    const mark = (what: string, text: string, icon: React.ReactNode, act: () => void) => (
-      <button className="tag-quick" aria-label={text} title={text} data-testid={`tag-map-${what}`} onClick={act}>
-        {icon}
-      </button>
+    const back = approved.get(name);
+    const turns = !!turning?.names.has(name);
+    if (!isNew(name) && !back && !turns) return null;
+    const on = turns ? turning!.on : !isNew(name);
+    return (
+      <Switch
+        size="sm"
+        className="tag-quick"
+        checked={on}
+        disabled={!!busy || !!turning}
+        aria-label={t`Approve`}
+        title={on ? t`Undo approve` : t`Approve`}
+        data-testid="tag-map-toggle"
+        onCheckedChange={(next) => (next ? approveAt(name, [name]) : back && void undo(back))}
+      />
     );
-    if (busy) return null;
-    if (isNew(name)) return mark('check', approveText(waitsOf(name).length), <SquareCheck />, () => approveTag(name));
-    const back = laid.undo(name);
-    if (!back.length) return null;
-    // A group above that goes too is not counted, as in Approve.
-    const n = back.filter((tag) => tagIsWithin(tag.name, name)).length;
-    return mark('undo', n > 1 ? t`Undo approve ${number(n)}` : t`Undo approve`, <Undo2 />, () => void undo(back));
   };
 
   // ── a tag: its card, or the head of those under it ──
@@ -289,7 +291,7 @@ function LaidTags({
     const { name } = tag;
     const head = tag.children.length > 0;
     const isOpen = opened === name && !head;
-    const waits = name === root ? 0 : waitsOf(name).length; // the root's are Approve all
+    const waits = name === root ? [] : todo.filter((one) => tagIsWithin(one, name)); // the root's are the header's
     const missing = left.get(name);
     const gone = busy ? 0 : (tags.get(name)?.items ?? []).filter((id) => !index.items.has(id)).length;
     const deletable = isNew(name) || (!!tag.entityId && canChange(tag));
@@ -357,16 +359,16 @@ function LaidTags({
                 ) : (
                   <span className="tag-map-docs">{things(0)}</span>
                 )}
-                {!!waits && (
+                {(waits.length > 1 || waits[0] === name) && (
                   <button
                     className="tag-map-go"
                     disabled={!!busy}
                     data-testid="tag-map-approve"
-                    title={waits > 1 ? t`Saves the new tags here` : t`Saves the tag, and the new tags above it`}
-                    onClick={() => approveTag(name)}
+                    title={waits.length > 1 ? t`Saves the new tags here` : t`Saves the tag, and the new tags above it`}
+                    onClick={() => approveAt(name, waits)}
                   >
                     <Check />
-                    {approveText(waits)}
+                    {waits.length > 1 ? t`Approve all ${number(waits.length)}` : t`Approve`}
                   </button>
                 )}
               </>
@@ -447,10 +449,7 @@ function LaidTags({
             className="tag-map-all"
             disabled={!!busy}
             data-testid="tag-map-approve-all"
-            onClick={() => {
-              select('');
-              void save(todo);
-            }}
+            onClick={() => approveAt('', todo)}
           >
             <Check />
             {t`Approve all ${number(todo.length)}`}
@@ -481,7 +480,7 @@ function LaidTags({
               return { saved: !!own.length, run: () => move(own, name, next, null) };
             },
           }}
-          rowClass={(name) => `${isNew(name) ? 'tag-map-dash' : ''} ${fits(name) ? '' : 'tag-map-dim'}`}
+          rowClass={(name) => (fits(name) ? '' : 'tag-map-dim')}
         >
           <AddTagForm
             name={childName}

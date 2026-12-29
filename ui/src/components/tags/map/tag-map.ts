@@ -95,22 +95,6 @@ export function layMap(
     if (missing.length) left.set(name, missing);
     for (const id of missing) edges.push({ kind: 'bound', from: things.get(id)!, to: { type: 'tag', id: name } });
   }
-  /**
-   * What goes when the approval of `name` is taken back: it, those approved under it, and each group above that is
-   * left on nothing with no other approved tag. Empty when something else has one of them.
-   */
-  const undo = (name: string): MapTag[] => {
-    const under = (up: string) => [...approved.keys()].filter((one) => tagIsWithin(one, up));
-    if (!approved.has(name)) return [];
-    const names = new Set(under(name));
-    for (const up of tagAncestors(name).reverse()) {
-      if (!saved.has(up)) continue;
-      if (approved.get(up)?.approved?.length !== 0 || under(up).some((one) => one !== up && !names.has(one))) break;
-      names.add(up);
-    }
-    const back = [...names].map((one) => approved.get(one)!);
-    return back.every(Boolean) ? back : [];
-  };
 
   const rows = tagTreeRows([...tags.keys()], root);
   const index = indexTagTree(root, rows, new Map<string, Definition>([...tags, ...saved]), {
@@ -131,7 +115,6 @@ export function layMap(
     tags,
     left,
     approved,
-    undo,
     owned,
     statusOf,
     /** Not in the project: a new tag, or a name that only has new ones under it. */
@@ -168,11 +151,9 @@ export const editTag = (
   });
 };
 
-/** The map with `changed` in the place of its tags of the same names. */
-export const putTags = (tags: MapTag[], changed: MapTag[]) => {
-  const by = new Map(changed.map((tag) => [tag.name, tag]));
-  return tags.map((tag) => by.get(tag.name) ?? tag);
-};
+/** The map with `changed` in the place of its tag of the same name. */
+export const putTag = (tags: MapTag[], changed: MapTag) =>
+  tags.map((tag) => (tag.name === changed.name ? changed : tag));
 
 export const dropTag = (tags: MapTag[], name: string) => tags.filter((tag) => tag.name !== name);
 

@@ -63,7 +63,7 @@ type TreeProps = {
   /** What a row says beside the tag's count. */
   badge?: (name: string) => ReactNode;
   rowClass?: (name: string) => string;
-  /** Over a row's mark: what one click does with the tag. */
+  /** In the place of a row's mark: what one click does with the tag. */
   quick?: (name: string) => ReactNode;
   /** A row can be dropped on another. */
   moves?: TagMoves;
@@ -174,6 +174,7 @@ export function TagTree({
           const active = name === selected;
           const preview = active && draft;
           const label = tag.label || t`All tags`;
+          const mark = quick?.(name);
           return (
             <li
               key={name}
@@ -227,13 +228,13 @@ export function TagTree({
                     next?.querySelector('button')?.focus();
                   }}
                 >
-                  <TagMark tag={preview || tag} />
+                  {!mark && <TagMark tag={preview || tag} />}
                   <span className="truncate">{preview ? preview.title || humanizeType(leaf(name)) : label}</span>
                   {name !== root && tag.entityId && !(preview || tag).description.trim() && <NoDescription short />}
                   {badge?.(name)}
                   <small>{number(tag.items.size)}</small>
                 </button>
-                {quick?.(name)}
+                {mark}
                 <button
                   aria-label={t`Add a tag under ${name || label}`}
                   data-testid={`stream-inbox-tag-add-${name}`}

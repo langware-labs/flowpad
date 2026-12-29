@@ -176,9 +176,9 @@ test('from the map to the project', async ({ page, request }) => {
   const both = () => ['docs/gift-cards.md', 'docs/refunds.md'].map((name) => readFileSync(file(name), 'utf8'));
   const waiting = () => inFile().tags.flatMap(({ name, items }) => items.map((item) => `${name} ${item}`));
   const asWas = [await tree(), both(), waiting()];
-  const quick = async (what: string) => {
-    await row('leftover.weak.copy').hover();
-    await row('leftover.weak.copy').getByTestId(`tag-map-${what}`).click();
+  const turn = async (name: string, on: boolean) => {
+    await row(name).getByRole('switch', { name: 'Approve', checked: !on }).click();
+    await expect(row(name).getByRole('switch', { name: 'Approve', checked: on })).toBeEnabled();
   };
   const approved = async () => {
     await expect(said).toHaveText('1 new, not saved until you approve · 2 saved');
@@ -187,9 +187,15 @@ test('from the map to the project', async ({ page, request }) => {
     for (const text of both()) expect(text).toContain('- leftover.weak.copy');
     expect(Object.keys(await tree())).not.toContain('leftover.weak.date');
   };
-  await quick('check');
+  await turn('leftover.weak', true);
+  await expect(said).toHaveText('2 new, not saved until you approve · 1 saved');
+  expect(Object.keys(await tree()).filter((name) => name.startsWith('leftover.weak'))).toEqual(['leftover.weak']);
+  await turn('leftover.weak.copy', true);
   await approved();
-  await quick('undo');
+  await turn('leftover.weak', false);
+  await expect(card(page, 'leftover.weak')).toHaveAttribute('data-status', 'new');
+  await expect(card(page, 'leftover.weak.copy')).toHaveAttribute('data-status', 'stated');
+  await turn('leftover.weak.copy', false);
   await expect(said).toHaveText('3 new, not saved until you approve');
   expect([await tree(), both(), waiting()]).toEqual(asWas);
 
@@ -202,6 +208,7 @@ test('from the map to the project', async ({ page, request }) => {
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(card(page, 'leftover.weak')).toHaveAttribute('data-status', 'new');
   expect(Object.keys(await tree())).not.toContain('leftover.weak');
+  await expect(on('leftover.weak', 'approve')).toHaveText('Approve all 3');
   await on('leftover.weak.copy', 'approve').click();
   await approved();
 

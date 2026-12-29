@@ -151,66 +151,37 @@ describe('approve', () => {
 });
 
 describe('taking an approval back', () => {
-  const was = [
-    { name: 'debt.gap', items: [] },
-    { name: 'debt.gap.test', items: [] },
-    { name: 'debt.gap.doc', items: [] },
-  ];
   const tags: MapTag[] = [
     { name: 'debt', items: [] },
-    { ...was[0], approved: [] },
-    { ...was[1], approved: [doc(1), doc(2)] },
-    { ...was[2], approved: [doc(1)] },
+    { name: 'debt.gap', items: [], approved: [] },
+    { name: 'debt.gap.test', items: [], approved: [doc(1), doc(2)] },
+    { name: 'debt.gap.doc', items: [], approved: [doc(1)] },
   ];
   const has = (name: string, count: number) => own(name, { id: name, count });
-  const project = [has('debt', 0), has('debt.gap', 0), has('debt.gap.test', 2), has('debt.gap.doc', 1)];
+  const project = [has('debt', 0), has('debt.gap', 0), has('debt.gap.test', 2), has('debt.gap.doc', 2)];
   const edges = [on(1, 'debt.gap.test'), on(2, 'debt.gap.test'), on(1, 'debt.gap.doc')];
-  const undo = (name: string, tree = project, said = tags) =>
-    layMap(
-      { subject: 's', project: PROJECT, noun: 'documents', tags: said },
-      tree,
-      { nodes: [node(1), node(2), node(3)], edges },
-      new Map(),
-    )
-      .undo(name)
-      .map((tag) => tag.name);
 
-  it('takes a group with those under it, and leaves a group while another is saved under it', () => {
-    expect(undo('debt.gap')).toEqual(['debt.gap', 'debt.gap.test', 'debt.gap.doc']);
-    expect(undo('debt.gap.test')).toEqual(['debt.gap.test']);
-    const last = tags.map((tag) => (tag.name === 'debt.gap.doc' ? was[2] : tag));
-    expect(undo('debt.gap.test', project, last)).toEqual(['debt.gap.test', 'debt.gap']);
+  it('is for that tag only, and not offered for one the project had, nor once something else has the tag', () => {
+    const { approved } = lay(tags, project, edges);
+    expect(approved.get('debt.gap')).toMatchObject({ name: 'debt.gap', items: [], approved: [] });
+    expect(approved.get('debt.gap.test')).toMatchObject({ items: [doc(1), doc(2)], approved: [doc(1), doc(2)] });
+    expect([approved.get('debt'), approved.get('debt.gap.doc')]).toEqual([undefined, null]);
   });
 
-  it('is not offered for a tag the project had, nor once something else has the tag', () => {
-    expect(undo('debt')).toEqual([]);
-    const used = project.map((tag) => (tag.name === 'debt.gap.doc' ? { ...tag, count: 2 } : tag));
-    expect([undo('debt.gap.doc', used), undo('debt.gap', used), undo('debt.gap.test', used)]).toEqual([
-      [],
-      [],
-      ['debt.gap.test'],
-    ]);
-  });
-
-  it('takes the tags off each thing in one write, then removes those that are on nothing', async () => {
-    const said: string[] = [];
-    vi.spyOn(Tag, 'remove').mockImplementation((name) => {
-      said.push(`remove ${name}`);
-      return Promise.resolve() as never;
-    });
+  it('takes the tag off its things, then removes it once it is on nothing', async () => {
+    const remove = vi.spyOn(Tag, 'remove').mockResolvedValue(undefined);
+    let broken = true;
     vi.spyOn(dataManager, 'getByTypeId').mockImplementation(
       (at) =>
         Promise.resolve({
-          removeTag: (...names: string[]) => {
-            if (at.id === id(2)) return Promise.reject(new Error('read-only'));
-            said.push(`${at.id.slice(-1)} ${names.join()}`);
-            return Promise.resolve();
-          },
+          removeTag: () => (broken && at.id === id(2) ? Promise.reject(new Error('read-only')) : Promise.resolve()),
         }) as never,
     );
-    const failed = await unapprove(tags.slice(1), PROJECT, () => undefined);
-    expect(said).toEqual(['1 debt.gap.test,debt.gap.doc', 'remove debt.gap', 'remove debt.gap.doc']);
-    expect(failed).toEqual(new Map([['debt.gap.test', new Map([[doc(2), 'read-only']])]]));
+    expect(await unapprove(tags[2], PROJECT, () => undefined)).toEqual(new Map([[doc(2), 'read-only']]));
+    expect(remove).not.toHaveBeenCalled();
+    broken = false;
+    expect(await unapprove(tags[2], PROJECT, () => undefined)).toBeUndefined();
+    expect(remove.mock.calls).toEqual([['debt.gap.test', { project: PROJECT }]]);
   });
 });
 

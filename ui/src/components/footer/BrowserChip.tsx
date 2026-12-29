@@ -483,7 +483,7 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
           <label className="ms-auto flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Trans>Browser control</Trans>
             <Switch
-              className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3"
+              size="sm"
               checked={control}
               data-testid="browser-control"
               aria-label={t`Browser control`}
