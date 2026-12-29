@@ -1,6 +1,7 @@
 /** The ways a chat channel connects, and the code that links it: drawn the same by the first-agent card and by an
  *  agent's own Channels. */
-import type { OnboardingChannel, OnboardingMethod } from '@sdk';
+import { useEffect, useState } from 'react';
+import { Onboarding, type OnboardingChannel, type OnboardingMethod } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { Trans } from '@lingui/react/macro';
 import { Loader2, Mail } from 'lucide-react';
@@ -19,11 +20,14 @@ export type ConnectOption = {
   disabled?: boolean;
 };
 
+/** The option that needs the hub to give agents an address of their own. */
+export const AGENT_EMAIL = 'agent_email';
+
 /** In picker order: email first. */
 export const OPTIONS: Record<OnboardingChannel, ConnectOption[]> = {
   email: [
     {
-      id: 'agent_email',
+      id: AGENT_EMAIL,
       method: 'flowpad',
       title: 'Agent email address',
       hint: 'Flowpad gives it its own address. It answers from there.',
@@ -69,20 +73,42 @@ export function ChannelIcon({ channel, className }: { channel: OnboardingChannel
   return <FlowIcon icon={`brands.${channel}`} className={className} />;
 }
 
+/** Whether the hub gives agents an email address: asked once the channel is email. `true` until the hub says
+ *  otherwise — an unreachable hub is not a "no". */
+export function useAgentEmailOffered(channel: OnboardingChannel): boolean {
+  const [offered, setOffered] = useState(true);
+  const isEmail = channel === 'email';
+  useEffect(() => {
+    if (!isEmail) return;
+    let live = true;
+    Onboarding.emailOffered()
+      .then((answer) => live && setOffered(answer))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [isEmail]);
+  return offered;
+}
+
 /** One card per way to connect the channel; the picked one is lit. */
 export function ConnectOptions({
   channel,
+  emailOffered,
   selected,
   onSelect,
 }: {
   channel: OnboardingChannel;
+  /** `useAgentEmailOffered`: off, the agent's own address is greyed out with who to ask. */
+  emailOffered: boolean;
   /** The picked option's id. */
   selected: string | null;
   onSelect: (option: ConnectOption) => void;
 }) {
+  const options = OPTIONS[channel].map((o) => (o.id === AGENT_EMAIL && !emailOffered ? { ...o, disabled: true } : o));
   return (
     <div className="flex gap-3">
-      {OPTIONS[channel].map((o) => (
+      {options.map((o) => (
         <button
           key={o.id}
           type="button"

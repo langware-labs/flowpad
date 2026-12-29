@@ -27,7 +27,16 @@ import { cn } from '@src/lib/utils';
 import { workspaceServiceUrl } from '@src/hooks/use-sandboxes';
 import { notify } from '@src/notifications';
 import { deployedMachine } from './deployed-machine';
-import { CHANNEL_TITLE, ChannelIcon, type ConnectOption, ConnectOptions, LinkCode, OPTIONS } from './connect-options';
+import {
+  AGENT_EMAIL,
+  CHANNEL_TITLE,
+  ChannelIcon,
+  type ConnectOption,
+  ConnectOptions,
+  LinkCode,
+  OPTIONS,
+  useAgentEmailOffered,
+} from './connect-options';
 import { type DeskAgentChoice, DeskInstructionsStep, DeskLaunchStep } from './DeskAgentSteps';
 
 /** Throws unless the channel set-up's last step (verify) reports the channel ready. */
@@ -108,6 +117,7 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: Card
   const [prompt, setPrompt] = useState('');
   const [channel, setChannel] = useState<OnboardingChannel>('slack');
   const [option, setOption] = useState<ConnectOption | null>(null);
+  const emailOffered = useAgentEmailOffered(channel);
   const [made, setMade] = useState<CreatedAgent | null>(null);
   const [deployed, setDeployed] = useState<DeployedAgent | null>(null);
   const [phases, setPhases] = useState<Record<string, number>>({});
@@ -615,14 +625,19 @@ function FirstAgentWizard({ onActiveChange, onCustomSetup, desk, onClose }: Card
 
       {!desk && step === 'type' && (
         <div className="flex flex-col gap-3">
-          <ConnectOptions channel={channel} selected={option?.id ?? null} onSelect={setOption} />
+          <ConnectOptions
+            channel={channel}
+            emailOffered={emailOffered}
+            selected={option?.id ?? null}
+            onSelect={setOption}
+          />
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={() => setStep('instructions')}>
               ← <Trans>Back</Trans>
             </Button>
             <Button
               data-testid="first-agent-create"
-              disabled={!prompt.trim() || !option || busy}
+              disabled={!prompt.trim() || !option || busy || (option.id === AGENT_EMAIL && !emailOffered)}
               onClick={() => {
                 if (option?.method === 'flowpad' && channel !== 'email') openVendorTab();
                 void create();
