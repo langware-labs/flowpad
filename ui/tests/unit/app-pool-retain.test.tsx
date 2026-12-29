@@ -15,7 +15,7 @@ vi.mock('@src/tabs/use-tab-manager', () => ({ useOpenTabHashes: () => h.open }))
 vi.mock('@src/pages/flow-page/app-display-viewer', () => ({
   AppDisplayViewer: ({ endpointId, tabHash, actionsBarRef }: AppDisplayViewerProps) => (
     <div data-testid={`viewer-${endpointId}`} ref={actionsBarRef}>
-      <PersistentIframe src={`about:blank#${endpointId}`} tabHash={tabHash} />
+      <PersistentIframe src={`about:blank#pooled-${endpointId}`} tabHash={tabHash} />
     </div>
   ),
 }));
@@ -65,8 +65,8 @@ it('closing the tab drops its view and frees its frame; an open tab keeps its vi
 
   expect(appPool.getSnapshot().mounted).toEqual(new Set(['key-b']));
   expect(
-    [...document.querySelectorAll<HTMLIFrameElement>('iframe[src^="about:blank#"]')].map((frame) => frame.src),
-  ).toEqual(['about:blank#b']);
+    [...document.querySelectorAll<HTMLIFrameElement>('iframe[src^="about:blank#pooled-"]')].map((frame) => frame.src),
+  ).toEqual(['about:blank#pooled-b']);
   expect(document.querySelector('[data-testid="viewer-a"]')).toBeNull();
   expect(document.querySelector('[data-testid="viewer-b"]')).not.toBeNull();
   host.remove();
