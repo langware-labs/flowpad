@@ -29,6 +29,7 @@ import {
   type CalendarEntry,
 } from './calendar-entries';
 import { ANSWER } from './entry-event';
+import { isCleared, useMeetingMarks } from './meeting-marks';
 import { answerEvent } from './event-invite';
 
 /** The days the calendar shows around today — its runs, and how far Day and Week go: what a calendar source keeps
@@ -141,17 +142,25 @@ export function useAnswerEvent() {
   );
 }
 
-/** Today's meetings over all the person's calendars, live, from one list: how many of them the person has not
- *  answered, and the ones going on at this minute (`now`), the first to end first. */
+/** Today's meetings over all the person's calendars, live, from one list (`entries`): how many of them the person
+ *  has not answered, and the ones going on at this minute (`now`), the first to end first. */
 export function useMeetingsToday(options?: { enabled?: boolean }) {
   const { sources } = useCalendarSources(options);
   const today = useToday();
   const now = useNow();
   const requestOf = useCallback((ids: string[]) => todayRequest(ids, today), [today]);
   const { entries } = useCalendarEntries(sources, requestOf);
+  const marks = useMeetingMarks();
   return useMemo(
-    () => ({ unanswered: unansweredToday(entries, today).length, running: runningNow(entries, now), now }),
-    [entries, today, now],
+    () => ({
+      entries,
+      unanswered: unansweredToday(entries, today).length,
+      // One the person dismissed is still on their calendar, and no longer waits for them.
+      running: runningNow(entries, now).filter((entry) => !isCleared(entry)),
+      now,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` is what `isCleared` reads
+    [entries, today, now, marks],
   );
 }
 

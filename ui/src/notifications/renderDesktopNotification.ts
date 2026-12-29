@@ -71,19 +71,22 @@ export function localizedBody(body: string): string {
   return m[2] ? `${line}\n\n${m[2]}` : line;
 }
 
+/** The OS half alone: the banner, and the dock bounce / taskbar flash. Nothing outside the desktop app. */
+export function desktopBanner(title: string, body: string, clickTarget?: NotificationClickTarget, attention = true): void {
+  const bridge = (window as unknown as { electronAPI?: NotifyBridge }).electronAPI;
+  if (!bridge?.desktopNotify) return;
+  try {
+    bridge.desktopNotify({ title, body, clickTarget });
+    if (attention) bridge.notifyAttention?.();
+  } catch {
+    // non-fatal — the in-app toast still shows.
+  }
+}
+
 export function renderDesktopNotification(payload: NotificationPayload): void {
   const title = payload.title || APP_NAME;
   const body = localizedBody(payload.body || '');
-
-  const bridge = (window as unknown as { electronAPI?: NotifyBridge }).electronAPI;
-  if (bridge?.desktopNotify) {
-    try {
-      bridge.desktopNotify({ title, body, clickTarget: payload.click_target });
-      if (payload.attention !== false) bridge.notifyAttention?.();
-    } catch {
-      // non-fatal — the in-app toast below still fires.
-    }
-  }
+  desktopBanner(title, body, payload.click_target, payload.attention !== false);
 
   const pointer = dockPointerForClickTarget(payload.click_target);
   const href = pointer ? new DockPointer(pointer).toUrl(window.location.pathname) : undefined;

@@ -55,6 +55,8 @@ export interface NotificationData {
   icon?: string;
   /** 0–2 CTAs. */
   actions?: NotificationAction[];
+  /** What the toast's own "Dismiss" button also does, before it closes (its × only closes). */
+  onDismiss?: NotificationAction;
   /** A "Don't ask again" checkbox under the actions; its state rides each action's args as
    *  `remember`. Set by `askNotification` (`ask.ts`). */
   remember?: { label: string };

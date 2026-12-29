@@ -85,7 +85,10 @@ function ToastActions({ data, centered }: { data: NotificationData; centered: bo
         {!centered && (
           <button
             data-testid="notification-dismiss"
-            onClick={() => closeShown(data.id)}
+            onClick={() => {
+              if (data.onDismiss) runAction(data.onDismiss, data.id);
+              closeShown(data.id);
+            }}
             className={ACTION_BTN_SECONDARY}
           >
             {t`Dismiss`}

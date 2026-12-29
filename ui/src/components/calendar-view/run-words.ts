@@ -1,5 +1,6 @@
 /** The words a run of an automation is said in on the calendar. */
 import { useLingui } from '@lingui/react/macro';
+import { isCleared, useMeetingMarks } from './meeting-marks';
 import type { AutomationOccurrence } from '@sdk';
 import { useAutomationWords } from '@src/components/automations/automation-words';
 import { isRunning, minutesLeft, type CalendarEntry } from './calendar-entries';
@@ -31,8 +32,9 @@ export function useRunSource(): (run: AutomationOccurrence) => string {
 /** "Ends in 48 min" for a meeting going on at `now`; nothing for any other entry. */
 export function useEndsIn(): (entry: CalendarEntry, now: Date) => string | undefined {
   const { t } = useLingui();
+  useMeetingMarks();
   return (entry, now) => {
-    if (!isRunning(entry, now)) return undefined;
+    if (!isRunning(entry, now) || isCleared(entry)) return undefined;
     const left = minutesLeft(entry, now);
     return t`Ends in ${left} min`;
   };

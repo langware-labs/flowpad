@@ -13,10 +13,11 @@ import { openExternal } from '@src/lib/open-external';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
-import { isInvitation, type CalendarEntry } from './calendar-entries';
+import { isInvitation, isRunning, type CalendarEntry } from './calendar-entries';
+import { clearNow, isCleared, useMeetingMarks } from './meeting-marks';
 import { ANSWER, eventOf, PARTSTAT } from './entry-event';
 import type { FlowEventData } from './event-invite';
-import { useAnswerEvent } from './use-calendar';
+import { useAnswerEvent, useNow } from './use-calendar';
 
 interface Props {
   /** Null: the address names an entry that is not stored (it was deleted, or left the window). */
@@ -32,6 +33,8 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
   const answerOwn = useAnswerEvent();
   const { navigation } = useDockNavigation();
   const { dir } = useLocaleInfo();
+  const now = useNow();
+  useMeetingMarks();
   const close = (
     <button
       type="button"
@@ -117,19 +120,36 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
           )
         }
       />
-      {canAnswer && (
-        <AnswerRow
-          key={entry.id}
-          mobile={mobile}
-          answer={PARTSTAT[data.my_answer ?? 'none']}
-          repeats={!own && event.recurring}
-          onAnswer={async (value, wholeSeries) => {
-            // An answer to another Flowpad person's invitation also tells the conversation it came in.
-            if (own) await answerOwn(source, entry, value);
-            else await source.answerItem(entry.id, ANSWER[value], wholeSeries);
-          }}
-        />
-      )}
+      <div className={mobile ? undefined : 'flex flex-wrap items-start justify-between gap-x-2'}>
+        <div className="min-w-0">
+          {canAnswer && (
+            <AnswerRow
+              key={entry.id}
+              mobile={mobile}
+              answer={PARTSTAT[data.my_answer ?? 'none']}
+              repeats={!own && event.recurring}
+              onAnswer={async (value, wholeSeries) => {
+                // An answer to another Flowpad person's invitation also tells the conversation it came in.
+                if (own) await answerOwn(source, entry, value);
+                else await source.answerItem(entry.id, ANSWER[value], wholeSeries);
+              }}
+            />
+          )}
+        </div>
+        {/* On now, and still counted as waiting for the person: this takes it out of that count, here only. */}
+        {isRunning(entry, now) && !isCleared(entry) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={mobile ? 'mt-4 w-full' : 'mt-2 text-muted-foreground'}
+            title={t`Stop showing this meeting as on now`}
+            onClick={() => clearNow(entry)}
+            data-testid="calendar-entry-dismiss"
+          >
+            <Trans>Dismiss</Trans>
+          </Button>
+        )}
+      </div>
       {mobile && <Button variant="outline" className="mt-4 w-full" onClick={onClose}><Trans>Back to calendar</Trans></Button>}
     </div>
   );

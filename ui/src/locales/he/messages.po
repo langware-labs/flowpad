@@ -15159,6 +15159,7 @@ msgstr "מגלה {typeLabel}…"
 msgid "Disk I/O backend"
 msgstr "מנוע קלט/פלט לדיסק"
 
+#: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
@@ -20380,9 +20381,17 @@ msgstr "ב־{0} הוא לא רץ."
 msgid "In {agent} it does not run."
 msgstr "ב־{agent} הוא לא רץ."
 
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "In {minutes} minutes"
+msgstr "בעוד {minutes} דקות"
+
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 1 hour"
 msgstr ""
+
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "In 1 minute"
+msgstr "בעוד דקה"
 
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 3 hours"
@@ -21642,6 +21651,7 @@ msgstr "חסר ה־SKILL.md שלה: {0}."
 msgid "Its values are removed from where they are stored; runs that read them will no longer find them."
 msgstr "הערכים שלו נמחקים מהמקום שבו הם שמורים, והרצות שקוראות אותם לא ימצאו אותם יותר."
 
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Join"
 msgstr "הצטרפו"
@@ -28726,6 +28736,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -38944,6 +38955,10 @@ msgstr "ניווט חכם דורש התחברות"
 msgid "Snooze"
 msgstr "דחו"
 
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "Snooze 5 min"
+msgstr "נודניק 5 דק׳"
+
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "Snooze bookmark"
 msgstr "השהו סימנייה"
@@ -39876,6 +39891,10 @@ msgstr ""
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Stop recording"
 msgstr "עצירת ההקלטה"
+
+#: src/components/calendar-view/CalendarEntryPanel.tsx
+msgid "Stop showing this meeting as on now"
+msgstr "להפסיק להציג את הפגישה כמתקיימת עכשיו"
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Stop the app"
@@ -44634,6 +44653,7 @@ msgstr ""
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts

@@ -166,9 +166,33 @@ export const unansweredToday = (entries: CalendarEntry[], now: Date): CalendarEn
     .find(({ day }) => day.getTime() === dayOf(now).getTime())
     ?.entries.filter((row): row is CalendarEntry => !isRun(row) && waitsForAnswer(row)) ?? [];
 
-/** A meeting going on at `now`: one with hours, still on, that the person did not answer No to. */
-export const isRunning = ({ start, end, data }: CalendarEntry, now: Date): boolean =>
-  !data.all_day && data.status !== 'cancelled' && data.my_answer !== 'declined' && start <= now && now < end;
+/** An event the person is expected at: one with hours, still on, that they did not answer No to. */
+const attends = ({ data }: CalendarEntry): boolean =>
+  !data.all_day && data.status !== 'cancelled' && data.my_answer !== 'declined';
+
+/** A meeting going on at `now`. */
+export const isRunning = (entry: CalendarEntry, now: Date): boolean =>
+  attends(entry) && entry.start <= now && now < entry.end;
+
+export const REMIND_FIRST_MIN = 15;
+export const REMIND_LAST_MIN = 1;
+export interface MeetingReminder {
+  entry: CalendarEntry;
+  /** The whole minutes until it starts. */
+  minutes: number;
+  /** The one right before the start; else the earlier one. */
+  last: boolean;
+}
+
+/** The meetings to remind the person of at `now`: from 15 minutes before the start, and again 1 minute before.
+ *  Calendar events only: an automation's run is never one of `entries`. */
+export const remindersDue = (entries: CalendarEntry[], now: Date): MeetingReminder[] =>
+  entries
+    .filter(attends)
+    .map((entry) => ({ entry, minutes: Math.ceil((entry.start.getTime() - now.getTime()) / 60_000) }))
+    .filter(({ minutes }) => minutes > 0 && minutes <= REMIND_FIRST_MIN)
+    .map((due) => ({ ...due, last: due.minutes <= REMIND_LAST_MIN }))
+    .sort((a, b) => a.entry.start.getTime() - b.entry.start.getTime());
 
 /** The meetings going on at `now`, the first to end first. */
 export const runningNow = (entries: CalendarEntry[], now: Date): CalendarEntry[] =>

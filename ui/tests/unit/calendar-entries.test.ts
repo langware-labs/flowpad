@@ -8,6 +8,7 @@ import {
   byDay,
   isPast,
   othersOn,
+  remindersDue,
   runningNow,
   timeRange,
   toEntry,
@@ -15,6 +16,17 @@ import {
   unansweredToday,
   type CalendarEntry,
 } from '@src/components/calendar-view/calendar-entries';
+
+import {
+  clearNow,
+  isCleared,
+  markShown,
+  owed,
+  resetMeetingMarks,
+  silence,
+  snooze,
+  SNOOZE_MS,
+} from '@src/components/calendar-view/meeting-marks';
 
 const NOW = new Date(2026, 11, 16, 13, 0);
 let n = 0;
@@ -172,5 +184,52 @@ describe('running now', () => {
       'began yesterday, still on',
       'ends later',
     ]);
+  });
+});
+
+describe('the reminders before a meeting', () => {
+  const soon = (title: string, minutes: number, data: Partial<CalendarEntryData> = {}) =>
+    entry(title, new Date(NOW.getTime() + minutes * 60_000), new Date(NOW.getTime() + (minutes + 30) * 60_000), data);
+
+  it('is due from 15 minutes before the start, and again in the last minute, never for one the person skips', () => {
+    const due = remindersDue(
+      [
+        soon('Too early', 16),
+        soon('First', 15),
+        soon('Opened late', 8),
+        soon('Last', 1),
+        soon('Started', 0),
+        soon('Declined', 10, { my_answer: 'declined' }),
+        soon('Cancelled', 10, { status: 'cancelled' }),
+        entry('All day', at(16), at(17), { all_day: true }),
+      ],
+      NOW,
+    );
+    expect(due.map((d) => [d.entry.data.title, d.minutes, d.last])).toEqual([
+      ['Last', 1, true],
+      ['Opened late', 8, false],
+      ['First', 15, false],
+    ]);
+  });
+
+  it('shows each one once; a snooze brings the first back after 5 minutes, a dismissal ends both', () => {
+    resetMeetingMarks();
+    const meeting = soon('Design review', 15);
+    expect(owed(meeting, false, NOW)).toBe(true);
+    markShown(meeting, false);
+    expect(owed(meeting, false, NOW)).toBe(false);
+    snooze(meeting, NOW);
+    expect(owed(meeting, false, new Date(NOW.getTime() + SNOOZE_MS - 1))).toBe(false);
+    expect(owed(meeting, false, new Date(NOW.getTime() + SNOOZE_MS))).toBe(true);
+    expect(owed(meeting, true, NOW)).toBe(true); // the last one is still to come
+    silence(meeting);
+    expect(owed(meeting, true, NOW)).toBe(false);
+  });
+
+  it('"Dismiss" on a meeting that is on now is remembered for that meeting alone', () => {
+    resetMeetingMarks();
+    const [on, other] = [soon('On now', -5), soon('Also on', -5)];
+    clearNow(on);
+    expect([isCleared(on), isCleared(other)]).toEqual([true, false]);
   });
 });

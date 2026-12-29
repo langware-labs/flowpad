@@ -15159,6 +15159,7 @@ msgstr "جارٍ اكتشاف {typeLabel}…"
 msgid "Disk I/O backend"
 msgstr "محرّك الإدخال/الإخراج للقرص"
 
+#: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
@@ -20380,9 +20381,17 @@ msgstr "لا يعمل في {0}."
 msgid "In {agent} it does not run."
 msgstr "لا يعمل في {agent}."
 
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "In {minutes} minutes"
+msgstr "بعد {minutes} دقيقة"
+
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 1 hour"
 msgstr ""
+
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "In 1 minute"
+msgstr "بعد دقيقة واحدة"
 
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 3 hours"
@@ -21642,6 +21651,7 @@ msgstr "ملف SKILL.md الخاص بها مفقود: {0}."
 msgid "Its values are removed from where they are stored; runs that read them will no longer find them."
 msgstr "تُحذف قيمها من مكان تخزينها، ولن تجدها عمليات التشغيل التي تقرؤها بعد الآن."
 
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Join"
 msgstr "الانضمام"
@@ -28726,6 +28736,7 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -38944,6 +38955,10 @@ msgstr "يتطلب التنقل الذكي تسجيل الدخول"
 msgid "Snooze"
 msgstr "تأجيل"
 
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "Snooze 5 min"
+msgstr "تأجيل 5 دقائق"
+
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "Snooze bookmark"
 msgstr "تأجيل العلامة المرجعية"
@@ -39876,6 +39891,10 @@ msgstr ""
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Stop recording"
 msgstr "إيقاف التسجيل"
+
+#: src/components/calendar-view/CalendarEntryPanel.tsx
+msgid "Stop showing this meeting as on now"
+msgstr "إيقاف عرض هذا الاجتماع كجارٍ الآن"
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Stop the app"
@@ -44634,6 +44653,7 @@ msgstr ""
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts

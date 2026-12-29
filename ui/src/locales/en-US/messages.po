@@ -15159,6 +15159,7 @@ msgstr "Discovering {typeLabel}…"
 msgid "Disk I/O backend"
 msgstr "Disk I/O backend"
 
+#: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
@@ -20380,9 +20381,17 @@ msgstr "In {0} it does not run."
 msgid "In {agent} it does not run."
 msgstr "In {agent} it does not run."
 
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "In {minutes} minutes"
+msgstr "In {minutes} minutes"
+
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 1 hour"
 msgstr "In 1 hour"
+
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "In 1 minute"
+msgstr "In 1 minute"
 
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 msgid "In 3 hours"
@@ -21642,6 +21651,7 @@ msgstr "Its SKILL.md is missing: {0}."
 msgid "Its values are removed from where they are stored; runs that read them will no longer find them."
 msgstr "Its values are removed from where they are stored; runs that read them will no longer find them."
 
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/collaboration/StartRoomDialog.tsx
 msgid "Join"
 msgstr "Join"
@@ -28726,6 +28736,7 @@ msgstr "Oops! Page not found"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -38944,6 +38955,10 @@ msgstr "Smart navigation requires sign-in"
 msgid "Snooze"
 msgstr "Snooze"
 
+#: src/components/calendar-view/MeetingReminders.tsx
+msgid "Snooze 5 min"
+msgstr "Snooze 5 min"
+
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "Snooze bookmark"
 msgstr "Snooze bookmark"
@@ -39876,6 +39891,10 @@ msgstr "Stop reading {title}"
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Stop recording"
 msgstr "Stop recording"
+
+#: src/components/calendar-view/CalendarEntryPanel.tsx
+msgid "Stop showing this meeting as on now"
+msgstr "Stop showing this meeting as on now"
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Stop the app"
@@ -44634,6 +44653,7 @@ msgstr "Untitled automation"
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
