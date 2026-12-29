@@ -190,9 +190,10 @@ RESTART_SOURCE = "restart"
 
 
 async def resume_cut_sessions() -> None:
-    """Send ``RESTART_PROMPT`` to each session the restart cut whose tab is open and that was not
-    dismissed (``deliver_when_idle`` starts a stopped one). The one boot-time start in this module:
-    bounded to turns that were running with their tab open, and one by one, as a start allocates a pty.
+    """Send ``RESTART_PROMPT`` to each of a person's sessions the restart cut and that was not
+    dismissed (``deliver_when_idle`` starts a stopped one); a background run is left alone. The one
+    boot-time start in this module: bounded to turns that were running, and one by one, as a start
+    allocates a pty.
     A live session's host process is left to ``recover_interrupted_sessions``, which re-runs its prompt."""
     from flow_sdk.app.actions.execute_prompt import _sessions_in
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -210,7 +211,10 @@ async def resume_cut_sessions() -> None:
         return
     for proc in procs:
         try:
-            if proc.dismissed or str(proc.id) in hosting or await process_tab(str(proc.id)) is None:
+            if proc.dismissed or str(proc.id) in hosting:
+                continue
+            # Someone's session: shown as one, or its tab is open (a chat session is not ``visible``).
+            if not proc.is_persons_session() and await process_tab(str(proc.id)) is None:
                 continue
             if any(e.get("source") == RESTART_SOURCE for e in proc.queue.read().get("entries") or []):
                 continue  # a paused queue still holds the last restart's prompt

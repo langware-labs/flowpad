@@ -88,10 +88,12 @@ async def test_reconcile_orphaned_workers_keys_on_pty_mode(status, visible, pty_
 
 @pytest.mark.asyncio
 async def test_a_session_cut_by_the_restart_is_told_to_continue(monkeypatch):
-    """Resumed: cut off by Flowpad closing, its tab still open, not dismissed — terminal or chat."""
+    """Resumed: a person's session cut off by Flowpad closing and not dismissed — shown as one (a
+    terminal, a headless worker) or a chat with its tab open. A background run is not."""
     cut = ss.interrupted("app_closed")
-    terminal, chat = _proc(status=cut), _proc(status=cut, pty_mode=False, visible=False)
-    dismissed, no_tab, stopped = _proc(status=cut, dismissed=True), _proc(status=cut), _proc(status=ss.interrupted("user"))
+    terminal, chat = _proc(status=cut, visible=True), _proc(status=cut, pty_mode=False, visible=False)
+    dismissed, stopped = _proc(status=cut, visible=True, dismissed=True), _proc(status=ss.interrupted("user"), visible=True)
+    no_tab = _proc(status=cut, pty_mode=False, visible=False)  # a background run
     mine = {p.id for p in (terminal, chat, dismissed, no_tab, stopped)}
     for proc in (terminal, chat, dismissed, no_tab, stopped):
         await proc.save()
@@ -102,7 +104,7 @@ async def test_a_session_cut_by_the_restart_is_told_to_continue(monkeypatch):
         return PromptResult.satisfied("Queued for the session.")
 
     async def _tab(process_id):
-        return None if process_id == no_tab.id else object()
+        return object() if process_id == chat.id else None
 
     monkeypatch.setattr(AgenticProcess, "deliver_when_idle", _deliver)
     monkeypatch.setattr("flow_sdk.builtin.tab.process_tab", _tab)
