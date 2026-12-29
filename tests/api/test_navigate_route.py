@@ -485,12 +485,8 @@ async def test_navigate_view_forwards_a_retired_view():
 
             msg = _receive_ui_command(ws)
             assert msg["view_type"] == "credentials"
-            # All three retired views land on CONNECTIONS, not on a subview
-            # named after themselves: `environment` and `api-keys` are retired
-            # too, so forwarding onto one leaves anything that reads
-            # `dock.pointer` on a blank pane (see RETIRED_DOCK_VIEWS —
-            # "one hop, one table").
-            assert msg["pointer"] == "connections"
+            # The Environment tab of Credentials; the other retired views land on Connections.
+            assert msg["pointer"] == "environment"
 
 
 @pytest.mark.parametrize("route, body", [("file", {"path": "x.html"}), ("entity", {"typeid": "x"}), ("view", {"view": "events"})])

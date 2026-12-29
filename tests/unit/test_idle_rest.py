@@ -23,9 +23,10 @@ def idle(monkeypatch) -> AgenticProcess:
         id=str(uuid.uuid4()), shell_id=str(uuid.uuid4()), session_id=str(uuid.uuid4()), worker_type="claude_code",
         status="ready.done", pty_mode=True, visible=True, context_data={idle_rest.SCHEDULES_KEY: 0},
     )
-    monkeypatch.setattr(idle_rest, "_used_at", {process.id: time.monotonic() - 3 * 3600})
+    used_at = time.monotonic() - 3 * 3600  # below zero on a machine that booted a moment ago
+    monkeypatch.setattr(idle_rest, "_used_at", {process.id: used_at})
     key = ("node", "@local", process.shell_id)
-    monkeypatch.setattr(idle_rest.pty_registry, "states", {key: PtyState(pty_key=key)})
+    monkeypatch.setattr(idle_rest.pty_registry, "states", {key: PtyState(pty_key=key, last_input_at=used_at)})
     return process
 
 

@@ -564,7 +564,7 @@ export function UserDropdown() {
                         <Trans>Preferences</Trans>
                       </DropdownMenuItem>
                       {/* Desk screens: the hub has neither. */}
-                      {!isHubOnly() && (
+                      {dataContext.caps.localFiles && (
                         <>
                           <DropdownMenuItem
                             onClick={() => navigation.openDock(DockPointer.forAutomations())}

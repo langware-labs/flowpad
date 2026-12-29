@@ -11,6 +11,7 @@ from flow_sdk.builtin.agent_registry import get_agent_local_deployment
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import ClaudeCLIStreamWorker
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticContext, apply_worker_secret_env
 from flow_sdk.builtin.credential_service import save_credential
+from tests.utils.harness_installed import declare_harness_bin
 
 SHELL_AND_NETWORK = {"Bash", "WebFetch", "WebSearch"}
 
@@ -24,6 +25,7 @@ async def spawn(monkeypatch, tmp_path, sod_env):
         manifest={"name": f"pt_canary_{uuid.uuid4().hex[:6]}", "vars": {var: {"required": "OPTIONAL"}}, "setup": "x"},
         scope="user", values={var: stored},
     )
+    declare_harness_bin(monkeypatch, tmp_path / "harness-bin")  # CI has no vendor CLI
     monkeypatch.setenv("PT_BACKEND_ONLY", backend_only)  # a value only the backend process was given
 
     deployment = await get_agent_local_deployment("contact_match")

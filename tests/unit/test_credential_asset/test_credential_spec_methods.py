@@ -121,7 +121,7 @@ async def test_google_sign_in_excludes_saved_gmail_app_password_fields(home):
     await write_setup_choice(spec, "signin")
 
     driver = await DataDriver.get("gmail")
-    source = await driver.open(driver.create_source(name="Inbox"))
+    source = await driver.open(driver.create_source(name="Mail"))
     mailbox = source._mailbox()
     assert source.credentials.choice == "signin" and mailbox.token
     assert (mailbox.address, sorted(source.credentials.values)) == (grant["email"], [])

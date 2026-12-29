@@ -24,3 +24,4 @@ async def test_a_source_sends_nothing_to_a_person_it_has_blocked(monkeypatch, fr
         with pytest.raises(PermissionError, match="blocked"):
             await source.send_text(to=BLOCKED, text="to blocked")
         assert [m["text"] for m in double.sent()] == ["to allowed"]
+        await source.delete()  # the double's bot is one account: a later test of it would adopt this source

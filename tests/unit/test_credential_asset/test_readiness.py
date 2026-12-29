@@ -212,7 +212,7 @@ async def test_missing_connections_block_by_group_in_either_order(project, optio
 
     drive = DependencySpec(connection={"provider": "google", "group": "drive", "scopes": [DRIVE]}, optional=True)
     mail = DependencySpec(connection={"provider": "google", "group": "gmail", "scopes": ["https://mail.google.com/"]})
-    deps = {"files": drive, "suggested": mail.model_copy(update={"optional": True}), "inbox": mail}
+    deps = {"files": drive, "suggested": mail.model_copy(update={"optional": True}), "mail": mail}
     agent = Agent(name="reader", project_id=str(project.id))
     agent.dependencies = deps if optional_first else dict(reversed(deps.items()))
 

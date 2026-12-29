@@ -55,6 +55,17 @@ def finalize(gate_token):
         yield spy
 
 
+@pytest.fixture
+def runtime_undone():
+    """The assignment is a line in the test instance's config, which every later test reads."""
+    from flow_sdk.cli import app_config
+    from flow_sdk.instance_settings import runtime
+
+    yield
+    app_config.set_config("runtime_kind", None)
+    runtime.reset_cache()
+
+
 def _callback(client, headers=None, **params):
     return client.get(
         "/auth/login_callback", params={"flowpad-api-key": "k", **params}, headers=headers or {}, follow_redirects=False
@@ -126,7 +137,7 @@ def test_a_sign_in_without_the_gate_secret_does_not_set_the_runtime(client, fina
     assert page_state.enforced()
 
 
-def test_the_hubs_hop_sets_the_runtime(client, finalize, gate_token):
+def test_the_hubs_hop_sets_the_runtime(client, finalize, gate_token, runtime_undone):
     from flow_sdk.instance_settings.runtime import get_assigned_runtime
 
     _callback(client, headers={HEADER_NAME: gate_token}, next="/", runtime="agent")

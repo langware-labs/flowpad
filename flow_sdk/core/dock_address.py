@@ -278,7 +278,7 @@ class RetiredTarget:
 #: pointer that is itself retired, leaving anything that reads `dock.pointer`
 #: without a second hop on a blank pane. One hop, one table.
 RETIRED_DOCK_VIEWS: Mapping[ViewType, RetiredTarget] = {
-    ViewType.ENVIRONMENT: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.CONNECTIONS.value),
+    ViewType.ENVIRONMENT: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.ENVIRONMENT.value),
     ViewType.CONNECTIONS: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.CONNECTIONS.value),
     ViewType.API_KEYS: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.CONNECTIONS.value),
     # Skills folded into the Assets browser (`/dock/assets/list/skill`).

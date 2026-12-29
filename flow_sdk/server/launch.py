@@ -638,7 +638,7 @@ def monitor_loop(port: int, interval: float = 30.0) -> None:
     consecutive_failures = 0
     restart_failure_threshold = 3
     max_backoff = 300.0  # 5 minutes
-    last_resource_log = 0.0
+    last_resource_log = float("-inf")  # the first pass logs, also on a machine that booted a moment ago
 
     while True:
         # Sleep with backoff

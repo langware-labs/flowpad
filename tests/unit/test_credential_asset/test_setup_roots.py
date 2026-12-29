@@ -353,7 +353,7 @@ async def test_a_credential_is_suggested_only_while_every_root_marks_it_optional
     node = status.optional[0].node
     assert node in tree.nodes and node not in tree.nodes[tree.root].children
 
-    manifest["dependencies"] = {"inbox": {"credential": "gmail"}}
+    manifest["dependencies"] = {"gmail": {"credential": "gmail"}}
     path.write_text(json.dumps(manifest))
     (required,) = (await project_setup.readiness_of(project)).to_do
     assert required.name == "gmail"
