@@ -72,6 +72,7 @@ import { MessageRunStatus } from './MessageRunStatus';
 import { ActionButtons } from './ConversationActions';
 import type { AppAction } from '@sdk/apps/conversation-app';
 import { AttachmentChip, AttachmentChipState } from './AttachmentChip';
+import { MessageAttachmentsChip } from './MessageAttachmentsChip';
 import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { AssetEditor, LOCAL_COMPUTE_NODE, editorForPath } from '@src/navigation/asset-doc-types';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
@@ -850,16 +851,10 @@ export function FlowMessageBubble({
             body-download/login round-trip for a same-machine forward (the
             entity is already on disk). A not-yet-local (cross-user) entity stays
             hidden until the bundle is downloaded (`forceShow`), where the
-            DownloadAttachmentsButton below still drives materialization. */}
-        {entityChips.length > 0 && <div className="flex flex-wrap gap-1">{entityChips}</div>}
-        {/* Received raw files: dashed staged chip → review modal → install
+            DownloadAttachmentsButton below still drives materialization.
+            Received raw files: dashed staged chip → review modal → install
             (solid). No project gate — the review modal resolves the target. */}
-        {fileChips.length > 0 && <div className="flex flex-wrap gap-1">{fileChips}</div>}
-        {localValueChips.length > 0 && (
-          <div className="flex flex-wrap gap-1" data-testid="sender-value-chips">
-            {localValueChips}
-          </div>
-        )}
+        <MessageAttachmentsChip chips={[...entityChips, ...fileChips, ...localValueChips]} />
         {/* Sender's own local files (no staged row): open/reveal off local_path. */}
         {senderLocalFileItems.map((item) => (
           <LocalAttachmentChip

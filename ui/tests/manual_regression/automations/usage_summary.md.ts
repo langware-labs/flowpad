@@ -56,7 +56,7 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   const [conv] = await messages();
   await page.goto(`/dock/conversation/${conv.id}`);
   await expect(page.getByRole('button', { name: 'Ask about this' }).last()).toBeVisible({ timeout: 30_000 });
-  const usageChip = page.getByTestId('sender-value-chips').getByRole('button', { name: 'Usage Summary' }).last();
+  const usageChip = page.getByRole('button', { name: 'Usage Summary' }).last();
   await expect(usageChip).toBeVisible();
 
   await usageChip.click();
