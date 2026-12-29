@@ -73,7 +73,7 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedSpec,
     ShareSkippedTeamSpec,
 )
-from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry, single_flight
 from flow_sdk.utils.git_folder import OnConflict
 from flow_sdk.worldview.models import AgentMode
 
@@ -455,9 +455,9 @@ def _with_hosted_origin(row: dict) -> dict:
 
 _STAKEHOLDERS_LOCKS = new_registry()
 
-#: Projects whose files are being updated from the hub, and those with something newer to take.
-_FILES_UPDATE_RUNNING: set[str] = set()
-_FILES_UPDATE_WANTED: set[str] = set()
+#: Per project: the update of its files from the hub that runs now, and the detached one with what arrives meanwhile.
+_FILES_UPDATE_LOCKS = new_registry()
+_FILES_UPDATES = new_registry()
 
 
 async def _hub_roster(project_id: str) -> list[dict]:
@@ -2264,13 +2264,19 @@ class Project(SetupSkippable, Entity):
 
         What other members published meanwhile is kept, and written into the folder here. ``on_conflict``
         says whose version stays where both changed the same lines; by default that refuses the publish."""
-        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
-        from flow_sdk.assets.hub_repo_sync import remember_project, sync_project_with_hub  # noqa: PLC0415
+        from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import (  # noqa: PLC0415
+            git_source_state,
+            remember_project,
+            sync_project_with_hub,
+        )
         from flow_sdk.builtin.asset_publishing import actor_author  # noqa: PLC0415
         from flow_sdk.builtin.project_manifest import ensure_manifest_indexed, ensure_project_namespace  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
         mount = Path(self.fs_storage_mount_path or "")
+        if not mount.is_absolute() or not mount.is_dir():  # publishing "no files" would remove everybody's
+            raise AssetPublishError(AssetPublishCode.NO_FOLDER, "This project has no folder on this computer")
         if not (mount / ".git").exists():  # in a checkout a file made now is one more change to commit
             # Members get the project's name for its kinds with its files: they never make one of their own.
             await asyncio.to_thread(ensure_project_namespace, self)
@@ -2301,8 +2307,11 @@ class Project(SetupSkippable, Entity):
         await asyncio.to_thread(remember_project, origin.repo_id, repo=origin.repo, project_id=str(self.id))
         if synced.came_home:
             await self._files_came_home(mirror, origin.repo_id)
-            if await self.has_work_to_push():  # the merge is a commit its own remote does not hold yet
-                await self.commit_and_push()
+        state = await asyncio.to_thread(git_source_state, mount)
+        if state is not None and state.unpushed:  # the others' work is a commit its own remote does not hold yet
+            pushed = await (await self.git_workdir()).push_commits(on_conflict=OnConflict.UNDO)
+            if not pushed.ok:  # published all the same: the footer shows what is not pushed
+                logging.warning("[project] %s: published, but its own remote is behind: %s", self.id, pushed.message)
         # No origin write: the hub serves a hosted project's own repo as its origin.
         return origin
 
@@ -2378,12 +2387,26 @@ class Project(SetupSkippable, Entity):
         mirror = self._hub_mirror(origin) if origin is not None else None
         if mirror is None:
             return False
-        synced = await update_folder_from_hub(mirror=mirror, checkout=Path(self.fs_storage_mount_path))
-        await self._keep_version_conflicts(synced.waiting if synced else [])
-        if synced is None or synced.waiting:
-            return False
-        await self._files_came_home(mirror, origin.repo_id)
-        return True
+        async with keyed_loop_lock(_FILES_UPDATE_LOCKS, str(self.id)):
+            synced = await update_folder_from_hub(mirror=mirror, checkout=Path(self.fs_storage_mount_path))
+            await self._keep_version_conflicts(synced.waiting if synced else [])
+            if synced is None or synced.waiting:
+                return False
+            await self._files_came_home(mirror, origin.repo_id)
+            return True
+
+    @action.post(action_name="update-files")
+    async def update_files_action(self) -> "ApiResponse":
+        """`POST /project/<id>/update-files` — bring in what other members published, before one of their assets is
+        opened. Answers once the files are in the folder and indexed, also when an update already runs."""
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+
+        try:
+            return ApiSuccessResponse(data={"updated": await self.update_files_from_hub()})
+        except AssetPublishError as exc:
+            return ApiFailResponse(
+                message=exc.actionable, status_code=exc.status_code, data={"code": str(exc.code), **exc.data}
+            )
 
     async def _keep_version_conflicts(self, files: list[str]) -> None:
         """Record what waits for the person's choice, on the row as it is now: the screens of the project follow it."""
@@ -2401,20 +2424,14 @@ class Project(SetupSkippable, Entity):
 
         async def _run() -> None:
             try:
-                while project_id in _FILES_UPDATE_WANTED:
-                    _FILES_UPDATE_WANTED.discard(project_id)
-                    project = await cls.get_one({"id": project_id})
-                    if project is not None:
-                        await project.update_files_from_hub()
+                project = await cls.get_one({"id": project_id})
+                if project is not None:
+                    await project.update_files_from_hub()
             except Exception as exc:  # noqa: BLE001 — offline, or no longer a member: the next open asks again
                 logging.warning("[project] %s: files not updated from the hub: %s", project_id, exc)
-            finally:
-                _FILES_UPDATE_RUNNING.discard(project_id)
 
-        _FILES_UPDATE_WANTED.add(project_id)
-        if project_id not in _FILES_UPDATE_RUNNING:
-            _FILES_UPDATE_RUNNING.add(project_id)
-            create_detached_task(_run(), name=f"project-files-update:{project_id}")
+        update = single_flight(_FILES_UPDATES, project_id, _run, "[project] %s: files not updated from the hub")
+        create_detached_task(update, name=f"project-files-update:{project_id}")
 
     async def _files_came_home(self, mirror: "HubRepoMirror", repo_id: str) -> None:
         """Files other members published were written into the folder: index them, and take them as published."""

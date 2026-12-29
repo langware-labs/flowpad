@@ -371,6 +371,34 @@ async def test_the_same_request_sent_again_is_one_message():
     assert kinds.count(FlowMessageKind.HELP_REQUEST) == 1
 
 
+async def test_a_repeat_send_while_the_hub_still_answers_the_first_starts_no_second_diagnosis(monkeypatch):
+    asked, answer, runs = asyncio.Event(), asyncio.Event(), []
+
+    async def slow_hub(self):
+        asked.set()
+        await answer.wait()
+
+    async def diagnose(_ask):
+        runs.append(answer.is_set())
+        return DiagnosisSpec(status="needs_action", title="Froze"), None
+
+    monkeypatch.setattr(afh, "_diagnose", diagnose)
+    monkeypatch.setattr(Conversation, "open_on_hub_only", slow_hub)
+    ask = _ask()
+    first = asyncio.create_task(_call(afh.ask_for_help, ask))
+    await asked.wait()
+    asked.clear()
+    again = asyncio.create_task(_call(afh.ask_for_help, ask))
+    asked_again = asyncio.create_task(asked.wait())
+    await asyncio.wait({again, asked_again}, return_when=asyncio.FIRST_COMPLETED)
+    asked_again.cancel()
+    answer.set()
+    await asyncio.gather(first, again)
+    await _settle()
+
+    assert runs == [True], "one diagnosis, and it joins the message only after the hub's answer is written on it"
+
+
 async def test_a_diagnosis_already_taken_is_attached_as_it_stands(diagnose_with):
     from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
 

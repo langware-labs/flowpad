@@ -15,6 +15,7 @@ import {
 import { COMPACT } from '@src/components/conversation/CategoryChips';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useOpenInSharedProject } from '@src/components/task-receive/use-shared-project-set-up';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -171,6 +172,7 @@ export function InviteCard({
 }) {
   const { navigation } = useDockNavigation();
   const openInSharedProject = useOpenInSharedProject();
+  const [opening, setOpening] = useState(false);
   const { busy, answered, answer } = useInviteAnswer(invite.invitationId);
   // The hub's state wins once it moves past what this click decided.
   const hubAnswered = invite.state !== 'pending';
@@ -189,6 +191,20 @@ export function InviteCard({
     () => buildDockPointer({ type: invite.targetType, id: invite.targetId }, undefined),
     [invite.targetType, invite.targetId],
   );
+  const openShared = async (asset: TypeId) => {
+    setOpening(true);
+    try {
+      await openInSharedProject(invite.targetId, asset);
+    } catch (err) {
+      notify.error({
+        title: t`Couldn't open the project`,
+        message: errorMessage(err, t`Unknown error.`),
+        id: 'invite-open',
+      });
+    } finally {
+      setOpening(false);
+    }
+  };
   const pending = state === 'pending';
   const dim = state === 'declined' || state === 'revoked';
 
@@ -219,7 +235,7 @@ export function InviteCard({
       <button
         type="button"
         className={state === 'accepted' ? PRIMARY : OUTLINE}
-        disabled={state !== 'accepted' || !target}
+        disabled={state !== 'accepted' || !target || opening}
         title={
           state === 'revoked'
             ? t`${sender} stopped sharing this ${typeNoun}`
@@ -229,11 +245,12 @@ export function InviteCard({
         }
         onClick={(e) => {
           e.stopPropagation();
-          if (opens) void openInSharedProject(invite.targetId, new TypeId(opens.type, opens.id));
+          if (opens) void openShared(new TypeId(opens.type, opens.id));
           else if (target) navigation.openDock(target);
         }}
         data-testid="invite-open"
       >
+        {opening && <Loader2 className="me-1 inline h-3 w-3 animate-spin" />}
         <Trans>Open</Trans>
       </button>
     );

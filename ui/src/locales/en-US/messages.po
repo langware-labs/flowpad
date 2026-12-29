@@ -5030,6 +5030,10 @@ msgstr "Added {name} on this machine"
 msgid "Added {name}, but the key was not saved"
 msgstr "Added {name}, but the key was not saved"
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Added by name: <0>{named}</0>. They always come along, and can use your machine's files and terminal as you do. To keep someone out, remove them with Share first."
+msgstr "Added by name: <0>{named}</0>. They always come along, and can use your machine's files and terminal as you do. To keep someone out, remove them with Share first."
+
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Added directly"
 msgstr "Added directly"
@@ -11454,6 +11458,10 @@ msgstr "Could not check sign-in"
 msgid "Could not check the vault."
 msgstr "Could not check the vault."
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Could not check who was added by name. Anyone who was comes along, and can use your machine's files and terminal as you do."
+msgstr "Could not check who was added by name. Anyone who was comes along, and can use your machine's files and terminal as you do."
+
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Could not choose the account."
 msgstr "Could not choose the account."
@@ -12979,6 +12987,7 @@ msgstr "Couldn’t open the document. Refresh and try again."
 msgid "Couldn't open the help desk"
 msgstr "Couldn't open the help desk"
 
+#: src/components/conversation/InviteCard.tsx
 #: src/components/task-receive/IncomingDeepLink.tsx
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "Couldn't open the project"
@@ -44180,6 +44189,7 @@ msgstr "Unknown error"
 
 #: src/components/account/organization-panel.tsx
 #: src/components/account/user-info.tsx
+#: src/components/conversation/InviteCard.tsx
 #: src/components/conversation/InviteCard.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx

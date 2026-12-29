@@ -10,7 +10,7 @@ import pytest
 from starlette.requests import HTTPConnection
 
 from flow_sdk.server import grants
-from flow_sdk.server.middleware.sandbox_cookiegate_middleware import _refusal
+from flow_sdk.server.middleware.sandbox_cookiegate_middleware import _decide
 from tests.utils.gate import ENDPOINT, SECRET, armed, grant_cookie, ticket
 
 COOKIE_NAME = grants.COOKIE_NAME
@@ -27,7 +27,8 @@ def _armed():
 
 def _presents(conn, secret) -> bool:
     """The gate admits when it has no reason to refuse."""
-    return _refusal(conn, secret) is None
+    _grant_held, refusal = _decide(conn, secret)
+    return refusal is None
 
 
 def _conn(*, cookie=None, header=None, query=""):

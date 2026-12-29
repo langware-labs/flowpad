@@ -10,6 +10,8 @@ from flow_sdk.schema.data_spec import DataSpec
 
 class AssetPublishCode(StrEnum):
     NOT_GIT_BACKED = "not_git_backed"
+    # The project's folder is not on this computer, so there is nothing here to publish.
+    NO_FOLDER = "no_folder"
     PROJECT_NOT_PUBLISHED = "project_not_published"
     # No longer raised by a publish (the hub repo needs neither GitHub nor a
     # pushed branch); kept only while ui/ still branches on these wire codes.
@@ -40,6 +42,7 @@ _PUBLISH_FAILURE: dict[AssetPublishCode, PublishFailure] = {
     AssetPublishCode.NOT_GIT_BACKED: PublishFailure(
         status=400, remedy="Create it inside a project — publishing goes through that project's repository."
     ),
+    AssetPublishCode.NO_FOLDER: PublishFailure(status=409, remedy="Set the project up on this computer first."),
     AssetPublishCode.PROJECT_NOT_PUBLISHED: PublishFailure(
         status=409, remedy="Publish its project first — the asset travels inside that repository."
     ),

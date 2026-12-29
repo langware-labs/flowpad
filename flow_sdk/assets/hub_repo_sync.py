@@ -8,7 +8,8 @@ the instance directory) and moves one asset through it:
 1. sync the mirror to the hub;
 2. if the hub changed this asset since the version we last synced (``tree``)
    and we did not change it locally, PULL the hub's version back into the
-   project folder; if both sides changed it, refuse (``ASSET_CONFLICT``);
+   project folder; if both sides changed it, merge them, and refuse
+   (``ASSET_CONFLICT``) only where both changed the same lines;
 3. otherwise copy the local asset in, commit, and push.
 
 The whole project goes the same way (``sync_project_with_hub``), and several people
@@ -34,6 +35,7 @@ import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from stat import S_ISDIR
 from typing import Any
 
 from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError, GitAuthor
@@ -204,13 +206,16 @@ def _git_env(token: str) -> dict[str, str]:
             "GIT_COMMITTER_NAME": SNAPSHOT_AUTHOR.name,
             "GIT_COMMITTER_EMAIL": SNAPSHOT_AUTHOR.email,
             "LC_ALL": "C",
-            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_COUNT": "3",
             # The hub token rides as a header, set per process: never in argv or .git/config.
             "GIT_CONFIG_KEY_0": "http.extraHeader",
             "GIT_CONFIG_VALUE_0": f"Authorization: Bearer {token}",
             # No keychain prompt and no stored GitHub credential is ever offered to the hub.
             "GIT_CONFIG_KEY_1": "credential.helper",
             "GIT_CONFIG_VALUE_1": "",
+            # Flowpad's snapshots are not the person's to sign, and signing may ask for a passphrase.
+            "GIT_CONFIG_KEY_2": "commit.gpgsign",
+            "GIT_CONFIG_VALUE_2": "false",
         }
     )
     return env
@@ -263,7 +268,9 @@ class HubRepoMirror:
         """The hub repo's id, read from its clone URL (``<hub>/…/git_repo/<id>/git``)."""
         return self.clone_url.rpartition("/git_repo/")[2].partition("/")[0]
 
-    async def git(self, *args: str, check: bool = True, cwd: Path | None = None) -> tuple[int, str]:
+    async def git(
+        self, *args: str, check: bool = True, cwd: Path | None = None, stdin: str | None = None
+    ) -> tuple[int, str]:
         if not git_usable():
             # A Mac without the Command Line Tools has a git STUB, not a missing binary: it would open Apple's
             # installer dialog instead of raising FileNotFoundError. Say the same thing the missing case says.
@@ -277,6 +284,7 @@ class HubRepoMirror:
                 *args,
                 cwd=str(cwd or self.root),
                 env=_git_env(self.token),
+                stdin=None if stdin is None else asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -287,7 +295,7 @@ class HubRepoMirror:
                 AssetPublishCode.HUB_PUBLISH_FAILED,
                 "Git is not installed on this machine — install it from Flowpad's setup, then try again",
             ) from exc
-        out, err = await proc.communicate()
+        out, err = await proc.communicate(None if stdin is None else stdin.encode())
         text = (out or b"").decode(errors="replace").strip()
         if check and proc.returncode != 0:
             detail = (err or b"").decode(errors="replace").strip() or text
@@ -329,9 +337,17 @@ class HubRepoMirror:
     async def is_ancestor(self, commit: str, of: str) -> bool:
         return (await self.git("merge-base", "--is-ancestor", commit, of, check=False))[0] == 0
 
-    async def tree_at_head(self, rel_path: str) -> str | None:
-        code, out = await self.git("rev-parse", "--verify", "--quiet", f"HEAD:{rel_path}", check=False)
+    async def object_at(self, commit: str, rel_path: str) -> str | None:
+        code, out = await self.git("rev-parse", "--verify", "--quiet", f"{commit}:{rel_path}", check=False)
         return out if code == 0 and out else None
+
+    async def tree_at_head(self, rel_path: str) -> str | None:
+        return await self.object_at("HEAD", rel_path)
+
+    async def commit_tree(self, tree: str, message: str, *parents: str | None) -> str:
+        """A commit of ``tree`` that no branch holds yet: no work tree, no hook and no signature takes part."""
+        on = [arg for parent in parents if parent for arg in ("-p", parent)]
+        return (await self.git("commit-tree", tree, *on, "-m", message))[1]
 
     async def staged_tree(self, rel_path: str) -> str | None:
         """The object id ``rel_path`` WOULD have if the working tree were committed now."""
@@ -365,13 +381,16 @@ class HubRepoMirror:
 def _replace(source: Path, target: Path, *, is_file: bool, ignored: set[Path] | None = None) -> None:
     """Make ``target`` hold exactly ``source`` (a file, or a folder's files), minus ``ignored``
     (absolute paths: what the project's git ignore rules keep home — :func:`_ignored_inside`;
-    asked of ``source``'s own work tree when not given)."""
+    asked of ``source``'s own work tree when not given). A link stays a link: followed, it would publish
+    whatever it points at on this computer."""
+    if _is_folder(target):
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
     if is_file:
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+        shutil.copy2(source, target, follow_symlinks=False)
         return
-    if target.exists():
-        shutil.rmtree(target)
     from flow_sdk.assets.transfer import ASSET_PACK_PATTERNS  # noqa: PLC0415
     from flow_sdk.utils.git_ignore import ignored_under, is_under  # noqa: PLC0415
 
@@ -386,7 +405,7 @@ def _replace(source: Path, target: Path, *, is_file: bool, ignored: set[Path] | 
         skipped |= {n for n in names if is_under(Path(directory) / n, ignored)}
         return skipped
 
-    shutil.copytree(source, target, ignore=_ignore)
+    shutil.copytree(source, target, symlinks=True, ignore=_ignore)
 
 
 def _git_view(mirror: "HubRepoMirror", folder: Path) -> list[str]:
@@ -464,6 +483,9 @@ def _update_in_place(source: Path, target: Path, *, is_file: bool) -> None:
         if (p.is_file() or p.is_symlink()) and not (set(p.relative_to(source).parts) & skip)
     }
     for rel in sorted(incoming):
+        for folder in list(rel.parents)[:-1]:  # a link here, a folder on the hub: written through, it leaves the asset
+            if (target / folder).is_symlink():
+                (target / folder).unlink()
         _put_file(source / rel, target / rel)
     if not target.exists():
         return
@@ -497,53 +519,65 @@ async def sync_asset_with_hub(
     last_tree: str | None,
     author: GitAuthor,
     asset_typeid: str,
+    on_conflict: OnConflict = OnConflict.UNDO,
 ) -> HubRepoSync:
-    """Reconcile one asset between the project folder and the hub repo (see module docstring)."""
+    """Reconcile one asset between the project folder and the hub repo (see module docstring). ``on_conflict`` is the
+    person's answer after an ``ASSET_CONFLICT``: whose version of those lines stays."""
     rel = PurePosixPath(rel_path).as_posix()
     target = mirror.root.joinpath(*PurePosixPath(rel).parts)
     async with _lock(mirror.root):
         await mirror.sync()
+        if not target.parent.resolve().is_relative_to(mirror.root.resolve()):
+            raise AssetPublishError(AssetPublishCode.HUB_REJECTED, f"A folder on the way to {rel} is a link on the hub")
         upstream = await mirror.tree_at_head(rel)
         project = asset_root.parents[len(PurePosixPath(rel).parts) - 1]
+        base = await _held_base(mirror, project)
+        # The versions this folder held: when it was last published alone, and in the project's last publish.
+        in_project = await mirror.object_at(base, rel) if base else None
+        seen = {last_tree, in_project}
         ignored = set() if is_file else await _ignored_inside(mirror, project, rel)
         await asyncio.to_thread(_replace, asset_root, target, is_file=is_file, ignored=ignored)
         local = await mirror.staged_tree(rel)
         if local is None:
             raise AssetPublishError(AssetPublishCode.NOT_GIT_BACKED, "The asset has no content to publish")
 
-        hub_changed = upstream is not None and last_tree is not None and upstream != last_tree
+        message, trailer = f"Publish FlowPad asset {asset_typeid}", f"FlowPad-Asset: {asset_typeid}"
+        hub_changed = upstream is not None and upstream not in seen
         if hub_changed and local != upstream:
-            if local != last_tree:
+            theirs = head = await mirror.commit_of("HEAD")
+            if local in seen:  # only the hub changed it: bring the hub's version home, nothing to push
                 await mirror.discard(rel)
-                raise AssetPublishError(
-                    AssetPublishCode.ASSET_CONFLICT,
-                    "This asset was changed on the hub and here since it was last published",
-                    data={"rel_path": rel},
-                )
-            # Only the hub changed it: bring the hub's version home, nothing to push.
-            await mirror.discard(rel)
+            else:
+                tree = await _merge_asset(mirror, rel, in_project or last_tree, head, on_conflict)
+                if tree != await mirror.tree_of(head):
+                    head = await mirror.commit_tree(tree, _snapshot_message(message, author, trailer), head)
+                    await mirror.push("origin", f"{head}:refs/heads/{mirror.branch}")
+                await mirror.git("reset", "-q", "--hard", head)
             await asyncio.to_thread(_update_in_place, target, asset_root, is_file=is_file)
-            _, head = await mirror.git("rev-parse", "HEAD")
-            return HubRepoSync(head_commit=head, tree=upstream, pushed=False, pulled_back=True)
+            if not (project / ".git").exists():  # in a checkout it is no commit yet, and may still be thrown away
+                await _hold_asset(mirror, base, rel, head)
+            tree = await mirror.object_at(head, rel)
+            return HubRepoSync(head_commit=head, tree=tree, pushed=head != theirs, pulled_back=tree != local)
 
-        if local == upstream:
-            _, head = await mirror.git("rev-parse", "--verify", "--quiet", "HEAD", check=False)
-            return HubRepoSync(head_commit=head or None, tree=local, pushed=False, pulled_back=False)
-
-        head = await mirror.commit_and_push(
-            f"Publish FlowPad asset {asset_typeid}",
-            author,
-            f"FlowPad-Asset: {asset_typeid}",
-        )
-        return HubRepoSync(head_commit=head, tree=local, pushed=True, pulled_back=False)
+        head = None
+        if pushed := local != upstream:
+            head = await mirror.commit_and_push(message, author, trailer)
+        head = head or await mirror.commit_of("HEAD")
+        await _hold_asset(mirror, base, rel, head)
+        return HubRepoSync(head_commit=head, tree=local, pushed=pushed, pulled_back=False)
 
 
 def _fingerprint(path: Path) -> tuple[int, int] | None:
+    """Tells a file saved since from one left alone; None where there is no file."""
     try:
         stat = path.lstat()
     except OSError:
         return None
-    return stat.st_mtime_ns, stat.st_size
+    return None if S_ISDIR(stat.st_mode) else (stat.st_mtime_ns, stat.st_size)
+
+
+def _is_folder(path: Path) -> bool:
+    return path.is_dir() and not path.is_symlink()
 
 
 def _replace_tree(checkout: Path, files: list[str], mirror_root: Path) -> dict[str, tuple[int, int] | None]:
@@ -568,23 +602,42 @@ def _replace_tree(checkout: Path, files: list[str], mirror_root: Path) -> dict[s
 
 def _write_home(mirror_root: Path, checkout: Path, paths: list[str], read: dict) -> bool:
     """Make ``paths`` of the project folder what the mirror holds. All or nothing: False when one of them was saved
-    here since it was read, or lies behind a link out of the folder. The next publish or update merges again."""
+    here since it was read, lies behind a link out of the folder, or is a folder here that keeps other files. The next
+    publish or update merges again."""
     root = checkout.resolve()
-    for rel in paths:
+    gone = {rel for rel in paths if not os.path.lexists(mirror_root / rel) or _is_folder(mirror_root / rel)}
+    leaving = {checkout / rel for rel in gone}
+
+    def _in_the_way(rel: str) -> bool:
         target = checkout / rel
-        if _fingerprint(target) != read.get(rel) or not target.parent.resolve().is_relative_to(root):
+        if _fingerprint(target) != read.get(rel):
+            return True
+        if rel in gone:
+            return False
+        if _is_folder(target) and any(p not in leaving and not _is_folder(p) for p in target.rglob("*")):
+            return True
+        links = [checkout / folder for folder in PurePosixPath(rel).parents if (checkout / folder).is_symlink()]
+        return any(link not in leaving and not link.resolve().is_relative_to(root) for link in links)
+
+    for rel in paths:
+        if _in_the_way(rel):
             logger.warning("%s: %s changed while the hub's version was coming in, left as it is", checkout, rel)
             return False
-    for rel in paths:
-        source, target = mirror_root / rel, checkout / rel
-        if source.is_symlink() or source.is_file():
-            _put_file(source, target)
-            continue
-        target.unlink(missing_ok=True)
+    for rel in gone:  # first: a file may take the place of a folder, or a folder that of a file
+        target = checkout / rel
+        if not _is_folder(target):
+            target.unlink(missing_ok=True)
         for folder in target.parents:
             if folder == checkout or not folder.is_dir() or any(folder.iterdir()):
                 break
             folder.rmdir()
+    for rel in paths:
+        if rel in gone:
+            continue
+        target = checkout / rel
+        if _is_folder(target):  # only empty folders are left in it
+            shutil.rmtree(target)
+        _put_file(mirror_root / rel, target)
     return True
 
 
@@ -719,10 +772,21 @@ def github_deploy_source(checkout: Path) -> dict | None:
 
 #: The trailers a Flowpad snapshot commit carries — commits a git-native publish may replace.
 _SNAPSHOT_TRAILERS = ("FlowPad-Project:", "FlowPad-Asset:")
+#: Who published it.
+_SNAPSHOT_USER = re.compile(r"^FlowPad-User: (\S+)$", re.MULTILINE)
 
 #: In a mirror: the hub commit whose files the project folder on this computer already holds (its last publish or
 #: update). What the hub has beyond it someone else published; what the folder has beyond it was changed here.
 _HELD = "refs/flowpad/held"
+
+#: In a mirror: the commit that last brought other people's work into a git checkout here. A branch without it (from
+#: before) did not remove that work.
+_OTHERS = "refs/flowpad/others"
+
+#: In a mirror's git config: the branch of the checkout that was published last, the one that follows the hub.
+_BRANCH = "flowpad.branch"
+
+_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 @dataclass(frozen=True)
@@ -746,7 +810,8 @@ def is_hub_checkout(checkout: Path, repo_id: str) -> bool:
 
 async def _as_flowpad(mirror: HubRepoMirror, folder: Path) -> None:
     """In a repository Flowpad made, a commit carries Flowpad's identity, like every snapshot, never the person's."""
-    for key, value in (("user.name", SNAPSHOT_AUTHOR.name), ("user.email", SNAPSHOT_AUTHOR.email)):
+    identity = (("user.name", SNAPSHOT_AUTHOR.name), ("user.email", SNAPSHOT_AUTHOR.email))
+    for key, value in (*identity, ("commit.gpgsign", "false")):
         await mirror.git("config", key, value, cwd=folder)
 
 
@@ -770,27 +835,140 @@ async def _paths_between(mirror: HubRepoMirror, old: str, new: str) -> list[str]
     return [rel for rel in listed.split("\0") if rel]
 
 
-async def _snapshot(mirror: HubRepoMirror, checkout: Path, message: str, base: str | None) -> tuple[str, dict]:
-    """Commit, in the mirror, the files a folder would publish, on top of ``base``, the version it started from:
-    what differs is what was changed here. Answers the commit, and what was read for it."""
+async def _base(mirror: HubRepoMirror, head: str | None, upstream: str | None) -> str | None:
+    """The hub version the files here started from: what the hub has beyond it other people published, what the files
+    have beyond it was changed here. None when they started from none. ``head``: the git checkout's commit, None for a
+    folder that is no checkout.
+
+    Never git's own merge base alone: a commit published from here and then amended, or left for another branch,
+    would read as somebody else's and come back."""
+    if upstream is None:
+        return None
+    held = await mirror.commit_of(_HELD)
+    if held and (await mirror.git("merge-base", held, upstream, check=False))[0] != 0:
+        held = await _still_there(mirror, held, upstream)
+    if head is None:
+        return held
+    related, shared = await mirror.git("merge-base", head, upstream, check=False)
+    if related != 0:
+        return held  # a git history that began from the files held here
+    if held is None:  # nothing was published from here yet: what they share may be other people's
+        await mirror.git("update-ref", _OTHERS, shared)
+        return shared
+    others = await mirror.commit_of(_OTHERS)
+    if others and not await mirror.is_ancestor(others, head):
+        return shared
+    return held if await mirror.is_ancestor(shared, held) else shared
+
+
+async def _still_there(mirror: HubRepoMirror, held: str, upstream: str) -> str:
+    """``held`` without the files ``upstream`` lacks, where the hub's history was made anew (its first commit amended,
+    its storage wiped): nobody is known to have removed those, so they stay."""
+    _, gone = await mirror.git(
+        "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=D", held, upstream
+    )
+    await mirror.git("read-tree", held)
+    await mirror.git("update-index", "-z", "--force-remove", "--stdin", stdin=gone)
+    _, tree = await mirror.git("write-tree")
+    await mirror.git("read-tree", upstream)
+    return await mirror.commit_tree(tree, "What the hub still has\n\nFlowPad-Project: made anew", held)
+
+
+async def _held_since_clone(mirror: HubRepoMirror, checkout: Path) -> None:
+    """A member's checkout held the hub's version, all of it other people's, from its clone on."""
+    if await mirror.commit_of(_HELD) is None:
+        cloned = f"+refs/remotes/origin/{mirror.branch}"
+        refs = (f"{cloned}:{ref}" for ref in (_HELD, _OTHERS))
+        await mirror.git("fetch", "-q", str(checkout.resolve()), *refs, check=False)
+
+
+async def _held_base(mirror: HubRepoMirror, folder: Path) -> str | None:
+    """:func:`_base` of a project folder as it is now."""
+    head = None
+    if (folder / ".git").exists():
+        _, head = await mirror.git("rev-parse", "--verify", "--quiet", "HEAD", cwd=folder, check=False)
+        if head:
+            await mirror.git("fetch", "-q", str(folder.resolve()), head)
+    return await _base(mirror, head or None, await mirror.commit_of("HEAD"))
+
+
+async def _hold_asset(mirror: HubRepoMirror, base: str | None, rel: str, head: str) -> None:
+    """Record that the folder holds the hub's version of the asset at ``rel``, which is in the mirror's work tree, beside
+    the ``base`` it held: else the project's next publish reads this one as somebody else's."""
+    await mirror.git("read-tree", base or "--empty")
+    await mirror.git("add", "-A", "-f", "--", rel)
+    _, tree = await mirror.git("write-tree")
+    if tree != await mirror.tree_of(head):
+        head = await mirror.commit_tree(tree, f"What the folder holds\n\nFlowPad-Asset: {rel}", base or head)
+    await mirror.git("update-ref", _HELD, head)
+
+
+async def _folder_tree(mirror: HubRepoMirror, checkout: Path, base: str | None) -> tuple[str, dict]:
+    """The files a folder would publish, as a git tree in the mirror, and what was read for it. A file that never
+    travels from a folder (``.env.example``) and is in ``base`` stays as it is there: its absence is no removal."""
     _, listed = await mirror.git(
         *_git_view(mirror, checkout), "ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=checkout
     )
     files = [rel for rel in listed.split("\0") if rel and _project_file_is_publishable(rel)]
     read = await asyncio.to_thread(_replace_tree, checkout, files, mirror.root)
-    await mirror.git("add", "-A")
-    if base:
-        await mirror.git("reset", "-q", "--soft", base)
-    same, _ = await mirror.git("diff", "--cached", "--quiet", check=False)
-    if same != 0 or not await mirror.commit_of("HEAD"):
-        await mirror.git("commit", "-q", "-m", message)
-    return (await mirror.git("rev-parse", "HEAD"))[1], read
+    await mirror.git("add", "-A", "-f")
+    _, there = await mirror.git("ls-tree", "-r", "-z", base) if base else (0, "")
+    kept = [entry for entry in there.split("\0") if entry and not _project_file_is_publishable(entry.split("\t", 1)[1])]
+    if kept:
+        await mirror.git("update-index", "-z", "--index-info", stdin="\0".join(kept) + "\0")
+    return (await mirror.git("write-tree"))[1], read
 
 
-async def _folder_holds(mirror: HubRepoMirror, checkout: Path, ours: str, read: dict, head: str) -> list[str]:
-    """Write into the folder what the mirror's working tree has beyond ``ours``, and record that the folder holds the
-    hub's ``head``. Answers the written paths."""
-    paths = await _paths_between(mirror, ours, "HEAD")
+async def _merge(mirror: HubRepoMirror, ours: str, upstream: str, base: str | None, on_conflict: OnConflict) -> str:
+    """The tree of ``ours`` with what the hub's ``upstream`` has beyond ``base`` merged in; the mirror's work tree is
+    left holding it. In the mirror, so no hook, signature or half-done merge ever reaches the person's folder."""
+    start = await mirror.tree_of(base) if base else _EMPTY_TREE
+    theirs = await mirror.tree_of(upstream)
+    if theirs in (start, ours) or ours == start:
+        tree = theirs if ours == start else ours
+        await mirror.git("read-tree", "--reset", "-u", tree)
+        return tree
+    began = await mirror.commit_tree(start, "The version both started from")
+    await mirror.git("reset", "-q", "--hard", await mirror.commit_tree(ours, "What is here", began))
+    await _as_flowpad(mirror, mirror.root)
+    others = await mirror.commit_tree(theirs, "What others published", began)
+    merged = await (await mirror.open_repo(str(mirror.root))).pull(commit=others, on_conflict=on_conflict)
+    if refused := _refused(merged):
+        await mirror.git("reset", "-q", "--hard", upstream)
+        raise refused
+    return await mirror.tree_of("HEAD")
+
+
+async def _merge_asset(
+    mirror: HubRepoMirror, rel: str, started: str | None, upstream: str, on_conflict: OnConflict
+) -> str:
+    """:func:`_merge` for the one asset at ``rel``, staged in the mirror as it is here: the hub's ``upstream`` with what
+    was changed here since ``started``, the version of the asset both began from."""
+    _, ours = await mirror.git("write-tree")
+    await mirror.git("rm", "-r", "-q", "--cached", "--", rel)
+    _, kind = await mirror.git("cat-file", "-t", started, check=False) if started else (0, "")
+    if kind == "tree":
+        await mirror.git("read-tree", f"--prefix={rel}/", started)
+    elif kind == "blob":
+        await mirror.git("update-index", "--add", "--cacheinfo", "100644", started, rel)
+    _, start = await mirror.git("write-tree")
+    try:
+        return await _merge(mirror, ours, upstream, start, on_conflict)
+    except AssetPublishError as exc:
+        exc.data["rel_path"] = rel  # the choice is about this asset alone
+        raise
+
+
+async def _folder_holds(
+    mirror: HubRepoMirror, checkout: Path, ours: str, tree: str, read: dict, head: str
+) -> list[str]:
+    """Write into the folder what ``tree``, in the mirror's work tree, has beyond ``ours``, and record that the folder
+    holds the hub's ``head``. Answers the written paths."""
+    paths = [
+        rel
+        for rel in await _paths_between(mirror, ours, tree)
+        if _project_file_is_publishable(rel) or not os.path.lexists(checkout / rel)  # this computer's own ``.env``
+    ]
     if not await asyncio.to_thread(_write_home, mirror.root, checkout, paths, read):
         return []
     await mirror.git("update-ref", _HELD, head)
@@ -801,25 +979,23 @@ async def _publish_folder(
     mirror: HubRepoMirror, checkout: Path, message: str, on_conflict: OnConflict
 ) -> HubProjectSync:
     """Publish a folder that is no git checkout: a snapshot of it, with what the others published merged in."""
-    upstream = await mirror.commit_of("HEAD")
-    ours, read = await _snapshot(mirror, checkout, message, await mirror.commit_of(_HELD))
-    if upstream:
-        await _as_flowpad(mirror, mirror.root)
-        merged = await (await mirror.open_repo(str(mirror.root))).pull(commit=upstream, on_conflict=on_conflict)
-        if refused := _refused(merged):
-            raise refused
-        if await mirror.tree_of("HEAD") == await mirror.tree_of(upstream):  # nothing the hub does not have
-            await mirror.git("reset", "-q", "--hard", upstream)
-    _, head = await mirror.git("rev-parse", "HEAD")
-    if head != upstream:
-        await mirror.push("origin", f"HEAD:refs/heads/{mirror.branch}")
-    return HubProjectSync(head, await _folder_holds(mirror, checkout, ours, read, head))
+    upstream = head = await mirror.commit_of("HEAD")
+    base = await _base(mirror, None, upstream)
+    ours, read = await _folder_tree(mirror, checkout, base)
+    tree = await _merge(mirror, ours, upstream, base, on_conflict) if upstream else ours
+    if upstream is None or tree != await mirror.tree_of(upstream):
+        head = await mirror.commit_tree(tree, message, upstream)
+        await mirror.push("origin", f"{head}:refs/heads/{mirror.branch}")
+    await mirror.git("reset", "-q", "--hard", head)
+    if tree != ours:  # until the others' part is written here too
+        await mirror.git("update-ref", _HELD, await mirror.commit_tree(ours, message, head))
+    return HubProjectSync(head, await _folder_holds(mirror, checkout, ours, tree, read, head))
 
 
 async def _publish_member(
-    mirror: HubRepoMirror, checkout: Path, message: str, on_conflict: OnConflict
+    mirror: HubRepoMirror, checkout: Path, author: GitAuthor, message: str, on_conflict: OnConflict
 ) -> HubProjectSync:
-    """Publish a member's checkout of the hub repo: the one-click Push of the footer, which commits what they changed."""
+    """Publish a member's checkout of the hub repo, whatever branch it is on: what they changed is committed first."""
     await _as_flowpad(mirror, checkout)
     repo = await mirror.open_repo(str(checkout))
     if (await repo.get_status()).conflict:
@@ -827,17 +1003,17 @@ async def _publish_member(
             AssetPublishCode.NOT_COMMITTED, "An earlier update of this project is still waiting to be merged"
         )
     await mirror.git("remote", "set-url", "origin", mirror.clone_url, cwd=checkout)
-    paths = await asyncio.to_thread(committable_paths, checkout)
-    _, before = await mirror.git("rev-parse", "HEAD", cwd=checkout)
-    if paths:
-        pushed = await repo.push(paths=paths, message=message, on_conflict=on_conflict)
-    else:
-        pushed = await repo.push_commits(on_conflict=on_conflict)
-    if refused := _refused(pushed):
-        raise refused
-    await mirror.sync()
-    _, head = await mirror.git("rev-parse", "HEAD")
-    return HubProjectSync(head, await _paths_between(mirror, pushed.sha if pushed.committed else before, head))
+    await _held_since_clone(mirror, checkout)
+    if paths := await asyncio.to_thread(committable_paths, checkout):
+        committed = await repo.commit(paths, message)
+        if not committed.ok:
+            raise AssetPublishError(
+                AssetPublishCode.NOT_COMMITTED, f"Could not commit your changes: {committed.message}"
+            )
+    _, head = await mirror.git("rev-parse", "HEAD", cwd=checkout)
+    synced = await _publish_history(mirror, checkout, head, author, message, on_conflict)
+    await _fetch_into(mirror, checkout, f"refs/remotes/origin/{mirror.branch}")
+    return synced
 
 
 async def _fetch_into(mirror: HubRepoMirror, checkout: Path, ref: str = "") -> None:
@@ -846,64 +1022,89 @@ async def _fetch_into(mirror: HubRepoMirror, checkout: Path, ref: str = "") -> N
     await mirror.git("fetch", "-q", str(mirror.root.resolve()), source, cwd=checkout)
 
 
+async def _commits_beyond(mirror: HubRepoMirror, commit: str, head: str, *, snapshots: bool = False) -> list[str]:
+    """What the commits of ``commit`` that ``head`` lacks say: Flowpad's own ``snapshots``, or a person's commits."""
+    _, listed = await mirror.git("log", "--format=%H%n%B%x00", commit, "--not", head)
+    said = [entry for entry in listed.split("\0") if entry.strip()]
+    return [entry for entry in said if any(trailer in entry for trailer in _SNAPSHOT_TRAILERS) is snapshots]
+
+
 async def _publish_history(
-    mirror: HubRepoMirror, checkout: Path, state: GitSourceState, on_conflict: OnConflict
+    mirror: HubRepoMirror, checkout: Path, head: str, author: GitAuthor, message: str, on_conflict: OnConflict
 ) -> HubProjectSync:
-    """Make the hub branch the checkout's HEAD — the person's own commits, not a copy.
+    """Make the hub branch the checkout's ``head`` — the person's own commits, not a copy.
 
-    The mirror fetches HEAD from the checkout (a local fetch) and pushes it. What other people published since is
-    merged into the checkout first, as a pull would. A hub branch with nothing this history lacks (snapshots of the
-    same files) is replaced by it.
+    The mirror fetches it from the checkout (a local fetch) and pushes it. What other people published since is one
+    commit on top, which the checkout moves forward to. A hub branch with nothing of theirs is replaced.
     """
-    await mirror.git("fetch", "-q", str(checkout.resolve()), state.head)
-    upstream, head, lease = await mirror.commit_of("HEAD"), state.head, []
+    await mirror.git("fetch", "-q", str(checkout.resolve()), head)
+    upstream, published, lease = await mirror.commit_of("HEAD"), head, []
+    base = await _base(mirror, head, upstream)
     if upstream and not await mirror.is_ancestor(upstream, head):
-        related, _ = await mirror.git("merge-base", head, upstream, check=False)
-        held = await mirror.commit_of(_HELD) if related != 0 else None
-        if related == 0 or held:
-            head = await _merge_into(mirror, checkout, state, upstream, held, on_conflict)
-        else:
-            # A folder whose first publish finds a hub branch it shares nothing with.
-            _, bodies = await mirror.git("log", "--format=%B%x00", upstream, "--not", head)
-            foreign = [b for b in bodies.split("\0") if b.strip() and not any(t in b for t in _SNAPSHOT_TRAILERS)]
-            if foreign:
-                raise AssetPublishError(
-                    AssetPublishCode.ASSET_CONFLICT,
-                    f"The project's hub repository has {len(foreign)} commit(s) that are not in your git history",
-                )
-        if head == state.head:
+        published = await _join(mirror, head, upstream, base, author, message, on_conflict)
+        if not await mirror.is_ancestor(upstream, published):
             lease = [f"--force-with-lease=refs/heads/{mirror.branch}:{upstream}"]
-    if head != upstream:
-        await mirror.push(*lease, "origin", f"{head}:refs/heads/{mirror.branch}")
-    await mirror.git("checkout", "-q", "-f", "-B", mirror.branch, head)
+    if published != upstream:
+        await mirror.push(*lease, "origin", f"{published}:refs/heads/{mirror.branch}")
+    await mirror.git("reset", "-q", "--hard", published)
     await mirror.git("update-ref", _HELD, head)
-    return HubProjectSync(head, await _paths_between(mirror, state.head, head))
+    if branch := await _branch_of(mirror, checkout):
+        await mirror.git("config", _BRANCH, branch)
+    if published == head:
+        return HubProjectSync(head, [])
+    await _fetch_into(mirror, checkout)
+    return HubProjectSync(published, await _move_checkout(mirror, checkout, head, published, *_FORWARD) or [])
 
 
-async def _merge_into(
+async def _join(
     mirror: HubRepoMirror,
-    checkout: Path,
-    state: GitSourceState,
+    head: str,
     upstream: str,
-    held: str | None,
+    base: str | None,
+    author: GitAuthor,
+    message: str,
     on_conflict: OnConflict,
 ) -> str:
-    """Merge the hub's branch into a git checkout, and answer its HEAD: unmoved when the hub had nothing it lacks.
-    ``held``: the version this folder held before it became a git checkout, where its own history starts from."""
-    await _fetch_into(mirror, checkout)
-    if held:
-        join = ("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "--no-edit")
-        await mirror.git(*join, held, cwd=checkout)
-    merged = await (await mirror.open_repo(str(checkout))).pull(commit=upstream, on_conflict=on_conflict)
-    refused = _refused(merged)
-    same, _ = await mirror.git("diff", "--quiet", state.head, "HEAD", cwd=checkout, check=False)
-    if refused or same == 0:
-        await mirror.git("reset", "-q", "--soft", state.head, cwd=checkout)
-    if refused:
-        raise refused
-    _, head = await mirror.git("rev-parse", "HEAD", cwd=checkout)
-    await mirror.git("fetch", "-q", str(checkout.resolve()), head)
-    return head
+    """The commit to publish where the hub has commits ``head`` lacks: ``head`` with what other people published since
+    ``base`` merged in, or ``head`` itself when none of it is theirs."""
+    if base is None:  # the first publish of a history that shares nothing with the hub's
+        if foreign := await _commits_beyond(mirror, upstream, head):
+            raise AssetPublishError(
+                AssetPublishCode.ASSET_CONFLICT,
+                f"The project's hub repository has {len(foreign)} commit(s) that are not in your git history",
+            )
+        snapshots = await _commits_beyond(mirror, upstream, head, snapshots=True)
+        if {user for said in snapshots for user in _SNAPSHOT_USER.findall(said)} <= {author.typeid}:
+            return head
+    ours = await mirror.tree_of(head)
+    tree = await _merge(mirror, ours, upstream, base, on_conflict)
+    # Commits published from here that HEAD left out (amended, or another branch) stay out of its history too.
+    left_out = base is not None and bool(await _commits_beyond(mirror, base, head))
+    if tree == ours and (left_out or on_conflict is not OnConflict.MINE):
+        return head
+    return await mirror.commit_tree(tree, message, head, None if left_out else upstream)
+
+
+async def _branch_of(mirror: HubRepoMirror, checkout: Path) -> str | None:
+    """The branch a git checkout is on; None on a detached HEAD."""
+    return (await mirror.git("symbolic-ref", "--short", "--quiet", "HEAD", cwd=checkout, check=False))[1] or None
+
+
+#: The two ways a checkout goes to a commit of the hub. Git refuses both, and nothing moves, when a file changed here
+#: would be written over.
+_FORWARD = ("merge", "-q", "--ff-only")
+_REPLACE = ("reset", "-q", "--keep")
+
+
+async def _move_checkout(mirror: HubRepoMirror, checkout: Path, head: str, to: str, *how: str) -> list[str] | None:
+    """Bring a git checkout from ``head`` to the hub's commit ``to``, already fetched there. Answers the paths that
+    changed, or None when git refused."""
+    if (await mirror.git(*how, to, cwd=checkout, check=False))[0] != 0:
+        logger.info("%s: not moved to the hub's %s, left as it is", checkout, to[:8])
+        return None
+    for ref in (_HELD, _OTHERS):
+        await mirror.git("update-ref", ref, to)
+    return await _paths_between(mirror, head, to)
 
 
 async def sync_project_with_hub(
@@ -935,12 +1136,12 @@ async def sync_project_with_hub(
     if state is not None and not member and (refusal := state.refusal()) is not None:
         raise refusal
     async with _lock(mirror.root):
-        if member:
-            return await _publish_member(mirror, checkout, message, on_conflict)
         await mirror.sync()
+        if member:
+            return await _publish_member(mirror, checkout, author, message, on_conflict)
         if state is None:
             return await _publish_folder(mirror, checkout, message, on_conflict)
-        return await _publish_history(mirror, checkout, state, on_conflict)
+        return await _publish_history(mirror, checkout, state.head, author, message, on_conflict)
 
 
 async def update_folder_from_hub(*, mirror: HubRepoMirror, checkout: Path) -> HubProjectSync | None:
@@ -955,10 +1156,10 @@ async def update_folder_from_hub(*, mirror: HubRepoMirror, checkout: Path) -> Hu
         state = await asyncio.to_thread(git_source_state, checkout)
         if state is not None:
             return await _update_checkout(mirror, checkout, state, upstream)
-        held = await mirror.commit_of(_HELD)
-        if held in (None, upstream):  # never published from here, or nothing new
+        base = await _base(mirror, None, upstream)
+        if base in (None, upstream):  # never published from here, or nothing new
             return None
-        return await _merge_in_mirror(mirror, checkout, held, upstream, bring_home=True)
+        return await _merge_in_mirror(mirror, checkout, base, upstream, bring_home=True)
 
 
 async def _merge_in_mirror(
@@ -966,44 +1167,48 @@ async def _merge_in_mirror(
 ) -> HubProjectSync | None:
     """Merge the hub's version with what a folder has beyond ``base``, in the mirror: the folder is written only by
     ``bring_home``, and only when both fit together. None when nothing came and nothing waits."""
-    ours, read = await _snapshot(mirror, checkout, "What this folder has now", base)
-    await _as_flowpad(mirror, mirror.root)
-    merged = await (await mirror.open_repo(str(mirror.root))).pull(commit=upstream, on_conflict=OnConflict.UNDO)
-    came_home = await _folder_holds(mirror, checkout, ours, read, upstream) if merged.ok and bring_home else []
+    ours, read = await _folder_tree(mirror, checkout, base)
+    came_home, waiting = [], []
+    try:
+        tree = await _merge(mirror, ours, upstream, base, OnConflict.UNDO)
+        if bring_home:
+            came_home = await _folder_holds(mirror, checkout, ours, tree, read, upstream)
+    except AssetPublishError as exc:
+        if not (waiting := exc.data.get("files")):
+            raise
     await mirror.git("reset", "-q", "--hard", upstream)
-    return HubProjectSync(upstream, came_home, merged.conflicted) if came_home or merged.conflicted else None
+    return HubProjectSync(upstream, came_home, waiting) if came_home or waiting else None
 
 
 async def _update_checkout(
     mirror: HubRepoMirror, checkout: Path, state: GitSourceState, upstream: str
 ) -> HubProjectSync | None:
-    """``update_folder_from_hub`` for a git checkout: it moves forward, or stays where it is. A member's follows the
-    hub's branch even where that was replaced, and commits of their own wait for their publish: only lines both
-    changed are said before it."""
+    """``update_folder_from_hub`` for a git checkout: the branch that is published moves forward, or stays where it is;
+    any other, and a detached HEAD, is the person's own. A member's follows the hub's branch even where that was
+    replaced, and commits of their own wait for their publish: only lines both changed are said before it."""
     member = await asyncio.to_thread(is_hub_checkout, checkout, mirror.repo_id)
     tracking = f"refs/remotes/origin/{mirror.branch}"
+    if member:
+        await _held_since_clone(mirror, checkout)
     await _fetch_into(mirror, checkout, tracking if member else "")
-    if state.head == upstream:
+    _, follows = await mirror.git("config", "--get", _BRANCH, check=False)
+    if state.head == upstream or await _branch_of(mirror, checkout) != (follows or mirror.branch):
         return None
-    # Git itself refuses, and nothing moves, when a file changed here would be written over.
-    forward, _ = await mirror.git("merge-base", "--is-ancestor", state.head, upstream, cwd=checkout, check=False)
-    moved = False
-    if forward == 0:
-        moved = (await (await mirror.open_repo(str(checkout))).pull(commit=upstream, on_conflict=OnConflict.UNDO)).ok
+    await mirror.git("fetch", "-q", str(checkout.resolve()), state.head)
+    if await mirror.is_ancestor(upstream, state.head):
+        return None
+    held, moved = await mirror.commit_of(_HELD), None
+    if await mirror.is_ancestor(state.head, upstream):
+        if held is None or not await _commits_beyond(mirror, held, state.head):  # else taken back here: not undone
+            moved = await _move_checkout(mirror, checkout, state.head, upstream, *_FORWARD)
     elif member:
         _, was_the_hubs = await mirror.git("merge-base", "--fork-point", tracking, "HEAD", cwd=checkout, check=False)
         if was_the_hubs == state.head:
-            moved = (await mirror.git("reset", "-q", "--keep", upstream, cwd=checkout, check=False))[0] == 0
-    if not moved:
-        await mirror.git("fetch", "-q", str(checkout.resolve()), state.head)
-        if await mirror.is_ancestor(upstream, state.head):
-            return None
-        logger.info("%s: not moved to the hub's %s, left as it is", checkout, upstream[:8])
-        related, _ = await mirror.git("merge-base", state.head, upstream, check=False)
-        base = state.head if related == 0 else await mirror.commit_of(_HELD)
-        return await _merge_in_mirror(mirror, checkout, base, upstream, bring_home=False) if base else None
-    await mirror.git("update-ref", _HELD, upstream)
-    return HubProjectSync(upstream, await _paths_between(mirror, state.head, upstream))
+            moved = await _move_checkout(mirror, checkout, state.head, upstream, *_REPLACE)
+    if moved is not None:
+        return HubProjectSync(upstream, moved)
+    base = await _base(mirror, state.head, upstream)
+    return await _merge_in_mirror(mirror, checkout, base, upstream, bring_home=False) if base else None
 
 
 @dataclass
@@ -1027,6 +1232,8 @@ class HubRepoCheckout(HubRepoMirror):
             await asyncio.to_thread(protect_env_local, self.root)
             return
         await self.git("remote", "set-url", "origin", self.clone_url)
+        if await _branch_of(self, self.root) != self.branch:  # the person's own branch, or a commit they are looking at
+            return
         code, out = await self.git("pull", "-q", "--ff-only", "origin", self.branch, check=False)
         if code != 0:
             logger.warning("hub checkout %s: no fast-forward from the hub, keeping local state: %s", self.root, out)

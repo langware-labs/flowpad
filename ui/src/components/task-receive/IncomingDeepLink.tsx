@@ -6,6 +6,7 @@ import { DockPointer, STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { consumeInboundParams, DeepLinkAction, inboundParams } from '@src/navigation/inbound-link';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications/notify';
 import { withHomePage } from '@src/project-home-page/home-page-state';
 import { isSetupDeclined, useIncomingProjectStore } from '@src/store/use-incoming-project-store';
@@ -16,7 +17,7 @@ import { linkDoes, linkVouchedFor } from '@src/components/page-allow/link-consen
 import { IncomingProjectDialog } from './IncomingProjectDialog';
 import { IncomingTaskDialog } from './IncomingTaskDialog';
 import { LaunchDialog } from './LaunchDialog';
-import { useOfferSharedProjectSetUpOnOpen } from './use-shared-project-set-up';
+import { bringSharedAsset, useOfferSharedProjectSetUpOnOpen } from './use-shared-project-set-up';
 import { LAUNCH_ACTION, LAUNCH_PARAMS, launchPlanFromParams } from '@src/pages/entry/launch-plan';
 import { closeLaunch, openLaunch, useLaunchStore } from './launch-store';
 
@@ -204,17 +205,22 @@ export function IncomingDeepLink() {
       });
       return;
     }
-    if (projectId && projectError) {
+    const couldNotLoad = (error?: unknown) =>
       notify.warning({
         title: t`Couldn't open the project`,
-        message: t`Couldn't reach FlowPad to load this project. Open the link again to retry.`,
+        message: errorMessage(error, t`Couldn't reach FlowPad to load this project. Open the link again to retry.`),
         forceToast: true,
         durationMs: null,
       });
+    if (projectId && projectError) {
+      couldNotLoad();
       return;
     }
     if (projectId && !isGitSetup) {
-      openFromLink((opens && buildDockPointer(opens, undefined)) ?? withHomePage(DockPointer.forProject(projectId)));
+      const open = () =>
+        openFromLink((opens && buildDockPointer(opens, undefined)) ?? withHomePage(DockPointer.forProject(projectId)));
+      if (opens) void bringSharedAsset(projectId, opens).then(open, couldNotLoad);
+      else open();
       return;
     }
 

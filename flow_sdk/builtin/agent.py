@@ -973,10 +973,16 @@ class Agent(Entity):
     async def publish_for_sharing_action(self):
         """`POST /agent/<id>/publish_for_sharing {commit_changes}` — before this agent's project is shared for it:
         publish the project as it is here now, this agent in it, and let its members clone that copy."""
+        from flow_sdk.app.actions.share_action import (  # noqa: PLC0415
+            LOCAL_MODE_SHARE_MESSAGE,
+            _local_mode_share_blocked,
+        )
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
+        if _local_mode_share_blocked():  # before anything is committed or pushed
+            return ApiFailResponse(message=LOCAL_MODE_SHARE_MESSAGE, status_code=403)
         request_info = get_current_request_info()
         actor = request_info.someone_typeid if request_info else None
         project = await owning_project(self)

@@ -53,9 +53,10 @@ export async function shareAgent(
     }
   };
 
-  /** A grant replaces what the team held, so a team that may do more keeps it. */
+  /** A grant replaces what the team held now, so the roster is read afresh: a team that may do more keeps it. */
   const grant = async (team: TypeId) => {
-    const held = (await project.fetchMembers()).find((m) => m.type === team.type && m.id === team.id)?.roles ?? [];
+    const members = await project.fetchMembers({ cache: false });
+    const held = members.find((m) => m.type === team.type && m.id === team.id)?.roles ?? [];
     await project.addGroupMember(team, roleCapabilities(held).has(access) ? held : access, opts);
   };
 

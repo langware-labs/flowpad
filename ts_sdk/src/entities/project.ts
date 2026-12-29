@@ -1427,6 +1427,14 @@ export class Project extends APIEntity<Project> {
     return data?.projects ?? [];
   }
 
+  /** Bring what the project's other members published into its folder on this computer (`POST project/<id>/update-files`).
+   *  Answers once the files are there and indexed; `false` when nothing came. */
+  static async updateFiles(projectId: string): Promise<boolean> {
+    const info = new ActionInfo('update-files', Project.type, projectId, 'POST');
+    const data = await dataManager.callAction<undefined, { updated?: boolean }>(info);
+    return data?.updated === true;
+  }
+
   /** Mirror a hub project this desktop holds no row for under `name`, and set it up
    *  (`POST project/<id>/install-from-hub`) — the answer to a {@link newFromHub} link
    *  whose own name is taken here. Rejects with the 409 `project_name_conflict`

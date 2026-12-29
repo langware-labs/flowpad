@@ -72,6 +72,17 @@ def test_revocation_is_per_caller_per_endpoint_or_for_everyone():
     assert grants.read_grant(grants.mint_grant(theirs, now=NOW), now=NOW) is None
 
 
+def test_a_revocation_for_everyone_leaves_whoever_it_keeps_and_revives_nobody():
+    """A sharing that ends keeps the owner in, unless an earlier revocation had put them out already."""
+    owner, guest = _grant("user-owner"), _grant("visitor-1")
+    grants.revoke(None, [ENDPOINT], keep=["user-owner"], now=NOW)
+    assert grants.is_revoked(guest, issued=NOW) and not grants.is_revoked(owner, issued=NOW)
+
+    grants.revoke(None, [ENDPOINT], now=NOW + 5)
+    grants.revoke(None, [ENDPOINT], keep=["user-owner"], now=NOW + 9)
+    assert grants.is_revoked(owner, issued=NOW + 5) and not grants.is_revoked(owner, issued=NOW + 6)
+
+
 def test_a_revocation_refuses_what_was_issued_before_it_and_nothing_after():
     """A changed role or a new invitation lets the same person in again: the hub's next ticket is good at once."""
     ticket, cookie = sign_grant(_grant(), SECRET, now=NOW), grants.mint_grant(_grant(), now=NOW)

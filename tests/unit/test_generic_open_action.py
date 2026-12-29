@@ -184,6 +184,17 @@ async def test_a_project_link_hydrates_it_and_hands_the_ui_its_set_up(project_hu
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("junk", ["home", "agent-not-an-id", "https://evil.test/"])
+async def test_a_project_link_never_passes_on_an_opens_that_is_no_typeid(project_hub, junk):
+    pid = str(uuid4())
+    project_hub[pid] = _hub_project(pid)
+
+    params = _redirect_params(await _call_local("GET", f"project/{pid}/open?opens={junk}"))
+
+    assert params["project_id"] == [pid] and "opens" not in params
+
+
+@pytest.mark.asyncio
 async def test_a_project_installed_here_opens_straight_in(project_hub, tmp_path):
     from flow_sdk.builtin.project import Project
 

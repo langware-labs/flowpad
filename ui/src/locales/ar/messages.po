@@ -5030,6 +5030,10 @@ msgstr "تمت إضافة {name} على هذا الجهاز"
 msgid "Added {name}, but the key was not saved"
 msgstr "تمت إضافة {name}، لكن لم يُحفظ المفتاح"
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Added by name: <0>{named}</0>. They always come along, and can use your machine's files and terminal as you do. To keep someone out, remove them with Share first."
+msgstr ""
+
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 msgid "Added directly"
 msgstr "أُضيف مباشرةً"
@@ -11454,6 +11458,10 @@ msgstr "تعذر التحقق من تسجيل الدخول"
 msgid "Could not check the vault."
 msgstr "تعذّر التحقق من الخزنة."
 
+#: src/components/assets/editor/agent-profile/MoveDeployment.tsx
+msgid "Could not check who was added by name. Anyone who was comes along, and can use your machine's files and terminal as you do."
+msgstr ""
+
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Could not choose the account."
 msgstr ""
@@ -12979,6 +12987,7 @@ msgstr ""
 msgid "Couldn't open the help desk"
 msgstr "تعذر فتح مكتب المساعدة"
 
+#: src/components/conversation/InviteCard.tsx
 #: src/components/task-receive/IncomingDeepLink.tsx
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "Couldn't open the project"
@@ -44180,6 +44189,7 @@ msgstr "خطأ غير معروف"
 
 #: src/components/account/organization-panel.tsx
 #: src/components/account/user-info.tsx
+#: src/components/conversation/InviteCard.tsx
 #: src/components/conversation/InviteCard.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx

@@ -1,17 +1,38 @@
 /** Sharing an agent shares its project: published first, then the people join it with the role that was picked. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@sdk/react/hooks', () => ({ useAuth: () => ({ currentUser: { id: 'me' } }) }));
 vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => () => Promise.resolve({ ok: true }) }));
-vi.mock('@src/components/contact-picker/AddressBookButton', () => ({ AddressBookButton: () => null }));
-vi.mock('@src/components/contact-picker/ContactPicker', () => ({
-  ContactPicker: ({ onChange }: { onChange: (people: object[]) => void }) => (
-    <button onClick={() => onChange([{ type: 'user', email: 'Dana@x.test', name: 'Dana' }])}>pick</button>
-  ),
-}));
+// Both pickers list whom their `on` reaches, by the real rule.
+vi.mock('@src/components/contact-picker/AddressBookButton', async () => {
+  const { contactsOn } = await import('@src/components/contact-picker/use-contacts');
+  return {
+    AddressBookButton: ({ on }: { on?: ContactChannel | null }) => (
+      <p data-testid="address-book">{contactsOn(contacts(), on).map((u) => `${u.name} `)}</p>
+    ),
+  };
+});
+vi.mock('@src/components/contact-picker/ContactPicker', async () => {
+  const { contactsOn } = await import('@src/components/contact-picker/use-contacts');
+  return {
+    ContactPicker: (picker: {
+      onChange: (people: object[]) => void;
+      on?: ContactChannel | null;
+      trailing: ReactNode;
+    }) => (
+      <>
+        <button onClick={() => picker.onChange([{ type: 'user', email: 'Dana@x.test', name: 'Dana' }])}>pick</button>
+        <p data-testid="picker">{contactsOn(contacts(), picker.on).map((u) => `${u.name} `)}</p>
+        {picker.trailing}
+      </>
+    ),
+  };
+});
 
-import { Agent, Project, TypeId } from '@sdk';
+import { Agent, Project, TypeId, User } from '@sdk';
+import type { ContactChannel } from '@src/components/contact-picker/use-contacts';
 import { AgentAccess, shareAgent } from '@src/components/assets/editor/agent-profile/share-agent';
 import { ShareAgentDialog } from '@src/components/assets/editor/agent-profile/ShareAgentDialog';
 
@@ -20,6 +41,11 @@ const AGENT = new TypeId('agent', 'cad37737-7000-4e9b-bc1e-03ee827ff13c');
 const opts = { opens: AGENT, callbackOverride: `/project/${PROJECT}?opens=${AGENT.toString()}` };
 const refusal = (status: number, message: string, data = {}) =>
   Object.assign(new Error(message), { response: { status, data: { message, data } } });
+
+const contacts = () => [
+  new User({ name: 'Dana', email: 'dana@x.test' }),
+  new User({ name: 'Yossi', profiles: [{ channel: 'whatsapp', address: '+972500000000' }] } as never),
+];
 
 const project = {
   id: PROJECT,
@@ -49,9 +75,12 @@ describe('shareAgent', () => {
     expect(project.inviteMember).toHaveBeenLastCalledWith('dana@x.test', 'editor', opts);
   });
 
-  it('never takes a role from a team that can do more', async () => {
+  it('never takes a role from a team that can do more, on the roster as it is now', async () => {
     const team = new TypeId('team', PROJECT);
-    project.fetchMembers.mockResolvedValue([{ type: 'team', id: team.id, roles: ['admin'] }]);
+    // What was read before somebody made the team an admin.
+    project.fetchMembers.mockImplementation(({ cache = true } = {}) =>
+      Promise.resolve([{ type: 'team', id: team.id, roles: [cache ? 'reader' : 'admin'] }]),
+    );
 
     await shareAgent(project, AGENT, { people: [], teams: [team], access: AgentAccess.View });
 
@@ -87,5 +116,25 @@ describe('ShareAgentDialog', () => {
     fireEvent.click(screen.getByTestId('share-agent-submit'));
     await waitFor(() => expect(project.inviteMember).toHaveBeenCalled());
     expect(agent.publishForSharing).toHaveBeenLastCalledWith({ commitChanges: true });
+  });
+
+  it('says why when the changes could not be committed', async () => {
+    agent.publishForSharing
+      .mockRejectedValueOnce(refusal(409, 'commit first', { code: 'not_committed' }))
+      .mockRejectedValueOnce(refusal(409, 'Could not commit: a hook refused', { code: 'not_committed' }));
+    show();
+    fireEvent.click(screen.getByText('pick'));
+    fireEvent.click(screen.getByTestId('share-agent-submit'));
+    await screen.findByTestId('share-agent-unsaved');
+    expect(screen.queryByTestId('share-agent-problems')).toBeNull();
+    fireEvent.click(screen.getByTestId('share-agent-submit'));
+
+    expect((await screen.findByTestId('share-agent-problems')).textContent).toContain('a hook refused');
+    expect(project.inviteMember).not.toHaveBeenCalled();
+  });
+
+  it('offers nobody the hub cannot address, like someone known only by a phone number', () => {
+    show();
+    for (const list of ['picker', 'address-book']) expect(screen.getByTestId(list).textContent).toBe('Dana ');
   });
 });

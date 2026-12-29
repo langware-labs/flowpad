@@ -21,23 +21,26 @@ export interface AgentSecrets {
 /**
  * The agent's project id. On the hub an agent row carries no `project_id`: its `git_origin` names the hosted repo,
  * resolved to the project the same way the page finds it (`Project.forHostedRepo`, see `load-asset.ts`).
+ * null: the agent is in no project. undefined: not known, the lookup has not answered or could not.
  */
-export function useAgentProjectId(agent: Agent | null): string | null {
+export function useAgentProjectId(agent: Agent | null): string | null | undefined {
   const own = agent?.project_id ?? null;
   const origin = (agent as { git_origin?: { kind?: string; repo?: string } | null } | null)?.git_origin;
   const repo = !own && !dataContext.caps.localFiles && origin?.kind === 'hub_repo' ? (origin.repo ?? null) : null;
-  const [fromRepo, setFromRepo] = useState<string | null>(null);
+  // Held with the repo it answers for: the next agent's never reads the previous one's project.
+  const [found, setFound] = useState<{ repo: string; projectId: string | null } | null>(null);
   useEffect(() => {
     if (!repo) return;
     let alive = true;
     Project.forHostedRepo(repo)
-      .then((p) => alive && setFromRepo(p?.id ?? null))
-      .catch(() => alive && setFromRepo(null));
+      .then((p) => alive && setFound({ repo, projectId: p?.id ?? null }))
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, [repo]);
-  return own ?? (repo ? fromRepo : null);
+  if (own || !repo) return own;
+  return found?.repo === repo ? found.projectId : undefined;
 }
 
 /** Every variable the agent requires: its credentials', and each one asked for by name. */

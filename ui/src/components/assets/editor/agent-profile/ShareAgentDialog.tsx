@@ -29,7 +29,7 @@ import { AgentAccess, publishForSharing, shareAgent } from './share-agent';
 /** What the publish answers for a git project whose changes are only on this computer. */
 const UNSAVED = new Set(['not_committed', 'not_pushed']);
 
-/** How a picked person or team is addressed; null for a contact the hub cannot reach (a phone number). */
+/** How a picked person or team is addressed. The pickers offer only whom Flowpad reaches (`on={null}`). */
 const addressOf = (p: ConversationParticipant) =>
   teamTypeIdOf(p)?.toString() ?? ((p.email ?? '').trim().toLowerCase() || (p.user_id ?? '').trim() || null);
 
@@ -69,7 +69,8 @@ export function ShareAgentDialog({ agent, project, onClose }: { agent: Agent; pr
       setProblems(outcome.failed.map((f) => `${nameOf(f.who)}: ${errorMessage(f.error, t`could not be added`)}`));
       setSelected(selected.filter((p) => !outcome.shared.includes(addressOf(p) ?? '')));
     } catch (error) {
-      if (UNSAVED.has(describeApiError(error).code)) setUnsaved(true);
+      // Refused again after they said to commit: it could not be done, and the refusal says why.
+      if (!unsaved && UNSAVED.has(describeApiError(error).code)) setUnsaved(true);
       else setProblems([errorMessage(error, t`Could not share`)]);
     } finally {
       setBusy(false);
@@ -111,9 +112,12 @@ export function ShareAgentDialog({ agent, project, onClose }: { agent: Agent; pr
               excludeUserId={currentUser?.id}
               disabled={busy}
               includeTeams
+              on={null}
               placeholder={t`Add people by name or email…`}
               testId="share-agent-people"
-              trailing={<AddressBookButton value={selected} onChange={setSelected} excludeUserId={currentUser?.id} />}
+              trailing={
+                <AddressBookButton value={selected} onChange={setSelected} excludeUserId={currentUser?.id} on={null} />
+              }
             />
             <div className="flex flex-col gap-2">
               <SegmentedControl

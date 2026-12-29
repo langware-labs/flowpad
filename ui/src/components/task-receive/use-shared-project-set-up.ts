@@ -2,6 +2,7 @@ import {
   canSetUpProjects,
   type ConversationParticipant,
   dataContext,
+  dataManager,
   isHiddenProject,
   Project,
   type TypeId,
@@ -57,8 +58,17 @@ export function useSharedProjectSetUp(projectId: string | null | undefined): Inc
   }, [canSetUp, projectId, projects, t]);
 }
 
+/** Before a shared asset opens in its project, set up here: one that is not here was published while Flowpad was closed,
+ *  and the project's files are brought in first. Rejects when they could not be. */
+export async function bringSharedAsset(projectId: string, asset: TypeId): Promise<void> {
+  if (!dataContext.caps.localFiles || (await dataManager.getByTypeId(asset).catch(() => null))) return;
+  await Project.updateFiles(projectId);
+  // The miss above is remembered: the page has to ask again.
+  if (dataManager.isNotFound(asset)) dataManager.invalidateCacheByTypeId(asset);
+}
+
 /** Open an asset of a shared project (an agent that was shared): in the project when it is set up here, else through
- *  the project's set-up, which ends on it. */
+ *  the project's set-up, which ends on it. Rejects when the project's files could not be brought in. */
 export function useOpenInSharedProject() {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -68,8 +78,12 @@ export function useOpenInSharedProject() {
         ? await Project.getById<Project>(projectId).catch(() => null)
         : null;
       const setUp = project && sharedProjectSetUpOf(project, t`a shared project`);
-      if (setUp) useIncomingProjectStore.getState().setPendingProject({ ...setUp, opens });
-      else navigation.openDock(buildDockPointer(opens, undefined) ?? DockPointer.forProject(projectId));
+      if (setUp) {
+        useIncomingProjectStore.getState().setPendingProject({ ...setUp, opens });
+        return;
+      }
+      if (project) await bringSharedAsset(projectId, opens);
+      navigation.openDock(buildDockPointer(opens, undefined) ?? DockPointer.forProject(projectId));
     },
     [navigation, t],
   );

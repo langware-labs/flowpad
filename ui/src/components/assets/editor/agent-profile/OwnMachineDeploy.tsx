@@ -1,6 +1,7 @@
 import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
 import type { Agent, AgentTokenAllocation, MoveSharing, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
+import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,10 +26,17 @@ import {
   useHubMakesCloudKey,
 } from './DeploymentEnvironmentTable';
 import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
-import { findDeploymentMove, isOpenByLink, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
+import {
+  findDeploymentMove,
+  isOpenByLink,
+  isSharingOpen,
+  MoveDeploymentDialog,
+  type DeploymentMove,
+} from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 import { useAgentSecrets } from './use-agent-secrets';
 import { useEnvironmentNeeds } from './use-environment-needs';
+import { namedPeople } from './use-share-people';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
 const RUN_THERE = 'uv tool install flowpad && flow connect';
@@ -41,6 +49,8 @@ interface OwnMachine {
   move?: boolean;
   /** What they chose for its open public link and invite codes. */
   sharing?: MoveSharing;
+  /** The hub refused the move because they are open: the question asks what becomes of them. */
+  sharingOpen?: boolean;
 }
 
 /** By agent, until its deploy lands: a machine already approved shows no second code, so a retry reuses it. */
@@ -70,6 +80,7 @@ export function OwnMachineDeploy({
   onDeployed: (deploymentId: string | undefined) => void;
 }) {
   const { t } = useLingui();
+  const { currentUser } = useAuth();
   const [approving, setApproving] = useState(false);
   const [machine, setMachine] = useState<OwnMachine | null>(() => unfinished.get(agent.id) ?? null);
   const [sending, setSending] = useState(false);
@@ -189,8 +200,11 @@ export function OwnMachineDeploy({
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
       if (move) {
-        const openByLink = await isOpenByLink(agent, move.deploymentId);
-        return setAsking({ ...move, openByLink, nodeId: target.nodeId });
+        const [openByLink, named] = await Promise.all([
+          target.sharingOpen || isOpenByLink(agent, move.deploymentId),
+          namedPeople(move.deploymentId, currentUser?.id),
+        ]);
+        return setAsking({ ...move, openByLink, named, nodeId: target.nodeId });
       }
       onDeploying?.();
       const data = await deploy({
@@ -215,6 +229,7 @@ export function OwnMachineDeploy({
       const notReady = notReadyOf(e);
       setRefused(notReady);
       if (notReady) return keep({ ...target, deploymentId: notReady.deployment.id });
+      if (isSharingOpen(e)) keep({ ...target, move: false, sharingOpen: true });
       setFailure(errorMessage(e, t`The hub refused the deployment.`));
     } finally {
       setSending(false);

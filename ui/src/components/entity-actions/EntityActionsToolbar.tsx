@@ -77,6 +77,9 @@ export function EntityActionsToolbar({
   const { data: agent } = useEntity<Agent>(isAgent ? typeId : null);
   const agentProjectId = useAgentProjectId(agent?.shipped ? null : (agent ?? null));
   const { data: agentProject } = useEntity<Project>(agentProjectId ? new TypeId(Project.type, agentProjectId) : null);
+  // Which share an agent gets depends on its project: none is offered while that is not known.
+  const findingProject = isAgent && (!agent || agentProjectId === undefined || (!!agentProjectId && !agentProject));
+  const ready = canShare && !findingProject;
   const openShare = () => {
     // On the hub every project IS its hub row — there is nothing to publish first.
     if (isProject && project && project.remote !== true && !isHubOnly()) {
@@ -115,8 +118,8 @@ export function EntityActionsToolbar({
       <ShareButton
         variant={variant}
         onClick={openShare}
-        disabled={!canShare || (isAgent && (!agent || (!!agentProjectId && !agentProject)))}
-        tooltip={canShare ? (variant === 'prominent' ? 'Share to a conversation' : 'Share') : 'Loading…'}
+        disabled={!ready}
+        tooltip={ready ? (variant === 'prominent' ? 'Share to a conversation' : 'Share') : 'Loading…'}
         testId="entity-actions-share"
       />
 
@@ -134,6 +137,7 @@ export function EntityActionsToolbar({
       {trailing}
 
       {shareOpen &&
+        !findingProject &&
         (isAgent && agent && agentProject ? (
           <ShareAgentDialog agent={agent} project={agentProject} onClose={handleClose} />
         ) : (

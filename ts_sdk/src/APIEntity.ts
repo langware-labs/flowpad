@@ -6,6 +6,7 @@ import { ActionType, JSONSchemaParser } from './FlowSync/schema';
 import { ExpansionType } from './FlowSync/expand';
 import { EntityExpansion } from './FlowSync/store';
 import { EntityTypes } from './schema/types';
+import type { KeepVersion } from './entities/project';
 import type { IWorkspace, Workspace } from './entities/workspace';
 // Aliased: a bare `Record` import shadows the global `Record<K,V>` utility for
 // this entire file, so every `Record<string, unknown>` in it resolved to the
@@ -1085,11 +1086,13 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    *
    * On the wire, ``recipients`` mirrors ``users`` exactly (bare string or
    * ``{idOrEmail, role}``) — the local backend's ``share`` action validates it.
+   *
+   * ``keep`` answers a share refused as ``asset_conflict``: whose version of the lines two people changed stays.
    */
-  public async share(users: ShareInvitee[] = []): Promise<T> {
+  public async share(users: ShareInvitee[] = [], keep?: KeepVersion): Promise<T> {
     const recipients = shareRecipients(users);
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
-    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : {};
+    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : { keep };
     // Not one fixed shape — a full entity or a bare receipt, depending on entity type — hence a guarded dict, not a named response type.
     const response = await dataManager.callAction<unknown, Record<string, unknown>>(info);
     return this.adoptShareResponse(response);

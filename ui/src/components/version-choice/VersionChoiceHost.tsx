@@ -14,7 +14,7 @@ import { useVersionChoiceStore } from './version-choice';
 
 /** Whose version of the same lines to publish. Mounted once in `main.tsx`: every way of publishing asks it here. */
 export function VersionChoiceHost() {
-  const asked = useVersionChoiceStore((s) => s.asked);
+  const asked = useVersionChoiceStore((s) => s.asked.at(0));
   if (!asked) return null;
   return (
     <AlertDialog open onOpenChange={(open) => !open && asked.answer(null)}>

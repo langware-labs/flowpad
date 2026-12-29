@@ -206,13 +206,17 @@ async def ask_for_help() -> ApiResponse:
     if running:
         pass
     elif background:
+        # Registered before the hub is asked, which can take long: a repeat Send meanwhile finds it running.
+        conv_ids, opened = [c.id for c, _t, _o in answers], asyncio.Event()
+        _in_background(_diagnose_then_deliver(conv_ids, ask, someone, opened), " ".join(conv_ids))
         # The person is told at once: the task goes to them and the conversation is shared now; only the
         # request message waits for its diagnosis (``_diagnose_then_deliver`` folds it in, then sends it).
-        for conv, _task, _opening in answers:
-            if conv.hub_bound and not _is_ticket(conv):  # a desk ticket opens WITH its opening message: it waits
-                await conv.open_on_hub_only()
-        conv_ids = [c.id for c, _t, _o in answers]
-        _in_background(_diagnose_then_deliver(conv_ids, ask, someone), " ".join(conv_ids))
+        try:
+            for conv, _task, _opening in answers:
+                if conv.hub_bound and not _is_ticket(conv):  # a desk ticket opens WITH its opening message: it waits
+                    await conv.open_on_hub_only()
+        finally:
+            opened.set()
     else:
         for conv, _task, _opening in answers:
             if conv.hub_bound:
@@ -439,7 +443,8 @@ def bottom_line(d) -> str:
     if d.status in (DiagnosisStatus.OK, DiagnosisStatus.INFORMATIONAL):
         return d.title or d.summary or "Nothing wrong found."
     if d.cause is DiagnosisCause.FLOWPAD:
-        return "This is a Flowpad bug — not something in your project."
+        # Whose problem it is, not a proven cause: nothing here says whether the agent proved it.
+        return "This looks like a Flowpad bug — not something in your project."
     if d.cause is DiagnosisCause.DEPENDENCY:
         name = d.cause_asset or "a dependency"
         return f"This comes from {name}, a dependency — not Flowpad."
@@ -551,11 +556,13 @@ def _diagnosis_files(diagnosis, *, proof: bool) -> dict[str, bytes]:
     return files
 
 
-async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, someone) -> None:
+async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, someone, opened: asyncio.Event) -> None:
     """Diagnose, post the diagnosis into each of the request's conversations, then deliver them. The
-    diagnosis goes with the request only when the person shares the context; otherwise it waits here."""
+    diagnosis goes with the request only when the person shares the context; otherwise it waits here.
+    ``opened``: the hub was asked to open them -- a refusal is written on the message the diagnosis joins."""
     from flow_sdk.diagnose import DiagnosePurpose  # noqa: PLC0415
 
+    await opened.wait()
     try:
         diagnosis, diagnosis_id = await _diagnose(ask.model_copy(update={"conversation_id": conv_ids[0]}))
     except Exception:  # noqa: BLE001 — the request stands without its diagnosis

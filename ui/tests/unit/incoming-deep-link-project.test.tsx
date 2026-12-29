@@ -34,7 +34,7 @@ vi.mock('@src/store/use-incoming-project-store', () => ({
   isSetupDeclined: () => false,
 }));
 
-import { apiClient, Project } from '@sdk';
+import { apiClient, dataManager, Project } from '@sdk';
 import { IncomingDeepLink } from '@src/components/task-receive/IncomingDeepLink';
 
 const PID = '55555555-5555-4555-8555-555555555555';
@@ -64,11 +64,49 @@ describe('IncomingDeepLink — project/<id>/open redirects', () => {
     expect(h.notifyError).not.toHaveBeenCalled();
   });
 
-  it('a shared agent opens in its project, already installed here', () => {
-    landOn(`action=open&project_id=${PID}&opens=agent-${PID}`);
+  describe('a shared agent, in its project already installed here', () => {
+    afterEach(() => vi.restoreAllMocks());
+    const land = () => landOn(`action=open&project_id=${PID}&opens=agent-${PID}`);
+    const agentHere = (here: boolean) =>
+      vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue((here ? { id: PID } : null) as never);
 
-    expect(String(h.openDock.mock.calls[0][0].toUrl())).toContain(`agent-${PID}`);
-    expect(window.location.search).not.toContain('opens');
+    it('opens at once when the agent is here', async () => {
+      agentHere(true);
+      const update = vi.spyOn(Project, 'updateFiles').mockResolvedValue(false);
+      land();
+
+      await vi.waitFor(() => expect(h.openDock).toHaveBeenCalledTimes(1));
+      expect(String(h.openDock.mock.calls[0][0].toUrl())).toContain(`agent-${PID}`);
+      expect(window.location.search).not.toContain('opens');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('shared while Flowpad was closed: the files are brought in, and only then it opens', async () => {
+      agentHere(false);
+      const post = vi.spyOn(dataManager, 'callAction');
+      let filesAreHere!: (answer: { updated: boolean }) => void;
+      post.mockReturnValue(new Promise((resolve) => (filesAreHere = resolve)));
+      land();
+
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(post.mock.calls[0][0].method).toBe('POST');
+      expect(post.mock.calls[0][0].actionUrl).toContain(`project/${PID}/update-files`);
+      expect(h.openDock).not.toHaveBeenCalled();
+      filesAreHere({ updated: true });
+
+      await vi.waitFor(() => expect(h.openDock).toHaveBeenCalledTimes(1));
+      expect(String(h.openDock.mock.calls[0][0].toUrl())).toContain(`agent-${PID}`);
+    });
+
+    it('says why when they could not be brought in, and opens nothing', async () => {
+      agentHere(false);
+      vi.spyOn(Project, 'updateFiles').mockRejectedValue(new Error("Can't reach the hub right now."));
+      land();
+
+      await vi.waitFor(() => expect(h.notifyWarning).toHaveBeenCalledTimes(1));
+      expect(h.notifyWarning.mock.calls[0][0]).toMatchObject({ message: "Can't reach the hub right now." });
+      expect(h.openDock).not.toHaveBeenCalled();
+    });
   });
 
   it('a project the hub refused says it is no longer available and opens nothing', () => {

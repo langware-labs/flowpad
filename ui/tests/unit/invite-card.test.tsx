@@ -14,7 +14,7 @@ vi.mock('@sdk', async (importOriginal) => ({
   answerInvitation: h.answer,
 }));
 
-import { PageId, Project, ViewType, dataContext, invitationState, type InvitationState } from '@sdk';
+import { PageId, Project, ViewType, dataContext, dataManager, invitationState, type InvitationState } from '@sdk';
 import { InviteCard, type InviteView } from '@src/components/conversation/InviteCard';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { DockPointer, NODE_PARAM } from '@src/navigation/DockPointer';
@@ -89,8 +89,17 @@ describe('a shared agent, which comes with its project', () => {
     fireEvent.click(screen.getByTestId('invite-open'));
   };
 
-  it('opens the agent when the project is set up here', async () => {
+  it('opens the agent when the project is set up here, its files brought in first when it came meanwhile', async () => {
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null);
+    let filesAreHere!: () => void;
+    const update = vi
+      .spyOn(Project, 'updateFiles')
+      .mockReturnValue(new Promise((resolve) => (filesAreHere = () => resolve(true))));
     open({ fs_storage_mount_path: '/w/ops' });
+    await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(PROJECT));
+    expect(screen.getByTestId<HTMLButtonElement>('invite-open').disabled).toBe(true);
+    expect(h.openDock).not.toHaveBeenCalled();
+    filesAreHere();
     await waitFor(() => expect(h.openDock).toHaveBeenCalled());
     expect((h.openDock.mock.calls[0][0] as DockPointer).toUrl()).toContain(AGENT.id);
   });

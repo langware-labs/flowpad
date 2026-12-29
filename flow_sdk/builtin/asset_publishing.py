@@ -22,6 +22,7 @@ from flow_sdk.assets.git_publish import (
 )
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.utils.git_folder import OnConflict
 
 
 async def owning_project(entity):
@@ -97,12 +98,13 @@ def publish_asset_payload(project_id: str, asset_type: str, asset_id: str, rel_p
     return {"project": {"id": project_id}, "asset": {"type": asset_type, "id": asset_id}, "rel_path": rel_path}
 
 
-async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
+async def publish_git_asset(entity, actor: TypeId, *, on_conflict: OnConflict = OnConflict.UNDO) -> AssetPublishResult:
     """Push ``entity`` into its project's hub repo and register it there.
 
     If the hub changed the asset since this machine last published it and the
     local copy did not change, the hub's version is pulled into the project
-    folder instead (``git.pulled_back``). If both changed, ``ASSET_CONFLICT``.
+    folder instead (``git.pulled_back``). If both changed, the two are merged; the
+    same lines are an ``ASSET_CONFLICT``, unless ``on_conflict`` says whose stay.
     """
     from flow_sdk.assets.hub_repo_sync import (  # noqa: PLC0415
         HubRepoMirror,
@@ -112,6 +114,7 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         sync_asset_with_hub,
     )
     from flow_sdk.assets.project_manifest import rel_path_for  # noqa: PLC0415
+    from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
@@ -179,16 +182,22 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         clone_url=hub_graph_url("git_repo", repo_id, "git"),
         branch=repo.get("default_branch") or "main",
         token=token,
+        open_repo=GitRepo.local,
     )
-    synced = await sync_asset_with_hub(
-        mirror=mirror,
-        asset_root=real_asset,
-        rel_path=rel_path,
-        is_file=real_asset.is_file(),
-        last_tree=last_tree,
-        author=actor_author(actor),
-        asset_typeid=str(entity.typeid),
-    )
+    try:
+        synced = await sync_asset_with_hub(
+            mirror=mirror,
+            asset_root=real_asset,
+            rel_path=rel_path,
+            is_file=real_asset.is_file(),
+            last_tree=last_tree,
+            author=actor_author(actor),
+            asset_typeid=str(entity.typeid),
+            on_conflict=on_conflict,
+        )
+    except AssetPublishError as exc:
+        exc.data["project_id"] = str(project.id)
+        raise
 
     async def _remember(tree: str, head_commit: str) -> None:
         await asyncio.to_thread(

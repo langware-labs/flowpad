@@ -15,6 +15,8 @@ export interface DeploymentMove {
   machine: string;
   /** It comes to the person's own machine with its public link or invite codes open: they say what becomes of them. */
   openByLink?: boolean;
+  /** It comes to the person's own machine: who was added to it by name and comes along; null when not known. */
+  named?: string[] | null;
 }
 
 /** Where a deploy is headed: the person's own machine, or a cloud machine of a provider. */
@@ -62,6 +64,14 @@ export async function isOpenByLink(agent: Agent, deploymentId: string): Promise<
   return !!settings?.allow_visitor_deployment && settings.deployment_id === deploymentId;
 }
 
+/** Whether the hub refused a move because its link or codes are open and nobody said what becomes of them, whatever
+ *  `isOpenByLink` read. This computer's backend passes the hub's own code on as `hub_code`. */
+export function isSharingOpen(error: unknown): boolean {
+  const data = (error as { response?: { data?: { data?: { code?: string; hub_code?: string } } } }).response?.data
+    ?.data;
+  return data?.code === 'sharing_open' || data?.hub_code === 'sharing_open';
+}
+
 export function MoveDeploymentDialog({
   agentName,
   move,
@@ -76,6 +86,7 @@ export function MoveDeploymentDialog({
   const { t } = useLingui();
   const machine = move?.machine ?? '';
   const openByLink = !!move?.openByLink;
+  const named = move?.named?.join(', ');
   return (
     <ConfirmDialog
       open={!!move}
@@ -98,6 +109,21 @@ export function MoveDeploymentDialog({
             Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use
             its files and terminal as you do. Revoke them, and they stop working; you can share new ones later.
           </Trans>
+        </p>
+      )}
+      {(named || move?.named === null) && (
+        <p className="text-sm" data-testid="move-deployment-named">
+          {named ? (
+            <Trans>
+              Added by name: <strong>{named}</strong>. They always come along, and can use your machine's files and
+              terminal as you do. To keep someone out, remove them with Share first.
+            </Trans>
+          ) : (
+            <Trans>
+              Could not check who was added by name. Anyone who was comes along, and can use your machine's files and
+              terminal as you do.
+            </Trans>
+          )}
         </p>
       )}
     </ConfirmDialog>

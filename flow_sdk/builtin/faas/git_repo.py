@@ -11,6 +11,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, AsyncIterator, Iterable, Literal, Mapping
@@ -387,6 +388,15 @@ build/
 # ---------------------------------------------------------------------------
 # GitRepo
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Committed:
+    """What staging and committing came to: the commit, or why there is none."""
+
+    sha: str | None = None
+    error: str | None = None
+    warning: str | None = None
 
 
 class GitRepo:
@@ -1252,24 +1262,68 @@ class GitRepo:
             return GitRestoreResult(ok=False, message=staged.stderr.strip() or "Stage failed")
         return GitRestoreResult(ok=True, message=f"Staged {file_path}")
 
-    async def commit(self, paths: list[str] | None = None) -> GitRestoreResult:
-        """Commit without pushing: every change (``paths=None``) or just ``paths``.
-
-        Scoped commits pass the pathspec to ``git commit`` too, so anything else
-        already staged stays staged and out of this commit. Refused while the
-        tree is stuck in a conflict — staging would commit the markers.
-        """
+    async def commit(self, paths: list[str] | None = None, message: str | None = None) -> GitRestoreResult:
+        """Commit without pushing: every change (``paths=None``) or just ``paths`` (see ``_commit_changes``).
+        Refused while the tree is stuck in a conflict — staging would commit the markers."""
         stuck = await self._conflict_state()
         if stuck.open:
             return GitRestoreResult(ok=False, message=self._still_open(stuck))
-        pathspec = [] if paths is None else ["--", *paths]
-        added = await self._git("add", "-A", *pathspec)
-        if not added.ok:
-            return GitRestoreResult(ok=False, message=_said(added) or "Stage failed")
-        if (await self._git("diff", "--cached", "--quiet", *pathspec)).ok:
-            return GitRestoreResult(ok=True, message="Nothing to commit")
-        error = await self._commit_staged(len(await self._staged(*pathspec)), pathspec)
-        return GitRestoreResult(ok=error is None, message=error or "Committed")
+        made = await self._commit_changes(paths, message)
+        if made.error:
+            return GitRestoreResult(ok=False, message=made.error)
+        return GitRestoreResult(ok=True, message="Committed" if made.sha else "Nothing to commit")
+
+    async def _commit_changes(self, paths: list[str] | None, message: str | None) -> _Committed:
+        """Stage and commit everything, or exactly ``paths``: anything else already staged stays staged and out of
+        this commit. No sha and no error when there was nothing to commit."""
+        warning: str | None = None
+        pathspec: list[str] = []
+        if paths is None:
+            staging = await self._git("add", "-A")
+            if not staging.ok:
+                return _Committed(error=_said(staging) or "Could not stage the changes")
+            ours = await self._staged()
+        else:
+            # Asked of git, not the filesystem, so it holds on any compute node: a path is there when git lists it
+            # (or something under it) as tracked or untracked — a tracked file deleted from disk still is.
+            listed = self._under(await self._names("ls-files", "--cached", "--others", "--exclude-standard"))
+            # A deletion already staged is in neither list, and there is nothing left to add: it is only committed.
+            deleted = self._under(await self._staged("--relative", "--diff-filter=D"))
+            wanted = {path: path.rstrip("/") for path in paths}
+            to_add = [path for path, name in wanted.items() if name in listed]
+            missing = [path for path, name in wanted.items() if name not in listed and name not in deleted]
+            if len(missing) == len(wanted):
+                return _Committed(error=f"none of the given paths exist in {self.work_dir}: {_some(missing)}")
+            if missing:
+                warning = f"not found, so not committed: {_some(missing)}"
+            if to_add:
+                async with self._pathspec_file(to_add) as added:
+                    staging = await self._git("add", *added)
+                if not staging.ok:
+                    return _Committed(error=_said(staging) or "Could not stage the changes")
+            named = set(wanted.values())
+            ours = [name for name in await self._staged("--relative") if named & self._under([name])]
+            # Someone else's staged work stays staged: only then are ours named to the commit. It reads a named path
+            # from disk, so a file taken out of git but kept on disk would come back: that one waits.
+            if ours and len(ours) < len(await self._staged()):
+                kept = [
+                    name
+                    for name in ours
+                    if name not in listed and await self._folder.executor.exists(f"{self.work_dir}/{name}")
+                ]
+                if kept:
+                    warning = f"still on disk, so its removal was not committed: {_some(kept)}"
+                pathspec = ours = [name for name in ours if name not in kept]
+        if not ours:
+            return _Committed(warning=warning)
+        if pathspec:
+            async with self._pathspec_file(pathspec) as only:
+                error = await self._commit_staged(len(ours), only, message)
+        else:
+            error = await self._commit_staged(len(ours), [], message)
+        if error:
+            return _Committed(error=error, warning=warning)
+        return _Committed(sha=(await self._git("rev-parse", "HEAD")).stdout.strip() or None, warning=warning)
 
     async def _commit_staged(self, count: int, pathspec: list[str], message: str | None = None) -> str | None:
         """Commit the index, or only what ``pathspec`` names — with ``message``, or the
@@ -1293,24 +1347,10 @@ class GitRepo:
     # as git left it for the resolve agent to finish, unless its caller says otherwise (``OnConflict``).
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _unmerged_paths(ls_files_unmerged: str) -> list[str]:
-        """Distinct conflicted paths from ``git ls-files --unmerged`` output.
-
-        Each line looks like ``<mode> <sha> <stage>\\t<path>``; collapse the
-        stage entries (1/2/3) down to the unique paths, order-preserving.
-        """
-        paths = {
-            line.split("\t", 1)[1].strip(): None
-            for line in ls_files_unmerged.splitlines()
-            if "\t" in line and line.split("\t", 1)[1].strip()
-        }
-        return list(paths)
-
     async def _unmerged(self) -> list[str]:
-        """The paths git left unmerged — all a step that just ran needs to ask."""
-        listed = await self._git("ls-files", "--unmerged")
-        return self._unmerged_paths(listed.stdout) if listed.ok else []
+        """The paths git left unmerged, each once — all a step that just ran needs to ask."""
+        listed = await self._names("ls-files", "--unmerged")  # ``<mode> <sha> <stage>\t<path>``, up to three a path
+        return list(dict.fromkeys(entry.split("\t", 1)[1] for entry in listed if "\t" in entry))
 
     async def _open_operation(self) -> ConflictOperation | None:
         """The rebase, merge or cherry-pick this tree is stopped in, if any.
@@ -1392,9 +1432,9 @@ class GitRepo:
     ) -> tuple[PushKind, str, list[str]]:
         """``(kind, message, conflicted)`` for a failed rebase/push/pull step."""
         paths = await self._unmerged()
+        if on_conflict is not OnConflict.LEAVE:  # also a merge that stopped without a conflict: a hook, a signature
+            await self._git("merge", "--abort")
         if paths:
-            if on_conflict is not OnConflict.LEAVE:
-                await self._git("merge", "--abort")
             return "conflict", f"Merge conflict while syncing with the remote. Conflicted: {_listed(paths)}", paths
         said = _said(failed)
         return self._classify_sync_error(said), said or fallback, []
@@ -1449,8 +1489,7 @@ class GitRepo:
         if not await self.is_init():
             return GitPushResult(ok=False, kind="no_repo", branch=None, message="Not a git repository")
         branch = await self.get_branch() or "HEAD"
-        warning: str | None = None
-        committed, sha = False, None
+        made = _Committed()
 
         def result(kind: PushKind, msg: str, conflicted: list[str] | None = None) -> GitPushResult:
             return GitPushResult(
@@ -1459,54 +1498,14 @@ class GitRepo:
                 branch=branch,
                 message=msg,
                 conflicted=conflicted or [],
-                committed=committed,
-                sha=sha,
-                warning=warning,
+                committed=made.sha is not None,
+                sha=made.sha,
+                warning=made.warning,
             )
 
         stuck = await self._conflict_state()
         if stuck.open:
             return result("conflict", self._still_open(stuck), stuck.paths)
-
-        # 1. Stage — everything, or exactly the given paths.
-        pathspec: list[str] = []
-        if paths is None:
-            await self._git("add", "-A")
-            ours = await self._staged()
-        else:
-            # Asked of git, not the filesystem, so it holds on any compute node: a path is there when git lists it
-            # (or something under it) as tracked or untracked — a tracked file deleted from disk still is.
-            listed = self._under(await self._names("ls-files", "--cached", "--others", "--exclude-standard"))
-            # A deletion already staged is in neither list, and there is nothing left to add: it is only committed.
-            deleted = self._under(await self._staged("--relative", "--diff-filter=D"))
-            wanted = {path: path.rstrip("/") for path in paths}
-            to_add = [path for path, name in wanted.items() if name in listed]
-            missing = [path for path, name in wanted.items() if name not in listed and name not in deleted]
-            if len(missing) == len(wanted):
-                return result("generic", f"none of the given paths exist in {self.work_dir}: {_some(missing)}")
-            if missing:
-                warning = f"not found, so not committed: {_some(missing)}"
-            if to_add:
-                async with self._pathspec_file(to_add) as added:
-                    staging = await self._git("add", *added)
-                if not staging.ok:
-                    return result("generic", _said(staging) or "Could not stage the changes")
-            named = set(wanted.values())
-            ours = [name for name in await self._staged("--relative") if named & self._under([name])]
-            # Someone else's staged work stays staged: only then are ours named to the commit. It reads a named path
-            # from disk, so a file taken out of git but kept on disk would come back: that one waits.
-            if ours and len(ours) < len(await self._staged()):
-                kept = [
-                    name
-                    for name in ours
-                    if name not in listed and await self._folder.executor.exists(f"{self.work_dir}/{name}")
-                ]
-                if kept:
-                    warning = f"still on disk, so its removal was not committed: {_some(kept)}"
-                pathspec = ours = [name for name in ours if name not in kept]
-
-        # 2. Anything staged — of OURS?
-        has_staged = bool(ours)
 
         # Upstream presence + how far ahead we already are.
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
@@ -1519,25 +1518,18 @@ class GitRepo:
                 except ValueError:
                     ahead = 0
 
-        # 3. Nothing to do: no staged changes and nothing un-pushed. A scoped
+        # 1–2. Stage and commit — everything, or exactly the given paths.
+        made = await self._commit_changes(paths, message)
+        if made.error:
+            return result("generic", made.error)
+
+        # 3. Nothing to do: nothing committed and nothing un-pushed. A scoped
         #    push with nothing of its own to commit stops here too — it must not
         #    publish commits it did not make.
-        if not has_staged and (paths is not None or (has_upstream and ahead == 0)):
+        if made.sha is None and (paths is not None or (has_upstream and ahead == 0)):
             return result("nothing", "Nothing to push")
 
-        # 4. Commit, with the caller's message or a friendly, non-technical one.
-        if has_staged:
-            if pathspec:
-                async with self._pathspec_file(pathspec) as only:
-                    error = await self._commit_staged(len(ours), only, message)
-            else:
-                error = await self._commit_staged(len(ours), [], message)
-            if error:
-                return result("generic", error)
-            committed = True
-            sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
-
-        # 5–6. Sync with the remote, then push.
+        # 4–5. Sync with the remote, then push.
         return result(
             *await self._sync_and_push(branch, has_upstream, scoped=paths is not None, on_conflict=on_conflict)
         )

@@ -1,4 +1,4 @@
-import { AgentMode, Deployment, TypeId, type ConversationParticipant } from '@sdk';
+import { AgentMode, Deployment, getMembers, TypeId, type ConversationParticipant, type Participant } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useLingui } from '@lingui/react/macro';
 import { useMemo, useState } from 'react';
@@ -11,21 +11,30 @@ import { DEPLOYMENT_SHARE_ROLE, isAlreadyMember, shareDeploymentByEmail } from '
 
 export type SharePeopleState = ReturnType<typeof useSharePeople>;
 
+/** Who of a deployment's roster it was shared with by name. The roster also names people who only see the deployment
+ *  through its project: they cannot talk to it. */
+const addedByName = (roster: Participant[], currentUserId?: string) =>
+  roster.filter(
+    (m) =>
+      m.user_id &&
+      m.user_id !== currentUserId &&
+      m.roles?.includes(DEPLOYMENT_SHARE_ROLE) &&
+      !m.roles.includes('owner'),
+  );
+
+/** The names of the people a deployment was shared with by name, or null when they could not be read. */
+export async function namedPeople(deploymentId: string, currentUserId?: string): Promise<string[] | null> {
+  const roster = await getMembers(new TypeId(Deployment.type, deploymentId)).catch(() => null);
+  return roster && addedByName(roster, currentUserId).map((m) => m.name || m.email || '');
+}
+
 /** The people a deployment was shared with by name, and the change of its roster. */
 export function useSharedWith(deploymentId: string) {
   const { currentUser } = useAuth();
   const { members, removeMember, refresh } = useMembers(
     useMemo(() => new TypeId(Deployment.type, deploymentId), [deploymentId]),
   );
-  // The roster also names people who only see the deployment through its project: they cannot talk to it.
-  const sharedWith = members.filter(
-    (m) =>
-      m.user_id &&
-      m.user_id !== currentUser?.id &&
-      m.roles?.includes(DEPLOYMENT_SHARE_ROLE) &&
-      !m.roles.includes('owner'),
-  );
-  return { sharedWith, removeMember, refresh };
+  return { sharedWith: addedByName(members, currentUser?.id), removeMember, refresh };
 }
 
 /** The people a deployment is shared with, for the row that adds them (`SharePeople`) and the dialog's Done. */

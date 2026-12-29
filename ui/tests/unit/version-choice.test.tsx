@@ -45,6 +45,24 @@ describe('withVersionChoice', () => {
     await expect(withVersionChoice(() => Promise.reject(other))).rejects.toBe(other);
     expect(screen.queryByTestId('version-choice')).toBeNull();
   });
+
+  it('a second conflict waits its turn: both are asked, and both are answered', async () => {
+    vi.spyOn(Project.prototype, 'keepVersion').mockResolvedValue();
+    const other = refusal({ code: 'asset_conflict', files: ['skill/SKILL.md'], project_id: PROJECT });
+    render(<VersionChoiceHost />);
+    const first = withVersionChoice(vi.fn().mockRejectedValueOnce(conflict).mockResolvedValue('first'));
+    const second = withVersionChoice(() => Promise.reject(other));
+
+    expect(await screen.findByText('agent/system_prompt.md')).toBeInTheDocument();
+    expect(screen.queryByText('skill/SKILL.md')).toBeNull();
+    fireEvent.click(screen.getByTestId('version-choice-mine'));
+    await expect(first).resolves.toBe('first');
+
+    expect(await screen.findByText('skill/SKILL.md')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Cancel'));
+    await expect(second).rejects.toBe(other);
+    expect(screen.queryByTestId('version-choice')).toBeNull();
+  });
 });
 
 describe('VersionConflictChip', () => {
