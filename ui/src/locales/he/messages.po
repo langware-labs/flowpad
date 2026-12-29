@@ -6726,6 +6726,7 @@ msgstr "בקשו מ-Flowpad Assistant לשנות את ההוראות…"
 #: src/components/account/system-diagnoses.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask for help"
@@ -6740,6 +6741,7 @@ msgstr ""
 msgid "Ask its owner to share the project with {0}."
 msgstr "בקשו מהבעלים לשתף את הפרויקט עם {0}."
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "Ask someone for help"
 msgstr "לבקש עזרה ממישהו"
@@ -30724,6 +30726,10 @@ msgstr "בחרו זרימה מהתפריט השמאלי, או צרו חדשה ע
 msgid "Pick a group in any conversation to add all its members at once."
 msgstr "ניתן לבחור קבוצה בכל שיחה כדי להוסיף את כל החברים שלה בבת אחת."
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Pick a help desk to send it to."
+msgstr "בחרו מוקד עזרה לשליחה."
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Pick a main agent first."
 msgstr "בחרו קודם סוכן ראשי."
@@ -36705,6 +36711,7 @@ msgstr "שולח…"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/conversation/SendProgressNotice.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "Sending…"
@@ -41467,6 +41474,10 @@ msgstr "האחרים מתקינים ממנו"
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "The page loads and reports its errors; each is matched against the handlings below."
 msgstr "הדף נטען ומדווח על השגיאות שלו; כל שגיאה נבדקת מול הטיפולים שלהלן."
+
+#: src/components/help/AskForHelpDialog.tsx
+msgid "The page you are on and your browser"
+msgstr "העמוד שבו אתם נמצאים והדפדפן שלכם"
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The part before the @. Permanent once created."
@@ -47119,6 +47130,7 @@ msgstr "תקציב ה-Flowpad שלכם נוצל. יש לשדרג כדי להמש
 msgid "Your group status report is ready"
 msgstr "דוח הסטטוס הקבוצתי שלכם מוכן"
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "Your help requests"
 msgstr "בקשות העזרה שלך"

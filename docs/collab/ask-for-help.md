@@ -399,6 +399,25 @@ The badge is how many things wait on me, and the "Asked of you" tab lists them. 
 Never counted: a task assigned to someone else, a task an agent owns (delegated), a group task's member
 rows. "Open tasks" lists all of the above plus the requests that wait for the other side.
 
+**"Ask for help" in the footer (2026-12-29)** opens what the top bar's icon opens (`ScreenAskForHelp`, one component for
+both). Its number is a different one: my open requests, the ones waiting for the other side included, so sending a
+request raises it at once.
+
+### On the hub (2026-12-29)
+
+The hub's pages have the same icon, footer text and dialog. What differs, because no Claude runs there:
+
+- **No diagnosis, and only a help desk is asked**: Flowpad support first, then the desks this person added. A person or
+  a private conversation on "this computer" is not offered.
+- **What goes with it** is the page's title and address (never its query, which can carry a code that signs its reader
+  in), what is open on it, and the browser: `HelpScreen` (`help.screen`), sent as `screen.value.json`. The person's own
+  files go too, up to 25 MB.
+- **The message says so**: "Sent from the hub (<host>), page <address>" and "Diagnosis: not requested".
+- **The hub answers it itself**: `ask-for-help`, `help-request-preview` and `help-recipients`
+  (`flowpad/hub/app/actions/ask_for_help_actions.py`), for a signed-in person only. It opens an ordinary ticket, whose
+  task is what the button counts and lists.
+- **Not there**: opening a message's files. The desk's staff open them in the app.
+
 ## 7. Plan
 
 Each phase lands green before the next starts. The hub ships first.

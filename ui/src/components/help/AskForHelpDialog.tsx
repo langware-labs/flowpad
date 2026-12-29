@@ -6,6 +6,7 @@ import {
   type AskForHelpRequest,
   type AskForHelpResult,
   ConversationParticipant,
+  dataContext,
   type HelpContextItem,
   type HelpOrigin,
   type HelpRecipient,
@@ -34,6 +35,7 @@ import type { VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { isHubOnly } from '@src/navigation/hub-runtime';
 import { navigateTo, notify } from '@src/notifications';
 import { guardCloudAction } from '@src/services/privacy-guard';
 import { describesAProblem } from './describes-a-problem';
@@ -104,6 +106,9 @@ export function AskForHelpDialog({
   const [reviewing, setReviewing] = useState(false);
   const [picked, setPicked] = useState<ConversationParticipant[]>(initialPerson ? [initialPerson] : []);
   const [recipients, setRecipients] = useState<HelpRecipients | null>(null);
+  // The hub runs no agent, so nothing is diagnosed there, and a request goes to a help desk, never to a person.
+  const onHub = isHubOnly();
+  const deskOnly = onHub || !!recipients?.desk_only;
   // The desks asked: any number of them, each gets its own ticket. `null` until the list lands, when the
   // nearest desk is checked; a desk named only as "the nearest one" is the empty id.
   const [checkedDesks, setCheckedDesks] = useState<string[] | null>(
@@ -138,7 +143,7 @@ export function AskForHelpDialog({
         setRecipients(r);
         if (r.desk_only) {
           setPicked([]);
-          setCheckedDesks(r.desks.map((d) => d.desk_project_id ?? ''));
+          setCheckedDesks(r.desks.slice(0, 1).map((d) => d.desk_project_id ?? ''));
         } else {
           setCheckedDesks((current) => current ?? [desk?.desk_project_id ?? r.desks[0]?.desk_project_id ?? '']);
         }
@@ -181,15 +186,23 @@ export function AskForHelpDialog({
     text: text.trim(),
     project_id: projectId,
     origin,
-    diagnose: !recipients?.desk_only && runDiagnosis && !diagnosisId,
+    diagnose: !deskOnly && runDiagnosis && !diagnosisId,
     // The diagnosis is `flow diagnose`'s agent (minutes, reads the report), not the generic quick checks.
     purpose: 'repair',
-    diagnosis_id: recipients?.desk_only ? null : diagnosisId,
+    diagnosis_id: deskOnly ? null : diagnosisId,
     share_context: shareContext,
     left_out: leftOut,
     send: 'when_diagnosed',
     process: sessionTypeId ? sessionTypeId.toString() : null,
     connection_id: connectionManager.id,
+    screen: onHub
+      ? {
+          title: document.title,
+          address: window.location.href,
+          entity: dataContext.activeEntity?.typeId?.toString() ?? '',
+          browser: navigator.userAgent,
+        }
+      : null,
   });
 
   const openReview = async () => {
@@ -219,7 +232,7 @@ export function AskForHelpDialog({
       onAsked?.(result);
       // The conversation is where the request lives from now on.
       navigateTo(DockPointer.forConversation(result.conversation_id).toUrl());
-      if (result.delivery.failure?.kind === 'signed_out' && !recipients?.desk_only) {
+      if (result.delivery.failure?.kind === 'signed_out' && !deskOnly) {
         const gate = await ensureCloudLogin();
         if (!gate.ok) {
           notify.warning({
@@ -242,8 +255,8 @@ export function AskForHelpDialog({
   const holdWhileBusy = (event: Event) => {
     if (busy) event.preventDefault();
   };
-  const sendLabel = recipients?.desk_only
-    ? chosen.length
+  const sendLabel = deskOnly
+    ? chosen.length || onHub
       ? t`Send`
       : t`Save on this machine`
     : chosen.length
@@ -294,7 +307,7 @@ export function AskForHelpDialog({
             />
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {!recipients?.desk_only && (
+              {!deskOnly && (
                 <label
                   className={PILL}
                   title={diagnosisId ? t`The one you already took` : t`Checks this computer when you send`}
@@ -312,7 +325,13 @@ export function AskForHelpDialog({
               )}
               <label
                 className={PILL}
-                title={recipients?.desk_only ? t`Machine ID, provider and size` : t`Your screen, session and diagnosis`}
+                title={
+                  onHub
+                    ? t`The page you are on and your browser`
+                    : deskOnly
+                      ? t`Machine ID, provider and size`
+                      : t`Your screen, session and diagnosis`
+                }
               >
                 <Paperclip className="h-3 w-3" />
                 {t`Context`}
@@ -377,7 +396,7 @@ export function AskForHelpDialog({
                   })}
                 </div>
               )}
-              {!recipients?.desk_only && (
+              {!deskOnly && (
                 <ContactPicker
                   value={picked}
                   onChange={(next) => {
@@ -407,27 +426,31 @@ export function AskForHelpDialog({
               )}
               {!chosen.length && (
                 <p className="text-xs text-muted-foreground" data-testid="ask-for-help-private">
-                  {recipients?.desk_only
-                    ? t`This request will stay on this machine.`
-                    : t`Nobody picked: it stays a private conversation on this computer, with the diagnosis.`}
+                  {onHub
+                    ? t`Pick a help desk to send it to.`
+                    : deskOnly
+                      ? t`This request will stay on this machine.`
+                      : t`Nobody picked: it stays a private conversation on this computer, with the diagnosis.`}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{t`Asked before? Your open requests are in the help desk.`}</span>
-              <button
-                type="button"
-                onClick={() => setShowDesk(true)}
-                className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10px] text-violet-600 transition-colors hover:bg-accent hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300"
-                title={t`Open the help desk`}
-                aria-label={t`Help desk`}
-                data-testid="ask-for-help-helpdesk-button"
-              >
-                <LifeBuoy className="h-3.5 w-3.5" />
-                {t`Help desk`}
-              </button>
-            </div>
+            {!onHub && (
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{t`Asked before? Your open requests are in the help desk.`}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowDesk(true)}
+                  className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10px] text-violet-600 transition-colors hover:bg-accent hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300"
+                  title={t`Open the help desk`}
+                  aria-label={t`Help desk`}
+                  data-testid="ask-for-help-helpdesk-button"
+                >
+                  <LifeBuoy className="h-3.5 w-3.5" />
+                  {t`Help desk`}
+                </button>
+              </div>
+            )}
           </div>
 
           {error && (
@@ -442,10 +465,10 @@ export function AskForHelpDialog({
             </Button>
             <Button
               onClick={() => void submit()}
-              disabled={busy || !recipients || !text.trim()}
+              disabled={busy || !recipients || !text.trim() || (onHub && !chosen.length)}
               data-testid="vibe-assign-submit"
             >
-              {busy ? (recipients?.desk_only ? t`Saving…` : t`Diagnosing…`) : sendLabel}
+              {busy ? (onHub ? t`Sending…` : deskOnly ? t`Saving…` : t`Diagnosing…`) : sendLabel}
             </Button>
           </div>
         </DialogContent>

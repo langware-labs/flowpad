@@ -56,10 +56,10 @@ export function incomingHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
 }
 
 /**
- * A plain task two people hold: the hub has it (`remote`, what assigning to a person makes) and I did not
- * give it to myself. One I gave myself is my own task, even when the hub holds it.
+ * A plain task two people hold: the hub has it (`remote`, what assigning to a person makes; a desk's ticket is
+ * always shared, and on the hub itself nothing is `remote`) and I did not give it to myself. One I gave myself is my own task, even when the hub holds it.
  */
-export const isSharedPlainTask = (task: Task) => !!task.remote && !isSelfAssigned(task);
+export const isSharedPlainTask = (task: Task) => (!!task.remote || !!task.desk_id) && !isSelfAssigned(task);
 
 /**
  * Of the open plain tasks, the ones not shared ({@link isSharedPlainTask}) that are mine to do: assigned to me ("Task it",
@@ -79,8 +79,10 @@ export function myCompletedTasks(tasks: Task[], me: TaskViewer): Task[] {
   return tasks.filter((task) => {
     if (task.status !== TaskStatus.DONE || isTaskArchived(task)) return false;
     if (task.kind === TaskKind.STANDARD && !isSharedPlainTask(task)) return isMyLocalTask(task, me);
-    return (task.kind === TaskKind.VIBE || task.kind === TaskKind.STANDARD) &&
-      (isTaskReporter(task, me) || isTaskAssignee(task, me));
+    return (
+      (task.kind === TaskKind.VIBE || task.kind === TaskKind.STANDARD) &&
+      (isTaskReporter(task, me) || isTaskAssignee(task, me))
+    );
   });
 }
 
@@ -209,8 +211,16 @@ export interface MyVibeTasks {
  */
 export function useMyVibeTasks(): MyVibeTasks {
   const started = useAfterPrimaryContent();
-  const { data: help = NO_TASKS, isLoading: loadingHelp, isError: failedHelp } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
-  const { data: plain = NO_TASKS, isLoading: loadingPlain, isError: failedPlain } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
+  const {
+    data: help = NO_TASKS,
+    isLoading: loadingHelp,
+    isError: failedHelp,
+  } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
+  const {
+    data: plain = NO_TASKS,
+    isLoading: loadingPlain,
+    isError: failedPlain,
+  } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
   const me = useTaskViewer();
 
   const { open, asked, local } = useMemo(() => pendingTaskGroups(help, plain, me), [help, plain, me]);

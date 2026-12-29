@@ -4,7 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
 
-const calls = vi.hoisted(() => ({ send: vi.fn(), login: vi.fn(), navigate: vi.fn() }));
+const calls = vi.hoisted(() => ({ send: vi.fn(), login: vi.fn(), navigate: vi.fn(), hub: false }));
+vi.mock('@src/navigation/hub-runtime', async (orig) => ({
+  ...(await orig<typeof import('@src/navigation/hub-runtime')>()),
+  isHubOnly: () => calls.hub,
+}));
 vi.mock('@sdk', async (orig) => ({
   ...(await orig<typeof import('@sdk')>()),
   askForHelp: calls.send,
@@ -19,7 +23,11 @@ vi.mock('@src/notifications', () => ({ navigateTo: calls.navigate, notify: { err
 vi.mock('@src/components/contact-picker/ContactPicker', () => ({ ContactPicker: () => <div>Choose a person</div> }));
 vi.mock('@src/components/helpdesk/HelpdeskLoadDialog', () => ({ HelpdeskLoadDialog: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  calls.hub = false;
+});
 
 it('sends only to the machine desk without asking for a human login or a diagnosis', async () => {
   calls.send.mockResolvedValue({ conversation_id: crypto.randomUUID(), delivery: { failure: { kind: 'signed_out' } } });
@@ -45,4 +53,26 @@ it('sends only to the machine desk without asking for a human login or a diagnos
     text: 'Help',
   });
   expect(calls.login).not.toHaveBeenCalled();
+});
+
+it('on the hub it sends the page it was asked from, to a desk only', async () => {
+  calls.hub = true;
+  document.title = 'Agents';
+  calls.send.mockResolvedValue({ conversation_id: crypto.randomUUID(), delivery: { failure: null } });
+  render(<AskForHelpDialog open onOpenChange={() => {}} projectId={null} initialTitle="Help" origin="footer" />);
+
+  const desk = await screen.findByTestId('ask-for-help-desk-course');
+  expect(screen.queryByText('Choose a person')).toBeNull();
+  expect(screen.queryByTestId('ask-for-help-run-diagnosis')).toBeNull();
+  expect(screen.queryByTestId('ask-for-help-helpdesk-button')).toBeNull();
+  fireEvent.click(desk); // the hub keeps nothing for later: with no desk there is nobody to send to
+  expect(screen.getByTestId('vibe-assign-submit')).toBeDisabled();
+  fireEvent.click(desk);
+  fireEvent.click(screen.getByTestId('vibe-assign-submit'));
+
+  await waitFor(() => expect(calls.navigate).toHaveBeenCalledOnce());
+  expect(calls.send.mock.calls[0][0]).toMatchObject({
+    diagnose: false,
+    screen: { title: 'Agents', address: window.location.href, browser: navigator.userAgent },
+  });
 });

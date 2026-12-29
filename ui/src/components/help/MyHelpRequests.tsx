@@ -9,16 +9,18 @@ import { AMBER_CHIP, EMERALD_CHIP, MUTED_CHIP, VIOLET_CHIP } from '@src/componen
 import { Badge } from '@src/components/ui/badge';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { cn } from '@src/lib/utils';
+import { isHubOnly } from '@src/navigation/hub-runtime';
 
 /** How many requests a list shows: the newest. */
 const SHOWN = 8;
 
-/** My help requests, newest first — read again whenever `refresh` changes. */
+/** My help requests, newest first — read again whenever `refresh` changes. The hub sends a request at once, so there
+ *  every one is already a task (`useMyVibeTasks`) and there is nothing more to list. */
 export function useHelpRequests(refresh: unknown): HelpRequestRow[] {
   const started = useAfterPrimaryContent();
   const [rows, setRows] = useState<HelpRequestRow[]>([]);
   useEffect(() => {
-    if (!started) return;
+    if (!started || isHubOnly()) return;
     let live = true;
     void helpRequests()
       .catch((): HelpRequestRow[] => [])

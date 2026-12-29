@@ -20,7 +20,10 @@ vi.mock('@sdk/react/hooks', async (orig) => {
   };
 });
 vi.mock('@sdk/react/primary-content', () => ({ useAfterPrimaryContent: () => true }));
-vi.mock('@src/hooks/use-my-email', () => ({ useTaskViewer: () => ({ user_id: 'u-me', email: 'me@x.com' }), useMyEmail: () => 'me@x.com' }));
+vi.mock('@src/hooks/use-my-email', () => ({
+  useTaskViewer: () => ({ user_id: 'u-me', email: 'me@x.com' }),
+  useMyEmail: () => 'me@x.com',
+}));
 vi.mock('@src/components/entity-batch/EntityBatchHydrator', () => ({ useEntityBatch: () => [] }));
 vi.mock('@src/components/help/MyHelpRequests', async (orig) => ({
   ...(await orig<typeof import('@src/components/help/MyHelpRequests')>()),
@@ -44,7 +47,10 @@ const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 const task = (title: string, over: Partial<Task>) =>
   Object.assign(new Task(), { id: uuid(), title, status: 'to_do', kind: TaskKind.VIBE, ...over });
 const ticket = (title: string, over: Partial<Conversation>) =>
-  Object.assign(new Conversation({ id: uuid(), title, channel: 'helpdesk', status: 'open', initiated_by: 'u-guest' } as never), over);
+  Object.assign(
+    new Conversation({ id: uuid(), title, channel: 'helpdesk', status: 'open', initiated_by: 'u-guest' } as never),
+    over,
+  );
 
 afterEach(() => {
   cleanup();
@@ -58,7 +64,12 @@ it('the icon badge and the page tab count the same requests; a desk ticket count
   h.byQuery = {
     vibeHelpTasks: [
       task('asked-of-me', { reporter_id: 'u-dana', assignee_id: ME.id, remote: true } as never),
-      task('i-asked-came-back', { reporter_id: ME.id, assignee_id: 'u-dana', status: 'waiting_reply', remote: true } as never),
+      task('i-asked-came-back', {
+        reporter_id: ME.id,
+        assignee_id: 'u-dana',
+        status: 'waiting_reply',
+        remote: true,
+      } as never),
     ],
     openPlainTasks: [
       desk('unpicked', { reporter_id: 'u-guest' }),
@@ -66,9 +77,14 @@ it('the icon badge and the page tab count the same requests; a desk ticket count
       desk('picked-by-a-colleague', { reporter_id: 'u-guest', assignee_id: 'u-colleague' }),
       // The requester's copy: the hub never tells them who on the desk holds it.
       desk('my-desk-ask-answered', { reporter_id: ME.id, status: 'waiting_reply' }),
+      // On the hub nothing is `remote`: a ticket waits on its desk there too, it is not a task of my own.
+      desk('my-desk-ask-on-the-hub', { reporter_id: ME.id, remote: undefined } as never),
     ],
     // How the desk's tickets reached this machine before they were tasks: conversations. Not requests.
-    openDeskTickets: [ticket('t-unpicked', {}), ticket('t-picked-by-me', { picked_up_by: [ME.id], members: [{ user_id: ME.id }] } as never)],
+    openDeskTickets: [
+      ticket('t-unpicked', {}),
+      ticket('t-picked-by-me', { picked_up_by: [ME.id], members: [{ user_id: ME.id }] } as never),
+    ],
   };
   render(<AskForHelpButton projectId={null} sessionTypeId={null} origin="vibe" />);
   const badge = Number(screen.getByTestId('vibe-assign-task').getAttribute('data-needs-me'));
