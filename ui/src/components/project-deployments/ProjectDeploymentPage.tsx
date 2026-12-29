@@ -29,6 +29,7 @@ import { startDeploymentSession } from '@src/components/agents/use-agent-launche
 import { useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { AgentAutoLaunchTab } from '@src/components/assets/editor/agent-profile/AgentAutoLaunchTab';
+import { canDo } from '@src/components/items/role';
 import { AgentPeopleList } from '@src/components/assets/editor/agent-profile/AgentPeopleList';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
 import { useFundingProblem } from '@src/components/assets/editor/agent-profile/deployment/DeploymentFunding';
@@ -137,9 +138,11 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   const selectedId = options[THREAD_OPTION] ?? threads?.[0]?.conversation_id ?? null;
   const selected = threads?.find((th) => th.conversation_id === selectedId) ?? null;
   const isPrivate = deployment?.agent_mode === AgentMode.Private;
+  // Who a shared one is open to is its owner's to see and change; the agent on this computer is shared with nobody.
+  const hasPeople =
+    !!agent && !!deployment && (isPrivate || (!deployment.isLocal && canDo(deployment, 'members') !== false));
   const asked = options[TAB_OPTION] as PageTab;
-  const tab =
-    asked === PageTab.Settings || (asked === PageTab.People && isPrivate && agent) ? asked : PageTab.Conversations;
+  const tab = asked === PageTab.Settings || (asked === PageTab.People && hasPeople) ? asked : PageTab.Conversations;
   const openTab = (next: string) =>
     currentDock &&
     navigation.openDock(currentDock.withOption(TAB_OPTION, (next as PageTab) === PageTab.Conversations ? null : next));
@@ -396,7 +399,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
             <TabsTrigger value={PageTab.Conversations} data-testid="project-deployment-tab-conversations">
               <Trans>Conversations</Trans>
             </TabsTrigger>
-            {isPrivate && agent && (
+            {hasPeople && (
               <TabsTrigger value={PageTab.People} data-testid="project-deployment-tab-people">
                 <Trans>People</Trans>
               </TabsTrigger>
@@ -481,13 +484,13 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   );
 }
 
-/** A private deployment's people: who it was shared with, then everyone who has talked to it. */
+/** A deployment's people: who it was shared with, then, for a private one, each person's machine. */
 function DeploymentPeople({ agent, deployment }: { agent: Agent; deployment: Deployment }) {
   const wired = useAgentChannels(agent);
   return (
     <div className="flex w-full max-w-4xl flex-col gap-6" data-testid="deployment-people">
       <AgentAutoLaunchTab agent={agent} deployment={deployment} />
-      {wired && <AgentPeopleList people={wired.people ?? []} />}
+      {wired && deployment.agent_mode === AgentMode.Private && <AgentPeopleList people={wired.people ?? []} />}
     </div>
   );
 }

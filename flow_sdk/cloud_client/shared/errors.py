@@ -88,9 +88,7 @@ class HubError(Exception):
         """This error as the value every surface reads."""
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure  # noqa: PLC0415
 
-        return HubFailure(
-            kind=self.kind, status=self.status_code or None, code=self.code, message=self.user_message()
-        )
+        return HubFailure(kind=self.kind, status=self.status_code or None, code=self.code, message=self.user_message())
 
     @property
     def http_status(self) -> int:
@@ -171,14 +169,14 @@ def _extract_reason(resp: httpx.Response) -> str:
 
 
 def _extract_error_code(resp: httpx.Response) -> str | None:
-    """Pull the hub's machine-readable ``data.error_code`` marker out of a
-    FAIL envelope, or None when the body doesn't carry one."""
+    """Pull the hub's machine-readable marker out of a FAIL envelope — ``data.error_code``, or the ``data.code``
+    its refusals of a deploy carry (``sharing_open``) — or None when the body doesn't carry one."""
     try:
         body = resp.json()
         if isinstance(body, dict):
             data = body.get("data")
             if isinstance(data, dict):
-                val = data.get("error_code")
+                val = data.get("error_code") or data.get("code")
                 if val:
                     return str(val)
     except Exception:

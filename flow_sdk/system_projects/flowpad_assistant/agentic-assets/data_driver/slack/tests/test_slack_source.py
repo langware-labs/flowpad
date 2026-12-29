@@ -159,6 +159,9 @@ class _FakeSlack:
         self.posts: list[dict] = []
         #: ``users.info``'s handle per member id; a member not here has no profile.
         self.people: dict[str, str] = {"U1": "dana", self.me: "flowpad"}
+        #: ``users.list``'s members, and the people of another organization in every channel, by member id.
+        self.workspace: list[dict] = []
+        self.guests: dict[str, dict] = {}
         #: file id → {name, length, bytes}: every file that exists here, uploaded or arrived.
         self.files: dict[str, dict] = {}
         #: The Authorization header of every download.
@@ -248,6 +251,16 @@ class _FakeSlack:
                 channels=rows[start : start + limit],
                 response_metadata={"next_cursor": str(start + limit) if more else ""},
             )
+        if method == "users.list":
+            return (
+                self._ok(members=self.workspace)
+                if self.workspace
+                else self._ok(ok=False, error="missing_scope", needed="users:read")
+            )
+        if method == "users.info" and params.get("user") in self.guests:
+            return self._ok(user=self.guests[params["user"]])
+        if method == "conversations.members" and params.get("channel") in self.channels:
+            return self._ok(members=[*(u["id"] for u in self.workspace), *self.guests])
         if method == "users.info":
             name = self.people.get(params.get("user") or "")
             return (
@@ -1284,6 +1297,30 @@ def test_a_pass_reads_changed_conversations_first_and_rotates_through_the_rest()
     assert state.due(2) == ["P1", "C3"], "the rotation goes on from where it stood"
     assert state.due(3) == ["P1", "D1", "N1"]
     assert state.due(3) == ["P1", "C1", "C2"], "and wraps around"
+
+
+async def test_the_people_offered_are_the_workspace_and_the_channels_outsiders(fake_slack):
+    slack = fake_slack.slack
+    slack.channels[CHANNEL] = []
+    driver = DataDriver.loaded("slack")
+    with pytest.raises(
+        Rejected, match="users:read"
+    ):  # which permission is missing: the form says it, and ids are typed
+        await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
+
+    slack.workspace = [
+        {"id": "U0000DANA", "team_id": "T1", "name": "dana", "profile": {"real_name": "Dana Levi"}},
+        {"id": "U0000GONE", "team_id": "T1", "name": "gone", "deleted": True},
+        {"id": "U00000BOT", "team_id": "T1", "name": "bot", "is_bot": True},
+    ]
+    slack.guests = {"U0000AMIR": {"id": "U0000AMIR", "team_id": "T2", "name": "amir", "real_name": "Amir Cohen"}}
+    offered = await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
+    assert [(p.id, p.name, p.detail) for p in offered] == [
+        ("U0000AMIR", "Amir Cohen", "external"),
+        ("U0000DANA", "Dana Levi", "@dana"),
+    ]
+    everywhere = await driver.choices(_source(base_url=fake_slack.base, channel=None), "allowed_senders")
+    assert [p.id for p in everywhere] == ["U0000DANA"], "no channel picked yet: the workspace alone"
 
 
 async def test_everything_reads_every_conversation_from_the_window_then_only_what_is_new(fake_slack):

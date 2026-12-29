@@ -27,8 +27,11 @@ def test_no_mode_sends_nothing_so_the_hub_keeps_shared():
 
 def test_an_own_machine_is_taken_and_passed_on():
     """Deploying on the person's own machine named its node, which the desktop's request used to refuse (400)."""
-    assert DeployRequest(node_id="602439cd-5279-4a0f-b48a-efc318b72585").mode_fields == {
-        "node_id": "602439cd-5279-4a0f-b48a-efc318b72585"
+    body = DeployRequest(node_id="602439cd-5279-4a0f-b48a-efc318b72585", confirm_move=True, move_sharing="close")
+    assert body.mode_fields == {
+        "node_id": "602439cd-5279-4a0f-b48a-efc318b72585",
+        "confirm_move": True,
+        "move_sharing": "close",
     }
 
 

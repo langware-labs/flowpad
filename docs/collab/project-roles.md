@@ -18,7 +18,9 @@ Reader and Runner are independent. Select both when someone needs to inspect and
 
 `owner_by_api` is an internal credential role and cannot be granted through membership controls.
 
-Sharing an asset does not add anyone to its project. A role is given by sharing the project itself, or in its Members list.
+Sharing an asset does not add anyone to its project, except an agent: sharing one shares its project, as Reader (Can view) or Editor (Can edit). Otherwise a role is given by sharing the project itself, or in its Members list.
+
+An Editor may also bring the project owner's shared deployments to the version they published. It runs there with the owner's keys.
 
 Only owners and admins manage project membership. Owners may grant Admin, Editor, Reader, Runner, and Guest; admins may grant Editor, Reader, Runner, and Guest.
 

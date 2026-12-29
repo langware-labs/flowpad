@@ -1,8 +1,9 @@
 import { lazyAssets, LazyAsset } from '@sdk/lazy';
 import { forgetProjectAutoLaunchAnswer } from '@src/agents/agent-auto-launch';
-import { ContextEntitiesEnum, dataContext, gitOriginFromUrl, Project } from '@sdk';
+import { ContextEntitiesEnum, dataContext, gitOriginFromUrl, Project, type TypeId } from '@sdk';
 import { newProjectLocale, stampNewProjectLocale } from '@src/contexts/locale-context';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useSandboxes } from '@src/hooks/use-sandboxes';
@@ -91,17 +92,18 @@ export type ProjectLanding = (project: Project) => void | Promise<void>;
  * Default landing: go to the project's own dock. Callers on a home surface
  * pass `useProjectOpener().openExistingProject` instead, which stays home.
  */
-export function useSelectExistingProject(): ProjectLanding {
+export function useSelectExistingProject(opens?: TypeId): ProjectLanding {
   const { navigation } = useDockNavigation();
 
   return useCallback(
     async (project: Project): Promise<void> => {
       await selectProjectContext(project);
       // Launching the project (a pick, or a shared project just set up): land
-      // on its home page when it names one.
-      navigation.openDock(withHomePage(DockPointer.forProject(project.id)));
+      // on its home page when it names one. ``opens``: what was shared, an asset of it.
+      const asset = opens && buildDockPointer(opens, undefined);
+      navigation.openDock(asset ?? withHomePage(DockPointer.forProject(project.id)));
     },
-    [navigation],
+    [navigation, opens],
   );
 }
 

@@ -12,6 +12,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { inboundParams } from '@src/navigation/inbound-link';
 import { bounceToLoginOnce } from './login-bounce';
+import './message-landing.css';
 import claudeMark from '../../../../flow_sdk/server/icons/brands/assets/claude.svg';
 import codexMark from '../../../../flow_sdk/server/icons/brands/assets/codex.svg';
 import copilotMark from '../../../../flow_sdk/server/icons/brands/assets/copilot.svg';

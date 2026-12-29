@@ -133,7 +133,12 @@ def hub(monkeypatch):
 
     async def fake_send(method, url, **kwargs):
         fake = await fake_request(None, method, str(url), **kwargs)
-        return httpx.Response(fake.status_code, text=fake.text, headers={"content-type": "application/json"}, request=httpx.Request(method, str(url)))
+        return httpx.Response(
+            fake.status_code,
+            text=fake.text,
+            headers={"content-type": "application/json"},
+            request=httpx.Request(method, str(url)),
+        )
 
     monkeypatch.setattr(HubProxy, "send", staticmethod(fake_send))
     monkeypatch.setattr(HubProxy, "upload", staticmethod(fake_hub_upload))
@@ -147,7 +152,9 @@ def hub(monkeypatch):
 def _project(hub: _Hub, name: str, roster: list[dict] | None = None) -> Project:
     proj = Project(name=name)
     hub.rosters[f"/graph/project/{proj.id}/members"] = (
-        roster if roster is not None else [_user(SHARER, email="sharer@example.com", name="Sharer") | {"roles": ["owner"]}]
+        roster
+        if roster is not None
+        else [_user(SHARER, email="sharer@example.com", name="Sharer") | {"roles": ["owner"]}]
     )
     return proj
 
@@ -492,6 +499,46 @@ async def test_share_action_on_a_published_project_invites_without_publishing(hu
     # The one save an invite makes is the roster cache (the new member); publication state is not re-stamped.
     assert proj.hub_published_at is None and all(p is proj for p in saved)
     assert [r["user_id"] for r in dumped["data"]["share_result"]["invited"]] == [IVAN]
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_sharing_through_the_hub_repo_answers_a_version_conflict_as_itself(hub, monkeypatch):
+    """``via=hub_repo`` publishes the project's files: what that refuses keeps its code and data, which the version
+    choice is offered from, and is not a hub that is down (502)."""
+    from flow_sdk.app.actions import share_action
+    from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError
+
+    proj = _project(hub, "share-action-conflict")
+    conflict = {"project_id": proj.id, "files": ["a.md"]}
+
+    async def fake_get_one(cls, query):
+        return proj
+
+    async def fake_publishable(entity, someone):
+        return None
+
+    async def both_changed(self, **kwargs):
+        raise AssetPublishError(AssetPublishCode.ASSET_CONFLICT, "Someone else changed a.md", data=conflict)
+
+    class _Req:
+        target_entity_typeid = SimpleNamespace(type="project", id=proj.id)
+        someone_typeid = "user-local"
+
+        async def get_post_data(self):
+            return {"via": "hub_repo"}
+
+    monkeypatch.setattr(share_action, "_local_mode_share_blocked", lambda: False)
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: _Req())
+    monkeypatch.setattr(Project, "get_one", classmethod(fake_get_one))
+    monkeypatch.setattr(Project, "publish_files_to_hub", both_changed)
+    monkeypatch.setattr("flow_sdk.app.actions.project_publish.assert_project_publishable", fake_publishable)
+
+    resp = await share_action.share_entity()
+
+    assert resp.status_code == 409 and resp.data == {"code": "asset_conflict", **conflict}
+    assert "Someone else changed a.md" in resp.message
 
 
 # do not increase timeout without approval

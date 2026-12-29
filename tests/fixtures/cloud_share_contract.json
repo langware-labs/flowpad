@@ -44,6 +44,7 @@
       "tags",
       "updated_by",
       "updated_date",
+      "version_conflicts",
       "visitor_roles"
     ],
     "hub_when_set": [

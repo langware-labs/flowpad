@@ -364,6 +364,8 @@ export interface IMessageInvite {
   target_name?: string | null;
   roles?: string[];
   resolved_at?: string | null;
+  /** What was shared, when it is an asset of the target project (an agent). */
+  opens?: { type: string; id: string; name?: string | null } | null;
 }
 
 export interface MessageTagAssignment {

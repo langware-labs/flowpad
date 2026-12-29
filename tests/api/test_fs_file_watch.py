@@ -86,6 +86,22 @@ async def test_a_replace_by_rename_is_seen(bootstrapped_client, sockets, tmp_pat
     await _post(bootstrapped_client, "unwatch", str(target), "c1")
 
 
+async def test_a_change_of_an_agents_instructions_alone_is_heard(bootstrapped_client, sockets, tmp_path):
+    """They are a file of their own, beside the ``agent.json`` its editor opens and watches."""
+    folder = tmp_path / "agentic-assets" / "agent" / "helper"
+    folder.mkdir(parents=True)
+    main, prompt = folder / "agent.json", folder / "system_prompt.md"
+    main.write_text('{"type": "agent", "name": "helper"}')
+    prompt.write_text("Mine.\n")
+    await _post(bootstrapped_client, "watch", str(main), "c1")
+    await asyncio.sleep(0.2)
+    prompt.write_text("Theirs.\n")
+    got = await _changed(sockets["c1"])
+    assert got and got[0]["path"] == str(main).lstrip("/"), "told by the address it watches"
+    await _post(bootstrapped_client, "unwatch", str(main), "c1")
+    assert not file_watch.watching(str(main)) and not file_watch.watching(str(prompt))
+
+
 async def test_two_watchers_one_file_one_loop(bootstrapped_client, sockets, tmp_path):
     target = tmp_path / "shared.py"
     target.write_text("x\n")

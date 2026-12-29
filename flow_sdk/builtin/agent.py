@@ -969,6 +969,36 @@ class Agent(Entity):
             return ApiFailResponse(message=f"publish failed: {exc}")
         return ApiSuccessResponse(data={"agent_id": self.id, "published": published, "already_on_hub": not published})
 
+    @action.post(action_name="publish_for_sharing")
+    async def publish_for_sharing_action(self):
+        """`POST /agent/<id>/publish_for_sharing {commit_changes}` — before this agent's project is shared for it:
+        publish the project as it is here now, this agent in it, and let its members clone that copy."""
+        from flow_sdk.app.actions.share_action import (  # noqa: PLC0415
+            LOCAL_MODE_SHARE_MESSAGE,
+            _local_mode_share_blocked,
+        )
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+        from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        if _local_mode_share_blocked():  # before anything is committed or pushed
+            return ApiFailResponse(message=LOCAL_MODE_SHARE_MESSAGE, status_code=403)
+        request_info = get_current_request_info()
+        actor = request_info.someone_typeid if request_info else None
+        project = await owning_project(self)
+        if project is None or project.system:
+            return ApiFailResponse(message="This agent is in no project that can be shared", status_code=409)
+        body = await self._body()
+        try:
+            await project.publish_current(actor, agent=self, commit_changes=bool(body.get("commit_changes")))
+            await project.serve_files_from_hub()
+        except AssetPublishError as exc:
+            data = {"code": str(exc.code), **exc.data}
+            return ApiFailResponse(message=exc.actionable, status_code=exc.status_code, data=data)
+        except HubError as exc:
+            return exc.fail_response("Could not publish the project")
+        return ApiSuccessResponse(data={"project_id": str(project.id)})
+
     # ── its project ───────────────────────────────────────────────────────
 
     async def _resolve_scope_project(self):

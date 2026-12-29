@@ -4,6 +4,7 @@
 and resolve to a ``ShareInvitee``; ``teams`` are ``team-<uuid>`` typeids.
 The handler lives in ``flow_sdk/app/actions/share_action.py``.
 """
+
 from __future__ import annotations
 
 from enum import StrEnum
@@ -21,9 +22,12 @@ from pydantic import (
 
 from flow_sdk.flowpad_types.enums.auth_enums import normalize_roles
 from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.utils.git_folder import OnConflict
 
 NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
-InviteRoles = Annotated[list[str], Field(min_length=1), AfterValidator(lambda roles: normalize_roles(roles, membership=True))]
+InviteRoles = Annotated[
+    list[str], Field(min_length=1), AfterValidator(lambda roles: normalize_roles(roles, membership=True))
+]
 
 
 class ShareInvitee(BaseModel):
@@ -120,6 +124,8 @@ class ShareRequestSpec(DataSpec):
     * ``note`` — the sharer's personal message, carried in each invite message.
     * ``via`` — how a Project's files travel (``ShareVia``); ``hub_repo`` re-publishes
       (sends the folder's files as git sees them) even when the project is already linked.
+    * ``keep`` — whose version stays where someone else published a change to the same lines
+      of an asset (``mine`` / ``theirs``); without it that refuses the share.
 
     ``teams`` and ``note`` apply to a Project share only; the handler enforces
     that, since it depends on the target in the URL, not on the body.
@@ -131,6 +137,7 @@ class ShareRequestSpec(DataSpec):
     teams: tuple[TeamTypeId, ...] = ()
     note: Optional[str] = None
     via: ShareVia = ShareVia.GIT
+    keep: OnConflict = OnConflict.UNDO
 
     @classmethod
     def from_body(cls, body: dict) -> "ShareRequestSpec":
@@ -143,4 +150,4 @@ class ShareRequestSpec(DataSpec):
         return cls.model_validate({key: body[key] for key in _SHARE_KEYS if body.get(key) is not None})
 
 
-_SHARE_KEYS = ("recipients", "teams", "note", "via")
+_SHARE_KEYS = ("recipients", "teams", "note", "via", "keep")

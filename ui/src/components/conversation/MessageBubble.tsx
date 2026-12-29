@@ -21,6 +21,8 @@ import { useLocalUser } from './useLocalUser';
 import { messageDirection } from './message-direction';
 import { avatarColorForMessage } from './avatar-color';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
+import { useLocaleInfo } from '@src/contexts/locale-context';
+import { directionOfText } from '@src/lib/text-direction';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageMarkChip, QuotedMessage, ReactionChips } from './ChannelMessageExtras';
@@ -427,6 +429,7 @@ export function MessageBubble({
     }
   };
 
+  const localeDir = useLocaleInfo().dir;
   const isBot = message.role === 'bot';
   const displayName = isBot ? t`Claude` : personName({ name: senderName });
   const initial = (displayName.trim()[0] ?? '?').toUpperCase();
@@ -485,6 +488,10 @@ export function MessageBubble({
   const below = latest && !hoverOnly;
   const belowActions = below ? actionButtons : null;
   const reveal = !below && actionButtons && isSelected ? 'opacity-100' : 'opacity-0';
+  // A follow-up message's header floats over its first line, at the side that line ends on: the text's own
+  // direction decides it, as in MarkdownView, not the interface's, or it would cover the first words.
+  const firstBlock = message.content.trim().split(/\n\s*\n/, 1)[0];
+  const lineEnd = directionOfText(firstBlock, localeDir) === 'ltr' ? 'right-1' : 'left-1';
   const hoverActions =
     !below && actionButtons ? (
       <span
@@ -521,7 +528,7 @@ export function MessageBubble({
         <div
           className={
             continuation
-              ? `absolute end-1 top-0 z-10 flex items-baseline gap-2 rounded bg-background px-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
+              ? `absolute ${lineEnd} top-0 z-10 flex items-baseline gap-2 rounded bg-background px-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
               : 'flex items-baseline gap-2'
           }
         >
@@ -561,7 +568,12 @@ export function MessageBubble({
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
           {!editing && flowMessage && !extraItems && <MessageTags message={flowMessage} />}
           {!editing && !extraItems && automate && vibe.available && (
-            <VibeButtonFace vibe={vibe} title={automate.title} className="self-center p-0.5" testId="message-automate-button" />
+            <VibeButtonFace
+              vibe={vibe}
+              title={automate.title}
+              className="self-center p-0.5"
+              testId="message-automate-button"
+            />
           )}
           {!editing && (
             <span className="self-center">

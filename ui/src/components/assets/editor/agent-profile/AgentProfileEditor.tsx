@@ -49,6 +49,7 @@ import { DocumentSaveNotice } from '../DocumentSaveNotice';
 import type { DocumentValue } from '@sdk/fs/AssetDocument';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
+import { VersionConflictChip } from '@src/components/version-choice/VersionConflictChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { LOCAL_VERSION_KEY } from '@src/components/project-deployments/use-deployment-update';
@@ -97,7 +98,11 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     });
   }, [navigation, nested, t]);
   const writeQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
-  const content = useMarkdownContent(mainRef, { autoSave: false, reloadKey: entityReloadKey(agent.updated_date) });
+  const content = useMarkdownContent(mainRef, {
+    autoSave: !hub,
+    autoSaveMs: 2000,
+    reloadKey: entityReloadKey(agent.updated_date),
+  });
   const contentRef = useRef(content);
   contentRef.current = content;
   const profile = content.typedFields as Partial<Agent>;
@@ -178,24 +183,28 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
       else if (value === undefined) current.dropField(key);
       else current.setField(key, value as DocumentValue);
     }
-    const operation = writeQueueRef.current.then(async () => {
-      // A save with nothing changed writes nothing, so it is not an edit: no recency stamp and no
-      // git re-check (a blur on an untouched field used to stamp the agent as edited).
-      const wrote = contentRef.current.isDirty();
-      const saved = await contentRef.current.save();
-      if (saved && wrote) {
-        agentRef.current.markEdit();
-        // A saved agent.md in a git checkout is auto-committed server-side
-        // (`asset_versioning`), which moves the branch ahead of its remote with
-        // no event of its own. Say so on the preflight channel, so the Git share
-        // surfaces re-ask instead of claiming nothing is pending.
-        invalidateGitPreflight(agentRef.current.typeId);
-      }
-      return saved;
-    });
+    // `flush`, not `save`: an autosave under way does not make this one fail.
+    const operation = writeQueueRef.current.then(() => contentRef.current.flush());
     writeQueueRef.current = operation;
     return operation;
   }, []);
+
+  // Set only by a save that wrote (an autosave too), so a blur on an untouched field is not an edit.
+  const { lastSync } = content;
+  useEffect(() => {
+    if (!lastSync) return;
+    agentRef.current.markEdit();
+    // A saved agent.md in a git checkout is auto-committed server-side
+    // (`asset_versioning`), which moves the branch ahead of its remote with
+    // no event of its own. Say so on the preflight channel, so the Git share
+    // surfaces re-ask instead of claiming nothing is pending.
+    invalidateGitPreflight(agentRef.current.typeId);
+  }, [lastSync]);
+
+  // A tab press closes the open tab without a blur: what was typed in it is saved now.
+  useEffect(() => {
+    if (contentRef.current.isDirty()) void save({});
+  }, [settingsTab, save]);
 
   const chooseAvatar = async (value: string | null) => {
     if (hub) return void save({ avatar: value }); // it keeps no icon packs: the file says the icon alone
@@ -343,13 +352,17 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                 )}
               </span>
             )}
-            {!hub && pending > 0 && !upgrading && (
-              <span
-                className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
-                data-testid="agent-pending"
-              >
-                {pending === 1 ? t`1 change not published` : t`${pending} changes not published`}
-              </span>
+            {!hub && !upgrading && (
+              <VersionConflictChip projectId={agent.project_id ?? null} commits={!!version?.git_native && pending > 0}>
+                {pending > 0 && (
+                  <span
+                    className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+                    data-testid="agent-pending"
+                  >
+                    {pending === 1 ? t`1 change not published` : t`${pending} changes not published`}
+                  </span>
+                )}
+              </VersionConflictChip>
             )}
           </div>
           {description && (

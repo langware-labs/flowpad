@@ -12,6 +12,7 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ItemChip, StatePill } from '@src/components/items/ItemCard';
 import { deploymentRowState } from '@src/components/items/item-state';
 import { Button } from '@src/components/ui/button';
+import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import { Switch } from '@src/components/ui/switch';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -150,19 +151,24 @@ export function CloudDeploymentRow({
   );
 }
 
-/** This computer: always listed, with the switch that runs the project here (on deploys it, off deletes it). */
+/**
+ * This computer: always listed, with the switch that runs one of the project's agents here (on deploys it, off
+ * deletes it). On = an agent is placed here: a row without one (a web app opened here makes it) answers nobody.
+ */
 export function LocalDeploymentRow({
-  deploy,
+  project,
   local,
+  agents,
   mainAgentId,
   context,
   onOpen,
   onChanged,
 }: {
-  /** `Project.deploy` of the project this runs. */
-  deploy: Project['deploy'];
+  project: Project;
   local: Deployment | null;
-  /** The agent a first run answers with; absent = the project's own choice. */
+  /** The project's agents; `undefined` until they are read. */
+  agents?: Agent[];
+  /** The agent a first run answers with; absent = the project's recommendation, its only agent, or asked. */
   mainAgentId?: string | null;
   context?: (string | null)[];
   onOpen?: () => void;
@@ -170,15 +176,17 @@ export function LocalDeploymentRow({
 }) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
-  const toggle = async (next: boolean) => {
+  const [choosing, setChoosing] = useState(false);
+  const on = !!local?.mainAgentId;
+  const noAgent = !on && !mainAgentId && agents?.length === 0;
+  const enabled = agents?.filter((a) => a.enabled) ?? [];
+  // None enabled: the deploy itself refuses, naming the disabled agent.
+  const choices = enabled.length ? enabled : (agents ?? []);
+
+  const change = async (run: () => Promise<unknown>) => {
     setBusy(true);
     try {
-      if (next)
-        await deploy({
-          provider: 'local',
-          ...(mainAgentId ? { mainAgentId: `${Agent.type}-${mainAgentId}` } : {}),
-        });
-      else await local?.delete();
+      await run();
       await onChanged();
     } catch (e) {
       const failure = t`Could not change where the project runs`;
@@ -187,21 +195,61 @@ export function LocalDeploymentRow({
       setBusy(false);
     }
   };
+  const runHere = (agentId: string) => project.deploy({ provider: 'local', mainAgentId: `${Agent.type}-${agentId}` });
+  const turnOn = async () => {
+    if (mainAgentId) return runHere(mainAgentId);
+    if (choices.length === 1) return runHere(choices[0].id);
+    const { main_agent_id: recommended } = await project.deployDefaults();
+    const main = choices.find((a) => `${Agent.type}-${a.id}` === recommended);
+    if (main) return runHere(main.id);
+    setChoosing(true);
+  };
+
   return (
     <RowShell
       Icon={Laptop}
       name={t`This computer`}
-      state={local && <StatePill state={deploymentRowState(local)} />}
-      sub={[...(context ?? []), t`Free, answers while this computer is awake`].filter(Boolean).join(' · ')}
+      state={local && on && <StatePill state={deploymentRowState(local)} />}
+      sub={
+        noAgent
+          ? t`This project has no agents.`
+          : [...((on && context) || []), t`Free, answers while this computer is awake`].filter(Boolean).join(' · ')
+      }
       control={
-        <Switch
-          checked={!!local}
-          disabled={busy}
-          onCheckedChange={(next) => void toggle(next)}
-          aria-label={t`Run on this computer`}
-          title={t`Run on this computer`}
-          data-testid="project-local-toggle-switch"
-        />
+        <Popover open={choosing} onOpenChange={setChoosing}>
+          <PopoverAnchor asChild>
+            <span className="flex">
+              <Switch
+                checked={on}
+                disabled={busy || (!on && !mainAgentId && !agents?.length)}
+                onCheckedChange={(next) => void change(next ? turnOn : async () => local?.delete())}
+                aria-label={t`Run on this computer`}
+                title={noAgent ? t`This project has no agents.` : t`Run on this computer`}
+                data-testid="project-local-toggle-switch"
+              />
+            </span>
+          </PopoverAnchor>
+          <PopoverContent align="end" className="w-56 p-1" data-testid="project-local-choose-agent">
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              <Trans>Which agent runs here?</Trans>
+            </p>
+            {choices.map((a) => (
+              <Button
+                key={a.id}
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => {
+                  setChoosing(false);
+                  void change(() => runHere(a.id));
+                }}
+                data-testid={`project-local-agent-${a.id}`}
+              >
+                <span className="truncate">{a.displayName}</span>
+              </Button>
+            ))}
+          </PopoverContent>
+        </Popover>
       }
       onOpen={local ? onOpen : undefined}
       testId={local ? `project-deployment-row-${local.id}` : 'project-deployment-row-local'}

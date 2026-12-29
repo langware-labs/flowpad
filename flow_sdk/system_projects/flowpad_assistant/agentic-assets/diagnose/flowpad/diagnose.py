@@ -11,9 +11,11 @@ from __future__ import annotations
 import asyncio
 import re
 import shutil
+import time
 from pathlib import Path
 
 from flow_sdk.diagnose import DiagnosisFinding, DiagnosisSpec, DiagnosisStatus, FlowContextSpec, progress
+from flow_sdk.diagnose.app_freezes import MAX_FAILURES, unanswered, window_failures
 from flow_sdk.diagnose.baseline import newest_boot_log, tail
 
 #: Below this much free disk under ~/.flow the DB and logs start failing to write.
@@ -112,7 +114,6 @@ def memory_verdict(available: int, total: int, swap_percent: float = 0.0) -> str
 
 def check_resources(_settings) -> list[DiagnosisFinding]:
     """Memory, page file and what holds it: a machine out of memory freezes the window (2026-12-01)."""
-    import time
 
     import psutil
 
@@ -147,68 +148,42 @@ def check_resources(_settings) -> list[DiagnosisFinding]:
     ]
 
 
-def summarize_renderer_failures(reports: list[dict], now: float, window_s: float = 24 * 3600) -> dict | None:
-    """The hang reports of the last ``window_s``: count, worst hour, page visibility, lowest free memory."""
-    from datetime import datetime
-
-    hangs = []
-    for r in reports:
-        if r.get("kind") != "hang":
-            continue
-        try:
-            at = datetime.fromisoformat(str(r["at"]).replace("Z", "+00:00")).timestamp()
-        except (KeyError, ValueError):
-            continue
-        if now - at <= window_s:
-            hangs.append((at, r))
-    if not hangs:
-        return None
-    hangs.sort(key=lambda h: h[0])
-    times = [at for at, _ in hangs]
-    worst_hour = max(sum(1 for t in times if 0 <= t - start < 3600) for start in times)
-    free = [r.get("systemMemory", {}).get("free") for _, r in hangs if isinstance(r.get("systemMemory"), dict)]
-    free = [f for f in free if isinstance(f, (int, float))]
-    pages = [((r.get("visibility") or {}).get("page")) for _, r in hangs]
-    return {
-        "count": len(hangs),
-        "worst_hour": worst_hour,
-        "first": hangs[0][1]["at"],
-        "last": hangs[-1][1]["at"],
-        "min_free_mb": round(min(free) / 1024) if free else None,  # systemMemory is in KB
-        "hidden_pages": sum(1 for p in pages if p == "hidden"),
-        "unknown_visibility": sum(1 for p in pages if p is None),
-    }
-
-
 def check_renderer_failures(settings) -> list[DiagnosisFinding]:
-    """The desktop's hang reports (``~/.flow/logs/main_desktop/renderer-failures``): the window freezing
-    and being restarted is invisible to the server log, so read what the shell recorded."""
-    import json
-    import time
-
+    """The window freezing and being restarted is invisible to the server log, so read what the desktop app
+    recorded: how often, at which times, and what the page was doing each time."""
     progress("reading window freeze reports")
-    folder = Path(settings.flow_home) / "logs" / "main_desktop" / "renderer-failures"
-    reports = []
-    for f in sorted(folder.glob("*.json"))[-30:] if folder.is_dir() else []:
-        try:
-            reports.append(json.loads(f.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            continue
-    s = summarize_renderer_failures(reports, time.time())
-    if s is None:
+    hangs = [f for f in window_failures(settings) if f.report.get("kind") == "hang"]
+    if not hangs:
         return []
-    detail = f"{s['count']} freeze(s) between {s['first']} and {s['last']}; up to {s['worst_hour']} within one hour."
-    if s["min_free_mb"] is not None:
-        detail += f" Lowest free memory at a freeze: {s['min_free_mb']} MB."
-    if s["hidden_pages"]:
-        detail += f" {s['hidden_pages']} happened while the page was hidden (window covered)."
+    times = [f.at for f in hangs]
+    worst_hour = max(sum(1 for t in times if 0 <= t - start < 3600) for start in times)
+    free = [(f.report.get("systemMemory") or {}).get("free") for f in hangs]
+    free = [f for f in free if isinstance(f, (int, float))]
+    hidden = sum(1 for f in hangs if (f.report.get("visibility") or {}).get("page") == "hidden")
+    detail = f"{len(hangs)} freeze(s), up to {worst_hour} within one hour."
+    if free:
+        detail += f" Lowest free memory at a freeze: {round(min(free) / 1024)} MB."  # systemMemory is in KB
+    if hidden:
+        detail += f" {hidden} happened while the page was hidden (window covered)."
+    if doubtful := sum(1 for f in hangs if f.doubtful):
+        detail += (
+            f" In {doubtful} the person was not using the window and nothing shows that the page was stuck: probably "
+            "not a freeze, but Flowpad closing a window that was only in the background."
+        )
+    if asked := unanswered(settings):
+        detail += " How often the page did not answer the app's regular check, all week: " + "; ".join(
+            f"{silent} of {total} while {seen}" for seen, (silent, total) in sorted(asked.items(), reverse=True)
+        )
+        detail += "."
+    severity = "error" if worst_hour >= HANG_LOOP_PER_HOUR else "warning"
     return [
         DiagnosisFinding(
             id="G18.renderer_hangs",
-            severity="error" if s["worst_hour"] >= HANG_LOOP_PER_HOUR else "warning",
-            title=f"The Flowpad window froze and was restarted {s['count']} time(s) in the last day",
-            detail=detail,
-            evidence=str(folder),
+            # Older freezes are told, for the person who asks a day later; they are not what is wrong now.
+            severity=severity if time.time() - times[-1] <= 24 * 3600 else "info",
+            title=f"The Flowpad window froze and was restarted {len(hangs)} time(s) in the last 7 days",
+            detail="\n".join([detail, *(f.describe() for f in hangs[-MAX_FAILURES:])]),
+            evidence=str(hangs[-1].path.parent),
         )
     ]
 
@@ -312,7 +287,6 @@ def check_network_errors(settings) -> list[DiagnosisFinding]:
 def failed_calls_finding(entries: list[dict], url: str) -> list[DiagnosisFinding]:
     """One finding for the failed hub calls: a fact for the reader, and a problem once the rules in
     ``cloud_client/network_error_rules`` showed one to the user -- that call is what they are reporting."""
-    import time
 
     if not entries:
         return []

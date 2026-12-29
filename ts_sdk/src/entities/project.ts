@@ -66,6 +66,19 @@ import type {
 } from './project-types';
 export type * from './project-types';
 
+/** Whose version of the lines two people changed stays when a project is published. */
+export enum KeepVersion {
+  Mine = 'mine',
+  Theirs = 'theirs',
+}
+
+/** A shared deployment's public link and invite codes when it moves to a person's own machine: they go on, and open
+ *  that machine, or they end. */
+export enum MoveSharing {
+  Keep = 'keep',
+  Close = 'close',
+}
+
 /** Who a Project share invites beyond the bare people list. */
 export interface ProjectInviteOptions {
   /** Teams (``team-<uuid>``) the backend grants on the hub as one group principal each. */
@@ -590,6 +603,8 @@ export class Project extends APIEntity<Project> {
   origin: GitOrigin | null = null;
   /** When this desktop instance successfully published the Project to Hub. */
   hub_published_at: string | null = null;
+  /** Files of which another member published a change to the same lines changed here; they wait for `keepVersion`. */
+  version_conflicts: string[] = [];
   /** Last UI view mode used in this project (vibe|standard|advanced|dev);
    *  applied on project load so the mode is remembered per project. */
   last_mode: string | null = null;
@@ -645,6 +660,7 @@ export class Project extends APIEntity<Project> {
     const hubOrigin = (entity as { git_origin?: GitOrigin | null }).git_origin;
     this.origin = (entity.origin as GitOrigin | null | undefined) ?? hubOrigin ?? null;
     this.hub_published_at = (entity.hub_published_at as string | null | undefined) ?? null;
+    this.version_conflicts = entity.version_conflicts ?? [];
     this.last_mode = (entity.last_mode as string | null | undefined) ?? null;
     this.locale = (entity.locale as string | null | undefined) ?? null;
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
@@ -813,6 +829,13 @@ export class Project extends APIEntity<Project> {
   async deploy(args: ProjectDeployArgs = {}): Promise<ProjectDeployResult> {
     const body = projectDeployBody(args);
     return (await this.post('deploy', Object.keys(body).length ? body : undefined)) as ProjectDeployResult;
+  }
+
+  /** Publish the project's files, keeping *keep*'s version of the lines someone else changed too
+   *  (`version_conflicts`, or a publish refused as `asset_conflict`). `commitChanges` commits and pushes a git
+   *  project's changes first; without it they are refused (`not_committed`). */
+  async keepVersion(keep: KeepVersion, { commitChanges = false }: { commitChanges?: boolean } = {}): Promise<void> {
+    await this.post('keep-version', { keep, commit_changes: commitChanges });
   }
 
   /**
@@ -1402,6 +1425,14 @@ export class Project extends APIEntity<Project> {
     const actionInfo = new ActionInfo('new-cloud-projects', null, null, 'POST');
     const data = await dataManager.callAction<void, { projects?: NewCloudProjectLink[] }>(actionInfo);
     return data?.projects ?? [];
+  }
+
+  /** Bring what the project's other members published into its folder on this computer (`POST project/<id>/update-files`).
+   *  Answers once the files are there and indexed; `false` when nothing came. */
+  static async updateFiles(projectId: string): Promise<boolean> {
+    const info = new ActionInfo('update-files', Project.type, projectId, 'POST');
+    const data = await dataManager.callAction<undefined, { updated?: boolean }>(info);
+    return data?.updated === true;
   }
 
   /** Mirror a hub project this desktop holds no row for under `name`, and set it up
@@ -2002,6 +2033,9 @@ export interface ProjectDeployArgs {
   nodeId?: string;
   /** The person confirmed moving `deploymentId` to the machine this deploy names; the old one is cleaned after. */
   confirmMove?: boolean;
+  /** `deploymentId` comes to the person's own machine with its public link or invite codes open: what becomes of
+   *  them. The hub refuses the deploy (409 `sharing_open`) without it. */
+  moveSharing?: MoveSharing;
   /** Commit and push the project's changes first, as a step of the deploy; without it a deploy refuses them. */
   commitChanges?: boolean;
   /** The person saw what the machine still lacks (409 `not_ready`) and publishes without it. */
@@ -2044,5 +2078,6 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),
     ...(args.nodeId ? { node_id: args.nodeId } : {}),
     ...(args.confirmMove ? { confirm_move: true } : {}),
+    ...(args.moveSharing ? { move_sharing: args.moveSharing } : {}),
   };
 }

@@ -34,6 +34,7 @@ WEB = (ORIGIN, ORIGIN, RP_ID)
 PRIVILEGED = (
     "run", "cancel", "exists", "read_files", "write_files", "list_dir", "delete_files", "create_folders",
     "set_env", "pty_start", "pty_input", "pty_resize", "pty_close", "shutdown",
+    "tunnel_open", "tunnel_write", "tunnel_read", "tunnel_close",
 )  # fmt: skip
 
 

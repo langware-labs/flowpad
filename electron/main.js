@@ -10,7 +10,7 @@ const { showFailureDialog } = require('./failure-dialog');
 const { createRendererWatchdog } = require('./renderer-watchdog');
 const screenCapture = require('./screen-capture');
 const { createRestartBrake } = require('./restart-brake');
-const { bounded, collectFailureReport, writeFailureReport, listTopProcesses } = require('./hang-report');
+const { bounded, collectFailureReport, describeHang, writeFailureReport, listTopProcesses } = require('./hang-report');
 const { decideOffer, engineChangePolicy, savePendingEngine, markPendingEngineConsented, planAfterDesktopUpdate, createReadyReminder } = require('./update-plan');
 const updateTest = require('./update-test');
 const updateSchedule = require('./update-schedule');
@@ -1789,12 +1789,12 @@ async function askToRestartSlowReturn() {
   return response === 1;
 }
 const rendererWatchdog = createRendererWatchdog({
-  // The page's own visibilityState decides: a covered window is still isVisible(), but its page is hidden
-  // and its heartbeat throttled (the 2026-12-01 restart loop). Unknown (no report yet) counts as visible.
-  onScreen: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
-    && pageVisibility.state !== 'hidden',
+  // Focus decides: a page behind another window may not run at all, so its last visibilityState can still say
+  // `visible`. Unknown (no report yet) counts as visible.
+  inUse: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused() && pageVisibility.state !== 'hidden',
   probe: (ms) => {
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
+    app.getAppMetrics(); // CPU counts from the previous call: without this one, a hang report says 0% for everything
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
   },
   onHang: onRendererHung,
@@ -1894,7 +1894,7 @@ async function recordRendererFailure(kind, detail) {
       },
     });
     const file = writeFailureReport(RENDERER_FAILURES_DIR, report);
-    log.error(`[hang] ${kind} report ${file || '(could not be written)'}${typeof report.jsCallStack === 'string' ? ` — top of stack: ${report.jsCallStack.split('\n').slice(0, 3).join(' | ')}` : ''}`);
+    log.error(`[hang] ${kind} report ${file || '(could not be written)'}${kind === 'hang' ? ` — ${describeHang(report)}` : ''}`);
   } catch (err) {
     log.warn(`[hang] ${kind} report failed: ${err.message}`);
   }
@@ -2145,12 +2145,16 @@ function createWindow() {
   // no dock to bounce); this turns it off the moment the window is focused. No-op
   // on macOS where dock bounce self-clears on focus.
   mainWindow.on('focus', () => {
+    log.info('[window] entered'); // with 'left': whether the person was here when something happened
+    // A page stuck since it was hidden cannot say it is visible again.
+    if (pageVisibility.state === 'hidden') pageVisibility.state = null;
     try {
       mainWindow.flashFrame(false);
     } catch (err) {
       log.warn(`[notify] flashFrame(false) on focus failed: ${err.message}`);
     }
   });
+  mainWindow.on('blur', () => log.info('[window] left'));
 
   // The X does not close the window by itself: it asks to quit, and before-quit
   // asks the user (quit-gate.js). Closing first and asking after would leave

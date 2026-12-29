@@ -140,6 +140,7 @@ def ensure_project_namespace(project) -> None:
     from flow_sdk.assets.project_manifest import ensure_namespace, namespace_seed, read_manifest  # noqa: PLC0415
     from flow_sdk.config import is_hidden_project  # noqa: PLC0415
     from flow_sdk.fs_store.operations import namespace_roots  # noqa: PLC0415
+    from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin  # noqa: PLC0415
     from flow_sdk.fs_store.path_utils import is_indexable_project_folder, is_valid_project_folder  # noqa: PLC0415
 
     mount = _mount_of(project)
@@ -154,7 +155,9 @@ def ensure_project_namespace(project) -> None:
         # Discovery policy only gates creating a namespace, not reading an existing one.
         spec = read_manifest(mount)
         if spec is None or not spec.ns:
-            if not is_indexable_project_folder(mount):
+            # A member's checkout is somebody else's repository, and they name it: a file made here would stop
+            # git from bringing theirs in.
+            if isinstance(project.origin, HubRepoOrigin) or not is_indexable_project_folder(mount):
                 return
             spec = ensure_namespace(mount, namespace_seed(mount))
     except OSError as exc:  # a read-only or vanished checkout is not a startup failure
@@ -356,7 +359,12 @@ async def install_plugin(project, plugin: dict) -> dict:
         raise PublishRefused("already_there", f"{spec.name} is already in this project")
     state = await project.add_dependency(source, name=spec.name, background=True)
     package.turn_on(str(project.id), state.name, package.starts_itself(spec.parts))
-    return {"installed": None, "show": entity_target("project", str(project.id)), "posix_path": "", "id": str(project.id)}
+    return {
+        "installed": None,
+        "show": entity_target("project", str(project.id)),
+        "posix_path": "",
+        "id": str(project.id),
+    }
 
 
 async def install_published(project, request: dict, *, overwrite: bool = False) -> dict:
@@ -452,7 +460,9 @@ async def reflect_manifest_to_hub(project) -> bool:
         return False
     document = spec.to_document() if spec is not None else None
     try:
-        result = await HubProxy.call("POST", "project", str(project.id), "publish_manifest", payload={"manifest": document})
+        result = await HubProxy.call(
+            "POST", "project", str(project.id), "publish_manifest", payload={"manifest": document}
+        )
     except Exception as exc:  # noqa: BLE001 — logged, never raised into the toggle
         logger.info("[project_manifest] hub reflection skipped for %s: %s", project.id, exc)
         return False

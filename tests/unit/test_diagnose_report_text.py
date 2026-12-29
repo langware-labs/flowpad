@@ -49,6 +49,12 @@ def test_an_unknown_cause_with_nothing_written_down_keeps_the_fixed_sentence() -
     assert bottom_line(diagnosis) == "The cause is unclear — Flowpad support can look into it."
 
 
+def test_a_flowpad_cause_is_not_stated_as_proven() -> None:
+    """The diagnosis says whose problem it is; that its cause was only likely never reaches this line."""
+    diagnosis = DiagnosisSpec(status=DiagnosisStatus.NEEDS_ACTION, cause=DiagnosisCause.FLOWPAD, title="Home froze")
+    assert bottom_line(diagnosis) == "This looks like a Flowpad bug — not something in your project."
+
+
 def test_what_the_reporter_printed_reaches_the_diagnosis() -> None:
     from flow_sdk.cli.commands.diagnose_cmd import _merge_agent_into
 

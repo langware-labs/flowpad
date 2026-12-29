@@ -32,6 +32,20 @@ async function bounded(fn, ms, onTimeout = { error: `no answer within ${ms} ms` 
   }
 }
 
+// Electron's call never answers when no JavaScript runs, and answers nothing when it could not read the stack.
+const NO_JS_RAN = 'no JavaScript ran within 3000 ms: the page was inside the browser engine, or waiting';
+const NO_STACK = 'JavaScript was running, but its stack could not be read';
+const stackOrWhy = (stack) => (typeof stack === 'string' && stack.trim() ? stack : { error: NO_STACK });
+
+/** What the page was doing, in one line for the log: the top of its stack or why there is none, and its CPU. */
+function describeHang({ jsCallStack, processes, rendererPid }) {
+  const stack = typeof jsCallStack === 'string'
+    ? `top of stack: ${jsCallStack.trim().split('\n').slice(0, 3).map((l) => l.trim()).join(' | ')}`
+    : `no stack: ${(jsCallStack && jsCallStack.error) || 'not collected'}`;
+  const page = Array.isArray(processes) && processes.find((p) => p.pid === rendererPid);
+  return page && typeof page.cpuPercent === 'number' ? `${stack}; page CPU ${Math.round(page.cpuPercent)}%` : stack;
+}
+
 /**
  * @param {object} o
  * @param {'hang'|'crash'} o.kind
@@ -45,14 +59,15 @@ async function bounded(fn, ms, onTimeout = { error: `no answer within ${ms} ms` 
  * @param {object} [o.lastProcesses]  an earlier listing with its `at`: kept beside the error when the fresh one fails
  */
 async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth, watch, topProcesses, lastProcesses }) {
-  // Metrics first: the CPU numbers belong to the moment of the failure, not to after the waits below.
+  // Metrics first: the CPU numbers belong to the moment of the failure, not to after the waits below. Each is the
+  // share since the previous getAppMetrics() call -- the watchdog's last probe, so it covers the silence itself.
   const processes = safe(() => app.getAppMetrics().map((m) => ({
     pid: m.pid, type: m.type, name: m.name, cpuPercent: m.cpu && m.cpu.percentCPUUsage,
     workingSetKB: m.memory && m.memory.workingSetSize, peakWorkingSetKB: m.memory && m.memory.peakWorkingSetSize,
   })));
   const [jsCallStack, backend, machineProcesses] = await Promise.all([
     // Only a live renderer has a stack; a crashed one has none.
-    kind === 'hang' ? bounded(() => wc.mainFrame.collectJavaScriptCallStack(), 3000) : null,
+    kind === 'hang' ? bounded(() => wc.mainFrame.collectJavaScriptCallStack().then(stackOrWhy), 3000, { error: NO_JS_RAN }) : null,
     backendHealth ? bounded(backendHealth, 3000) : null,
     topProcesses ? bounded(topProcesses, 3000) : null,
   ]);
@@ -155,4 +170,4 @@ function listTopProcesses({ platform = process.platform, run = execFile } = {}) 
   });
 }
 
-module.exports = { bounded, collectFailureReport, writeFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses };
+module.exports = { bounded, collectFailureReport, describeHang, writeFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses };

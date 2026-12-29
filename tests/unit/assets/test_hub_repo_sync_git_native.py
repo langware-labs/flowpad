@@ -18,6 +18,7 @@ from flow_sdk.assets.hub_repo_sync import (
     sync_asset_with_hub,
     sync_project_with_hub,
 )
+from flow_sdk.builtin.faas.git_repo import GitRepo
 
 AUTHOR = GitAuthor(name="Alice", email="alice@example.com", typeid="user-alice")
 
@@ -43,12 +44,16 @@ def world(tmp_path: Path):
     (project / ".gitignore").write_text("node_modules/\n")
     _git(project, "add", "-A")
     _git(project, "commit", "-qm", "first")
-    mirror = HubRepoMirror(root=tmp_path / "mirror", clone_url=str(hub), branch="main", token="hub-token")
+    mirror = HubRepoMirror(
+        root=tmp_path / "mirror", clone_url=str(hub), branch="main", token="hub-token", open_repo=GitRepo.local
+    )
     return hub, project, mirror
 
 
 async def _publish(mirror, project):
-    return await sync_project_with_hub(mirror=mirror, checkout=project, author=AUTHOR, project_typeid="project-1")
+    return (
+        await sync_project_with_hub(mirror=mirror, checkout=project, author=AUTHOR, project_typeid="project-1")
+    ).head_commit
 
 
 async def test_without_a_remote_the_hub_gets_the_persons_own_commits(world):
@@ -104,7 +109,7 @@ async def test_with_a_remote_only_a_pushed_commit_deploys(world, tmp_path):
     assert str(raised.value) == "1 change not committed — commit and push, then deploy"
 
 
-async def test_old_snapshot_commits_are_replaced_but_a_hub_edit_is_not(world, tmp_path):
+async def test_old_snapshot_commits_are_replaced_and_a_hub_edit_is_merged(world, tmp_path):
     hub, project, mirror = world
     other = tmp_path / "other"
     _git(tmp_path, "clone", "-q", str(hub), str(other))
@@ -125,10 +130,9 @@ async def test_old_snapshot_commits_are_replaced_but_a_hub_edit_is_not(world, tm
     (project / "README.md").write_text("diverged\n")
     _git(project, "commit", "-qam", "diverged")
 
-    with pytest.raises(AssetPublishError) as raised:
-        await _publish(mirror, project)
-    assert raised.value.code is AssetPublishCode.ASSET_CONFLICT
-    assert _git(hub, "log", "-1", "--format=%s", "main") == "edited on the hub"
+    assert await _publish(mirror, project) == _git(hub, "rev-parse", "main") == _git(project, "rev-parse", "HEAD")
+    assert _git(hub, "show", "main:README.md") == "diverged"
+    assert (project / "hub.txt").read_text() == "edited on the hub\n"
 
 
 async def test_a_push_the_hub_refuses_says_why_and_is_not_called_a_conflict(world):

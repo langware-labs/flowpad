@@ -71,7 +71,7 @@ def test_freeze_reports_make_one_finding_and_a_loop_is_an_error(tmp_path):
         [(30 * 60, 637280, "hidden"), (20 * 60, 2361696, None), (10 * 60, 900000, "visible")]
     ):
         (folder / f"{i}_hang.json").write_text(json.dumps(_hang(now - ago, free, page)))
-    (folder / "old_hang.json").write_text(json.dumps(_hang(now - 3 * 86400, 1)))  # outside the last day
+    (folder / "old_hang.json").write_text(json.dumps(_hang(now - 8 * 86400, 1)))  # outside the last 7 days
     (folder / "broken_hang.json").write_text("{not json")
 
     (finding,) = _diagnose().check_renderer_failures(SimpleNamespace(flow_home=tmp_path))
@@ -92,6 +92,83 @@ def test_one_freeze_is_a_warning_and_none_is_silent(tmp_path):
     (folder / "a_hang.json").write_text(json.dumps(_hang(time.time() - 60, 4000000)))
     (finding,) = d.check_renderer_failures(settings)
     assert finding.severity == "warning"
+    assert "no stack (the report does not say why)" in finding.detail
+
+
+def test_a_window_closed_in_the_background_is_told_apart_from_a_real_freeze(tmp_path):
+    """2026-12-28: both windows were behind another app. In one nothing showed a stuck page: Flowpad's own check was
+    wrong. In the other the stack was caught: a real freeze, in use or not."""
+    now = time.time()
+    folder = tmp_path / "logs" / "main_desktop" / "renderer-failures"
+    folder.mkdir(parents=True)
+    behind = {"visibility": {"page": "hidden", "windowFocused": False}}
+    wrong = _hang(now - 1200, 4847616) | behind | {"jsCallStack": {"error": "no answer within 3000 ms"}}
+    real = _hang(now - 600, 56416) | behind | {"jsCallStack": "at render (app.js:1:2)"}
+    # A computer that is stuck cannot list its programs: the sample from before the freeze says what filled the memory.
+    sampled = {"families": {"chrome": {"memKB": 1877632}, "node": {"memKB": 2448496}}, "top": [{"name": "WhatsApp"}]}
+    real |= {"rendererPid": 7, "processes": [{"pid": 7, "workingSetKB": 16384}]}
+    real["machineProcesses"] = {"error": "no answer within 3000 ms", "lastSample": sampled}
+    (folder / "1_hang.json").write_text(json.dumps(wrong))
+    (folder / "2_hang.json").write_text(json.dumps(real))
+
+    def sample(ago_s: float, seen: str, page: str) -> str:
+        at = datetime.fromtimestamp(now - ago_s)
+        return f"[{at:%Y-%m-%d %H:%M:%S}.690] [info]  [health] freeMB=1 visibility={seen} restarts10m=0 page={page}\n"
+
+    (folder.parent / "27Dec2026_08_00_00.log").write_text(
+        sample(8 * 86400, "hidden", "no-answer")  # outside the last 7 days
+        + sample(900, "hidden", "no-answer")
+        + sample(600, "hidden", '{"heapMB":89}')
+        + sample(300, "visible", '{"heapMB":89}')
+    )
+
+    (finding,) = _diagnose().check_renderer_failures(SimpleNamespace(flow_home=tmp_path))
+
+    said, *freezes = finding.detail.splitlines()
+    assert "In 1 the person was not using the window and nothing shows that the page was stuck" in said
+    assert "0 of 1 while visible; 1 of 2 while hidden" in said
+    assert all("window not in use, page hidden" in line for line in freezes)
+    assert (
+        "most memory: node 2.3 GB, chrome 1.8 GB, page holds 16 MB in RAM" in freezes[1]
+        and "WhatsApp" not in finding.detail
+    )
+
+
+def test_a_request_carries_the_freeze_of_yesterday_and_the_log_around_it(tmp_path):
+    """The person restarts and asks a day later: the newest log is healthy, the proof is in yesterday's minute."""
+    from flow_sdk.diagnose.app_freezes import failure_logs
+
+    frozen = time.time() - 26 * 3600
+
+    def line(after_s: float, text: str) -> str:
+        return f"{datetime.fromtimestamp(frozen + after_s):%Y-%m-%d %H:%M:%S},000 INFO {text}\n"
+
+    settings = SimpleNamespace(flow_home=tmp_path, logs_dir=tmp_path / "instance")
+    failures, server = tmp_path / "logs" / "main_desktop" / "renderer-failures", settings.logs_dir / "server"
+    failures.mkdir(parents=True)
+    server.mkdir(parents=True)
+    report = _hang(frozen, 900000, "visible") | {
+        "title": "Flowpad: secret plan",
+        "detail": {"silentMs": 20000},
+        "jsCallStack": {"error": "no JavaScript ran within 3000 ms"},
+        "machineProcesses": {"top": [{"name": "WhatsApp"}], "total": 400},
+    }
+    (failures / "a_hang.json").write_text(json.dumps(report))
+    hours_of_noise = "".join(line(s, "quiet " + "x" * 60) for s in range(-20000, -200, 5))
+    (server / "1Jan2026_08_00_00.log").write_text(
+        hours_of_noise
+        + line(-30, "terminal opened token=abcd1234efgh")
+        + "Traceback (most recent call last):\n  File x\nValueError: taken\n"
+        + line(3600, "an hour later")
+    )
+    (server / "2Jan2026_08_00_00.log").write_text(line(26 * 3600 - 5, "healthy now"))
+
+    said, around = failure_logs(settings)
+
+    assert "no stack (no JavaScript ran within 3000 ms)" in said.lines[0]
+    assert "secret plan" not in str(said.lines) and "WhatsApp" not in str(said.lines)
+    assert around.lines[0].endswith("INFO terminal opened token=[redacted]")
+    assert around.lines[1:] == ["Traceback (most recent call last):", "ValueError: taken"]
 
 
 def test_an_exception_is_quoted_not_the_header_of_its_traceback():

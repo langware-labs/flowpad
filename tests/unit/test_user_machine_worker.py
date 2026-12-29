@@ -220,6 +220,31 @@ async def test_unknown_requests_are_refused_not_ignored(tmp_path):
         await _stop(hub, worker, task)
 
 
+async def test_a_tunnel_carries_bytes_both_ways_and_says_when_the_service_hung_up(tmp_path):
+    async def echo_once(reader, writer):
+        writer.write(await reader.read(1024))
+        await writer.drain()
+        writer.close()
+
+    service = await asyncio.start_server(echo_once, "127.0.0.1", 0)
+    port = service.sockets[0].getsockname()[1]
+    hub, worker, task = await _connected_worker(tmp_path)
+    try:
+        await hub.request("tunnel_open", {"tunnel_id": "t1", "port": port})
+        reading = asyncio.create_task(hub.request("tunnel_read", {"tunnel_id": "t1"}))  # asked before there is any
+        sent = bytes(range(256))
+        await hub.request("tunnel_write", {"tunnel_id": "t1", "data": base64.b64encode(sent).decode()})
+        assert base64.b64decode((await reading)["data"]) == sent
+        assert await hub.request("tunnel_read", {"tunnel_id": "t1"}) == {"data": "", "closed": True}
+        with pytest.raises(RuntimeError, match="the tunnel is closed"):
+            await hub.request("tunnel_read", {"tunnel_id": "t1"})
+        service.close()
+        with pytest.raises(RuntimeError):
+            await hub.request("tunnel_open", {"tunnel_id": "t2", "port": port})
+    finally:
+        await _stop(hub, worker, task)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="PTY is POSIX-only")
 async def test_every_hub_command_is_shown_with_its_pty_session_but_never_keystrokes(tmp_path):
     lines: list[str] = []

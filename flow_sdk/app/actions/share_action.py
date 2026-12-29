@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from flow_sdk.actions import action
+from flow_sdk.assets.git_publish import AssetPublishError
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.project import Project, ProjectInviteRoleError, share_team_ref
 from flow_sdk.cloud_client.shared.errors import HubError
@@ -48,6 +49,13 @@ def _local_mode_share_blocked() -> bool:
     from flow_sdk.instance_settings.privacy_mode import is_local_mode  # noqa: PLC0415
 
     return is_local_mode()
+
+
+def _publish_refused(exc: AssetPublishError) -> ApiFailResponse:
+    """A publish that was refused, as itself: its code and data are what the UI offers the way out from."""
+    return ApiFailResponse(
+        status_code=exc.status_code, message=exc.actionable, data={"code": str(exc.code), **exc.data}
+    )
 
 
 # The roles a share invite may grant — one global list, served by ``share-roles``.
@@ -172,17 +180,12 @@ async def share_entity() -> ApiResponse:
             )
         if not request_info.someone_typeid:
             raise HTTPException(status_code=401, detail="share: authenticated user required")
-        from flow_sdk.assets.git_publish import AssetPublishError
         from flow_sdk.builtin.asset_publishing import publish_git_asset
 
         try:
-            result = await publish_git_asset(entity, request_info.someone_typeid)
+            result = await publish_git_asset(entity, request_info.someone_typeid, on_conflict=share_request.keep)
         except AssetPublishError as exc:
-            return ApiFailResponse(
-                status_code=exc.status_code,
-                message=exc.actionable,
-                data={"code": str(exc.code), **exc.data},
-            )
+            return _publish_refused(exc)
         return ApiSuccessResponse(data=result.model_dump(mode="json"))
 
     # Conversation and Project both fan out one MembershipRequest per recipient,
@@ -217,6 +220,8 @@ async def share_entity() -> ApiResponse:
             message=str(exc),
             data={"code": "invalid_role"},
         )
+    except AssetPublishError as exc:  # ``via=hub_repo`` pushes the project's files: a version to choose, a refusal
+        return _publish_refused(exc)
     except HubError as exc:  # the hub's own answer (409 id_taken, 403, offline) reaches the caller as itself
         logger.warning("[share] %s %s failed: %s", entity.get_type(), entity.id, exc)
         prefix = "Could not invite" if project_invite_only else "Could not share"
