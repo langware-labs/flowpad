@@ -19839,7 +19839,7 @@ msgstr "שעות"
 msgid "Hover over a tag to edit it"
 msgstr ""
 
-#: src/components/ask/AskForm.tsx
+#: src/components/ask/AskGuide.tsx
 msgid "How do I get it?"
 msgstr "איך משיגים את זה?"
 
@@ -19891,8 +19891,9 @@ msgstr "כיצד מצבי הפרטיות פועלים"
 msgid "How should it connect to {0}?"
 msgstr "איך להתחבר אל {0}?"
 
-#~ msgid "How should it connect to {title}?"
-#~ msgstr "איך לחבר אותו אל {title}?"
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "How should it connect to {title}?"
+msgstr "איך לחבר אותו אל {title}?"
 
 #: src/components/data-sources/source-parts.tsx
 msgid "How to finish setup"
@@ -22951,6 +22952,7 @@ msgstr "טוען..."
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ConversationView.tsx
 #: src/components/data-sources/ChoiceField.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/file-preview/FilePreviewSheet.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -41717,6 +41719,7 @@ msgid "The shared standard has no subagents."
 msgstr "בתקן המשותף אין תת־סוכנים."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "ההתחברות לא הושלמה."

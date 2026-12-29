@@ -815,10 +815,15 @@ async def test_verify_passes_when_the_channel_reads(serve):
 
 
 async def test_verify_names_a_channel_still_waiting_on_an_invite(serve):
-    serve([{"ok": False, "error": "not_in_channel"}])
+    outside = {"ok": False, "error": "not_in_channel"}
+    serve([outside, {"ok": True, "user": "counter", "user_id": "U1", "bot_id": "B1"}])
     verdict = await DataDriver.loaded("slack").verify(_source())
     assert verdict.ready is False and verdict.pending == (CHANNEL,) and CHANNEL in verdict.detail
+    assert "`/invite @counter`" in verdict.detail  # its own name, ready to copy
     assert not verdict.refused  # the token is fine: an invite is owed, not a new token
+
+    serve([outside, {"ok": True, "user": "dana", "user_id": "U2"}])  # a person joins; nobody invites them as a bot
+    assert "Join it" in (await DataDriver.loaded("slack").verify(_source())).detail
 
 
 async def test_verify_separates_a_missing_scope_from_a_missing_invite(serve, monkeypatch):

@@ -13,6 +13,7 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { cn } from '@src/lib/utils';
 
 /**
@@ -105,7 +106,9 @@ function SetupNodeRow({ node, depth, waiting = '' }: { node: SetupNodeResult; de
           ) : (
             node.detail &&
             node.state !== 'done' && (
-              <span className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{node.detail}</span>
+              <span className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                <NodeDetail detail={node.detail} />
+              </span>
             )
           )}
         </span>
@@ -113,6 +116,24 @@ function SetupNodeRow({ node, depth, waiting = '' }: { node: SetupNodeResult; de
       {!node.shared &&
         node.children.map((child) => <SetupNodeRow key={child.id} node={child} depth={depth + 1} waiting={waiting} />)}
     </>
+  );
+}
+
+/** Why a node is not done, as its check says it: what it writes in `backticks` is to be typed elsewhere, so it copies. */
+function NodeDetail({ detail }: { detail: string }) {
+  return detail.split(/`([^`\n]+)`/).map((part, i) =>
+    i % 2 ? (
+      <CopyButton
+        key={i}
+        value={part}
+        testId="setup-detail-copy"
+        className="mx-0.5 inline-flex rounded bg-muted px-1.5 py-0.5 text-foreground hover:bg-muted/70"
+      >
+        <code>{part}</code>
+      </CopyButton>
+    ) : (
+      part
+    ),
   );
 }
 

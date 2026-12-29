@@ -33,6 +33,8 @@ export function ChoiceField({
   field,
   provider,
   config,
+  offer,
+  owner,
   picked,
   onPicked,
   fallback,
@@ -51,6 +53,10 @@ export function ChoiceField({
   provider: string;
   /** The draft config so far — GCS cannot list buckets without its `project`. */
   config: Record<string, unknown>;
+  /** The driver's choice the source is being made from (`DriverOffer.key`): the list is read with its sign-in. */
+  offer?: string;
+  /** Whose the source will be: an agent's list is read with what its project holds. */
+  owner?: string;
   picked: DataSourceChoice[];
   onPicked: (choices: DataSourceChoice[]) => void;
   /** The ordinary input this field would have had. Rendered INSTEAD of the picker when
@@ -68,13 +74,13 @@ export function ChoiceField({
   const load = useCallback(async () => {
     setFetch({ status: 'loading' });
     try {
-      const next = nextFetch(await DataSource.choices(provider, fieldKey, config));
+      const next = nextFetch(await DataSource.choices(provider, fieldKey, config, offer, owner));
       if (next.status === 'ready') setListed(next.choices);
       setFetch(next);
     } catch (error) {
       setFetch(failedFetch(error));
     }
-  }, [provider, fieldKey, config]);
+  }, [provider, fieldKey, config, offer, owner]);
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);

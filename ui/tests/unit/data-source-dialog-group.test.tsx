@@ -32,6 +32,7 @@ vi.mock('@src/components/quick-create/QuickCreatePanel', () => ({
 }));
 
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { sourceChoices } from '@src/components/data-sources/use-source-specs';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
@@ -200,5 +201,74 @@ describe("a driver's offered channel", () => {
     // What the tile asks for is required, though the driver's own form does not require it.
     fireEvent.click(screen.getByRole('button', { name: /^(Add|Connect)/ }));
     expect(screen.getByText('Browser is required.')).toBeInTheDocument();
+  });
+});
+
+describe("a way to connect the driver's own channel", () => {
+  const dependencies = { chat: { credential: 'chat_bot', vars: { TOKEN: 'BOT_TOKEN' } } };
+  const offer = {
+    key: 'bot',
+    title: 'Your own bot',
+    fields: ['channel'],
+    hints: { channel: 'Where your bot answers.' },
+    dependencies,
+  };
+  const chat = spec({
+    name: 'chat',
+    title: 'Chat',
+    offers: [offer],
+    config: {
+      channel: { type: FieldType.TEXT, label: 'Channel', hint: 'Empty: everything.' },
+      other: { type: FieldType.TEXT, label: 'Other' },
+    },
+    config_schema: { properties: { channel: { default: '' } } },
+  } as never);
+
+  it('is never a tile; it signs in first, its form asks only its fields, and the source keeps its own sign-in', async () => {
+    hoisted.specs = [chat];
+    const token = { value: 'BOT_TOKEN', label: 'Bot token', hint: '', secret: true, file: false, command: '' };
+    const asked = { ways: [token], guide: 'Make an app.', refused: '' };
+    const signIn = vi
+      .spyOn(DataSource, 'signIn')
+      .mockResolvedValueOnce(asked)
+      .mockResolvedValueOnce({ ...asked, refused: 'invalid_auth' })
+      .mockResolvedValue({ ...asked, ways: [] });
+    expect(sourceChoices([chat]).map((c) => c.key)).toEqual(['chat']);
+    const saved: DataSource[] = [];
+    vi.spyOn(DataSource.prototype, 'save').mockImplementation(function (this: DataSource) {
+      saved.push(this);
+      return Promise.resolve(this);
+    });
+    render(
+      <TooltipProvider>
+        <DataSourceDialog
+          open
+          onOpenChange={vi.fn()}
+          owner={new TypeId(Agent.type, AGENT_ID)}
+          initial={{ key: 'chat', label: 'Chat', iconName: '', spec: chat, offer, picked: true }}
+          variant="channel"
+        />
+      </TooltipProvider>,
+    );
+    const give = async (value: string) => {
+      fireEvent.change(await screen.findByTestId('ask-choice-input'), { target: { value } });
+      fireEvent.click(screen.getByTestId('ask-choice-submit'));
+    };
+    await give('typo');
+    expect(await screen.findByText('invalid_auth')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Channel/)).toBeNull(); // no field before the sign-in its list is read with
+    await give('good');
+    expect(await screen.findByLabelText(/Data source name/)).toHaveValue('Chat');
+    expect(signIn).toHaveBeenLastCalledWith('chat', 'bot', `agent-${AGENT_ID}`, 'BOT_TOKEN=good');
+    expect(screen.queryByLabelText(/Other/)).toBeNull();
+    expect(screen.getByLabelText(/Channel\s*\*/)).toHaveValue(''); // starts empty, so it is marked required
+    expect(screen.getByText('Where your bot answers.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+    expect(saved).toEqual([]); // the channel is required
+    fireEvent.change(screen.getByLabelText(/Channel/), { target: { value: 'C1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ provider: 'chat', config: { channel: 'C1' }, dependencies });
   });
 });

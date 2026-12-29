@@ -19839,7 +19839,7 @@ msgstr "hours"
 msgid "Hover over a tag to edit it"
 msgstr "Hover over a tag to edit it"
 
-#: src/components/ask/AskForm.tsx
+#: src/components/ask/AskGuide.tsx
 msgid "How do I get it?"
 msgstr "How do I get it?"
 
@@ -19891,8 +19891,9 @@ msgstr "How privacy modes work"
 msgid "How should it connect to {0}?"
 msgstr "How should it connect to {0}?"
 
-#~ msgid "How should it connect to {title}?"
-#~ msgstr "How should it connect to {title}?"
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "How should it connect to {title}?"
+msgstr "How should it connect to {title}?"
 
 #: src/components/data-sources/source-parts.tsx
 msgid "How to finish setup"
@@ -22951,6 +22952,7 @@ msgstr "Loading..."
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ConversationView.tsx
 #: src/components/data-sources/ChoiceField.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/file-preview/FilePreviewSheet.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -41717,6 +41719,7 @@ msgid "The shared standard has no subagents."
 msgstr "The shared standard has no subagents."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "The sign-in did not finish."

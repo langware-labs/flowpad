@@ -11,7 +11,8 @@
 import { ActionInfo } from '../models/ActionInfo';
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import type { SetupStageState } from './data-driver';
+import type { AskChoice } from './compute-op';
+import type { DriverDependency, SetupStageState } from './data-driver';
 import type { ProjectSetupRun } from './project';
 import type { CalendarAnswer } from './source-item';
 import type { ChannelRouteClaim } from './inbound-webhook';
@@ -57,6 +58,8 @@ export interface IDataSource extends IEntity {
   allowed_senders?: string[];
   open_to_all?: boolean;
   config?: Record<string, unknown>;
+  /** What it needs in place of its driver's entry of the same name: its own sign-in (`DriverOffer.dependencies`). */
+  dependencies?: Record<string, DriverDependency>;
   status?: SourceStatus;
   setup_detail?: string;
   setup_needs?: SetupNeed[];
@@ -143,6 +146,16 @@ export interface DataSourceChoice {
   id: string;
   name: string;
   detail?: string;
+}
+
+/** What a person gives for the sign-in of a source being made, before its form (`SignInQuestionSpec`). */
+export interface SignInQuestion {
+  /** The ways to answer; none: it is signed in. */
+  ways: AskChoice[];
+  /** How a person gets what is typed (markdown); empty for a sign-in. */
+  guide: string;
+  /** Why it is asked again: the provider refused what is held, in its own words. */
+  refused: string;
 }
 
 /** One field's offer: what can be picked, or why nothing can. Mirrors `ChoiceSet`. */
@@ -326,10 +339,22 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     provider: string,
     field: string,
     config: Record<string, unknown> = {},
+    /** The driver's choice the source is being made from (`DriverOffer.key`): listed with its own sign-in. */
+    offer = '',
+    /** Whose the source will be: an agent's is listed with what its project holds. */
+    owner: string | null = null,
   ): Promise<DataSourceChoiceSet> {
     const info = new ActionInfo('choices', DataSource.type, null, 'POST');
-    info.bodyParameters = { provider, field, config };
+    info.bodyParameters = { provider, field, config, offer, owner };
     return dataManager.callAction<unknown, DataSourceChoiceSet>(info);
+  }
+
+  /** What is still to give for the sign-in of a source being made from `provider`'s choice `offer`, storing `answer`
+   *  (what the picked way was answered with) first. POST: the answer holds a secret. */
+  static async signIn(provider: string, offer: string, owner: string | null, answer = ''): Promise<SignInQuestion> {
+    const info = new ActionInfo('sign_in', DataSource.type, null, 'POST');
+    info.bodyParameters = { provider, offer, owner, answer };
+    return dataManager.callAction<unknown, SignInQuestion>(info);
   }
 
   /**

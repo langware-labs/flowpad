@@ -844,11 +844,7 @@ class SlackSource(MessageSource):
         history = await self._api("conversations.history", {"channel": key, "limit": 1})
         error = str(history.get("error") or "")
         if error in NOT_A_MEMBER | NO_SUCH_CHANNEL:
-            return Verdict(
-                ready=False,
-                detail=f"Invite the bot to #{label} (`/invite @<bot>`), then press Verify again.",
-                pending=(key,),
-            )
+            return Verdict(ready=False, detail=await self._how_to_join(label), pending=(key,))
         if error == "missing_scope":
             return self._missing_scope(
                 history,
@@ -858,6 +854,14 @@ class SlackSource(MessageSource):
         if error:
             return Verdict(ready=False, detail=f"Slack refused the request: {error}")
         return Verdict(ready=True, detail=f"Reading #{label}.")
+
+    async def _how_to_join(self, label: str) -> str:
+        """What gets the source into channel ``label``: for a bot, the command to send there, with its own name."""
+        me = await self._api("auth.test", {})
+        if me.get("user") and not me.get("bot_id"):
+            return f"You are not in #{label}. Join it in Slack, then try again."
+        command = f": send `/invite @{me['user']}` there" if me.get("user") else ""
+        return f"Invite the bot to #{label} in Slack{command}, then try again."
 
     async def _verify_everything(self) -> Verdict:
         me = await self._api("auth.test", {})
