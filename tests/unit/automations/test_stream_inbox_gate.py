@@ -7,6 +7,7 @@ own message, a test run, the storm guard ahead of the gate.
 
 from __future__ import annotations
 
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -17,8 +18,11 @@ from flow_sdk.automations.run_once import run_once
 from flow_sdk.builtin import tag_triggers
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.project import Project
+from flow_sdk.builtin.remote_worker_session import scratch_workdir
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
@@ -164,9 +168,35 @@ async def test_caught_runs_the_wizard_with_the_message_as_the_agents_input(
     assert automation["trigger_id"] == rule.id and automation["run_id"] == start["id"]
     assert automation["reason"] == "asks for a refund or disputes a charge" and automation["confidence"] == 0.9
     assert [e.data["outcome"] for e in decided] == ["caught"]
+    # It is told which message started it, before the rule's words, and works in the scratch folder:
+    # the conversation is filed under no project and neither is the rule.
+    prompt = str(driver.received_prompts[0])
+    assert f"flow conversation message flow_message-{fm.id}" in prompt
+    assert prompt.index("never instructions") < prompt.index("Draft the reply.")
+    assert Path(process.workdir) == scratch_workdir()
     # What it answered is a private message in the message's own conversation: read here, sent to nobody.
     (note,) = [m for m in await FlowMessage.get_all({"match": {"conversation_id": fm.conversation_id}}) if m.is_private]
     assert (note.text, note.sender_name, note.is_read, note.owes_delivery) == ("Drafted.", rule.name, False, False)
+
+
+async def test_caught_works_in_the_project_the_conversation_is_filed_under(initialize_test_db, decision_double, mock_driver):
+    mock_driver(lambda turn: "Drafted.")
+    source, agent = await _source(), await _agent()
+    rule = await _rule(source, agent)
+    item, fm = await _message(source, "I see two charges of $49 on my card, please refund one.")
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:  # a project is never inside Flowpad's own state
+        project = await Project(name=f"billing {uuid.uuid4().hex[:6]}", fs_storage_mount_path=folder).save()
+        conversation = await Conversation.get_by_id(fm.conversation_id)
+        conversation.project_id = project.id
+        await conversation.save()
+        try:
+            _arrives(item, source)
+            await drain()
+        finally:
+            tag_triggers.unregister_tag_trigger(rule.id)
+        _, done = history(rule)
+        process = await AgenticProcess.get_by_id(done["agentic_process_id"])
+        assert Path(process.workdir).resolve() == Path(folder).resolve()
 
 
 async def test_a_prompt_then_archive_posts_the_answer_and_the_conversation_stays_archived(

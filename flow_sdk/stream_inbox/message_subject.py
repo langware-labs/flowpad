@@ -10,7 +10,8 @@ Flowpad conversation is a person too — only OUR user ids are "own".
 from __future__ import annotations
 
 import logging
-from typing import Any, ClassVar
+from pathlib import Path
+from typing import Any, ClassVar, Optional
 
 from flow_sdk.automations.decision_subjects import NotCaught
 from flow_sdk.schema.data_spec.compute_op_spec import LaunchContext
@@ -57,6 +58,28 @@ class MessageSubject:
             shared_context_entities=chips,
             target_typeid_str=f"conversation-{state.conversation_id}" if state.conversation_id else "",
         )
+
+    async def workdir(self, state: MessageState) -> Optional[Path]:
+        """The project folder the message's conversation is filed under, when it has one here."""
+        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+        from flow_sdk.builtin.remote_worker_session import project_folder  # noqa: PLC0415
+
+        conversation = await Conversation.get_by_id(state.conversation_id) if state.conversation_id else None
+        folder = await project_folder(getattr(conversation, "project_id", None))
+        return Path(folder) if folder else None
+
+    def brief(self, state: MessageState) -> str:
+        """Which message started the run and how to read it, with the read commands a manual start from
+        the message gives (`buildMessageStartPrompt` in the UI)."""
+        if not state.message_id:
+            return ""
+        message = f"flow_message-{state.message_id}"
+        said = (f"This run started because the message {message} arrived; that message is what it is about. "
+                f"Read it in full with its attachments: `flow conversation message {message}`.")
+        if state.conversation_id:
+            said += (" For background only, read what led up to it with "
+                     f"`flow conversation show conversation-{state.conversation_id} --last 30`.")
+        return said
 
     async def recent(self, trigger: Any, limit: int) -> list[MessageState]:
         """Recent inbound messages on the rule's sources (every source when it names none)."""

@@ -13,6 +13,7 @@ rule being written (no event yet, only a pattern) finds its subject too.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from flow_sdk.schema.data_spec.compute_op_spec import LaunchContext
@@ -53,6 +54,12 @@ class DecisionSubject(Protocol):
 
     def launch_context(self, state: DataSpec) -> LaunchContext:
         """How an agent's session is keyed and chipped for this state."""
+
+    async def workdir(self, state: DataSpec) -> Optional[Path]:
+        """The folder an agent works in for this state (a message's conversation's project), or None."""
+
+    def brief(self, state: DataSpec) -> str:
+        """What an agent is told before the rule's own words: what this state is and how to read it."""
 
     async def recent(self, trigger: Any, limit: int) -> list[DataSpec]:
         """Recent states a rule like ``trigger`` would be asked about, newest first."""
