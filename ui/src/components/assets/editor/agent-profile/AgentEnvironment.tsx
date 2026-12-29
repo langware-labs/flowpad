@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
+import { withVersionChoice } from '@src/components/version-choice/version-choice';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
@@ -295,7 +296,7 @@ interface MachinesDialogProps {
 
 /** Publish this computer's version of the agent, then bring every one of its *deployments* to it. */
 async function updateAll([first, ...rest]: Deployment[]) {
-  await first.update({ publish: true, commitChanges: true, now: true });
+  await withVersionChoice(() => first.update({ publish: true, commitChanges: true, now: true }));
   await Promise.all(rest.map((d) => d.update({ now: true })));
 }
 

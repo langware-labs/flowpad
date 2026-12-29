@@ -1,7 +1,7 @@
 'use strict';
 
 /*
- * Tests for ./renderer-watchdog.js — silence while on screen, confirmed by consecutive failed probes, is a hang.
+ * Tests for ./renderer-watchdog.js — silence while in use, confirmed by consecutive failed probes, is a hang.
  * Run: `node electron/renderer-watchdog.test.js` (exits non-zero on failure).
  */
 
@@ -11,13 +11,13 @@ const { createRendererWatchdog } = require('./renderer-watchdog');
 let passed = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); passed++; };
 
-function make({ probeAnswers = false, screen = () => true } = {}) {
+function make({ probeAnswers = false, inUse = () => true } = {}) {
   let clock = 0;
   const hangs = [];
   const recovered = [];
   const probes = [];
   const wd = createRendererWatchdog({
-    onScreen: screen,
+    inUse,
     probe: async (ms) => { probes.push(ms); return Array.isArray(probeAnswers) ? probeAnswers.shift() : probeAnswers; },
     onHang: (i) => hangs.push(i),
     onRecovered: (i) => recovered.push(i),
@@ -68,13 +68,15 @@ function make({ probeAnswers = false, screen = () => true } = {}) {
     eq(hangs.length, 0, 'a probe that answers is throttling, not a hang');
   }
   {
-    let visible = false;
-    const { wd, hangs, probes, advance } = make({ screen: () => visible });
+    let inUse = false;
+    const { wd, hangs, probes, advance } = make({ inUse: () => inUse });
     wd.arm();
     await advance(60); await wd._tick();
-    eq([hangs.length, probes.length], [0, 0], 'off screen, silence is not counted');
-    visible = true; await advance(5); await wd._tick();
-    eq(hangs.length, 0, 'the clock restarts when the window is back on screen');
+    eq([hangs.length, probes.length], [0, 0], 'out of use, silence is not counted');
+    inUse = true; await advance(5); await wd._tick();
+    eq(hangs.length, 0, 'the clock restarts when the person comes back');
+    for (let i = 0; i < 4; i++) { await advance(2); await wd._tick(); }
+    eq(hangs.length, 1, 'a page still stuck after that is a hang');
   }
   {
     const { wd, hangs, advance } = make();
@@ -92,11 +94,11 @@ function make({ probeAnswers = false, screen = () => true } = {}) {
     eq([probes.length, hangs.length], [1, 0], 'unresponsive with an answering page is not a hang');
   }
   {
-    // A covered window: shown and not minimized, but its page is hidden, so onScreen() is false.
-    const { wd, hangs, probes, advance } = make({ screen: () => false });
-    wd.arm();
-    for (let i = 0; i < 10; i++) { await advance(60); await wd._tick(); }
-    eq([hangs.length, probes.length], [0, 0], 'a hidden page (covered window) is never probed or killed');
+    // The person leaves while the last probe waits.
+    const answers = [true, true, true, false];
+    const { wd, hangs, probes } = make({ inUse: () => answers.shift() });
+    wd.arm(); wd.suspect('unresponsive'); await wd._tick(); await wd._tick();
+    eq([hangs.length, probes.length], [0, 2], 'a window left during the last probe is not killed');
   }
   {
     // A slow but alive page: the probes time out, but heartbeats keep arriving while they wait.
@@ -104,7 +106,7 @@ function make({ probeAnswers = false, screen = () => true } = {}) {
     const hangs = [];
     let wd;
     wd = createRendererWatchdog({
-      onScreen: () => true,
+      inUse: () => true,
       probe: async () => { clock += 1; wd.beat(); return false; }, // a beat lands mid-probe
       onHang: (i) => hangs.push(i),
       silenceMs: 10, probeMs: 3, now: () => clock,
@@ -129,7 +131,7 @@ function make({ probeAnswers = false, screen = () => true } = {}) {
     let sleep = 600;
     const hangs = [];
     const wd = createRendererWatchdog({
-      onScreen: () => true,
+      inUse: () => true,
       probe: async () => { clock += sleep; sleep = 0; return false; },
       onHang: (i) => hangs.push(i),
       silenceMs: 10, probeMs: 3, now: () => clock,

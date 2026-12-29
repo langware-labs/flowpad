@@ -167,18 +167,6 @@ export enum FlowMessageKind {
 /** The file a diagnosis message carries once shared -- re-derives the kind when the hub drops it. */
 export const DIAGNOSIS_FILE = 'diagnosis.value.json';
 
-/** What a help request's last line says while its diagnosis is still coming. The backend writes these words
- *  (``ask_for_help_action.py``: ``DIAGNOSIS_LINE`` + ``_ON_ITS_WAY``); ``test_diagnosis_line_parity.py`` keeps them equal. */
-export const DIAGNOSIS_ON_ITS_WAY = 'on its way';
-const DIAGNOSIS_PENDING = `Diagnosis: ${DIAGNOSIS_ON_ITS_WAY}`;
-
-/** A help request's text once its diagnosis came as a message of its own: the line that still says it is on its
- *  way says what was found instead. Any other text is returned as it is. */
-export function withDiagnosisFound(text: string, found: string | null | undefined): string {
-  if (!found || !text.endsWith(DIAGNOSIS_PENDING)) return text;
-  return text.slice(0, -DIAGNOSIS_ON_ITS_WAY.length) + found;
-}
-
 /** The file every help request carries -- what marks it as one on every machine (the hub drops ``kind``).
  *  Mirrors flow_sdk.builtin.flow_message.HELP_REQUEST_FILE. Plumbing: never shown as an attachment. */
 export const HELP_REQUEST_FILE = 'help_request.value.json';
@@ -395,6 +383,8 @@ export interface IMessageInvite {
   target_name?: string | null;
   roles?: string[];
   resolved_at?: string | null;
+  /** What was shared, when it is an asset of the target project (an agent). */
+  opens?: { type: string; id: string; name?: string | null } | null;
 }
 
 export interface MessageTagAssignment {

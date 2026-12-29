@@ -37,11 +37,6 @@ export function openVisitorSandbox(agentId: string, code?: string, anonymous = B
 /** The hub asks for a code: the agent is in invite-code mode. */
 const codeRequired = (e: unknown) => errorStatus(e) === 401 && /code required/i.test(errorDetail(e));
 
-/**
- * `/open-pc/<agent id>` — a visitor's way into an agent's public deployment. Link mode opens straight away;
- * code mode asks for the invite code, and the same code always opens the same sandbox. Signed-out on purpose
- * (`anonymous-entry.ts`): no sign-in is ever offered. The answer is the box's gated url, followed once.
- */
 /** The hub's `data.reason` on a refused open (`full` | `closed` | `not_ready`), if it gave one. */
 export function refusalReason(e: unknown): string | null {
   const body = (e as { response?: { data?: { data?: { reason?: unknown } } } } | null)?.response?.data;
@@ -49,6 +44,12 @@ export function refusalReason(e: unknown): string | null {
   return typeof reason === 'string' ? reason : null;
 }
 
+/**
+ * `/open-pc/<agent id>` — a visitor's way into an agent's public deployment. Link mode opens straight away;
+ * code mode asks for the invite code, and the same code always opens the same sandbox. Signed-out on purpose
+ * (`anonymous-entry.ts`): no sign-in is ever offered. The answer is the box's gated url, followed once. Which box is
+ * the deployment's to say: one of the visitor's own (private), or the one everybody enters (shared).
+ */
 export default function OpenPcLanding() {
   const { t } = useLingui();
   // Trimmed: a copied or clicked link can carry a trailing newline (`%0A`), which the hub reads as another id.
@@ -137,7 +138,7 @@ export default function OpenPcLanding() {
             {name || <Trans>Open your sandbox</Trans>}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            <Trans>A sandbox of your own, ready in about a minute.</Trans>
+            <Trans>Ready in about a minute.</Trans>
           </p>
 
           {askCode && (

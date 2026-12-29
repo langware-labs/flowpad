@@ -188,6 +188,7 @@ export interface IProject extends IEntity {
   origin?: GitOrigin | null;
   git_origin?: GitOrigin | null;
   hub_published_at?: string | null;
+  version_conflicts?: string[];
   last_mode?: string | null;
   locale?: string | null;
   session_code?: string | null;

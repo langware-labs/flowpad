@@ -27,7 +27,6 @@ import { useActivitySpec } from '@src/store/activity-store';
 import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
 import { AgentViewers } from './AgentViewers';
 import { ShareDeploymentDialog } from './ShareDeploymentDialog';
-import { SharePeopleDialog } from './SharePeopleDialog';
 import { isPublicPlace, useAgentPlaces } from './use-agent-places';
 
 export function AgentPublished({
@@ -112,17 +111,12 @@ export function AgentPublished({
       )}
       <SharedBefore agent={agent} />
       <AgentViewers agent={agent} />
-      {sharing &&
-        (sharing.agent_mode === AgentMode.Private ? (
-          <ShareDeploymentDialog agent={agent} deployment={sharing} onClose={() => setSharing(null)} />
-        ) : (
-          <SharePeopleDialog deployment={sharing} onClose={() => setSharing(null)} />
-        ))}
+      {sharing && <ShareDeploymentDialog agent={agent} deployment={sharing} onClose={() => setSharing(null)} />}
     </section>
   );
 }
 
-/** Codes and a link given out with no private deployment behind them keep working: here they are managed. */
+/** Codes and a link given out with no deployment behind them keep working: here they are managed. */
 function SharedBefore({ agent }: { agent: Agent }) {
   const [shared, setShared] = useState(false);
   const [open, setOpen] = useState(false);
@@ -209,7 +203,7 @@ function PublishedCard({
             key: 'share',
             label: t`Share`,
             onSelect: onShare,
-            // A shared one is given to people by name, which is its owner's to do.
+            // Adding people to the one machine everyone shares is its owner's to do.
             allowed: deployment.agent_mode === AgentMode.Private || canDo(deployment, 'members') !== false,
             primary: true,
           },

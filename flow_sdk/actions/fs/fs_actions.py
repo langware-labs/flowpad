@@ -388,7 +388,6 @@ async def fetch_remote_entity_file(typeid, vfs_path: str, storage: "LocalStorage
     if typeid is None or not getattr(typeid, "id", None) or not getattr(typeid, "type", None):
         return False
     try:
-
         from flow_sdk.builtin.flow_message import BODY_FILENAME
         from flow_sdk.cloud_client.hub_proxy import HubProxy
         from flow_sdk.cloud_client.transport.hub_http import hub_base_url
@@ -544,6 +543,7 @@ async def watch_file(request_info: RequestInfo, fs_info: EntityFSReqInfo, *, on:
     was watched by. POST body ``{connection_id}``. See ``file_watch``."""
     from flow_sdk.actions.fs.file_watch import keep_row_current, unwatch_file  # noqa: PLC0415
     from flow_sdk.actions.fs.file_watch import watch_file as start_watch  # noqa: PLC0415
+    from flow_sdk.assets.entity_document import document_files  # noqa: PLC0415
     from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
     if request_info.method != "post":
@@ -559,10 +559,12 @@ async def watch_file(request_info: RequestInfo, fs_info: EntityFSReqInfo, *, on:
     if on:
         if not os.path.isfile(local):
             return ApiFailResponse(message=f"no such file: {local}", data={"error_code": "NOT_FOUND"})
-        start_watch(connection_id, local, entity, path)
+        for file in document_files(local):
+            start_watch(connection_id, file, entity, path)
         create_detached_task(keep_row_current(local), name="file-watch:row")  # edited while nobody had it open
     else:
-        unwatch_file(connection_id, local, entity, path)
+        for file in document_files(local):
+            unwatch_file(connection_id, file, entity, path)
     return ApiSuccessResponse(data=True)
 
 
@@ -901,16 +903,28 @@ async def document(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> ApiRe
             patch = DocumentPatch.model_validate(values)
             real_path = local
             if real_path is None:
-                return ApiFailResponse(message="Storage does not support conditional document writes", status_code=501,
-                                       data={"code": "conditional_write_unsupported"})
+                return ApiFailResponse(
+                    message="Storage does not support conditional document writes",
+                    status_code=501,
+                    data={"code": "conditional_write_unsupported"},
+                )
             async with AsyncExitStack() as edit:
                 if entity_info is not None and entity_info.document_edit_context is not None:
                     await edit.enter_async_context(entity_info.document_edit_context(real_path, patch))
                 version_context = await prepare_document_version(real_path)
-                version_base = (version_context[4] if version_context is not None and
-                                Path(version_context[3]).resolve() == Path(real_path).resolve() else None)
-                result = await asyncio.to_thread(update_document, real_path, patch, expected_revision=expected,
-                                                 version_base=version_base, info=entity_info)
+                version_base = (
+                    version_context[4]
+                    if version_context is not None and Path(version_context[3]).resolve() == Path(real_path).resolve()
+                    else None
+                )
+                result = await asyncio.to_thread(
+                    update_document,
+                    real_path,
+                    patch,
+                    expected_revision=expected,
+                    version_base=version_base,
+                    info=entity_info,
+                )
                 if result.revision != expected:
                     await finish_document_version(real_path, result, version_context)
                     await _resync_entity_from_disk(real_path)
@@ -918,11 +932,17 @@ async def document(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> ApiRe
         body_path = fs_info.vpath.entity_sub_path
         if entity_info is not None and entity_info.body_file is not None:
             body_path = str(entity_body_path(PurePosixPath(body_path).parent, entity_info.body_file))
-        data["body_ref"] = {"path": body_path, "type_id": str(fs_info.vpath.typeid), "ref_type": "text", "read_only": False}
+        data["body_ref"] = {
+            "path": body_path,
+            "type_id": str(fs_info.vpath.typeid),
+            "ref_type": "text",
+            "read_only": False,
+        }
         return ApiSuccessResponse(data=data)
     except DocumentConflict as exc:
-        return ApiFailResponse(message=str(exc), status_code=409,
-                               data={"code": "stale_document", "current_revision": exc.current_revision})
+        return ApiFailResponse(
+            message=str(exc), status_code=409, data={"code": "stale_document", "current_revision": exc.current_revision}
+        )
     except FileNotFoundError:
         return ApiFailResponse(message="Document not found", status_code=404)
     except (ValidationError, ValueError, UnicodeError) as exc:

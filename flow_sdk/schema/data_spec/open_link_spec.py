@@ -49,3 +49,5 @@ class ProjectOpenLinkSpec(OpenLinkSpec):
     #: install this one under ``suggested_name`` (or a name the receiver types).
     existing_project_id: Optional[str] = None
     suggested_name: Optional[str] = None
+    #: The asset of it the person was sent to (an agent's typeid): what opens instead of the project's home.
+    opens: Optional[str] = None

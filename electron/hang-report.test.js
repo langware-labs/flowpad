@@ -7,7 +7,7 @@
  */
 
 const assert = require('assert');
-const { collectFailureReport, listTopProcesses, parseTasklist, parsePs, summarizeProcesses, readProcessMemory, readMacSwap } = require('./hang-report');
+const { collectFailureReport, describeHang, listTopProcesses, parseTasklist, parsePs, summarizeProcesses, readProcessMemory, readMacSwap } = require('./hang-report');
 
 let passed = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); passed++; };
@@ -81,6 +81,20 @@ const app = { getAppMetrics: () => [], getVersion: () => '0.0.0' };
   eq([fuller.rendererMemory, fuller.terminalOutput, fuller.flowpad],
     [{ inRamKB: 1, outOfRamKB: 2 }, { error: 'refused' }, { version: '1.2.3', bundle: 'index-abc.js' }],
     'further sources are stored under their names, a failing one as its error');
+
+  // Every hang says what the page was doing: its stack, or why there is none (two freezes of 2026-12-28 said neither).
+  const hangWith = (collectJavaScriptCallStack) => collectFailureReport({
+    kind: 'hang', detail: {}, webContents: { ...wc, mainFrame: { collectJavaScriptCallStack } }, redactUrl: (u) => u,
+    app: { ...app, getAppMetrics: () => [{ pid: 42, type: 'Tab', cpu: { percentCPUUsage: 98.7 } }] },
+  });
+  const [ran, unread, silent] = await Promise.all([
+    hangWith(async () => '\n    at loop (app.js:1)\n    at tick (app.js:2)'),
+    hangWith(async () => undefined),
+    hangWith(() => new Promise(() => {})),
+  ]);
+  eq(describeHang(ran), 'top of stack: at loop (app.js:1) | at tick (app.js:2); page CPU 99%', 'the stack and the CPU');
+  ok(/could not be read/.test(JSON.parse(JSON.stringify(unread)).jsCallStack.error), 'an empty answer survives as its reason');
+  ok(/^no stack: no JavaScript ran .*; page CPU 99%$/.test(describeHang(silent)), 'no answer = no JavaScript ran');
 
   console.log(`hang-report: ${passed} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

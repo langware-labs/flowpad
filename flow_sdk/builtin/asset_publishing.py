@@ -22,6 +22,7 @@ from flow_sdk.assets.git_publish import (
 )
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.utils.git_folder import OnConflict
 
 
 async def owning_project(entity):
@@ -40,30 +41,45 @@ async def owning_project(entity):
     return await Project.get_one({"id": project_id}) if project_id else None
 
 
-def _publishes_its_project(entity) -> bool:
+def _publishes_its_project(asset_type: str) -> bool:
     """An agent runs inside its project: publishing it puts the whole project folder in the hub's repo."""
-    return entity.get_type() == "agent"
+    return asset_type == "agent"
 
 
 async def is_edited_here(entity) -> bool:
     """Whether ``entity``'s files are edited in its folder on this computer, though the hub holds a published copy.
 
-    True for an agent in its author's project folder: each publish makes the hub's copy a copy of that folder, so an
-    edit made only on the hub would be lost at the next one. A member's checkout of the hub's repo is not that folder.
+    True for an agent in its project's folder, its author's or another member's: a change is made there and reaches
+    the hub, and everyone else, when it is published.
     """
-    from flow_sdk.utils.git import git_remote_url  # noqa: PLC0415
+    if not getattr(entity, "asset_ref", None) or not _publishes_its_project(entity.get_type()):
+        return False
+    return _in_project_folder(entity, await owning_project(entity))
 
-    ref = getattr(entity, "asset_ref", None)
-    if not ref or not _publishes_its_project(entity):
-        return False
-    project = await owning_project(entity)
+
+def _project_folder(project) -> Path | None:
+    """The project's folder on this computer, or None when it was never set up here."""
     mount = Path(getattr(project, "fs_storage_mount_path", None) or "")
-    folder = SchemaRegistry.get(entity.get_type()).storage_root_for(Path(str(ref)))
-    if not mount.is_absolute() or not folder.is_dir() or not folder.resolve().is_relative_to(mount.resolve()):
+    return mount if mount.is_absolute() and mount.is_dir() else None
+
+
+def _in_project_folder(entity, project) -> bool:
+    ref, mount = getattr(entity, "asset_ref", None), _project_folder(project)
+    if not ref or mount is None:
         return False
-    if not (mount / ".git").exists():
-        return True
-    return "/git_repo/" not in await asyncio.to_thread(git_remote_url, str(mount))
+    folder = SchemaRegistry.get(entity.get_type()).storage_root_for(Path(str(ref)))
+    return folder.is_dir() and folder.resolve().is_relative_to(mount.resolve())
+
+
+async def comes_as_files(hub_row: dict, asset_type: str, project, entity=None) -> bool:
+    """Whether what *hub_row* announces reaches this computer as the files of its *project*, so the row is written
+    nowhere: in a project set up here, an agent's always do, another asset's where the folder follows the project's
+    hub repository. *entity* is the asset's row here, when there is one: only one kept in that folder gets them."""
+    if (hub_row.get("git_origin") or {}).get("kind") != "hub_repo" or _project_folder(project) is None:
+        return False
+    if entity is not None and not _in_project_folder(entity, project):
+        return False
+    return _publishes_its_project(asset_type) or await project.followed_repo() is not None
 
 
 def actor_author(actor: TypeId | None) -> GitAuthor:
@@ -82,12 +98,13 @@ def publish_asset_payload(project_id: str, asset_type: str, asset_id: str, rel_p
     return {"project": {"id": project_id}, "asset": {"type": asset_type, "id": asset_id}, "rel_path": rel_path}
 
 
-async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
+async def publish_git_asset(entity, actor: TypeId, *, on_conflict: OnConflict = OnConflict.UNDO) -> AssetPublishResult:
     """Push ``entity`` into its project's hub repo and register it there.
 
     If the hub changed the asset since this machine last published it and the
     local copy did not change, the hub's version is pulled into the project
-    folder instead (``git.pulled_back``). If both changed, ``ASSET_CONFLICT``.
+    folder instead (``git.pulled_back``). If both changed, the two are merged; the
+    same lines are an ``ASSET_CONFLICT``, unless ``on_conflict`` says whose stay.
     """
     from flow_sdk.assets.hub_repo_sync import (  # noqa: PLC0415
         HubRepoMirror,
@@ -97,6 +114,7 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         sync_asset_with_hub,
     )
     from flow_sdk.assets.project_manifest import rel_path_for  # noqa: PLC0415
+    from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
@@ -134,7 +152,7 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
     # To stand an agent up on another machine the hub needs the project's files, not only the
     # agent's own folder. Here, where every way of publishing an agent ends up, so no button
     # can publish one that cannot be launched.
-    if _publishes_its_project(entity):
+    if _publishes_its_project(entity.get_type()):
         await project.publish_files_to_hub()
 
     token = resolve_hub_api_key(require_live=True)
@@ -164,16 +182,22 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         clone_url=hub_graph_url("git_repo", repo_id, "git"),
         branch=repo.get("default_branch") or "main",
         token=token,
+        open_repo=GitRepo.local,
     )
-    synced = await sync_asset_with_hub(
-        mirror=mirror,
-        asset_root=real_asset,
-        rel_path=rel_path,
-        is_file=real_asset.is_file(),
-        last_tree=last_tree,
-        author=actor_author(actor),
-        asset_typeid=str(entity.typeid),
-    )
+    try:
+        synced = await sync_asset_with_hub(
+            mirror=mirror,
+            asset_root=real_asset,
+            rel_path=rel_path,
+            is_file=real_asset.is_file(),
+            last_tree=last_tree,
+            author=actor_author(actor),
+            asset_typeid=str(entity.typeid),
+            on_conflict=on_conflict,
+        )
+    except AssetPublishError as exc:
+        exc.data["project_id"] = str(project.id)
+        raise
 
     async def _remember(tree: str, head_commit: str) -> None:
         await asyncio.to_thread(

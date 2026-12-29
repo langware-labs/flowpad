@@ -48,6 +48,20 @@ export const fallsBackToTyping = (fetch: ChoiceFetch): fetch is Extract<ChoiceFe
   fetch.status === 'unpickable';
 
 /**
+ * What was typed into the picker's search, as a choice of its own: someone (or something) the provider does not
+ * list. Only a value the field's own `pattern` accepts, so a half-typed name is never offered as an id.
+ */
+export function typedChoice(
+  search: string,
+  pattern: string | undefined,
+  offered: DataSourceChoice[],
+): DataSourceChoice | null {
+  const id = search.trim();
+  if (!pattern || !new RegExp(pattern).test(id) || offered.some((c) => c.id === id)) return null;
+  return { id, name: id };
+}
+
+/**
  * What the picker lists: everything offered, plus anything already picked that the
  * provider no longer returns.
  *

@@ -7,10 +7,11 @@
  *
  * Silence alone is not a hang: a hidden, minimized or COVERED window, App Nap and system sleep throttle
  * timers (a covered window's page is `hidden` and its 1 s timer fires about once a minute — measured
- * 2026-12-02 on Electron 40, the cause of the 2026-12-01 restart loop). So silence is counted only while
- * the page is really on screen (`onScreen`, which main feeds with the page's own visibilityState), and is
- * CONFIRMED by `confirmProbes` consecutive failed probes (a script the renderer must run) before `onHang`
- * fires; any probe that answers, or any heartbeat that arrives while a probe waits, resets the clock.
+ * 2026-12-02 on Electron 40, the cause of the 2026-12-01 restart loop). A page behind another window may
+ * even get no time to run at all, so it cannot say it is hidden (2026-12-28: windows closed while the person
+ * was elsewhere). So silence is counted only in the window the person is using (`inUse`), and is CONFIRMED by
+ * `confirmProbes` consecutive failed probes (a script the renderer must run) before `onHang` fires; any probe
+ * that answers, or any heartbeat that arrives while a probe waits, resets the clock.
  * Chromium's `unresponsive` signal goes through the same probes (`suspect`): a suspicion, not a verdict.
  *
  * A sleeping machine stops this watchdog too: when its own timer comes back more than `silenceMs` late, the
@@ -26,7 +27,7 @@ const DEFAULT_CONFIRM_PROBES = 2;
 
 /**
  * @param {object} o
- * @param {() => boolean} o.onScreen               the page is visible to the user (window shown, not minimized, page not hidden)
+ * @param {() => boolean} o.inUse                  the person is using the window (focused, page not hidden)
  * @param {(timeoutMs: number) => Promise<boolean>} o.probe  true = the renderer answered in time
  * @param {(info: {silentMs: number, source: string, probes: Array<{ms: number|null}>}) => void} o.onHang
  * @param {(info: {afterMs: number}) => void} [o.onRecovered]  the page answered again after a failed probe: how long that took
@@ -37,7 +38,7 @@ const DEFAULT_CONFIRM_PROBES = 2;
  * @param {() => number} [o.now]
  * @param {{setInterval: Function, clearInterval: Function}} [o.timers]
  */
-function createRendererWatchdog({ onScreen, probe, onHang, onRecovered, silenceMs = DEFAULT_SILENCE_MS, probeMs = DEFAULT_PROBE_MS, tickMs = DEFAULT_TICK_MS, confirmProbes = DEFAULT_CONFIRM_PROBES, now = Date.now, timers }) {
+function createRendererWatchdog({ inUse, probe, onHang, onRecovered, silenceMs = DEFAULT_SILENCE_MS, probeMs = DEFAULT_PROBE_MS, tickMs = DEFAULT_TICK_MS, confirmProbes = DEFAULT_CONFIRM_PROBES, now = Date.now, timers }) {
   const t = timers || { setInterval, clearInterval };
   let armed = false;
   let lastBeat = now();
@@ -71,15 +72,15 @@ function createRendererWatchdog({ onScreen, probe, onHang, onRecovered, silenceM
     const woke = slept();
     if (woke) reset();
     if (!armed || probing || woke) return;
-    // Off screen, timers are throttled: silence there proves nothing, and the clock restarts on return.
-    if (!onScreen()) { reset(); return; }
+    // Out of use, the page may be throttled or not run: silence there proves nothing, and the clock restarts on return.
+    if (!inUse()) { reset(); return; }
     if (!suspected && now() - lastBeat < silenceMs) return;
     probing = true;
     const t0 = now();
     let answered = false;
     try { answered = await probe(probeMs); } catch { answered = false; }
     probing = false;
-    if (slept()) { reset(); return; } // the probe timed out across a sleep
+    if (slept() || !inUse()) { reset(); return; } // the machine slept, or the person left, while the probe waited
     if (!armed) return;
     // A heartbeat that arrived while the probe waited proves the page alive, even when the probe itself
     // did not answer in time: a slow page is not a hung one, so the kill is cancelled.

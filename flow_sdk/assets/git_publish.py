@@ -10,6 +10,8 @@ from flow_sdk.schema.data_spec import DataSpec
 
 class AssetPublishCode(StrEnum):
     NOT_GIT_BACKED = "not_git_backed"
+    # The project's folder is not on this computer, so there is nothing here to publish.
+    NO_FOLDER = "no_folder"
     PROJECT_NOT_PUBLISHED = "project_not_published"
     # No longer raised by a publish (the hub repo needs neither GitHub nor a
     # pushed branch); kept only while ui/ still branches on these wire codes.
@@ -40,22 +42,22 @@ _PUBLISH_FAILURE: dict[AssetPublishCode, PublishFailure] = {
     AssetPublishCode.NOT_GIT_BACKED: PublishFailure(
         status=400, remedy="Create it inside a project — publishing goes through that project's repository."
     ),
+    AssetPublishCode.NO_FOLDER: PublishFailure(status=409, remedy="Set the project up on this computer first."),
     AssetPublishCode.PROJECT_NOT_PUBLISHED: PublishFailure(
         status=409, remedy="Publish its project first — the asset travels inside that repository."
     ),
     AssetPublishCode.GITHUB_NOT_CONNECTED: PublishFailure(
-        status=409, remedy="Publishing pushes the asset to its project's repository, so the connection must exist first."
+        status=409,
+        remedy="Publishing pushes the asset to its project's repository, so the connection must exist first.",
     ),
     AssetPublishCode.BRANCH_AHEAD: PublishFailure(status=409, remedy="Push the project's branch first."),
     AssetPublishCode.HUB_PUBLISH_FAILED: PublishFailure(
         status=502, remedy="The hub could not accept it; try again shortly."
     ),
-    AssetPublishCode.HUB_REJECTED: PublishFailure(
-        status=409, remedy="Fix what the hub reported, then try again."
-    ),
+    AssetPublishCode.HUB_REJECTED: PublishFailure(status=409, remedy="Fix what the hub reported, then try again."),
     AssetPublishCode.ASSET_CONFLICT: PublishFailure(
         status=409,
-        remedy="It was also edited on the hub. Keep one version: discard your local change, or re-apply it on the hub.",
+        remedy="Keep one version, yours or the published one, then publish again.",
     ),
     AssetPublishCode.NOT_COMMITTED: PublishFailure(
         status=409, remedy="Commit the project's changes (and push them to its remote), then deploy again."
@@ -77,9 +79,7 @@ def publish_failure(code: AssetPublishCode) -> PublishFailure:
 class AssetPublishError(RuntimeError):
     """Typed, intentionally secret-free asset publication failure."""
 
-    def __init__(
-        self, code: AssetPublishCode, message: str, *, data: dict | None = None, status: int | None = None
-    ):
+    def __init__(self, code: AssetPublishCode, message: str, *, data: dict | None = None, status: int | None = None):
         super().__init__(message)
         self.code = code
         self.data = data or {}
@@ -156,4 +156,3 @@ __all__ = [
     "AssetPublishResult",
     "GitAuthor",
 ]
-

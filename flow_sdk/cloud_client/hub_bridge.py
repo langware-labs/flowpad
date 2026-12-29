@@ -33,8 +33,8 @@ def _opens_from_bundle(type_name: str) -> bool:
     """An attachment of this type is files (or a project's git reference) that must
     be on disk before its chip can open. A session's transcript stays a download the
     person starts."""
-    from flow_sdk.transcript_analyzer.resolver import SESSION_TYPE_BY_WORKER  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+    from flow_sdk.transcript_analyzer.resolver import SESSION_TYPE_BY_WORKER  # noqa: PLC0415
 
     if type_name == "project":
         return True
@@ -583,11 +583,31 @@ class HubWsBridge:
         # is nobody's to delete or rewrite from outside, whatever id the frame names.
         envelope_ref = f"{parent_type}-{parent_id}" if parent_type and parent_id else None
         existing = await cls.get_one({"id": child_id})
+        local_only = False
         if existing is not None and not existing.remote:
             parent = str(existing.parent_type_id or "")
-            if not parent or parent not in (envelope_ref, data.get("parent_type_id")):
-                logger.warning("hub_bridge: %s refused, %s-%s is local only", op, child_type, child_id)
-                return
+            local_only = not parent or parent not in (envelope_ref, data.get("parent_type_id"))
+
+        # A member published into the project's repo: the row says so, the repo holds the files. An asset that is
+        # new here comes with them; made from its row, it would be a second copy outside the project. So does one
+        # this member never published: its row stays as it is, its files still have to come.
+        in_repo = (
+            op != "child_deleted"
+            and parent_type == "project"
+            and parent_id
+            and (data.get("git_origin") or {}).get("kind") == "hub_repo"
+        )
+        if in_repo:
+            from flow_sdk.builtin.asset_publishing import comes_as_files  # noqa: PLC0415
+            from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+            if existing is None or local_only:
+                if await comes_as_files(data, child_type, await Project.get_one({"id": parent_id}), existing):
+                    Project.schedule_files_update(parent_id)
+                    return
+        if local_only:
+            logger.warning("hub_bridge: %s refused, %s-%s is local only", op, child_type, child_id)
+            return
 
         if op == "child_deleted":
             try:
@@ -609,6 +629,8 @@ class HubWsBridge:
             logger.info("[bridge] %s materialized %s-%s", op, child_type, child_id)
         except Exception:
             logger.exception("hub_bridge: child upsert save failed %s-%s", child_type, child_id)
+        if in_repo:
+            Project.schedule_files_update(parent_id)
 
     async def _handle_flow_message_op(
         self,

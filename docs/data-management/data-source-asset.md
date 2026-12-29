@@ -326,7 +326,7 @@ are exempt) or whose `Config` holds a secret.
 | `label` · `hint` · `placeholder` | what the form renders |
 | `advanced` | collapsed behind "Advanced" |
 | `account_key` | `true` on the ONE field whose value names the remote account. Descriptive only |
-| `choices` | the source can list this field's legal values (the class is `Choosing`, or defines `choices_for`); a pick is stored as a `ChoiceEntry` (`{id, name}`) |
+| `choices` | the source can list this field's legal values (the class is `Choosing`, or defines `choices_for`); a pick is stored as a `ChoiceEntry` (`{id, name}`), and in `allowed_senders` as its id alone. A value that is not listed is typed whole into the list, when the field's `pattern` accepts it |
 
 `required`, `pattern` and `default` are no longer hints (`extra="forbid"` refuses them): they
 are the `Config`'s fields, and `DataDriver.config_schema` (its JSON Schema) carries them to the

@@ -13,21 +13,26 @@ That is also why the denylist (:func:`revoke`) need not persist: it only has to 
 grants it refuses, and those die with the process.
 
 Three facts a door checks, in order: the signature (this box's), the audience (this door's), the
-denylist (what the hub revoked since). The one exchange every door runs is :func:`exchange`.
+denylist (what the hub revoked since). The one exchange every door runs is :func:`exchange`. A
+WebSocket is checked once and stays open, so every door runs it in :func:`hold_socket`, and the
+revocation itself closes it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
 import hmac
 import secrets
 import time
-from typing import Iterable, Optional
+from typing import Iterable, NamedTuple, Optional
 from urllib.parse import quote, unquote
 
 from starlette.requests import HTTPConnection
 from starlette.responses import RedirectResponse, Response
+from starlette.status import WS_1008_POLICY_VIOLATION
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from flow_sdk.instance_settings import cookie_gate
 from flow_sdk.server import gate_trace
@@ -164,29 +169,82 @@ def exchange(ticket: Optional[str], *, audience: str, landing: str, conn: HTTPCo
 
 # ── what the hub revoked since ───────────────────────────────────────────────
 
-#: ``(caller or None, endpoint id) → when``. None = every caller on that endpoint, the visitor's too.
-_revoked: dict[tuple[Optional[str], str], int] = {}
+
+class Revocation(NamedTuple):
+    """Whose grants the hub closed one endpoint to: *caller*'s, or everyone's (None, the visitor's too) but *keep*'s."""
+
+    caller: Optional[str]
+    endpoint: str
+    keep: frozenset[str] = frozenset()
+
+    def closes(self, grant: Grant) -> bool:
+        if grant.endpoint != self.endpoint:
+            return False
+        return grant.caller == self.caller if self.caller is not None else grant.caller not in self.keep
 
 
-def revoke(caller: Optional[str], endpoints: Iterable[str], *, now: Optional[float] = None) -> int:
-    """Refuse what *caller* (everyone when None) holds on *endpoints* as of now. Whoever the hub lets in again -- a
-    changed role, a new invitation -- comes back with a later ticket, and that one is good."""
+#: Each revocation → when it was last asked for.
+_revoked: dict[Revocation, int] = {}
+
+#: The WebSockets open on a grant: what :func:`revoke` sets to end one → the grant that let it in.
+_sockets: dict[asyncio.Event, Grant] = {}
+
+
+def revoke(
+    caller: Optional[str], endpoints: Iterable[str], *, keep: Iterable[str] = (), now: Optional[float] = None
+) -> int:
+    """Refuse what *caller* (everyone but *keep* when None) holds on *endpoints* as of now, and close the WebSockets it
+    has open there. Whoever the hub lets in again -- a changed role, a new invitation -- comes back with a later ticket, and
+    that one is good."""
     moment = int(now or time.time())
-    endpoints = [str(endpoint) for endpoint in endpoints]
-    for endpoint in endpoints:
-        _revoked[(caller, endpoint)] = moment
+    revocations = [Revocation(caller, str(endpoint), frozenset(keep)) for endpoint in endpoints]
+    for revocation in revocations:
+        _revoked[revocation] = moment
     # A grant from before it has expired by itself by then.
     for key in [k for k, when in _revoked.items() if when + GRANT_MAX_AGE <= moment]:
         _revoked.pop(key, None)
-    return len(endpoints)
+    for ended, grant in _sockets.items():
+        if any(revocation.closes(grant) for revocation in revocations):
+            ended.set()
+    return len(revocations)
 
 
 def is_revoked(grant: Grant, *, issued: int) -> bool:
     """Whether the hub closed *grant*'s door on its caller at or after the second it was *issued* in."""
-    return any(
-        (when := _revoked.get(key)) is not None and issued <= when
-        for key in ((grant.caller, grant.endpoint), (None, grant.endpoint))
-    )
+    return any(issued <= when and revocation.closes(grant) for revocation, when in _revoked.items())
+
+
+async def hold_socket(app: ASGIApp, scope: Scope, receive: Receive, send: Send, *, grant: Optional[Grant]) -> None:
+    """Run *app* on the WebSocket *grant* let in, and close it the moment that grant is revoked. From then on nothing
+    the client still sends reaches *app*, and nothing *app* says reaches the client. No grant (this machine, the hub's
+    hop, a visitor of a public door): nothing to revoke, *app* runs as it is."""
+    if grant is None:
+        await app(scope, receive, send)
+        return
+    ended = asyncio.Event()
+
+    async def heard() -> Message:
+        message = await receive()
+        if ended.is_set() and message["type"] == "websocket.receive":
+            return {"type": "websocket.disconnect", "code": WS_1008_POLICY_VIOLATION}
+        return message
+
+    async def said(message: Message) -> None:
+        if not ended.is_set():
+            await send(message)
+
+    async def close_when_revoked() -> None:
+        await ended.wait()
+        await send({"type": "websocket.close", "code": WS_1008_POLICY_VIOLATION, "reason": "revoked"})
+
+    _sockets[ended] = grant
+    closing = asyncio.create_task(close_when_revoked())
+    try:
+        await app(scope, heard, said)
+    finally:
+        del _sockets[ended]
+        closing.cancel()
+        await asyncio.gather(closing, return_exceptions=True)  # a client already gone is not an error
 
 
 def reset_for_tests() -> None:
@@ -202,6 +260,7 @@ __all__ = [
     "exchange",
     "check_cookie",
     "check_ticket",
+    "hold_socket",
     "is_revoked",
     "mint_grant",
     "read_grant",

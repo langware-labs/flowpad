@@ -10,6 +10,7 @@ does to this machine through the same frames:
   us → hub   ``response_msg``  ``{response_message_id, content | error}``
   us → hub   ``cmd_status_msg`` streamed stdout/stderr/exit_code of a ``run``
   us → hub   ``pty_output_msg`` streamed terminal bytes of a PTY session
+  hub → us   ``tunnel_*`` requests: a browser's connection to a service here (``tunnels``)
   us → hub   ``rc_event_msg``   what the assistant says during a Remote control message
 
 Remote control (``rc_*`` requests, see :data:`RC_ALWAYS`): the owner's phone asks for an unlock challenge, answers
@@ -53,6 +54,7 @@ from flow_sdk.cloud_client.ws_client import (
     build_hub_ws_path_url,
 )
 from flow_sdk.compute.user_machine.control_shell import ControlShells, command_script
+from flow_sdk.compute.user_machine.tunnels import Tunnels
 from flow_sdk.config import PLATFORM_WIN32
 from flow_sdk.core.compute import access_keys, remote_control_ops
 
@@ -178,6 +180,7 @@ class UserMachineWorker:
         self._tasks: set[asyncio.Task] = set()
         self._provider = None  # LocalComputeProvider, created lazily (imports pty machinery)
         self._pty_sessions: set[str] = set()
+        self._tunnels = Tunnels()
         # Windows: the hub's commands run in the machine's control shells (PowerShell).
         self._powershells: ControlShells | None = None
         # Commands acknowledged but still waiting for a warm PowerShell.
@@ -204,6 +207,7 @@ class UserMachineWorker:
             "rc_lock": self._op_rc_lock,
             "rc_device_offer": self._op_rc_device_offer,
             RC_MESSAGE: self._op_rc_message,
+            **self._tunnels.handlers(),
         }
 
     # ------------------------------------------------------------------ hello
@@ -721,8 +725,9 @@ class UserMachineWorker:
         return {"message_id": message_id, **await asyncio.shield(task)}
 
     async def _teardown_sessions(self) -> None:
-        """A dropped socket ends the hub's one-shot commands. Terminals live on: the
+        """A dropped socket ends the hub's one-shot commands and the tunnels. Terminals live on: the
         next hello lists them and the hub re-adopts them, like a tmux session."""
+        self._tunnels.close_all()
         for task in self._waiting.values():
             task.cancel()
         self._waiting.clear()
@@ -756,10 +761,10 @@ def describe_command(sub_path: str, body: dict[str, Any]) -> str | None:
     """One console line for a command the hub sent, or None for one that is not shown.
 
     PTY keystrokes (``pty_input``) are never shown — they are whatever the person types,
-    passwords included. ``set_env`` shows names, never values; ``flow auth`` and header
-    values are redacted.
+    passwords included — nor the pieces of a tunnelled page. ``set_env`` shows names, never
+    values; ``flow auth`` and header values are redacted.
     """
-    if sub_path == "pty_input":
+    if sub_path == "pty_input" or sub_path.startswith("tunnel_"):
         return None
     session = body.get("session_id")
     if sub_path == "run":

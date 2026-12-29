@@ -3,6 +3,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { AgentMode, dataContext, type Deployment, type IDeployment, type LocalVersion } from '@sdk';
 
+import { withVersionChoice } from '@src/components/version-choice/version-choice';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
@@ -19,7 +20,7 @@ export function useDeploymentUpdate(deployment: Deployment) {
     async (source: Parameters<Deployment['update']>[0]): Promise<Partial<IDeployment> | null> => {
       setUpdating(true);
       try {
-        return await deployment.update(source);
+        return await withVersionChoice(() => deployment.update(source));
       } catch (e) {
         const failure = t`Could not update the deployment`;
         notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });

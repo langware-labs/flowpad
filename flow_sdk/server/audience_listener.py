@@ -35,7 +35,7 @@ import time
 from typing import Optional
 from urllib.parse import quote, urlsplit
 
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import RedirectResponse, Response
 from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocket
@@ -148,13 +148,18 @@ class AudienceDoor:
             response = await self.http(request)
             await response(scope, receive, send)
         elif scope["type"] == "websocket":
-            await self.socket(WebSocket(scope, receive, send))
+            grant = self._grant(HTTPConnection(scope).cookies)
+            await grants.hold_socket(self.socket, scope, receive, send, grant=grant)
+
+    def _grant(self, cookies) -> Optional[Grant]:
+        """The grant a browser holds for THIS door, or None: no grant, or another door's."""
+        return grants.check_cookie(cookies.get(grants.COOKIE_NAME), audience=self.audience)[1]
 
     async def _admitted(self, cookies, path: str) -> Optional[tuple[Grant, ServiceEndpoint]]:
-        """The grant a browser holds for THIS door and the row it names, or None: no grant, another
-        door's, or a row this door does not serve."""
-        grant = grants.read_grant(cookies.get(grants.COOKIE_NAME))
-        if grant is None or grant.audience != self.audience:
+        """The grant a browser holds for THIS door and the row it names, or None: no such grant, or a
+        row this door does not serve."""
+        grant = self._grant(cookies)
+        if grant is None:
             return None
         endpoint = await _row(grant.endpoint)
         if endpoint is None or endpoint.subkind != self.audience or endpoint.remote:
@@ -202,7 +207,8 @@ class AudienceDoor:
             return fail(401, "no hub to ask")
         return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
 
-    async def socket(self, websocket: WebSocket) -> None:
+    async def socket(self, scope: Scope, receive: Receive, send: Send) -> None:
+        websocket = WebSocket(scope, receive, send)
         if websocket.url.path.startswith(grants.RESERVED_PREFIX):
             await close(websocket, WS_POLICY, "Forbidden")
             return

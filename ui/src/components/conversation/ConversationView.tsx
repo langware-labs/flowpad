@@ -85,13 +85,7 @@ import { ThreadHeader } from './ThreadHeader';
 import { ThreadStack } from './ThreadStack';
 import { useAttentionPolling } from '@src/components/data-sources/useAttentionPolling';
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
-import {
-  FlowMessageKind,
-  helpRequestOf,
-  markFlowMessagesReceived,
-  diagnosisFoundIn,
-  isDiagnosis,
-} from '@sdk/entities/flow-message';
+import { FlowMessageKind, helpRequestOf, isDiagnosis, markFlowMessagesReceived } from '@sdk/entities/flow-message';
 import { FlowpadDiagnosis } from '@sdk';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { FlowMessageBubble } from './FlowMessageBubble';
@@ -161,7 +155,7 @@ import {
   sentRunSummaryOf,
   sessionEventOf,
 } from './session-turns';
-import { participantLabelByUserId } from './participant-display';
+import { diagnosisSenderName, participantLabelByUserId } from './participant-display';
 import { usePeople, writerOf } from '@src/components/contacts/person';
 import { activityOf, ticketActorName, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
@@ -520,7 +514,12 @@ export function ConversationView({
 
   // Pull this conversation's hub messages on open, and again only when it lists one that is not here. The live
   // `messagesById` query above renders whatever lands.
-  useConversationMessageSync(conversationId, agentId ?? undefined, pointers, messagesLoaded ? conversationMessages : null);
+  useConversationMessageSync(
+    conversationId,
+    agentId ?? undefined,
+    pointers,
+    messagesLoaded ? conversationMessages : null,
+  );
 
   // Implement Plan lifecycle — spawn + watch + open. See `useImplementPlan.ts`
   // for the full lifecycle docs. The hook returns `runImplementPlan` to wire
@@ -843,7 +842,9 @@ export function ConversationView({
   };
   /** The message a help request is, which a worker is started on: the request, else its diagnosis. */
   const helpRequestId = useMemo(() => {
-    const feed = orderedItems.flatMap((it) => (it.kind === ConversationItemKind.POINTER ? (messagesById.get(it.messageId) ?? []) : []));
+    const feed = orderedItems.flatMap((it) =>
+      it.kind === ConversationItemKind.POINTER ? (messagesById.get(it.messageId) ?? []) : [],
+    );
     return helpRequestOf(feed)?.id ?? null;
   }, [orderedItems, messagesById]);
   // Whether, not which: the ticket page hands a new embed on every feed it is told, and items rebuilt for
@@ -858,8 +859,11 @@ export function ConversationView({
   }, [assetLines]);
   const groupedItems = useMemo(() => {
     const getFm = (id: string) => messagesById.get(id) ?? null;
-    const drawnElsewhere = (id: string) => calls.answerMessageIds.has(id) || (drawnByLine(getFm(id)) && !linesAt.has(id));
-    const feed = orderedItems.filter((it) => !(it.kind === ConversationItemKind.POINTER && drawnElsewhere(it.messageId)));
+    const drawnElsewhere = (id: string) =>
+      calls.answerMessageIds.has(id) || (drawnByLine(getFm(id)) && !linesAt.has(id));
+    const feed = orderedItems.filter(
+      (it) => !(it.kind === ConversationItemKind.POINTER && drawnElsewhere(it.messageId)),
+    );
     // A help-desk ticket is one thread: its messages are never folded into threads of their own.
     if (isHelpdeskKind(conversation?.kind)) return anchorSessionItems(feed, getFm, sessionAnchors);
     if (threadId) {
@@ -887,8 +891,6 @@ export function ConversationView({
     linesAt,
   ]);
 
-  // What the diagnosis found, when it came as a message of its own: the request above it says so (`withDiagnosisFound`).
-  const diagnosisFound = useMemo(() => diagnosisFoundIn(messagesById.values()), [messagesById]);
   const diagnosisName = labelForType(FlowpadDiagnosis.type);
 
   // A message right under one from the same sender, moments later, drops its avatar and name.
@@ -1113,7 +1115,6 @@ export function ConversationView({
           deleteForEveryone={conversation?.remote === true}
           selfIds={selfIds}
           isHelpdesk={isHelpdeskConversation}
-          diagnosisFound={diagnosisFound}
           requesterId={conversation?.initiated_by ?? null}
           deskName={deskName}
           conversationTitle={conversation?.title}
@@ -1346,12 +1347,19 @@ export function ConversationView({
   useMarkIssuesSeen(conversation?.kind, messagesById, selfIds);
 
   // The app this conversation is shown through, when it has one. It reads the messages this view draws.
-  const appMessages = useMemo(() => [...messagesById.values()].filter((fm) => !drawnByLine(fm)), [messagesById, drawnByLine]);
+  const appMessages = useMemo(
+    () => [...messagesById.values()].filter((fm) => !drawnByLine(fm)),
+    [messagesById, drawnByLine],
+  );
   const appViewer = useMemo(
     () => ({
       selfIds,
       nameOf: (fm: FlowMessage) =>
-        writerOf(known, fm, conversation).knownAs || participantLabelByUserId(participants, fm.sender_id) || fm.sender_name || '',
+        diagnosisSenderName(fm) ||
+        writerOf(known, fm, conversation).knownAs ||
+        participantLabelByUserId(participants, fm.sender_id) ||
+        fm.sender_name ||
+        '',
       entitiesOf: attachedEntities,
     }),
     [selfIds, participants, known, conversation],
@@ -1775,9 +1783,7 @@ export function ConversationView({
             promptCount={item.promptCount}
             replyCount={item.replyCount}
             onOpen={() => openLiveSession(item.sessionId)}
-            onApprove={
-              role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined
-            }
+            onApprove={role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined}
             onDecline={role === 'host' && session ? () => session.decline() : undefined}
             onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
             lastPromptFailed={!!turns?.failed}
@@ -1927,11 +1933,7 @@ export function ConversationView({
         </p>
       )}
       <ConversationEndedLine endedAt={conversation?.ended_at} />
-      <SealedValuesPanel
-        conversationId={conversationId}
-        members={memberRoster}
-        projectId={attachmentProjectId}
-      />
+      <SealedValuesPanel conversationId={conversationId} members={memberRoster} projectId={attachmentProjectId} />
     </>
   );
 
@@ -1992,11 +1994,7 @@ export function ConversationView({
         sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
         onStartLiveSession={() => void startLiveSession()}
         channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-        replyTo={
-          replyTo
-            ? { id: replyTo.id ?? '', ...summaryOf(replyTo), inThread: !channelSpec?.quotes }
-            : null
-        }
+        replyTo={replyTo ? { id: replyTo.id ?? '', ...summaryOf(replyTo), inThread: !channelSpec?.quotes } : null}
         onClearReply={() => setReplyTo(null)}
         threadTarget={threadTarget}
         onTaskIt={handleTaskIt}

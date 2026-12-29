@@ -479,6 +479,11 @@ async def test_revoke_closes_a_callers_grants_and_only_the_hub_may_say_so(client
         )
         assert by_grant.status_code == 403, "a grant holder cannot revoke anybody"
 
+        everyone_else = {"caller": None, "endpoints": [ENDPOINT], "keep": ["user-alice"]}
+        kept = await client.post("/auth/revoke", json=everyone_else, headers={"X-Cookie-Gate": SECRET})
+        assert kept.status_code == 200
+        assert (await client.get("/health/status", cookies={COOKIE: value})).status_code == 200
+
         revoked = await client.post(
             "/auth/revoke", json={"caller": "user-alice", "endpoints": [ENDPOINT]}, headers={"X-Cookie-Gate": SECRET}
         )

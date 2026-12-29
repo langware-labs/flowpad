@@ -24,6 +24,7 @@ const talk = () => [
 ];
 const load = vi.fn(() => Promise.resolve(html));
 const folded = () => document.querySelector<HTMLElement>('[data-testid="folded-messages"]');
+const diagnosisStands = () => document.querySelector('[data-testid="diagnosis-availability"]');
 const drawer = () => document.querySelector('[data-testid="conversation-side-drawer"]');
 
 beforeEach(() => {
@@ -71,7 +72,8 @@ describe('a conversation with an app', () => {
       message(uuid(++ids), 'finding: low on memory', { kind: 'diagnosis' }),
     ], 'It crashed');
     await waitFor(() => expect(folded()?.textContent).toBe('Flowpad Diagnosis · automatic · in the panel'));
-    await shows('Diagnosis: finding: low on memory');
+    await waitFor(() => expect(diagnosisStands()?.getAttribute('data-availability')).toBe('ready'));
+    expect(diagnosisStands()!.parentElement!.textContent, 'the request says what it found').toContain('finding: low on memory');
     expect(timesShown('Diagnosis: on its way'), 'the diagnosis came: the request no longer says it is coming').toBe(0);
 
     fireEvent.click(folded()!);
@@ -80,13 +82,13 @@ describe('a conversation with an app', () => {
     expect(bubble.textContent, 'its own sender line, not a continuation of the person above').toContain('Flowpad Diagnosis');
   });
 
-  it('keeps the count for a fold that is not only diagnoses, and a request with no diagnosis as it was written', async () => {
+  it('keeps the count for a fold that is not only diagnoses, and a request with no diagnosis says it is on its way', async () => {
     await opened([
       message(uuid(++ids), 'It crashed\n\nDiagnosis: on its way', { kind: 'help_request' }),
       message(uuid(++ids), 'finding: a leak'),
     ], 'It crashed');
     await waitFor(() => expect(folded()?.textContent).toBe('1 message · in the panel'));
-    await shows('Diagnosis: on its way');
+    expect(diagnosisStands()?.getAttribute('data-availability')).toBe('on_its_way');
   });
 
   it('sends nothing until the person presses Send on what it proposed', async () => {

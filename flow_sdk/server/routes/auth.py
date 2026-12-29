@@ -150,12 +150,13 @@ async def gate(request: Request, ticket: str = Query(None), next: str = Query(No
 
 @router.post("/revoke")
 async def revoke(request: Request):
-    """``POST /auth/revoke {"caller": <typeid or null>, "endpoints": [<id>, …]}`` — the hub closing doors.
+    """``POST /auth/revoke {"caller": <typeid or null>, "endpoints": [<id>, …], "keep": [<typeid>, …]}`` — the hub
+    closing doors.
 
     Someone's standing narrowed on the hub (a member removed, a role lowered, a stamp
     withdrawn, a placement deleted); their grants on these endpoints are refused from now
     until they would have expired anyway. ``caller`` null means everyone's, the visitor's
-    included. Only the hub's hop may say so: the request must carry the gate SECRET as the
+    included, but not those of whoever ``keep`` (optional) names. Only the hub's hop may say so: the request must carry the gate SECRET as the
     machine header — a browser's grant cookie, which also passes the middleware, is not
     enough to revoke anybody.
     """
@@ -171,7 +172,10 @@ async def revoke(request: Request):
     endpoints = body.get("endpoints") if isinstance(body, dict) else None
     if not isinstance(endpoints, list) or not all(isinstance(e, str) and e for e in endpoints):
         return fail(400, "endpoints: a list of ids")
-    count = grants.revoke(str(caller) if caller else None, endpoints)
+    keep = body.get("keep") or []
+    if not isinstance(keep, list) or not all(isinstance(k, str) and k for k in keep):
+        return fail(400, "keep: a list of typeids")
+    count = grants.revoke(str(caller) if caller else None, endpoints, keep=keep)
     return JSONResponse(status_code=200, content=ApiSuccessResponse(data={"revoked": count}).model_dump(mode="json"))
 
 

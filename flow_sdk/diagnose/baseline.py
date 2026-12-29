@@ -105,11 +105,13 @@ def newest_boot_log(folder: Path) -> Optional[Path]:
 
 
 def log_tails() -> list[LogTail]:
-    """This instance's newest server log, newest monitor log and the CLI log -- whichever exist."""
+    """This instance's newest server log, newest monitor log and the CLI log -- whichever exist -- and what was
+    recorded around the times the window froze or crashed."""
     try:
         from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-        logs = get_instance_settings().logs_dir
+        settings = get_instance_settings()
+        logs = settings.logs_dir
     except Exception as exc:  # noqa: BLE001
         logger.warning("[diagnose] no logs dir: %s", exc)
         return []
@@ -119,6 +121,12 @@ def log_tails() -> list[LogTail]:
             lines = tail(path, TAIL_LINES if path.suffix != ".jsonl" else 20)
             if lines:
                 out.append(LogTail(file=hide_personal(str(path)), lines=lines))
+    try:
+        from flow_sdk.diagnose.app_freezes import failure_logs  # noqa: PLC0415
+
+        out += failure_logs(settings)
+    except Exception:  # noqa: BLE001
+        logger.warning("[diagnose] reading the window's failures failed", exc_info=True)
     return out
 
 

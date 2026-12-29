@@ -1,7 +1,7 @@
 /**
- * The people a deployment is shared with: add them by name or email, see who is in, take someone out. Both share
- * dialogs render it; what a person gets (the one machine, or one of their own) is the deployment's mode. The state is
- * `useSharePeople`, the invite logic `share-deployment.ts`.
+ * The people a deployment is shared with: add them by name or email, see who is in, take someone out. What a person gets
+ * (the one machine, or one of their own) is the deployment's mode. The state is `useSharePeople`, the invite logic
+ * `share-deployment.ts`.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, X } from 'lucide-react';

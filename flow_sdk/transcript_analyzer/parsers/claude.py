@@ -325,6 +325,7 @@ class ClaudeParser:
                 text=text,
                 thinking=thinking,
                 is_api_error=bool(raw.get("isApiErrorMessage")),
+                is_cut=message.get("stop_reason") == "max_tokens",
                 model=model,
                 **envelope,
                 **base,

@@ -308,6 +308,8 @@ Task · [New | In progress | Done] · owner · note                             
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A sent message never changes, so its "Diagnosis: on its way" line is not shown as text: the bubble draws the
+  Diagnosis line there instead (`RequestDiagnosisStatus`), live from the conversation's `diagnosis` messages.
   A quit ends the run: the next outbox flush says it could not run before it sends the request
   (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
@@ -365,8 +367,21 @@ The kinds live in the skill, not in code: a crash, a button that never works and
 - The excerpts that prove the cause go into a temporary folder; the runner puts them first in the request's
   `logs.value.json`. Every log line that travels loses secrets, emails, the name in a home folder, and addresses beyond
   the kind of screen (`hide_personal`). Logs the person left out stay out, the excerpts too.
-- A cause it cannot prove is said to be unknown, with the exact question to ask or file to get.
-- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks.
+- **It goes on until the cause is proven** (`report.py --proven`; `--cause` only says whose problem it is). Until then
+  the same session gets up to two more turns (`REVIEW_TURNS`), each told to answer its own open questions from this
+  computer. A turn that fails keeps the diagnosis recorded before it; one that records again replaces it.
+- **It asks the person nothing** (decided 2026-12-28). A question left open goes with the request, and only one that no
+  log, report or file on this computer answers: what the person did or saw, with two or three ready answers.
+- **What Flowpad said is checked too** (2026-12-28). "Stopped responding" is its own check's decision and can be wrong: the
+  fixed checks say for each freeze whether the window was in use and whether the page was caught stuck, and how often the
+  page did not answer all week. The desktop logs `[window] entered` / `left`, never which other app was used.
+- **An unproven cause never tells the person to close, delete or reinstall something.**
+- **The evidence is of the time of the fault.** The five newest window failures of the last 7 days
+  (`flow_sdk/diagnose/app_freezes.py`) travel, each with its report and the log lines around it, beside today's log tail.
+  The report holds the code the page was stuck in, or why there is none.
+- **Terminal output never travels** (2026-12-28). The agent reads it on this computer and writes only what it shows.
+- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks. Until then the
+  outbox leaves it alone, a reconnect to the hub included.
 
 ### What the top bar button counts (2026-12-13)
 

@@ -14,6 +14,7 @@ import {
   fallsBackToTyping,
   mergeChoices,
   nextFetch,
+  typedChoice,
 } from '@src/components/data-sources/choice-fetch';
 
 describe('nextFetch', () => {
@@ -57,14 +58,22 @@ describe('fallsBackToTyping', () => {
   });
 });
 
+describe('typedChoice', () => {
+  const pattern = '^U[A-Z0-9]{6,}$';
+
+  it('offers a whole id nobody listed, and never a name or one already in the list', () => {
+    expect(typedChoice(' U0000AMIR ', pattern, [])).toEqual({ id: 'U0000AMIR', name: 'U0000AMIR' });
+    expect(typedChoice('Amir', pattern, [])).toBeNull();
+    expect(typedChoice('U0000AMIR', pattern, [{ id: 'U0000AMIR', name: 'Amir' }])).toBeNull();
+    expect(typedChoice('anything', undefined, [])).toBeNull();
+  });
+});
+
 describe('mergeChoices', () => {
   it('keeps a picked entry the provider no longer offers', () => {
     // An archived channel still IS what the source reads. Dropping it here would make it
     // vanish from the form and then from the saved config on the next edit.
-    const merged = mergeChoices(
-      [{ id: 'C_OLD', name: 'archived' }],
-      [{ id: 'C1', name: 'general' }],
-    );
+    const merged = mergeChoices([{ id: 'C_OLD', name: 'archived' }], [{ id: 'C1', name: 'general' }]);
     expect(merged.map((c) => c.id)).toEqual(['C1', 'C_OLD']);
   });
 

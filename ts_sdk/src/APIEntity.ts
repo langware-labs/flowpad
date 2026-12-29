@@ -6,6 +6,7 @@ import { ActionType, JSONSchemaParser } from './FlowSync/schema';
 import { ExpansionType } from './FlowSync/expand';
 import { EntityExpansion } from './FlowSync/store';
 import { EntityTypes } from './schema/types';
+import type { KeepVersion } from './entities/project';
 import type { IWorkspace, Workspace } from './entities/workspace';
 // Aliased: a bare `Record` import shadows the global `Record<K,V>` utility for
 // this entire file, so every `Record<string, unknown>` in it resolved to the
@@ -1091,11 +1092,13 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    *
    * On the wire, ``recipients`` mirrors ``users`` exactly (bare string or
    * ``{idOrEmail, role}``) — the local backend's ``share`` action validates it.
+   *
+   * ``keep`` answers a share refused as ``asset_conflict``: whose version of the lines two people changed stays.
    */
-  public async share(users: ShareInvitee[] = []): Promise<T> {
+  public async share(users: ShareInvitee[] = [], keep?: KeepVersion): Promise<T> {
     const recipients = shareRecipients(users);
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
-    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : {};
+    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : { keep };
     // Not one fixed shape — a full entity or a bare receipt, depending on entity type — hence a guarded dict, not a named response type.
     const response = await dataManager.callAction<unknown, Record<string, unknown>>(info);
     return this.adoptShareResponse(response);
@@ -1214,6 +1217,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
        * from `is_notification_required`, which is the recipient's preference.
        */
       notifyByEmail?: boolean;
+      /** The asset of this project that is being shared (an agent): the message and the email name and open it. */
+      opens?: TypeId;
     },
   ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
@@ -1226,6 +1231,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
       ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
       ...(opts?.transfer ? { transfer: true, roles_to_keep: normalizeRetainedRoles(opts.rolesToKeep) } : {}),
       ...(opts?.notifyByEmail === false ? { notify_by_email: false } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;
@@ -1245,12 +1251,19 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Direction, since it is easy to get backwards: this makes `principal` a MEMBER
    * OF this entity (a class inside a school), not the other way round.
    */
-  public async addGroupMember(principal: TypeId, roles: string[] | string = ['reader']): Promise<void> {
+  public async addGroupMember(
+    principal: TypeId,
+    roles: string[] | string = ['reader'],
+    /** As on {@link inviteMember}. */
+    opts?: { callbackOverride?: string; opens?: TypeId },
+  ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
     info.hubReflect = true; // membership change is hub-owned — reflect to the hub
     info.bodyParameters = {
       principal: `${principal.type}-${principal.id}`,
       invitation_targets: [{ typeid: `${this.typeId.type}-${this.typeId.id}`, roles: normalizeMembershipRoles(roles) }],
+      ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;

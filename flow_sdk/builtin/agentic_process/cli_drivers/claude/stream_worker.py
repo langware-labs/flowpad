@@ -205,6 +205,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         #: Ids of the background work the CLI reports as still running
         #: (``background_tasks_changed`` carries the COMPLETE current set).
         self._background_task_ids: set[str] = set()
+        #: Background work ended while the CLI was idle, and its own turn to report it has not started yet.
+        self._report_due = False
         #: CronCreate jobs still scheduled, by the CLI's job id. Not in ``background_tasks_changed``,
         #: so built from the tool calls: create adds; delete, a one-shot's fire or expiry removes.
         self._cron_jobs: dict[str, ClaudeCronJob] = {}
@@ -327,6 +329,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         self._stopped_while_parked = False
         self._session_state = None
         self._background_task_ids = set()
+        self._report_due = False
         # ``--resume`` restores the session's cron jobs and the new stream never announces them.
         self._cron_jobs = await self._restored_cron_jobs(context)
         self._schedule_calls = {}
@@ -780,6 +783,9 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             state = event.get("state")
             if isinstance(state, str) and state:
                 self._session_state = state
+                self._report_due = False
+        elif subtype == "task_notification":
+            self._report_due = self._session_state == "idle"
         elif subtype == "background_tasks_changed":
             tasks = event.get("tasks")
             if isinstance(tasks, list):
@@ -841,8 +847,10 @@ class ClaudeCLIStreamWorker(AgenticWorker):
 
     @property
     def _keeps_alive(self) -> bool:
-        """What the CLI still has to do with no turn running: background work or a scheduled job."""
-        return bool(self._background_task_ids or self._cron_jobs or self._pending_wakeup is not None)
+        """What the CLI still has to do with no turn running: background work, its report or a scheduled job."""
+        return bool(
+            self._background_task_ids or self._report_due or self._cron_jobs or self._pending_wakeup is not None
+        )
 
     @property
     def _awaits_title(self) -> bool:
@@ -879,6 +887,11 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         A scheduled job (a CronCreate job, a pending wakeup) counts as work left: it
         fires only while the process lives, and a closed stdin exits the CLI at once —
         the hourly check that fired once and never again (2026-10-15).
+
+        So does the report of work that ended while the CLI was idle: the CLI says the
+        work is gone a moment before the turn that reports it starts, and that turn may
+        launch more. Closed in between, the process lives on for the new work but takes
+        no message, and the chat reads "Working" until that work ends (2026-12-28).
 
         The session title counts too: the CLI makes it beside the turn, and one that
         exits first never writes the ``ai-title`` row.

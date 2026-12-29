@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '@src/components/ui/alert-dialog';
 import { AlertDialogFooter } from '@src/components/ui/alert-dialog';
+import { Button } from '@src/components/ui/button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -21,6 +22,8 @@ interface ConfirmDialogProps {
   variant?: 'default' | 'destructive';
   onConfirm: () => void;
   onCancel?: () => void;
+  /** A second way to go on, beside the confirm. */
+  alternative?: { label: string; onConfirm: () => void };
   /**
    * The thing being acted on, when there is one.
    *
@@ -47,6 +50,7 @@ export function ConfirmDialog({
   variant = 'default',
   onConfirm,
   onCancel,
+  alternative,
   entity,
   testId,
   children,
@@ -78,6 +82,19 @@ export function ConfirmDialog({
           <AlertDialogCancel onClick={handleCancel} data-testid={testId && `${testId}-cancel`}>
             {cancelLabel}
           </AlertDialogCancel>
+          {alternative && (
+            <Button
+              variant="outline"
+              className="mt-2 sm:mt-0"
+              onClick={() => {
+                alternative.onConfirm();
+                onOpenChange(false);
+              }}
+              data-testid={testId && `${testId}-alternative`}
+            >
+              {alternative.label}
+            </Button>
+          )}
           <AlertDialogAction
             onClick={handleConfirm}
             data-testid={testId && `${testId}-confirm`}
