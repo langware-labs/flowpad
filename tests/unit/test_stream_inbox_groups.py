@@ -72,6 +72,7 @@ async def test_stream_inbox_action_uses_local_scope_and_counts_only_matching_chi
     assert set(groups) == {parent, orphan}
     assert not groups[parent]["matches"] and groups[parent]["children"] == [live]
     assert groups[parent]["count"] == 1 and groups[orphan]["count"] == 0
+    assert groups[parent]["unread"] and not groups[orphan]["unread"]   # a child's unread shows on its parent
     body["view"] = "archived"
     assert (await action.stream_inbox_groups()).data["groups"][0]["children"] == [archived]
     body["before"] = "invalid"

@@ -379,7 +379,9 @@ async def classify(message, definitions: list[dict[str, str]]):
     return await choose(await message_context(message), choices)
 
 
-async def _classify(message: FlowMessage) -> None:
+async def _classify(message: FlowMessage) -> str | None:
+    """Classify a pending message. Returns how it settled (``succeeded``, ``skipped``, ``failed``), or None
+    when this call settled nothing."""
     from sqlalchemy.exc import SQLAlchemyError
 
     from flow_sdk.external_apis.decision import DecisionError
@@ -443,7 +445,9 @@ async def _classify(message: FlowMessage) -> None:
         return apply_delta(m.tags, s, add=current_tags, source=TagAssignment(source="classification"),
                            rules=await scoped_rules(m, rules), start_automations=runs)
 
-    await _update_message_processing(str(message.id), finish)
+    settled = await _update_message_processing(str(message.id), finish)
+    state = settled.message_processing if settled is not None else None
+    return state.classification if state is not None and state.classification != "running" else None
 
 
 async def preview(rule, *, state=None, text=None, message_id=None):
@@ -485,8 +489,10 @@ async def process_message(message_id: str) -> None:
     # A held message keeps what was queued on it: releasing it wakes this again.
     if message is None or message.message_processing is None or held(message):
         return
-    if message.message_processing.classification == "pending":
-        await _classify(message)
+    if message.message_processing.classification == "pending" and await _classify(message) == "succeeded":
+        from flow_sdk.stream_inbox import filing_trigger
+
+        filing_trigger.note(message_id, message.conversation_id)
     while True:
         message = await FlowMessage.get_by_id(message_id)
         if message is None or message.message_processing is None:

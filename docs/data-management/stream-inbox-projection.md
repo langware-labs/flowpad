@@ -213,6 +213,30 @@ model, not hygiene: an orphaned reference renders blank. Hub-native messages
 never carry `source_item_id`, so a mixed conversation loses only its channel
 half.
 
+## Filing — a new message gets its project and its group
+
+When a message's classification succeeds (`message_tags.process_message`), `filing_trigger.note`
+schedules one run of the `message-filing` agent for its conversation: the small model on Claude's own
+sign-in, one JSON reply, no tool, in the instance's runs folder, deleted afterwards — the session
+recap's launch rules (`builtin/agentic_process/recap_trigger`). It follows the classifier's switch:
+no classification, no filing. At most three run at once.
+
+* **What it reads** (`filing.build_context`, plain parsing): the message as the classifier sees it
+  (`message_context`), the personal Stream Inbox's conversations of the last week that began
+  earlier (the scope of `StreamInboxQuery`, newest 150, never a child), and the current projects
+  (worked in during the last 30 days, shared, or already holding one of those conversations) with
+  their members and git address.
+* **What it answers**: a `stream_inbox.filing` value (`MessageFilingSpec`) — `project`,
+  `duplicate_of`, `confidence`, `reason`.
+* **What is applied** (`filing.apply`): only a `high` confidence answer. The project is set when
+  the conversation has none; the conversation is grouped under the earlier one. The answer is kept
+  on `Conversation.filing`, and a conversation that has one is never filed again — so an Ungroup,
+  or a group a person made by hand, stays.
+* **One writer for the group**: `Conversation.set_stream_inbox_parent`. The agent, the row's
+  Ungroup and a drag in the inbox (action `stream-inbox-group`) all go through it. One level: a
+  drop on a child lands under its parent, and a conversation with children cannot be grouped. The
+  generic update of a conversation still refuses a change of `parent_conversation_id`.
+
 ## The rest of `flow_sdk/stream_inbox/`
 
 * `__init__.py` — the unread projection, and the ONLY place unread is decided.

@@ -476,6 +476,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "attachment_count",
                 "owner",
                 "parent_conversation_id",
+                "filing",
                 "channel_source_id",
                 "is_unread",
                 "unread_count",
@@ -538,6 +539,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "untrusted_count",
                 "blocked",
                 "sender_contact",
+                # A filing value: the harness fills strings, not specs.
+                "filing",
                 "private_context_entities_",
                 "shared_context_entities",
             ],

@@ -15690,6 +15690,10 @@ msgstr "المشغّلات"
 msgid "Drop files here"
 msgstr "إفلات الملفات هنا"
 
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Drop here to ungroup"
+msgstr "أفلت هنا لإخراجها من المجموعة"
+
 #: src/components/browseable-tree/BrowseableGrid.tsx
 msgid "Drop items here"
 msgstr "إفلات العناصر هنا"
@@ -19440,6 +19444,15 @@ msgstr "تم إنشاء مهمة المجموعة"
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 msgid "Group task created with issues"
 msgstr "تم إنشاء مهمة المجموعة مع وجود بعض المشاكل"
+
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Grouped"
+msgstr "مجمّعة"
+
+#. placeholder {0}: parent.title
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Grouped under {0}"
+msgstr "مجمّعة تحت {0}"
 
 #: src/components/contact-picker/ContactsDialog.tsx
 msgid "Groups"
@@ -26547,6 +26560,7 @@ msgstr "لا يوجد مشروع"
 
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
+#: src/components/stream-inbox-view/row-filing.tsx
 msgid "No project"
 msgstr "لا يوجد مشروع"
 
@@ -31959,6 +31973,11 @@ msgstr "قيمة المشروع"
 #: src/components/top-nav-bar/RuntimeChip.tsx
 msgid "Project:"
 msgstr "المشروع:"
+
+#. placeholder {0}: current.displayName
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Project: {0}"
+msgstr "المشروع: {0}"
 
 #: src/components/terminal/interactive-terminal/side-windows/AnalysisPanel.tsx
 msgid "projected"
@@ -41808,6 +41827,10 @@ msgstr "لم تتم إضافة الهاتف."
 msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
 msgstr "لا توجد في المشروع {otherProject} صفحة بهذا الاسم، أو أنه غير مفتوح في Flowpad على هذا الكمبيوتر."
 
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "The project could not be changed"
+msgstr "تعذّر تغيير المشروع"
+
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 msgid "The project could not be installed."
 msgstr "تعذّر تثبيت المشروع."
@@ -42596,6 +42619,10 @@ msgstr "جاءت هذه المحادثة من مشروع باسم \"{remoteProje
 #: src/components/open-project-component/open-project-component.tsx
 msgid "This conversation came from a project on another machine. Pick the local project folder it should map to."
 msgstr "جاءت هذه المحادثة من مشروع على جهاز آخر. يُرجى اختيار المجلد المحلي الذي يجب ربطه به."
+
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "This conversation could not be grouped"
+msgstr "تعذّر تجميع هذه المحادثة"
 
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "This conversation has no project to grant from."
@@ -44427,6 +44454,10 @@ msgstr "التراجع عن التخطي"
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "Unfold"
 msgstr "توسيع"
+
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Ungroup"
+msgstr "إخراج من المجموعة"
 
 #: src/components/conversation/asset-review/AssetInstallActions.tsx
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx

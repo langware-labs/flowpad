@@ -797,6 +797,9 @@ async def _start_transcript_streamer() -> None:
         from flow_sdk.builtin.agentic_process import recap_trigger
 
         await recap_trigger.start()
+        from flow_sdk.stream_inbox import filing_trigger
+
+        filing_trigger.start()
         print("  Transcript streamer: started")
     except Exception:
         logging.getLogger(__name__).exception("Transcript streamer: failed to start")
@@ -976,6 +979,9 @@ async def _shutdown_extras():
         from flow_sdk.builtin.agentic_process import recap_trigger
 
         await recap_trigger.stop()
+        from flow_sdk.stream_inbox import filing_trigger
+
+        await filing_trigger.stop()
         await transcript_streamer_registry.flush_cursors()
     except Exception:
         pass

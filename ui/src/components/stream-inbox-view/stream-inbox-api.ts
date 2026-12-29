@@ -9,6 +9,8 @@ export interface StreamInboxGroup {
   count: number;
   /** Matching child ids, only for expanded groups. */
   children: string[];
+  /** A matching child is unread. */
+  unread?: boolean;
   recency: string;
 }
 
@@ -35,6 +37,13 @@ export function fetchStreamInboxGroups(params: StreamInboxGroupRequest, signal: 
   action.bodyParameters = { ...params };
   action.abortSignal = signal;
   return dataManager.callAction<StreamInboxGroupRequest, StreamInboxGroupPage>(action);
+}
+
+/** Group a conversation under another, move it to another group, or take it out (null). */
+export async function groupConversation(conversationId: string, parentId: string | null): Promise<void> {
+  const action = new ActionInfo('stream-inbox-group', null, null, 'POST');
+  action.bodyParameters = { conversation_id: conversationId, parent_conversation_id: parentId };
+  await dataManager.callAction(action);
 }
 
 export interface FetchResult {

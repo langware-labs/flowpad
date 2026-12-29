@@ -15690,6 +15690,10 @@ msgstr "Drivers"
 msgid "Drop files here"
 msgstr "Drop files here"
 
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Drop here to ungroup"
+msgstr "Drop here to ungroup"
+
 #: src/components/browseable-tree/BrowseableGrid.tsx
 msgid "Drop items here"
 msgstr "Drop items here"
@@ -19440,6 +19444,15 @@ msgstr "Group task created"
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 msgid "Group task created with issues"
 msgstr "Group task created with issues"
+
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Grouped"
+msgstr "Grouped"
+
+#. placeholder {0}: parent.title
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Grouped under {0}"
+msgstr "Grouped under {0}"
 
 #: src/components/contact-picker/ContactsDialog.tsx
 msgid "Groups"
@@ -26547,6 +26560,7 @@ msgstr "no project"
 
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
+#: src/components/stream-inbox-view/row-filing.tsx
 msgid "No project"
 msgstr "No project"
 
@@ -31959,6 +31973,11 @@ msgstr "Project value"
 #: src/components/top-nav-bar/RuntimeChip.tsx
 msgid "Project:"
 msgstr "Project:"
+
+#. placeholder {0}: current.displayName
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Project: {0}"
+msgstr "Project: {0}"
 
 #: src/components/terminal/interactive-terminal/side-windows/AnalysisPanel.tsx
 msgid "projected"
@@ -41808,6 +41827,10 @@ msgstr "The phone was not added."
 msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
 msgstr "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
 
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "The project could not be changed"
+msgstr "The project could not be changed"
+
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 msgid "The project could not be installed."
 msgstr "The project could not be installed."
@@ -42596,6 +42619,10 @@ msgstr "This conversation came from a project called \"{remoteProjectName}\" on 
 #: src/components/open-project-component/open-project-component.tsx
 msgid "This conversation came from a project on another machine. Pick the local project folder it should map to."
 msgstr "This conversation came from a project on another machine. Pick the local project folder it should map to."
+
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "This conversation could not be grouped"
+msgstr "This conversation could not be grouped"
 
 #: src/components/conversation/ShareReplyCard.tsx
 msgid "This conversation has no project to grant from."
@@ -44427,6 +44454,10 @@ msgstr "Undo skip"
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "Unfold"
 msgstr "Unfold"
+
+#: src/components/stream-inbox-view/row-filing.tsx
+msgid "Ungroup"
+msgstr "Ungroup"
 
 #: src/components/conversation/asset-review/AssetInstallActions.tsx
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
