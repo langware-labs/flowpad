@@ -4652,6 +4652,11 @@ msgstr "Add access key"
 msgid "Add an agent…"
 msgstr "Add an agent…"
 
+#: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/credentials-view/EnvFilesChip.tsx
+msgid "Add an env file"
+msgstr "Add an env file"
+
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
 msgid "Add an exception"
 msgstr "Add an exception"
@@ -7215,6 +7220,7 @@ msgstr "Attachment unavailable — no body was uploaded"
 msgid "Attachment upload failed"
 msgstr "Attachment upload failed"
 
+#: src/components/conversation/MessageAttachmentsChip.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Attachments"
 msgstr "Attachments"
@@ -11264,6 +11270,8 @@ msgid "Copy path of {name}"
 msgstr "Copy path of {name}"
 
 #. placeholder {0}: f.path
+#. placeholder {0}: subPath || path
+#: src/components/media-viewer/MediaViewer.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Copy path: {0}"
 msgstr "Copy path: {0}"

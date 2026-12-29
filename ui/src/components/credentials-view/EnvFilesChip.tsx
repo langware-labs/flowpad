@@ -8,8 +8,8 @@ import { cn } from '@src/lib/utils';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
-import { FileKey, X } from 'lucide-react';
-import React, { useState } from 'react';
+import { FileKey, Plus, X } from 'lucide-react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 
 import { envFilesOf, type EnvFileEntry } from './credential-rows';
 
@@ -30,9 +30,10 @@ export function envFileList(status: CredentialsStatus): EnvFileEntry[] {
 
 /**
  * The env files a project reads, on ONE line: "Env files:", a chip per file named by whose it is
- * (`owner`), and a `…` that is always there. A chip opens its file; what does not fit the line is cut,
- * and `…` opens the whole list — name, owner, full path — where a project adds and removes the env
- * files it declares (rules: `ProjectManifestSpec.env_files`).
+ * (`owner`). A chip opens its file. Only when some chips do not fit the line, a `…` follows them; it
+ * opens the whole list — name, owner, full path — where a project adds and removes the env files it
+ * declares (rules: `ProjectManifestSpec.env_files`). When every file has its chip, a project that
+ * can declare files gets a `+` to the same list instead.
  */
 export function EnvFilesLine({ status, project, owner }: {
   status: CredentialsStatus;
@@ -45,11 +46,24 @@ export function EnvFilesLine({ status, project, owner }: {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const chips = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
 
   // A named environment never reads declared files, so it has none to manage.
   const declares = !!project && status.environment === DEFAULT_CREDENTIAL_ENVIRONMENT;
   const files = envFileList(status);
   const declared = files.flatMap((entry) => (entry.extraPath ? [entry.extraPath] : []));
+  const fileCount = files.length;
+  useLayoutEffect(() => {
+    const el = chips.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollWidth > el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fileCount]);
   if (!files.length && !declares) return null;
 
   const openFile = (entry: EnvFileEntry) => {
@@ -82,7 +96,7 @@ export function EnvFilesLine({ status, project, owner }: {
       <span className="shrink-0 text-xs text-muted-foreground">
         <Trans>Env files:</Trans>
       </span>
-      <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+      <div ref={chips} className="flex min-w-0 items-center gap-1.5 overflow-hidden">
         {files.map((entry) => (
           <Button
             key={entry.path}
@@ -98,17 +112,18 @@ export function EnvFilesLine({ status, project, owner }: {
           </Button>
         ))}
       </div>
+      {(cut || declares) && (
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             variant="outline"
             size="sm"
             className="h-6 shrink-0 rounded-full px-2 text-[11px]"
-            aria-label={t`All env files`}
-            title={t`All env files`}
+            aria-label={cut ? t`All env files` : t`Add an env file`}
+            title={cut ? t`All env files` : t`Add an env file`}
             data-testid="credentials-env-files-all"
           >
-            …
+            {cut ? '…' : <Plus className="h-3 w-3" />}
           </Button>
         </PopoverTrigger>
       <PopoverContent className="w-[28rem] p-1" align="start" data-testid="credentials-env-files-list">
@@ -176,6 +191,7 @@ export function EnvFilesLine({ status, project, owner }: {
         )}
       </PopoverContent>
       </Popover>
+      )}
     </div>
   );
 }

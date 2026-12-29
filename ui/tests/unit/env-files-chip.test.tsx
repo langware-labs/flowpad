@@ -80,15 +80,21 @@ describe('EnvFilesLine', () => {
     line([HOME, ROOT_WITH_BACKEND]);
 
     const chips = screen.getByTestId('credentials-env-files');
-    expect(chips.textContent).toBe('Env files:storefrontstorefront · backend/.envMe…');
+    // Every file has its chip, and nothing can be added without a project: no `…`.
+    expect(chips.textContent).toBe('Env files:storefrontstorefront · backend/.envMe');
+    expect(screen.queryByTestId('credentials-env-files-all')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Me' }));
     expect(h.openMachinePath).toHaveBeenCalledWith('/h/.env.local', expect.anything());
     expect(screen.getByRole('button', { name: 'storefront · backend/.env' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('lists each file by name, owner and full path behind …, and opens the one clicked', async () => {
+    // The chips do not fit the line.
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500);
     line([HOME, ROOT]);
+    width.mockRestore();
 
+    expect(screen.getByTestId('credentials-env-files-all').textContent).toBe('…');
     await all();
     const user = screen.getByTestId('credentials-env-file-user');
     expect(user.textContent).toBe('~/.env.localMe/h/.env.local');
@@ -114,7 +120,6 @@ describe('EnvFilesLine', () => {
   it('offers no adding for a named environment — it never reads declared files', async () => {
     line([ROOT, HOME], {} as Project, 'staging');
 
-    await all();
-    expect(screen.queryByTestId('credentials-env-file-add-input')).toBeNull();
+    expect(screen.queryByTestId('credentials-env-files-all')).toBeNull();
   });
 });
