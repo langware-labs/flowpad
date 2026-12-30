@@ -46,6 +46,7 @@ vi.mock('@sdk/react/hooks/useEntityEnv', async (importOriginal) => ({
 import { ConnectionStatus, OAuthEventType, OAuthStatus, dataManager } from '@sdk';
 import { entityEnvQueryKeyRoot } from '@sdk/react/hooks';
 import { useOAuthConnection } from '@sdk/react/hooks/useOAuthConnection';
+import { LazyAsset, lazyAssets } from '@sdk/lazy';
 
 const PROJECT = { type: 'project', id: 'p1', toString: () => 'project-p1' } as never;
 
@@ -129,12 +130,25 @@ describe('useOAuthConnection — with no project selected', () => {
   });
 });
 
-describe('useOAuthConnection — after a grant completes', () => {
+describe('useOAuthConnection — after a grant completes or goes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.userTable = { values: [HELD_GITHUB] };
   });
   afterEach(() => cleanup());
+
+  it('refreshes the connection list when an account is removed', async () => {
+    // The list has a row per account; only the env tables were re-read, so a deleted account stayed until a reload.
+    const invalidate = vi.spyOn(lazyAssets, 'invalidate').mockResolvedValue();
+    const captured = mount(undefined);
+
+    await act(async () => {
+      await captured.current!.disconnect('slack::T1:U1', 'slack', '', 'T1:U1');
+    });
+
+    expect(h.disconnect).toHaveBeenCalledWith('slack', '', 'T1:U1');
+    expect(invalidate).toHaveBeenCalledWith(LazyAsset.Connections);
+  });
 
   it('refreshes the whole env-table family, not just the selected project', async () => {
     // With no project selected, the old per-project key held nothing, so the
@@ -157,7 +171,7 @@ describe('useOAuthConnection — after a grant completes', () => {
       await captured.current!.connect('github', 'github').catch(() => undefined);
     });
     invalidate.mockClear();
-    await act(async () => {
+    act(() => {
       dataManager.emit(OAuthEventType.OAUTH_FLOW_COMPLETE, { status: OAuthStatus.SUCCESS, provider: 'github' });
     });
 
