@@ -1,7 +1,7 @@
 /**
  * Share a deployment. People are added by name or email; anyone else comes in by invite codes the owner hands out, or by
  * one public link. All may be on together, and all let people into a machine: their own, a copy of this one (private),
- * or this one (shared), wherever it runs. The codes and the link are managed on the deployment's page.
+ * or this one (shared). The codes and the link are managed on the deployment's page.
  */
 import { Deployment, type Agent, type NewPublicInviteCode, type PublicDeploymentsState } from '@sdk';
 import { Trans, Plural, useLingui } from '@lingui/react/macro';
@@ -25,7 +25,6 @@ import {
   DEFAULT_MAX_DEPLOYMENTS,
   joinsOneMachine,
   openPcLink,
-  onOwnMachine,
   turnOnPublicDeployments,
   useVisitorRole,
 } from './agent-public-access';
@@ -250,12 +249,6 @@ export function ShareDeploymentDialog({
               <Trans>Everyone you let in works on the same machine, and can see and change everything on it.</Trans>
             ) : (
               <Trans>Every code opens the same machine. Give one code to each user.</Trans>
-            )}
-            {onOwnMachine(deployment) && (
-              <>
-                {' '}
-                <Trans>It is your own machine: they can use its files and terminal as you do.</Trans>
-              </>
             )}
           </DialogDescription>
         </div>

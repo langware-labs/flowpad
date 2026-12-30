@@ -21205,7 +21205,7 @@ msgstr "הוא מופיע על {on}."
 msgid "It is on GitHub"
 msgstr "הוא ב־GitHub"
 
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "It is your own machine: they can use its files and terminal as you do."
 msgstr "זו המכונה שלך: הם יוכלו להשתמש בקבצים ובטרמינל שלה כמוך."
 
@@ -21452,8 +21452,8 @@ msgid "its project"
 msgstr "הפרויקט שלו"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
-msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
-msgstr "הקישור הציבורי או קודי ההזמנה שלו פתוחים. אם תשאירו אותם, מי שמחזיק באחד מהם ייכנס למכונה שלך ויוכל להשתמש בקבצים ובטרמינל שלה כמוך. אם תבטלו אותם, הם יפסיקו לעבוד; אפשר לשתף חדשים אחר כך."
+msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there."
+msgstr "הקישור הציבורי או קודי ההזמנה שלו פתוחים. אם תשאירו אותם, מי שמחזיק באחד מהם ייכנס למכונה שלך ויוכל להשתמש בקבצים ובטרמינל שלה כמוך. אם תבטלו אותם, הם יפסיקו לעבוד. אי אפשר ליצור שם חדשים."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."

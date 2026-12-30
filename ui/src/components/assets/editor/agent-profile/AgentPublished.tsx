@@ -24,6 +24,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
+import { onOwnMachine } from './agent-public-access';
 import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
 import { AgentViewers } from './AgentViewers';
 import { ShareDeploymentDialog } from './ShareDeploymentDialog';
@@ -203,8 +204,10 @@ function PublishedCard({
             key: 'share',
             label: t`Share`,
             onSelect: onShare,
-            // Adding people to the one machine everyone shares is its owner's to do.
-            allowed: deployment.agent_mode === AgentMode.Private || canDo(deployment, 'members') !== false,
+            // Adding people to the one machine everyone shares is its owner's to do; their own computer is not shared.
+            allowed:
+              !onOwnMachine(deployment) &&
+              (deployment.agent_mode === AgentMode.Private || canDo(deployment, 'members') !== false),
             primary: true,
           },
         ],

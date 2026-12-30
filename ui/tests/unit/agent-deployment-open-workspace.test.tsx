@@ -48,7 +48,7 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentThread
 }));
 vi.mock('@src/components/project-deployments/DeploymentSettings', () => ({ DeploymentSettings: () => null }));
 
-const { Agent, AgentMode, cloudManager, Deployment, Project } = await import('@sdk');
+const { Agent, AgentMode, cloudManager, dataManager, Deployment, Project } = await import('@sdk');
 const { ProjectDeploymentPage } = await import('@src/components/project-deployments/ProjectDeploymentPage');
 
 const deployment = (provider: string, externalId: string, fields: object = {}) =>
@@ -134,6 +134,24 @@ describe('ProjectDeploymentPage — who uses it', () => {
     show(placed());
 
     expect(screen.queryByTestId('deployment-mode')?.textContent ?? null).toBe(mode);
+  });
+});
+
+describe("ProjectDeploymentPage — People, on the owner's own machine", () => {
+  it.each([
+    ['nobody is in', [], 0],
+    ['someone came along with a move', [{ user_id: 'u2', email: 'dana@example.com', roles: ['runner'] }], 1],
+  ])('when %s', async (_label, roster, tabs) => {
+    const asked = vi
+      .spyOn(dataManager, 'callAction')
+      .mockImplementation((info) =>
+        Promise.resolve(info.fullActionUrl.endsWith('/members') ? roster : { settings: null, codes: [] }),
+      );
+    state.agent = new Agent({ id: AGENT_ID, name: 'tutor' } as never);
+    show(deployment('user_machine', `compute_node-${NODE_ID}`, { main_agent_id: `agent-${AGENT_ID}` }));
+
+    await waitFor(() => expect(asked.mock.calls.some(([i]) => i.fullActionUrl.endsWith('/members'))).toBe(true));
+    await waitFor(() => expect(screen.queryAllByTestId('project-deployment-tab-people')).toHaveLength(tabs));
   });
 });
 

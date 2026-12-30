@@ -21205,7 +21205,7 @@ msgstr "It is on {on}."
 msgid "It is on GitHub"
 msgstr "It is on GitHub"
 
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "It is your own machine: they can use its files and terminal as you do."
 msgstr "It is your own machine: they can use its files and terminal as you do."
 
@@ -21452,8 +21452,8 @@ msgid "its project"
 msgstr "its project"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
-msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
-msgstr "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
+msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there."
+msgstr "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."

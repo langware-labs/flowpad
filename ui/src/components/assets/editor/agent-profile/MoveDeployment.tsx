@@ -107,7 +107,7 @@ export function MoveDeploymentDialog({
         <p className="text-sm" data-testid="move-deployment-sharing">
           <Trans>
             Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use
-            its files and terminal as you do. Revoke them, and they stop working; you can share new ones later.
+            its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there.
           </Trans>
         </p>
       )}

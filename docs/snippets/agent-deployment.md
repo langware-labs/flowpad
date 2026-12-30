@@ -373,7 +373,10 @@ the old machine itself (its run history) does not move.
 
 Moved to your own machine while its public link or invite codes are open, whoever has one enters that machine. So you say
 what becomes of them: `{move_sharing: "keep"}` (the same link and codes go on) or `"close"` (they stop working). The
-dialog asks; a request that says nothing is refused (409 `sharing_open`).
+dialog asks; a request that says nothing is refused (409 `sharing_open`). People added by name always come along.
+
+The app does not offer to share an agent on your own machine: its card has no **Share**. While someone is in, the
+deployment's page has **People**, which only closes: turn the link and codes off, revoke a code, remove a person.
 
 That machine is yours, so nothing is installed on it unasked. It refuses the deployment (409), saying what to do,
 while the agent's worker CLI is missing or signed out, or a `tool` requirement Flowpad can install is not
