@@ -127,7 +127,7 @@ export function splitHelpRows(
   };
 }
 
-/** The two tabs, as every surface counts and lists them: the button, its popover and My tasks. */
+/** The two tabs, of the tasks alone. What a screen lists and counts is `useMyRequests`. */
 export function waitsOn({ rows, incoming, local }: Pick<MyVibeTasks, 'rows' | 'incoming' | 'local'>) {
   const me = splitHelpRows(rows, incoming);
   const them = splitHelpRows(rows, incoming, false);

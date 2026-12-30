@@ -1504,13 +1504,18 @@ async def _portal_queue_id(project_id: Optional[str]) -> Optional[str]:
 @action.post(action_name="help-requests", types=None)
 async def help_requests() -> ApiResponse:
     """My help requests, both kinds, one row shape — including ones not delivered yet."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
     request_info = get_current_request_info()
     body = (await request_info.get_post_data() or {}) if request_info else {}
     project_id = (body.get("project_id") or "").strip() or None
     rows: list[dict] = []
 
     match = {"origin_project_id": project_id} if project_id else {}
-    convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    tickets = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    me = await User.self_ids()
+    # A ticket someone else opened is not my request, even one I answered. One not on the hub yet names no opener.
+    convs = [c for c in tickets if not c.initiated_by or c.initiated_by in me]
     task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
     tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
     task_ids = sorted({str(t.conversation_id) for t in tasks})
@@ -1527,7 +1532,7 @@ async def help_requests() -> ApiResponse:
     for conv in convs:
         opening = openings.get(str(conv.id))
         if opening is None:
-            continue  # a ticket someone else opened (the desk side), not my request
+            continue  # nothing of it was written here
         rows.append(_request_row(conv, opening, None))
     for task in tasks:
         conv = task_convs.get(str(task.conversation_id))

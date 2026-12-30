@@ -15,7 +15,9 @@ import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { useMyVibeTasks, type VibeTaskRow, waitsOn } from '@src/hooks/use-my-vibe-tasks';
+import { HelpRequestList } from '@src/components/help/MyHelpRequests';
+import { useMyRequests } from '@src/hooks/use-my-requests';
+import { type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
@@ -30,6 +32,7 @@ import { useRecapCalls } from './use-recap-calls';
  * and what waits on someone else. One row per task: who opened it, its owner and its status (each a list
  * to change it), the session working on it, its age, and its last recap (`Task.recap`), kept by the backend and shown by the `task.recap`
  * kind's viewer. A recap the task has moved past says what moved and offers no actions; only a click recaps again.
+ * A desk ticket with no task here is listed under the open ones, so the number is the button's (`useMyRequests`).
  */
 
 /** How long ago `when` was: `3h`, `2d`. */
@@ -52,7 +55,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const { navigation, currentDock } = useDockNavigation();
   const people = useTaskPeople();
   const { contacts } = useContacts();
-  const { rows, incoming, local, loading, failed: loadFailed } = useMyVibeTasks();
+  const { needs, tracked, tickets, openCount, loading, failed: loadFailed } = useMyRequests();
   const mobile = useIsMobile();
   const [creating, setCreating] = useState(false);
   const tab: 'needs-me' | 'open' = pointer === 'open' ? 'open' : 'needs-me';
@@ -60,10 +63,11 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const canRecap = dataContext.caps.terminals;
   const page = currentDock?.page ?? PageId.DESK;
 
-  // The same selector the button counts with: one number on both.
-  const { needs, tracked } = useMemo(() => waitsOn({ rows, incoming, local }), [rows, incoming, local]);
   const book = useMemo(() => contacts.map((c) => ({ email: c.email, user_id: c.user_id, name: c.name })), [contacts]);
   const shown = mobile ? NO_ROWS : tab === 'open' ? tracked : needs;
+  const ticketList = tickets.length > 0 && (
+    <HelpRequestList rows={tickets} onOpen={(row) => navigation.openDock(DockPointer.forConversation(row.conversation_id))} />
+  );
 
   const sessionIds = useMemo(() => shown.map((row) => taskSessionId(row.task)).filter((id): id is string => !!id), [shown]);
   const sessions = useEntityBatch<AgenticProcess>(AgenticProcess.type, sessionIds);
@@ -144,6 +148,8 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
           pointer={pointer}
           needs={needs}
           tracked={tracked}
+          tickets={ticketList}
+          openCount={openCount}
           people={people}
           loading={loading}
           failed={loadFailed}
@@ -160,7 +166,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
           <SegmentedControl
             options={[
               ['needs-me', `${t`Needs you`} (${needs.length})`],
-              ['open', `${t`Open tasks`} (${tracked.length})`],
+              ['open', `${t`Open tasks`} (${openCount})`],
             ]}
             value={tab}
             onChange={(next) => navigation.openPage(page, ViewType.MY_TASKS, next === 'open' ? 'open' : undefined)}
@@ -182,11 +188,12 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-4 py-2">
-        {shown.length === 0 ? (
+        {(tab === 'open' ? openCount : needs.length) === 0 && (
           <div className="px-2 py-6 text-center text-xs text-muted-foreground" data-testid="my-tasks-empty">
             {tab === 'open' ? <Trans>Nothing waits on someone else.</Trans> : <Trans>Nothing waits on you.</Trans>}
           </div>
-        ) : (
+        )}
+        {shown.length > 0 && (
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">
               <tr className="border-b">
@@ -318,6 +325,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
             </tbody>
           </table>
         )}
+        {tab === 'open' && ticketList}
       </div>
       {contactCard && <PersonCard person={contactCard} onClose={() => setContactCard(null)} />}
     </div>

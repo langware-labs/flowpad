@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
-import { Conversation, type HelpOrigin, PageId, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
+import { Conversation, type HelpOrigin, PageId, taskAssignee, taskReporter, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
@@ -10,16 +10,12 @@ import { NavBadge } from '@src/components/ui/nav-badge';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import {
-  type HelpDirection,
-  useMyVibeTasks,
-  type VibeTaskRow,
-  waitsOn,
-} from '@src/hooks/use-my-vibe-tasks';
+import { useMyRequests } from '@src/hooks/use-my-requests';
+import { type HelpDirection, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
+import { HelpRequestList } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { ViewType } from '@src/types/ViewType';
@@ -37,9 +33,8 @@ const AskForHelpDialog = lazy(() =>
  *
  * It is also the CURRENT TASK button: while help tasks I opened or was asked, in
  * any project, are still open, a click lists them — each opens the conversation it was
- * asked in — with "New request" beside them, and the icon counts the messages
- * waiting across them. Open desk tickets are listed with them: they have no task, so they come
- * from `helpRequests()`, read again when the list or the dialog opens or closes.
+ * asked in — with "New request" beside them, and the icon counts what waits on me. The lists and
+ * their numbers are `useMyRequests`, the same ones My tasks shows.
  */
 export function AskForHelpButton({
   projectId,
@@ -54,22 +49,11 @@ export function AskForHelpButton({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, local, unread } = useMyVibeTasks();
   const people = useTaskPeople();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  // Bumped after a ticket is closed from the list, so the list is read again.
-  const [closedCount, setClosedCount] = useState(0);
-  const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
-  // A desk request not on the hub yet has no task: it is listed (it may still be sending) and waits on the desk.
-  const tasked = new Set([...rows, ...incoming].map((row) => row.conversationId));
-  const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open' && !tasked.has(row.conversation_id));
-  // A request either waits on me ("Needs you", what the badge counts) or on the other side ("Open tasks"):
-  // the two tabs never share a row. My tasks counts with the same selector.
-  const tabs = waitsOn({ rows, incoming, local });
-  const needsMeCount = tabs.needs.length;
-  const othersCount = tabs.tracked.length + tickets.length;
-  const hasList = needsMeCount + othersCount > 0;
+  const { rows, incoming, local, unread, me, them, needs, tickets, openCount } = useMyRequests();
+  const hasList = needs.length + openCount > 0;
   const [tab, setTab] = useState<'needs-me' | 'open'>('needs-me');
   // "ask someone for help" (smart navigation): the same dialog the button opens.
   useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
@@ -83,17 +67,14 @@ export function AskForHelpButton({
       data-testid="vibe-assign-task"
       data-open-tasks={rows.length}
       data-incoming-tasks={incoming.length}
-      data-needs-me={needsMeCount}
+      data-needs-me={needs.length}
     >
       <FlowIcon icon="flowpad.person-raised-hand" className="h-5 w-5" />
       {/* How many requests wait on me; unread replies tint it red. */}
       <NavBadge
-        count={needsMeCount}
+        count={needs.length}
         testId="vibe-help-count"
-        className={cn(
-          '-end-1.5 -top-1.5',
-          unread + tickets.reduce((sum, row) => sum + row.unread, 0) === 0 && 'bg-primary text-primary-foreground',
-        )}
+        className={cn('-end-1.5 -top-1.5', unread === 0 && 'bg-primary text-primary-foreground')}
       />
     </button>
   );
@@ -132,7 +113,7 @@ export function AskForHelpButton({
     </div>
   );
 
-  const shown = tab === 'open' ? tabs.them : tabs.me;
+  const shown = tab === 'open' ? them : me;
   const shownTickets = tab === 'open' ? tickets : [];
 
   return (
@@ -161,8 +142,8 @@ export function AskForHelpButton({
             <div className="mb-1 flex gap-1 border-b pb-1">
               <SegmentedControl
                 options={[
-                  ['needs-me', `${t`Needs you`} (${needsMeCount})`],
-                  ['open', `${t`Open tasks`} (${othersCount})`],
+                  ['needs-me', `${t`Needs you`} (${needs.length})`],
+                  ['open', `${t`Open tasks`} (${openCount})`],
                 ]}
                 value={tab}
                 onChange={setTab}
@@ -182,12 +163,12 @@ export function AskForHelpButton({
                 <Maximize2 className="h-3.5 w-3.5" />
               </button>
             </div>
-            {tab === 'needs-me' && needsMeCount === 0 && (
+            {tab === 'needs-me' && needs.length === 0 && (
               <div className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="vibe-help-nothing-waiting">
                 <Trans>Nothing waits on you. Open tasks lists the requests waiting for a reply.</Trans>
               </div>
             )}
-            {tab === 'open' && othersCount === 0 && (
+            {tab === 'open' && openCount === 0 && (
               <div className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="vibe-help-nothing-tracked">
                 <Trans>Nothing waits on someone else.</Trans>
               </div>
@@ -212,11 +193,6 @@ export function AskForHelpButton({
                     setListOpen(false);
                     navigation.openDock(DockPointer.forConversation(row.conversation_id));
                   }}
-                  onClose={(row) =>
-                    void settleTicket(row.conversation_id, 'close')
-                      .catch((err) => console.error('[help] close ticket failed', row.conversation_id, err))
-                      .then(() => setClosedCount((n) => n + 1))
-                  }
                 />
               </>
             )}
