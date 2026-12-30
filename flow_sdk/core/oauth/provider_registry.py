@@ -290,8 +290,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
             "https://www.googleapis.com/auth/drive",
             "https://mail.google.com/",
             "https://www.googleapis.com/auth/devstorage.read_write",
-            "https://www.googleapis.com/auth/calendar.events",
-            "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+            "https://www.googleapis.com/auth/calendar",
         ),
         # No endpoints and no client: Google signs in through the hub only (its scope groups and its accounts
         # are the hub's). The grant is adopted into `google_credentials` and refreshed through the hub mirror.
