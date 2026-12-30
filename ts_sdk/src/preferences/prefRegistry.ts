@@ -88,8 +88,6 @@ export enum PrefKey {
   HISTORY_ALL_PROJECTS = 'preferences.terminal.history_all_projects',
   LAST_OPENER = 'preferences.terminal.last_opener',
   LAST_OPENER_MODE = 'preferences.terminal.last_opener_mode',
-  /** Pages the user chose to always allow to run in Flowpad (`PageAllowGate`): one `<view>|<pointer>` each. */
-  PAGE_TRUST = 'preferences.pages.trusted',
   /** Chat (`standard`) or Terminal (`advanced`), as last picked on a session: what a new chat opens in. */
   NEW_SESSION_MODE = 'preferences.terminal.new_session_mode',
   PINNED_OPENERS = 'preferences.terminal.pinned_openers',
@@ -676,13 +674,6 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'Last terminal opener',
     dataType: PrefDataType.JSON,
     defaultValue: null,
-  },
-  [PrefKey.PAGE_TRUST]: {
-    key: PrefKey.PAGE_TRUST,
-    category: 'general',
-    label: 'Pages always allowed to run',
-    dataType: PrefDataType.JSON,
-    defaultValue: [],
   },
   [PrefKey.LAST_OPENER_MODE]: {
     key: PrefKey.LAST_OPENER_MODE,

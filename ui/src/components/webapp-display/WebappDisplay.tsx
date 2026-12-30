@@ -1,5 +1,6 @@
 import type { PageError, ServedApp } from '@sdk';
 import PersistentIframe, { type PersistentIframeHandle } from '@src/components/persistent-iframe';
+import { PageAccessCard } from '@src/components/page-allow/PageAccessCard';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { AppLifecyclePanel } from './AppLifecyclePanel';
 import type { AppLifecycle } from './useAppLifecycle';
@@ -93,6 +94,7 @@ export const WebappDisplay = forwardRef<PersistentIframeHandle, WebappDisplayPro
       {lifecycle && (degraded || lifecycle.record?.setup_owed) ? <AppLifecyclePanel lifecycle={lifecycle} /> : null}
       <div className="relative min-h-0 flex-1">
         <PersistentIframe ref={frameRef} src={src} testId={testId} tabHash={tabHash} cacheKey={cacheKey + returns} />
+        <PageAccessCard url={src} />
       </div>
     </div>
   );

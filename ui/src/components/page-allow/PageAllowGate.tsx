@@ -1,9 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { PrefKey } from '@sdk';
-import { Button } from '@src/components/ui/button';
-import { usePreference } from '@src/hooks/use-preference';
-import { stateKey } from '@sdk/apps/page-key';
+import { pageAccess } from '@sdk/apps/page-access';
 import { probePageKey, vouchedContext } from './probe-page-key';
+import { PageAllowCard } from './PageAllowCard';
 import { STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
@@ -50,78 +48,75 @@ function usePageAccess(dockKey: string | undefined, enabled: boolean): Access {
  * Runs a page only on a dock that carries a key the local server knows. Every navigation made inside the
  * app carries the app's own key (`NavigationActions.openDock`) and a page an agent opened carries the one
  * it minted, so both open straight away. A link from outside carries none, so THIS asks the user first —
- * in the page's own place, before anything of it mounts, and never as a toast. Allow writes the app's key
- * into the address (so a reload keeps it); "Always allow this page" remembers the page. Nothing is minted
- * here: only an agent that opens a page with a context of its own mints.
+ * in the page's own place, before anything of it mounts, and never as a toast. Allow gives the page a key of
+ * its own and writes it into the address, so a reload keeps it. "Always allow this page" is remembered by the
+ * app the page is, on the server, for as long as the file says what it says now (`page_access.open_page`).
  */
 export function PageAllowGate({
   title,
+  path,
   children,
 }: {
   title: string;
+  /** The file's path on this computer. */
+  path: string;
   children: (page: { stateKey: string | undefined; context: PageContext }) => ReactNode;
 }) {
   const { t } = useLingui();
   const { currentDock, navigation } = useDockNavigation();
   const dockKey = currentDock?.options?.[STATE_KEY_PARAM];
-  const pageId = `${currentDock?.viewType}|${currentDock?.pointer}`;
-  const [trusted, setTrusted] = usePreference<string[] | null>(PrefKey.PAGE_TRUST);
   const [denied, setDenied] = useState(false);
+  const [asks, setAsks] = useState(false);
   const access = usePageAccess(dockKey, !!currentDock);
 
-  const allow = useCallback(
-    (always: boolean) => {
-      const key = stateKey();
-      if (!currentDock || !key) return;
-      if (always) setTrusted([...(trusted ?? []), pageId]);
-      navigation.replaceDock(currentDock.withOption(STATE_KEY_PARAM, key));
+  const open = useCallback(
+    async (allow?: 'once' | 'always') => {
+      const key = await pageAccess.open(path, allow);
+      if (key && currentDock) navigation.replaceDock(currentDock.withOption(STATE_KEY_PARAM, key));
+      return !!key;
     },
-    [currentDock, navigation, pageId, setTrusted, trusted],
+    [currentDock, navigation, path],
   );
 
-  // A page the user chose to always allow runs without asking.
-  const silent = !!trusted?.includes(pageId);
+  // A page that was let in for good opens without asking; whatever goes wrong, the person is asked.
+  const askable = access.status === 'ask';
   useEffect(() => {
-    if (access.status === 'ask' && silent && !denied) allow(false);
-  }, [access.status, silent, denied, allow]);
+    if (!askable) return;
+    let live = true;
+    void open()
+      .catch(() => false)
+      .then((opened) => live && !opened && setAsks(true));
+    return () => {
+      live = false;
+      setAsks(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per file, not per redraw of its dock
+  }, [askable, path]);
 
   if (!currentDock) return <>{children({ stateKey: dockKey, context: {} })}</>;
   if (access.status === 'ok' || access.status === 'offline') return <>{children({ stateKey: dockKey, context: access.status === 'ok' ? access.context : {} })}</>;
-  if (access.status === 'checking' || (silent && !denied)) {
+  if (!askable || !asks) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">{t`Loading preview…`}</div>
     );
   }
   return (
-    <div className="flex h-full items-center justify-center p-6" data-testid="page-allow-card">
-      <div className="max-w-md space-y-3 rounded-lg border bg-card p-5 text-card-foreground shadow-sm">
-        <h2 className="text-base font-semibold" data-testid="page-allow-title">
-          <Trans>Allow “{title}” to run in Flowpad?</Trans>
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {denied ? (
-            <Trans>It has not run. A page can read and change what Flowpad holds, so run only pages you trust.</Trans>
-          ) : (
-            <Trans>
-              This page was opened by a link, not by Flowpad. Once it runs it can read and change what Flowpad holds,
-              so allow it only if you trust where it came from.
-            </Trans>
-          )}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => allow(false)} data-testid="page-allow-accept">
-            <Trans>Allow</Trans>
-          </Button>
-          <Button variant="outline" onClick={() => allow(true)} data-testid="page-allow-always">
-            <Trans>Always allow this page</Trans>
-          </Button>
-          {!denied && (
-            <Button variant="ghost" onClick={() => setDenied(true)} data-testid="page-allow-deny">
-              <Trans>Don’t allow</Trans>
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    <PageAllowCard
+      title={<Trans>Allow “{title}” to run in Flowpad?</Trans>}
+      onAllow={() => open('once')}
+      onAlways={() => open('always')}
+      onDeny={denied ? undefined : () => setDenied(true)}
+    >
+      <p>
+        {denied ? (
+          <Trans>It has not run. A page can read and change what Flowpad holds, so run only pages you trust.</Trans>
+        ) : (
+          <Trans>
+            This page was opened by a link, not by Flowpad. Once it runs it can read and change what Flowpad holds,
+            so allow it only if you trust where it came from.
+          </Trans>
+        )}
+      </p>
+    </PageAllowCard>
   );
 }

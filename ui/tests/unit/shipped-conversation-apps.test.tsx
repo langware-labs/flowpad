@@ -93,6 +93,21 @@ describe('App access', () => {
     const app = await openApp(underTest(APP_ACCESS), APP_ACCESS.messages().slice(3));
     expect(table(app.page).map(([page]) => page)).toContain('localhost:5171');
   });
+  it('names the app a yes was given to, says how long it lasts, and what took its place', async () => {
+    const app = { app: 'Sales Desk' };
+    const held = [
+      askedPage(1, 'ended'),
+      askedPage(2, 'approved', { ...app, id: uuid(990), origin: 'http://localhost:5171', path: '' }),
+      askedPage(3, 'approved', { app: 'Usage', origin: '', path: '/Users/me/usage.html' }),
+    ];
+    const { page } = await openApp(underTest(APP_ACCESS, { 'page_access.state': held }), []);
+    expect(table(page).sort()).toEqual([
+      ['Sales Desk', 'Has access', 'Until you remove it', 'Remove access'],
+      ['Usage', 'Has access', 'Until its file changes', 'Remove access'],
+      ['localhost:5171', 'No access', 'Another program runs there now', ''],
+    ]);
+    expect([...page.querySelectorAll('td code')].map((at) => at.textContent).sort()).toEqual(['/Users/me/usage.html', 'localhost:5171']);
+  });
   it('offers nothing in a window that may not answer, and says where to', async () => {
     const app = await openApp(underTest(APP_ACCESS, { 'page_access.state': null }), [
       message(uuid(720), 'asks', { page_access: askedPage(2, 'open', { closes_at: '2999-01-01T00:00:00Z' }) }),

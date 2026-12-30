@@ -16,7 +16,10 @@ export interface PageAccessRequest {
   id: string;
   origin: string;
   path: string;
-  status: 'open' | 'approved' | 'rejected' | 'expired' | 'removed';
+  /** The app that answers there, by its title: a yes to it is remembered. Empty for a page that is no app's. */
+  app: string;
+  /** `ended`: it was let in, and another program answers there now. */
+  status: 'open' | 'approved' | 'rejected' | 'expired' | 'removed' | 'ended';
   asked_at: string | null;
   /** How many times the page asked. */
   times: number;
@@ -56,6 +59,7 @@ export async function askForAccess(again = false): Promise<void> {
       asked = false; // this page has a key: the call that failed did so for another reason
       return;
     }
+    if (answer.status === 'approved' && answer.key) return reopenWith(answer.key); // its app was let in before
     askingAnswered(true);
     const waits = ticket !== null;
     ticket = answer.ticket;
@@ -118,6 +122,28 @@ async function call(what: 'ask' | 'wait', body: object): Promise<Answer> {
   const { apiClient } = await import('../client');
   return (await apiClient.post(`/api/v1/page-access/${what}`, body)) as Answer;
 }
+
+/** What Flowpad's own window does about the pages that ask: the server answers these to no page. */
+export const pageAccess = {
+  /** Every page that asked since Flowpad started and every app let in before; null where this window may not answer. */
+  async list(): Promise<PageAccessRequest[] | null> {
+    const { apiClient } = await import('../client');
+    return (apiClient.get('/api/v1/page-access') as Promise<PageAccessRequest[]>).catch((error) => {
+      if (refusedWith(error) === 403) return null;
+      throw error;
+    });
+  },
+  async decide(id: string, decision: 'approve' | 'reject' | 'remove'): Promise<PageAccessRequest> {
+    const { apiClient } = await import('../client');
+    return (await apiClient.post(`/api/v1/page-access/${id}`, { decision })) as PageAccessRequest;
+  },
+  /** The key the `.html` file at `path` runs with, now that the person allows it (`allow`) or because they did before;
+   *  null: ask them. */
+  async open(path: string, allow?: 'once' | 'always'): Promise<string | null> {
+    const { apiClient } = await import('../client');
+    return ((await apiClient.post('/api/v1/page-access/open', { path, allow })) as { key: string | null }).key;
+  },
+};
 
 export interface HtmlPage {
   /** What the page was opened about: named typed ids, e.g. `{ process: 'agentic_process-<id>' }`. */

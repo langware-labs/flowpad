@@ -404,7 +404,7 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
   if (ptr.editor === AssetEditor.HTML) {
     const path = machinePathOf(ptr.value);
     return (
-      <PageAllowGate title={fileNameOf(path)}>
+      <PageAllowGate title={fileNameOf(path)} path={path}>
         {({ stateKey }) => <HtmlPreview path={path} stateKey={stateKey} />}
       </PageAllowGate>
     );
@@ -413,7 +413,7 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
     const path = machinePathOf(ptr.value);
     return (
       <Suspense fallback={<ConnectingFallback />}>
-        <PageAllowGate title={fileNameOf(path)}>
+        <PageAllowGate title={fileNameOf(path)} path={path}>
           {({ stateKey, context }) => (
             <McpAppWithSession path={path} flow={flow} stateKey={stateKey} sessionId={context.process} />
           )}

@@ -128,6 +128,18 @@ describe('the page', () => {
     expect(notice()?.textContent).toContain('Approve it in Flowpad');
   });
 
+  it('of an app that was let in before opens again at once, and asks nobody', async () => {
+    const calls = server((path) => (path === 'ask' ? { status: 'approved', ticket: 't', key: 'k'.repeat(32) } : 403));
+    const call = await load();
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, origin: 'http://localhost:5099', pathname: '/x', search: '', hash: '', replace });
+    await call();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(replace.mock.calls).toEqual([[`http://localhost:5099/x?state=${'k'.repeat(32)}`]]);
+    expect(calls.filter((c) => c === 'wait')).toEqual([]);
+    expect(notice()?.textContent).not.toContain('Approve it');
+  });
+
   it.each([
     ['calls Flowpad itself, which it cannot read a refusal from', 'http://localhost:9007', null, null],
     ['calls through its dev server, which answers for a Flowpad that is down', '/api/v1', 403, 500],

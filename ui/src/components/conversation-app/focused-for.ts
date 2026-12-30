@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const LOOK_EVERY_MS = 100;
+
+/** How long the person must have been in this window before a yes counts: a page can bring the window under a press
+ *  meant for something else. */
+export const IN_WINDOW_MS = 1000;
 
 /**
  * How long (ms) the person has been in this window without a break; 0 while they are in another. It is looked at, not
@@ -26,4 +30,19 @@ export function useFocusedFor(on: boolean): () => number {
     };
   }, [on]);
   return useCallback(() => (since.current === null ? 0 : performance.now() - since.current), []);
+}
+
+/** Whether a yes on what has just been drawn counts yet: it was on screen, in this window, for `IN_WINDOW_MS`. */
+export function useReadLongEnough(): boolean {
+  const focusedFor = useFocusedFor(true);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const drawn = performance.now();
+    const timer = setInterval(
+      () => setReady(Math.min(focusedFor(), performance.now() - drawn) >= IN_WINDOW_MS),
+      LOOK_EVERY_MS,
+    );
+    return () => clearInterval(timer);
+  }, [focusedFor]);
+  return ready;
 }

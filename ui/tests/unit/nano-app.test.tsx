@@ -4,6 +4,8 @@
  * for its own frame only.
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fsManager, WebApp } from '@sdk';
 import { NANO_OPEN_MESSAGE, NANO_SIZE_MESSAGE, nano } from '@sdk/apps/nano';
@@ -73,6 +75,10 @@ describe('nano.start() inside the file', () => {
   });
 });
 
+const Queries = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
+
 describe('NanoAppFrame around the file', () => {
   const KEY = 'k'.repeat(24);
   const say = (source: unknown, data: unknown) =>
@@ -85,7 +91,7 @@ describe('NanoAppFrame around the file', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('hands the app its message\'s key and nothing else, and is as tall as the app says, up to the cap', async () => {
-    render(<NanoAppFrame path="/tmp/app.html" messageId="m1" />);
+    render(<NanoAppFrame path="/tmp/app.html" messageId="m1" />, { wrapper: Queries });
     const frame = screen.getByTestId<HTMLIFrameElement>('nano-app-frame');
     await waitFor(() => expect(frame.src).toContain(`state=${KEY}`));
     expect(WebApp.messageKey).toHaveBeenCalledWith('m1');
@@ -97,7 +103,7 @@ describe('NanoAppFrame around the file', () => {
   });
 
   it('opens the page in a tab with the same key for its own frame, and ignores every other window', async () => {
-    render(<NanoAppFrame path="/tmp/app.html" messageId="m1" />);
+    render(<NanoAppFrame path="/tmp/app.html" messageId="m1" />, { wrapper: Queries });
     const frame = screen.getByTestId<HTMLIFrameElement>('nano-app-frame');
     await waitFor(() => expect(frame.src).toContain(`state=${KEY}`));
     say(window, { type: NANO_OPEN_MESSAGE, slot: 'page' });

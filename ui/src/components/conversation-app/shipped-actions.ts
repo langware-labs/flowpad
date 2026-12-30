@@ -21,19 +21,16 @@ import {
   type FlowMessage,
   type IssueManualStatus,
 } from '@sdk';
-import apiClient from '@sdk/client';
+import { pageAccess } from '@sdk/apps/page-access';
 import { resolveFixPointer } from '@src/components/asset-counters/issue-counters';
 import { openWikiModal } from '@src/components/wiki-tip';
-import { errorStatus } from '@src/lib/error-message';
 import { entityDock } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
 import { mostRecentProcess } from '@src/utils/process-recency';
 import type { Action, ActionContext } from './actions';
+import { IN_WINDOW_MS } from './focused-for';
 
-/** How long the person must have been in this window before Approve counts: a page can bring the window under a press
- *  meant for something else. The app holds its own row to the same time (`conversation-app-access`). */
-const IN_WINDOW_MS = 1000;
 const DECISIONS = ['approve', 'reject', 'remove'] as const;
 
 const MOVES: readonly IssueManualStatus[] = ['in_progress', 'closed', 'open'];
@@ -136,18 +133,14 @@ export const SHIPPED_APP: Record<string, Action> = {
   'it.open_machine': ({ message }, args) => openMachine(message(args.message)),
   'it.about': () => openWikiModal('IT Enabled'),
 
-  // Every page that asked since Flowpad started. Null: this window is itself a page that was let in, and only
+  // Every page that asked since Flowpad started, and every app let in before. Null: this window is itself a page that was let in, and only
   // Flowpad's own window answers.
-  'page_access.state': () =>
-    apiClient.get('/api/v1/page-access').catch((error) => {
-      if (errorStatus(error) === 403) return null;
-      throw error;
-    }),
+  'page_access.state': () => pageAccess.list(),
   'page_access.decide': ({ focusedFor }, args) => {
     const decision = DECISIONS.find((one) => one === args.decision);
     const id = String(args.request);
     if (!decision || !isValidEntityId(id)) throw new Error(`No such answer: ${String(args.decision)} ${id}`);
     if (decision === 'approve' && focusedFor() < IN_WINDOW_MS) throw new Error(t`Read the request first, then approve it.`);
-    return apiClient.post(`/api/v1/page-access/${id}`, { decision });
+    return pageAccess.decide(id, decision);
   },
 };

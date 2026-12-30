@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { fsManager, WebApp } from '@sdk';
 import { withStateKey } from '@sdk/apps/page-key';
 import { dockPointerForLocalFile } from '@src/components/conversation/attachment-url';
@@ -7,18 +8,6 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { NanoFrame } from './NanoFrame';
 import { hostSkin } from './skin';
-
-/** A message's key is the same for as long as the backend runs: asked once per message, not once per mount. */
-const keys = new Map<string, Promise<string>>();
-function appKeyOf(messageId: string): Promise<string> {
-  let asked = keys.get(messageId);
-  if (!asked) {
-    asked = WebApp.messageKey(messageId);
-    keys.set(messageId, asked);
-    asked.catch(() => keys.delete(messageId));
-  }
-  return asked;
-}
 
 /**
  * A nano-app (one `.html` file, `ts_sdk/src/apps/nano.ts`) a message of THIS computer carries, shown in place: its
@@ -33,13 +22,12 @@ export function NanoAppFrame({ path, messageId, title }: { path: string; message
   // The theme in the address is for the first paint only; a later change is pushed to the frame, so the address —
   // and with it the loaded app — stays the same.
   const [firstTheme] = useState(() => hostSkin().theme);
-  const [key, setKey] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    setKey(null);
-    void appKeyOf(messageId).then((minted) => current && setKey(minted));
-    return () => void (current = false);
-  }, [messageId]);
+  // A message's key never changes: asked once per message, not once per mount.
+  const { data: key = null } = useQuery({
+    queryKey: ['nano-app-key', messageId],
+    queryFn: () => WebApp.messageKey(messageId),
+    staleTime: Infinity,
+  });
   const src = useMemo(() => {
     const query = new URLSearchParams({ slot: 'block', theme: firstTheme });
     return key ? withStateKey(`${fsManager.getServeUrl(LOCAL_COMPUTE_NODE, path)}?${query}`, key) : undefined;

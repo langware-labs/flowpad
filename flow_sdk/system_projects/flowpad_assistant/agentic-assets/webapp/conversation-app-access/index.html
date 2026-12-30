@@ -8,7 +8,7 @@
       .pages th { padding: 0 0.75rem 0.4rem; font-size: 12px; font-weight: 500; text-align: start; color: hsl(var(--muted-foreground)); }
       .pages td { padding: 0.7rem 0.75rem; vertical-align: top; border-top: 1px solid hsl(var(--border)); }
       .pages tr[data-tone] td { background: hsl(var(--tone) / 0.06); }
-      .pages td:first-child { width: 48%; }
+      .pages td:first-child { width: 48%; overflow-wrap: anywhere; }
       .pages td:last-child { width: 1%; white-space: nowrap; }
       .pages td > .small { display: block; margin-top: 0.15rem; }
       .pages .error { margin-top: 0.4rem; }
@@ -41,6 +41,7 @@
         rejected: ['no', t('You rejected it')],
         removed: ['no', t('You removed it')],
         expired: ['no', t('Nobody answered')],
+        ended: ['no', t('Another program runs there now')],
         restarted: ['no', t('Flowpad restarted')],
       };
       const ORDER = Object.keys(ACCESS);
@@ -56,16 +57,18 @@
       let reads = 0;
       let closing;
 
-      /** Every page once: as the server has it, else as its message left it. */
+      /** Every page once: as the server has it, else as its message left it. An app let in before never asked since. */
       function pages() {
-        const now = new Map((live ?? []).map((page) => [page.origin, page]));
+        const now = new Set((live ?? []).map((page) => page.origin));
         const kept = new Map(messages.filter((m) => m.page_access).map((m) => [m.page_access.origin, m.page_access]));
-        return [...new Map([...kept, ...now]).values()]
-          .map((page) => {
-            const known = now.has(page.origin);
+        const left = [...kept.values()].filter((page) => !now.has(page.origin));
+        return [...(live ?? []).map((page) => [page, true]), ...left.map((page) => [page, false])]
+          .map(([page, known]) => {
             const over = live ? !known : page.status === 'open' && new Date(page.closes_at) < new Date();
             const [access, why] = STANDS[(over && ENDED[page.status]) || page.status];
-            return { ...page, access, why, answers: known };
+            // A yes to an app is remembered: to one file for as long as it says what it says now.
+            const until = access === 'yes' && page.app ? (page.origin ? t('Until you remove it') : t('Until its file changes')) : why;
+            return { ...page, access, why: until, answers: known, name: page.app || page.origin.replace(/^https?:\/\//, '') };
           })
           .sort((a, b) => ORDER.indexOf(a.access) - ORDER.indexOf(b.access) || String(b.asked_at).localeCompare(String(a.asked_at)));
       }
@@ -103,7 +106,7 @@
         try {
           await app.act('page_access.decide', { request: page.id, decision });
         } catch (error) {
-          failed = { origin: page.origin, why: error.message };
+          failed = { id: page.id, why: error.message };
         }
         drawn = '';
         await read();
@@ -121,10 +124,11 @@
       const row = (page) => {
         const waits = page.access === 'waiting';
         const [tone, label] = ACCESS[page.access];
+        const where = `${page.app ? page.origin.replace(/^https?:\/\//, '') : ''}${page.path === '/' ? '' : page.path}`;
         return h('tr', waits ? { 'data-tone': 'warn' } : {},
-          h('td', {}, h('strong', {}, page.origin.replace(/^https?:\/\//, '')), ' ', page.path && page.path !== '/' && h('code', { class: 'muted', dir: 'ltr' }, page.path),
+          h('td', {}, h('strong', {}, page.name), ' ', where && h('code', { class: 'muted', dir: 'ltr' }, where),
             waits && h('span', { class: 'small muted' }, t('If you approve, it can do anything you can do here, including running commands on this computer.')),
-            failed?.origin === page.origin && h('p', { class: 'error', role: 'alert' }, failed.why)),
+            failed?.id === page.id && h('p', { class: 'error', role: 'alert' }, failed.why)),
           h('td', {}, h('span', { class: 'chip', 'data-tone': tone }, label), page.why && h('span', { class: 'small muted' }, page.why)),
           h('td', {}, h('span', { 'data-at': page.asked_at, title: new Date(page.asked_at).toLocaleString() }, ago(page.asked_at)),
             page.times > 1 && h('span', { class: 'small muted' }, t('{count} times', { count: page.times }))),

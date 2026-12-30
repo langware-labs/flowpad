@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { WebappDisplay } from '@src/components/webapp-display/WebappDisplay';
 import { AppLifecyclePanel } from '@src/components/webapp-display/AppLifecyclePanel';
@@ -7,8 +7,8 @@ import { hostBrand, useAppDisplay } from '@src/hooks/flow-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { type AppRuntime } from '@src/navigation/app-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { probePageKey, vouchedContext } from '@src/components/page-allow/probe-page-key';
-import { stateKey as appPageKey, withStateKey } from '@sdk/apps/page-key';
+import { useViewKey } from '@src/components/page-allow/use-view-key';
+import { withStateKey } from '@sdk/apps/page-key';
 import { useContext } from '@src/hooks/useContext';
 import { guestNavigation } from '@src/navigation/guest-navigation';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -111,30 +111,6 @@ export function guestExternalUrl(data: unknown): string | null {
   return message?.type === OPEN_EXTERNAL_MESSAGE ? externalUrl(message.url) : null;
 }
 
-/**
- * The key this app VIEW runs with (`STATE_KEY_PARAM`). Normally none of its own: the frame then carries the
- * app's key, which never changes, so the view keeps one frame however often it is left and returned to. A key
- * an agent opened the app with becomes the view's for its life, once the server vouches for it; one the server
- * does not know is ignored. `checking` holds the frame while the first such key is asked about.
- */
-function useViewKey(dockKey: string | null | undefined): { key: string | undefined; checking: boolean } {
-  const [own, setOwn] = useState(() => (vouchedContext(dockKey) ? (dockKey ?? undefined) : undefined));
-  const [refused, setRefused] = useState<string>();
-  const candidate = dockKey && dockKey !== appPageKey() && dockKey !== own && dockKey !== refused ? dockKey : null;
-  useEffect(() => {
-    if (!candidate) return;
-    let live = true;
-    void probePageKey(candidate)
-      .then((answer) => !!answer.probed)
-      .catch(() => false)
-      .then((known) => live && (known ? setOwn : setRefused)(candidate));
-    return () => {
-      live = false;
-    };
-  }, [candidate]);
-  return { key: own, checking: !!candidate && !own };
-}
-
 export function AppDisplayViewer({
   artifactId,
   microAppId = null,
@@ -163,7 +139,7 @@ export function AppDisplayViewer({
 
   // The key rides the frame's address, so the app's SDK holds it from its first call: the view's own, else
   // the app's page key. No key at all (a server that asks for none) leaves the address as the app serves it.
-  const viewKey = useViewKey(dockKey);
+  const viewKey = useViewKey(dockKey, endpointId ?? microAppId ?? artifactId ?? '');
   const src = viewKey.checking ? '' : withStateKey(appDisplay.src, viewKey.key);
 
   // The webapp asset behind what is shown — named by the address, or by the route serving it. Its lifecycle
