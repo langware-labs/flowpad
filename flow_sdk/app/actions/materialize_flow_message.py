@@ -284,8 +284,6 @@ async def materialize_flow_message(
             merged = FlowMessage.merge_hub_payload(existing, payload)
             merged["remote"] = True
             fm = FlowMessage.model_validate(merged)
-            # Refill live-session fields the hub may have stripped (unknown-
-            # field drop) from the authoritative attachment carrier.
             derive_from_hub(fm, payload)
             # Pure reflection: preserve the hub's created_by/updated_by/dates
             # verbatim, never the local sync user.
@@ -306,12 +304,10 @@ async def materialize_flow_message(
             # fabricate it from sender_id/'system', and never let the driver
             # stamp the local request user — the reflection block guarantees the
             # latter.
-            payload = {**payload, "remote": True, **FlowMessage.arrived_from_hub()}
+            payload = {**FlowMessage.accepted_from_hub(payload), "remote": True}
         fm = FlowMessage.model_validate(payload)
         if not payload.get("id"):
             fm.id = FlowMessage.allocate_id(payload)
-        # Refill live-session fields the hub may have stripped (unknown-field
-        # drop) from the authoritative attachment carrier.
         derive_from_hub(fm, payload)
         if classify_message:
             from flow_sdk.stream_inbox.message_tags import enroll

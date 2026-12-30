@@ -48,7 +48,7 @@ async def github_message(conversation_id: str, handle: str):
     return await materialize_flow_message(
         {"id": str(mint_uuid()), "text": "Please review hub PR #1349", "sender_name": handle,
          "sender": {"kind": "external", "channel": "github_pr", "address": handle}}, conversation_id,
-        someone_typeid=None, remote=True, notify=False, emit_live_create=True, classify_message=True)
+        someone_typeid=None, notify=False, emit_live_create=True, classify_message=True)
 
 
 async def row(conversation_id: str):

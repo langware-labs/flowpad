@@ -2193,7 +2193,7 @@ async def _process_single_hub_message(raw: dict) -> str | None:
             payload = FlowMessage.merge_hub_payload(existing, raw)
             payload["remote"] = True
         else:
-            payload = {**raw, "remote": True, **FlowMessage.arrived_from_hub()}
+            payload = {**FlowMessage.accepted_from_hub(raw), "remote": True}
         # Local parentage. The hub has no ``parent_type_id`` on FlowMessage (only
         # its Comment declares one), so a hub payload never carries it and
         # ``merge_hub_payload`` — which restores only PRIVATE / HUB_WRITE fields —
@@ -2206,8 +2206,6 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         if _conv_id:
             payload["parent_type_id"] = f"{Conversation.get_type()}-{_conv_id}"
         fm = FlowMessage.model_validate(payload)
-        # This pull is the path a reply takes when it lands before the live push (an IT machine answering within a
-        # second), and every message sent while this machine was offline.
         derive_from_hub(fm, raw)
         await fm.save()
     except Exception as e:  # noqa: BLE001

@@ -423,6 +423,21 @@ def _path_is_restored(monkeypatch):
     monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
 
 
+@pytest.fixture
+def unarmed_box():
+    """An UNARMED box, which signs in without the gate secret; an armed one refuses.
+    Another test may have left this instance's local gate token; set it aside and put it back."""
+    from flow_sdk.instance_settings import cookie_gate
+
+    path = cookie_gate._token_path()
+    saved = path.read_bytes() if path.exists() else None
+    cookie_gate.clear_cookie_gate()
+    yield
+    if saved is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(saved)
+
+
 @pytest.fixture(autouse=True)
 def _clean_activity_monitor():
     """Empty the activity monitor around every unit test.

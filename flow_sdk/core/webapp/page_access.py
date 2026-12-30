@@ -172,9 +172,7 @@ async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
     """A page asks. It joins its origin's open request; else, unless the user already said no, it opens one.
     ``again``: the person pressed the page's button, which may ask after a reject. Who was let in before is answered
     at once, and nobody is asked."""
-    apps = await _apps()
-    # Looked up now only when a yes could be found by it.
-    holder = await _who_on(origin, apps) if any(record.read(str(app.id)).page_allowed for app in apps) else None
+    holder = await _who_on(origin)
     remembered = await _let_in_before(origin, path, holder)
     request = remembered or _joinable(origin)
     if request is None:
@@ -360,13 +358,15 @@ async def _keeper(folder: str) -> Optional["WebApp"]:
 
 async def _with_row(app: "WebApp") -> "WebApp":
     """``app`` as a saved row, which is what keeps a yes: a folder's is made with its first one."""
-    return app if not app.served_from else await _keeper(app.served_from) or await app.save()
+    if not app.served_from:
+        return app
+    return await _keeper(app.served_from) or await app.save()
 
 
-async def _who_on(origin: str, apps: Optional[list["WebApp"]] = None) -> Optional[_Holder]:
+async def _who_on(origin: str) -> Optional[_Holder]:
     """Who answers at ``origin``: the app whose folder every program listening there runs inside, and in no other app's
     inside that one; else the one folder they all run from. None for a program that cannot be read, or runs from a folder
-    too wide to say who it is. ``apps``: what ``_apps`` just answered."""
+    too wide to say who it is."""
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
 
     port = _port(origin)
@@ -376,7 +376,7 @@ async def _who_on(origin: str, apps: Optional[list["WebApp"]] = None) -> Optiona
     if not all(one.cwd for one in found):
         return None
     folders = {canonical_posix_path(one.cwd) for one in found}
-    apps = await _apps() if apps is None else apps
+    apps = await _apps()
     homes = [(canonical_posix_path(app.asset_ref), app) for app in apps if app.asset_ref]
     inside = [(len(home), app.id, app) for home, app in homes if all(is_path_under(one, home) for one in folders)]
     if inside:
@@ -482,7 +482,7 @@ async def open_page(path: str, allow: Optional[Allow]) -> Optional[str]:
     if allow == "always" and app is not None:
         await _remember(app, PageAllowedSpec(at=datetime.now(timezone.utc), content=content if app.is_nano else ""))
     elif allow is None:
-        yes = record.read(str(app.id)).page_allowed if app is not None else None
+        yes = await _yes_of(app) if app is not None else None
         if yes is None or yes.content not in ("", content):
             return None
     context = {"webapp": str(app.typeid)} if app is not None else {"page": str(page)}
@@ -515,10 +515,9 @@ async def follow_content(app: "WebApp", before: str, after: str) -> None:
 async def _open(origin: str, path: str, holder: Optional[_Holder]) -> _Request:
     if len(_requests) >= _MAX_KEPT:
         _requests.pop(next((r.id for r in _requests.values() if r.status not in ("open", "approved")), ""), None)
-    request = _Request(origin=origin, path=path)
+    request = _Request(origin=origin, path=path, holder=holder)
     _requests[request.id] = request  # before the message is written, so a second tab joins it meanwhile
     try:
-        request.holder = holder or await _who_on(origin)
         request.message = await _write_message(request)
     except BaseException:
         del _requests[request.id]
