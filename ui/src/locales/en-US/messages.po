@@ -148,10 +148,6 @@ msgstr "— replies by email to customers who wrote by email"
 msgid "— route by edges —"
 msgstr "— route by edges —"
 
-#: src/components/page-allow/PageAllowGate.tsx
-msgid "Always lasts until its file changes."
-msgstr "Always lasts until its file changes."
-
 #~ msgid "— sends the report to the team's support address"
 #~ msgstr "— sends the report to the team's support address"
 
@@ -3858,6 +3854,7 @@ msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; rep
 msgstr "A bot you made with @BotFather. Telegram calls the hub's webhook URL; replies go out as your bot."
 
 #: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
 msgid "A briefcase"
 msgstr "A briefcase"
 
@@ -5974,6 +5971,10 @@ msgstr "Always allow “{0}”"
 #: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "Always allow this page"
+
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "Always lasts until its file changes."
+msgstr "Always lasts until its file changes."
 
 #~ msgid "Always on"
 #~ msgstr "Always on"
@@ -21835,6 +21836,7 @@ msgstr "Its name works everywhere"
 #~ msgid "its own servers"
 #~ msgstr "its own servers"
 
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 msgid "Its page"

@@ -148,10 +148,6 @@ msgstr "— משיב במייל ללקוחות שפנו במייל"
 msgid "— route by edges —"
 msgstr "— ניתוב לפי קשתות —"
 
-#: src/components/page-allow/PageAllowGate.tsx
-msgid "Always lasts until its file changes."
-msgstr "״תמיד״ תקף עד שהקובץ ישתנה."
-
 #~ msgid "— sends the report to the team's support address"
 #~ msgstr "— שולח את הדוח לכתובת התמיכה של הצוות"
 
@@ -3858,6 +3854,7 @@ msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; rep
 msgstr "בוט שיצרת עם ‎@BotFather. Telegram קורא לכתובת ה-webhook של ה-hub; התשובות יוצאות בשם הבוט שלך."
 
 #: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
 msgid "A briefcase"
 msgstr "תיק עסקים"
 
@@ -5974,6 +5971,10 @@ msgstr "לאפשר תמיד את “{0}”"
 #: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "לאפשר תמיד את הדף הזה"
+
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "Always lasts until its file changes."
+msgstr "״תמיד״ תקף עד שהקובץ ישתנה."
 
 #~ msgid "Always on"
 #~ msgstr "פועל תמיד"
@@ -21835,6 +21836,7 @@ msgstr "השם שלו עובד בכל מקום"
 #~ msgid "its own servers"
 #~ msgstr "שרתים משלו"
 
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 msgid "Its page"

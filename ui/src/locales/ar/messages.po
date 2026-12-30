@@ -148,10 +148,6 @@ msgstr "— يردّ بالبريد الإلكتروني على العملاء �
 msgid "— route by edges —"
 msgstr "— التوجيه حسب الحواف —"
 
-#: src/components/page-allow/PageAllowGate.tsx
-msgid "Always lasts until its file changes."
-msgstr "يبقى السماح الدائم ساريًا حتى يتغيّر الملف."
-
 #~ msgid "— sends the report to the team's support address"
 #~ msgstr "— يرسل التقرير إلى عنوان دعم الفريق"
 
@@ -3858,6 +3854,7 @@ msgid "A bot you made with @BotFather. Telegram calls the hub's webhook URL; rep
 msgstr "بوت أنشأته عبر ‎@BotFather. يستدعي Telegram عنوان webhook الخاص بالـ hub؛ وتخرج الردود باسم بوتك."
 
 #: src/components/icons/IconBuilderPage.tsx
+#: src/components/icons/IconBuilderPage.tsx
 msgid "A briefcase"
 msgstr "حقيبة عمل"
 
@@ -5974,6 +5971,10 @@ msgstr "السماح لـ “{0}” دائمًا"
 #: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "السماح بهذه الصفحة دائمًا"
+
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "Always lasts until its file changes."
+msgstr "يبقى السماح الدائم ساريًا حتى يتغيّر الملف."
 
 #~ msgid "Always on"
 #~ msgstr "يعمل دائماً"
@@ -21835,6 +21836,7 @@ msgstr "اسمها يعمل في كل مكان"
 #~ msgid "its own servers"
 #~ msgstr "خوادمه الخاصة"
 
+#: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 msgid "Its page"
