@@ -1,5 +1,5 @@
 /**
- * What a filed inbox row offers: the group mark with Ungroup, the project chip with its list, and
+ * What a filed Stream Inbox row offers: the group mark with Ungroup, the project chip with its list, and
  * dropping one row on another. All three end in the same two calls.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-describe('a filed inbox row', () => {
+describe('a filed Stream Inbox row', () => {
   it('names its group on the mark, and Ungroup takes it out', async () => {
     render(<GroupMark conversationId={CHILD} parentId={PARENT} />);
     const mark = screen.getByTestId('stream-inbox-row-group-mark');

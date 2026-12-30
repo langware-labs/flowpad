@@ -97,14 +97,15 @@ async def restamp(conversation_ids) -> None:
         stamp = (len(untrusted), bool(wrote) and wrote <= refused, await _sender_contact(messages, contacts))
         if stamped.get(conversation_id, stamp) == stamp:
             continue
-        conversation = await Conversation.get_by_id(conversation_id)
-        if conversation is None or _stamp_of(conversation) == stamp:
-            continue
-        moved = moved or bool(conversation.blocked) != stamp[1]
-        conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
-        conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
-        conversation._set_projection("sender_contact", stamp[2], PROJECTION_SENTINEL)
-        await conversation.save(None, notify=True)
+        # Held: another message may be adding its sender to the row right now, and this save writes the whole row.
+        async with Conversation.held(conversation_id) as conversation:
+            if conversation is None or _stamp_of(conversation) == stamp:
+                continue
+            moved = moved or bool(conversation.blocked) != stamp[1]
+            conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
+            conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
+            conversation._set_projection("sender_contact", stamp[2], PROJECTION_SENTINEL)
+            await conversation.save(None, notify=True)
     if moved:
         stream_inbox.touch("senders-judged")
 

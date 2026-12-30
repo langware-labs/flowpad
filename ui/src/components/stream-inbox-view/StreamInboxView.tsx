@@ -670,7 +670,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     return () => onVisibilityChange(convId, false);
   }, [convId, isHidden, onVisibilityChange]);
 
-  // Grouping and the project are this machine's and the person's own inbox's: not an agent's, not the hub page's.
+  // Grouping and the project are this machine's and the person's own Stream Inbox's: not an agent's, not the hub page's.
   const filesHere = desktopStreamInbox && !agentId && !isInvitationRow;
   const drag = useGroupDrag(filesHere && !mobile && !contextOnly && !selectMode, {
     id: convId,

@@ -149,7 +149,7 @@ def _listed(value: object) -> list:
 
 async def _earlier_conversations(owner: str, conversation: "Conversation", now: datetime) -> list[dict]:
     """The personal Stream Inbox's conversations of the last week that began before ``conversation``,
-    newest first: the ones the inbox itself lists, and never a child (a group has one level)."""
+    newest first: the ones that Stream Inbox itself lists, and never a child (a group has one level)."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.stream_inbox._rows import ConversationRow  # noqa: PLC0415
@@ -190,29 +190,33 @@ def _conversation_line(short: str, row: dict) -> str:
             f"{_line(row.get('title'), 70)} | {tags} | {_line(row.get('text'), _SNIPPET)}")
 
 
-def _approved_members(project) -> list[dict]:
-    return [m for m in project.members or [] if isinstance(m, dict) and m.get("status") in (None, "approved")]
+def _approved(members: list) -> list[dict]:
+    return [m for m in members if isinstance(m, dict) and m.get("status") in (None, "approved")]
 
 
 async def _current_projects(used: set[str], now: datetime) -> list:
     """The projects a message can be about: worked in during the last month, shared, or already
     holding one of the week's conversations. Never a scratch or hidden project."""
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     since = (now - PROJECT_ACTIVE).timestamp() * 1000
-    kept = [
-        project for project in await Project.get_all()
-        if ((project.last_active_at or 0) >= since or len(_approved_members(project)) > 1 or str(project.id) in used)
-        # Last: whether a project is hidden asks the disk.
-        and not project.scratch and not project.hidden
+    ids = [
+        str(row["id"]) for row in await Project.get_all_rows(["last_active_at", "members", "scratch"])
+        if not row["scratch"]
+        and ((row["last_active_at"] or 0) >= since or len(_approved(_listed(row["members"]))) > 1 or str(row["id"]) in used)
     ]
-    return sorted(kept, key=lambda p: p.last_active_at or 0, reverse=True)
+    if not ids:
+        return []
+    projects = await Project.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])))
+    # Last: whether a project is hidden asks the disk.
+    return sorted((p for p in projects if not p.hidden), key=lambda p: p.last_active_at or 0, reverse=True)
 
 
 def _project_line(short: str, project, git: str) -> str:
     names = ", ".join(
         f"{m.get('name') or ''} <{m['email']}>".strip() if m.get("email") else str(m.get("name") or "")
-        for m in _approved_members(project)
+        for m in _approved(project.members or [])
     )
     return f"{short} | {project.name or ''} | git: {git or '-'} | members: {names or '-'}"
 

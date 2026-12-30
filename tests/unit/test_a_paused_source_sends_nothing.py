@@ -19,3 +19,4 @@ async def test_a_paused_source_sends_nothing(monkeypatch):
         with pytest.raises(RuntimeError, match="disabled"):
             await source.send_text(to=double.sender, text="hello")
         assert double.sent() == []
+        await source.delete()  # the double's bot is one account: a later test of it would adopt this source

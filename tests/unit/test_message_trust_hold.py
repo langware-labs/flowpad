@@ -11,6 +11,7 @@ from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.builtin.user import User
+from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL
 from flow_sdk.stream_inbox import message_tags as processing
 from flow_sdk.stream_inbox import trust
 from tests.pytest_plugin import async_context
@@ -124,6 +125,25 @@ async def test_who_a_conversation_is_held_from_is_named_as_the_user_knows_them(w
 
     assert sorted((p["channel"], p["address"], p["name"]) for p in answer.data) == [
         ("email", f"{member}@acme.test", "Dana"), ("flowpad", stranger, None), ("github_pr", "GadiTunes1", None)]
+
+
+@async_context
+async def test_counting_the_held_senders_keeps_somebody_who_joins_meanwhile(woken, announced):
+    """The count is stamped on the row as it is by then: stamped on a copy read before, it dropped the sender
+    another message had just added, and a reply left that person out."""
+    conversation_id = str(mint_uuid())
+    await arrive(conversation_id, str(mint_uuid()))
+    async with Conversation.held(conversation_id) as row:
+        row._set_projection("untrusted_count", 0, PROJECTION_SENTINEL)
+        await row.save(notify=False)
+        counting = asyncio.create_task(trust.restamp([conversation_id]))
+        await asyncio.sleep(0.1)   # it has read the messages, and waits for the row
+        row.address = ["late@x.test"]
+        await row.save(notify=False)
+    await counting
+
+    row = await Conversation.get_by_id(conversation_id)
+    assert (row.address, row.untrusted_count) == (["late@x.test"], 1)
 
 
 @async_context

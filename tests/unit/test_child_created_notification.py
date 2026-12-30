@@ -180,7 +180,7 @@ async def test_child_ops_are_deliverable_not_dropped(records_root, blob_storage)
 
 
 def test_a_message_one_window_watches_still_reaches_the_others():
-    """The notice of an arrival watches its message: the inbox of another window, and a page that waits there, list the
+    """The notice of an arrival watches its message: the Stream Inbox of another window, and a page that waits there, list the
     same rows without watching them. Any other type goes to who watches it."""
     from flow_sdk.app.actions import watch_registry
     from flow_sdk.core.network import resource_tracker as rt

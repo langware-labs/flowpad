@@ -59,7 +59,7 @@ function landing(targetId: string, targetParentId: string | null): string | null
   return parent === dragged.id || parent === dragged.parentId ? null : parent;
 }
 
-/** The drag and drop of one inbox row: it can be picked up, and another row can be dropped on it. */
+/** The drag and drop of one Stream Inbox row: it can be picked up, and another row can be dropped on it. */
 export function useGroupDrag(enabled: boolean, conv: { id: string; parentId: string | null; hasChildren: boolean }) {
   const [over, setOver] = useState(false);
   if (!enabled || !conv.id) return { over: false, handlers: {} };
