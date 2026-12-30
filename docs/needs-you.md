@@ -58,7 +58,7 @@ itself. The server runs a few at a time (`flow_sdk/tasks/recap.py`).
 | File | What it is |
 |---|---|
 | `item.ts` | `NeedsYouItem`: a mark, a name, a line, a time, the answers. All that the list knows |
-| `NeedsYouList.tsx` | the list: its title and count, one line per item, one item open |
+| `NeedsYouList.tsx` | the list: its title and count, one line per item; a press opens the thing, pointing at it shows its answers below |
 | `chat-items`, `message-items`, `event-items`, `task-items` | each kind as such items |
 | `use-needs-you.tsx` | `NeedsYouProvider` reads the four once for the app; `useNeedsYou()` is what every counter and list reads |
 | `NeedsYouRailItem.tsx` | a rail icon with its list: hover shows it, a click on the open page pins it |

@@ -21,8 +21,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTranscript, TranscriptFetchError, type WorkerType } from '@src/hooks/use-transcript';
 import { useSyncTranscriptTabName } from '@src/tabs/use-tab-manager';
 
-import { ContextWorkerToolbar, WORKER_ICON_BUTTON_CLASS } from '@src/components/workers/ContextWorkerToolbar';
-import { cn } from '@src/lib/utils';
+import { ContextWorkerToolbar, ResumeSessionButton } from '@src/components/workers/ContextWorkerToolbar';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { ViewModeToggle } from '../ViewModeToggle';
 import { AnalysisSidePanel, useAnalysisControls } from './AnalysisControls';
@@ -41,7 +40,6 @@ import {
   formatDuration,
   operationFilterKey,
   resolveEntryTimestamp,
-  workerIcon,
   workerLabel,
 } from './transcript-utils';
 import type { UnifiedEntry } from './types';
@@ -112,9 +110,6 @@ export function TranscriptViewer({
   // worker that loads + summarises it via transcript_analyzer.
   const received = data?.received ?? false;
   const transcriptSession = useTranscriptSession(workerType, received ? sessionId : null);
-  // Vendor icon for the worker backing this transcript — used by the "open in
-  // terminal" affordance so it matches the ContextWorkerToolbar icon-row.
-  const VendorIcon = workerIcon(workerType);
 
   // ── Live process / worker status for the session backing this transcript ──
   // Resolve the AgenticProcess by worker id, watch it for its live session status
@@ -696,19 +691,12 @@ export function TranscriptViewer({
                   testIdPrefix="transcript-analyze"
                 />
               ) : (
-                // Own (resumable) session: open its live terminal. Presented as the
-                // worker's vendor icon — matching the ContextWorkerToolbar icon-row on the
-                // received branch — rather than a dedicated labelled button.
-                <button
-                  type="button"
-                  onClick={handleOpenInTerminal}
-                  className={cn(WORKER_ICON_BUTTON_CLASS, 'w-auto gap-1.5 px-2 text-xs font-medium')}
-                  title={t`Resume this session with ${workerLabel(workerType)}`}
-                  data-testid="transcript-open-in-terminal"
-                >
-                  <VendorIcon className="h-3.5 w-3.5" />
-                  <Trans>Resume</Trans>
-                </button>
+                // Own (resumable) session: open its live terminal.
+                <ResumeSessionButton
+                  workerType={workerType}
+                  onResume={handleOpenInTerminal}
+                  testId="transcript-open-in-terminal"
+                />
               )}
             </div>
           )}

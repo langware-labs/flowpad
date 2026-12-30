@@ -1,6 +1,6 @@
 /**
- * The one "needs you" list (`docs/needs-you.md`): its count is its rows, one of them is open, and the next opens once
- * that one is answered. Then what a session is on it: the actions its status allows and its recap's suggestions.
+ * The one "needs you" list (`docs/needs-you.md`): its count is its rows, pressing one opens the thing, and the one
+ * pointed at has its answers. Then what a session is on it: the actions its status allows and its recap's suggestions.
  */
 import '@testing-library/jest-dom/vitest';
 import { render, screen, within } from '@testing-library/react';
@@ -26,7 +26,6 @@ const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => (
   name,
   line: `about ${name}`,
   when: '2h ago',
-  openTitle: 'Open',
   open: vi.fn(),
   answers: [],
   dismiss: () => Promise.resolve(),
@@ -36,36 +35,48 @@ const list = (items: NeedsYouItem[], onLeave = vi.fn()) => (
   <NeedsYouList kind="messages" icon={null} items={items} onLeave={onLeave} onExpand={vi.fn()} />
 );
 const rows = () => screen.getAllByTestId('needs-you-item');
-const open = () => rows().filter((row) => row.dataset.open);
+const point = (index = 0) => userEvent.hover(rows()[index]);
+/** The items whose answers show. */
+const pointed = () =>
+  rows()
+    .filter((row) => within(row).queryByTestId('needs-you-toolbar'))
+    .map((row) => row.dataset.key);
 
 describe('the list', () => {
-  it('counts its rows, opens one, and opens the one after it once that is gone', async () => {
+  it('counts its rows; the one pointed at has its answers, and the one in its place once that is gone', async () => {
     const items = ['a', 'b', 'c'].map((name) => item(name, { projectId: `p-${name}` }));
     const view = render(list(items));
     expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('Messages need you');
     expect(screen.getByTestId('needs-you-count')).toHaveTextContent('3');
     expect(rows()).toHaveLength(3);
-    expect(open().map((row) => row.dataset.key)).toEqual(['a']);
+    expect(pointed()).toEqual([]);
 
-    await userEvent.click(rows()[1]);
-    expect(open().map((row) => row.dataset.key)).toEqual(['b']);
-    expect(within(open()[0]).getByTestId('chip')).toHaveTextContent('p-b');
+    await point(1);
+    expect(pointed()).toEqual(['b']);
+    expect(within(rows()[1]).getByTestId('chip')).toHaveTextContent('p-b');
 
     view.rerender(list([items[0], items[2]]));
-    expect(open().map((row) => row.dataset.key)).toEqual(['c']);
+    expect(pointed()).toEqual(['c']);
     expect(screen.getByTestId('needs-you-count')).toHaveTextContent('2');
+
+    await userEvent.unhover(rows()[1]);
+    expect(pointed()).toEqual([]);
   });
 
-  it('answers in place: a reply in one\'s own words, a time to come back at, and what went wrong', async () => {
+  it("answers in place: a reply in one's own words, a time to come back at, and what went wrong", async () => {
     const reply = vi.fn((_text: string) => Promise.reject(new Error('Slack is not connected')));
     const later = vi.fn((_at: Date) => Promise.resolve());
-    render(list([item('a', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] })]));
+    render(
+      list([item('a', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] }), item('b')]),
+    );
 
+    await point();
     await userEvent.click(screen.getByTestId('needs-you-reply'));
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
     await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it{Enter}');
     expect(reply).toHaveBeenCalledWith('On it');
     expect(await screen.findByTestId('needs-you-error')).toHaveTextContent('Slack is not connected');
+    await point(1);
     expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
 
     await userEvent.click(screen.getByTestId('needs-you-back'));
@@ -74,12 +85,14 @@ describe('the list', () => {
     expect(later.mock.calls[0][0].getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
   });
 
-  it('closes before it opens anything', async () => {
+  it('opens the thing in one press, closing first', async () => {
     const onLeave = vi.fn();
-    const one = item('a');
-    render(list([one], onLeave));
-    await userEvent.click(screen.getByTestId('needs-you-open'));
-    expect(onLeave).toHaveBeenCalledBefore(one.open as ReturnType<typeof vi.fn>);
+    const [one, two] = [item('a'), item('b')];
+    render(list([one, two], onLeave));
+    await userEvent.click(screen.getAllByTestId('needs-you-open')[1]);
+    expect(two.open).toHaveBeenCalledOnce();
+    expect(one.open).not.toHaveBeenCalled();
+    expect(onLeave).toHaveBeenCalledBefore(two.open as ReturnType<typeof vi.fn>);
   });
 });
 
@@ -91,7 +104,9 @@ const session = (over: Record<string, unknown>) =>
   new AgenticProcess({ id: crypto.randomUUID(), name: 'Fix upload test', status: SessionStatus.READY_DONE, ...over });
 
 function Chats() {
-  return <NeedsYouList kind="chats" icon={null} items={useChatItems(new Date(0))} onLeave={vi.fn()} onExpand={vi.fn()} />;
+  return (
+    <NeedsYouList kind="chats" icon={null} items={useChatItems(new Date(0))} onLeave={vi.fn()} onExpand={vi.fn()} />
+  );
 }
 const answers = () => screen.queryAllByTestId('needs-you-answer').map((button) => button.textContent);
 
@@ -108,25 +123,43 @@ describe('a session on it', () => {
     h.sessions = [done];
     render(<Chats />);
     expect(screen.getByTestId('needs-you-line')).toHaveTextContent(RECAP.summary);
+    await point();
     await userEvent.click(screen.getByRole('button', { name: 'Commit the fix' }));
     expect(calls).toEqual(['dismiss', 'Commit the change on the current branch.']);
   });
 
   it.each([
     ['an interrupted one', { status: SessionStatus.READY_INTERRUPTED }, ['Continue']],
-    ['a turn its recap calls stuck', { status: 'error.turn.timeout', recap: { ...RECAP, suggestions: [], verdict: 'stuck' } }, ['Retry', 'Restart session']],
+    [
+      'a turn its recap calls stuck',
+      { status: 'error.turn.timeout', recap: { ...RECAP, suggestions: [], verdict: 'stuck' } },
+      ['Retry', 'Restart session'],
+    ],
     ['a crashed one', { status: SessionStatus.ERROR_CRASHED }, ['Restart']],
     ['a plan', { status: SessionStatus.WAITING_PLAN, pty_mode: false }, ['Approve']],
-    ['a question', { status: SessionStatus.WAITING_QUESTION, pty_mode: false, pending_user_input: { tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Which hub?', options: [{ label: 'Staging' }, { label: 'Local' }] }] } } }, ['Staging', 'Local']],
-  ])('offers what its status allows: %s', (_what, over, offered) => {
+    [
+      'a question',
+      {
+        status: SessionStatus.WAITING_QUESTION,
+        pty_mode: false,
+        pending_user_input: {
+          tool_name: 'AskUserQuestion',
+          input: { questions: [{ question: 'Which hub?', options: [{ label: 'Staging' }, { label: 'Local' }] }] },
+        },
+      },
+      ['Staging', 'Local'],
+    ],
+  ])('offers what its status allows: %s', async (_what, over, offered) => {
     h.sessions = [session(over)];
     render(<Chats />);
+    await point();
     expect(answers()).toEqual(offered);
   });
 
   it('a refused turn is written another way, never sent again as it is', async () => {
     h.sessions = [session({ status: 'error.turn.refused' })];
     render(<Chats />);
+    await point();
     await userEvent.click(screen.getByRole('button', { name: 'Rephrase' }));
     expect(screen.getByTestId('needs-you-reply-input')).toHaveFocus();
   });
@@ -145,10 +178,11 @@ it("a waiting reminder shows its time in the tab's card, which opens it filled i
   const at = new Date(Date.now() + 86_400_000).toISOString();
   const back = session({ recap: RECAP, reminder_at: at });
   back.reminder = vi.fn(() => Promise.resolve({ trigger_id: 't', at, prompt: 'Is CI green?' })) as never;
-  back.cancelReminder = vi.fn(() => Promise.resolve());
+  const cancel = vi.fn(() => Promise.resolve());
+  back.cancelReminder = cancel;
   render(<NeedsYouCardActions process={back} />);
   await userEvent.click(screen.getByTestId('needs-you-remind-set'));
   expect(await screen.findByDisplayValue('Is CI green?')).toBeInTheDocument();
   await userEvent.click(screen.getByTestId('remind-remove'));
-  expect(back.cancelReminder).toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalled();
 });

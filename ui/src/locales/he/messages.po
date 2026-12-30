@@ -19405,10 +19405,6 @@ msgstr "מעבר לדואר הנכנס"
 msgid "Go to the quoted message"
 msgstr "מעבר להודעה המצוטטת"
 
-#: src/components/needs-you/chat-items.tsx
-msgid "Go to this session"
-msgstr "עברו לשיחה הזו"
-
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Go up"
 msgstr "עלו כיוון למעלה"
@@ -29741,7 +29737,6 @@ msgstr "פתיחת סשן המפרט"
 #~ msgid "Open stream inbox"
 #~ msgstr "פתיחת תיבת הדואר הנכנס של הזרם"
 
-#: src/components/needs-you/message-items.tsx
 #: src/components/needs-you/NeedsYouList.tsx
 msgid "Open Stream Inbox"
 msgstr "פתחו את הדואר הנכנס"
@@ -30010,20 +30005,12 @@ msgstr "פתיחת סשן העובד שכבר הופעל עבור המפרט/ה�
 msgid "Open this agent's transcript"
 msgstr "פתחו את תמלול הסוכן הזה"
 
-#: src/components/needs-you/message-items.tsx
-msgid "Open this conversation"
-msgstr "פתחו את השיחה הזו"
-
 #~ msgid "Open this deployment's workspace in a new tab"
 #~ msgstr "פתיחת סביבת העבודה של הפריסה בכרטיסייה חדשה"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Open this endpoint on the hub"
 msgstr "פתחו את נקודת הקצה הזו ב-Hub"
-
-#: src/components/needs-you/event-items.tsx
-msgid "Open this event"
-msgstr "פתחו את האירוע הזה"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Open this file in its editor"
@@ -30048,10 +30035,6 @@ msgstr "פתחו את התוכנית מהסשן שלה כדי לעדכן אות�
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Open this tag"
 msgstr "פתיחת התגית"
-
-#: src/components/needs-you/task-items.tsx
-msgid "Open this task"
-msgstr "פתחו את המשימה הזו"
 
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Open to all"
@@ -34879,13 +34862,13 @@ msgstr "תוצאות"
 #: src/components/automations/BusStream.tsx
 #: src/components/chats-navigator/ChatsNavigator.tsx
 #: src/components/data-sources/SourceMenu.tsx
-#: src/components/lens-viewer/shared/transcript-features/TranscriptViewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+#: src/components/workers/ContextWorkerToolbar.tsx
 #: src/journey/JourneyViewer.tsx
 #: src/tabs/useTerminalStripController.tsx
 msgid "Resume"
@@ -34917,7 +34900,7 @@ msgid "Resume this run"
 msgstr "המשיכו בהרצה זו"
 
 #. placeholder {0}: workerLabel(workerType)
-#: src/components/lens-viewer/shared/transcript-features/TranscriptViewer.tsx
+#: src/components/workers/ContextWorkerToolbar.tsx
 msgid "Resume this session with {0}"
 msgstr ""
 

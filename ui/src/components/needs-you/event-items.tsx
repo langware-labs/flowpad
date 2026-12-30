@@ -57,7 +57,6 @@ export function useEventItems(marks: Marks) {
     const common = (entry: CalendarEntry) => ({
       key: entry.id,
       name: entry.data.title || t`Untitled event`,
-      openTitle: t`Open this event`,
       open: () => navigation.openDock(DockPointer.forCalendar(entry.id)),
     });
 

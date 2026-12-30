@@ -141,7 +141,6 @@ export function useTaskItems(marks: Marks, now: Date) {
         name: task.title || t`Untitled request`,
         line: task.recap?.recap.summary || [from, statusLabel(task.status)].filter(Boolean).join(' · '),
         when: formatTimeAgoShort(task.updated_date),
-        openTitle: t`Open this task`,
         // The hub keeps no task file, so its task page is empty: there it opens the conversation.
         open: () =>
           navigation.openDock(

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { AlarmClock, ArrowLeft, Check, Maximize2, Pencil, Plus, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { ProjectChip } from '@src/components/project/ProjectChip';
@@ -12,10 +12,15 @@ import type { NeedsYouAnswer, NeedsYouItem, NeedsYouKind } from './item';
 import { LaterChoices } from './LaterChoices';
 import { COMPACT } from './NeedsYouRemind';
 
+/** What stands under an item: its answers, or what one of them asked for. */
+type Mode = 'answers' | 'reply' | 'later';
+/** The item under the pointer, or with the keyboard's focus. While something is written under it, it stays. */
+type Active = { key: string; mode: Mode } | null;
+
 /**
  * THE "needs you" list, one for sessions, messages, events and tasks: what it lists and how many, then one line
- * per item. One item is open, with its answers; pressing another opens that one, and when the open one is
- * answered the next one opens. It draws `NeedsYouItem`s and knows nothing about what they are.
+ * per item. Pressing an item opens the thing itself; the one under the pointer has its answers below it. It draws
+ * `NeedsYouItem`s and knows nothing about what they are.
  */
 export function NeedsYouList({
   kind,
@@ -63,12 +68,16 @@ export function NeedsYouList({
     if (clicked) list.current?.focus();
   }, [clicked]);
 
-  const [picked, pick] = useState<string | null>(null);
-  // Where the open item was: once it is gone, the one now in its place opens.
+  const [active, setActive] = useState<Active>(null);
+  const writing = !!active && active.mode !== 'answers';
+  // Where it was: once it is answered and gone, the one now in its place is under the pointer.
   const place = useRef(0);
-  const at = items.findIndex((item) => item.key === picked);
+  const at = items.findIndex((item) => item.key === active?.key);
   if (at >= 0) place.current = at;
-  const open = at >= 0 ? at : Math.min(place.current, items.length - 1);
+  else if (active) {
+    const next = items[Math.min(place.current, items.length - 1)];
+    setActive(next ? { key: next.key, mode: 'answers' } : null);
+  }
 
   return (
     <div
@@ -77,6 +86,8 @@ export function NeedsYouList({
       className="flex min-h-0 w-[640px] max-w-full flex-col outline-none"
       data-testid="needs-you-menu"
       data-kind={kind}
+      // What shows the list keeps it open meanwhile.
+      data-writing={writing || undefined}
     >
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <span className="flex w-8 shrink-0 items-center justify-center text-primary">{icon}</span>
@@ -86,82 +97,58 @@ export function NeedsYouList({
         {onNew && <IconButton icon={Plus} label={t`New request`} onClick={leaveFor(onNew)} testId="needs-you-new" />}
         <IconButton icon={Maximize2} label={page} onClick={leaveFor(onExpand)} testId="needs-you-expand" />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0"
+        onMouseLeave={() => !writing && setActive(null)}
+      >
         {items.length === 0 && (
           <div
             className="px-3 py-4 text-center text-xs text-muted-foreground"
             data-testid="needs-you-empty"
           >{t`Nothing needs you`}</div>
         )}
-        {items.map((item, index) =>
-          index === open ? (
-            <OpenItem key={item.key} item={item} onOpen={leaveFor(item.open)} />
-          ) : (
-            <ClosedItem key={item.key} item={item} onOpen={() => pick(item.key)} />
-          ),
-        )}
+        {items.map((item) => (
+          <Item
+            key={item.key}
+            item={item}
+            mode={item.key === active?.key ? active.mode : null}
+            setActive={setActive}
+            onLeave={onLeave}
+          />
+        ))}
       </div>
     </div>
   );
 }
 
-/** What both looks of an item share: its mark and its project, before the name. */
-function Lead({ item }: { item: NeedsYouItem }) {
-  return (
-    <>
-      <span className="flex w-8 shrink-0 items-center justify-center">{item.mark}</span>
-      <ProjectChip projectId={item.projectId} className="h-5 shrink-0 px-1.5" />
-    </>
-  );
-}
-
-const When = ({ item }: { item: NeedsYouItem }) => (
-  <span className="shrink-0 text-xs text-muted-foreground">{item.when}</span>
-);
-
-/** One line: its mark, its project, its name, what it is about, and when. */
-function ClosedItem({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) {
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        onOpen();
-      }}
-      className="flex h-9 cursor-pointer items-center gap-2 border-b border-border/40 px-3 text-sm transition-colors hover:bg-accent/40"
-      data-testid="needs-you-item"
-      data-key={item.key}
-    >
-      <Lead item={item} />
-      <span className="min-w-0 flex-1 truncate">
-        <span dir="auto" className="font-medium text-foreground">
-          {item.name}
-        </span>
-        {item.line && (
-          <>
-            <span className="mx-1 text-muted-foreground">—</span>
-            <span dir="auto" className="text-muted-foreground">
-              {item.line}
-            </span>
-          </>
-        )}
-      </span>
-      <When item={item} />
-    </div>
-  );
-}
-
-/** The open item: the whole line to decide on, its answers, and Later / Dismiss. */
-function OpenItem({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) {
+/**
+ * One line: its mark, its project, its name, what it is about, and when. Pressing it opens the thing. Pointed at
+ * (`mode`), it has its answers and Later / Dismiss below: one line of one height, so moving down the list never
+ * moves the item out from under the pointer. Kept (`memo`): a list may have hundreds, and a move changes two.
+ */
+const Item = memo(function Item({
+  item,
+  mode,
+  setActive,
+  onLeave,
+}: {
+  item: NeedsYouItem;
+  mode: Mode | null;
+  setActive: Dispatch<SetStateAction<Active>>;
+  onLeave: () => void;
+}) {
   const { t } = useLingui();
-  /** What stands in place of the answers. */
-  const [mode, setMode] = useState<'answers' | 'reply' | 'later'>('answers');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const back = () => setMode('answers');
+  const { key } = item;
+  const onPoint = () =>
+    setActive((now) => (now && (now.mode !== 'answers' || now.key === key) ? now : { key, mode: 'answers' }));
+  const onMode = (next: Mode) => setActive((now) => (now?.key === key ? { key, mode: next } : now));
+  const back = () => onMode('answers');
+  const onOpen = () => {
+    onLeave();
+    item.open();
+  };
 
   const run = async (work: () => Promise<unknown>) => {
     if (busy) return;
@@ -183,46 +170,51 @@ function OpenItem({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) 
 
   return (
     <div
-      className="border-b border-border/40 bg-muted/40 px-3 py-2 text-sm"
+      className={cn('border-b border-border/40 px-3 text-sm', mode && 'bg-muted/40')}
+      onMouseEnter={onPoint}
+      onFocus={onPoint}
       data-testid="needs-you-item"
-      data-open="true"
       data-key={item.key}
     >
-      <div className="flex items-center gap-2">
-        <Lead item={item} />
-        <button
-          type="button"
-          className="min-w-0 flex-1 truncate text-start font-medium text-foreground hover:underline"
-          title={item.openTitle}
-          onClick={onOpen}
-          data-testid="needs-you-open"
-        >
-          <span dir="auto">{item.name}</span>
-        </button>
-        <When item={item} />
+      <div
+        role="button"
+        tabIndex={0}
+        className="flex h-9 cursor-pointer items-center gap-2"
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          onOpen();
+        }}
+        data-testid="needs-you-open"
+      >
+        <span className="flex w-8 shrink-0 items-center justify-center">{item.mark}</span>
+        <ProjectChip projectId={item.projectId} className="h-5 shrink-0 px-1.5" />
+        <span className="min-w-0 flex-1 truncate" title={item.line}>
+          <span dir="auto" className="font-medium text-foreground">
+            {item.name}
+          </span>
+          {item.line && (
+            <>
+              <span className="mx-1 text-muted-foreground">—</span>
+              <span dir="auto" className="text-muted-foreground" data-testid="needs-you-line">
+                {item.line}
+              </span>
+            </>
+          )}
+        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">{item.when}</span>
       </div>
-      <div className="ps-10">
-        {item.line && (
-          <div
-            className="mt-1 line-clamp-6 whitespace-pre-line break-words text-foreground"
-            data-testid="needs-you-line"
-          >
-            <span dir="auto">{item.line}</span>
-          </div>
-        )}
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          {mode === 'reply' && reply ? (
-            <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text))} />
-          ) : mode === 'later' && later ? (
-            <LaterChoices busy={busy} onPick={(at) => void run(() => later(at))} />
-          ) : (
+      {mode && (
+        <div className="flex h-8 items-center gap-2 pb-2 ps-10" data-testid="needs-you-toolbar">
+          {mode === 'answers' ? (
             <>
               {answers.map((answer) => (
                 <AnswerButton
                   key={answer.label}
                   answer={answer}
                   busy={busy}
-                  onPress={() => (answer.run ? void run(answer.run) : setMode('reply'))}
+                  onPress={() => (answer.run ? void run(answer.run) : onMode('reply'))}
                 />
               ))}
               {reply && item.answers.length > 0 && (
@@ -230,14 +222,10 @@ function OpenItem({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) 
                   icon={Pencil}
                   {...write}
                   disabled={busy}
-                  onClick={() => setMode('reply')}
+                  onClick={() => onMode('reply')}
                   testId="needs-you-reply"
                 />
               )}
-            </>
-          )}
-          {mode === 'answers' ? (
-            <>
               <span className="ms-auto" />
               {later && (
                 <Quiet
@@ -245,7 +233,7 @@ function OpenItem({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) 
                   label={t`Later`}
                   title={t`Remind me: off the list now, back at the time you pick`}
                   disabled={busy}
-                  onClick={() => setMode('later')}
+                  onClick={() => onMode('later')}
                   testId="needs-you-later"
                 />
               )}
@@ -261,43 +249,47 @@ function OpenItem({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) 
               )}
             </>
           ) : (
-            <button
-              type="button"
-              className="ms-auto shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-              title={t`Back`}
-              aria-label={t`Back`}
-              onClick={back}
-              data-testid="needs-you-back"
-            >
-              <ArrowLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
-            </button>
+            <>
+              {mode === 'reply' && reply && <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text))} />}
+              {mode === 'later' && later && <LaterChoices busy={busy} onPick={(at) => void run(() => later(at))} />}
+              <button
+                type="button"
+                className="ms-auto shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+                title={t`Back`}
+                aria-label={t`Back`}
+                onClick={back}
+                data-testid="needs-you-back"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
+              </button>
+            </>
           )}
         </div>
-        {error && (
-          <div
-            className="mt-1.5 rounded-md border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
-            data-testid="needs-you-error"
-          >
-            {error}
-          </div>
-        )}
-      </div>
+      )}
+      {error && (
+        <div
+          className="mb-2 ms-10 rounded-md border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
+          data-testid="needs-you-error"
+        >
+          {error}
+        </div>
+      )}
     </div>
   );
-}
+});
 
 function AnswerButton({ answer, busy, onPress }: { answer: NeedsYouAnswer; busy: boolean; onPress: () => void }) {
   return (
     <Button
       variant={answer.main ? 'default' : 'outline'}
       size="sm"
-      className={COMPACT}
-      title={answer.title}
+      className={cn(COMPACT, 'min-w-12 shrink')}
+      title={answer.title ?? answer.label}
       disabled={busy}
       onClick={onPress}
       data-testid="needs-you-answer"
     >
-      {answer.label}
+      <span className="truncate">{answer.label}</span>
     </Button>
   );
 }

@@ -4,7 +4,7 @@ import type { OpenerDescriptor } from '@src/components/terminal/openers/tab_open
 import { cn } from '@src/lib/utils';
 import { useIsDev } from '@src/components/view-mode';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { workerLabel } from '@src/components/lens-viewer/shared/transcript-features/transcript-utils';
+import { workerIcon, workerLabel } from '@src/components/lens-viewer/shared/transcript-features/transcript-utils';
 import { LAUNCHABLE_WORKERS, type WorkerType } from '@src/components/workers/worker-types';
 import { useLastWorkerType, usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
 import { providerMetaFor } from '@src/tabs/provider-meta';
@@ -12,12 +12,8 @@ import { providerMetaFor } from '@src/tabs/provider-meta';
 export type ContextWorkerToolbarMode = 'lastOpened' | 'all';
 export type ContextWorkerToolbarVariant = 'icon-row' | 'menu-list';
 
-/**
- * Canonical compact icon-button style for worker-launch surfaces. Shared so
- * sibling affordances (e.g. the markdown editor's Run button) sit inline with
- * the worker icons at the same size. Icons inside use `h-3.5 w-3.5`.
- */
-export const WORKER_ICON_BUTTON_CLASS =
+/** Compact icon-button style of the worker buttons below. Icons inside use `h-3.5 w-3.5`. */
+const WORKER_ICON_BUTTON_CLASS =
   'inline-flex h-7 w-7 items-center justify-center rounded border border-border text-foreground transition-colors hover:bg-muted disabled:opacity-50 aria-disabled:opacity-50';
 
 /** A message header's hover-revealed icon button (needs a `group` ancestor). */
@@ -272,6 +268,32 @@ export function OpenSessionButton({
         <X className="h-3 w-3" />
       </button>
     </span>
+  );
+}
+
+/** "<worker icon> Resume" — continue a session that already ran, with the worker that ran it. */
+export function ResumeSessionButton({
+  workerType,
+  onResume,
+  testId,
+}: {
+  workerType: string;
+  onResume: () => void;
+  testId: string;
+}) {
+  const { t } = useLingui();
+  const Icon = workerIcon(workerType);
+  return (
+    <button
+      type="button"
+      onClick={onResume}
+      className={cn(WORKER_ICON_BUTTON_CLASS, 'w-auto shrink-0 gap-1.5 px-2 text-xs font-medium')}
+      title={t`Resume this session with ${workerLabel(workerType)}`}
+      data-testid={testId}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      <Trans>Resume</Trans>
+    </button>
   );
 }
 
