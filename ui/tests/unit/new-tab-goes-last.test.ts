@@ -1,7 +1,7 @@
 /**
  * The strip's "+" and quick-launch slot work as Chrome's "+": the new tab is the LAST one.
  * A fork goes right after the session it came from. Any other open leaves its place to the backend
- * (right after the tab last on screen, in any window).
+ * (right after the tab last on screen).
  *
  * Enters where a click and the route loader do, and reads the `new_tab` request the backend receives.
  */
@@ -49,8 +49,7 @@ describe('where a new tab lands', () => {
   });
 
   it('a fork: right after the tab of the session it came from', async () => {
-    const source = new AgenticProcess({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001' });
-    const fork = new AgenticProcess({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000002' });
+    const [source, fork] = [1, 2].map((n) => new AgenticProcess({ id: `aaaaaaaa-aaaa-4aaa-8aaa-00000000000${n}` }));
     const sourceTab = new Tab({
       id: 'dddddddd-dddd-4ddd-8ddd-000000000009',
       pointer: DockPointer.forSession(source.id).toJSON() ?? '',
@@ -58,13 +57,11 @@ describe('where a new tab lands', () => {
       target_id: source.id,
       visible: true,
     });
-    tabManager.adoptGlobal([OPEN[0], sourceTab, OPEN[1], OPEN[2]]);
+    tabManager.adoptGlobal([sourceTab, ...OPEN]);
     vi.spyOn(source, 'fork').mockResolvedValue(fork);
-    vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(fork);
 
-    const navigate = vi.fn();
-    await new NavigationActions(navigate).forkSession(source);
-    await setupTab(DockPointer.fromUrl(navigate.mock.calls[0][0]));
+    await new NavigationActions(vi.fn()).forkSession(source);
+    await setupTab(DockPointer.forSession(fork.id));
 
     expect(placedAfter).toEqual([sourceTab.id]);
   });

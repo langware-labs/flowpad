@@ -115,10 +115,10 @@ export interface NavigationCommitOptions {
   topLevel?: boolean;
   /**
    * A tab this opens goes LAST in the strip, as a browser's "+" puts it. Without it a new tab
-   * lands right after the one on screen, as a link's does. A tab already open keeps its place.
+   * lands right after the one last on screen, as a link's does. A tab already open keeps its place.
    */
   last?: boolean;
-  /** The id of the tab a tab this opens goes right after. A tab already open keeps its place. */
+  /** Same, right after the tab with this id. */
   after?: string;
   /**
    * The navigation was asked for by a link from OUTSIDE the app (a deep link): it does not get the app's
@@ -789,8 +789,7 @@ export class NavigationActions {
     const basePath = stripDockPortion(currentPath);
     const url = basePath && fullUrl.startsWith(basePath) ? fullUrl.substring(basePath.length) : fullUrl;
 
-    if (opts?.after) placeNewTab(targetDock, { after: opts.after });
-    else if (opts?.last) placeNewTab(targetDock, { last: true });
+    if (opts?.after || opts?.last) placeNewTab(targetDock, opts.after ?? null);
     this.commitBrowserNavigation(targetDock, fullUrl, url, opts);
   }
 
@@ -1339,7 +1338,7 @@ export class NavigationActions {
   /** Fork `source` and open the fork in a tab right after the session's own. */
   async forkSession(source: AgenticProcess): Promise<void> {
     const fork = await source.fork(true);
-    await this.openShellProcess(fork.id, undefined, { after: tabManager.sessionTab(source.id)?.id });
+    this.openDock(fork.terminalDockPointer, undefined, { after: tabManager.sessionTab(source.id)?.id });
   }
 
   /**
