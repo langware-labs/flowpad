@@ -253,6 +253,20 @@ def _holds_conversation(session_id: str) -> bool:
         return any('"type":"user"' in line for line in lines)
 
 
+def _continued_in(session_id: str) -> str | None:
+    """The session Claude continued ``session_id`` in, while nothing was said in the old one since."""
+    path, moved = get_session_jsonl_path(session_id), None
+    if path is None:
+        return None
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if line.startswith('{"type":"continued-in"'):
+                moved = json.loads(line).get("continuedInSessionId")
+            elif moved and '"type":"user"' in line:
+                moved = None
+    return moved
+
+
 class ClaudeDriver:
     """Vendor glue for Claude Code. Implements the ``WorkerDriver`` Protocol."""
 
@@ -722,6 +736,15 @@ class ClaudeDriver:
                 reported = moved
         session_id = reported.get("sessionId")
         return session_id if isinstance(session_id, str) and is_valid_entity_id(session_id) else None
+
+    def continued_session_id(self, process: "AgenticProcess") -> str | None:
+        """The session that holds the conversation when Claude moved it off the process's own (left arrow)
+        and no worker was followed there: the old transcript ends with where it went. None when it did not move."""
+        session_id, seen = process.session_id, {process.session_id}
+        while (moved := _continued_in(session_id)) and moved not in seen and _holds_conversation(moved):
+            seen.add(moved)
+            session_id = moved
+        return session_id if session_id != process.session_id else None
 
     def background_workers(self, process: "AgenticProcess") -> list[psutil.Process]:
         """The background workers (left arrow) that run the session of ``process``.

@@ -2473,6 +2473,7 @@ class AgenticProcess(Entity):
             await self.get_project()
 
             process_assets = await self.prepare_process_assets()
+            await self.adopt_continued_session()
             cmd = self._finalized_restart_cli_options()
             self._apply_process_assets(cmd, process_assets, str(self.id))
 
@@ -6579,6 +6580,18 @@ class AgenticProcess(Entity):
         if not live or live == self.session_id or await self._another_process_owns(live):
             return
         if self.adopt_worker_session(live):
+            await self.save()
+
+    async def adopt_continued_session(self) -> None:
+        """Before a launch, follow the conversation to the session its harness moved it to.
+
+        A move is followed while its worker runs (``adopt_live_session``). One made while nothing
+        followed it leaves the process on the old id, and ``--resume`` brings back the conversation
+        as it was before the move.
+        """
+        report = getattr(self.driver, "continued_session_id", None)
+        moved = await asyncio.to_thread(report, self) if report is not None and self.session_id else None
+        if moved and not await self._another_process_owns(moved) and self.adopt_worker_session(moved):
             await self.save()
 
     async def _persist_transcript_session_id(self, descriptor) -> None:
