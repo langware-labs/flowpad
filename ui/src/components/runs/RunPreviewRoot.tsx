@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Button } from '@src/components/ui/button';
+import { useCloseOnNavigate } from '@src/hooks/use-close-on-navigate';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { RunsView } from './RunsView';
@@ -29,6 +30,8 @@ export function RunPreviewRoot() {
   // Selection is local to the overlay: a preview must not rewrite the URL of
   // the page behind it (that page is usually the flow canvas you came from).
   const [selected, setSelected] = useState<string | null>(null);
+  // A run's Resume and transcript open another page, which must not stay under this dialog.
+  useCloseOnNavigate(open, () => setOpen(false));
 
   if (!target) return null;
 
@@ -38,13 +41,7 @@ export function RunPreviewRoot() {
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setSelected(null);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-w-5xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
