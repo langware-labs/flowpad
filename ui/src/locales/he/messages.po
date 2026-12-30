@@ -32215,6 +32215,11 @@ msgstr "פרויקט:"
 msgid "Project: {0}"
 msgstr "פרויקט: {0}"
 
+#. placeholder {0}: project.displayName
+#: src/components/conversation/ConversationRoute.tsx
+msgid "Project: {0} (set by the conversation's task)"
+msgstr "פרויקט: {0} (נקבע לפי המשימה של השיחה)"
+
 #: src/components/terminal/interactive-terminal/side-windows/AnalysisPanel.tsx
 msgid "projected"
 msgstr "משוער"

@@ -189,6 +189,19 @@ describe('rememberProject', () => {
       expect.objectContaining({ project_id: ID.project }),
     );
   });
+
+  it('says the conversation did not move when its task keeps another project', async () => {
+    const task = makeTask({ project_id: ID.previousProject });
+    const conversation = makeConversation();
+    vi.spyOn(dataManager, 'getByTypeId').mockImplementation(async (typeId) =>
+      (typeId.type === Task.type ? task : conversation) as never,
+    );
+    vi.spyOn(task, 'save').mockRejectedValue(new Error('not yours to edit'));
+    vi.spyOn(apiClient, 'put').mockResolvedValue({ ...conversation.toJSON(), project_id: ID.project });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(rememberProject({ task, conversation }, makeProject())).resolves.toBe(false);
+  });
 });
 
 describe('savedProjectId', () => {

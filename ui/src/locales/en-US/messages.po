@@ -32215,6 +32215,11 @@ msgstr "Project:"
 msgid "Project: {0}"
 msgstr "Project: {0}"
 
+#. placeholder {0}: project.displayName
+#: src/components/conversation/ConversationRoute.tsx
+msgid "Project: {0} (set by the conversation's task)"
+msgstr "Project: {0} (set by the conversation's task)"
+
 #: src/components/terminal/interactive-terminal/side-windows/AnalysisPanel.tsx
 msgid "projected"
 msgstr "projected"
