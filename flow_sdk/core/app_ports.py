@@ -140,7 +140,7 @@ def _listening_by_pid() -> Optional[dict[int, list[int]]]:
 
 def listeners(port: Optional[int] = None) -> list[Listener]:
     """Every listening TCP port of a process this user can read — or, given ``port``, only the processes
-    on it (who they are is then read for those alone). A port held by another user's process is absent:
+    on it (who they are is then read for those alone, and what launched them is not). A port held by another user's process is absent:
     ``port_open`` still sees it, which is how ``decide`` knows a holder it cannot name."""
     import psutil  # noqa: PLC0415
 
@@ -155,7 +155,7 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
                 continue
     if port is not None:
         by_pid = {pid: [port] for pid, ports in by_pid.items() if port in ports}
-    parents = _parents() if by_pid else {}
+    parents = _parents() if by_pid and port is None else {}
     found: list[Listener] = []
     for pid, ports in by_pid.items():
         try:
@@ -169,6 +169,27 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
             continue
         found.extend(Listener(pid, one, name, cwd, tuple(commands)) for one in ports)
     return found
+
+
+def started_at(pid: int) -> Optional[float]:
+    """When the process started: with its pid, what tells it from a later one. None when it is gone."""
+    import psutil  # noqa: PLC0415
+
+    try:
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return None
+
+
+def holds(pid: int, started: float, port: int) -> bool:
+    """Whether the process that listened on ``port`` still does. Reads that one process, not the table."""
+    import psutil  # noqa: PLC0415
+
+    try:
+        process = psutil.Process(pid)
+        return process.create_time() == started and port in _listening(process)
+    except (psutil.Error, OSError):
+        return False
 
 
 def _parents() -> dict[int, int]:

@@ -17,7 +17,8 @@ from typing import Any, Optional
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import AUTOMATIONS
-from flow_sdk.builtin.flow_message import APP_FILE, CARD_FILE, FlowMessageKind
+from flow_sdk.builtin.flow_message import CARD_FILE, FlowMessageKind
+from flow_sdk.core.webapp.nano import APP_FILE, read_nano_app, render_header
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.automation_spec import AutomationRef, AutomationResult, AutomationResultStatus
 
@@ -88,16 +89,16 @@ async def automation_conversation(automation: AutomationRef, someone: str) -> Co
     return await own_conversation(f"trigger-{automation.trigger_id}", automation.name or "Automation", someone)
 
 
-async def own_conversation(source_id: str, title: str, someone: str) -> Conversation:
-    """One of Flowpad's own conversations on the Automations channel -- found by its source id, or written. One
-    caller at a time: two messages that arrive together open one conversation."""
-    where = {"channel": AUTOMATIONS.name, "channel_source_id": source_id}
+async def own_conversation(source_id: str, title: str, someone: str, channel: str = AUTOMATIONS.name) -> Conversation:
+    """One of Flowpad's own conversations on ``channel`` -- found by its source id, or written. One caller at a time:
+    two messages that arrive together open one conversation."""
+    where = {"channel": channel, "channel_source_id": source_id}
     async with _own_conversation_lock:
         found = await Conversation.get_one(where)
         if found is not None:
             return found
         conv = Conversation(title=title)
-        conv.channel, conv.channel_source_id = AUTOMATIONS.name, source_id
+        conv.channel, conv.channel_source_id = channel, source_id
         return await conv.save(someone)
 
 
@@ -151,7 +152,6 @@ async def post_app_message(automation: AutomationRef, html: str, value: Any, *,
     its ``app.header`` -- and its text -- is the app's header slot filled from ``data``, ``app.status`` where
     the work stands, so a list row and the arrival notice read right with no frame. Answers the message id."""
     from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.nano_app_spec import read_nano_app, render_header  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     if read_nano_app(html) is None:

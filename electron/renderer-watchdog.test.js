@@ -14,11 +14,13 @@ const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); passed++; };
 function make({ probeAnswers = false, inUse = () => true } = {}) {
   let clock = 0;
   const hangs = [];
+  const recovered = [];
   const probes = [];
   const wd = createRendererWatchdog({
     inUse,
     probe: async (ms) => { probes.push(ms); return Array.isArray(probeAnswers) ? probeAnswers.shift() : probeAnswers; },
     onHang: (i) => hangs.push(i),
+    onRecovered: (i) => recovered.push(i),
     silenceMs: 10, probeMs: 3, now: () => clock,
     timers: { setInterval: () => 1, clearInterval: () => {} },
   });
@@ -27,7 +29,7 @@ function make({ probeAnswers = false, inUse = () => true } = {}) {
     for (; ms > 9; ms -= 9) { clock += 9; await wd._tick(); }
     clock += ms;
   };
-  return { wd, hangs, probes, advance, sleep: (ms) => { clock += ms; } };
+  return { wd, hangs, recovered, probes, advance, sleep: (ms) => { clock += ms; } };
 }
 
 (async () => {
@@ -52,9 +54,10 @@ function make({ probeAnswers = false, inUse = () => true } = {}) {
     eq(hangs.length, 2, 're-armed after recovery, it watches again');
   }
   {
-    const { wd, hangs, advance } = make({ probeAnswers: [false, true] });
+    const { wd, hangs, recovered, advance } = make({ probeAnswers: [false, true] });
     wd.arm(); await advance(11); await wd._tick(); await advance(2); await wd._tick();
     eq(hangs.length, 0, 'a slow moment (one failed probe, then an answer) is not a hang');
+    eq(recovered, [{ afterMs: 2 }], 'and how long it took to answer again is reported, once');
     await advance(11); await wd._tick();
     eq(hangs.length, 0, 'an answer resets the failed-probe count');
   }

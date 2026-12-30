@@ -1,7 +1,8 @@
 import { useCallback, type ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { LucideIcon, LucideProps } from 'lucide-react';
 import { useIconPacks } from '@sdk/react/hooks/useIconPacks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { noteSwatchHex } from '@src/components/notes/note-palette';
 import { useOwnIcon, useShownType } from '@src/hooks/use-shown-types';
 import { isCustomIconName, lucideByName } from '@src/lib/lucide-by-name';
 import { EntityIcon, type EntityIconProps } from './EntityIcon';
@@ -11,16 +12,33 @@ interface At {
   path?: string | null;
 }
 
-/** Reads the icon to draw for a row or a file: its own when it has one that can be drawn here, else the icon of the
- *  type it is shown as. */
+const colored = new Map<string, LucideIcon>();
+
+/** An icon that is always drawn in its own colour, whatever the text around it. One component per icon and colour:
+ *  a new one on every render would mount it again. */
+function iconInColor(icon: string, color: string): LucideIcon {
+  const tone = noteSwatchHex(color);
+  if (!tone) return lucideByName(icon);
+  const key = `${color} ${icon}`;
+  let Colored = colored.get(key);
+  if (!Colored) {
+    const Icon = lucideByName(icon);
+    Colored = ((props: LucideProps) => <Icon {...props} color={tone} />) as unknown as LucideIcon;
+    colored.set(key, Colored);
+  }
+  return Colored;
+}
+
+/** Reads the icon to draw for a row or a file: its own, in its colour, when it has one that can be drawn here, else the
+ *  icon of the type it is shown as. */
 export function useThingIcon(): (type: string, at: At) => LucideIcon {
   const shownType = useShownType();
   const ownIcon = useOwnIcon();
   const packs = useIconPacks();
   return useCallback(
     (type, at) => {
-      const own = ownIcon(at)?.icon;
-      return own && isCustomIconName(own) ? lucideByName(own) : iconForType(shownType(type, at));
+      const own = ownIcon({ type, ...at });
+      return own && isCustomIconName(own.icon) ? iconInColor(own.icon, own.color) : iconForType(shownType(type, at));
     },
     // An own icon can be drawn from the moment its pack is here.
     // eslint-disable-next-line react-hooks/exhaustive-deps

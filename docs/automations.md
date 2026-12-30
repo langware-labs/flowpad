@@ -93,7 +93,9 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   fire's scope: the subject's state under its key (`MESSAGE`), the `LaunchContext` the agent step
   stamps (the session keyed to the conversation, the message as a chip, what the rule decided
   under `context_data["automation"]`), the envelope under `EVENT`. The state is in scope only
-  when a gate caught one: a `then` with no gate runs its agent with no input. A rule with a
+  when a gate caught one: a `then` with no gate runs its agent with no input. An agent's session belongs to
+  the project of what the fire is about (`DecisionSubject.project_id`: a message's conversation's), else to the
+  rule's, the first that has a folder on this machine, and runs in that project's folder with its packages. A rule with a
   `then` runs that instead of `actions`. A `run_script` (in `then` or in the legacy `actions`) may
   be PROJECT-RELATIVE (`agentic-assets/trigger/<name>/run.sh`): it resolves under the rule's
   project folder, so a rule checked into a project runs the same on every clone; an absolute path
@@ -101,6 +103,9 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   or it fires for every dataset write on the machine: `"tag": {"on": "dataset.rows.changed", "scope": ["kind:--acme--.crm.task"]}` — the event's scope carries the row kind, which is the same on every
   clone. (`"target": "dataset:<id>"` — the row's `tag_target` — also works, but a dataset's id is one
   machine's, so it cannot be checked in.)
+- **An agent says whether it did the work.** An agent that declares no `output` is asked for a result file
+  (`launch_with_outcome`, `core/compute/process_call.py`): "could not", or no file, is a failed run with the agent's own
+  sentence, and so is an agent that was killed. Its final message is still what is posted.
 - **A script that fails is a failed run.** In `then` a failing step is the run's `error`; in the legacy
   `actions` an answer that did not reach its goal (a non-zero exit, a script stopped at its budget, a
   script that is not on disk) is too — `errors` on the row and `trigger.failed` on the bus. A place
@@ -228,7 +233,7 @@ ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_pro
 session id is one machine's, so no `trigger.json` can say it.
 
 - **Linked both ways, in shared context.** `Trigger.link_process` puts the rule and the session in each
-  other's shared context; the session's toolbar shows the rule as a chip that opens its quick card (`AutomationQuickCard`: runs, switch, delete, Run now) — several share one chip, whose list pauses or resumes a repeating one and deletes any — the rule's page shows the session
+  other's shared context; the session's toolbar shows the rule as a chip that opens its quick card (`AutomationQuickCard`: runs, switch, delete, Run now) — several share one chip, whose list pauses or resumes a repeating one, cancels a live one in two clicks (it stays, as cancelled) and deletes an ended one — the rule's page shows the session
   as "Created through", and `pending_callbacks(process)` reads the waiting ones back through that link. The screen says it as "run process <name> with prompt"
   (`ThenPart` kind `run_process`): the name is the session's chip, "prompt" opens the text. At most `MAX_PENDING_CALLBACKS` wait per session.
 - **The fire** (`PromptProcessActionHandler` → `AgenticProcess.deliver_when_idle`): the session's closed
@@ -237,7 +242,8 @@ session id is one machine's, so no `trigger.json` can say it.
   The session reads one line: `This is trigger <id> callback: <prompt> (… check it is still relevant …)`.
 - **Or on a repeat, with an end.** `flow process schedule "<prompt>" --every 10m --times N | --for 8h | --until <ISO>`
   makes ONE `interval` rule. It counts its runs and ends by itself; the callback line says "run 3 of 4, every
-  10m — it repeats by itself; do not schedule it again". A repeat without an end is refused.
+  10m — it repeats by itself; do not schedule it again". A repeat without an end is refused, and so is any repeat
+  shorter than 10 seconds (`MIN_INTERVAL_SECONDS`).
 - **Runs, end and status — every kind** (`automations/lifecycle.py`). `max_runs` (`fire_once` = 1, a `date`
   one-shot = 1) and `expires_at` bound a rule's life; `lifecycle.end(rule, reason)` is the one way it ends
   (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, kept on the session's chip and shown there as ended (only a deleted rule leaves it — `Trigger.leave_process`),
@@ -249,7 +255,8 @@ session id is one machine's, so no `trigger.json` can say it.
   `entity.child_created` for the conversation (every write path emits it), `awaits_reply` = the message,
   `fire_once`, `expires_at` (default 3 days). The first later message written by a person — not a session, not
   an agent — fires it, with two limits: a message that quotes another question a session asked answers that
-  one, and a question that tags people is answered only by them. `--follow` keeps it firing on every such
+  one, and a question that tags people is answered only by them. A message held for the user's approval of
+  its sender is no reply; it wakes the session when the user lets it in. `--follow` keeps it firing on every such
   message until `expires_at`. The session reads the callback line, then the reply quoted under it and marked
   as the other side's words, with the text of what was asked. Arming checks the conversation once, so a reply
   that landed while nothing listened still fires. Unanswered at `expires_at`: a message in the rule's
@@ -281,7 +288,7 @@ session id is one machine's, so no `trigger.json` can say it.
   Daily usage summary, and a real run that failed (`post_failure`, once per streak of the same error).
 - **A result a person acts on is an app message.** `post_app_message` posts a nano-app (`app.html`, see
   `docs/glossary.md`) and the value it opens on. The conversation draws the app's `block` slot in the bubble
-  (`NanoAppFrame`), so the work is reviewed and done there (the app is handed the message's state
+  (`MessageWidget`), so the work is reviewed and done there (the app is handed the message's state
   key and reads its value, and what the person rejected, through it — so the same file opens in a browser too); the Stream Inbox row shows the message's
   `app.status` and `app.header` (the app's header slot, rendered once as text). Forward, the value and the
   rule that posted it are in the message's ⋮ menu. The message classifier's proposal is the first one

@@ -26,6 +26,10 @@ plain folder (opens Files), skill folder (opens the skill), entity id (`project-
 project page), image (lightbox), markdown `[a](rel)` and `[a](/abs)`, backticked `` `file:3` ``,
 a path glued to Hebrew prose, and a `` `/dock/...` `` placeholder that must NOT be a link.
 
+A relative file that is not where the source looks is searched by name below its folders. One match
+opens; several open a list at the click, newest first, ten rows and then "More…". The same on every
+action (`tests/unit/test_display_links.py`, `ui/tests/unit/link-menu.test.tsx`).
+
 ## Menu
 
 - Tab surfaces: Copy · Open in Flowpad · Vibe (when there is a process) · Open in browser · Open in ▸ profile

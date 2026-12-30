@@ -1,15 +1,14 @@
 /**
- * A nano-app's start: ONE `.html` file that is a whole app (`flow_sdk/schema/data_spec/nano_app_spec.py`).
+ * A nano-app's start: ONE `.html` file that is a whole app (`flow_sdk/core/webapp/nano.py`).
  *
  * The file declares its slots and the host says which one it wants in `?slot=`:
  *
  *   <template data-slot="header">…</template>   one line of text — filled by the backend, never mounted here
- *   <template data-slot="block">…</template>    inside a message or a section
- *   <template data-slot="panel">…</template>    beside what it is about, as tall as the place it is given
+ *   <template data-slot="block">…</template>    inside a message or a section; other hosts name others (`panel`)
  *   <main data-slot="page">…</main>             a tab; the default, and what a bare browser shows
  *
  * `const app = await nano.start()` — theme, the slot mounted, the SDK started, the value it was opened
- * on read, and (in the block slot) its height reported so the host sizes the frame.
+ * on read, and its height reported so a host can fit its frame to it.
  *
  * The STATE KEY is the one thing an opener hands the file (`?state=<key>`): it names what the app was opened
  * on, and the value and what the app saved come from the backend through it. So the same file
@@ -20,10 +19,10 @@
  * same import, and `nano.start()` there answers the same app, handed everything by its host.
  */
 import { sdkConfig } from '../config/index';
-import { FlowMessage } from '../entities/flow-message';
+import { WebApp } from '../entities/micro-app';
 import { initSdk } from '../main';
-import { askForAccess } from '../page-access';
-import { showPageStateError, stateKey } from '../page-state';
+import { askForAccess } from './page-access';
+import { stateKey } from './page-key';
 import { readValue } from '../viewers/kinds';
 import { appOption, applyHostTheme } from './host';
 import { mountSlot, nanoApp, type NanoApp } from './nano-core';
@@ -32,15 +31,13 @@ import { NANO_READY_MESSAGE, postToHost } from './nano-protocol';
 export type { NanoApp } from './nano-core';
 export * from './nano-protocol';
 
-/** A page the backend does not serve (a file in a browser): it has no `/sdk/flowpad.css`, so the backend's is
+/** A page the backend does not serve (a file in a browser): its `/sdk/…` sheets are not there, so the backend's are
  *  linked; and with no key in its address it can ask the backend nothing — said in the page, not left blank. */
 function asBareFile(): void {
   if (sdkConfig.apiUrl === location.origin) return;
-  const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${sdkConfig.apiUrl}/sdk/flowpad.css` });
-  document.head.prepend(sheet);
+  for (const sheet of document.querySelectorAll<HTMLLinkElement>('link[href^="/sdk/"]')) sheet.href = `${sdkConfig.apiUrl}${sheet.getAttribute('href')}`;
   if (!stateKey()) {
-    showPageStateError('missing');
-    void askForAccess();
+    void askForAccess('missing');
     throw new Error('This page was opened without a state key.');
   }
 }
@@ -50,15 +47,15 @@ async function start(): Promise<NanoApp> {
   const slot = mountSlot(appOption('slot'));
   asBareFile();
   await initSdk({ setupWorkspace: false });
-  // What the key names carries the value and what the app kept: a message today, the only thing with app data.
-  const data = await FlowMessage.appData();
+  // What the key names carries the value and what the app kept: a message, or the `app.html` an agent showed.
+  const data = await WebApp.pageData();
   const read = data.input ? readValue(data.input) : null;
   postToHost({ type: NANO_READY_MESSAGE });
   return nanoApp({
     slot,
     input: read && { kind: read.kind, value: read.value as Record<string, unknown> },
     saved: data.saved,
-    save: (saved) => FlowMessage.saveAppData(saved),
+    save: (saved) => WebApp.savePageData(saved),
   });
 }
 

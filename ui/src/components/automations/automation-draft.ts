@@ -6,13 +6,14 @@
  * a schedule chosen as "Every weekday at 09:00" saves as `0 9 * * 1-5` and
  * reads back as the same preset (the backend's `read_schedule` is the inverse).
  */
-import type { AutomationKind, CloudSchedule, ITrigger, ScheduleWhen, SchedulePreset, TriggerActionRow } from '@sdk';
+import type { AutomationKind, CloudSchedule, ITrigger, ScheduleWhen, SchedulePreset, ThenPart, TriggerActionRow } from '@sdk';
+import { PROMPT_WORKER, skillPrompt } from '@sdk';
 import type { RunsOn } from '@src/components/assets/editor/agent-profile/runs-on';
 import { toLocalInputValue } from '@src/components/cron-view/CronForm';
 import { deepEqual } from '@sdk/utils/deep-equal';
 
 export type EveryUnit = 'minutes' | 'hours' | 'days';
-export type ThenChoice = 'run_agent' | 'run_script' | 'notify' | 'keep';
+export type ThenChoice = 'run_agent' | 'run_skill' | 'run_script' | 'notify' | 'keep';
 
 export interface ScheduleDraft {
   preset: SchedulePreset;
@@ -40,9 +41,12 @@ export interface AutomationDraft {
   hook: { events: string[] };
   then: {
     choice: ThenChoice;
-    /** `agent-<uuid>`, for run_agent. */
+    /** `agent-<uuid>`, for run_agent. A skill runs on the shipped prompt worker, whatever this says. */
     agentTypeId: string;
+    /** What the agent should do; for run_skill, what to tell the skill (may be empty). */
     prompt: string;
+    /** The skill's name, for run_skill. */
+    skill?: string;
     scriptPath: string;
   };
   /** Steps the builder cannot edit (a built-in callback, a wizard) — kept as they are. */
@@ -73,6 +77,15 @@ function defaultSchedule(): ScheduleDraft {
     cron: '0 9 * * 1-5',
     timezone: '',
   };
+}
+
+/** A schedule started from a time pressed on the calendar (`YYYY-MM-DDTHH:MM`): every week on that weekday at that
+ *  time; "Once" is that very moment. An unreadable time is the default schedule. */
+export function scheduleAt(at: string): ScheduleDraft {
+  const base = defaultSchedule();
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return base;
+  return { ...base, preset: 'weekly', weekday: date.getDay(), time: at.slice(11, 16), onceAt: at.slice(0, 16) };
 }
 
 export function defaultDraft(kind: AutomationKind): AutomationDraft {
@@ -147,6 +160,8 @@ function editedAction(d: AutomationDraft): TriggerActionRow | null {
   switch (d.then.choice) {
     case 'run_agent':
       return { action_type: 'run_agent', target_type_id: d.then.agentTypeId || null, prompt: d.then.prompt.trim() };
+    case 'run_skill':
+      return { action_type: 'run_agent', target_type_id: PROMPT_WORKER, prompt: skillPrompt(d.then.skill ?? '', d.then.prompt) };
     case 'run_script':
       return { action_type: 'run_script', script_path: d.then.scriptPath.trim() };
     case 'notify':
@@ -195,8 +210,8 @@ function autoName(d: AutomationDraft): string {
 }
 
 /** An existing automation (its Trigger row + the backend's schedule reading) as a draft. `onHub`: the row is
- *  Flowpad cloud's, so its `runs_on` is a cloud machine. */
-export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, onHub = false): AutomationDraft {
+ *  Flowpad cloud's, so its `runs_on` is a cloud machine. `then`: the backend's reading of its steps. */
+export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, onHub = false, then?: ThenPart[]): AutomationDraft {
   const kind = kindOfTriggerType(t.trigger_type);
   const d = defaultDraft(kind);
   d.name = t.name ?? '';
@@ -216,8 +231,11 @@ export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, on
     const a = actions.splice(index, 1)[0];
     if (a.deliver_to) d.deliverTo = a.deliver_to;
     if (onHub && t.runs_on) d.cloudPlace = { deploymentId: t.runs_on, agentTypeId: a.target_type_id ?? '' };
-    d.then =
-      a.action_type === 'run_agent'
+    // "Run a skill" is the backend's reading of the step, as the schedule is.
+    const told = a.action_type === 'run_agent' ? then?.find((part) => part.kind === 'run_agent' && part.skill) : null;
+    d.then = told
+      ? { choice: 'run_skill', agentTypeId: '', scriptPath: '', skill: told.skill ?? '', prompt: told.prompt ?? '' }
+      : a.action_type === 'run_agent'
         ? { choice: 'run_agent', agentTypeId: a.target_type_id ?? '', prompt: a.prompt ?? '', scriptPath: '' }
         : a.action_type === 'run_script'
           ? { choice: 'run_script', agentTypeId: '', prompt: '', scriptPath: a.script_path ?? a.script_filename ?? '' }
@@ -248,7 +266,7 @@ export function draftFromJson(parsed: ITrigger, current: AutomationDraft): Autom
 }
 
 /** Something missing before a draft can be saved; the UI words each. */
-export type DraftProblem = 'pattern' | 'path' | 'agent' | 'prompt' | 'script' | 'cron' | 'events';
+export type DraftProblem = 'pattern' | 'path' | 'agent' | 'prompt' | 'skill' | 'script' | 'cron' | 'events';
 
 /** What is missing before the draft can be saved. */
 export function draftProblems(d: AutomationDraft): DraftProblem[] {
@@ -262,6 +280,7 @@ export function draftProblems(d: AutomationDraft): DraftProblem[] {
     if (!d.then.agentTypeId) out.push('agent');
     if (!d.then.prompt.trim()) out.push('prompt');
   }
+  if (d.then.choice === 'run_skill' && !d.then.skill) out.push('skill');
   if (d.then.choice === 'run_script' && !d.then.scriptPath.trim()) out.push('script');
   return out;
 }

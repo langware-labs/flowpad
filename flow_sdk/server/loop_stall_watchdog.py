@@ -29,6 +29,7 @@ from types import FrameType
 from typing import NamedTuple
 
 from flow_sdk import toplog
+from flow_sdk.server.memory_probe import mac_usage
 
 try:
     import resource
@@ -60,16 +61,10 @@ if sys.platform == "darwin":
     _libc.mach_timebase_info(_tick)
 
 
-class _RusageV4(ctypes.Structure):  # <sys/resource.h>: v[0], v[1] user and system time, v[34] running or ready to run
-    _fields_ = [("uuid", ctypes.c_uint8 * 16), ("v", ctypes.c_uint64 * 64)]
-
-
 def _no_core_total() -> float | None:
     """Seconds this process's threads were ready to run and no core was free, summed; None where unknown (not macOS)."""
-    usage = _RusageV4()
-    if sys.platform != "darwin" or _libc.proc_pid_rusage(os.getpid(), 4, ctypes.byref(usage)):
-        return None
-    return (usage.v[34] - usage.v[0] - usage.v[1]) * _tick[0] / _tick[1] / 1e9
+    usage = mac_usage(os.getpid())
+    return None if usage is None else (usage[34] - usage[0] - usage[1]) * _tick[0] / _tick[1] / 1e9
 
 
 _loop_port = 0  # the loop's thread, for the kernel (macOS)

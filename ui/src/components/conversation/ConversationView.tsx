@@ -85,7 +85,9 @@ import { ThreadHeader } from './ThreadHeader';
 import { ThreadStack } from './ThreadStack';
 import { useAttentionPolling } from '@src/components/data-sources/useAttentionPolling';
 import { syncConversationMessages } from '@src/components/stream-inbox-view/stream-inbox-api';
-import { FlowMessageKind, helpRequestOf, markFlowMessagesReceived } from '@sdk/entities/flow-message';
+import { FlowMessageKind, helpRequestOf, isDiagnosis, markFlowMessagesReceived } from '@sdk/entities/flow-message';
+import { FlowpadDiagnosis } from '@sdk';
+import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { FlowMessageBubble } from './FlowMessageBubble';
 import { messageSummary } from './ChannelMessageExtras';
 import { attachedEntities } from './useAttachments';
@@ -889,6 +891,8 @@ export function ConversationView({
     linesAt,
   ]);
 
+  const diagnosisName = labelForType(FlowpadDiagnosis.type);
+
   // A message right under one from the same sender, moments later, drops its avatar and name.
   const continuations = useMemo(() => {
     const keys = new Set<string>();
@@ -903,6 +907,8 @@ export function ConversationView({
         // A steer or a guest message is its own card, so the bubble under it starts a group: it shows who is speaking.
         fm.kind === FlowMessageKind.STEER ||
         fm.kind === FlowMessageKind.GUEST_MESSAGE ||
+        // The machine wrote a diagnosis, under the person's id: it shows its own sender, and so does what follows.
+        isDiagnosis(fm) ||
         drawnByLine(fm)
       ) {
         prev = null;
@@ -910,10 +916,7 @@ export function ConversationView({
       }
       // IT replies are all written by the agent; each machine is its own sender. In a Remote control
       // conversation the assistant's lines may carry the owner's id, so the side is part of who speaks.
-      const speaker =
-        isRemoteControl && isRemoteControlAssistant(fm)
-          ? 'remote-control-assistant'
-          : (diagnosisSenderName(fm) ?? fm.sender_id);
+      const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
       const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
       prev = linesAt.has(item.messageId) ? null : cur;
@@ -1115,7 +1118,7 @@ export function ConversationView({
           requesterId={conversation?.initiated_by ?? null}
           deskName={deskName}
           conversationTitle={conversation?.title}
-          appActions={appActionsOf(id)}
+          appWidget={appWidgetOf(id)}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
           messageAttachments={attachmentsByMessage.get(id)}
@@ -1361,19 +1364,25 @@ export function ConversationView({
     }),
     [selfIds, participants, known, conversation],
   );
+  const opensOnApp = conversation?.channel_spec?.opens_on_app;
   const app = useConversationApp({
     conversation,
     messages: appMessages,
     selected: selectedMessageIds?.[0],
     viewer: appViewer,
     drawer: appDrawer,
-    page: !embed && !!currentDock?.conversationAppPage,
-    onPage: (open) => dockNavigation.openDock(DockPointer.forConversation(conversationId, { agentId, appPage: open })),
+    page: !embed && !!currentDock?.showsAppPage(opensOnApp),
+    onPage: (open) =>
+      dockNavigation.openDock(
+        DockPointer.forConversation(conversationId, { agentId, app: open ? 'page' : opensOnApp ? 'chat' : undefined }),
+      ),
     showMessage: (id) => onSelectMessage?.(id),
   });
-  const appActionsOf = (id: string) => {
-    const actions = app.shown?.actions?.[id];
-    return actions ? { actions, press: (action: AppAction, words: string) => app.press(action, words, id) } : null;
+  const appWidgetOf = (id: string) => {
+    const buttons = app.shown?.actions[id]?.buttons;
+    return buttons
+      ? { buttons, view: app.viewUnder(id), press: (action: AppAction, words: string) => app.press(action, words, id) }
+      : null;
   };
   // The messages the app folded and Flowpad lets it: drawn as one line where they are, opened in place.
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
@@ -1862,6 +1871,13 @@ export function ConversationView({
                   <div className="flex flex-col gap-3">
                     <FoldedLine
                       count={row.folded.length}
+                      label={
+                        row.folded.every(
+                          (item) => item.kind === ConversationItemKind.POINTER && isDiagnosis(messagesById.get(item.messageId)),
+                        )
+                          ? t`${diagnosisName} · automatic`
+                          : null
+                      }
                       open={open}
                       onToggle={() =>
                         setOpenFolds((held) => {

@@ -18,7 +18,7 @@ The intended interactive surface works in ``python -m asyncio`` and IPython::
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Iterable, Mapping, Optional
 
 from flow_sdk.core.connections import (
@@ -93,11 +93,11 @@ class MissingScopes(LookupError):
 
 
 class TokenUnavailable(RuntimeError):
-    """The connection works, but its provider will not export the raw token."""
+    """The selected grant has disappeared or its token cannot be exported."""
 
     def __init__(self, provider: str):
         self.provider = provider
-        super().__init__(f"{provider} is connected, but its access token is not exportable")
+        super().__init__(f"The selected {provider} access token is unavailable")
 
 
 class ConnectionRequirements:
@@ -173,15 +173,16 @@ class Connection:
     #: What the provider granted the held token; empty when it was never recorded.
     granted_scopes: tuple[str, ...] = ()
     icon: Optional[str] = None
-    _spec: Optional[ConnectionSpec] = field(repr=False, compare=False, hash=False, default=None)
+    #: Stable identifier for this account within its provider and group, distinct from the display identity.
+    account_key: str = ""
 
     @classmethod
-    async def get(cls, provider: str, group: str = "") -> "Connection":
-        """The held connection for ``provider`` (its scope ``group``'s), without a live provider call.
+    async def get(cls, provider: str, group: str = "", account: str = "") -> "Connection":
+        """The held connection for a provider, scope group and account (key or address), without a live probe.
 
         Raises :class:`NotConnected`, carrying the unconnected row when there is one.
         """
-        row = await get_connection(provider, group=group)
+        row = await get_connection(provider, group=group, account=account)
         if row is None:
             raise NotConnected(provider)
         if not row.connected:
@@ -206,7 +207,12 @@ class Connection:
         """
 
         result = await _connect(
-            self.provider, _SdkPresenter(), reauthorize=reauthorize, scopes=tuple(scopes), group=self.group
+            self.provider,
+            _SdkPresenter(),
+            reauthorize=reauthorize,
+            scopes=tuple(scopes),
+            group=self.group,
+            account=self.account_key,
         )
         # The refreshed row's own state, not a forced ``connected=True`` over a
         # stale one: that produced rows reading connected=True, state="disconnected".
@@ -215,22 +221,18 @@ class Connection:
     async def test(self) -> ConnectionTestResult:
         """Ask the provider to validate the held credential right now."""
 
-        return await _test(self.provider, self.group)
+        return await _test(self.provider, self.group, self.account_key)
 
     async def disconnect(self) -> None:
-        """Remove this connection, on this machine and at the hub. A scope group's alone: Google's others stay."""
+        """Remove only this account in this scope group, on this machine and at the hub."""
         from flow_sdk.core.connections import disconnect as _disconnect  # noqa: PLC0415
 
-        await _disconnect(self.provider, self.group)
+        await _disconnect(self.provider, self.group, self.account_key)
 
     async def token(self) -> str:
         """Resolve the access token now, without caching it on this object."""
 
-        row = self if self._spec is not None else await get_connection(self.provider)
-        spec = row._spec if row is not None else None
-        if spec is None:
-            raise NotConnected(self.provider, self.display_name)
-        result = await token_for_spec(spec)
+        result = await token_for_spec(self)
         if result.status == ConnectionTokenStatus.AVAILABLE and result.token:
             return result.token
         if result.status == ConnectionTokenStatus.UNAVAILABLE:
@@ -256,7 +258,7 @@ def _from_spec(
         scopes=spec.scopes,
         granted_scopes=spec.granted_scopes,
         icon=spec.icon or None,
-        _spec=spec,
+        account_key=spec.account_key,
     )
 
 
@@ -276,13 +278,15 @@ async def get_connections(project_id: str = "") -> list[Connection]:
     return [_from_spec(spec) for spec in await list_connections(project_id, include_unconnected=True)]
 
 
-async def get_connection(provider: str, project_id: str = "", *, group: str = "") -> Optional[Connection]:
-    """The :func:`get_connections` row for ``provider`` (its scope ``group``'s), or ``None`` when there is none."""
+async def get_connection(
+    provider: str, project_id: str = "", *, group: str = "", account: str = ""
+) -> Optional[Connection]:
+    """Select a row by provider, group and account key or address. An unknown selection returns ``None``."""
 
-    return match_provider(await get_connections(project_id), provider, group)
+    return match_provider(await get_connections(project_id), provider, group, account)
 
 
-async def require(provider: str) -> Connection:
-    """``Connection.get(provider)`` — kept for callers written before it."""
+async def require(provider: str, group: str = "", account: str = "") -> Connection:
+    """Compatibility spelling of :meth:`Connection.get`."""
 
-    return await Connection.get(provider)
+    return await Connection.get(provider, group, account)

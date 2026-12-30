@@ -26,6 +26,8 @@ class StreamInboxGroup(DataSpec):
     matches: bool
     count: int
     children: list[str]
+    #: A matching child is unread: the parent row reads as unread while one is.
+    unread: bool = False
 
     @classmethod
     def from_row(cls, row):
@@ -36,6 +38,7 @@ class StreamInboxGroup(DataSpec):
             recency=iso_to_utc(row.recency),
             matches=row.matches,
             count=row.child_count,
+            unread=bool(row.child_unread),
             children=sorted(sorted(times), key=times.__getitem__, reverse=True),
         )
 
@@ -52,6 +55,15 @@ class StreamInboxPage(DataSpec):
     newer: str | None
     has_older: bool
     source_before: datetime | None
+
+
+class StreamInboxGroupRequest(DataSpec):
+    """Group a conversation under another, move it, or take it out (no parent)."""
+
+    spec_kind = "stream_inbox.group_request"
+
+    conversation_id: str
+    parent_conversation_id: str | None = None
 
 
 class StreamInboxQuery(DataSpec):
@@ -111,7 +123,12 @@ class StreamInboxQuery(DataSpec):
         if self.since:
             filters.append(at >= self.since)
         return (
-            select(row.id, at.label("at"), func.coalesce(parent.id, row.id).label("root"))
+            select(
+                row.id,
+                at.label("at"),
+                func.coalesce(parent.id, row.id).label("root"),
+                func.coalesce(field("is_unread"), 0).label("unread"),
+            )
             .outerjoin(
                 parent,
                 and_(
@@ -125,6 +142,13 @@ class StreamInboxQuery(DataSpec):
             .where(*filters)
             .cte("matching")
         )
+
+    async def root_ids(self, owner: str, *, exclude: str | None = None, limit: int = PAGE_SIZE) -> list[str]:
+        """The conversations this query lists that are not grouped under another, newest first."""
+        m = self._matching(owner).c
+        listed = select(m.id).where(m.id == m.root, m.id != exclude).order_by(m.at.desc()).limit(limit)
+        async with session(write=False) as db:
+            return [row.id for row in (await db.execute(listed)).all()]
 
     async def page(self, owner: str) -> StreamInboxPage:
         # Older bookmarks hold just an ISO time. A group's id breaks ties without rounding away
@@ -145,6 +169,7 @@ class StreamInboxQuery(DataSpec):
                 func.max(m.at).label("recency"),
                 func.max(m.id == m.root).label("matches"),
                 func.count().filter(m.id != m.root).label("child_count"),
+                func.coalesce(func.max(m.unread).filter(m.id != m.root), 0).label("child_unread"),
                 children.label("children"),
             )
             .group_by(m.root)

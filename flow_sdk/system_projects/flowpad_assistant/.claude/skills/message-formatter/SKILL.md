@@ -13,9 +13,8 @@ description: >-
 
 # Message formatter
 
-This skill is the WORDING only. Where a message goes is the "Sending a message" rule of your
-instructions; how to send it, find its conversation and read the answer is `flowpad-assistance`
-(message.md); a live session is `live-session-helper`.
+This skill is the WORDING only. Where a message goes, how to send it, find its conversation and
+read the answer is `flowpad-assistance` (message.md); a live session is `live-session-helper`.
 
 A Flowpad message should feel like fresh air next to the long AI-written emails everyone gets.
 The receiver understands it in one glance and acts on it right away. Short beats
@@ -119,9 +118,8 @@ flow conversation send <id> "Local deployment is up — a few answers before I s
 
 ## Waiting for the answer
 
-A send that waits on a person carries `--on-reply "<what to do with the answer>"`, plus ONE 24h
-follow-up for the issue, and every trigger for it goes off once it is handled — the standing
-"Waiting" rules, never a poll.
+Only when the user asked to be told the answer, to act on it or to follow up: the standing
+"Waiting" rules. Otherwise send it, report and stop.
 
 ## Markup per channel
 

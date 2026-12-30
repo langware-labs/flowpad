@@ -29,8 +29,8 @@ Then press **Connect Microsoft**. The source is always yours (Me), never a proje
 
 * A pass that fails removes nothing: an outage is retried by itself, a refused sign-in waits for you.
 
-* **Yes / No / Maybe** on an invitation sets your answer in Outlook, for that one occurrence of a repeating meeting,
-  and Outlook tells the organizer. Only on your main calendar: on any other, the answer would be somebody else's.
+* **Yes / No / Maybe** on an invitation sets your answer in Outlook, and Outlook tells the organizer. On a repeating
+  meeting you choose: this event, or all events. Only on your main calendar: on any other, the answer would be somebody else's.
   Outlook takes a meeting you answered **No** off your calendar.
 
 * Outlook tells you what the other people answered only on meetings you organize.

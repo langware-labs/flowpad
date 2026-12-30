@@ -1,46 +1,22 @@
-import { useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { dataContext, helpRequests, type HelpRequestRow } from '@sdk';
-import { useAfterPrimaryContent } from '@sdk/react/primary-content';
+import type { HelpRequestRow } from '@sdk';
 import { CircleCheck, CircleDot, Clock, LifeBuoy, User, X } from 'lucide-react';
 import { COMPACT } from '@src/components/conversation/CategoryChips';
 import { RowActions } from '@src/components/conversation/RowActions';
 import { AMBER_CHIP, EMERALD_CHIP, MUTED_CHIP, VIOLET_CHIP } from '@src/components/conversation/conversation-category';
 import { Badge } from '@src/components/ui/badge';
 import { NavBadge } from '@src/components/ui/nav-badge';
+import { closeTicket } from '@src/hooks/use-my-requests';
 import { cn } from '@src/lib/utils';
 
-/** How many requests a list shows: the newest. */
-const SHOWN = 8;
-
-/** My help requests, newest first — read again whenever `refresh` changes. The hub sends a request at once, so there
- *  every one is already a task (`useMyVibeTasks`) and there is nothing more to list. */
-export function useHelpRequests(refresh: unknown): HelpRequestRow[] {
-  const started = useAfterPrimaryContent();
-  const [rows, setRows] = useState<HelpRequestRow[]>([]);
-  useEffect(() => {
-    if (!started || !dataContext.caps.localFiles) return;
-    let live = true;
-    void helpRequests()
-      .catch((): HelpRequestRow[] => [])
-      .then((next) => live && setRows(next));
-    return () => {
-      live = false;
-    };
-  }, [refresh, started]);
-  return rows;
-}
-
-/** One line per request: what was asked, of whom, and where it stands. `onClose`: one click closes a
- *  ticket that reached the hub — the rows are the caller's open desk tickets. */
+/** One line per request: what was asked, of whom, and where it stands. One click on its X closes
+ *  a ticket that reached the hub — the rows are the caller's open desk tickets. */
 export function HelpRequestList({
   rows,
   onOpen,
-  onClose,
 }: {
   rows: HelpRequestRow[];
   onOpen: (row: HelpRequestRow) => void;
-  onClose: (row: HelpRequestRow) => void;
 }) {
   const { t } = useLingui();
   // The same tones a ticket wears in the StreamInbox: waiting amber, live green, settled grey.
@@ -52,7 +28,7 @@ export function HelpRequestList({
   };
   return (
     <>
-      {rows.slice(0, SHOWN).map((row) => {
+      {rows.map((row) => {
         const status = statusOf(row);
         const Recipient = row.kind === 'desk' ? LifeBuoy : User;
         return (
@@ -96,7 +72,7 @@ export function HelpRequestList({
                     kind: 'icon',
                     icon: X,
                     label: t`Close ticket`,
-                    onClick: () => onClose(row),
+                    onClick: () => void closeTicket(row.conversation_id),
                     testId: `help-request-close-${row.conversation_id}`,
                   },
                 ]}

@@ -123,7 +123,7 @@ test('1 · by hand: the tag, Create new automation, Archive, Save, and back in t
   await page.getByTestId('rule-step-kind-archive').click();
   await page.getByTestId('automation-save').click();
   await expect(page).toHaveURL(/\/dock\/stream_inbox/);
-  await expect(page.getByTestId('message-tags-automations')).toHaveText('You have 1 automation');
+  await expect(page.getByTestId('message-tags-automations')).toHaveText('Automations');
   expect(await made()).toMatchObject([{ enabled: true, then: { steps: [{ ref: 'archive-conversation' }] } }]);
 
   // It does what it says: the next message that gets that tag leaves the Stream Inbox.
@@ -224,8 +224,7 @@ test('4 · a failed automation: from the tag to why it failed, and a fix to save
   const full = page.viewportSize()!;
   await page.setViewportSize(SHORT);
   const open = await menu(page, dana);
-  await expect(open.getByTestId('message-tags-automations')).toHaveText('You have 3 automations');
-  await open.getByTestId('message-tags-automations').click();
+  await expect(open.getByTestId('message-tags-automations')).toHaveText('Automations');
   const failed = open.locator('li[data-status="failed"]');
   await expect(failed).toContainText('Failed');
   await expect(failed, 'what it does, not its name').toContainText('run the script');
@@ -246,7 +245,7 @@ test('4 · a failed automation: from the tag to why it failed, and a fix to save
   await expect.poll(async () => (await graph<Rule>('get', `trigger/${failing.id}`)).then).not.toEqual(failing.then);
   await inVibe(page);
   await page.getByTestId('message-rule-back').click();
-  await expect(page.getByTestId('message-tags-automations'), 'back on the message it came from').toHaveText('You have 3 automations');
+  await expect(page.getByTestId('message-tags-automations'), 'back on the message it came from').toHaveText('Automations');
   expect(hostOf(page), 'out of the chat').toBeNull();
 });
 

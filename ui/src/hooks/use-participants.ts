@@ -43,7 +43,7 @@ export interface Participant {
 export const isPerson = (p: Participant): boolean => p.contact.kind === 'person';
 
 /** The address to draw beside a participant's name; null when it says nothing more: the name itself, or an id. */
-export const readableAddress = (p: Participant): string | null =>
+export const readableAddress = (p: Pick<Participant, 'name' | 'address'>): string | null =>
   p.address && p.address !== p.name && !isValidUuid(p.address) ? p.address : null;
 
 /**

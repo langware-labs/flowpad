@@ -138,6 +138,8 @@ class TypeInfo:
     icon: str | None = field(default=None, metadata=_MERGE)
     # The field that holds ONE row's own icon (an agent's ``avatar``), when a row can have one. NOT in ``schema_hash``.
     icon_field: str | None = field(default=None, metadata=_MERGE)
+    # The field that holds the colour of that icon, when it has one of its own. NOT in ``schema_hash``.
+    icon_color_field: str | None = field(default=None, metadata=_MERGE)
     parent_type: str | None = None
     locations: list[str] = field(default_factory=list)
     # UX-friendly label for the type (e.g. "Skills"). Presentational, surfaced to
@@ -798,6 +800,7 @@ class TypeInfo:
             "icon": self.icon,
             # The field holding a row's OWN icon; None = this type's things all show ``icon``.
             "icon_field": self.icon_field,
+            "icon_color_field": self.icon_color_field,
             "display_name": self.display_name,
             "parent_type": self.parent_type,
             "view_of": self.view_of._asdict() if self.view_of else None,

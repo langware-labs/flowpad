@@ -13,6 +13,7 @@ import { useActiveViewer } from '@src/hooks/flow-hooks';
 import { useViewerStore } from '@src/hooks/flow-hooks/useViewerStore';
 import { Tab, tabForDockKey } from '@sdk';
 import { useTerminalTabs, useTabLifecycle } from '@src/tabs/use-tab-manager';
+import { rereadsItsFile } from '@src/navigation/asset-doc-types';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { appDockAddress } from '@src/navigation/app-dock';
 import { AppSlot } from '@src/components/app-pool/AppSlot';
@@ -383,6 +384,7 @@ function ContentPanelBody({
   const showTabStrip = !windowMode && !minimalChrome;
   const stripOwnedAbove = useContext(TabStripOwnedAbove);
   const hideChrome = !showTabStrip || VIEWER_REGISTRY[bodyViewType]?.chrome === 'fullbleed';
+  const updatesItself = VIEWER_REGISTRY[bodyViewType]?.updatesItself || rereadsItsFile(currentDock?.assetEditor);
 
   // The single body switch (one place, was duplicated between the overview slot
   // and a per-viewType TabsContent ladder). Renders the surface for `vt`; only
@@ -854,8 +856,8 @@ function ContentPanelBody({
               see `display-refresh-gate`).
               Undefined for every other host, which keeps the default a plain
               uncontrolled body. A view that `updatesItself` is never rebuilt: it holds
-              the person's edits. */}
-          <div key={VIEWER_REGISTRY[bodyViewType]?.updatesItself ? undefined : contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
+              the person's edits. Nor is an editor that reads its file again by itself. */}
+          <div key={updatesItself ? undefined : contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
             <ContentEpochContext.Provider value={contentEpoch}>
               <Suspense fallback={<ScreenLoading />}>{body}</Suspense>
             </ContentEpochContext.Provider>

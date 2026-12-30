@@ -18,7 +18,7 @@ id: db782822-f4f5-4535-aec4-8027ac9d11c0
 |---|---|---|---|
 | 1 Shapes | What does a need, a connection, a Credential look like? | `schema/data_spec/`, `sources/` values, errors and protocols, `dependencies/declared.py` | storage, network, rows |
 | 2 Connection | Is this account connected, and does it cover these scopes? | `core/oauth/`, `core/connections/`, hub plugins | Credentials, sources |
-| 3 Credential and load | Which values exist, what is missing, give me them | `credential_service.py`, `credential_resolver.py`, `credential_store.py`, `secrets/` | sources, setup |
+| 3 Credential and load | Which values exist, what is missing, give me them | `builtin/credential.py`, `builtin/credential_*.py` (including `credential_status.py`, except the audit below), `secrets/` | sources, setup |
 | 4 Data source | Create, sign in, verify, sync, send | source classes (`sources/`, the drivers), `data_source.py`, `data_driver.py`, `source_requirements.py` (what a source needs), `ingest/`, `stream_inbox/` | readiness, setup, screens |
 | 5 Needs and readiness | What does this project, agent or source need, and is it met? | `builtin/readiness.py` | how setup asks |
 | 6 Setup | Ask the person for what is missing | `project_setup.py`, `core/setup/` | – |
@@ -27,6 +27,9 @@ Layer 4 has its own inner line: source classes never import the runtime that syn
 ([source-contract-boundary.md](source-contract-boundary.md)).
 
 Screens, CLI and SDK sit on top. Each of their changes ships in the phase whose answer it shows.
+Two backend adapters also sit above the six layers. `builtin/connection_status.py` combines the Flowpad account,
+harnesses, OAuth connections and API-key Credentials into the list shared by all three clients.
+`builtin/credential_sweep.py` audits stores across Credentials and data sources.
 
 ## The plan
 
@@ -72,7 +75,7 @@ hub's list does not say which groups it holds. The person signs in there once.
 | 1.4 | `of_driver` reads every entry of a driver's `dependencies`, with its optional mark; a permission's scopes join the entry declared for that connection |
 | 1.5 | A setup row holds its need as a `RequirementSpec` with provider, group and scopes |
 | 1.6 | `SignInRefused` (`sources/errors.py`), an `AccessDenied` that names the connection, the scopes it lacks, or the Credential. Drivers raise it from phase 5 |
-| 1.7 | `tests/unit/test_layer_imports.py`: 23 imports reach a higher layer today (`layer_imports_up.json`); a new one fails, a fixed one must be removed from the list |
+| 1.7 | `tests/unit/test_layer_imports.py` started with 23 upward imports in `tests/unit/layer_imports_up.json`. A new one fails the test. Remove each fixed import from the list. |
 
 A Credential file with sign-in methods is written as schema 3, which an older Flowpad refuses instead of
 asking for every value; one without methods is still written as 2.
@@ -296,6 +299,12 @@ and setup's connection row shows it.
 button on the Credentials page, one row per refused file) writes the file as schema 3 with `signin_methods`; variable
 names, labels and stored values are untouched. A form edit that sends only variables keeps the file's sign-in methods.
 
+9.3 done (approved 2026-12-28): both rewrites run with nobody asked, whenever a project's credentials are read
+(`credential_service.rewrite_older_files`, called by `credentials_status`). The Credentials page lists only a file
+that could not be rewritten, with why and a Try again; `flow credentials rewrite <name>` stays as the retry by hand.
+The page has two tabs: Connections (sign-ins and credentials, one table) and Environment (the env files a project
+reads as one line of chips, and every variable in them as one table); the hub has Connections only.
+
 9.3 done: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`
 (`data_source` imports them back; the hub calls that fetch claims stay, tests patch them there). A source's sign-in
 need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`, and the two boot sweeps
@@ -307,9 +316,10 @@ to `builtin/source_routing.py`; `DataSource` inherits the three, so callers did 
 2,394: 27% less, not the 40% estimated; what is left (create and save rules, verify, the item routes) was not part
 of this step.
 
-9.4 done (the order approved 2026-12-17): readiness sits above data sources (layers 4 and 5 swapped; the phase
-numbers keep the earlier order), so nothing imports a higher layer except the kind registration, the one recorded
-exception (`schema/data_spec/_kinds.py` imports the four modules whose kinds it registers; `layer_imports_up.json`).
+9.4 done. Readiness sits above data sources (layers 4 and 5 swapped as approved 2026-12-17).
+`tests/unit/test_layer_imports.py` checks absolute and relative imports between the mapped modules, including
+the `credential_*`, `source_*` and `data_source_*` families in `builtin/`. The only recorded exception is kind
+registration in `schema/data_spec/_kinds.py`. Its imports are listed in `tests/unit/layer_imports_up.json`.
 What moved: what a source needs (`driver_of`, `requirements_of_source`, `requirements_of_dependencies`,
 `connection_of`, `auth_of`) from `readiness.py` down to `builtin/source_requirements.py`; `prepare_tools` (installing a
 deployment's tools) from `readiness.py` up to `project_setup.py`; a source's `setup` and `setup-run` routes from

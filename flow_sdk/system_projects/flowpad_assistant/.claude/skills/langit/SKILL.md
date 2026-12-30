@@ -2,18 +2,19 @@
 id: 5c0e4b8a-6a1d-4f3e-9b72-3d8f1a2c7e45
 name: langit
 description: >-
-  Records an owner's design as checked statements, one at a time. For each
-  statement the owner gives: write it into a `statements` block in the repo
-  docs, check it against the code today (pass or a list of issues), cross-check
-  it with the statements it depends on, and update the `requirements` that
-  follow. Statements are the architecture, requirements the implementation.
-  `langit capture <topic>` starts from what is already built: it writes the rules
-  the code and docs already follow as proposed statements, in dependency order,
-  and takes the owner through them one after the other.
-  `langit check` validates every block, `langit show <tag>` reads one with what
-  it depends on and what depends on it. Ends by bringing the docs index up to date. Triggers on "statement: ...", "S1: ...",
-  "let's close the principles one by one", "record this as a statement",
-  "capture what we already have as statements", "langit", or "check the statements".
+  Records an owner's design as checked statements, one at a time: write it into a
+  `statements` block in the repo docs, check it against the code today (pass or a
+  list of issues), cross-check it with the statements it depends on, and update
+  the `requirements` that follow. Statements are the architecture, requirements
+  the implementation. `langit capture <topic>` writes the rules the code and docs
+  already follow as proposed statements and takes the owner through them.
+  `langit check` validates every block, `langit show <tag>` reads one.
+  `langit map <subject>` reads a subject's documents and shows, on a screen beside
+  the chat, the tags that cover them: the ones the project has, and new ones that
+  are saved only when the person approves them. Triggers on "statement: ...",
+  "S1: ...", "let's close the principles one by one", "record this as a
+  statement", "capture what we already have as statements", "langit", "check the
+  statements", "map <subject> to tags", or "which tags do these documents need".
 tags: ''
 eval: 'false'
 version: 1
@@ -71,6 +72,7 @@ requirements:
 |---|---|
 | `langit <topic>`, or the owner asks to record a statement | Start or continue a statements doc (below) |
 | `langit capture <topic>` | Write what is already built as `proposed` statements, then review them with the owner one after the other (Capture, below) |
+| `langit map <subject>` | Show the tags that cover a subject's documents on a screen, for the person to approve (Map, below). It writes no statements |
 | `langit check` | `flow tag check`; report its output |
 | `langit show <tag>` | `flow tag show <tag>`: the block (or, for a doc tag, every block of the doc), then the blocks it depends on, then the blocks that depend on it |
 | `langit tree <tag>` | `flow tag tree <tag>`: the dependency tree under a tag; for a doc tag, the doc's blocks and theirs |
@@ -180,6 +182,45 @@ When the doc already has proposed statements, ask the owner whether to review th
    - **Later:** leave it `proposed` and go on.
 
    An answer for several at once ("1 to 5 yes", "the whole block") is the owner's to give; do not ask for one. After each answer say in one line what was written, then show the next. When none is left, go to Closing.
+
+## Map: the tags of a subject
+
+`langit map <subject>` reads the documents of a subject and shows the tags that cover them on a screen beside the chat:
+the tags the project has, and new ones. **You create, change and attach no tag**, not with `flow tag` either: the
+person edits, deletes or approves each one there. Its script is `"$FLOWPAD_PYTHON" <this skill>/scripts/tag_map_ctl.py`,
+`CTL` below; run it from the project's folder. It prints one JSON object.
+
+1. **Find the documents.** The ones the person names (a folder, files, conversations); otherwise the project's documents
+   about the subject. A tag goes on what Flowpad keeps in this project: a file, or an item by its typeid. A markdown
+   file is a document only inside a folder named `docs`, at any depth. When you cannot tell which documents are meant, ask.
+2. **Read the tags there are:** `CTL tree` gives each tag's name, title, description, status and count.
+3. **Read every document, whole.** Note what each one says about the subject. When there are too many to read yourself,
+   share them out to subagents; each returns its notes per document, and you choose the tags.
+4. **Choose the tags.**
+   - A tag the project has fits when its description covers what you found: use it under its own name. The screen lists the
+     documents it is on today, so it needs no `items`.
+   - Otherwise propose a new tag. Its description is one sentence saying when it applies, clear enough that somebody
+     else would put it on the same documents. Two tags never cover the same thing.
+   - Keep the form the project's tags have: levels under levels, or side by side when they have none. A tag that only
+     groups others has a title and a description, and no documents.
+5. **Write the map** to a JSON file named after the subject, in a temporary folder, never in the project. `items` are paths or
+   typeids, `noun` is what they are called, in plural. Leave colors out: they are chosen for you.
+
+   ```json
+   {"subject": "What our coding sessions leave behind", "noun": "documents", "tags": [
+     {"name": "debt.missing", "title": "Missing", "description": "Clearly needed, and not there."},
+     {"name": "debt.missing.feature", "title": "Feature", "description": "A part that was agreed does not exist.",
+      "items": ["docs/sessions/gift-cards.md"]}]}
+   ```
+6. **Show it:** `CTL show FILE`. It lists what is wrong in `problems`, and opens the screen when there is nothing: fix the map
+   and run it again until it opens. `map` is the file that is open.
+7. **Answer in two sentences**, with the numbers `show` printed: "I read 36 session reports. 34 tags cover what they leave
+   open: 7 you already have, and 27 are new." and "They are on the screen beside the chat. No new tag is saved until you
+   approve it."
+
+The person works in the open file (`map`): an edit, a tag they added and one they deleted are written there at once. When they
+ask for a change in the chat, read that file again, change only what they asked for, and `show` it. Leave `approved` as it is: the screen's undo reads it. `notes` name what their own
+tags lack: keep those tags, and put a description or documents on one only when they ask.
 
 ## Rules
 

@@ -20,6 +20,12 @@ File format (JSONL, one JSON value per line):
     {"v": 1, "cols": 100, "rows": 30}      # header: format version + size
     ["o", "<base64 output chunk>", 42]      # output frame (one PTY read) + seq
     ["r", [80, 24]]                         # resize frame (cols, rows)
+    ["t", 1798445070984]                    # time mark (epoch ms) of the output after it
+
+A time mark is written before an output frame at most once a second, so "what
+was printed at 14:37" has an answer. It is not a frame: no reader serves it,
+and it has no frame number (``base``, checkpoints and ``since`` count ``o``/``r``
+lines only).
 
 Legacy files (raw bytes, pre-framing) are detected by a non-``{`` first byte
 and surfaced as a single output frame with an unknown (``None``) size.
@@ -118,6 +124,7 @@ class PtyStreamFile:
         # Cached on-disk size — writes are append-only through this instance,
         # so one stat at first use replaces a stat per PTY chunk (hot path).
         self._size: int | None = None
+        self._marked_at = 0.0  # when the last time mark was written
 
     # ── writing ──────────────────────────────────────────────────────────────
 
@@ -133,7 +140,12 @@ class PtyStreamFile:
         frame = ["o", base64.b64encode(data).decode("ascii")]
         if seq is not None:
             frame.append(seq)
-        self._append_line(json.dumps(frame))
+        line = json.dumps(frame)
+        now = time.time()
+        if now - self._marked_at >= 1.0:
+            self._marked_at = now
+            line = json.dumps(["t", int(now * 1000)]) + "\n" + line
+        self._append_line(line)
 
     def mark_new_generation(self) -> None:
         """Turn off the modes a previous process left on, before a new one writes.
@@ -226,6 +238,8 @@ class PtyStreamFile:
                     break
                 skipped_torn = True
                 continue
+            if isinstance(frame, list) and frame[:1] == ["t"]:
+                continue  # a time mark, not a frame
             if not (isinstance(frame, list) and len(frame) in (2, 3) and frame[0] in ("o", "r")):
                 break
             frames.append(frame)
@@ -257,6 +271,7 @@ class PtyStreamFile:
         size = len(raw)
         drop = 1  # index of first retained frame line (0 is the header)
         dropped_output: list[bytes] = []
+        marks = 0  # time marks among the dropped lines: they have no frame number
         while drop < len(lines) - 1 and size > target:
             line = lines[drop]
             try:
@@ -265,6 +280,8 @@ class PtyStreamFile:
                     cols, rows = int(frame[1][0]), int(frame[1][1])
                 elif frame[0] == "o":
                     dropped_output.append(base64.b64decode(frame[1]))
+                elif frame[0] == "t":
+                    marks += 1
             except (ValueError, IndexError, TypeError):
                 pass  # malformed line (e.g. torn tail) — drop it
             size -= len(line) + 1
@@ -275,7 +292,7 @@ class PtyStreamFile:
         # `base` = the absolute number of the first retained frame, so a replay
         # checkpoint ("the state after frame N") stays addressable across cuts.
         # The synthetic modes frame takes the number of the last dropped frame.
-        base = header["base"] + (drop - 1) - (1 if modes else 0)
+        base = header["base"] + (drop - 1) - marks - (1 if modes else 0)
         if modes:
             retained = [json.dumps(["o", base64.b64encode(modes).decode("ascii")]).encode(), *retained]
         new_header = json.dumps({"v": 1, "cols": cols, "rows": rows, "base": base}).encode()

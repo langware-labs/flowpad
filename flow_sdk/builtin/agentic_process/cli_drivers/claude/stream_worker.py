@@ -694,7 +694,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         from flow_sdk.claude_env import without_inherited_claude_session  # noqa: PLC0415
 
         base_env = without_inherited_claude_session(os.environ)
-        env = build_worker_spawn_env("claude", env_from_opts, base_env=base_env)
+        env = build_worker_spawn_env("claude", env_from_opts, base_env=base_env, os_only=context.ignore_user_env)
         # The CLI's own report of whether it is running a turn or idle between them
         # (documented: ``CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS``, which works with
         # ``--print --output-format stream-json --verbose`` — exactly these flags). It is

@@ -40,6 +40,8 @@ async def send_action(self) -> ApiResponse:
                 in_reply_to=str(body.get("in_reply_to") or ""),
             )
         )
+    except PermissionError as exc:
+        return ApiFailResponse(message=str(exc), status_code=403)
     except (ValueError, RuntimeError, NotImplementedError) as exc:
         return ApiFailResponse(message=str(exc))
 

@@ -1,7 +1,7 @@
 /**
- * The Credentials header's env files: ONE chip with a count, and a list behind it —
- * each file by name, full path and scope — with the project's declared files
- * added and removed there.
+ * The Environment tab's env files: one line of chips, each named by whose file it is, and a `…`
+ * with the list behind it — each file by name, owner and full path — where the project's declared
+ * files are added and removed.
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,8 +14,8 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 }));
 vi.mock('@src/components/credentials/use-credentials', () => ({ useRefreshCredentials: () => h.refresh }));
 
-import { EnvFilesChip, envFileLabel, envFileList } from '@src/components/credentials-view/EnvFilesChip';
-import { envFilesOf } from '@src/components/credentials-view/credential-rows';
+import { EnvFilesLine, envFileLabel, envFileList } from '@src/components/credentials-view/EnvFilesChip';
+import { envFileOwner, envFilesOf, type EnvFileEntry } from '@src/components/credentials-view/credential-rows';
 
 const file = (over: Partial<CredentialScopeFile> & Pick<CredentialScopeFile, 'scope' | 'path'>): CredentialScopeFile => ({
   project_id: over.scope === 'project' ? 'p1' : null,
@@ -70,33 +70,35 @@ describe('envFileList', () => {
   });
 });
 
-describe('EnvFileChips', () => {
-  it('is one chip: the first file and a count of the rest', () => {
-    render(<EnvFilesChip status={status([HOME, ROOT_WITH_BACKEND])} project={undefined} />);
+describe('EnvFilesLine', () => {
+  const owner = (entry: EnvFileEntry) => envFileOwner(entry, 'storefront', 'Me');
+  const line = (files: CredentialScopeFile[], project?: Project, environment?: string) =>
+    render(<EnvFilesLine status={status(files, environment)} project={project} owner={owner} />);
+  const all = () => userEvent.click(screen.getByTestId('credentials-env-files-all'));
 
-    expect(screen.getAllByTestId('credentials-env-files')).toHaveLength(1);
-    expect(screen.getByTestId('credentials-env-files').textContent).toBe('.env.local3');
-  });
+  it('is one chip per file, named by whose it is, and a chip opens its file', async () => {
+    line([HOME, ROOT_WITH_BACKEND]);
 
-  it('a lone file with nothing to manage opens on click, no list', async () => {
-    render(<EnvFilesChip status={status([HOME])} project={undefined} />);
-
-    expect(screen.queryByTestId('credentials-env-files-count')).toBeNull();
-    await userEvent.click(screen.getByTestId('credentials-env-files'));
-
+    const chips = screen.getByTestId('credentials-env-files');
+    // Every file has its chip, and nothing can be added without a project: no `…`.
+    expect(chips.textContent).toBe('Env files:storefrontstorefront · backend/.envMe');
+    expect(screen.queryByTestId('credentials-env-files-all')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Me' }));
     expect(h.openMachinePath).toHaveBeenCalledWith('/h/.env.local', expect.anything());
-    expect(screen.queryByTestId('credentials-env-files-list')).toBeNull();
+    expect(screen.getByRole('button', { name: 'storefront · backend/.env' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('lists each file by name, full path and scope, and opens the one clicked', async () => {
-    render(<EnvFilesChip status={status([HOME, ROOT])} project={undefined} />);
+  it('lists each file by name, owner and full path behind …, and opens the one clicked', async () => {
+    // The chips do not fit the line.
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500);
+    line([HOME, ROOT]);
+    width.mockRestore();
 
-    await userEvent.click(screen.getByTestId('credentials-env-files'));
+    expect(screen.getByTestId('credentials-env-files-all').textContent).toBe('…');
+    await all();
     const user = screen.getByTestId('credentials-env-file-user');
-    expect(user.textContent).toContain('~/.env.local');
-    expect(user.textContent).toContain('/h/.env.local');
-    expect(user.textContent).toContain('User');
-    expect(screen.getByTestId('credentials-env-file-project').textContent).toContain('Project');
+    expect(user.textContent).toBe('~/.env.localMe/h/.env.local');
+    expect(screen.getByTestId('credentials-env-file-project').textContent).toContain('storefront');
 
     await userEvent.click(user);
     expect(h.openMachinePath).toHaveBeenCalledWith('/h/.env.local', expect.anything());
@@ -104,11 +106,9 @@ describe('EnvFileChips', () => {
 
   it('adds and removes a project-declared file through the project', async () => {
     const setEnvFiles = vi.fn().mockResolvedValue({ env_files: [] });
-    const project = { setEnvFiles } as unknown as Project;
-    render(<EnvFilesChip status={status([ROOT_WITH_BACKEND])} project={project} />);
+    line([ROOT_WITH_BACKEND], { setEnvFiles } as unknown as Project);
 
-    await userEvent.click(screen.getByTestId('credentials-env-files'));
-    expect(screen.getByTestId('credentials-env-file-backend/.env').textContent).toContain('Project · added');
+    await all();
     await userEvent.type(screen.getByTestId('credentials-env-file-add-input'), 'web/.env{Enter}');
     expect(setEnvFiles).toHaveBeenLastCalledWith(['backend/.env', 'web/.env']);
 
@@ -118,9 +118,8 @@ describe('EnvFileChips', () => {
   });
 
   it('offers no adding for a named environment — it never reads declared files', async () => {
-    render(<EnvFilesChip status={status([ROOT, HOME], 'staging')} project={{} as Project} />);
+    line([ROOT, HOME], {} as Project, 'staging');
 
-    await userEvent.click(screen.getByTestId('credentials-env-files'));
-    expect(screen.queryByTestId('credentials-env-file-add-input')).toBeNull();
+    expect(screen.queryByTestId('credentials-env-files-all')).toBeNull();
   });
 });

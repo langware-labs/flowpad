@@ -63,7 +63,7 @@ each `this.post('<action>')` → `dataManager.callAction(ActionInfo)` →
 | `verify()` | `verify` | card **Verify** (setup panel) |
 | `replay(since?)` | `replay` | `ReplayDialog` |
 | `requestPoll()` | `request_poll` | `useAttentionPolling` |
-| `answerItem(itemId, answer)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`) |
+| `answerItem(itemId, answer, wholeSeries?)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`); on a repeating meeting each asks **This event / All events** |
 | `reset()`, `purgeItems()` | `reset`, `purge_items` | not wired to this screen |
 
 Pause/resume is not an action: the card sets `status` to `'disabled'` or back to
@@ -78,7 +78,8 @@ Calendar sources have a page of their own, **Calendar** (`/dock/calendar`, an op
 dialog is the same `DataSourceDialog` with `variant="calendar"`, offering calendar drivers only; a `featured` one is
 also the empty page's Connect button. "Saved for" is asked only when the driver `supports_projects`.
 An open invitation has Yes / No / Maybe when its driver's `capabilities` say `answers` (`DataDriver.answers_entries`) and the
-source is not read-only. The rail's Calendar counts today's entries the person has not answered.
+source is not read-only. The rail's Calendar lists and counts the meetings on
+now and every invitation the person has not answered ([the "needs you" list](../needs-you.md)).
 The page's bar has the same ones as a button (`PendingEventsMenu`): it lists them, and a line opens its entry.
 
 ## URL-first navigation

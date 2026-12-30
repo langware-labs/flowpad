@@ -54,6 +54,8 @@ export interface FenceHostServices {
    */
   pickTag?: (anchor: HTMLElement, tag: string, onPick: (tag: string) => void) => void;
   blocks?: BlockLinks;
+  /** Send `prompt` to the chat beside the document. Absent where there can be none, or the document is only read. */
+  askChat?: (prompt: string) => Promise<void>;
 }
 
 /**

@@ -23,6 +23,7 @@ import { BLOCK_TAG_PARAM } from '@src/navigation/asset-doc-types';
 import { DockPointer, HIGHLIGHT_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAssetReadOnly } from '../read-only';
+import { useAskDocChat } from '../use-ask-doc-chat';
 import { useSideWindows } from '@src/navigation/useSideWindows';
 import { FSRef, PageId, TypeId, PrefKey, looksBinaryText, swapTag } from '@sdk';
 import { usePreference } from '@src/hooks/use-preference';
@@ -419,9 +420,10 @@ function MarkdownEditorContent({
     },
     [markEntityEdited, setField, readOnly],
   );
-  const saveForRename = useCallback(async () => {
+  const saveEdits = useCallback(async () => {
     if (!(await flush())) throw new Error(t`This document has edits that could not be saved.`);
   }, [flush, t]);
+  const askChat = useAskDocChat(fsRef.path, saveEdits);
 
   const [propsExpanded, setPropsExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -795,7 +797,8 @@ function MarkdownEditorContent({
       docTags={docTags}
       // The header names each block's tag, which is how the tag index finds the doc.
       onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}
-      onBeforeTagRename={saveForRename}
+      onBeforeTagRename={saveEdits}
+      onAskChat={readOnly ? undefined : askChat}
       toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
       toolbarRight={
         mode === 'editor' ? (

@@ -15,10 +15,10 @@ import { Record as FsRecord, RecordRefs } from './fs/Record';
 import { EntityFactory, type EntityConstructor } from './schema/factory';
 import { ExpansionRequest, QueryRequest } from './FlowSync/query';
 import { DataManager, Manageable } from './FlowSync/store';
-import { FlowData, FlowDataStream } from './flow_processing';
+import { FlowData, FlowDataStream, FlowElementTypes } from './flow_processing';
 import { defaultEntityType, IEntity } from './IEntity';
 import { DockPointerData, type IDockPointer } from './models/DockPointer';
-import type { ShowTarget } from './models/ShowTarget';
+import type { FileChoices, ShowTarget } from './models/ShowTarget';
 import { editorForType } from './models/asset-editor';
 import { TypeId } from './models/TypeId';
 import { ViewType } from './utils/ui/view-types';
@@ -245,6 +245,12 @@ const BASE_WIRE_FIELDS = new Set<string>([
 ]);
 
 /** Backend-owned fields that hydrate into the cache but never ride a full save. */
+/** Ticks that replace the one before them. Kept in a stream, they pile up on an entity that lives as long as the page. */
+const PROGRESS_TICKS = new Set<string>([
+  FlowElementTypes.PROGRESS_REPORT,
+  FlowElementTypes.UPLOAD_PROGRESS,
+  FlowElementTypes.DOWNLOAD_PROGRESS,
+]);
 const SERVER_MANAGED_SAVE_FIELDS = new Set<string>(['last_edited_at']);
 
 /**
@@ -1349,10 +1355,10 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   }
 
   /** Resolve a reference relative to this entity through the shared backend resolver. */
-  public async resolveDisplayTarget(link: string): Promise<ShowTarget | null> {
+  public async resolveDisplayTarget(link: string): Promise<ShowTarget | FileChoices | null> {
     const info = new ActionInfo('resolve-display-target', this.typeId.type, this.typeId.id, 'POST');
     info.bodyParameters = { link };
-    return (await dataManager.callAction<unknown, ShowTarget>(info)) ?? null;
+    return (await dataManager.callAction<unknown, ShowTarget | FileChoices>(info)) ?? null;
   }
 
   /**
@@ -1725,14 +1731,14 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     return [...parsed];
   }
 
-  /** Add a tag to this entity; `tags` becomes the list the backend returns. */
-  public async addTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'POST');
+  /** Add tags to this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async addTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'POST');
   }
 
-  /** Remove a tag from this entity; `tags` becomes the list the backend returns. */
-  public async removeTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'DELETE');
+  /** Remove tags from this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async removeTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'DELETE');
   }
 
   /** Put `next` in the place of `old`, in one write; a name nobody defined is defined by this. */
@@ -1998,7 +2004,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * @param flowData - The FlowData to handle
    */
   handleFlowData(flowData: FlowData): void {
-    this.flowDataStream.ingest(flowData);
+    if (!PROGRESS_TICKS.has(flowData.elementType)) this.flowDataStream.ingest(flowData);
     this.emit('flow_data', flowData);
   }
 

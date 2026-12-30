@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { Annotation } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Briefcase, Check, FolderPlus, Pencil, Plus, Trash2, User } from 'lucide-react';
+import { Check, FolderPlus, Pencil, Plus, Trash2, User } from 'lucide-react';
 import { BrowseableTree } from '@src/components/browseable-tree/BrowseableTree';
 import { groupRoot } from '@src/components/browseable-tree/adapters/groupRoot';
 import { MakeIconButton } from '@src/components/icons/MakeIconButton';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { useMenuDialogs } from '@src/components/ui/browseable-menu';
 import { useGroupTreeRefresh } from '@src/hooks/useGroupTreeRefresh';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
@@ -35,8 +36,8 @@ const EXPANDED_KEY = 'flowpad.quickPrompts.expanded';
 const LEAF_TYPES = [Annotation.type];
 
 /**
- * The terminal bar's quick prompts: saved notes (yours, and this project's) that one click types into
- * the session and submits. A Popover, not a tooltip — the inline box must survive the pointer leaving.
+ * The quick prompts of the terminal bar and of Vibe's composer: saved notes (yours, and this project's)
+ * that one click types into the session and submits. A Popover, not a tooltip — the inline box must survive the pointer leaving.
  * Folders, moving and the manual order all come from the generic groups layer (`groupRoot`).
  */
 export function QuickPromptsMenu({
@@ -48,8 +49,8 @@ export function QuickPromptsMenu({
   projectId?: string | null;
   /** The session's last prompt — offered at the bottom to save as a quick prompt (never sent from there). */
   lastPromptText?: string | null;
-  /** The worker's status, kept as a dot on the button (it replaced the status LED). */
-  isActive: boolean;
+  /** The worker's status, kept as a dot on the button (it replaced the status LED). Left out: no dot. */
+  isActive?: boolean;
   onSend: (text: string) => void;
 }) {
   const { t } = useLingui();
@@ -111,9 +112,11 @@ export function QuickPromptsMenu({
           className="relative inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
         >
           <StickyNoteShape size={14} />
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
-          />
+          {isActive !== undefined && (
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
+            />
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -234,7 +237,7 @@ function QuickPromptRow({
 
   return (
     <div data-testid="quick-prompt-row" className="flex w-full items-center gap-2">
-      <ScopeIcon project={note.target_type === 'project'} />
+      <ScopeIcon project={note.target_type === 'project'} projectId={note.target_id} />
       <Popover>
         <PopoverTrigger asChild>
           <button
@@ -247,7 +250,7 @@ function QuickPromptRow({
             <NoteIcon note={note} size={22} />
           </button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-auto p-0">
+        <PopoverContent side="top" align="start" className="w-[344px] p-2">
           <IconColorPicker
             icon={icon}
             // The sticky note always has a colour; an icon can go without.
@@ -317,12 +320,11 @@ function QuickPromptRow({
   );
 }
 
-function ScopeIcon({ project }: { project: boolean }) {
+function ScopeIcon({ project, projectId }: { project: boolean; projectId?: string | null }) {
   const { t } = useLingui();
-  const Icon = project ? Briefcase : User;
   return (
     <span className="shrink-0 text-muted-foreground" title={project ? t`This project` : t`Mine — every project`}>
-      <Icon className="h-3 w-3" />
+      {project ? <ProjectIcon projectId={projectId} className="h-3 w-3" /> : <User className="h-3 w-3" />}
     </span>
   );
 }

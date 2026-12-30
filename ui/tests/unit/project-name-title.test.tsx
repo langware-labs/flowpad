@@ -24,6 +24,7 @@ vi.mock('@sdk', async (importOriginal) => {
   return { ...actual, dataManager: { refreshByTypeId: mocks.refreshByTypeId } };
 });
 
+vi.mock('@src/components/icons/EntityIconPicker', () => ({ PageIcon: () => null }));
 vi.mock('@src/notifications', () => ({
   notify: { error: mocks.error, success: vi.fn(), info: vi.fn() },
 }));

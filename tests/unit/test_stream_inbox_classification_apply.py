@@ -178,9 +178,9 @@ async def test_a_review_message_needs_review_until_its_conversations_carry_a_tag
 
 
 def test_the_review_app_is_a_nano_app_whose_header_says_what_the_run_proposes():
-    from flow_sdk.schema.data_spec.nano_app_spec import read_nano_app, render_header
+    from flow_sdk.core.webapp.nano import read_nano_app, render_header
 
     page = classification.review_app().read_text(encoding="utf-8")
     app = read_nano_app(page)
-    assert (app.name, app.input, app.slots) == ("classification-review", "stream_inbox.classification", ["header", "block", "page"])
+    assert (app.name, app.input) == ("classification-review", "stream_inbox.classification")
     assert render_header(page, {"summary": "1 tag change · 6 conversations · 5 would change"}) == "1 tag change · 6 conversations · 5 would change"

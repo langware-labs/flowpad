@@ -78,6 +78,19 @@ export interface ShowTarget {
   page?: string;
 }
 
+/** Mirrors python `FileChoice` (flow_sdk/schema/data_spec/file_choices_spec.py). */
+export interface FileChoice {
+  path: string;
+  /** What tells it from the others: its folder, from the searched one down. */
+  folder: string;
+}
+
+/** The answer to a clicked file name that several files have, newest first — the person picks one. */
+export interface FileChoices {
+  kind: 'files';
+  files: FileChoice[];
+}
+
 /**
  * One entry in a process's display history — `context_data.display_stack`. The
  * backend flattens the `flow show` target and stamps it with `shown_at`, so an

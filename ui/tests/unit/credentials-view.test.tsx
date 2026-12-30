@@ -1,19 +1,20 @@
 /**
  * `CredentialsView` — the shell around the one credential surface.
  *
- * There is no tab bar any more: Connections is the only pane, and the retired
- * `environment` / `api-keys` subviews forward to it so old saved tabs and
- * bookmarks still land somewhere real. These are about WIRING, so the pane is
+ * Two tabs, Connections and Environment, picked by the pointer; the retired
+ * `api-keys` subview forwards to Connections so old saved tabs and bookmarks
+ * still land somewhere real. These are about WIRING, so the panes are
  * stubbed: what matters is that the project in the URL reaches the pane, that
  * there is no project picker (the app already selected one), and that a
  * logged-out user meets one guard.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  pointer: 'environment' as string | undefined,
+  pointer: 'connections' as string | undefined,
+  openCredentials: vi.fn(),
   user: { id: 'u1' } as { id: string } | null,
   contextProject: null as { id: string } | null,
   projects: [
@@ -24,7 +25,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({
-    navigation: {},
+    navigation: { openCredentials: h.openCredentials },
     currentDock: { pointer: h.pointer },
   }),
 }));
@@ -39,6 +40,12 @@ vi.mock('@src/hooks/use-projects', () => ({
 vi.mock('@src/components/connections-manager', () => ({
   ConnectionsManager: ({ projectTypeId }: { projectTypeId: unknown }) => (
     <div data-testid="pane-connections">{String(projectTypeId)}</div>
+  ),
+}));
+
+vi.mock('@src/components/credentials-view/EnvironmentTab', () => ({
+  EnvironmentTab: ({ project }: { project?: { name: string } }) => (
+    <div data-testid="pane-environment">{String(project?.name)}</div>
   ),
 }));
 
@@ -57,7 +64,7 @@ function renderView() {
 describe('CredentialsView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    h.pointer = 'environment';
+    h.pointer = 'connections';
     h.user = { id: 'u1' };
     h.contextProject = null;
   });
@@ -85,12 +92,24 @@ describe('CredentialsView', () => {
   });
 
   it('forwards a retired subview to Connections rather than blanking', () => {
-    // `environment` and `api-keys` are still in the cross-language enum and
-    // still reachable from persisted tabs, so they must land somewhere real.
-    h.pointer = 'environment/proj-b';
+    // `api-keys` is still in the cross-language enum and still reachable from
+    // persisted tabs, so it must land somewhere real.
+    h.pointer = 'api-keys/proj-b';
     renderView();
 
     expect(screen.getByTestId('pane-connections').textContent).toBe('project-b');
+  });
+
+  it('shows the tab the pointer names, and a tab click only navigates', () => {
+    h.pointer = 'environment/proj-b';
+    renderView();
+
+    expect(screen.getByTestId('pane-environment').textContent).toBe('Beta');
+    expect(screen.queryByTestId('pane-connections')).toBeNull();
+
+    fireEvent.mouseDown(screen.getByTestId('credentials-tab-connections'));
+    expect(h.openCredentials).toHaveBeenCalledWith('connections', 'proj-b');
+    expect(screen.getByTestId('pane-environment')).toBeTruthy();
   });
 
   it('has no project picker — the project is the one the app already selected, carried in the URL', () => {

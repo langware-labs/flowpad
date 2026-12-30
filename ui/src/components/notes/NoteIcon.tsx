@@ -10,7 +10,7 @@ export function ColoredIcon({ icon, color, size = 14 }: PickedIcon & { size?: nu
     <FlowIcon
       icon={icon}
       size={size}
-      color={color ? noteSwatchHex(color) : undefined}
+      color={noteSwatchHex(color)}
       className={color ? 'shrink-0' : 'shrink-0 text-muted-foreground'}
       data-testid="colored-icon"
     />

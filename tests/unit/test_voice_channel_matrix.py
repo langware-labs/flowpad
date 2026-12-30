@@ -136,14 +136,14 @@ STRANGER = "+14155550123"
     ({}, "not among the people this line may call"),
     ({"open_to_all": True}, "not among the people this line may call"),  # that is who calls in
     ({"config": {"open_dialer": True}, "blocked_senders": [STRANGER]}, "is blocked on this line"),
-    ({"status": SourceStatus.DISABLED.value, "allowed_senders": [STRANGER]}, "the line is disabled"),
+    ({"status": SourceStatus.DISABLED.value, "allowed_senders": [STRANGER]}, "is disabled"),
 ])
 @on("line", ["voice_phone"], indirect=True)
 async def test_a_call_the_line_may_not_place_is_never_dialled(line, place, on_the_line, why):
     for name, value in on_the_line.items():
         setattr(line.source, name, {**line.source.config, **value} if name == "config" else value)
     await line.source.save()
-    with pytest.raises((ValueError, SourceError), match=why):
+    with pytest.raises((ValueError, RuntimeError, SourceError), match=why):
         await place(line.source, STRANGER)
     assert line.double.dials == [] and not await SourceItem.get_all({"data_source_id": str(line.source.id)})
 

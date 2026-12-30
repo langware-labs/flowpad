@@ -128,6 +128,22 @@ async def test_a_value_that_does_not_match_its_pattern_is_refused(project):
 # ── collect ──────────────────────────────────────────────────────────────────
 
 
+async def test_calendar_and_drive_check_separate_grants(project):
+    for driver in ("google_calendar", "gdrive"):
+        source = DataSource(name=driver, provider=driver, project_id=str(project.id), read_only=True)
+        await source.save()
+
+    rows = await project_setup.collect_requirements(project)
+    assert {r.group: r.used_by for r in rows if r.is_oauth} == {"calendar": ["google_calendar"], "drive": ["gdrive"]}
+    tree = await ProjectTree(project, connect_here=False).load()
+    for group in ("calendar", "drive"):
+        node = tree.nodes[f"connection:google:{group}"]
+        check = tree.ops[node.run.steps[0].ref].completion_check
+        assert check.requirement_step.startswith(f"connection:google:{group}:")
+    steps = {"connect-google-drive": CliResult.satisfied()}
+    assert [r.group for r in rows if project_cmd._requirement_done(r, steps)] == ["drive"]
+
+
 async def test_the_collector_reads_the_project_and_its_sources_drivers(project, templates, monkeypatch):
     await save_credential(
         manifest={
@@ -205,7 +221,7 @@ async def test_a_credential_compiles_to_asks_with_ai_assist_then_a_store_on_one_
     wizard, ops = project_setup.compile_setup(project.id, reqs)
 
     assert [s.id for s in wizard.steps] == [
-        "connect-google",
+        "connect-google-drive",
         "ask-telegram-TELEGRAM_BOT_TOKEN",
         "store-telegram",
     ], "AI Assist is the question's, not a step of its own"
@@ -219,8 +235,9 @@ async def test_a_credential_compiles_to_asks_with_ai_assist_then_a_store_on_one_
     assert ask.exe_data.assist_agent == "provisioner"
     store = ops["store-telegram"]
     assert "credentials check telegram --project" in store.completion_check.command_for("linux")
-    assert "credentials test" not in ops["connect-google"].completion_check.command_for("linux")
-    assert "connections test google --scope" in ops["connect-google"].completion_check.command_for("linux")
+    check = ops["connect-google-drive"].completion_check.command_for("linux")
+    assert "credentials test" not in check
+    assert "connections test google --group drive --scope" in check
 
     _no_ai, plain = project_setup.compile_setup(project.id, reqs, ai=False)
     assert plain["ask-telegram-TELEGRAM_BOT_TOKEN"].exe_data.assist_agent == ""

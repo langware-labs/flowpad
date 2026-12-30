@@ -45,6 +45,10 @@ PtyKey = Tuple[str, str, str]
 _SHELL_ID_PART = 2
 
 
+_OUTPUT_SLOT_S = 10
+_OUTPUT_SLOTS = 6
+
+
 class PtyState(BaseModel):
     """Persistent server-side state for one PTY: its identity, output seq, and
     the set of WebSocket connections currently attached (subscribed to output).
@@ -68,10 +72,15 @@ class PtyState(BaseModel):
     #: Kept alive whoever watches: a process that must outlive its viewers (a deployment's loop) is
     #: never reaped as an orphan or evicted at the cap (``pin``).
     pinned: bool = False
+    last_input_at: float = 0.0  # monotonic
+    has_unsent_text: bool = False  # typed or pasted, and no Enter since: gone with the program
     name: Optional[str] = None  # Display name for the session
     terminal_id: Optional[str] = None
     last_seq_received: Optional[int] = None
     seq: int = 0  # Monotonic output-chunk counter (activity signal; no data stored)
+    #: Bytes printed per 10-second slot, the last minute only: what a window-freeze report asks for
+    #: ("which terminal was printing, and how much"). Counted, never logged per chunk.
+    output_bytes: dict[int, int] = Field(default_factory=dict)
     # Persisted stream seq at the start of this OS PTY generation. Composer
     # readiness scans only frames after this boundary so a pre-restart banner
     # or trust screen cannot authorize input into the new process.
@@ -96,10 +105,32 @@ class PtyState(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    def next_seq(self) -> int:
-        """Advance and return the monotonic output-chunk counter."""
+    def next_seq(self, nbytes: int = 0) -> int:
+        """Advance and return the monotonic output-chunk counter; ``nbytes`` is the chunk's size."""
         self.seq += 1
+        if nbytes:
+            slot = int(time.time() // _OUTPUT_SLOT_S)
+            if slot not in self.output_bytes:  # a new slot: let go of those older than a minute
+                self.output_bytes = {s: n for s, n in self.output_bytes.items() if s > slot - _OUTPUT_SLOTS}
+            self.output_bytes[slot] = self.output_bytes.get(slot, 0) + nbytes
         return self.seq
+
+    def note_input(self, data: bytes) -> None:
+        """What goes to the program. A longer escape sequence is the terminal's own answer (focus, cursor position) or
+        moves the cursor: neither use nor text, unless it is a paste."""
+        paste = data.startswith(b"\x1b[200~")
+        if data[:1] == b"\x1b" and len(data) > 1 and not paste and data != b"\x1b\r":
+            return
+        self.last_input_at = time.monotonic()
+        if data == b"\x03" or (data.endswith(b"\r") and not data.endswith(b"\x1b\r")):
+            self.has_unsent_text = False
+        elif paste or (data[:1] >= b" " and data != b"\x7f"):
+            self.has_unsent_text = True
+
+    def output_last_minute(self) -> int:
+        """Bytes this PTY printed in the last minute."""
+        oldest = int(time.time() // _OUTPUT_SLOT_S) - _OUTPUT_SLOTS
+        return sum(n for s, n in dict(self.output_bytes).items() if s > oldest)
 
     def mark_attached(self, connection_id: str) -> None:
         """The single membership-add invariant: a connection becomes ATTACHED.
@@ -371,6 +402,10 @@ class PtyRegistry:
                     f"[PtyRegistry] Resumed connection {connection_id} on {pty_key} "
                     f"(attached={len(state.attached_connections)})"
                 )
+
+    def unpinned(self) -> dict[str, "PtyState"]:
+        """The terminals that may end when nobody uses them, by shell id. A deployed agent's never does."""
+        return {key[_SHELL_ID_PART]: state for key, state in list(self.states.items()) if not state.pinned}
 
     def pin(self, shell_id: str) -> bool:
         """Keep *shell_id*'s PTY alive whoever watches it; whether one is live to pin."""

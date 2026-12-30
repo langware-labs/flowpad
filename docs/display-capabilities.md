@@ -69,6 +69,10 @@ visible warning. A viewer draws a nested field of another kind with `ctx.render`
 (`GET /api/v1/values/<ref>?within=<typeid>`) and drawn as the value it names; one nothing keeps shows
 `not found: <ref>`. A `.value.json` file opens in `ValueViewer`, which uses the same registry (§2).
 
+**A screen for a kind.** A viewer only shows a value. A kind a person works on has a screen of the app's own instead:
+`VALUE_SCREENS` in `ValueViewer.tsx`, kind → React component, given the value and `change` to write it back (`tags.map` →
+the Tag map, `docs/tags.md`). A kind's `title_field` names the tab the file opens in.
+
 ### Terminal links
 
 Both terminal surfaces use xterm's web-link addon, OSC 8 handler, and a shared
@@ -76,8 +80,14 @@ file-link provider. Detection examines only the hovered logical line, with a
 bounded scan for wrapped output; it makes no backend requests. Activation calls
 the source entity's `resolve-display-target` action, which interprets the link
 and reuses `resolve_display_target` for file discovery and entity resolution.
-Relative files resolve against the shell's configured workdir, then its project;
-live shell `cd` tracking and remote-machine file resolution are not supported.
+Relative files resolve against the source's `link_roots()`: the shell's live folder,
+its configured workdir, then its project. An agent that moves to another folder does not
+move its process, so a name it prints from there is not at any root. A relative file that
+no root has is therefore **searched by name** below the roots, nearest root first
+(`_find_by_name`, `flow_sdk/core/display_link.py`): one match opens; several come back as
+`{kind: "files"}`, and the click lists them, newest first (`FileChoiceMenu.tsx`). Folders in the
+link must match too. Dependency and build folders are skipped, gitignored files are not, and
+the home folder is never searched. Remote-machine file resolution is not supported.
 
 The resolved target passes through `dockForDisplayTarget` and `presentDockTab`,
 the same tab placement and highlight path used by agent shows. User clicks then
@@ -197,7 +207,7 @@ diagnosis, home. Every route has a chrome-less `/win/` twin (same tabHash).
 | Tier | Surface | Origin model | Powers |
 |---|---|---|---|
 | 1 (was: most locked) | `HtmlPreview` — shown `.html` | backend-origin `fs/serve/<path>?process=<id>` url in a parked `PersistentIframe` (one per page per session; an edit reloads it in place), its own short sandbox `allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads` and no `allow=` features | same as tier 3 minus the browser features; its own relative pages/assets resolve because the url mirrors the path; returning to a session shows the page as left, with no reload |
-| 1 (same tier) | `NanoAppFrame` — a nano-app's `block` slot shown in place | the same backend-origin `fs/serve/<path>` url with `?slot=block` and the state key of the message that carries the app (`FlowMessage.appKey`; the app reads its value through it), in a plain in-flow `<iframe>` with tier 1's sandbox; its height follows the app (`flowpad:nano-size`, capped) | tier 1's; it may ask the host for its page (`flowpad:nano-open`), and only its own frame is heard |
+| 1 (same tier) | `MessageWidget` — a nano-app a message of this computer carries, its `block` shown in the message (one somebody sent runs locked instead: `NanoFrame`) | the same backend-origin `fs/serve/<path>` url with `?slot=block` and the state key of the message that carries the app ([webapp-pages](webapp-pages.md)), in a plain in-flow `<iframe>` with tier 1's sandbox; its height follows the app (`flowpad:nano-size`, capped) | tier 1's; it may ask the host for its page (`flowpad:nano-open`), and only its own frame is heard |
 | 2 | MCP sandbox — `McpAppPreview` (vibe), `ShowView` (`/dock/show`, skill `ui/<component>.html`), `AppHost` (`/dock/apps/<uname>`) | backend-origin `sandbox_proxy.html`, per-request CSP (`_sandbox_csp`, default `connect-src 'none'`) | JSON-RPC bridge; only the vibe `.mcp.html` path routes `ui/message` back to the agent; guest tool calls stubbed everywhere |
 | 3 | `PersistentIframe` — an app's route on its placement's audience proxy (a dev server's `direct-url`, or a `static` route's `service/<mount>/` path) | real origin, `allow-same-origin allow-scripts allow-forms allow-popups …` + broad `allow=` list | full browser powers on its own origin |
 | 4 (full) | Bespoke asset editors / native views | app origin, no iframe | full app access |
@@ -266,8 +276,8 @@ from — see [§8](#8-open-questions) Q1.
    (SDK) and `RECORD_TYPE_NAV` (UI); entity icons come from backend
    `TypeInfo.icon` but viewer/tab icons from a separate hardcoded
    `VIEWER_REGISTRY` — parallel systems kept aligned by hand.
-6. **No unified refresh contract**: webapp iframe reloads on
-   `showNonce+refreshStamp`; `HtmlPreview` on the FS store's per-path
+6. **No unified refresh contract**: webapp iframe reloads on the session's
+   `contentEpoch`; `HtmlPreview` on the FS store's per-path
    `revision` carried in its src query (the response is `no-store`, but a
    frame keeps its document until src changes); McpApp preview on React key
    remount; asset editors on turn-edge remount.

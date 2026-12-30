@@ -4,14 +4,14 @@ import { Filter, FolderTree, Layers, User } from 'lucide-react';
 import { scopeProjectIds, type ScopeFilter } from '@src/lib/scope-filter';
 import { ProjectPickerModal } from '@src/components/assets/ProjectPickerModal';
 import { ScopeBar, type ScopeBarOption } from '@src/components/ui/scope-bar';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { useScopeFilterChips, type ScopeMode } from './useScopeFilterChips';
 
 /**
  * Icon-only scope filter — same hook/model/data/context as ScopeFilterBar
  * (all behavior lives in `useScopeFilterChips`), compact square-icon
  * presentation for the Assets sidebar. Single-select icons:
- * All (Layers) · Mine · Project (type-registry icon) · [Dependencies] · Selected (funnel → picker).
+ * All (Layers) · Mine · Project (its own icon) · [Dependencies] · Selected (funnel → picker).
  */
 interface ScopeFilterIconBarProps {
   scope: ScopeFilter;
@@ -34,8 +34,7 @@ export function ScopeFilterIconBar({
   const { activeMode, selectedCount, projectDisabled, handleSelect, pickerOpen, setPickerOpen, onPickerConfirm } =
     useScopeFilterChips({ scope, currentProjectId, onScopeChange });
 
-  // Per the type-icon rule, the Project scope icon comes from the type registry.
-  const ProjectIcon = useMemo(() => iconForType('project'), []);
+  const ProjectIcon = useThingIcon()('project', { id: currentProjectId });
 
   const options: ScopeBarOption<ScopeMode>[] = useMemo(
     () => [

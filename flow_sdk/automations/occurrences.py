@@ -107,7 +107,8 @@ def _why_failed(run: AutomationRun) -> Optional[str]:
 
 
 async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime] = None) -> list[AutomationOccurrence]:
-    """Every run of the person's own schedules in ``[start, end)``, in time order."""
+    """Every run of the person's schedules in ``[start, end)``, in time order: their own, and the ones built into
+    Flowpad that they can switch."""
     from flow_sdk.automations.describe import _Names, kind_of  # noqa: PLC0415
     from flow_sdk.automations.runs import RowIndex, fold  # noqa: PLC0415
     from flow_sdk.automations.schedule import read_schedule  # noqa: PLC0415
@@ -118,7 +119,7 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
 
     now = now or datetime.now(timezone.utc)
     rules = [t for t in await Trigger.every()
-             if kind_of(t) == "schedule" and not t.is_builtin and not is_foreign_copy(t.asset_ref)]
+             if kind_of(t) == "schedule" and t.switchable and not is_foreign_copy(t.asset_ref)]
     rows = RowIndex(discover(None, limit=ROWS_PER_RULE * max(1, len(rules)), per_rule=ROWS_PER_RULE)) if rules else None
     names = _Names()
     out: list[AutomationOccurrence] = []
@@ -154,18 +155,19 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
                     id=f"{rule.id}_{int(at.timestamp())}", start=at.isoformat(), status=_ran(run), run_id=run.id,
                     runs=1, agentic_process_id=run.agentic_process_id, error=_why_failed(run), **common,
                 )
-        # What is still to come, while the rule is on. A day that already has runs stays one row, still open.
-        if rule.enabled and lifecycle.status(rule) == "active" and now < end:
+        # What is still to come — or, for a rule switched off, when it would run. A day that already has runs
+        # stays one row: still open while the rule is on, as its runs left it once it is off.
+        state = lifecycle.status(rule)
+        if state in ("active", "off") and now < end:
+            to_come = "upcoming" if state == "active" else "off"
             for key, at in upcoming(rule, max(start, now), end, dense=dense).items():
                 if isinstance(at, datetime):
                     found[key] = AutomationOccurrence(
-                        id=f"{rule.id}_{int(at.timestamp())}", start=at.isoformat(), status="upcoming", **common)
-                else:
-                    held = found.get(key)
-                    found[key] = (
-                        held.model_copy(update={"status": _day_status(held, "upcoming")}) if held is not None
-                        else AutomationOccurrence(id=f"{rule.id}_{key}", start=_all_day(at), status="upcoming", **common)
-                    )
+                        id=f"{rule.id}_{int(at.timestamp())}", start=at.isoformat(), status=to_come, **common)
+                elif (held := found.get(key)) is None:
+                    found[key] = AutomationOccurrence(id=f"{rule.id}_{key}", start=_all_day(at), status=to_come, **common)
+                elif state == "active":
+                    found[key] = held.model_copy(update={"status": _day_status(held, "upcoming")})
         out.extend(found.values())
     out.sort(key=lambda o: (o.start, o.name.casefold(), o.id))
     return out

@@ -63,6 +63,9 @@ async function open(page: Page, app: App) {
   const agentsBefore = await api.agentAttempts(app.typeid);
   const t0 = Date.now();
   await openApp(page, app.typeid);
+  // An app's own commands wait for a person's yes, once on a machine. Only that question is answered here.
+  void page.getByTestId('app-lifecycle-panel').filter({ hasText: 'lets them run on this machine' })
+    .getByRole('button', { name: 'Fix it' }).click({ timeout: WATCH }).catch(() => undefined);
   let readyMs: number | null = null;
   let readyAt: number | null = null;
   const readyP = timeToReady(page, WATCH).then((ms) => {

@@ -46,16 +46,13 @@ describe('credentials pointer', () => {
   });
 
   it('forwards a retired subview to Connections, keeping the project', () => {
-    // `environment` and `api-keys` no longer render, but they remain in the
-    // cross-language enum and every persisted Tab row is normalized through
-    // this vocabulary — so they must resolve somewhere real rather than land on
-    // a blank pane.
-    for (const retired of ['environment', 'api-keys']) {
-      expect(parseCredentialsPointer(`${retired}/proj-1`)).toEqual({
-        tab: CredentialsSubview.CONNECTIONS,
-        projectId: 'proj-1',
-      });
-    }
+    // `api-keys` no longer renders, but it remains in the cross-language enum and every
+    // persisted Tab row is normalized through this vocabulary — so it must resolve
+    // somewhere real rather than land on a blank pane.
+    expect(parseCredentialsPointer('api-keys/proj-1')).toEqual({
+      tab: CredentialsSubview.CONNECTIONS,
+      projectId: 'proj-1',
+    });
   });
 
   it('falls back to the tab the caller nominates, never a blank pane', () => {
@@ -65,12 +62,11 @@ describe('credentials pointer', () => {
     }
   });
 
-  it('offers Connections and nothing else, on hub and desk alike', () => {
-    // One surface: an OAuth provider, an API credential and a bare declared env
-    // var are all rows in the same table, so Project Environment and API Keys
-    // have nothing left to show that Connections does not.
+  it('offers Connections and Environment on the desk, Connections alone on the hub', () => {
+    // The hub reads no env file, so it has nothing to show on Environment.
     expect(credentialsTabs(true)).toEqual([CredentialsSubview.CONNECTIONS]);
-    expect(credentialsTabs(false)).toEqual([CredentialsSubview.CONNECTIONS]);
+    expect(credentialsTabs(false)).toEqual([CredentialsSubview.CONNECTIONS, CredentialsSubview.ENVIRONMENT]);
+    expect(parseCredentialsPointer('environment/proj-1').tab).toBe(CredentialsSubview.ENVIRONMENT);
   });
 
   it('omits the project segment when there is no project', () => {

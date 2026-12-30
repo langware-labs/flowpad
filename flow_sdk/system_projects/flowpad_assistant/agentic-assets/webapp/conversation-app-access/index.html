@@ -1,0 +1,205 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Pages that asked to use Flowpad</title></head>
+  <body>
+    <style>
+      .app { max-width: 60rem; padding: 0.5rem 1rem 1rem; }
+      .pages { width: 100%; border-collapse: collapse; }
+      .pages th { padding: 0 0.75rem 0.4rem; font-size: 12px; font-weight: 500; text-align: start; color: hsl(var(--muted-foreground)); }
+      .pages td { padding: 0.7rem 0.75rem; vertical-align: top; border-top: 1px solid hsl(var(--border)); }
+      .pages tr[data-tone] td { background: hsl(var(--tone) / 0.06); }
+      .pages td:first-child { width: 48%; overflow-wrap: anywhere; }
+      .pages td:last-child { width: 1%; white-space: nowrap; }
+      .pages td > .small { display: block; margin-top: 0.15rem; }
+      .pages .error { margin-top: 0.4rem; }
+      .acts { display: flex; gap: 0.4rem; justify-content: flex-end; }
+      .acts button { padding: 0.15rem 0.7rem; font-size: 12px; }
+      @media (max-width: 34rem) {
+        .app { padding-inline: 0.75rem; }
+        .pages thead { display: none; }
+        .pages tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid hsl(var(--border)); }
+        .pages tr[data-tone] { background: hsl(var(--tone) / 0.06); }
+        .pages td, .pages td:first-child, .pages td:last-child { width: auto; padding: 0.5rem 0.5rem 0; border: 0; background: none !important; }
+        .pages td:first-child, .pages td:last-child { grid-column: 1 / -1; }
+        .pages td:last-child { padding-bottom: 0.6rem; }
+        .acts { justify-content: flex-start; }
+      }
+    </style>
+    <template data-slot="panel"><main class="app"></main></template>
+    <main class="app" data-slot="page"></main>
+    <script type="module">
+      import { conversationApp, h } from '/sdk/flowpad-sdk.js';
+      const app = await conversationApp.start();
+      const t = app.text;
+      /** How long a request must be in full view before Approve takes a press. Flowpad holds its window to the same. */
+      const IN_VIEW_MS = 1000;
+      const FULL_VIEW = 0.95;
+      const ACCESS = { waiting: ['warn', t('Waiting for you')], yes: ['good', t('Has access')], no: ['', t('No access')] };
+      const STANDS = {
+        open: ['waiting', ''],
+        approved: ['yes', ''],
+        rejected: ['no', t('You rejected it')],
+        removed: ['no', t('You removed it')],
+        expired: ['no', t('Nobody answered')],
+        ended: ['no', t('Another program runs there now')],
+        restarted: ['no', t('Flowpad restarted')],
+      };
+      const ORDER = Object.keys(ACCESS);
+      /** How long a yes lasts, as the server says it (`lasts`). */
+      const LASTS = { restart: t('Until Flowpad restarts'), change: t('Until its file changes'), removed: t('Until you remove it') };
+      const short = (folder) => folder.split(/[\\/]/).slice(-2).join('/');
+      /** The same, said before the yes, with what it is given to. */
+      const willLast = (page) =>
+        page.lasts === 'restart' ? t('It lasts until Flowpad restarts.')
+          : page.folder ? t('Remembered for {folder} until you remove it.', { folder: short(page.folder) })
+            : t('Remembered until you remove it.');
+      /** The page's request a message carries: as it was last written. */
+      const requestOf = (message) => (message?.value?.kind === 'page.access_request' ? message.value.value : null);
+      /** What a message says of a request the server no longer has: nobody answers it, and an approval ended. */
+      const ENDED = { open: 'expired', approved: 'restarted' };
+
+      let messages = [];
+      /** The message the person is on, and in a notice the one that arrived. */
+      let current;
+      /** The pages as the server has them: the only ones with buttons. Null where this window may not answer. */
+      let live;
+      /** What a press failed with, and on which page. */
+      let failed = null;
+      let drawn = '';
+      let reads = 0;
+      let closing;
+
+      /** Every page once: as the server has it, else as its message left it. What was let in before may not have asked since. */
+      function pages() {
+        const now = new Set((live ?? []).map((page) => page.origin));
+        const kept = new Map(messages.map(requestOf).filter(Boolean).map((page) => [page.origin, page]));
+        const left = [...kept.values()].filter((page) => !now.has(page.origin));
+        return [...(live ?? []).map((page) => [page, true]), ...left.map((page) => [page, false])]
+          .map(([page, known]) => {
+            const over = live ? !known : page.status === 'open' && new Date(page.closes_at) < new Date();
+            const [access, why] = STANDS[(over && ENDED[page.status]) || page.status];
+            return { ...page, access, why: access === 'yes' ? LASTS[page.lasts] : why, answers: known, name: page.app || page.origin.replace(/^https?:\/\//, '') };
+          })
+          .sort((a, b) => ORDER.indexOf(a.access) - ORDER.indexOf(b.access) || String(b.asked_at).localeCompare(String(a.asked_at)));
+      }
+
+      const ago = (at) => {
+        const minutes = Math.round((Date.now() - new Date(at)) / 60_000);
+        if (!(minutes >= 1)) return t('Just now');
+        const [n, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [minutes / 60, 'hour'] : [minutes / 1440, 'day'];
+        const said = new Intl.RelativeTimeFormat([], { numeric: 'auto' }).format(-Math.round(n), unit);
+        return said[0].toUpperCase() + said.slice(1);
+      };
+
+      /** Approve takes a press once its whole row was in view for a second: a page can bring this window under a press
+       *  meant for something else, and that one lands before the time is up. */
+      const timers = new WeakMap();
+      const inView = new IntersectionObserver(
+        (reports) => {
+          for (const { target, intersectionRatio } of reports) {
+            clearTimeout(timers.get(target));
+            const approve = target.querySelector('[data-does="approve"]');
+            const ready = (yes) => {
+              approve.disabled = !yes;
+              approve.title = yes ? '' : t('Show the whole request to approve it');
+            };
+            ready(false);
+            if (intersectionRatio >= FULL_VIEW) timers.set(target, setTimeout(ready, IN_VIEW_MS, true));
+          }
+        },
+        { threshold: FULL_VIEW },
+      );
+
+      async function decide(page, decision) {
+        document.querySelectorAll('.acts button').forEach((button) => (button.disabled = true));
+        failed = null;
+        try {
+          await app.act('page_access.decide', { request: page.id, decision });
+        } catch (error) {
+          failed = { id: page.id, why: error.message };
+        }
+        drawn = '';
+        await read();
+      }
+
+      const TONE = { approve: 'good', reject: 'bad' };
+      const button = (page, decision, label) => {
+        const look = TONE[decision] ? { 'data-tone': TONE[decision] } : { class: 'quiet' };
+        return h('button', { ...look, 'data-does': decision, disabled: decision === 'approve', onclick: () => decide(page, decision) }, label);
+      };
+      const buttons = (page) => {
+        if (!page.answers) return [];
+        if (page.access === 'waiting') return [button(page, 'approve', t('Approve')), button(page, 'reject', t('Reject'))];
+        return page.access === 'yes' ? [button(page, 'remove', t('Remove access'))] : [];
+      };
+      const row = (page) => {
+        const waits = page.access === 'waiting';
+        const [tone, label] = ACCESS[page.access];
+        const where = `${page.app ? page.origin.replace(/^https?:\/\//, '') : ''}${page.path === '/' ? '' : page.path}`;
+        const runs = page.folder && h('code', { class: 'muted', dir: 'ltr', title: page.folder }, short(page.folder));
+        return h('tr', waits ? { 'data-tone': 'warn' } : {},
+          h('td', {}, h('strong', {}, page.name), ' ', where && h('code', { class: 'muted', dir: 'ltr' }, where), where && runs && ' ', runs,
+            waits && h('span', { class: 'small muted' }, `${RISK} ${willLast(page)}`),
+            failed?.id === page.id && h('p', { class: 'error', role: 'alert' }, failed.why)),
+          h('td', {}, h('span', { class: 'chip', 'data-tone': tone }, label), page.why && h('span', { class: 'small muted' }, page.why)),
+          h('td', {}, h('span', { 'data-at': page.asked_at, title: new Date(page.asked_at).toLocaleString() }, ago(page.asked_at)),
+            page.times > 1 && h('span', { class: 'small muted' }, t('{count} times', { count: page.times }))),
+          h('td', {}, h('div', { class: 'acts' }, ...buttons(page))));
+      };
+
+      const RISK = t('If you approve, it can do anything you can do here, including running commands on this computer.');
+
+      /** In the notice that a page asked: both answers while it waits, then what became of it. */
+      function notice(all) {
+        const page = all.find((one) => one.origin === requestOf(current)?.origin);
+        if (!page || (page.access === 'waiting' && !page.answers)) return null;
+        if (page.access !== 'waiting') return { text: [ACCESS[page.access][1], page.why].filter(Boolean).join(' · ') };
+        const answer = (decision, label, icon_name) =>
+          ({ id: decision, label, icon_name, tone: TONE[decision], act: { name: 'page_access.decide', args: { request: page.id, decision } } });
+        return { text: `${RISK} ${willLast(page)}`, buttons: [answer('approve', t('Approve'), 'check'), answer('reject', t('Reject'), 'x')] };
+      }
+
+      function draw() {
+        const all = pages();
+        const says = JSON.stringify([all, failed, live === null, current?.id]);
+        if (says === drawn) {
+          for (const at of document.querySelectorAll('[data-at]')) at.textContent = ago(at.dataset.at);
+          return;
+        }
+        drawn = says;
+        inView.disconnect();
+        const waiting = all.filter((page) => page.access === 'waiting');
+        const parts = [
+          h('div', { class: 'row' },
+            h('p', { class: 'grow muted' }, all.length ? t('Pages on this computer that asked to use Flowpad.') : t('No page asked to use Flowpad.')),
+            app.slot === 'panel' && h('button', { class: 'quiet', onclick: () => app.openPage() }, t('Full page'))),
+          live === null && waiting.length && h('p', { class: 'card' }, t('Answer this in Flowpad itself.')),
+          all.length && h('table', { class: 'pages' },
+            h('thead', {}, h('tr', {}, ...[t('Page'), t('Access'), t('Last asked'), ''].map((label) => h('th', {}, label)))),
+            h('tbody', {}, ...all.map(row))),
+        ];
+        document.querySelector('.app:not([hidden])').replaceChildren(...parts.filter(Boolean));
+        document.querySelectorAll('tr:has([data-does="approve"])').forEach((tr) => inView.observe(tr));
+        app.show({ panel: all.length ? { title: t('Pages'), badge: waiting.length } : null, page: all.length > 0, notification: notice(all) });
+      }
+
+      /** Ask the server where every page stands, then draw. A request that closes meanwhile is asked about again. */
+      async function read() {
+        const mine = ++reads;
+        const found = await app.act('page_access.state');
+        if (mine !== reads) return;
+        live = found;
+        clearTimeout(closing);
+        const left = (live ?? []).map((page) => new Date(page.closes_at) - Date.now()).filter((ms) => ms > 0);
+        if (left.length) closing = setTimeout(read, Math.min(...left) + 1000);
+        draw();
+      }
+      app.onMessages((update) => {
+        messages = update.all;
+        current = update.current;
+        read();
+      });
+      setInterval(read, 60_000);
+    </script>
+  </body>
+</html>

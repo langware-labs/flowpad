@@ -317,3 +317,51 @@ def test_new_generation_on_a_fresh_file_writes_nothing(tmp_path: Path):
     f = PtyStreamFile(tmp_path / "s.pty")
     f.mark_new_generation()
     assert not f.exists
+
+
+def test_time_marks_are_not_frames(tmp_path: Path, monkeypatch):
+    """A time mark is written before output at most once a second; no reader serves it and it
+    has no frame number, so replay, ``since`` and the base after a truncation are unchanged."""
+    import time as _time
+
+    clock = [1000.0]
+    monkeypatch.setattr(_time, "time", lambda: clock[0])
+    sf = PtyStreamFile(tmp_path / "s.pty", max_size_bytes=4000)
+    sf.write(b"a", 1)
+    sf.write(b"b", 2)  # same second: no second mark
+    clock[0] += 2
+    sf.write(b"c", 3)
+    lines = [json.loads(line) for line in (tmp_path / "s.pty").read_bytes().splitlines()[1:]]
+    assert [f[0] for f in lines] == ["t", "o", "o", "t", "o"]
+    assert lines[0] == ["t", 1000000] and lines[3] == ["t", 1002000]
+    assert [e[2] for e in sf.read_frames()["events"]] == [1, 2, 3]
+    assert [e[2] for e in sf._read_frames(since_frame=2)["events"]] == [3]
+
+    for seq in range(4, 400):  # every write a second apart: a mark each, then truncation
+        clock[0] += 1
+        sf.write(b"x" * 20, seq)
+    frames = sf.read_frames()
+    assert frames["base"] > 0
+    first = next(e for e in frames["events"] if len(e) > 2)
+    # Frame numbers still count output only: seq N is frame N-1, so the first seq kept sits at
+    # base (plus one for a carried-modes frame, which these bytes never need).
+    assert frames["base"] == first[2] - 1
+
+
+def test_output_printed_in_the_last_minute_is_counted_per_terminal(monkeypatch):
+    """What a window-freeze report asks the backend: bytes per terminal, the last minute only."""
+    import time as _time
+
+    from flow_sdk.compute.providers.desktop.pty_session_manager import PtyState
+
+    clock = [5000.0]
+    monkeypatch.setattr(_time, "time", lambda: clock[0])
+    state = PtyState(pty_key=("node", "provider", "shell-1"))
+    state.next_seq(100)
+    clock[0] += 30
+    state.next_seq(50)
+    assert state.output_last_minute() == 150
+    clock[0] += 45  # the first chunk is now older than a minute
+    assert state.output_last_minute() == 50
+    state.next_seq(1)
+    assert sorted(state.output_bytes.values()) == [1, 50]  # the old slot was let go

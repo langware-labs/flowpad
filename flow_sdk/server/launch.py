@@ -23,7 +23,7 @@ from filelock import FileLock
 from flow_sdk import singleton_lock
 from flow_sdk.instance_settings.base_settings import DEFAULT_PROD_PORT
 from flow_sdk.server import failure_classification as fc
-from flow_sdk.server.memory_probe import memory_snapshot
+from flow_sdk.server.memory_probe import memory_snapshot, process_footprint
 from flow_sdk.service_log import cleanup_old_logs, generate_timestamped_log_path
 
 
@@ -638,7 +638,7 @@ def monitor_loop(port: int, interval: float = 30.0) -> None:
     consecutive_failures = 0
     restart_failure_threshold = 3
     max_backoff = 300.0  # 5 minutes
-    last_resource_log = 0.0
+    last_resource_log = float("-inf")  # the first pass logs, also on a machine that booted a moment ago
 
     while True:
         # Sleep with backoff
@@ -661,13 +661,14 @@ def monitor_loop(port: int, interval: float = 30.0) -> None:
                     proc = psutil.Process(server_pid)
                     cpu = proc.cpu_percent(interval=0.2)
                     mem_mb = proc.memory_info().rss / (1024 * 1024)
-                    # System totals alongside the per-process RSS: the server's own
-                    # footprint stays flat while the box fills up around it, so the
-                    # process number alone cannot show memory pressure building.
+                    # System totals alongside the server's own: that stays flat while
+                    # the box fills up around it, so the process number alone cannot
+                    # show memory pressure building.
                     log.info(
-                        "Server PID=%d | CPU=%.1f%% | RSS=%.1fMB | %s",
+                        "Server PID=%d | CPU=%.1f%% | footprint=%.1fMB | RSS=%.1fMB | %s",
                         server_pid,
                         cpu,
+                        process_footprint(server_pid) / (1024 * 1024),
                         mem_mb,
                         memory_snapshot(top_n=0),
                     )

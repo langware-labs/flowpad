@@ -21,6 +21,8 @@ class ProjectMeta(BaseMeta):
     fs_storage_mount_path: Optional[str] = None
     last_mode: Optional[str] = None
     locale: Optional[str] = None
+    icon: Optional[str] = None
+    icon_color: Optional[str] = None
     session_code: Optional[str] = None
     host_member_id: Optional[str] = None
     artifacts: Optional[list] = None
@@ -45,6 +47,8 @@ PROJECT = TypeInfo(
     dependency_roots_fn=project_roots,
     shape=File(ext=".md"),
     icon="Briefcase",
+    icon_field="icon",
+    icon_color_field="icon_color",
     indexed_by_default=True,
     api_visible=True,
     id_namespace=uuid.NAMESPACE_DNS,

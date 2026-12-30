@@ -1,0 +1,14 @@
+{
+  "type": "agent",
+  "id": "6239758b-9115-4735-87a5-1aaac3cd7eda",
+  "name": "message-filing",
+  "description": "Reads one newly arrived message with the person's current projects and last week's conversations, and answers which project it is about and which earlier conversation it belongs under.",
+  "avatar": "🗂️",
+  "worker_type": "claude",
+  "model": "sm",
+  "permission_mode": "bypassPermissions",
+  "cli_options": {
+    "ignore_user_mcp_servers": true
+  },
+  "enabled": true
+}

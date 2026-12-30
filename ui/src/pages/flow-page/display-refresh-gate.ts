@@ -4,7 +4,7 @@ import { type FlowData, FlowDataSource, FlowElementTypes } from '@sdk';
  * Should the vibe display remount at this turn edge?
  *
  * The display refreshes on the agent's turn edge because the CLI stream carries
- * no per-file write signal (see `refreshStamp` in vibe-workspace.tsx). This gate
+ * no per-file write signal (see `useContentEpoch`). This gate
  * keeps that signal and only drops the edges that provably changed nothing:
  * a turn whose new frames hold no tool call outside a read-only allowlist,
  * while no backgrounded work is still running. Everything it cannot read —

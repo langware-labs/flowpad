@@ -127,19 +127,22 @@ class FakeGraph:
         if listing:
             return self._view(calendar, params, skip, url.path)
         hit = next((e for e in calendar["events"] if e["id"] == parts[1]), None)
+        # A series is an event too: every occurrence reads what is answered on it.
+        hits = [hit] if hit else [e for e in calendar["events"] if e.get("seriesMasterId") == parts[1]]
+        if method == "POST" and hits:
+            return self._answer(parts[1], hits, parts[2], json.loads(headers["_body"]))
         if hit is None:
             return self._error(404, "ErrorItemNotFound", "The specified object was not found in the store.")
-        if method == "POST":
-            return self._answer(hit, parts[2], json.loads(headers["_body"]))
         return self._ok(hit)
 
-    def _answer(self, hit: dict, action: str, body: dict):
+    def _answer(self, id: str, hits: list[dict], action: str, body: dict):
         """As Exchange does: 202 with no body, and a declined meeting leaves the calendar."""
-        self.answers[hit["id"]] = (action, body)
-        if action == "decline":
-            self.events.remove(hit)
-        else:
-            hit["responseStatus"] = {"response": {"accept": "accepted", "tentativelyAccept": "tentativelyAccepted"}[action]}
+        self.answers[id] = (action, body)
+        for hit in hits:
+            if action == "decline":
+                self.events.remove(hit)
+            else:
+                hit["responseStatus"] = {"response": {"accept": "accepted", "tentativelyAccept": "tentativelyAccepted"}[action]}
         return 202, b"", {}
 
     def _view(self, calendar: dict, params: dict, skip: int, path: str):

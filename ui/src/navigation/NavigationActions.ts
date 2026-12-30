@@ -22,7 +22,7 @@ import {
 } from '@sdk';
 import { NavigateFunction } from 'react-router';
 import { isValidIdentifier } from '@sdk/models/TypeId';
-import { stateKey } from '@sdk/page-state';
+import { stateKey } from '@sdk/apps/page-key';
 import { transportAsked } from '@sdk/process/transport/transport-controller';
 import {
   UNSTATED_VIEW_MODE,
@@ -57,6 +57,7 @@ import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
 import { opensOutsideWorkspace } from './open-active-display';
+import { SeveralFiles } from './NavigationError';
 import { withHomePage } from '@src/project-home-page/home-page-state';
 import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
@@ -65,9 +66,9 @@ import { highlightTab } from '@src/tabs/tab-highlight';
 import { resumeDock } from '@src/tabs/project-entry';
 import { openExternal } from '@src/lib/open-external';
 import { browserProfileManager } from '@src/lib/browser-profiles';
-import { appLinkPath, bareWebUrl, isWebUrl, localWebUrl } from '@src/lib/link-kind';
+import { appLinkPath, bareWebUrl, isWebUrl, linkKind, localWebUrl, positionOf } from '@src/lib/link-kind';
 import { errorMessage } from '@src/lib/error-message';
-import type { LinkSource } from '@src/components/links/link-events';
+import { resolveLink, type LinkSource } from '@src/components/links/link-events';
 import { notify } from '@src/notifications/notify';
 import { askNotification } from '@src/notifications/ask';
 import { t } from '@lingui/core/macro';
@@ -253,6 +254,7 @@ function workspaceFailure(title: string, error: unknown): void {
 /** A link that cannot be opened says why — the backend's sentence, not the HTTP status — once,
  *  as a toast that times out. It is about this click, so it never becomes a standing warning. */
 function notifyLinkError(error: unknown): void {
+  if (error instanceof SeveralFiles) throw error; // a question for the click (`runLinkAction`), not a failure
   notify.error({ title: t`Could not open link`, message: errorMessage(error, t`Unknown error`), transient: true });
 }
 
@@ -926,7 +928,7 @@ export class NavigationActions {
     link = localWebUrl(link) ?? link;
     // An app URL copied from this browser is an internal address, not an iframe.
     link = appLinkPath(link, window.location.origin) ?? link;
-    const dock = dockForDisplayTarget(await source.resolveDisplayTarget(link));
+    const dock = dockForDisplayTarget(await resolveLink(link, source));
     if (!dock) throw new Error(t`This link has no available viewer`);
     return dock;
   }
@@ -959,8 +961,11 @@ export class NavigationActions {
   async showLinkInDisplay(link: string, process: AgenticProcess): Promise<void> {
     try {
       const target = appLinkPath(link, window.location.origin) ?? link;
-      await process.show({ link: target });
-      const dock = dockForDisplayTarget(await process.resolveDisplayTarget(target));
+      const found = await resolveLink(target, process);
+      // A file goes by the path just found, so the show does not search for it again.
+      const path = linkKind(target, window.location.origin) === 'file' && found?.path;
+      await process.show({ link: path ? path + positionOf(target) : target });
+      const dock = dockForDisplayTarget(found);
       if (dock && opensOutsideWorkspace(dock)) this.openDock(dock);
     } catch (error) {
       notifyLinkError(error);
@@ -1024,7 +1029,7 @@ export class NavigationActions {
       // The plain dock: the loader rebases a document onto its own project (rule 2).
       return this.getDockUrl(await this.resolveLinkDock(link, source));
     } catch (error) {
-      if (web) return web.url;
+      if (web && !(error instanceof SeveralFiles)) return web.url;
       throw error;
     }
   }
@@ -1116,11 +1121,17 @@ export class NavigationActions {
    *  - `{ doc }`: the doc opens beside the latest chat about it (a new one when
    *    there is none), as a child of that chat's Vibe tab.
    *  - `{ link, source, host }`: the link opens as a tab of `host`'s workspace.
+   * A doc answers the chat it opened beside; null when it did not open (and said so).
    */
-  async enterVibe(target: VibeTarget): Promise<void> {
+  enterVibe(target: { doc: DockPointer }): Promise<string | null>;
+  enterVibe(target: VibeTarget): Promise<unknown>;
+  async enterVibe(target: VibeTarget): Promise<unknown> {
     if ('processId' in target) await this.switchSessionSurface(target.processId, ViewMode.Vibe);
     else if ('doc' in target) {
-      await this.enterVibeWithDoc(target.doc).catch((error) => workspaceFailure(t`Could not move the document into Vibe`, error));
+      return this.enterVibeWithDoc(target.doc).catch((error) => {
+        workspaceFailure(t`Could not move the document into Vibe`, error);
+        return null;
+      });
     } else await this.enterVibeWithLink(target.link, target.source, target.host);
   }
 
@@ -1240,8 +1251,8 @@ export class NavigationActions {
    * backend's chat-scratch folder). Viewers that have no chat-beside mode
    * (`offersDocChat`) are a no-op.
    */
-  private async enterVibeWithDoc(asset: DockPointer): Promise<void> {
-    if (!offersDocChat(asset)) return;
+  private async enterVibeWithDoc(asset: DockPointer): Promise<string | null> {
+    if (!offersDocChat(asset)) return null;
     const [tabs, { lastVibeChatQuery, pickLastVibeChat }, { createVibeProcessForProject }] = await Promise.all([
       tabManager.snapshotOrRefresh(),
       import('@src/pages/flow-page/vibe-process-resolver'),
@@ -1272,13 +1283,14 @@ export class NavigationActions {
           sharedContextEntities: doc ? [doc] : undefined,
         })
       ).id;
-    if (!(await this.openDocInChat(asset, processId, projectId))) return;
+    if (!(await this.openDocInChat(asset, processId, projectId))) return null;
     // One document, one tab: the tab the doc was on moves in with it — unless it IS
     // the row now nested (a tab that came out of this same chat goes back in as itself).
     const nested = hostedAssetDock(asset, projectId, processId).tabHash;
     if (own && !own.parent_tab_id && own.dockPointer?.tabHash !== nested) {
       await tabManager.close(own.id);
     }
+    return processId;
   }
 
   /** `asset` beside the chat `processId` — the doc as a child of that chat's Vibe host

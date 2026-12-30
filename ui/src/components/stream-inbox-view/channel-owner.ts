@@ -123,7 +123,9 @@ export const DIAGNOSIS_CHANNEL = 'diagnosis';
 export const FLOWPAD_CHANNEL = 'flowpad';
 /** What Flowpad's automations answer (``conversation_channel.AUTOMATIONS``): one conversation per automation. */
 export const AUTOMATIONS_CHANNEL = 'automations';
-export const BUILT_IN_CHANNELS: readonly string[] = [FLOWPAD_CHANNEL, DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL];
+/** The pages on this computer that asked to use Flowpad (``conversation_channel.APP_ACCESS``): one conversation. */
+export const APP_ACCESS_CHANNEL = 'app_access';
+export const BUILT_IN_CHANNELS: readonly string[] = [FLOWPAD_CHANNEL, DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL, APP_ACCESS_CHANNEL];
 
 /** A scope as a string: what keys a memo or a request on it. */
 export const scopeKey = (scope: ConversationScope) =>

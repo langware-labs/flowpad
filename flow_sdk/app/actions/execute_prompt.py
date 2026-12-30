@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.transcript_analyzer.entry import EntryKind
+from flow_sdk.transcript_analyzer.entry import EntryKind, opens_turn
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -451,7 +451,7 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
     out: list[str] = []
     for entry in reversed(list(entries)):
         kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         if last_only and kind in _ACTIVITY_KINDS:
             break  # any text before an action was written on the way
@@ -489,8 +489,7 @@ def _last_turn_error_text(entries) -> str:
     assistant line (``is_api_error``) carry their sentence too.
     """
     for entry in reversed(list(entries)):
-        kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         message = _entry_error_text(entry)
         if message:
@@ -523,7 +522,7 @@ def _last_turn_ended_in_error(entries) -> str:
     """
     for entry in reversed(list(entries)):
         kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         message = _entry_error_text(entry)
         if message:

@@ -24,7 +24,7 @@ from flow_sdk._compat import UTC
 from flow_sdk.actions.action_registry import action
 from flow_sdk.app.helpdesk_resolver import resolve_adopted_helpdesk
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage, FlowMessageKind
+from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage, FlowMessageKind, derive_from_hub
 from flow_sdk.builtin.flow_message_bundle import FlowMessageExistsError
 from flow_sdk.builtin.task import Task
 from flow_sdk.builtin.team import Team
@@ -2010,7 +2010,7 @@ async def _download_and_unpack_bundle_locked(
         tmp_path = Path(tmp.name)
         tmp.write(bundle_bytes)
     try:
-        await unpack_bundle(tmp_path, local_user_id, overwrite=overwrite, hub_updated=hub_updated)
+        await unpack_bundle(tmp_path, local_user_id, overwrite=overwrite, hub_updated=hub_updated, expected_id=fm_id)
         # Bundle bytes are on disk now. Stamp the hub-authoritative body_status
         # so the row stops advertising the sender's pack-time value. The UPDATE
         # that tells subscribers about it is the caller's unconditional
@@ -2193,7 +2193,7 @@ async def _process_single_hub_message(raw: dict) -> str | None:
             payload = FlowMessage.merge_hub_payload(existing, raw)
             payload["remote"] = True
         else:
-            payload = {**raw, "remote": True}
+            payload = {**raw, "remote": True, **FlowMessage.arrived_from_hub()}
         # Local parentage. The hub has no ``parent_type_id`` on FlowMessage (only
         # its Comment declares one), so a hub payload never carries it and
         # ``merge_hub_payload`` — which restores only PRIVATE / HUB_WRITE fields —
@@ -2206,19 +2206,9 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         if _conv_id:
             payload["parent_type_id"] = f"{Conversation.get_type()}-{_conv_id}"
         fm = FlowMessage.model_validate(payload)
-        # The same derived fields materialize_flow_message fills on every other arrival path: this pull is the
-        # one a reply takes when it lands before the live push (an IT machine answering within a second).
-        from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
-            derive_guest_message,
-            derive_it_reply,
-            derive_steer,
-            derive_ticket_event,
-        )
-
-        derive_it_reply(fm, raw)
-        derive_guest_message(fm, raw)
-        derive_steer(fm, raw)
-        derive_ticket_event(fm, raw)
+        # This pull is the path a reply takes when it lands before the live push (an IT machine answering within a
+        # second), and every message sent while this machine was offline.
+        derive_from_hub(fm, raw)
         await fm.save()
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)
@@ -5243,6 +5233,14 @@ async def conversation_set_app(self: Conversation) -> ApiResponse:
     return ApiSuccessResponse(data={"app": str(self.app) if self.app else None})
 
 
+@action.get(action_name="held-senders", types=["conversation"])
+async def conversation_held_senders(self: Conversation) -> ApiResponse:
+    """Who ``trust-senders`` and ``block-senders`` act on, named (``trust.held_profiles``)."""
+    from flow_sdk.stream_inbox.trust import held_profiles
+
+    return ApiSuccessResponse(data=[p.model_dump(mode="json") for p in await held_profiles(str(self.id))])
+
+
 @action.post(action_name="trust-senders", types=["conversation"])
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""
@@ -5342,48 +5340,6 @@ async def classify_conversations() -> ApiResponse:
     return ApiSuccessResponse(data=record.model_dump(mode="json"))
 
 
-@action.post(action_name="app-key", types=["flow_message"])
-async def app_key(self: FlowMessage) -> ApiResponse:
-    """The state key this app message's nano-app is opened with: it names the message, so the app reads what
-    it was opened on through the key (``app-data``). The same message answers the same key. For the app shell
-    and callers on this machine -- a page's own key opens no other page."""
-    from flow_sdk.builtin.flow_message import app_state_key
-    from flow_sdk.server import page_state
-
-    info = get_current_request_info()
-    if info is None or not page_state.may_mint(info.request, app_shell=True):
-        return ApiFailResponse(message="Only Flowpad on this computer may open a message's app.", status_code=403)
-    if self.app is None:
-        return ApiFailResponse(message="This message carries no app.", status_code=400)
-    return ApiSuccessResponse(data={"key": app_state_key(str(self.typeid))})
-
-
-@action.all(action_name="app-data", types=["flow_message"], methods=["get", "post"])
-async def app_data() -> ApiResponse:
-    """What a nano-app opens on, for the message its STATE KEY names -- never an id the page chooses. GET
-    answers ``{input, saved}`` (both None for a key that names no message); POST ``{saved}`` keeps the app's
-    own JSON for its next visit."""
-    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
-    from flow_sdk.server import page_state
-
-    info = get_current_request_info()
-    if info is None:
-        return ApiFailResponse(message="No request context available", status_code=400)
-    # Looked up here, not read off the middleware: a server that does not demand keys still knows them.
-    state = page_state.lookup(page_state.presented_key(info.request))
-    named = state.context.get("message") if state is not None else None
-    message = await FlowMessage.get_one({"id": TypeId(named).id}) if named else None
-    if info.request.method.upper() == "GET":
-        return ApiSuccessResponse(
-            data=(message.app_data() if message is not None else NanoAppData()).model_dump(mode="json")
-        )
-    body = await info.get_post_data()
-    if message is None or not isinstance(body, dict) or "saved" not in body:
-        return ApiFailResponse(message="Expected {saved}, from a page opened on a message's app", status_code=400)
-    message.save_app_data(body["saved"])
-    return ApiSuccessResponse(data={"saved": body["saved"]})
-
-
 @action.post(action_name="stream-inbox-classification", types=["flow_message"])
 async def submit_stream_inbox_classification() -> ApiResponse:
     """A classification run hands in its proposal: ``{value, dry?, validate?}`` -> ``{fits, errors, ref?}``. The
@@ -5464,7 +5420,7 @@ async def message_run_automation(self: FlowMessage) -> ApiResponse:
 
 @action.post(action_name="rerun-automation", types=["flow_message"])
 async def message_rerun_automation(self: FlowMessage) -> ApiResponse:
-    """A person asks for one failed or interrupted automation of this message's queue to run again."""
+    """A person asks for one ended automation of this message's queue (done, failed, interrupted or skipped) to run again."""
     from flow_sdk.stream_inbox.message_tags import run_again
 
     info = get_current_request_info()
@@ -5473,7 +5429,7 @@ async def message_rerun_automation(self: FlowMessage) -> ApiResponse:
         return ApiFailResponse(message="Expected the queue entry's id", status_code=400)
     message = await run_again(str(self.id), body["entry"])
     if message is None:
-        return ApiFailResponse(message="Only a failed or interrupted automation can run again.", status_code=409)
+        return ApiFailResponse(message="Only an automation that ended can run again.", status_code=409)
     return ApiSuccessResponse(data=_tag_state(message))
 
 

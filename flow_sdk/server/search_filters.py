@@ -17,6 +17,7 @@ SCOPED_RECORD_TYPES: frozenset[str] = frozenset({
     "claude_hook", "claude_rules", "claude_memory", "claude_md",
     "claude_session", "codex_session", "command", "spec",
     "plan", "prompt",
+    "micro_app",  # an app with no scope is one page somebody opened or let in: in no list of installed apps
 })
 
 # Scopes matched by ``project_id`` (i.e. that carry a project). System rows

@@ -7,7 +7,7 @@
  */
 
 const assert = require('assert');
-const { collectFailureReport, describeHang, listTopProcesses, parseTasklist, parsePs, summarizeProcesses } = require('./hang-report');
+const { collectFailureReport, describeHang, listTopProcesses, parseTasklist, parsePs, summarizeProcesses, readProcessMemory, readMacSwap } = require('./hang-report');
 
 let passed = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); passed++; };
@@ -62,6 +62,25 @@ const app = { getAppMetrics: () => [], getVersion: () => '0.0.0' };
   });
   eq(sampled.machineProcesses, { error: 'too slow', lastSample: lastProcesses }, 'the last sample stands in, beside the reason');
   eq([broken.visibility, broken.heartbeatGaps], [null, null], 'no watch data → null, not a throw');
+
+  // The window's memory, in and out of RAM, read the way each system gives it.
+  const says = (stdout) => (_cmd, _args, _opts, cb) => cb(null, stdout);
+  eq(await readProcessMemory(7, { platform: 'darwin', run: says('Processes: 900 total\n\nMEM   CMPRS PAGEINS FAULTS\n1741M 677M+ 8172    8657724\n') }),
+    { inRamKB: (1741 - 677) * 1024, outOfRamKB: 677 * 1024, pageIns: 8172, pageFaults: 8657724 }, 'macOS: compressed memory is out of RAM');
+  eq(await readProcessMemory(7, { platform: 'win32', run: says('{"WorkingSetSize":104857600,"PrivatePageCount":1073741824,"PageFaults":4242}') }),
+    { inRamKB: 102400, outOfRamKB: 1048576 - 102400, pageFaults: 4242 }, 'Windows: private memory outside the working set');
+  eq(await readProcessMemory(7, { platform: 'linux', readFile: () => 'Name:\tx\nVmRSS:\t   2048 kB\nVmSwap:\t    512 kB\n' }),
+    { inRamKB: 2048, outOfRamKB: 512 }, 'Linux: swap');
+  eq(await readMacSwap({ run: says('total = 36864.00M  used = 35612.94M  free = 1251.06M  (encrypted)\n') }),
+    { totalMB: 36864, usedMB: 35613, freeMB: 1251 }, 'macOS swap');
+
+  const fuller = await collectFailureReport({
+    kind: 'hang', detail: {}, webContents: wc, app, redactUrl: (u) => u, flowpad: { version: '1.2.3', bundle: 'index-abc.js' },
+    more: { rendererMemory: async () => ({ inRamKB: 1, outOfRamKB: 2 }), terminalOutput: async () => { throw new Error('refused'); } },
+  });
+  eq([fuller.rendererMemory, fuller.terminalOutput, fuller.flowpad],
+    [{ inRamKB: 1, outOfRamKB: 2 }, { error: 'refused' }, { version: '1.2.3', bundle: 'index-abc.js' }],
+    'further sources are stored under their names, a failing one as its error');
 
   // Every hang says what the page was doing: its stack, or why there is none (two freezes of 2026-12-28 said neither).
   const hangWith = (collectJavaScriptCallStack) => collectFailureReport({

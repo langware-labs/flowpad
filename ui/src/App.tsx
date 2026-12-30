@@ -10,6 +10,7 @@ import { HarnessCapabilitiesProvider } from '@src/contexts/HarnessCapabilitiesCo
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { NotificationOutlet, NotificationCommandBridge, initNotificationIngest } from '@src/notifications';
+import { registerWidget } from '@src/notifications/widget-registry';
 import { flushAgentAutoLaunchWarning } from '@src/agents/agent-auto-launch-warning';
 import { ActivityProgressModalRoot } from '@src/components/search-index/ActivityProgressModalRoot';
 import { ActivityDetailsModalRoot } from '@src/components/footer/ActivityDetailsModal';
@@ -42,7 +43,6 @@ import { usePresenceReporter } from '@src/hooks/use-presence-reporter';
 import { useKeepAliveReporter } from '@src/hooks/use-keep-alive-reporter';
 import { useUiCommandListener } from '@src/hooks/use-ui-command-listener';
 import { useShowTargetListener } from '@src/hooks/use-show-target-listener';
-import { useSyncOsBadge } from '@src/hooks/useStreamInboxManager';
 import { useSpotlightHotkey } from '@src/components/spotlight/useSpotlightHotkey';
 import { useSpotlightStore } from '@src/store/use-spotlight-store';
 import { JourneyController } from '@src/journey/JourneyController';
@@ -75,6 +75,12 @@ const LazyProjectSetupDialogRoot = lazy(() =>
 );
 const LazyProjectLoadDialogRoot = lazy(() =>
   import('@src/components/project-setup/ProjectLoadDialog').then((m) => ({ default: m.ProjectLoadDialogRoot })),
+);
+
+// A message's arrival is the one notification with a widget in it: what the conversation's app puts there.
+registerWidget(
+  'conversation.message',
+  lazy(() => import('@src/components/conversation/NotificationWidget').then((m) => ({ default: m.NotificationWidget }))),
 );
 
 const SpotlightGate = () => {
@@ -172,9 +178,6 @@ const GlobalEvents = () => {
   // calling process (never navigates). Vibe's own display surfaces own the
   // vibe branch, so this no-ops there.
   useShowTargetListener();
-  // OS dock/launcher badge = the backend-owned StreamInboxManager.unread (state,
-  // not a notification event) — mounted once, next to the WS listeners.
-  useSyncOsBadge();
   useDockViewModeOverrideSync();
   useSpotlightHotkey();
   // Re-report browser_context (incl. the current URL) on every navigation.

@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AgenticProcess, ProcessKind, QueryFilter, QueryRequest, SessionStatus, toplog } from '@sdk';
-import { ExpressionNode } from '@sdk/FlowSync/query';
+import { AgenticProcess, QueryFilter, QueryRequest, SessionStatus, toplog } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 
@@ -24,6 +23,8 @@ const RUNNING = new QueryRequest({
 /** The "Needs you" rule for one session in hand: the same as the list's query, below. */
 export const isOnNeedsYou = (p: AgenticProcess): boolean => !!p.needs_you && !!p.visible;
 
+const NONE: AgenticProcess[] = [];
+
 const NEEDS_YOU = new QueryRequest({
   type: AgenticProcess.type,
   scope: [],
@@ -31,39 +32,16 @@ const NEEDS_YOU = new QueryRequest({
   query: new QueryFilter({ match: { needs_you: true, visible: true } }),
 });
 
-/** How many sessions the "Needs you" menu's Recent section lists. */
-export const RECENT_SESSIONS = 5;
-
-const RECENT = new QueryRequest({
-  type: AgenticProcess.type,
-  scope: [],
-  name: 'sessions:recent',
-  // A chat can run headless (visible=false) and still be an open workspace.
-  query: new QueryFilter({
-    match: {
-      op: '$OR',
-      operands: [new ExpressionNode({ visible: true }), new ExpressionNode({ process_type: ProcessKind.Chat })],
-    },
-    limit: RECENT_SESSIONS,
-    order_by: { updated_date: 'desc' },
-  }),
-});
-
-/** The last sessions anyone touched, in every project, newest first — the "Needs you" menu's Recent section. */
-export function useRecentSessions(): AgenticProcess[] {
-  return useEntitiesQuery<AgenticProcess>(RECENT).data ?? [];
-}
-
 /** Sessions with a turn in flight or a worker starting, in every project. */
 export function useRunningSessions(): AgenticProcess[] {
   const started = useAfterPrimaryContent();
-  return useEntitiesQuery<AgenticProcess>(RUNNING, { enabled: started }).data ?? [];
+  return useEntitiesQuery<AgenticProcess>(RUNNING, { enabled: started }).data ?? NONE;
 }
 
-/** Sessions waiting for their person (`needs_you`), in every project — the "Needs you" badge and menu. */
+/** Sessions waiting for their person (`needs_you`), in every project — the Chats "needs you" list. */
 export function useNeedsYouSessions(): AgenticProcess[] {
   const started = useAfterPrimaryContent();
-  const sessions = useEntitiesQuery<AgenticProcess>(NEEDS_YOU, { enabled: started }).data ?? [];
+  const sessions = useEntitiesQuery<AgenticProcess>(NEEDS_YOU, { enabled: started }).data ?? NONE;
   // toplog `needs_you`: one line when the list's membership or a member's status/recap changes.
   const seen = useRef(new Map<string, string>());
   const on = toplog.isOn('needs_you');

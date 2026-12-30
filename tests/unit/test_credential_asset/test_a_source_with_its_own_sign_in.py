@@ -33,14 +33,14 @@ async def test_each_source_reads_with_the_way_it_was_connected_by(project, catal
     async def granted(provider, group="", account="", first=""):
         return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr("xoxp-signed-in"))
 
-    async def holds(*_):
-        return True
+    async def nothing_missing(*_, **__):
+        return []
 
     async def nobody(*_):
         return ""
 
     monkeypatch.setattr(credentials, "_connector", granted)
-    monkeypatch.setattr(credentials, "_covers", holds)
+    monkeypatch.setattr("flow_sdk.core.oauth.provider_registry.missing_granted", nothing_missing)
     monkeypatch.setattr(credentials, "_identity", nobody)
     plain, bot, me = await source("plain", {}), await source("bot", ways["bot"]), await source("me", ways["me"])
     pid = str(project.id)

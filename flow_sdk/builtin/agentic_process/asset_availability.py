@@ -15,7 +15,7 @@ async def inventory_process_view(process):
     inspection = process.model_copy()
     if inspection.project_id:
         await inspection.get_project()
-    if not (process.pty_mode and process.shell_id and worker_up(process.status)):
+    if not (process.pty_mode and process.shell_id and worker_up(process.status) and not process.resting):
         return inspection
     snapshot = process.last_started_snapshot
     if not snapshot:

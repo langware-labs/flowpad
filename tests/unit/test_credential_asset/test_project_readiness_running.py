@@ -32,7 +32,7 @@ def running(monkeypatch):
         return ReturnedValue(exit_code=ExitCode.OK if held else ExitCode.NOT_YET, detail="" if held else "site is not running")
 
     monkeypatch.setattr(project_setup, "project_sources", sources)
-    monkeypatch.setattr(WebApp, "get_all", apps)
+    monkeypatch.setattr(WebApp, "with_folder", apps)
     monkeypatch.setattr(webapp_setup, "step", step)
     return state
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
@@ -156,13 +157,28 @@ class _Names:
 
 
 
+#: The form's "Run a skill": the shipped prompt worker told to use one skill, then what the person told it
+#: (`skillPrompt` in `ts_sdk/src/entities/trigger.ts` is its one writer; this is its one reader).
+_SKILL_PROMPT = re.compile(r"Use the (\S+) skill\.(?:\n(.*))?", re.S)
+
+
+def _agent_part(target: Optional[str], who: Optional[str], prompt: Optional[str]) -> ThenPart:
+    """An agent step in words; one that is the form's "Run a skill" also names the skill."""
+    from flow_sdk.core.compute.process_call import PROMPT_AGENT  # noqa: PLC0415
+
+    told = _SKILL_PROMPT.fullmatch(prompt or "") if who == PROMPT_AGENT else None
+    if told:
+        return ThenPart(kind="run_agent", text=f"Run the {told[1]} skill", target=target, target_name=who,
+                        skill=told[1], prompt=told[2] or "")
+    return ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=target, target_name=who, prompt=prompt)
+
+
 async def _describe_then_wizard(spec: Any, *, names: _Names, parent_type_id: str = "") -> list[ThenPart]:
     """A ``then`` wizard in words: the sugar's one agent or script, else the steps."""
     if spec.run_agent is not None:
         target = spec.run_agent.agent or parent_type_id or None
         who = await names.agent(target)
-        return [ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=target, target_name=who,
-                         prompt=spec.run_agent.prompt)]
+        return [_agent_part(target, who, spec.run_agent.prompt)]
     if spec.run_script is not None:
         return [ThenPart(kind="run_script", text=f"Run {spec.run_script}", target_name=spec.run_script)]
     if spec.ref:
@@ -180,8 +196,7 @@ async def _describe_then_wizard(spec: Any, *, names: _Names, parent_type_id: str
             parts.append(ThenPart(kind=kind, text=text))
         elif op is not None and op.subkind is OpSubkind.AGENT:
             who = await names.agent(op.exe_data.agent)
-            parts.append(ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=op.exe_data.agent,
-                                  target_name=who, prompt=op.exe_data.prompt))
+            parts.append(_agent_part(op.exe_data.agent, who, op.exe_data.prompt))
         elif op is not None and op.subkind is OpSubkind.CLI:
             command = next(iter(op.exe_data.commands.values()), "")
             parts.append(ThenPart(kind="run_script", text=f"Run {command}", target_name=command))
@@ -226,9 +241,8 @@ async def _describe_actions(trigger: Any, names: _Names) -> list[ThenPart]:
 
             # An agent's own schedule names no target: it runs the agent it belongs to.
             target = target or agent_of(trigger)
-            who = await names.name(target)
-            parts.append(ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}",
-                                  target=target, target_name=who, prompt=action.prompt))
+            who = await names.agent(target)
+            parts.append(_agent_part(target, who, action.prompt))
         elif atype == ActionType.PROMPT_PROCESS.value:
             who = await names.name(target)
             parts.append(ThenPart(kind="run_process", text=f"Run process {who or 'a session'} with prompt",

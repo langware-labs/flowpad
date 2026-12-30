@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+import weakref
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from flow_sdk.builtin.agentic_process import agentic_process as ap_module
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.request_context.execution_context import ExecutionContext
 from flow_sdk.transcript_analyzer.counters import ProcessCounters
 from flow_sdk.transcript_analyzer.recap import recap_digest
 from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
@@ -45,6 +47,18 @@ def _said(block: dict) -> dict:
 
 def _called(tool: str, **arguments) -> dict:
     return _said({"type": "tool_use", "id": str(uuid.uuid4()), "name": tool, "input": arguments})
+
+
+def _parses(monkeypatch) -> list[weakref.ref]:
+    """Every transcript parsed from here on, not kept alive by being listed."""
+    parsed, init = [], AgentTranscriptFile.__init__
+
+    def listed(self, *args, **kwargs) -> None:
+        parsed.append(weakref.ref(self))
+        init(self, *args, **kwargs)
+
+    monkeypatch.setattr(AgentTranscriptFile, "__init__", listed)
+    return parsed
 
 
 @pytest.mark.asyncio
@@ -109,10 +123,66 @@ async def test_a_process_goes_on_after_a_restart(initialize_test_db, tmp_path, m
         assert fresh._collect_touched_from_transcript_tail() == [], "indexed before the restart"
         assert ap_module._REINDEX_WATERMARKS[key] == len(whole.entries)
         await fresh.get_plan()
+        parsed = _parses(monkeypatch)
         assert await recap_run._digest(fresh) == recap_digest(whole)
-        assert (registry.get_streamer_by_path(path)._whole is None) is fills_a_recap, "read whole only when it must"
+        assert (not parsed) is fills_a_recap, "read whole only when it must"
         assert len((await fresh._caught_up_transcript()).entries) == len(whole.entries)
     finally:
         stop_listening()
         registry.remove_by_path(path)
         ap_module._release_process_transcript_state(process)
+
+
+async def _asked(process: AgenticProcess, sub_path: str) -> dict:
+    """What the ``transcript/<sub_path>`` route answers."""
+    async with ExecutionContext.create() as context:
+        context.request_info.sub_path = sub_path
+        return (await process.transcript_action()).data
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streamed", [True, False])
+@pytest.mark.parametrize("last_turn", [3, 300])
+async def test_a_reader_of_an_old_session_leaves_no_parsed_copy_of_it(
+    initialize_test_db, tmp_path, monkeypatch, streamed, last_turn
+) -> None:
+    """A parsed session is several times its file, and every session opened as a terminal is asked for its
+    prompts. The answers are those of the whole file, also when the last turn began before the saved place."""
+    registry = transcript_streamer_registry
+
+    async def own(*_delivery) -> bool:
+        return True
+
+    monkeypatch.setattr(registry, "_subscribers", {"owner": own})
+    monkeypatch.setattr(registry, "_cursors", TranscriptCursorStore(tmp_path / "cursors.json"))
+    session_id = str(uuid.uuid4())
+    path = get_instance_settings().claude_projects_dir / _CWD.replace("/", "-") / f"{session_id}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for turn, rows in enumerate([150, 150, last_turn]):
+        _append(path, session_id, {"type": "user", "message": {"role": "user", "content": f"prompt {turn}"}},
+                *[_said({"type": "text", "text": f"said {n}"}) for n in range(rows)])
+    process = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE)
+    try:
+        if streamed:
+            await registry.notify_change(path)
+            await registry.flush_cursors()
+            registry.remove_by_path(path)
+            await registry.notify_change(path)
+            assert registry.get_streamer_by_path(path).transcript.before.offset, "taken up near its end"
+
+        parsed = _parses(monkeypatch)
+        first, second, _plan = await asyncio.gather(*(_asked(process, sub) for sub in ("prompts", "prompts", "plan")))
+        assert [p["text"] for p in first["prompts"]] == ["prompt 0", "prompt 1", "prompt 2"]
+        assert second == first
+        assert len(parsed) == (1 if streamed else 2), "equal questions at once share one read"
+        assert await _asked(process, "prompts") == first
+        assert len(parsed) == (1 if streamed else 3), "the early prompts are read once"
+
+        before = len(parsed)
+        answer = await ap_module.build_run_result(process)
+        assert answer.text == "\n\n".join(f"said {n}" for n in range(last_turn))
+        assert len(parsed) - before == (0 if streamed and last_turn == 3 else 1)
+        await asyncio.sleep(0)  # the loop lets go of the last answer at its next step
+        assert [copy for copy in parsed if copy() is not None] == []
+    finally:
+        registry.remove_by_path(path)

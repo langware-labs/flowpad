@@ -123,6 +123,23 @@ async def test_storm_guard_caps_and_logs_once(tmp_path, monkeypatch):
 
 
 @async_context
+async def test_a_rearm_keeps_the_fire_cap_of_the_minute():
+    trigger = _tag_trigger(tag_pattern="rearm.*", max_fires_per_minute=3)
+    await trigger.save()
+    register_tag_trigger(trigger)
+    try:
+        for i in range(4):
+            emit_tag("rearm.hit", f"x:{i}")
+        await _settle()
+        register_tag_trigger(trigger)  # what an edit or a re-index of the rule does
+        emit_tag("rearm.hit", "x:after")
+        await _settle()
+        assert (await Trigger.get_by_id(trigger.id)).counter == 3
+    finally:
+        unregister_tag_trigger(trigger.id)
+
+
+@async_context
 async def test_confirm_gate_consults_the_store(tmp_path):
     from flow_sdk.builtin.usage_report import UsageReport
 

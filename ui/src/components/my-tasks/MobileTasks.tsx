@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CircleCheck, CircleDashed, Plus, Search } from 'lucide-react';
 import { ExpressionNode, PageId, QueryFilter, QueryRequest, Task, taskAssignee } from '@sdk';
@@ -32,13 +32,17 @@ interface Props {
   pointer?: string | null;
   needs: VibeTaskRow[];
   tracked: VibeTaskRow[];
+  /** My desk tickets with no task here, drawn; they wait on others like `tracked`. */
+  tickets: ReactNode;
+  /** `tracked` and `tickets` together. */
+  openCount: number;
   people: ReturnType<typeof useTaskPeople>;
   loading: boolean;
   failed: boolean;
   onCreate: () => void;
 }
 
-export function MobileTasks({ pointer, needs, tracked, people, loading, failed, onCreate }: Props) {
+export function MobileTasks({ pointer, needs, tracked, tickets, openCount, people, loading, failed, onCreate }: Props) {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const page = currentDock?.page ?? PageId.DESK;
@@ -55,11 +59,11 @@ export function MobileTasks({ pointer, needs, tracked, people, loading, failed, 
 
   // 'open' is the existing deep link to work waiting on someone else. 'all' is the phone's combined list.
   const options: [string, string][] = [
-    ['all', `${t`Open`} · ${needs.length + tracked.length}`],
+    ['all', `${t`Open`} · ${needs.length + openCount}`],
     ['needs-me', `${t`Needs you`} · ${needs.length}`],
     ['done', t`Done`],
   ];
-  const group = (label: string, tasks: Task[]) => tasks.length > 0 && (
+  const group = (label: string, tasks: Task[], more?: ReactNode) => (tasks.length > 0 || more) && (
     <>
       <h2 className="mobile-subtitle pt-4 font-semibold">{label}</h2>
       {tasks.map((task) => {
@@ -75,12 +79,14 @@ export function MobileTasks({ pointer, needs, tracked, people, loading, failed, 
           </button>
         );
       })}
+      {more}
     </>
   );
   const done = showDone ? myCompletedTasks(history.data ?? [], people.me) : [];
   const mine = (tab === 'all' || tab === 'needs-me') ? needs.map((r) => r.task) : [];
-  const theirs = (tab === 'all' || tab === 'open') ? tracked.map((r) => r.task) : [];
-  const empty = !done.length && !mine.length && !theirs.length;
+  const others = tab === 'all' || tab === 'open';
+  const theirs = others ? tracked.map((r) => r.task) : [];
+  const empty = !done.length && !mine.length && !(others && openCount);
   const busy = showDone ? history.isLoading : loading;
   const error = showDone ? history.isError : failed;
   return (
@@ -104,7 +110,7 @@ export function MobileTasks({ pointer, needs, tracked, people, loading, failed, 
         </p>}
         {group(t`Waiting for you`, mine.filter((task) => task.status !== TaskStatus.IN_PROGRESS))}
         {group(t`In progress`, mine.filter((task) => task.status === TaskStatus.IN_PROGRESS))}
-        {group(t`Waiting on others`, theirs)}
+        {group(t`Waiting on others`, theirs, others && tickets)}
         {group(t`Recently completed`, done)}
         {showDone && history.hasMore && (
           <Button variant="outline" className="mt-3 w-full" disabled={history.isLoadingMore} onClick={() => void history.loadMore?.()}>

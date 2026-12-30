@@ -39,7 +39,12 @@ def _refused(status: int, body: dict) -> NoReturn:
 def pick(channel: str, source_id: str, *, sending: bool = False) -> str:
     """The id of the one source to use on *channel*; the backend refuses when it cannot tell."""
     answer = post_graph_json(_url("data_source/pick"), {"channel": channel, "source_id": source_id, "sending": sending}, on_error=_refused)
-    return str(answer["source"]["source_id"])
+    picked = str(answer["source"]["source_id"])
+    # Picked though parked: a park that ends on the page (a sign-in there). A find reads first anyway; a send
+    # reads first here, so it goes out through the page as it is now and never on a verdict from days ago.
+    if sending and answer["source"].get("health") == "config_error" and not source_id:
+        _source_action(picked, "sync", timeout=600)
+    return picked
 
 
 @channels_app.command("list", help="Every channel set up here, with its sources and their health.")

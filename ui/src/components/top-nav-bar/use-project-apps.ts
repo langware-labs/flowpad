@@ -16,7 +16,7 @@ import { CONSUMER_PROJECT_PARAM, PROVIDER_PROJECT_PARAM } from '@src/project-hom
 const VIEWER_APP_KIND = 'application.web.viewer';
 /** Apps that are drawn beside a conversation (`components/conversation-app/`). */
 const CONVERSATION_APP_KIND = 'application.web.conversation';
-/** The kinds that make an app part of what it edits or shows rather than of the project. */
+/** The kinds that make an app part of what it edits or shows, rather than of the project. */
 const ASSET_APP_KINDS = [EDITOR_APP_KIND, VIEWER_APP_KIND, CONVERSATION_APP_KIND];
 
 /** One of a project's apps, and the project that ships it (the project itself, or a dependency). */
@@ -37,7 +37,7 @@ export function pickProjectApps(apps: WebApp[], projectIds: string[]): ProjectAp
   const rank = (app: WebApp) => (app.audience === 'app' ? 0 : 2) + (app.isRoot ? 0 : 1);
   return projectIds.flatMap((providerProjectId) =>
     apps
-      .filter((app) => app.project_id === providerProjectId)
+      .filter((app) => app.project_id === providerProjectId && app.isInstalled)
       .filter((app) => !ASSET_APP_KINDS.some((kind) => kindMatches(kind, app.kind || ARTIFACT_KINDS.APPLICATION_WEB)))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
       .map((app) => ({ app, providerProjectId })),

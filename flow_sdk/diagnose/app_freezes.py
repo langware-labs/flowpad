@@ -58,6 +58,37 @@ class WindowFailure(NamedTuple):
         return self.report.get("kind") == "hang" and in_use is False and self.stuck_in is None
 
     @property
+    def page_memory(self) -> tuple[Optional[float], Optional[float]]:
+        """The page's memory in RAM and out of it, in KB; an older desktop counts only the first."""
+        measured = self.report.get("rendererMemory") or {}
+        page = self._page.get("workingSetKB")
+        return _number(measured.get("inRamKB")) or _number(page), _number(measured.get("outOfRamKB"))
+
+    @property
+    def mostly_out_of_ram(self) -> bool:
+        """More of the page's memory was out of RAM than in it: it stalls when it runs again, whatever is free."""
+        inside, outside = self.page_memory
+        return inside is not None and outside is not None and outside > inside
+
+    @property
+    def _page(self) -> dict:
+        r = self.report
+        return next((p for p in _listed(r.get("processes")) if p.get("pid") == r.get("rendererPid")), {})
+
+    @property
+    def terminals(self) -> str:
+        """How many terminals the page had loaded, and the one that printed most in the minute before."""
+        said = []
+        loaded = (self.report.get("flowpad") or {}).get("page") or {}
+        if "terminals" in loaded:
+            said.append(f"{loaded['terminals']} terminals loaded (~{loaded.get('terminalBufferMB', '?')} MB of buffers)")
+        printed = {k: v for k, v in (self.report.get("terminalOutput") or {}).items() if _number(v) is not None}
+        if printed:
+            shell = max(printed, key=printed.__getitem__)
+            said.append(f"terminal {shell[:8]} printed {printed[shell] / 1024:.0f} KB in the minute before")
+        return ", ".join(said)
+
+    @property
     def memory_users(self) -> str:
         """The usual programs that held the most memory: at the failure, or in the app's sample up to five minutes
         before it, since a computer that is stuck cannot list them."""
@@ -73,7 +104,8 @@ class WindowFailure(NamedTuple):
         seen = r.get("visibility") or {}
         free = (r.get("systemMemory") or {}).get("free")
         stack = r.get("jsCallStack")
-        page = next((p for p in _listed(r.get("processes")) if p.get("pid") == r.get("rendererPid")), {})
+        page = self._page
+        in_ram, out_of_ram = self.page_memory
         said = [
             hide_personal(str(r.get("url") or "")),
             {True: "window in use", False: "window not in use"}.get(seen.get("windowFocused"), ""),
@@ -81,7 +113,9 @@ class WindowFailure(NamedTuple):
             f"{round(free / 1024)} MB free" if isinstance(free, (int, float)) else "",  # systemMemory is in KB
             f"most memory: {self.memory_users}" if self.memory_users else "",
             f"page CPU {round(page['cpuPercent'])}%" if page.get("cpuPercent") else "",
-            f"page holds {round(page['workingSetKB'] / 1024)} MB in RAM" if page.get("workingSetKB") else "",
+            f"page holds {round(in_ram / 1024)} MB in RAM" if in_ram else "",
+            f"{round(out_of_ram / 1024)} MB out of RAM" if out_of_ram else "",
+            self.terminals,
         ]
         if r.get("kind") == "crash":  # a crashed page is gone: it has a reason, never a stack
             said.append(f"reason: {(r.get('detail') or {}).get('reason') or 'unknown'}")
@@ -95,6 +129,10 @@ class WindowFailure(NamedTuple):
 
 def _listed(value) -> list[dict]:
     return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _number(value) -> Optional[float]:
+    return value if isinstance(value, (int, float)) else None
 
 
 def _local(at: float) -> str:

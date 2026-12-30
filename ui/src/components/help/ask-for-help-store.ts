@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ConversationParticipant, HelpOrigin, HelpRecipient, TypeId } from '@sdk';
+import { rereadMyRequests } from '@src/hooks/use-my-requests';
 
 /** What the Ask for help dialog opens with when another surface hands it a request to finish. */
 export interface AskDraft {
@@ -18,9 +19,6 @@ export interface AskDraft {
 
 interface AskForHelpState {
   draft: AskDraft | null;
-  /** Moves when a request was just asked or closed: every list of my requests is read again. */
-  revision: number;
-  changed: () => void;
   open: (draft: AskDraft) => void;
   close: () => void;
 }
@@ -28,8 +26,9 @@ interface AskForHelpState {
 /** The dialog every diagnosis surface opens, hosted once by `AskForHelpHost`. */
 export const useAskForHelpStore = create<AskForHelpState>((set) => ({
   draft: null,
-  revision: 0,
-  changed: () => set((s) => ({ revision: s.revision + 1 })),
   open: (draft) => set({ draft }),
-  close: () => set((s) => ({ draft: null, revision: s.revision + 1 })),
+  close: () => {
+    set({ draft: null });
+    void rereadMyRequests();
+  },
 }));

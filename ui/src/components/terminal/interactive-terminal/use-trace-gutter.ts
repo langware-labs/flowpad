@@ -1,7 +1,7 @@
 import type { AgenticProcess } from '@sdk';
 import type { TraceEvent } from '@src/types/trace-event';
 import { useFlowDataTrace } from '@src/hooks/use-flow-data-trace';
-import type { PtySyncSession } from '@sdk/pty-sync/PtySyncSession.js';
+import type { PtySyncSession, PtySyncSnapshot } from '@sdk/pty-sync/PtySyncSession.js';
 import { useMemo } from 'react';
 
 export interface TraceGutterEntry {
@@ -26,7 +26,7 @@ export function useTraceGutter(
   terminalReady: boolean,
   ptySyncSession: PtySyncSession,
   replayComplete: boolean,
-  snapshotVersion: number,
+  refLines: PtySyncSnapshot['refLines'],
 ): {
   entries: TraceGutterEntry[];
   totalTraceEvents: number;
@@ -49,10 +49,10 @@ export function useTraceGutter(
       out.push({ absRow, event });
     }
     return out;
-    // snapshotVersion is included so consumers re-render when segments
-    // change (the underlying ptySyncSession.bucketTimestamp answers shift).
+    // refLines is included because it is new whenever the segments change, and only
+    // then do the underlying ptySyncSession.bucketTimestamp answers shift.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminalReady, process?.id, replayComplete, snapshotVersion, allTraceEvents, ptySyncSession]);
+  }, [terminalReady, process?.id, replayComplete, refLines, allTraceEvents, ptySyncSession]);
 
   return { entries, totalTraceEvents: entries.length, historicalCount, liveCount, sessionStartTime, allEvents: allTraceEvents };
 }

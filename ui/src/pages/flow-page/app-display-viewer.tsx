@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { WebappDisplay } from '@src/components/webapp-display/WebappDisplay';
 import { AppLifecyclePanel } from '@src/components/webapp-display/AppLifecyclePanel';
@@ -7,11 +7,10 @@ import { hostBrand, useAppDisplay } from '@src/hooks/flow-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { type AppRuntime } from '@src/navigation/app-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { probePageKey, vouchedContext } from '@src/components/page-allow/probe-page-key';
-import { stateKey as appPageKey, withStateKey } from '@sdk/page-state';
+import { useViewKey } from '@src/components/page-allow/use-view-key';
+import { withStateKey } from '@sdk/apps/page-key';
 import { useContext } from '@src/hooks/useContext';
-import { tryParseDock } from '@src/navigation/try-parse-dock';
-import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { guestNavigation } from '@src/navigation/guest-navigation';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Agent, isTypeId, TypeId, WebApp } from '@sdk';
 import { Loader2 } from 'lucide-react';
@@ -62,9 +61,8 @@ export interface AppDisplayViewerProps {
   /** Pooled (`AppPool`): whether a slot shows this view right now. A view kept for its tab while
    *  another is on screen is `false`; coming back re-checks the app's files. Defaults to true. */
   active?: boolean;
-  /** Pooled: told the frame's `src` whenever it changes, so the pool can free the frame when its
-   *  tab closes. */
-  onFrameSrc?: (src: string) => void;
+  /** Pooled: the tab showing this view, which its frame goes with. */
+  tabHash?: string;
   /** Pooled: the header's place for the actions of the display showing the app (`AppSlot`). */
   actionsBarRef?: (el: HTMLElement | null) => void;
   /** The page key on the app's own dock, if an agent opened it with one (`appDockAddress`). */
@@ -95,24 +93,6 @@ async function reloadIfAppChanged(src: string, reload: () => void): Promise<void
   if (seen !== undefined && seen !== version) reload();
 }
 
-/**
- * The dock a guest app asks the host to open, or null: `{type: 'flowpad:navigate', address: '/dock/…'}`
- * (only a `/dock/` address that parses is honoured — a guest navigates the app, never the window to
- * an arbitrary URL), or `{…, typeid}` — an entity, opened where its type lives, inside the current
- * project: the same rule an entity chip follows (`buildDockPointer`, then rebased onto the project).
- */
-export function guestNavigation(data: unknown, projectId?: string | null): DockPointer | null {
-  const message = data as { type?: unknown; address?: unknown; typeid?: unknown } | null;
-  if (message?.type !== 'flowpad:navigate') return null;
-  if (typeof message.typeid === 'string' && isTypeId(message.typeid)) {
-    const typeId = new TypeId(message.typeid);
-    const pointer = buildDockPointer({ type: typeId.type, id: typeId.id }, undefined);
-    return pointer ? DockPointer.rebaseAssetsOntoProject(pointer, projectId) : null;
-  }
-  if (typeof message.address !== 'string' || !message.address.startsWith('/dock/')) return null;
-  return tryParseDock(message.address);
-}
-
 /** The agent a guest app asks the host to open the chat of (`{type: 'flowpad:open-agent', agent}`), or null. */
 export function guestAgent(data: unknown): TypeId | null {
   const message = data as { type?: unknown; agent?: unknown } | null;
@@ -131,30 +111,6 @@ export function guestExternalUrl(data: unknown): string | null {
   return message?.type === OPEN_EXTERNAL_MESSAGE ? externalUrl(message.url) : null;
 }
 
-/**
- * The key this app VIEW runs with (`STATE_KEY_PARAM`). Normally none of its own: the frame then carries the
- * app's key, which never changes, so the view keeps one frame however often it is left and returned to. A key
- * an agent opened the app with becomes the view's for its life, once the server vouches for it; one the server
- * does not know is ignored. `checking` holds the frame while the first such key is asked about.
- */
-function useViewKey(dockKey: string | null | undefined): { key: string | undefined; checking: boolean } {
-  const [own, setOwn] = useState(() => (vouchedContext(dockKey) ? (dockKey ?? undefined) : undefined));
-  const [refused, setRefused] = useState<string>();
-  const candidate = dockKey && dockKey !== appPageKey() && dockKey !== own && dockKey !== refused ? dockKey : null;
-  useEffect(() => {
-    if (!candidate) return;
-    let live = true;
-    void probePageKey(candidate)
-      .then((answer) => !!answer.probed)
-      .catch(() => false)
-      .then((known) => live && (known ? setOwn : setRefused)(candidate));
-    return () => {
-      live = false;
-    };
-  }, [candidate]);
-  return { key: own, checking: !!candidate && !own };
-}
-
 export function AppDisplayViewer({
   artifactId,
   microAppId = null,
@@ -164,7 +120,7 @@ export function AppDisplayViewer({
   options,
   reloadKey,
   active = true,
-  onFrameSrc,
+  tabHash,
   actionsBarRef,
   stateKey: dockKey,
 }: AppDisplayViewerProps) {
@@ -183,7 +139,7 @@ export function AppDisplayViewer({
 
   // The key rides the frame's address, so the app's SDK holds it from its first call: the view's own, else
   // the app's page key. No key at all (a server that asks for none) leaves the address as the app serves it.
-  const viewKey = useViewKey(dockKey);
+  const viewKey = useViewKey(dockKey, endpointId ?? microAppId ?? artifactId ?? '');
   const src = viewKey.checking ? '' : withStateKey(appDisplay.src, viewKey.key);
 
   // The webapp asset behind what is shown — named by the address, or by the route serving it. Its lifecycle
@@ -204,10 +160,6 @@ export function AppDisplayViewer({
   useEffect(() => {
     if (active) void reloadIfAppChanged(src, () => frameRef.current?.refresh());
   }, [src, active]);
-
-  useEffect(() => {
-    if (src) onFrameSrc?.(src);
-  }, [src, onFrameSrc]);
 
   // An app the hub relays cannot run in this frame (`hub-relayed.ts`): it is offered in a tab of its own.
   const relayed = isHubRelayed(src);
@@ -241,7 +193,7 @@ export function AppDisplayViewer({
       if ((event.data as { type?: string } | null)?.type === SKIN_PLEASE_MESSAGE) return pushSkin();
       if (!frameRef.current?.isGuest(event.source)) return;
       const dock = guestNavigation(event.data, project?.id);
-      if (dock) return navigation.openDock(dock);
+      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true });
       const outside = guestExternalUrl(event.data);
       if (outside) return openExternal(outside);
       const agent = guestAgent(event.data);
@@ -357,6 +309,7 @@ export function AppDisplayViewer({
             endpoint={appDisplay.endpoint}
             testId="vibe-app-frame"
             src={src}
+            tabHash={tabHash}
             lifecycle={webappId && !servedFiles ? lifecycle : null}
           />
         </div>

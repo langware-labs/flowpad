@@ -39,7 +39,7 @@ from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import transcript_cache, turn_cut, worker_identity
+from flow_sdk.builtin.agentic_process import idle_rest, transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -110,11 +110,13 @@ from flow_sdk.transcript_analyzer.worker_status import (
     USER_INPUT_TOOLS,
     StatusDetail,
     WorkerStatus,
+    is_running,
     is_turn_over,
     running_background_tasks,
     wakes_the_agent,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
+from flow_sdk.utils.loop_locks import SharedReads
 from flow_sdk.utils.process_tree import CAN_KILLPG
 
 if TYPE_CHECKING:
@@ -131,6 +133,8 @@ if TYPE_CHECKING:
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
     from flow_sdk.transcript_analyzer import AgentTranscriptFile
     from flow_sdk.transcript_analyzer.counters import FocusedAsset
+    from flow_sdk.transcript_analyzer.entries import UserMessageEntry
+    from flow_sdk.transcript_streamer.streamer import TranscriptStreamer
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +159,8 @@ SHOW_TAG = "flow_show"
 # reference to running tasks, so without a strong ref here they could be
 # garbage-collected mid-flight. Tasks remove themselves on completion.
 _DETACHED_TASKS: set["asyncio.Task"] = set()
+
+_TRANSCRIPT_READS = SharedReads()
 
 #: Why a trigger's prompt did not reach its session: a worker runs it with no terminal attached.
 DETACHED_REASON = "Detached process"
@@ -554,6 +560,8 @@ _VALID_PERMISSION_MODES = frozenset({"plan", "default", "acceptEdits", "bypassPe
 # concurrent refresh-driven calls can't both run recovery on the same process.
 # Weak-valued, like ``_PROMPT_LOCKS``.
 _OPEN_LOCKS = new_registry()
+#: Sessions whose worker is ended now because nobody uses them (``rest``).
+_GOING_TO_REST: set[str] = set()
 
 #: Every field ``_perform_open`` mints during a launch. ``start_pty`` runs the
 #: launch on a DB-fresh copy (so two concurrent opens can't double-spawn), then
@@ -845,9 +853,13 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
             _last_turn_assistant_text,
             _last_turn_error_text,
         )
+        from flow_sdk.transcript_analyzer.entry import opens_turn  # noqa: PLC0415
 
-        transcript = await proc._caught_up_transcript()
+        transcript = await proc._caught_up_transcript(whole=False)
         entries = transcript.entries if transcript is not None else []
+        if transcript is not None and transcript.before.entries and not any(map(opens_turn, entries)):
+            # Taken up in the middle of this turn: what the agent said before that is only in the file.
+            entries = (await proc._caught_up_transcript()).entries
         text = _last_turn_assistant_text(entries)
         error_reason = _last_turn_error_text(entries)
     except Exception:  # noqa: BLE001 — the reply is a courtesy; the verdict does not depend on it
@@ -856,6 +868,8 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
     status_enum = proc.fetch_worker_status()
     if status_enum is None:
         status_enum = WorkerStatus.ERROR if ss.family(proc.status) == "error" else WorkerStatus.IDLE
+    if is_running(status_enum) and ss.is_interrupted(proc.status):
+        status_enum = WorkerStatus.INTERRUPTED  # killed mid-turn: its transcript never says so
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
@@ -972,6 +986,22 @@ _SHELL_COMMAND_LOCKS = new_registry()
 _last_shell_command: dict[str, tuple[str, float]] = {}
 
 
+def _resolve_transcript(process: Any) -> "tuple[Path | None, Any, Any]":
+    """``(path, format, descriptor)`` of a process's transcript as its driver names it now, for a stream that
+    follows it. The format picks the right parser of a vendor that has two; the descriptor carries the session id
+    a PTY worker may mint after Flowpad's own launch id, and ``derived``. The path may not exist yet."""
+    try:
+        desc = process.driver.transcript_descriptor(process)
+    except Exception:
+        desc = None
+    if desc is not None:
+        return desc.path, desc.format, desc
+    try:
+        return process.driver.transcript_path(process), None, None
+    except Exception:
+        return None, None, None
+
+
 class AgenticProcess(Entity):
     _api_visible = True
     type: str = APIField(default="agentic_process")
@@ -1012,6 +1042,8 @@ class AgenticProcess(Entity):
     #: A worker still runs this session with no terminal attached (``Shell.detached_workers``): not dead,
     #: so nothing may relaunch beside it. Refreshed by ``is_detached``.
     detached: bool = APIField(default=False)
+    #: Its worker was ended because nobody used the session (``idle_rest``); the next open or message starts it again.
+    resting: bool = APIField(default=False)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -2399,6 +2431,8 @@ class AgenticProcess(Entity):
             shell = await self.shell() if self.shell_id else None
             if shell is not None and not await shell.ensure_live_compute_node_binding():
                 return ApiFailResponse(message=f"Compute node not found for linked shell {shell.id}")
+            rested, self.resting = self.resting, False
+            reattach_changed = reattach_changed or rested
 
             if (self.status == ss.STARTING or ss.worker_up(self.status)) and self.shell_id:
                 # Reattach gate: both the PTY session AND the worker PID must be
@@ -2439,6 +2473,7 @@ class AgenticProcess(Entity):
             await self.get_project()
 
             process_assets = await self.prepare_process_assets()
+            await self.adopt_continued_session()
             cmd = self._finalized_restart_cli_options()
             self._apply_process_assets(cmd, process_assets, str(self.id))
 
@@ -2684,6 +2719,8 @@ class AgenticProcess(Entity):
                 except Exception:
                     logger.debug("recovered-event emit skipped", exc_info=True)
 
+            if rested:
+                logger.info("Session %s (%s) is back from its rest in %.1f s", self.id, self.name, time.monotonic() - t0)
             toplog.log(
                 "agentic_process.load",
                 "open done process=%s recovery=%s resume=%s ms=%.0f",
@@ -2816,31 +2853,8 @@ class AgenticProcess(Entity):
             return ApiSuccessResponse(data={"status": "stopped"})
 
         try:
-            from flow_sdk.builtin.shell import Shell
-
-            shell = await Shell.get_by_id(self.shell_id)
-            self._adopt_shell_tab_order(shell)
-
-            # Set flag so the PTY exit callback knows to preserve shell_id.
-            # Clear sidecar but NOT shell_id — shell entity stays alive for restart.
-            self.context_data = {**self.context_data, "_shell_exit_pending": True}
-            self.sidecar_shell_id = None
             self.apply_status(StatusEvent.EXIT_REQUESTED)
-            await self.save()
-
-            if shell:
-                await shell.stop()  # terminates worker + kills PTY, status=idle
-                logger.info("AgenticProcess %s: exited (shell entity %s preserved)", self.id, self.shell_id)
-            else:
-                logger.warning("AgenticProcess %s: Shell entity %s not found on exit", self.id, self.shell_id)
-
-            from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
-
-            cleanup(self)
-
-            self.apply_status(StatusEvent.WORKER_EXITED)
-            self.context_data = {k: v for k, v in self.context_data.items() if k != "_shell_exit_pending"}
-            await self.save()
+            await self._end_terminal_worker()
             logger.info(
                 "AgenticProcess %s: exited (session_id preserved: %s)",
                 self.id,
@@ -2861,6 +2875,53 @@ class AgenticProcess(Entity):
             self.apply_status(StatusEvent.CRASHED)
             await self.save()
             return ApiFailResponse(message=str(e))
+
+    async def _end_terminal_worker(self) -> None:
+        """End the PTY worker, keep the shell entity for the next start. The status goes on to closed only
+        when an exit was asked for (``closing``)."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
+        from flow_sdk.builtin.shell import Shell
+
+        shell = await Shell.get_by_id(self.shell_id)
+        self._adopt_shell_tab_order(shell)
+
+        # Set flag so the PTY exit callback knows to preserve shell_id.
+        # Clear sidecar but NOT shell_id — shell entity stays alive for restart.
+        self.context_data = {**self.context_data, "_shell_exit_pending": True}
+        self.sidecar_shell_id = None
+        await self.save()
+
+        try:
+            if shell:
+                await shell.stop()  # terminates worker + kills PTY, status=idle
+                logger.info("AgenticProcess %s: worker ended (shell entity %s preserved)", self.id, self.shell_id)
+            else:
+                logger.warning("AgenticProcess %s: Shell entity %s not found on exit", self.id, self.shell_id)
+            cleanup(self)
+            if self.status == ss.CLOSING:
+                self.apply_status(StatusEvent.WORKER_EXITED)
+        except BaseException:
+            self.resting = False  # it may still run
+            raise
+        finally:
+            self.context_data = {k: v for k, v in self.context_data.items() if k != "_shell_exit_pending"}
+            await self.save()
+
+    async def rest(self) -> bool:
+        """End the worker of a session nobody uses and leave the session as a restart of Flowpad would: its status,
+        tab and recording stay, and ``_perform_open`` starts it again. False when it is in use after all."""
+        key = str(self.id)
+        async with keyed_loop_lock(_OPEN_LOCKS, key):
+            _GOING_TO_REST.add(key)
+            try:
+                fresh = await AgenticProcess.get_by_id(self.id)
+                if fresh is None or idle_rest.keeps(fresh) or is_turn_busy(fresh):
+                    return False
+                fresh.resting = True
+                await fresh._end_terminal_worker()
+                return True
+            finally:
+                _GOING_TO_REST.discard(key)
 
     async def _enter_cli_mode(self) -> ApiSuccessResponse | ApiFailResponse:
         """Switch to CLI (headless) transport: kill the PTY worker, keep the session.
@@ -3311,7 +3372,9 @@ class AgenticProcess(Entity):
                     on_status(worker_status)
                 except Exception:  # noqa: BLE001
                     logger.debug("wait() status observer failed", exc_info=True)
-            if is_turn_over(worker_status) and not is_turn_busy(self, worker_status):
+            # A worker that was killed leaves its transcript mid-turn for good: the row says how it ended.
+            over = is_turn_over(worker_status) or ss.is_interrupted(self.status)
+            if over and not is_turn_busy(self, worker_status):
                 return
             if ss.is_session_error(self.status):
                 return
@@ -4212,6 +4275,7 @@ class AgenticProcess(Entity):
         target + ``placement``; the durable copy keeps ``last_shown`` the bare
         target with ``show_placement`` beside it — placement is a fact about NOW.
         Returns the placement, so the caller can say where the target went.
+        A page is shown with its state key, however it came to be shown (``navigate.with_state_key``).
 
         The payload is appended to ``context_data.display_stack`` (the show
         HISTORY, newest last) and mirrored to ``context_data.last_shown`` (the
@@ -4221,6 +4285,9 @@ class AgenticProcess(Entity):
         durable, so replaying a show older than the client would resurrect a tab
         the user deliberately closed.
         """
+        from flow_sdk.core.navigate import with_state_key  # noqa: PLC0415
+
+        payload = with_state_key(payload, self)
         shown_at = datetime.now(timezone.utc).isoformat()
         context = self.context_data if isinstance(self.context_data, dict) else {}
         # Read-modify-write against the freshest stack so concurrent shows don't
@@ -4291,7 +4358,9 @@ class AgenticProcess(Entity):
             if link:
                 # A link clicked in this process's text: resolved where the process
                 # lives, exactly as the same click opening a tab would be.
-                return await self._show_answer(await resolve_display_target(link=link, source=self, discover=True))
+                target = await resolve_display_target(link=link, source=self, discover=True)
+                # An address was opened by the person who clicked it, not by this session: its page asks for itself.
+                return await self._show_answer({**target, "state_key": None} if target.get("kind") == "url" else target)
             url = str(body.get("url") or "").strip()
             if url:
                 # A web page, not a link to anything local: the link resolver
@@ -5189,6 +5258,7 @@ class AgenticProcess(Entity):
             disallowed_tools=(self.cli_config or {}).get("disallowed_tools") or [],
             allowed_tools=(self.cli_config or {}).get("allowed_tools") or [],
             ignore_user_instructions=bool((self.cli_config or {}).get("ignore_user_instructions")),
+            ignore_user_env=bool((self.cli_config or {}).get("ignore_user_env")),
             **self._process_asset_context_kwargs(process_assets),
         )
 
@@ -5691,39 +5761,16 @@ class AgenticProcess(Entity):
         from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
             entry_to_flowdata,
         )
-        from flow_sdk.transcript_analyzer import AgentTranscriptFile
         from flow_sdk.transcript_analyzer.entry import EntryKind
+        from flow_sdk.transcript_analyzer.follow import FollowedTranscript
         from flow_sdk.transcript_analyzer.resolver import transcript_change_signature
 
         poll_interval = 0.3
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         worker_type = self.driver.name
 
-        # ── Transcript resolution + parsing strategy ────────────────────────
-        # Resolve (path, format, descriptor) via the driver so the right vendor
-        # parser is used (claude=jsonl, codex=rollout/stream,
-        # copilot=events/stream — a missing format hint silently picks the
-        # wrong parser for the dual-format vendors). Preserve the descriptor:
-        # its provider session id is also the authoritative identity that a
-        # PTY worker may mint after Flowpad's provisional launch id.
-        def _resolve_transcript() -> "tuple[Path | None, Any, Any]":
-            try:
-                desc = self.driver.transcript_descriptor(self)
-            except Exception:
-                desc = None
-            if desc is not None:
-                return desc.path, desc.format, desc
-            try:
-                return self.driver.transcript_path(self), None, None
-            except Exception:
-                return None, None, None
+        transcript = FollowedTranscript(worker_type, self.session_id or "")
 
-        # Read the FULL transcript and return its folded entries. We do NOT use
-        # the incremental ``parse_delta`` byte-offset path here: copilot (and
-        # any vendor that rewrites its session file rather than pure-appending)
-        # invalidates a cached byte offset, silently dropping the turn. Full
-        # reparse keyed off entry COUNT is immune to rewrites; we gate it on a
-        # (size, mtime) change so idle polls stay cheap.
         # The vendor writes an assistant message to its transcript only once that
         # message is COMPLETE, so the file is untouched for the whole time the
         # model is thinking, generating, or running a tool. Transcript silence is
@@ -5751,19 +5798,6 @@ class AgenticProcess(Entity):
                 # to transcript-only liveness rather than holding the turn open.
                 return None
 
-        def _read_entries(path: "Path", fmt: "Any") -> list:
-            try:
-                tf = AgentTranscriptFile(
-                    worker_type,
-                    path,
-                    session_id=self.session_id or "",
-                    transcript_format=fmt,
-                )
-                return list(tf.entries)
-            except Exception:
-                logger.exception("prompt-pty: transcript parse failed for %s", path)
-                return []
-
         # Session bookkeeping that is not part of the conversation. Skipped from
         # the live stream so the chat + dense chips show only "what the agent
         # did", not the system prompt / session-start markers (which otherwise
@@ -5771,31 +5805,29 @@ class AgenticProcess(Entity):
         _NOISE_KINDS = live_stream_noise_kinds()
 
         # Watermark BEFORE routing the message: a resumed/booted session already
-        # has entries on disk (history, session.start). Count them now so the
-        # loop streams only entries appended for THIS turn.
-        emitted = 0
-        wm_path, wm_fmt, wm_descriptor = _resolve_transcript()
-        wm_derived = bool(getattr(wm_descriptor, "derived", False))
-        if wm_path is not None and wm_path.exists():
-            emitted = len(_read_entries(wm_path, wm_fmt))
-        else:
-            wm_descriptor = None
+        # has entries on disk (history, session.start). ``_run_turn`` counts them
+        # first, so the loop streams only entries appended for THIS turn.
+        wm_path, wm_fmt, wm_descriptor = _resolve_transcript(self)
+        if wm_path is None or not wm_path.exists():
+            wm_path = wm_descriptor = None
 
         handler = StreamingResponseHandler()
 
         async def _run_turn() -> None:
-            nonlocal emitted
+            emitted = 0
             # Set when the turn's user message shows up in the transcript —
             # the submission signal the cold-boot nudge loop waits for.
             user_turn_landed = asyncio.Event()
             nudge_task: asyncio.Task | None = None
-            resolved_path: "Path | None" = wm_path if (wm_path and wm_path.exists()) else None
+            resolved_path: "Path | None" = wm_path
             resolved_fmt = wm_fmt
-            resolved_derived = wm_derived
+            resolved_derived = bool(getattr(wm_descriptor, "derived", False))
             last_sig: "tuple | None" = None
             last_pty_sig: "PtySignature | None" = None
             active_codex_turn_id: str | None = None
             try:
+                if resolved_path is not None:
+                    emitted = len(await transcript.entries(resolved_path, resolved_fmt, derived=resolved_derived))
                 async with lock:
                     # A PTY vendor can mint its own durable session id (Codex
                     # does). Adopt it as soon as the canonical descriptor is
@@ -5957,7 +5989,7 @@ class AgenticProcess(Entity):
                         # projection only grows when the driver rebuilds it, so
                         # watching its mtime alone would never advance.
                         if resolved_path is None or not resolved_path.exists() or resolved_derived:
-                            p, f, descriptor = _resolve_transcript()
+                            p, f, descriptor = _resolve_transcript(self)
                             resolved_derived = bool(getattr(descriptor, "derived", False))
                             if p is not None and p.exists():
                                 resolved_path, resolved_fmt = p, f
@@ -5970,7 +6002,9 @@ class AgenticProcess(Entity):
                             # Only reparse when the file actually changed.
                             if sig is not None and sig != last_sig:
                                 last_sig = sig
-                                entries = _read_entries(resolved_path, resolved_fmt)
+                                entries = await transcript.entries(
+                                    resolved_path, resolved_fmt, derived=resolved_derived
+                                )
                                 if len(entries) > emitted:
                                     last_activity = time.monotonic()
                                     provider_turn_complete = False
@@ -6226,7 +6260,7 @@ class AgenticProcess(Entity):
         from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
             entry_to_flowdata,
         )
-        from flow_sdk.transcript_analyzer import AgentTranscriptFile
+        from flow_sdk.transcript_analyzer.follow import FollowedTranscript
         from flow_sdk.transcript_analyzer.resolver import transcript_change_signature
 
         poll_interval = 0.3
@@ -6234,41 +6268,9 @@ class AgenticProcess(Entity):
         noise = live_stream_noise_kinds()
         handler = StreamingResponseHandler()
 
-        def _transcript_path() -> "tuple[Path | None, bool]":
-            """Return ``(path, derived)`` — see ``TranscriptDescriptor.derived``."""
-            try:
-                desc = self.driver.transcript_descriptor(self)
-            except Exception:
-                desc = None
-            if desc is not None:
-                return desc.path, desc.derived
-            try:
-                return self.driver.transcript_path(self), False
-            except Exception:
-                return None, False
-
-        def _read_entries(path: "Path") -> list:
-            """Full reparse keyed off entry COUNT — same choice the prompt
-            stream makes, because a vendor that rewrites its session file
-            (copilot) invalidates a cached byte offset and silently drops the
-            turn. Gated on a (size, mtime) change so idle polls stay cheap."""
-            try:
-                desc = self.driver.transcript_descriptor(self)
-            except Exception:
-                desc = None
-            try:
-                tf = AgentTranscriptFile(
-                    worker_type,
-                    path,
-                    session_id=self.session_id or "",
-                    transcript_format=desc.format if desc is not None else None,
-                )
-                return list(tf.entries)
-            except Exception:
-                logger.debug("observe-turn: transcript parse failed for %s", path, exc_info=True)
-                return []
-
-        path, derived = _transcript_path()
+        transcript = FollowedTranscript(worker_type, self.session_id or "")
+        path, fmt, descriptor = _resolve_transcript(self)
+        derived = bool(getattr(descriptor, "derived", False))
         # Where this stream starts.
         #
         # DEFAULT (no ``after_entry_id``) — watermark at open: the caller's pane
@@ -6291,7 +6293,9 @@ class AgenticProcess(Entity):
         # An UNKNOWN id degrades to the watermark-at-open default rather than
         # replaying from zero: a stale, rotated, or foreign id should behave like
         # today, never flood a pane with the whole session.
-        entries_at_open = _read_entries(path) if path is not None and path.exists() else []
+        entries_at_open = (
+            await transcript.entries(path, fmt, derived=derived) if path is not None and path.exists() else []
+        )
         emitted = len(entries_at_open)
         if from_start:
             # The client holds NOTHING of this session — it mounted before the transcript existed,
@@ -6321,14 +6325,15 @@ class AgenticProcess(Entity):
                     # A derived transcript is rebuilt by the driver, so it must
                     # be re-resolved every tick (see ``TranscriptDescriptor``).
                     if derived or path is None or not path.exists():
-                        p, _ = _transcript_path()
+                        p, p_fmt, p_descriptor = _resolve_transcript(self)
+                        p_derived = bool(getattr(p_descriptor, "derived", False))
                     else:
-                        p = path
+                        p, p_fmt, p_derived = path, fmt, derived
                     if p is not None and p.exists():
                         sig = transcript_change_signature(p)
                         if sig is not None and sig != last_sig:
                             last_sig = sig
-                            entries = _read_entries(p)
+                            entries = await transcript.entries(p, p_fmt, derived=p_derived)
                             fresh, emitted = entries[emitted:], max(emitted, len(entries))
                             for entry in fresh:
                                 if entry.kind in noise:
@@ -6489,7 +6494,7 @@ class AgenticProcess(Entity):
             logger.debug("AgenticProcess %s transcript_path: driver lookup failed", self.id, exc_info=True)
             return None
 
-    def _load_transcript(self, descriptor=None) -> "AgentTranscriptFile | None":
+    def _load_transcript(self, descriptor=None, *, prompts_only: bool = False) -> "AgentTranscriptFile | None":
         """Worker-agnostic transcript loader.
 
         Resolves the JSONL via the vendor driver and parses it through the
@@ -6511,6 +6516,7 @@ class AgenticProcess(Entity):
                 descriptor.path,
                 session_id=descriptor.session_id,
                 transcript_format=descriptor.format,
+                prompts_only=prompts_only,
             )
         except ValueError:
             # Parser DISPATCH failed — an unregistered worker/format, i.e. our
@@ -6576,6 +6582,18 @@ class AgenticProcess(Entity):
         if self.adopt_worker_session(live):
             await self.save()
 
+    async def adopt_continued_session(self) -> None:
+        """Before a launch, follow the conversation to the session its harness moved it to.
+
+        A move is followed while its worker runs (``adopt_live_session``). One made while nothing
+        followed it leaves the process on the old id, and ``--resume`` brings back the conversation
+        as it was before the move.
+        """
+        report = getattr(self.driver, "continued_session_id", None)
+        moved = await asyncio.to_thread(report, self) if report is not None and self.session_id else None
+        if moved and not await self._another_process_owns(moved) and self.adopt_worker_session(moved):
+            await self.save()
+
     async def _persist_transcript_session_id(self, descriptor) -> None:
         """Adopt a session id discovered in the on-disk transcript (PTY resume
         rotation). Routed through ``adopt_worker_session`` — the single owner
@@ -6602,8 +6620,7 @@ class AgenticProcess(Entity):
     async def transcript_action(self) -> ApiSuccessResponse | ApiFailResponse:
         """Generic transcript surface dispatched by sub-path.
 
-        Reads the transcript once via ``_current_transcript()`` (the streamer's
-        copy when one is live) and routes on the URL sub-path:
+        Reads what the sub-path needs, off the streamer's copy when one is live:
 
           * ``transcript/plan``   → resolve + persist + return latest plan.
           * ``transcript/prompts`` → return the user-prompt list.
@@ -6619,14 +6636,12 @@ class AgenticProcess(Entity):
 
         descriptor = self.transcript
         await self._persist_transcript_session_id(descriptor)
-        transcript = await self._caught_up_transcript(whole=sub_path is not TranscriptSubpath.PLAN)
-
         if sub_path is TranscriptSubpath.PLAN:
-            return await self._transcript_plan(transcript)
+            return await self._transcript_plan(await self._caught_up_transcript(whole=False))
         if sub_path in {TranscriptSubpath.PROMPT, TranscriptSubpath.PROMPTS}:
-            return self._transcript_prompts(transcript)
+            return self._transcript_prompts(await self._caught_up_prompts())
         if sub_path is TranscriptSubpath.FULL:
-            return self._transcript_full(transcript, descriptor)
+            return self._transcript_full(await self._caught_up_transcript(), descriptor)
         return ApiFailResponse(message=f"unknown transcript sub-path: {sub_path_raw!r}")
 
     async def _transcript_plan(
@@ -6715,10 +6730,7 @@ class AgenticProcess(Entity):
             logger.exception("AgenticProcess %s transcript/plan error: %s", self.id, e)
             return ApiFailResponse(message=str(e))
 
-    def _transcript_prompts(
-        self,
-        transcript: "AgentTranscriptFile | None",
-    ) -> ApiSuccessResponse:
+    def _transcript_prompts(self, prompts: "list[UserMessageEntry]") -> ApiSuccessResponse:
         """Return the user-prompt list straight from the transcript.
 
         Filters applied by ``AgentTranscriptFile.prompts`` (sidechain, empty,
@@ -6726,13 +6738,7 @@ class AgenticProcess(Entity):
         ``to_dict()`` envelope so the TS analyzer mirror's ``fromJson``
         factory can hydrate ``UserMessageEntry`` instances directly.
         """
-        if transcript is None:
-            return ApiSuccessResponse(data={"prompts": []})
-        return ApiSuccessResponse(
-            data={
-                "prompts": [e.to_dict() for e in transcript.prompts],
-            }
-        )
+        return ApiSuccessResponse(data={"prompts": [e.to_dict() for e in prompts]})
 
     def _transcript_full(
         self,
@@ -7018,7 +7024,7 @@ class AgenticProcess(Entity):
             BACKGROUND_TASKS_KEY, {"worker_started_at": started_at, "tasks": tasks} if tasks else None
         )
 
-    async def _note_in_context(self, key: str, value: dict | None) -> None:
+    async def _note_in_context(self, key: str, value: dict | int | None) -> None:
         """Write the one ``context_data`` key a hook reported (None removes it) and announce the row as it is then.
 
         Never a whole-row save: every other field on this copy may be older than the row, and the save
@@ -7079,7 +7085,12 @@ class AgenticProcess(Entity):
         if event is HookEventType.PRE_TOOL_USE:
             await self._note_pending_user_input(data.hook_data.get("raw_hook_data") or {})
         elif event is HookEventType.STOP:
-            await self._note_background_tasks(data.hook_data.get("raw_hook_data") or {})
+            raw = data.hook_data.get("raw_hook_data") or {}
+            idle_rest.note_turn_end(self.id)
+            await self._note_background_tasks(raw)
+            schedules = len(raw.get("session_crons") or [])
+            if schedules != (self.context_data or {}).get(idle_rest.SCHEDULES_KEY):
+                await self._note_in_context(idle_rest.SCHEDULES_KEY, schedules)
 
         payload = data.model_dump(mode="python")
         try:
@@ -7736,6 +7747,7 @@ class AgenticProcess(Entity):
             not self.hub_route  # a route row's hash belongs to the worker's own tier
             and not self._is_in_start_lifecycle()
             and ss.worker_up(self.status)
+            and not self.resting  # it starts with today's config
             and self.last_started_hash
         ):
             # Compare against a hash RECOMPUTED from the persisted snapshot,
@@ -7976,7 +7988,7 @@ class AgenticProcess(Entity):
         return ApiSuccessResponse(
             data={
                 "restart_required": self.restart_required,
-                "running": bool(self.shell_id) and ss.worker_up(self.status),
+                "running": bool(self.shell_id) and ss.worker_up(self.status) and not self.resting,
                 "worker_type": current.get("generic", {}).get("worker_type"),
                 "loaded": loaded,
                 "current": current,
@@ -8193,6 +8205,15 @@ class AgenticProcess(Entity):
         caller-less mechanism that acts on process rows (boot sweeps, drains,
         headless reuse, transcript routing): a route row has no local worker."""
         return [row for row in await cls.get_all(*args, **kwargs) if not row.hub_route]
+
+    @classmethod
+    async def of_shells(cls, shell_ids: Iterable[str]) -> list["AgenticProcess"]:
+        """The sessions of this machine that run in one of these terminals."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
+        ids = list(shell_ids)
+        match = ExpressionNode(op=QueryOp.IN, operands=["shell_id", ids])
+        return await cls.local_rows(entities_filter=QueryFilter(match=match)) if ids else []
 
     @classmethod
     async def adopt_route(cls, *, process_id: str, deployment, agent, owner=None) -> "AgenticProcess":
@@ -8564,7 +8585,7 @@ class AgenticProcess(Entity):
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
         return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(
-            self.status, pty_mode=bool(self.pty_mode)
+            self.status, pty_mode=bool(self.pty_mode), resting=self.resting
         )
 
     async def is_detached(self) -> bool:
@@ -8591,6 +8612,8 @@ class AgenticProcess(Entity):
 
     async def is_running(self) -> bool:
         """True when the Claude CLI worker process is actively running in the PTY."""
+        if str(self.id) in _GOING_TO_REST:
+            return False  # a prompt starts it again, once it is down (``_OPEN_LOCKS``), instead of being typed into it
         shell = await self.shell()
         if shell is None:
             return False
@@ -9668,12 +9691,35 @@ class AgenticProcess(Entity):
         streamer = self._transcript_streamer()
         if streamer is not None:
             return await streamer.read(fn)
-        transcript = await asyncio.to_thread(self._load_transcript)
+        transcript = await self._parsed_transcript()
         return fn(transcript) if transcript is not None else None
+
+    async def _parsed_transcript(self, *, prompts_only: bool = False) -> "AgentTranscriptFile | None":
+        """The file parsed off the loop from its first line. It belongs to whoever asked and is kept nowhere: it is
+        several times the file's size. Whoever asks the same at the same time shares one parse."""
+        return await _TRANSCRIPT_READS.get(
+            f"{self.id}:{prompts_only}", lambda: asyncio.to_thread(self._load_transcript, prompts_only=prompts_only)
+        )
 
     async def _caught_up_transcript(self, *, whole: bool = True) -> "AgentTranscriptFile | None":
         """The conversation, first catching the streamer up to the file on disk. Without ``whole``,
-        ``_current_transcript``: enough for a reader of its last lines or its last plan.
+        ``_current_transcript``: enough for a reader of its last lines or its last plan."""
+        streamer = await self._caught_up_streamer()
+        if streamer is not None and not (whole and streamer.transcript.before.offset):
+            return streamer.transcript
+        # Taken up at a checkpoint, or no streamer (a restored session before its first delta).
+        return await self._parsed_transcript()
+
+    async def _caught_up_prompts(self) -> "list[UserMessageEntry]":
+        """Every prompt of the conversation, as the file stands; never by keeping the whole of it."""
+        streamer = await self._caught_up_streamer()
+        if streamer is not None:
+            return await streamer.prompts()
+        transcript = await self._parsed_transcript(prompts_only=True)
+        return transcript.prompts if transcript is not None else []
+
+    async def _caught_up_streamer(self) -> "TranscriptStreamer | None":
+        """This session's streamer, first caught up to the file on disk.
 
         The streamer's copy only advances when the file watcher reports a change. A
         codex PTY rollout was seen whose streamer stopped at the header (2 entries)
@@ -9693,11 +9739,7 @@ class AgenticProcess(Entity):
                 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry  # noqa: PLC0415
 
                 await transcript_streamer_registry.notify_change(Path(path))
-            return await streamer.whole() if whole else streamer.transcript
-        if path is None:
-            return None
-        # No streamer (a restored session before its first delta): parse the whole file off the loop.
-        return await asyncio.to_thread(self._load_transcript)
+        return streamer
 
     def _collect_touched_from_transcript_tail(self) -> list[str]:
         """Files this turn wrote/edited, read from the transcript tail.
@@ -10236,8 +10278,7 @@ class AgenticProcess(Entity):
             seen.add(candidate)
             if get_claude_session(candidate) is not None:
                 return candidate
-            procs = await AgenticProcess.get_all()
-            parent = next((p for p in procs if p.session_id == candidate), None)
+            parent = await AgenticProcess.get_by_session_id(candidate)
             candidate = parent.context_data.get("resume_session_id") if parent else None
         return None
 

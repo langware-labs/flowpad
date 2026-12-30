@@ -24,6 +24,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgentOptions
 from flow_sdk.builtin.agentic_process.model_tiers import CLAUDE_MODEL_TIERS
+from flow_sdk.builtin.agentic_process.worker_identity import WORKER_IDENTITY_ENV
 from flow_sdk.config import PLATFORM_WIN32
 from flow_sdk.utils.semver import string2semver
 
@@ -131,6 +132,7 @@ class ClaudeAgentOptions(AgentOptions):
         allowed_tools: list[str] | None = None,
         ignore_user_instructions: bool = False,
         ignore_user_mcp_servers: bool = False,
+        ignore_user_env: bool = False,
     ) -> None:
         super().__init__(workdir=workdir, env_vars=env_vars)
         self.session_id = session_id
@@ -182,6 +184,9 @@ class ClaudeAgentOptions(AgentOptions):
         # From its agent's ``cli_options``: the launch carries the session's own MCP servers only, not the
         # owner's (``ProcessAssets._mcp_runtime`` makes it strict). Read off ``cli_config``; no flag of its own.
         self.ignore_user_mcp_servers = ignore_user_mcp_servers
+        # From its agent's ``cli_options``: the worker starts with no stored credential and nothing of the backend's
+        # environment but what the OS needs (``apply_worker_secret_env``, ``build_worker_spawn_env``). No flag of its own.
+        self.ignore_user_env = ignore_user_env
 
         # Auto-inject CLAUDE_PROJECT_DIR from workdir
         if workdir:
@@ -266,6 +271,10 @@ class ClaudeAgentOptions(AgentOptions):
         settings = dict(self.settings_json or {})
         if self.ignore_user_instructions:
             settings["claudeMdExcludes"] = _user_instruction_globs()
+        # A session moved to the background (left arrow) runs under Claude's one supervisor per machine, with the
+        # environment of the session that started it. Its settings move with it, so they say whose worker it is.
+        if identity := {name: self.env_vars[name] for name in WORKER_IDENTITY_ENV if name in self.env_vars}:
+            settings["env"] = {**(settings.get("env") or {}), **identity}
         if settings:
             flags.extend(["--settings", serialize_json_cli_value(settings)])
         if self.disallowed_tools:
@@ -355,7 +364,7 @@ class ClaudeAgentOptions(AgentOptions):
         "verbose",
         "effort",
     )
-    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions", "ignore_user_mcp_servers")
+    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions", "ignore_user_mcp_servers", "ignore_user_env")
     _COERCE = {
         "resume": bool,
         "debug": bool,
@@ -368,6 +377,7 @@ class ClaudeAgentOptions(AgentOptions):
         "allowed_tools": lambda v: list(v or []),
         "ignore_user_instructions": bool,
         "ignore_user_mcp_servers": bool,
+        "ignore_user_env": bool,
     }
 
 

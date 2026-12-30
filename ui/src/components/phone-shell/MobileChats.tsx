@@ -3,8 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { ArrowLeft, CircleHelp, Ellipsis, MessageSquare, Plus, Star } from 'lucide-react';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { isFavorite, processFor, useChatHistory } from '@src/components/chats-navigator/useChatHistory';
-import { useRailEntries } from '@src/components/collapsed-sidebar/collapsed-sidebar';
-import { sortNeedsYou } from '@src/components/collapsed-sidebar/NeedsYouMenu';
+import { sortNeedsYou } from '@src/components/needs-you/chat-items';
 import { WorkerIcon, pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@src/components/ui/sheet';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';
@@ -13,6 +12,7 @@ import { WORKER_LABELS, type WorkerHistoryEntry } from '@src/hooks/useWorkerHist
 import { defaultScopeFilter } from '@src/lib/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNeedsYouSessions } from '@src/store/session-queries';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 
 export function MobileChats() {
@@ -20,7 +20,7 @@ export function MobileChats() {
   const { navigation, currentDock } = useDockNavigation();
   const { project } = useProject();
   const { resumeInTerminal } = useResumeInTerminal();
-  const waiting = useRailEntries().find((entry) => entry.id === 'chats')?.needsYou ?? [];
+  const waiting = useNeedsYouSessions();
   const filters = useMemo(
     () => ({ scope: currentDock?.scopeFilter ?? defaultScopeFilter(project?.id ?? null), search: '' }),
     [currentDock, project?.id],

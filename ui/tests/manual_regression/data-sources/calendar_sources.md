@@ -29,10 +29,10 @@ test 4: one entry
 - [browser] refresh keeps it open; Back closes it; an unknown entry says it is no longer on the calendar
 
 test 5: answer an invitation
-- [browser] two meetings today not answered: the rail's Calendar counts 2
-- [browser] the bar says "2 pending events"; it lists the two by time, and a line opens its event; with none left the button is gone
-- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 1; still so after Refresh and a reload
-- [browser] No on the other: the counter is gone
+- [browser] not answered: two meetings today, one in two days, one in eight days. The rail's Calendar counts 3
+- [browser] the bar says "3 pending events"; it lists the three by time, each with its day, and a line opens its event; in Day, on that event's day
+- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 2; still so after Refresh and a reload
+- [browser] No on the other one of today: the counter says 1; with none left the counter and the button are gone
 
 test 6: what changes in Google changes here
 - [browser] one event renamed, one moved, one deleted, one added; Refresh shows exactly that, no duplicates

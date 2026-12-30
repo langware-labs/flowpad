@@ -62,12 +62,17 @@ function branch(name: string, props?: GraphNodePayload['properties']): TagBranch
   };
 }
 
-/** Stream Inbox definitions and their implied parents own the tree. The graph supplies only message bindings. */
-export function indexStreamInboxTags(
+export type Definition = Partial<
+  Pick<ITag, 'title' | 'description' | 'color' | 'status' | 'icon_key' | 'system'> & { id: string | null }
+>;
+
+/** The definitions and their implied parents own the tree. The graph supplies only what is on them: `type`, or all. */
+export function indexTagTree(
   root: string,
   rows: { name: string; depth: number }[],
-  byName: ReadonlyMap<string, ITag>,
+  byName: ReadonlyMap<string, Definition>,
   snapshot?: GraphPayload | null,
+  type?: string,
 ): TagIndex {
   function definition(name: string) {
     const row = byName.get(name);
@@ -92,29 +97,32 @@ export function indexStreamInboxTags(
     if (depth) tag.parent = name.slice(0, name.lastIndexOf('.'));
     tags.set(name, tag);
   }
-  return indexBranches(tags, snapshot ?? {}, root);
+  return indexBranches(tags, snapshot ?? {}, { root, type });
 }
+
+export const indexStreamInboxTags = (...[root, rows, byName, snapshot]: Parameters<typeof indexTagTree>) =>
+  indexTagTree(root, rows, byName, snapshot, 'flow_message');
 
 // Tag IDs in this projection are canonical paths, even for observed and implied tags.
 export function indexTags(payload: GraphPayload) {
   return indexBranches(new Map([['', branch('')]]), payload);
 }
 
-function indexBranches(tags: Map<string, TagBranch>, payload: GraphPayload, streamInboxRoot?: string) {
+function indexBranches(tags: Map<string, TagBranch>, payload: GraphPayload, own?: { root: string; type?: string }) {
   const root = tags.get('')!;
   const peers = new Map<string, TagBranch[]>();
   const items = new Map<string, GraphNodePayload>();
   for (const node of payload.nodes ?? []) {
     if (node.type === 'tag') {
-      if (!streamInboxRoot) tags.set(node.id, branch(node.id, node.properties));
-    } else if (!streamInboxRoot || node.type === 'flow_message') {
+      if (!own) tags.set(node.id, branch(node.id, node.properties));
+    } else if (!own?.type || node.type === own.type) {
       items.set(itemKey(node), node);
     }
   }
   for (const { from, to, kind } of payload.edges ?? []) {
-    const target = to.id === streamInboxRoot ? root : tags.get(to.id);
+    const target = to.id === own?.root ? root : tags.get(to.id);
     if (!target) continue;
-    if (kind === 'child' && !streamInboxRoot) target.parent = from.id;
+    if (kind === 'child' && !own) target.parent = from.id;
     if (kind === 'bound') {
       const item = items.get(itemKey(from));
       if (item) target.items.add(item);
@@ -165,14 +173,15 @@ export const rowTags = (row: { tags?: unknown; statement_doc?: Partial<Statement
 /**
  * Whether a row that just changed makes the snapshot wrong: it has other tags now, says something else in its
  * statements, or is gone (`row` is absent). Rows change all the time; most changes say nothing about tags.
+ * A snapshot of what is under `root` says nothing about a row's other tags.
  */
-export function outdates(index: TagIndex | undefined, at: GraphEndpoint, row?: object): boolean {
+export function outdates(index: TagIndex | undefined, at: GraphEndpoint, row?: object, root = ''): boolean {
   if (at.type === 'tag') return true;
   const known = index?.items.get(itemKey(at))?.properties;
   if (!row) return !!known;
   const { statement_doc } = row as { statement_doc?: StatementDoc };
   const doc = statement_doc?.blocks?.length ? statement_doc : undefined;
-  const now = new Set(rowTags(row));
+  const now = new Set(rowTags(row).filter((tag) => !root || tagIsWithin(tag, root)));
   const then = new Set(Array.isArray(known?.tags) ? known.tags : []);
   if (now.size !== then.size || [...now].some((tag) => !then.has(tag))) return true;
   return now.size > 0 && JSON.stringify(doc) !== JSON.stringify(known?.statement_doc);

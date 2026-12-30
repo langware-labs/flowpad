@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
@@ -22,6 +23,7 @@ from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
 from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
 from flow_sdk.schema.data_spec.contact_match_spec import SenderContactSpec
 from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
@@ -130,7 +132,7 @@ class SendRefused(ValueError):
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact",
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "needs_you_message", "untrusted_count", "blocked", "sender_contact",
      "required_app",
      # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
      "archived_at"}
@@ -224,6 +226,9 @@ class Conversation(ProjectedFields, Entity):
     owner: Optional[TypeId] = APIField(default=None, sharing=Sharing.PRIVATE)
     # Local Stream Inbox grouping only. This never changes containment, membership or sharing.
     parent_conversation_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
+    # How it was placed: the ``message-filing`` agent's answer, a person grouping it by hand, or the session
+    # that sent it with others (``stream_inbox.filing``). Set once; a filed conversation is never filed again by the agent.
+    filing: Optional[MessageFilingSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     # The channel this conversation replies through. Every conversation has one: born
     # ``flowpad`` (Flowpad's own chat, `conversation_channel.HOME_CHANNEL`), and adopted by
     # a data source's channel (``gmail``, ``slack``, ``helpdesk``) when the stream inbox
@@ -233,8 +238,7 @@ class Conversation(ProjectedFields, Entity):
     # page render the same badge; a hub row that never had one answers ``null``, which the mirror
     # skips, so it never blanks this. A conversation that stays on this machine keeps its own.
     # ``channel_source_id`` is a row in OUR database the conversation belongs to -- its data source, or (on the
-    # Automations channel) its automation's ``trigger-<id>``; ``page-access`` there is the one conversation of no
-    # automation (``server/page_access.py``) -- so it is PRIVATE.
+    # Automations channel) its automation's ``trigger-<id>`` -- so it is PRIVATE.
     channel: str = APIField(default=HOME_CHANNEL)
     channel_source_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE)
     # The driver behind the channel — two drivers can speak one channel (WhatsApp's Cloud API and an
@@ -326,9 +330,13 @@ class Conversation(ProjectedFields, Entity):
     #: ``is_archived()`` stored, so a paged stream inbox filters its views in the query. Projected beside
     #: ``is_unread`` by the same recompute (which every archive, unarchive and landing message triggers).
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    #: The message this conversation waits for the local user with, "" when it does not
+    #: (``stream_inbox.message_needing_you``): what the Messages "needs you" list holds and its counter counts.
+    #: Projected beside ``is_unread`` by the same recompute.
+    needs_you_message: str = APIField(default="", sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at) or required_app.refresh (required_app)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived/needs_you_message) or set_archived (archived_at) or required_app.refresh (required_app)"
     )
 
     @classmethod
@@ -407,6 +415,31 @@ class Conversation(ProjectedFields, Entity):
             raise ValueError("Parent conversation is unavailable in this Stream Inbox")
         if parent.parent_conversation_id:
             raise ValueError("A child conversation cannot have children")
+
+    async def set_stream_inbox_parent(
+        self, parent_id: str | None, someone_typeid: str, *, filing: Optional[MessageFilingSpec] = None
+    ) -> None:
+        """Group this conversation under ``parent_id``, move it there, or take it out (None): the one
+        writer of ``parent_conversation_id`` after creation. One level: a conversation dropped on a
+        child lands under that child's parent, and one that has children of its own cannot be grouped.
+        ``filing`` says who placed it; without it a person did this, and the agent leaves it alone."""
+        async with type(self).held(str(self.id)) as stored:
+            if stored is None:
+                raise ValueError("Conversation not found")
+            if parent_id is not None:
+                if parent_id == str(stored.id):
+                    raise ValueError("Invalid parent_conversation_id")
+                target = await Conversation.get_by_id(parent_id) if is_valid_entity_id(parent_id) else None
+                if target is not None and target.parent_conversation_id:
+                    parent_id = target.parent_conversation_id
+                if await Conversation.get_one({"parent_conversation_id": str(stored.id)}) is not None:
+                    raise ValueError("A conversation with children cannot be grouped")
+            previous, stored.parent_conversation_id = stored.parent_conversation_id, parent_id
+            await stored.validate_stream_inbox_parent(someone_typeid)
+            stored.filing = filing or stored.filing or MessageFilingSpec(by="person")
+            if previous != parent_id or filing is not None:
+                await stored.save(someone_typeid)
+        self.parent_conversation_id, self.filing = stored.parent_conversation_id, stored.filing
 
     def apply_field_updates(self, fields: dict):
         if "parent_conversation_id" in fields:
@@ -1536,6 +1569,14 @@ class Conversation(ProjectedFields, Entity):
             (t for t in self.context_of_type("micro_app", bucket="private") if (data.get(str(t)) or {}).get("role") == APP_ROLE["role"]),
             None,
         )
+
+    def app_page(self, app: str) -> Path:
+        """The place of ``app`` in this conversation, as ``FlowMessage.app_page`` is a message's: what it keeps lies beside
+        it. No page is ever written there; a conversation's app is run from its own file."""
+        from flow_sdk.core.webapp.nano import APP_FILE  # noqa: PLC0415
+        from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
+
+        return data_dir_for(self.get_type(), self.id) / "apps" / app / APP_FILE
 
     async def set_app(self, app: "Entity | TypeId | str | None", owner: Optional[TypeId | str] = None) -> None:
         """Show this conversation through ``app``, a web app whose page is a conversation app

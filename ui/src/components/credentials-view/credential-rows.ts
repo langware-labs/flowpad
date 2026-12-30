@@ -67,6 +67,8 @@ export interface DetectedGroup {
   path: string | null;
   /** The file's name — see `EnvFileEntry.name`. */
   name: string;
+  /** As the project declares it; null for a scope's own file. */
+  extraPath: string | null;
   keys: { key: string; line: number; spec?: CredentialManifestVar }[];
 }
 
@@ -104,6 +106,13 @@ export function envFilesOf(file: CredentialScopeFile): EnvFileEntry[] {
       detected: f.detected,
     })),
   ];
+}
+
+/** Whose env file it is, as a person reads it: `me` for their own, the project's name for its `.env.local`,
+ *  and the name with the path for a file the project declares. */
+export function envFileOwner(file: Pick<EnvFileEntry, 'scope' | 'extraPath'>, projectName: string, me: string): string {
+  if (file.scope === 'user') return me;
+  return file.extraPath ? `${projectName} · ${file.extraPath}` : projectName;
 }
 
 /** One row per declared credential: project first, then the user's; by title within. */
@@ -175,7 +184,7 @@ export function buildDetectedGroups(status: CredentialsStatus, includeDeclared =
           return { ...key, spec: { label, hint, required, secret, pattern, help_url } };
         });
         entry.detected.forEach((k) => earlier.add(k.key));
-        return { scope: entry.scope, projectId: entry.projectId, path: entry.path, name: entry.name, keys };
+        return { scope: entry.scope, projectId: entry.projectId, path: entry.path, name: entry.name, extraPath: entry.extraPath, keys };
       });
     })
     .filter((group) => group.keys.length > 0 || (includeDeclared && group.path !== null))

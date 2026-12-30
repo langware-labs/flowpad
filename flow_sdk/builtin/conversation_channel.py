@@ -70,6 +70,19 @@ AUTOMATIONS = ChannelSpec(
     app="conversation-automations",
 )
 
+#: The pages on this computer that asked to use Flowpad (``core/webapp/page_access.py``): one conversation, one message per
+#: page, written by Flowpad itself. It opens on its table of who has access. Local only.
+APP_ACCESS = ChannelSpec(
+    name="app_access",
+    title="App access",
+    icon_name="AppWindow",
+    home=True,
+    transport=ChannelTransport.FLOWPAD,
+    address_kind=AddressKind.FLOWPAD,
+    app="conversation-app-access",
+    opens_on_app=True,
+)
+
 #: Remote control: the owner talking to the Flowpad Assistant on this machine from another device
 #: (``core/compute/remote_control_chat``). One conversation per machine, so everything done remotely is read
 #: here. Local only -- this row never goes to the hub.
@@ -85,7 +98,7 @@ REMOTE_CONTROL = ChannelSpec(
 #: The channel every conversation is born with.
 HOME_CHANNEL = FLOWPAD.name
 
-_BUILT_IN = {spec.name: spec for spec in (FLOWPAD, CHAT_API, DIAGNOSIS, AUTOMATIONS, REMOTE_CONTROL)}
+_BUILT_IN = {spec.name: spec for spec in (FLOWPAD, CHAT_API, DIAGNOSIS, AUTOMATIONS, APP_ACCESS, REMOTE_CONTROL)}
 
 
 def class_speaking(channel: str) -> type[MessageChannel] | None:
@@ -143,4 +156,4 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
     )
 
 
-__all__ = ["AUTOMATIONS", "CHAT_API", "DIAGNOSIS", "HOME_CHANNEL", "REMOTE_CONTROL", "channel_spec"]
+__all__ = ["APP_ACCESS", "AUTOMATIONS", "CHAT_API", "DIAGNOSIS", "HOME_CHANNEL", "REMOTE_CONTROL", "channel_spec"]

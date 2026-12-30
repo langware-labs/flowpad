@@ -204,12 +204,14 @@ async def then(input: PreparedAutomation, *, context) -> ReturnedValue:
 
     trigger = context.trigger
     inputs = dict(input.inputs)
+    about: dict = {}
     if context.event is not None:
         inputs[EVENT_KEY] = context.event.model_dump(mode="json")
     if input.state is not None:
         subject = for_target(input.subject_target)
         inputs[input.scope_key] = input.state
         if subject is not None:
+            about = {"project_id": await subject.project_id(input.state), "brief": subject.brief(input.state)}
             launch = subject.launch_context(input.state)
             verdict = input.verdict
             inputs[LAUNCH_KEY] = launch.model_copy(
@@ -228,7 +230,7 @@ async def then(input: PreparedAutomation, *, context) -> ReturnedValue:
                 }
             )
     try:
-        answer = await run_then(trigger, inputs=inputs, scope_key=input.scope_key, context=context)
+        answer = await run_then(trigger, inputs=inputs, scope_key=input.scope_key, context=context, **about)
     except Exception as exc:
         answer = ReturnedValue.not_yet(f"then: {exc}")
     from flow_sdk.builtin.trigger import _failure_of

@@ -46,6 +46,14 @@ class Seen(StrEnum):
     NEVER = "never"
 
 
+class ReadState(StrEnum):
+    """Whether the channel says what the account's owner has read at the provider."""
+
+    NONE = "none"  # it does not say
+    ARRIVAL = "arrival"  # each message says so as it arrives (``MessageData.read``)
+    FOLLOWED = "followed"  # and a later change there reaches us (``ReadData``)
+
+
 class Link(StrEnum):
     ITEM = "item"  # every item carries the provider's own URL
     FORMULA = "formula"  # ``permalink()`` builds one from the ids
@@ -118,7 +126,12 @@ class ChannelCapabilitiesSpec(CapabilitiesSpec):
     reactions_out: bool
     #: Reactions one person keeps on a message: 1 = a new one replaces; 0 = any number, or none at all.
     reactions_per_actor: int = Field(ge=0)
+    #: What is read, or marked unread, here can be written to the provider (``ReadMarking``).
     read_marking: bool
+    read_state: ReadState
+    #: A pull leaves a message the owner has not read unread at the provider. ``False`` only when reading there cannot
+    #: avoid marking it, nor put it back.
+    keeps_unread: bool
     #: A send comes back as a record of its own.
     echoes_sends: bool
     calls: Calls
@@ -150,6 +163,7 @@ __all__ = [
     "History",
     "Link",
     "People",
+    "ReadState",
     "Seen",
     "Threads",
 ]

@@ -27,12 +27,17 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.file_choices_spec import FileChoices
+from flow_sdk.utils.loopback import is_loopback
+from flow_sdk.values import title_of
 
 
 class DisplayTargetKind(StrEnum):
@@ -54,10 +59,20 @@ class DisplayTargetNotFound(LookupError):
     """A well-formed typeid that resolves to no entity."""
 
 
+class SeveralFiles(DisplayTargetNotFound):
+    """A file link more than one file answers. Not found, unless the caller can ask which (``choices``)."""
+
+    def __init__(self, name: str, choices: FileChoices):
+        super().__init__(f"{len(choices.files)} files are named {name}")
+        self.choices = choices
+
+
 def runs_a_page(target: dict) -> bool:
-    """Web editors, apps and HTML files run a page with the showing session's state key."""
+    """Web editors, apps, HTML files and pages on this computer run with the showing session's state key."""
     path = str(target.get("path") or "").lower()
     kind = target.get("kind")
+    if kind == DisplayTargetKind.URL:
+        return is_loopback(urlsplit(str(target.get("url") or "")).hostname)
     return bool(target.get("editor_typeid")) or kind == DisplayTargetKind.APP or (
         kind == DisplayTargetKind.VFS and path.endswith((".html", ".htm"))
     )
@@ -112,6 +127,8 @@ async def resolve_display_target(
             # entity target, and `editorForType('shell')` is undefined — the
             # display would silently fall back to the empty preview.
             return shell_target(entity)
+        if entity.get_type() == "micro_app" and entity.place and not entity.is_file_backed():
+            return await resolve_display_target(path=entity.place)  # it is its page (or its folder), wherever that is shown
         if entity.get_type() == "micro_app":
             # An app is not an editable document either: it is RUN. Routed to the
             # app dock so `flow show typeid micro_app-<id>` and a click on the
@@ -161,6 +178,8 @@ async def resolve_display_target(
         target = {"kind": DisplayTargetKind.VFS, "path": resolved}
         if os.path.isdir(resolved):
             target["is_dir"] = True  # else it opens as an empty file with its PARENT listed
+        elif title := await asyncio.to_thread(title_of, resolved):
+            target["name"] = title  # the file's name says nothing of what it shows
         return target
 
     if artifact_id:
@@ -283,8 +302,6 @@ def _asset_lookup_paths(resolved: str) -> list[str]:
     must also try the parent directory. The registry says which names are a
     folder type's main document (``SchemaRegistry.main_file_owners``).
     """
-    from pathlib import Path  # noqa: PLC0415
-
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     p = Path(resolved)

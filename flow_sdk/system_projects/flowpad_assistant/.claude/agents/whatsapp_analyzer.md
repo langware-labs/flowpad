@@ -54,8 +54,17 @@ members, or opens "Group info"), record nothing from it and go on.
 A row whose last activity is a call, a photo or a sticker counts by its time
 like any other row.
 
-Opening a chat marks it as read on WhatsApp. So open only the chats you are
-going to record, one at a time, and never open one twice.
+Look at a chat's row BEFORE you open it: the unread badge says how many of the
+contact's messages the account's owner has not read. The newest that many of the contact's
+messages get `"read": false`, the contact's older ones `"read": true`; no badge
+→ all `true`, a badge with no number → the newest one is `false`. Your own
+messages get no `read`. Never mark a chat as read or unread yourself.
+
+Open only the chats you are going to record, one at a time, and never open one
+twice.
+
+Never press a key in the page, not even Escape: close a menu or a panel with its
+own button, or by clicking outside it.
 
 For each chat:
 
@@ -137,12 +146,12 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567", "mine": False,
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567", "mine": False, "read": True,
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly",
      "reactions": [{"emoji": "👍", "mine": True}]},
     {"conversation": "972541234567", "title": "Dana Levi", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},
-    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567", "mine": False,
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567", "mine": False, "read": False,
      "date": "2026-11-20", "time": "23:59", "text": "", "files": ["~/Downloads/wa-3f9a1c0b77de.jpg"]},
 ]
 json.dump(observed, open("/tmp/wa_observed.json", "w"), ensure_ascii=False)

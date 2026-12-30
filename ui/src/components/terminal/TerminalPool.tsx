@@ -112,7 +112,7 @@ function PooledPanels({ snapshot, hostedKey }: { snapshot: TerminalPoolSnapshot;
 }
 
 /**
- * The narrowing of I6: an agent whose process has ENDED (stopped / failed) has no PTY left to
+ * The narrowing of I6: an agent whose process has ENDED (stopped / failed / resting) has no PTY left to
  * follow, so its pooled terminal — xterm, sync session, the panel's whole tree — is given back
  * as soon as its tab is not the one shown: the process ends behind another tab, or the user
  * leaves a tab whose process already ended. The tab, its URL and its chip stay; the next visit
@@ -135,7 +135,7 @@ const ReleaseWhenEnded = memo(function ReleaseWhenEnded({
   shown: boolean;
 }) {
   const { data: process } = useEntity<AgenticProcess>(new TypeId(AgenticProcess.type, processId));
-  const ended = !!process?.status && isEnded(process.status) && !process.isHeadless;
+  const ended = !!process?.status && (isEnded(process.status) || process.resting) && !process.isHeadless;
   useEffect(() => {
     if (ended && !shown) terminalPool.release(tabHash);
   }, [ended, shown, tabHash]);

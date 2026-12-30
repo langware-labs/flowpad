@@ -41,6 +41,7 @@ export interface StatusCarrier {
   ptyMode?: boolean | null;
   visible?: boolean | null;
   session_id?: string | null;
+  resting?: boolean | null;
 }
 
 const ERROR_TURN = 'error.turn';
@@ -107,11 +108,11 @@ export function workerUp(s: StatusCarrier | string | null | undefined): boolean 
   return fam === 'working' || fam === 'waiting' || fam === 'ready' || isTurnError(s);
 }
 
-/** An OS worker exists or is coming up / going down. A chat session has one only during a turn. */
+/** An OS worker exists or is coming up / going down. A chat session has one only during a turn, and a resting one has given it up. */
 export function hasWorker(s: StatusCarrier): boolean {
   const status = statusOf(s);
   if (status === SessionStatus.STARTING || status === SessionStatus.CLOSING) return true;
-  return ptyOf(s) ? workerUp(s) : isWorking(s);
+  return ptyOf(s) ? workerUp(s) && !s.resting : isWorking(s);
 }
 
 export function isStartable(s: StatusCarrier | string | null | undefined): boolean {

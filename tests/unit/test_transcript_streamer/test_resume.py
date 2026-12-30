@@ -94,7 +94,7 @@ async def test_only_the_new_lines_are_read_and_delivered(tmp_path, monkeypatch, 
     assert len(fed) - (len(_LINES) - stood) < 250, "it read more than the last lines again"
     streamer = registry.get_streamer_by_path(path)
     assert ProcessCounters.from_transcript(streamer.transcript) == ProcessCounters.from_transcript(live)
-    assert [e.id for e in (await streamer.whole()).entries] == [e.id for e in live.entries]
+    assert [p.id for p in await streamer.prompts()] == [p.id for p in live.prompts]
 
 
 @pytest.mark.asyncio

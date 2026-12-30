@@ -275,6 +275,10 @@ async def test_each_group_is_a_row_and_disconnects_alone_here_and_at_the_hub(hub
     assert (await _stored(user, LOCAL_CREDENTIALS_NAME))["access_token"] == "files-token-1", "Drive stays"
     assert coverage(await _list_connection_specs_local(), PROVIDER, [], "mail")[0] == "missing"
 
+    # A second removal returns 404. Only mail's status confirms it is gone.
+    assert (await disconnect_oauth_provider(user, PROVIDER, "mail")).success
+    assert DEFAULT_HUB in hub.held
+
 
 async def test_a_group_the_hub_does_not_list_is_refused_before_any_consent(hub, user):
     refused = await _handle_auth(

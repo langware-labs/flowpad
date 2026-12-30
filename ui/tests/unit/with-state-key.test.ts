@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 
 describe('withStateKey', () => {
   it('adds the key as the state query, ahead of any fragment', () => {

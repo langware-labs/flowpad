@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type DataSource, SourceItem } from '@sdk';
 import { toEntry } from '@src/components/calendar-view/calendar-entries';
@@ -50,7 +51,7 @@ it('removes a failed invitation but never repeats an invitation sent before link
   };
   vi.mocked(sendInvite).mockRejectedValueOnce(new Error('send failed')).mockResolvedValue({ conversationId: 'chat', messageId: 'message' });
   const created = vi.fn();
-  render(<NewEventDialog calendar={calendar as unknown as DataSource} start={at(16, 12)} onCreated={created} onClose={vi.fn()} />);
+  render(<NewEventDialog calendar={calendar as unknown as DataSource} start={at(16, 12)} onCreated={created} onClose={vi.fn()} />, { wrapper: MemoryRouter });
   fireEvent.change(screen.getByTestId('new-event-title'), { target: { value: 'Review' } });
   fireEvent.click(screen.getByText('Add guest'));
   fireEvent.click(screen.getByTestId('new-event-create'));

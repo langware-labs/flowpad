@@ -45,8 +45,8 @@ def _gated_app() -> Starlette:
 
 @pytest.fixture
 def token(local_gate):
-    """A created local token, plus a client for the gated app."""
-    client = TestClient(_gated_app(), base_url="http://localhost:9007")
+    """A created local token, plus a client for the gated app, connecting from this machine."""
+    client = TestClient(_gated_app(), base_url="http://localhost:9007", client=("127.0.0.1", 50000))
     client.get("/")  # first request creates the file
     return client, local_gate.read_text(encoding="utf-8")
 
@@ -112,6 +112,25 @@ def test_direct_open_grant_is_refused(token, headers):
 
     assert response.status_code == 403
     assert "set-cookie" not in response.headers
+
+
+def test_no_direct_open_grant_to_a_network_peer_naming_localhost(token):
+    """Host and Sec-Fetch headers are the caller's own words: a backend listening beyond loopback
+    must not hand its token to a peer that writes ``Host: localhost``."""
+    _, value = token
+    remote = TestClient(_gated_app(), base_url="http://localhost:9007", client=("10.0.0.5", 1234))
+
+    response = remote.get("/", headers=DIRECT_OPEN)
+
+    assert response.status_code == 403
+    assert value not in response.headers.get("set-cookie", "")
+
+
+def test_direct_open_from_this_machine_over_a_dual_stack_socket_passes(token):
+    _, value = token
+    own = TestClient(_gated_app(), base_url="http://localhost:9007", client=("::ffff:127.0.0.1", 50000))
+
+    assert value in own.get("/", headers=DIRECT_OPEN).headers["set-cookie"]
 
 
 def test_no_direct_open_grant_through_a_public_url(local_gate):

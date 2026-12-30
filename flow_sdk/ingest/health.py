@@ -5,7 +5,9 @@ that scope; ``transient_error`` never does.** A source whose credential expired
 or whose feed URL is not XML cannot be fixed by trying again, so retrying it
 every minute forever is pure waste and hides the real state behind a spinner. A
 5xx or a connection reset is retried at the ordinary cadence — the cadence *is*
-the retry rate, and no backoff ladder is introduced on top of it.
+the retry rate, and no backoff ladder is introduced on top of it. One transient
+failure ends as ``config_error``: a read its limit stopped several times in a row
+(``sync._read_stopped``), which would only stop the same way again.
 
 Unrecognised failures classify as transient. Guessing "permanent" on an error we
 have not seen before would silently stop a working source.

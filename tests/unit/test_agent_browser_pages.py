@@ -8,6 +8,7 @@ import json
 import socket
 import subprocess
 import time
+import urllib.request
 
 import pytest
 
@@ -64,8 +65,8 @@ def _open(port: int, url: str) -> str:
 _LOADED = 'new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r()))'
 
 
-def _ask(ws, method: str, **params) -> dict:
-    ws.send(json.dumps({"id": 1, "method": method, "params": params}))
+def _ask(ws, method: str, session: str = "", **params) -> dict:
+    ws.send(json.dumps({"id": 1, "method": method, "params": params, **({"sessionId": session} if session else {})}))
     return next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1 or "Crashed" in m.get("method", ""))
 
 
@@ -134,8 +135,6 @@ async def test_a_channel_keeps_one_tab_reused_run_after_run(managed, site):
 @pytest.mark.long  # ~1s: starts a real browser
 def test_a_run_with_its_own_tab_sees_only_that_tab(window):
     """Through ``one_tab_cdp`` the browser lists one page: the run's. Playwright MCP then has nothing to select."""
-    import urllib.request
-
     from websockets.sync.client import connect
 
     from flow_sdk.core.one_tab_cdp import OneTab
@@ -147,6 +146,47 @@ def test_a_run_with_its_own_tab_sees_only_that_tab(window):
         ws.send(json.dumps({"id": 1, "method": "Target.getTargets"}))
         pages = next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1)["result"]["targetInfos"]
     assert [p["targetId"] for p in pages if p["type"] == "page"] == [mine]
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+@pytest.mark.parametrize("quiet", [True, False])
+def test_a_quiet_run_s_page_sees_nobody_at_it(window, quiet):
+    """The page asks as it loads and then listens, the way a messenger decides whether an open chat is being read. A
+    click reaches it all the same. The control is what a run that is not quiet gets."""
+    from websockets.sync.client import connect
+
+    mine = _open(window, "data:text/html,<script>had = [document.hasFocus()];"
+                 "for (const t of ['mousemove', 'keydown', 'click']) addEventListener(t, () => had.push(t), {once: true})</script>")
+    with connect(f"ws://127.0.0.1:{window}/devtools/page/{mine}") as ws:
+        while _ask(ws, "Runtime.evaluate", expression="typeof had")["result"]["result"].get("value") != "object":
+            time.sleep(0.02)  # still the blank page every tab starts on
+    with connect(agent_browser._endpoint(window, mine + (agent_browser.QUIET if quiet else ""))) as run:
+        session = _ask(run, "Target.attachToTarget", targetId=mine, flatten=True)["result"]["sessionId"]
+        _ask(run, "Emulation.setFocusEmulationEnabled", session, enabled=True)
+        _ask(run, "Page.reload", session)
+        _ask(run, "Runtime.evaluate", session, expression=_LOADED, awaitPromise=True)
+        _ask(run, "Input.dispatchMouseEvent", session, type="mouseMoved", x=20, y=20)
+        _ask(run, "Input.dispatchKeyEvent", session, type="keyDown", key="Escape")
+        for press in ("mousePressed", "mouseReleased"):
+            _ask(run, "Input.dispatchMouseEvent", session, type=press, x=20, y=20, button="left", clickCount=1)
+        had = _ask(run, "Runtime.evaluate", session, expression="had", returnByValue=True)["result"]["result"]["value"]
+    assert had == ([False, "click"] if quiet else [True, "mousemove", "keydown", "click"])
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_a_tab_that_only_just_opened_is_made_quiet(window):
+    """The browser reloads at once, ahead of what a page still opening has yet to hear: it came back with somebody at it."""
+    from websockets.sync.client import connect
+
+    from flow_sdk.core.one_tab_cdp import OneTab
+
+    with urllib.request.urlopen(f"http://127.0.0.1:{window}/json/version", timeout=2) as resp:
+        upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
+    for _ in range(3):
+        mine = _open(window, "data:text/html,<title>mine</title>")
+        assert OneTab(upstream, mine, quiet=True).start()
+        with connect(f"ws://127.0.0.1:{window}/devtools/page/{mine}") as ws:
+            assert _ask(ws, "Runtime.evaluate", expression="document.hasFocus()")["result"]["result"]["value"] is False
 
 
 @pytest.mark.long  # ~1s: starts a real browser
@@ -404,3 +444,16 @@ def test_a_launch_of_the_window_always_names_its_profile(tmp_path):
     (tmp_path / "Local State").write_text('{"profile": {"last_used": "Profile 1"}}')
     for os_name in ("mac", "linux", "windows"):
         assert "--profile-directory=Profile 1" in agent_browser._front_launch(exe, str(tmp_path), "", os_name)
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_a_window_that_does_not_answer_is_not_started_again(window, tmp_path):
+    """Its profile is open but it is not on the port asked: a second start would only add a blank tab to it
+    (a headless window shows none, so the refusal is what is checked)."""
+    from flow_sdk.core import browser_drivers
+    from flow_sdk.core.own_browsers import OwnBrowser
+
+    own = OwnBrowser(driver=browser_drivers.INTERNAL, name="t", app="", folder=tmp_path, profile=tmp_path, port=_free_port())
+
+    with pytest.raises(agent_browser.AgentBrowserError, match="BROWSER_NOT_ANSWERING"):
+        agent_browser._start(own)

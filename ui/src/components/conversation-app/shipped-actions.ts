@@ -11,6 +11,7 @@ import {
   helpRequestHeld,
   helpRequestReport,
   helpRequestShare,
+  isValidEntityId,
   Issue,
   ProcessKind,
   Project,
@@ -20,6 +21,7 @@ import {
   type FlowMessage,
   type IssueManualStatus,
 } from '@sdk';
+import { pageAccess } from '@sdk/apps/page-access';
 import { resolveFixPointer } from '@src/components/asset-counters/issue-counters';
 import { openWikiModal } from '@src/components/wiki-tip';
 import { entityDock } from '@src/lib/hub-page-url';
@@ -27,6 +29,9 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
 import { mostRecentProcess } from '@src/utils/process-recency';
 import type { Action, ActionContext } from './actions';
+import { IN_WINDOW_MS } from '@src/lib/focused-for';
+
+const DECISIONS = ['approve', 'reject', 'remove'] as const;
 
 const MOVES: readonly IssueManualStatus[] = ['in_progress', 'closed', 'open'];
 
@@ -127,4 +132,15 @@ export const SHIPPED_APP: Record<string, Action> = {
   },
   'it.open_machine': ({ message }, args) => openMachine(message(args.message)),
   'it.about': () => openWikiModal('IT Enabled'),
+
+  // Every page that asked since Flowpad started, and everything let in before. Null: this window is itself a page that was let in, and only
+  // Flowpad's own window answers.
+  'page_access.state': () => pageAccess.list(),
+  'page_access.decide': ({ focusedFor }, args) => {
+    const decision = DECISIONS.find((one) => one === args.decision);
+    const id = String(args.request);
+    if (!decision || !isValidEntityId(id)) throw new Error(`No such answer: ${String(args.decision)} ${id}`);
+    if (decision === 'approve' && focusedFor() < IN_WINDOW_MS) throw new Error(t`Read the request first, then approve it.`);
+    return pageAccess.decide(id, decision);
+  },
 };

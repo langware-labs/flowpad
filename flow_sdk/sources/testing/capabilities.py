@@ -11,6 +11,7 @@ from flow_sdk.sources.capabilities import (
     History,
     Link,
     People,
+    ReadState,
     Seen,
     Threads,
 )
@@ -47,6 +48,8 @@ def no_capabilities(**changes: Any) -> ChannelCapabilitiesSpec:
             "reactions_out": False,
             "reactions_per_actor": 0,
             "read_marking": False,
+            "read_state": ReadState.NONE,
+            "keeps_unread": False,
             "echoes_sends": False,
             "calls": Calls.NONE,
             **changes,

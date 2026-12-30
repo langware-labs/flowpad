@@ -36,8 +36,8 @@ import { $prose, callCommand } from '@milkdown/utils';
 import type { MilkdownPlugin } from '@milkdown/ctx';
 import type { Ctx } from '@milkdown/ctx';
 import type { EditorState } from '@milkdown/prose/state';
-import { TextSelection } from '@milkdown/prose/state';
-import type { MarkType } from '@milkdown/prose/model';
+import { Selection, TextSelection } from '@milkdown/prose/state';
+import type { MarkType, Node as PMNode, ResolvedPos } from '@milkdown/prose/model';
 import type { EditorView } from '@milkdown/prose/view';
 import { dataContext, VFSPath, type TypeId } from '@sdk';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
@@ -238,6 +238,8 @@ interface MilkdownEditorProps {
   onBlockTagChange?: (from: string, to: string) => void;
   /** Saves what is not saved yet: a tag is about to be renamed in every file, this one too. */
   onBeforeTagRename?: () => Promise<unknown>;
+  /** Sends a block's prompt to the chat beside the document (`FenceHostServices.askChat`). */
+  onAskChat?: FenceHostServices['askChat'];
   /**
    * Optional outer ref that mirrors the internal editor instance. Lets host
    * components (e.g. the wiki toolbar) issue ProseMirror transactions like
@@ -1127,6 +1129,14 @@ function ChangeBox({
 
 // ── Editor inner ──────────────────────────────────────────────────────────────
 
+/** Where the caret goes when the whole text is replaced: the same block, as far in. Left to itself it ends up in the last one, and a block with the caret in it shows its code. */
+function sameCaret(was: ResolvedPos, doc: PMNode): Selection {
+  const block = was.index(0);
+  if (block >= doc.childCount) return Selection.atStart(doc);
+  const within = Math.min(was.pos - was.posAtIndex(block, 0), doc.child(block).nodeSize - 1);
+  return Selection.near(doc.resolve(doc.resolve(0).posAtIndex(block, 0) + within));
+}
+
 /** Reads the project's blocks for as long as it is rendered. */
 function BlockFeed({ project, onRead }: { project: string | null; onRead: (index: BlockIndex | undefined) => void }) {
   const { data } = useBlocks({ project });
@@ -1152,6 +1162,7 @@ function MilkdownEditorInner({
   docTags,
   onPickTag,
   onPickBlock,
+  onAskChat,
 }: MilkdownEditorProps & {
   onPickTag?: FenceHostServices['pickTag'];
   onPickBlock: BlockLinks['pick'];
@@ -1204,6 +1215,7 @@ function MilkdownEditorInner({
     openTag: (tag) =>
       navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' }).withOption('project', projectId)),
     openBlock: (tag) => navigation.openDock(DockPointer.forBlockBrowser(tag).withOption('project', projectId)),
+    askChat: onAskChat,
   };
   // The project's blocks are read while a card on screen shows links.
   const [showsLinks, setShowsLinks] = useState(false);
@@ -1329,6 +1341,9 @@ function MilkdownEditorInner({
                   pick: onPickBlock,
                 }
               : undefined,
+            get askChat() {
+              return hostServicesRef.current.askChat;
+            },
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
@@ -1586,7 +1601,8 @@ function MilkdownEditorInner({
         const newDoc = parser(displayContent);
         if (!newDoc) return;
         const { state } = view;
-        view.dispatch(state.tr.replaceWith(0, state.doc.content.size, newDoc.content));
+        const tr = state.tr.replaceWith(0, state.doc.content.size, newDoc.content);
+        view.dispatch(tr.setSelection(sameCaret(state.selection.$head, tr.doc)));
       });
       lastEmittedRef.current = displayContent;
     } catch (err) {
@@ -1689,6 +1705,7 @@ export function MilkdownEditor({
   docTags,
   onBlockTagChange,
   onBeforeTagRename,
+  onAskChat,
   scrollKey,
   landAtTag,
   onLanded,
@@ -2019,6 +2036,7 @@ export function MilkdownEditor({
             commentLayer={commentLayer}
             projectId={projectId}
             docTags={docTags}
+            onAskChat={onAskChat}
             onPickTag={
               onBlockTagChange &&
               ((anchor, tag, onPick) =>

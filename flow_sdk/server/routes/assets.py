@@ -138,20 +138,6 @@ async def get_shown_types():
     })
 
 
-@router.get("/api/v1/assets/nano-app")
-async def get_nano_app(path: str = Query(..., description="Absolute path of an .html file.")):
-    """The nano-app the file is, as ``{typeid, title, icon, icon_pack}``; ``null`` for any other file."""
-    from flow_sdk.builtin.file import nano_app_file  # noqa: PLC0415
-
-    found = await nano_app_file(path)
-    if found is None:
-        return JSONResponse(content={"status": "SUCCESS", "data": None})
-    file, app = found
-    return JSONResponse(content={"status": "SUCCESS", "data": {
-        "typeid": str(file.typeid), "title": app.title or app.name, "icon": app.icon, "icon_pack": app.icon_pack,
-    }})
-
-
 @router.get("/api/v1/assets/markdown-files")
 async def list_markdown_files(
     root: str = Query(..., description="Absolute filesystem path of the vault root to walk."),

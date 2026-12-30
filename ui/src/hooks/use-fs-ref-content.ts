@@ -45,6 +45,8 @@ export interface FsRefContentState {
   save: () => Promise<void>;
   /** Reload content from disk (discards unsaved changes) */
   reload: () => void;
+  /** Change the file as it is on disk now, one change after the other: for a view that edits parts of it, not a buffer. */
+  change: (edit: (text: string) => string) => Promise<void>;
 }
 
 interface Options {
@@ -241,6 +243,23 @@ export function useFSRefContent(fsRef: FsRef | null, options?: Options): FsRefCo
     setReloadTrigger((n) => n + 1);
   }, []);
 
+  // ── Change ────────────────────────────────────────────────────────────────
+  const changing = useRef<Promise<unknown>>(Promise.resolve());
+  const change = useCallback(
+    (edit: (text: string) => string) => {
+      const next = changing.current.then(async () => {
+        if (!fsRef) return;
+        const text = edit(await fsRef.read());
+        await fsRef.write(text);
+        setRemoteContent(text);
+        setContentState(text);
+      });
+      changing.current = next.catch(() => undefined);
+      return next;
+    },
+    [fsRef],
+  );
+
   // ── Debounced autosave ────────────────────────────────────────────────────
   // Uses setTimeout (not setInterval) — the cleanup cancels the previous timer
   // on every content change, so only the last change in a burst triggers a save.
@@ -266,5 +285,6 @@ export function useFSRefContent(fsRef: FsRef | null, options?: Options): FsRefCo
     recreate,
     save,
     reload,
+    change,
   };
 }

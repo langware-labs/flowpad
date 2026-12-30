@@ -144,7 +144,9 @@ class FlowCalendarSource(EventChannel, CollectionSource, EntryAnswering, Mutable
         self._require_writable()
         self._key_of(origin)
 
-    async def answer_entry(self, target: CloudOrigin, answer: CalendarAnswer) -> SourceItemSpec:
+    async def answer_entry(
+        self, target: CloudOrigin, answer: CalendarAnswer, *, whole_series: bool = False
+    ) -> SourceItemSpec:
         self._require_writable()
         key, kept = await self._entry(target)
         if kept.my_answer is None:

@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro';
-import { isInvitation } from '@src/components/calendar-view/calendar-entries';
 import { eventOf, PARTSTAT } from '@src/components/calendar-view/entry-event';
 import type { EventInvite } from '@src/components/calendar-view/event-invite';
 import { useAnswerEvent, useOwnEvent } from '@src/components/calendar-view/use-calendar';
@@ -14,8 +13,8 @@ import type { IcsEvent } from '@src/components/ics-viewer/parse-ics';
  */
 export function EventInviteCard({ invite }: { invite: EventInvite }) {
   const { t } = useLingui();
-  const { entry, source } = useOwnEvent(invite.event_id);
-  const answerEvent = useAnswerEvent();
+  const { entry, source, spec } = useOwnEvent(invite.event_id);
+  const answerFor = useAnswerEvent();
   const start = new Date(invite.start);
   const end = new Date(invite.end);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
@@ -36,15 +35,11 @@ export function EventInviteCard({ invite }: { invite: EventInvite }) {
         recurring: false,
         method: '',
       };
+  const answer = entry && answerFor(entry, source, spec);
   return (
     <div className="ms-10 mt-1 max-w-md" data-testid="event-invite" data-event={invite.event_id}>
       <EventCard event={event} />
-      {entry && source && isInvitation(entry) && (
-        <AnswerRow
-          answer={PARTSTAT[entry.data.my_answer ?? 'none']}
-          onAnswer={(value) => answerEvent(source, entry, value)}
-        />
-      )}
+      {answer && <AnswerRow answer={PARTSTAT[entry.data.my_answer ?? 'none']} onAnswer={(value) => answer(value)} />}
     </div>
   );
 }

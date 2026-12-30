@@ -139,11 +139,12 @@ def worker_up(status: str | None) -> bool:
     return family(status) in ("working", "waiting", "ready") or is_turn_error(status)
 
 
-def has_worker(status: str | None, *, pty_mode: bool) -> bool:
-    """An OS worker exists or is coming up / going down. A chat session has one only during a turn."""
+def has_worker(status: str | None, *, pty_mode: bool, resting: bool = False) -> bool:
+    """An OS worker exists or is coming up / going down. A chat session has one only during a turn, and a ``resting``
+    one has given it up (``idle_rest``)."""
     if status in (STARTING, CLOSING):
         return True
-    return worker_up(status) if pty_mode else is_working(status)
+    return worker_up(status) and not resting if pty_mode else is_working(status)
 
 
 def is_startable(status: str | None) -> bool:

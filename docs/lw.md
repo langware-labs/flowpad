@@ -285,7 +285,9 @@ The editor draws each block as a card ([renderable-fences.md](renderable-fences.
   **References** tab, and what must be built its **Requirements** tab; each has a counter and is
   there only when the block has any. Each statement carries its number in the block, the same on
   every tab. A file location
-  written inside an issue is drawn as a chip: the file's name, the whole path on hover. The block's tag is
+  written inside an issue is drawn as a chip: the file's name, the whole path on hover. **Analyze**, beside the
+  Issues heading, has the chat beside the doc check those issues against today's code and update them in the block
+  (only them); a doc that is not in Vibe enters it first. The block's tag is
   a chip at the end of the tab row (its last part; the whole tag on hover).
 - **Exceptions.** An icon beside a statement's state says how many exceptions it has; a click opens the
   list under the sentence. In Editor mode each one is edited and deleted there and a new one is added

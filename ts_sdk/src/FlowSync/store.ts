@@ -30,7 +30,7 @@ import {
   RestApiMessage,
 } from '../websocket';
 import { FlowData, FlowDataAttribute, FlowDataSource } from '../flow_processing';
-import { STATE_HEADER, stateKey } from '../page-state';
+import { STATE_HEADER, stateKey } from '../apps/page-key';
 import { toplog } from '../services/toplog';
 import { getUtmParams } from '../utils/utm';
 import { emitEntityTag } from './entity.onTag';

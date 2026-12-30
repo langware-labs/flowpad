@@ -1,5 +1,6 @@
+import { openTabHashes, tabManager } from '@sdk';
 import { VISIBILITY_MESSAGE, VISIBILITY_PLEASE_MESSAGE } from '@sdk/apps/host';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
 interface PersistentIframeProps {
   src: string;
@@ -8,10 +9,10 @@ interface PersistentIframeProps {
   sandbox?: string;
   /** Which browser features the guest may ask for (camera, clipboard, …). Read once, like `sandbox`. */
   allow?: string;
+  /** The tab this page is shown in: the frame goes with the last tab that showed it. */
+  tabHash?: string | null;
   className?: string;
   testId?: string;
-  onLoad?: () => void;
-  onError?: (error: Error) => void;
 }
 
 export interface PersistentIframeHandle {
@@ -60,8 +61,6 @@ class IframeRegistry {
   private static instance: IframeRegistry;
   private iframes = new Map<string, HTMLIFrameElement>();
   private containers = new Map<string, HTMLDivElement>();
-  private loadingStates = new Map<string, boolean>();
-  private errorStates = new Map<string, boolean>();
   private ownerTargets = new Map<string, Map<IframeOwner, HTMLElement>>();
   private activeOwners = new Map<string, IframeOwner>();
   private resizeObservers = new Map<string, ResizeObserver>();
@@ -70,6 +69,8 @@ class IframeRegistry {
   // unmounts its frame while the app is down remounts it with the key already advanced, and a
   // component-local "last key" would then see no change and re-reveal the parked error page.
   private loadedKeys = new Map<string, unknown>();
+  // The tabs that showed each frame, for a frame that belongs to tabs.
+  private tabs = new Map<string, Set<string>>();
 
   static getInstance(): IframeRegistry {
     if (!IframeRegistry.instance) {
@@ -100,18 +101,18 @@ class IframeRegistry {
    * A `testId` names the frame that is CURRENTLY on screen, so exactly one
    * iframe may carry it.
    *
-   * The registry is keyed by `src` and deliberately never destroys an entry —
-   * it parks dead frames so an app that recovers does not re-reveal Chrome's
-   * error page. The consequence is that every distinct `src` for the same slot
+   * The registry is keyed by `src` and, while a tab that showed it is open, only
+   * parks an entry: an app that recovers does not re-reveal Chrome's error page.
+   * The consequence is that every distinct `src` for the same slot
    * (a reload nonce, a re-show that rebuilds the URL) leaves another parked
    * iframe behind, and each was stamped with the same `data-testid`. The
-   * parked ones stay in the body portal forever, so the testid accumulates
+   * parked ones stay in the body portal, so the testid accumulates
    * duplicates: `[data-testid="vibe-app-frame"]` resolved to two elements, one
    * of them a retired frame nobody can see.
    *
-   * Stripping the id from the losers keeps parking intact (the frame, its load
-   * state and its guest document are untouched) while making the id mean what
-   * it says. A parked frame that becomes current again is re-stamped by
+   * Stripping the id from the losers keeps parking intact (the frame and its
+   * guest document are untouched) while making the id mean what it says. A
+   * parked frame that becomes current again is re-stamped by
    * `getOrCreateIframe`, which claims it back.
    */
   private claimTestId(testId: string, owner: HTMLIFrameElement): void {
@@ -131,13 +132,7 @@ class IframeRegistry {
 
   getOrCreateIframe(
     src: string,
-    config: {
-      onLoad?: () => void;
-      onError?: (error: Error) => void;
-      testId?: string;
-      sandbox?: string;
-      allow?: string;
-    },
+    config: { testId?: string; sandbox?: string; allow?: string },
   ): { iframe: HTMLIFrameElement; container: HTMLDivElement } {
     const key = src;
 
@@ -156,33 +151,6 @@ class IframeRegistry {
       iframe.setAttribute('sandbox', config.sandbox ?? APP_SANDBOX);
       const allow = config.allow ?? APP_ALLOW;
       if (allow) iframe.allow = allow;
-
-      // Set initial loading state
-      this.loadingStates.set(key, true);
-      this.errorStates.set(key, false);
-
-      const loadTimeout = setTimeout(() => {
-        console.warn('iframe load timeout', key);
-        this.loadingStates.set(key, false);
-        this.errorStates.set(key, true);
-        config.onError?.(new Error(`Failed to load iframe: ${src}`));
-      }, 20000);
-
-      // Add event listeners
-      iframe.onload = () => {
-        clearTimeout(loadTimeout);
-        this.loadingStates.set(key, false);
-        this.errorStates.set(key, false);
-        config.onLoad?.();
-      };
-
-      iframe.onerror = () => {
-        console.warn('iframe error', key);
-        clearTimeout(loadTimeout);
-        this.loadingStates.set(key, false);
-        this.errorStates.set(key, true);
-        config.onError?.(new Error(`Failed to load iframe: ${src}`));
-      };
 
       iframe.src = src;
 
@@ -234,7 +202,7 @@ class IframeRegistry {
     this.positionCleanups.delete(src);
   }
 
-  private activateIframe(src: string, targetElement: HTMLElement, owner: IframeOwner): boolean {
+  private activateIframe(src: string, targetElement: HTMLElement, owner: IframeOwner): void {
     const container = this.containers.get(src);
 
     if (container && targetElement) {
@@ -272,34 +240,17 @@ class IframeRegistry {
         window.removeEventListener('scroll', handleScroll);
         window.removeEventListener('resize', handleScroll);
       });
-
-      return true;
     }
-    return false;
   }
 
-  showIframeAt(src: string, targetElement: HTMLElement, owner: IframeOwner): boolean {
+  showIframeAt(src: string, targetElement: HTMLElement, owner: IframeOwner): void {
     this.getOrCreateIframe(src, {});
 
-    // Already active over this exact target — the observers/listeners are in
-    // place, so skip teardown-and-rebuild, but refresh geometry synchronously
-    // in case the target's ancestor just returned from display:none parking.
-    if (this.activeOwners.get(src) === owner && this.ownerTargets.get(src)?.get(owner) === targetElement) {
-      this.updateIframePosition(src, targetElement);
-      const container = this.containers.get(src);
-      if (container && container.className !== SHOWN_CLASS) {
-        container.className = SHOWN_CLASS;
-        this.tellVisibility(src);
-      }
-      return true;
-    }
-
     const targets = this.ownerTargets.get(src) ?? new Map<IframeOwner, HTMLElement>();
-    targets.delete(owner);
     targets.set(owner, targetElement);
     this.ownerTargets.set(src, targets);
 
-    return this.activateIframe(src, targetElement, owner);
+    this.activateIframe(src, targetElement, owner);
   }
 
   private hideContainer(src: string): void {
@@ -337,6 +288,26 @@ class IframeRegistry {
 
     this.activeOwners.delete(src);
     this.hideContainer(src);
+    this.releaseOfClosedTabs([src]);
+  }
+
+  belongsToTab(src: string, tabHash: string): void {
+    this.tabs.set(src, (this.tabs.get(src) ?? new Set()).add(tabHash));
+    // From the first such frame on: a page that shows none loads no tab list.
+    tabManager.start();
+    tabManager.subscribe(this.tabsChanged);
+  }
+
+  private readonly tabsChanged = () => this.releaseOfClosedTabs([...this.tabs.keys()]);
+
+  /** Free the hidden frames no open tab showed. One on screen (its tab closes before the view leaves) goes when it is hidden. */
+  private releaseOfClosedTabs(srcs: string[]): void {
+    if (!tabManager.isHydrated()) return; // an empty list before that is not "every tab closed"
+    const open = openTabHashes(tabManager.getSnapshot());
+    for (const src of srcs) {
+      const tabs = this.tabs.get(src);
+      if (tabs && !this.activeOwners.has(src) && ![...tabs].some((tab) => open.has(tab))) releaseFrame(src);
+    }
   }
 
   repositionActive(): void {
@@ -346,14 +317,6 @@ class IframeRegistry {
         this.updateIframePosition(src, target);
       }
     }
-  }
-
-  getLoadingState(src: string): boolean {
-    return this.loadingStates.get(src) ?? false;
-  }
-
-  getErrorState(src: string): boolean {
-    return this.errorStates.get(src) ?? false;
   }
 
   cleanup(src: string): void {
@@ -368,9 +331,8 @@ class IframeRegistry {
 
     this.containers.delete(src);
     this.iframes.delete(src);
-    this.loadingStates.delete(src);
-    this.errorStates.delete(src);
     this.loadedKeys.delete(src);
+    this.tabs.delete(src);
   }
 
   /** Reload the frame when it is asked for under a key other than the one it was loaded with. */
@@ -418,11 +380,7 @@ export function reloadOnNewEpoch(src: string, epoch: number | undefined, reload:
   if (seen !== undefined && seen !== epoch) reload();
 }
 
-/**
- * Free the frame kept for `src` — its guest document, its load state and its epoch. For the owner
- * of a view's lifetime (the app pool, when the view's tab closes); a display that merely unmounts
- * parks its frame instead.
- */
+/** Free the frame kept for `src`: its guest document and its epoch. A display that merely unmounts parks it instead. */
 export function releaseFrame(src: string): void {
   registry.cleanup(src);
   shownAtEpoch.delete(src);
@@ -439,13 +397,9 @@ export function repositionActiveFrames(): void {
 }
 
 const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProps>(
-  ({ src, cacheKey, sandbox, allow, testId, onLoad, onError }, ref) => {
+  ({ src, cacheKey, sandbox, allow, tabHash, testId }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const ownerRef = useRef<IframeOwner>(Symbol('persistent-iframe-owner'));
-    const [, forceUpdate] = useState({});
-
-    // Force re-render to get updated loading/error states
-    const triggerUpdate = useCallback(() => forceUpdate({}), []);
 
     // NOTE: there used to be a pre-flight availability probe here --
     // `fetch(src, { redirect: 'manual' })`, treating `status >= 400` as "not
@@ -454,8 +408,7 @@ const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProp
     // alive or refusing connections. It therefore reported "available"
     // unconditionally, and its `catch` for connection-refused was unreachable.
     // Availability is decided by the app's lifecycle record (`useAppLifecycle`), which the backend keeps
-    // from its own probes. This component is purely the
-    // mechanism: it mounts a frame and reports load state.
+    // from its own probes.
     const refreshIframe = useCallback(() => {
       registry.refresh(src);
     }, [src]);
@@ -475,61 +428,21 @@ const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProp
       registry.syncKey(src, cacheKey);
     }, [cacheKey, src]);
 
-    // Get current iframe states
-    const isIframeLoading = registry.getLoadingState(src);
-    const isIframeError = registry.getErrorState(src);
-
-    const showIframe = useCallback(() => {
-      if (containerRef.current && !isIframeError) {
-        registry.showIframeAt(src, containerRef.current, ownerRef.current);
-        triggerUpdate();
-      }
-    }, [src, isIframeError, triggerUpdate]);
-
-    const hideIframe = useCallback(() => {
-      registry.hideIframe(src, ownerRef.current);
-      triggerUpdate();
-    }, [src, triggerUpdate]);
-
     // Initialize iframe when component mounts
     useEffect(() => {
-      const config = {
-        onLoad: () => {
-          onLoad?.();
-          triggerUpdate();
-        },
-        onError: (error: Error) => {
-          onError?.(error);
-          triggerUpdate();
-        },
-        testId,
-        sandbox,
-        allow,
-      };
+      registry.getOrCreateIframe(src, { testId, sandbox, allow });
+    }, [src, testId, sandbox, allow]);
 
-      registry.getOrCreateIframe(src, config);
-    }, [src, onLoad, onError, testId, sandbox, allow, triggerUpdate]);
-
-    // Auto-show iframe when ready and container is available
     useEffect(() => {
-      if (!isIframeError && !isIframeLoading && containerRef.current) {
-        showIframe();
-      }
-    }, [isIframeError, isIframeLoading, showIframe]);
+      if (tabHash) registry.belongsToTab(src, tabHash);
+    }, [src, tabHash]);
 
-    // Hide iframe when there's an error
+    // Shown from the start, loaded or not: waiting for the load left a page hidden when another display opened its frame.
     useEffect(() => {
-      if (isIframeError) {
-        hideIframe();
-      }
-    }, [isIframeError, hideIframe]);
-
-    // Handle component unmount
-    useEffect(() => {
-      return () => {
-        hideIframe();
-      };
-    }, [hideIframe]);
+      const owner = ownerRef.current;
+      registry.showIframeAt(src, containerRef.current!, owner);
+      return () => registry.hideIframe(src, owner);
+    }, [src]);
 
     // Renders nothing of its own: this component is the MECHANISM (a registry-
     // parked iframe positioned over this slot), not a surface. Loading and error

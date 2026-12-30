@@ -84,9 +84,12 @@ export async function dockForScopeEntry(
 }
 
 /** A tab's dock as the UI class. `Tab.dockPointer` is the parsed stored JSON —
- *  hydrate it, or callers chaining `withOption` (`withHomePage`) throw on a plain object. */
-export function tabDock(tab: Tab | null | undefined): DockPointer | null {
-  return tab?.dockPointer ? new DockPointer(tab.dockPointer) : null;
+ *  hydrate it, or callers chaining `withOption` (`withHomePage`) throw on a plain object.
+ *  With `host`, the tab's address inside that host tab. */
+export function tabDock(tab: Tab | null | undefined, host?: Tab): DockPointer | null {
+  const dock = tab?.dockPointer ? new DockPointer(tab.dockPointer) : null;
+  const session = host?.dockPointer?.pointer;
+  return dock && session ? dock.nestedInVibe(session) : dock;
 }
 
 /**
@@ -102,8 +105,7 @@ export function resumeDock(tab: Tab | null | undefined, tabs: readonly Tab[]): D
     (best, c) => (at(c) > (best ? at(best) : at(tab)) ? c : best),
     null,
   );
-  const childDock = tabDock(child);
-  return childDock ? childDock.nestedInVibe(dock.pointer) : dock;
+  return tabDock(child, tab) ?? dock;
 }
 
 /**

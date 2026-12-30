@@ -186,6 +186,16 @@ an error there. If a genuinely dead PTY is briefly shown as ready (`running` and
 not `busy`), typing into it relaunches it via `--resume` (the prompt path), so it
 fails safe.
 
+**A session nobody uses rests** (`idle_rest.py`). After two awake hours in which a
+Claude session ran no turn, got no key and was on no screen, its worker is ended.
+The row keeps its status and says `resting`: the session stays in "Needs you", and
+is what a restart leaves. The watchdog leaves it alone, and the page gives its
+hidden panel back. Opening the tab or a message starts it again (`_perform_open`,
+with `--resume`). `idle_rest.keeps` lists what keeps a worker: a turn, a question,
+background work, schedules of its own (`/loop`, `CronCreate`; the `Stop` hook names
+them), a queued prompt, text typed and not sent. The backend log has a line when a
+session rests, with the memory it held, and one when it is back.
+
 ## 5. Broadcast seams
 
 `_flush_transcript_change` (`agentic_process.py`) runs after a debounce on any
@@ -255,10 +265,10 @@ suggestions. Four parts, each usable alone:
 | run | `builtin/agentic_process/recap_run.py` — `write_recap(process)` | Digests the END of the transcript (`transcript_analyzer/recap.py`, no model, any worker) and has the shipped `recap` agent (small model, one reply) write the value. The agent runs in `<instance>/recap-runs` — outside every project — and its row, records and transcript are deleted when it answered. |
 | trigger | `builtin/agentic_process/recap_trigger.py` | `_project_status` — the one place `needs_you` is decided — calls `note(...)`. Needs you → one run per session (at most `MAX_RUNS` at once); no longer needs you (a prompt, a dismiss, a new turn) → the run is cancelled and the stored recap cleared. A result is stored only if the session still needs its person in the same status. Off until the server starts it; at startup it also recaps what already waits. |
 | storage | `AgenticProcess.recap` | Written only by the trigger (one field, then `notify_updated`); a whole-row save keeps the stored value. |
-| display | `ui/src/components/session-recap/SessionRecap.tsx` | `RecapSummary` and `RecapSuggestions`, placed by the surface that shows them. The "Needs you" menu is the first. |
+| display | `ui/src/components/needs-you/chat-items.tsx` | The summary is the session's line on the ["needs you" list](../needs-you.md), each suggestion one of its answers. |
 
 A suggestion is a fast prompt: `label` is the button, `description` is the message sent
-to the session when it is clicked. In the menu a click dismisses the item and sends it.
+to the session when it is clicked. On the list a click dismisses the item and sends it.
 `flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.
 
 ## 9. What cut a turn
@@ -273,6 +283,11 @@ abort line as a stopped one, and a Copilot or opencode terminal ended from outsi
 | Flowpad quit or restarted; the next start finds the session mid-turn | `ready.interrupted.app_closed` |
 | the worker was ended from outside | `ready.interrupted.process_closed` |
 | Exit, a tab close, or a quit typed in the terminal | `closed`, with `turn_cut: true` |
+
+A session cut by Flowpad closing goes on by itself at the next start: when it is a person's session (shown
+as one, or its tab is still open) and was not dismissed, it is sent "Flowpad restart took place, Continue"
+(`resume_cut_sessions` in `server/pty_recovery.py`), which starts it when it is stopped. A background run
+(never shown, no tab) is not.
 
 A terminal worker that lives on without its turn was stopped by its person. One that is gone is judged by its
 exit callback: exit code 0 is a quit only when a key was typed just before. A plain `ready.interrupted` has no

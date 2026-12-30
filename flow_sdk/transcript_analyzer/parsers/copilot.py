@@ -92,6 +92,7 @@ def _tool_or_skill_entry(*, tool_name: str, tool_use_id: str, tool_input: dict, 
 
 class CopilotParser:
     worker_type = "copilot"
+    rewrites_file = True
 
     def __init__(self, session_id: str = "") -> None:
         self.session_id = session_id

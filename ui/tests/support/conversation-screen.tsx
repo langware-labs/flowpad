@@ -52,7 +52,12 @@ export function openConversation(
     message_ids: JSON.stringify(rows.map((m) => ({ id: m.id, type: FlowMessage.type, ts: m.created_date }))),
     ...conversation,
   };
+  let kept: unknown = null;
   const own: Responder = (req) => {
+    if (req.path.endsWith('/nano-app/data')) {
+      if (req.method === 'POST') kept = (req.body as { saved: unknown }).saved;
+      return { input: null, saved: kept };
+    }
     if (req.method !== 'GET') return undefined;
     if (req.path.endsWith(`/conversation/${conversation.id}`)) return row;
     if (req.path.endsWith(`/conversation/${conversation.id}/flow_message`)) return rows;

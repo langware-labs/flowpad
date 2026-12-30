@@ -6,9 +6,10 @@ Intended for development, manual QA, and integration-test assertions.
 
 import time
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from flow_sdk.core.webapp import page_key
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 
 from .websocket import get_active_connection, get_connection_infos
@@ -92,7 +93,12 @@ async def emit_tag_route(request: Request):
     Validates the tag against the shared grammar by default; pass
     ``force: true`` to exercise the permissive-bus path with a malformed name
     (the bus itself never gates — this gate is only a typo guard for humans).
+
+    For a caller on this machine and the app's own window (the Bus view) only: a page's key
+    must not make the bus, and the automations listening on it, act on an event it wrote.
     """
+    if not page_key.may_mint(request, app_shell=True):
+        raise HTTPException(status_code=403, detail="Only Flowpad on this computer may send an event by hand.")
     try:
         body = await request.json()
     except Exception:

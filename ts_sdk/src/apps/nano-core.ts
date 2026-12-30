@@ -15,7 +15,7 @@ import {
 } from './nano-protocol';
 
 export interface NanoApp {
-  /** The slot that is mounted: the one asked for, or `page` when the file does not declare it. */
+  /** The slot that is mounted: the one asked for, or `page` when the file declares none of those. */
   slot: NanoSlot;
   /** The value the app was opened on: its kind and its fields. Null when its opener had none. */
   input: { kind: string; value: Record<string, unknown> } | null;
@@ -31,41 +31,58 @@ export interface NanoApp {
   emit(name: string, data?: unknown): void;
 }
 
-/** Mount the asked-for slot: its template's content takes the place of the template, the page hides. */
+/**
+ * Mount the widget of the first asked-for slot the file declares (`notification,block`), else its page: the template's
+ * content takes the place of the template, the page hides.
+ */
 export function mountSlot(asked: string | null): NanoSlot {
-  const framed = asked === 'block' || asked === 'panel' ? asked : null;
-  const template = framed && document.querySelector<HTMLTemplateElement>(`template[data-slot="${framed}"]`);
-  const slot: NanoSlot = framed && template ? framed : 'page';
+  const names = [...(asked ?? '').split(','), 'page'];
+  const templates = [...document.querySelectorAll<HTMLTemplateElement>('template[data-slot]')];
+  const template = names.map((name) => templates.find((one) => one.dataset.slot === name)).find(Boolean);
+  const slot = template?.dataset.slot ?? 'page';
   if (template) {
     const mounted = document.createElement('div');
     mounted.dataset.slotMounted = slot;
     mounted.append(template.content.cloneNode(true));
-    template.replaceWith(mounted);
-    document.querySelectorAll<HTMLElement>('[data-slot="page"]').forEach((el) => (el.hidden = true));
+    // A template before any `<body>` tag was parsed into the head, where nothing is drawn.
+    if (document.body.contains(template)) template.replaceWith(mounted);
+    else document.body.prepend(mounted);
+    if (slot !== 'page') document.querySelectorAll<HTMLElement>('body [data-slot="page"]').forEach((el) => (el.hidden = true));
   }
   document.documentElement.dataset.slot = slot;
   return slot;
 }
 
-/** Tell the host the content's height now and whenever it changes. */
+/**
+ * How tall the content is. Measured with the document let go of the frame's height, which it otherwise takes (a file
+ * with no doctype, `height: 100%`), so that a frame that grew can shrink again.
+ */
+function contentHeight(): number {
+  const boxes = [document.documentElement, document.body];
+  const were = boxes.map((el) => el.style.height);
+  boxes.forEach((el) => (el.style.height = 'max-content'));
+  const own = Math.ceil(document.documentElement.getBoundingClientRect().height);
+  const { scrollHeight, clientHeight } = document.scrollingElement ?? document.documentElement;
+  boxes.forEach((el, i) => (el.style.height = were[i]));
+  return scrollHeight > clientHeight ? Math.max(own, scrollHeight) : own;
+}
+
+/** Tell the host the content's height now and whenever it changes. Whether its frame follows is the host's to say. */
 function reportSize(): void {
   let last = -1;
   const say = () => {
-    // The body's own box with its margins, not the document's scroll height: that one never goes below the
-    // frame's current height, so a frame that grew (a taller tab) could not shrink again.
-    const margins = getComputedStyle(document.body);
-    const height = Math.ceil(
-      document.body.getBoundingClientRect().height + (parseFloat(margins.marginTop) || 0) + (parseFloat(margins.marginBottom) || 0),
-    );
+    const height = contentHeight();
     if (height !== last) postToHost({ type: NANO_SIZE_MESSAGE, height: (last = height) });
   };
-  new ResizeObserver(say).observe(document.body);
+  const sizes = new ResizeObserver(say);
+  // What is in the body too: a body that takes the frame's height does not change with it.
+  for (const el of [document.body, ...document.body.children]) sizes.observe(el);
   say();
 }
 
 /** The app its script holds, once its slot is mounted and its opener answered. */
 export function nanoApp(opened: Pick<NanoApp, 'slot' | 'input' | 'saved' | 'save'>): NanoApp {
-  if (hasHost() && opened.slot === 'block') reportSize();
+  if (hasHost()) reportSize();
   return {
     ...opened,
     open: (slot) => postToHost({ type: NANO_OPEN_MESSAGE, slot }),

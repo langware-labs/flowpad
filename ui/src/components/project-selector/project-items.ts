@@ -1,6 +1,6 @@
 import type { Project, ProjectListItem } from '@sdk';
 import { getProjectDisplayName } from '@src/hooks/use-claude-projects';
-import { projectRecencyMs } from '@src/lib/project-recency';
+import { projectEntityRecencyMs, projectRecencyMs } from '@src/lib/project-recency';
 import type { ProjectSelectorItem } from './ProjectSelector';
 import { canonicalPath } from './use-ensure-project';
 
@@ -15,6 +15,7 @@ export function projectListToSelectorItems(projects: ProjectListItem[]): Project
     .filter((p): p is ProjectListItem & { cwd: string } => !!p.cwd)
     .map((p) => ({
       id: canonicalPath(p.cwd),
+      projectId: p.id,
       name: getProjectDisplayName(p),
       path: p.cwd,
       modifiedAt: p.modified_at ?? null,
@@ -37,6 +38,6 @@ export function projectEntitiesToSelectorItems(projects: Project[] | undefined):
     name: p.displayName,
     path: p.fs_storage_mount_path ?? '',
     modifiedAt: p.updated_date ?? null,
-    recencyMs: projectRecencyMs({ last_active_at: p.last_active_at, modified_at: p.updated_date }),
+    recencyMs: projectEntityRecencyMs(p),
   }));
 }

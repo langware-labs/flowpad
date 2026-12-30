@@ -1,13 +1,18 @@
 """`flow tab ...` — the calling session's own tab.
 
+    flow tab icon rocket | --none                 its icon: a name, a tag (`brands.slack`) or an emoji
+    flow tab color blue | --none                  its color
+    flow tab icon                                 what it has now, both of them (`flow tab color` says the same)
     flow tab close --asked "<the user's words>"   close the tab this session is open in, on the user's explicit ask
 
-Exits: 0 closed · 2 not inside a session · 4 the session is not open as a tab · 5 server unreachable.
-The close answers before the session ends: the backend hides the tab, replies, and only then
+Exits: 0 done · 2 not inside a session, or no such icon or color · 4 (close) the session is not open as a tab ·
+5 server unreachable. The close answers before the session ends: the backend hides the tab, replies, and only then
 tears the session down (``Tab.close`` → ``AgenticProcess.teardown_for_tab``).
 """
 
 from __future__ import annotations
+
+from typing import Optional
 
 import typer
 from typing_extensions import Annotated
@@ -20,12 +25,40 @@ from flow_sdk.cli.commands._common import (
     graph_url,
     ok,
     post_graph_json,
+    refused,
     resolve_process_id,
     server_error,
 )
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
-tab_app = typer.Typer(help="The calling session's own tab: close it.", no_args_is_help=True)
+tab_app = typer.Typer(help="The calling session's own tab: its icon, its color, close it.", no_args_is_help=True)
+
+
+def _mark(key: str, value: Optional[str], none: bool) -> None:
+    """Set or clear one half of the tab's look, or neither, and print what the tab has now."""
+    if value is not None and (none or not value.strip()):
+        fail(EXIT_INVALID_ARG, "ONE_OF", f"give one {key}, or --none")
+    url = f"agentic_process/{resolve_process_id(None)}/tab-mark"
+    change = {key: ""} if none else {key: value.strip()} if value else {}
+    ok(post_graph_json(graph_url(discover_port(), url), change, on_error=refused))
+
+
+@tab_app.command("icon")
+def icon(
+    name: Annotated[Optional[str], typer.Argument(help="`rocket`, a tag such as `brands.slack`, or an emoji.")] = None,
+    none: Annotated[bool, typer.Option("--none", help="Back to its normal icon.")] = False,
+) -> None:
+    """Set the icon of this session's own tab; without a name, say what the tab has."""
+    _mark("icon", name, none)
+
+
+@tab_app.command("color")
+def color(
+    name: Annotated[Optional[str], typer.Argument(help="Such as `blue`; a wrong one is refused with the list.")] = None,
+    none: Annotated[bool, typer.Option("--none", help="No color.")] = False,
+) -> None:
+    """Set the color of this session's own tab; without a name, say what the tab has."""
+    _mark("color", name, none)
 
 
 @tab_app.command("close")

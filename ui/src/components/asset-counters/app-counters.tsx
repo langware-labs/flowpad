@@ -26,7 +26,8 @@ function useAppCounters(): AssetCounter<AppRow>[] {
   const allRows = useMemo(() => {
     // An app runs wherever its project is deployed: a deployment places the whole project.
     const byProject = deploymentsByProject(deployments);
-    return [...apps]
+    return apps
+      .filter((app) => app.isInstalled)
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
       .map((app) => ({ app, deployments: (app.project_id && byProject.get(app.project_id)) || [] }));
   }, [apps, deployments]);

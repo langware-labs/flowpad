@@ -32,7 +32,7 @@ import {
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import {
-  AutomationsGlyph,
+  BuiltInGlyph,
   BuiltInMark,
   ChannelList,
   ChannelWarningsChip,
@@ -44,7 +44,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
-import { isPast, isRun, unansweredToday, type CalendarEntry, type CalendarRow } from './calendar-entries';
+import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileAgenda } from './MobileAgenda';
@@ -52,6 +52,7 @@ import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
 import { sendNewTime } from './event-invite';
 import { NewEventDialog } from './NewEventDialog';
+import { useNeedsYou } from '@src/components/needs-you/use-needs-you';
 import { PendingEventsMenu } from './PendingEventsMenu';
 import {
   FUTURE_DAYS,
@@ -156,7 +157,7 @@ export function CalendarView() {
     ];
   }, [entries, runs, filtering, selected, markOfSource]);
 
-  const pending = useMemo(() => unansweredToday(entries, now), [entries, now]);
+  const { pendingEvents } = useNeedsYou();
   const openEntry = useCallback((entry: CalendarRow) => go(entry.id), [go]);
   // What the address names is looked up among everything, not only what the marks leave listed.
   const open = openId ? (entries.find((e) => e.id === openId) ?? runs.find((r) => r.id === openId)) : undefined;
@@ -369,11 +370,14 @@ export function CalendarView() {
               {pill('upcoming', t`Upcoming`, CalendarDays)}
               {pill('past', t`Past`, History)}
             </div>
-            {/* They are today's: no date shows today, and Past never lists today. */}
+            {/* It opens on its own day, or today when it began before; Past never lists them. */}
             <PendingEventsMenu
-              entries={pending}
+              entries={pendingEvents}
+              now={now}
               selectedId={openId}
-              onOpen={(entry) => go(entry.id, past ? 'upcoming' : view, selected, null)}
+              onOpen={(entry) =>
+                go(entry.id, past ? 'upcoming' : view, selected, dayKey(entry.start < now ? now : entry.start))
+              }
             />
           </>
         )}
@@ -415,7 +419,7 @@ export function CalendarView() {
           <BuiltInMark
             channel={AUTOMATIONS_CHANNEL}
             label={t`Automations — when your automations run`}
-            glyph={<AutomationsGlyph />}
+            glyph={<BuiltInGlyph icon="Zap" />}
             pressed={lit(AUTOMATIONS_CHANNEL)}
             selected={filtering && selected.has(AUTOMATIONS_CHANNEL)}
             onClick={(e) => pick(AUTOMATIONS_CHANNEL, e)}

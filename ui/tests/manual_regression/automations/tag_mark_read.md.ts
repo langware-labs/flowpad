@@ -95,7 +95,7 @@ test('2–4 · IF tag THEN Mark as read: nothing else on the page until asked; S
   triggerId = new URL(page.url()).searchParams.get('trigger')!;
   // The tag menu lists it under its tag, whose + starts another on that tag.
   await tagMenu(page);
-  await page.getByTestId('message-tags-automations').click();
+  await expect(page.getByTestId('message-tags-automations')).toHaveText('Automations');
   await expect(page.getByTestId(`automation-tag-group-${tag}`)).toHaveText('newsletter');
   await page.getByTestId(`automation-tag-add-${tag}`).click();
   await expect(page).toHaveURL(/creating=message/);

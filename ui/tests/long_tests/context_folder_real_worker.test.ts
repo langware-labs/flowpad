@@ -87,6 +87,9 @@ beforeAll(async () => {
   disposeSdkRealm = realm.dispose;
   const info = await sdk.dataManager.bootstrap('localhost', true);
   await sdk.dataManager.loadTypes(info.types || []);
+  // "Dependency loaded" is told over the live connection; the app opens it at start, a bare SDK realm does not.
+  sdk.startTagBridge();
+  await sdk.connectionManager.connect();
 }, 90_000);
 
 afterAll(async () => {

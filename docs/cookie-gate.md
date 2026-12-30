@@ -31,7 +31,8 @@ cookie names and attributes. Callers use its functions and never see those detai
 |---|---|
 | `verify_cookie(conn \| str)` | does a request (or a presented string) carry the token |
 | `get_header()` | the `GateHeader(name, value)` a machine caller sends |
-| `add_query_param(url)` | a URL that carries the token once |
+| `add_query_param(url)` | a URL that carries the token: only a redirect this backend sends itself, never an answer to a caller |
+| `add_gate_pass(url)` | an `/auth/gate` link that carries a one-minute pass in place of the token: the link to hand to a caller |
 | `set_cookie_header(conn)` | the `Set-Cookie` value that hands a browser its cookie |
 | `set_cookie(value)` / `clear_cookie_gate()` | write / delete the token |
 | `install_gate_opener()` | every `urllib` request in this process presents it |
@@ -67,16 +68,18 @@ browser SDK under `/sdk/` (below). Every other legitimate caller can present a c
 - A **direct open**: `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document` and
   a loopback Host. Browsers set these headers and pages cannot, and `none` is what a user-started
   load sends (typed URL, bookmark, OS launch), never another site's page or link. The response sets
-  the cookie. The Host check stops a DNS-rebound name from being handed it.
+  the cookie. The Host check stops a DNS-rebound name from being handed it. Headers and Host are the
+  caller's own words, so the connection must also come from this machine (a loopback peer address): a
+  backend that listens beyond loopback does not hand the cookie to a network peer naming `localhost`.
 - A **CORS preflight** (`OPTIONS` with `Origin` and `Access-Control-Request-Method`): browsers never
   attach cookies to one and no route runs; the request it clears is gated.
 - A request that presents a **state key this backend holds** (`X-Flowpad-State`, or `?state=`; HTTP and
   WebSocket). A page the backend does not serve — a nano-app opened as a `file://` in a browser — is
   cross-site to it, so the browser withholds the `SameSite=Lax` cookie from everything that page asks for;
-  the key its opener minted (`flow_sdk/server/page_state.py`) is what it has. An unknown key is refused.
+  the key its opener minted (`flow_sdk/core/webapp/page_key.py`) is what it has. An unknown key is refused.
 - A read (`GET`/`HEAD`) under **`/sdk/`**: the browser SDK that page loads. Public code, and its own chunks
   and stylesheet carry no key.
-- `POST /api/v1/page-access/ask` and `/wait`, from a page that may ask for access (below).
+- `POST /api/v1/page-access/ask` and `/wait`, from a page that may ask for access ([webapp-pages](webapp-pages.md)).
 
 **The sandbox gate** takes two credentials, by three transports:
 
@@ -95,36 +98,19 @@ grant for one door opens no other: the `system` door (the box's own UI on 9007) 
 grant, and an audience door (`server/audience_listener.py`, ports `AUDIENCE_PORTS`) refuses a
 `system` one. With no secret to check against, the sandbox gate refuses.
 
+**A grant cookie admits the box's own pages only.** The cookie is `SameSite=None`, so a browser sends it with
+another site's request too. A request that states an `Origin` whose host is not the box's own `Host` — another
+site, or `null` (a sandboxed frame) — is refused, HTTP and WebSocket alike (`_from_another_site`). A plain read
+states no `Origin` and passes; the machine header and the ticket are not a page's and are not checked.
+
 **The off switch.** `FLOWPAD_COOKIE_GATE=off`, read on every request, turns both gates off. The test
 suite, instance_ctl dev instances, docker-compose and CI e2e set it. Hub-launched boxes must not.
 With the switch unset, a token that can be neither read nor created refuses every request.
 
-## A page Flowpad did not open: page access
+## A page's own key
 
-Past this gate, every `/api/*` call and every WebSocket of a page also needs a **state key**
-(`flow_sdk/server/page_state.py`). A page Flowpad opened has one. A page the user opened themselves on another
-port — a dev server — has none, so it asks for one (`flow_sdk/server/page_access.py`, `ts_sdk/src/page-access.ts`):
-
-1. Its first refused call asks, once per load. Flowpad writes a message with a card into the "Page access"
-   conversation, on this computer only; its arrival is the notification. The page's banner says it waits.
-2. **Approve** gives the page a key of its own, and the page reloads its own address, unchanged, with `state=<key>`.
-   **Reject** says so in the banner. **Request again** in the banner asks once more.
-3. **Remove access** on the card ends the key, the page's open sockets and any answer still streaming to it, and
-   counts as a reject.
-
-| Rule | Why |
-|---|---|
-| Who asks is the browser's `Origin` header: `localhost` or `127.0.0.1`, on a port that is not Flowpad's | a website, a sandboxed frame (`null`) and Flowpad's own pages cannot ask. The body's content type proves nothing: `JsonBodyRelabelMiddleware` accepts any |
-| The page holds a ticket, the card a request id | the ticket collects the key, only for the origin that asked; the id only decides |
-| Only a page of Flowpad's own origin that holds the app's key decides | not the asking page, an approved page, the CLI or an agent |
-| One open request per origin, open for 10 minutes; 20 over all origins | a script that asks in a loop writes one message |
-| After a reject only the button asks again; three rejects end it until Flowpad restarts | |
-| An approved key (`grant: approved`) mints no key, is in no file, and ends with the process | |
-| The card reads the request from the server by its id, and is drawn by Flowpad, never by a kind's viewer | an old or made-up message offers nothing |
-| Approve works after the card was in plain view for a second | a click aimed at something else cannot land on it |
-
-**What an approval means:** the page can do anything the user can do in Flowpad, commands included. It can therefore
-also read this instance's files, so removing access stops a page that behaves, not one that already took something.
+Past this gate, every `/api/*` call and every WebSocket of a page also needs a **state key**: what it is, and how a page
+Flowpad did not open asks for one, is [webapp-pages](webapp-pages.md).
 
 **Keys in logs.** A key rides in addresses (`?state=`, `?stateKey=`, `?cookie-gate=`), and addresses are logged.
 `flow_sdk/log_writer.py:mask_keys` replaces them in every line of the server's logs, in the CLI log and in what a
@@ -148,11 +134,17 @@ diagnosis sends; the desktop app's log has the same rule (`electron/support-bund
 
 The route that hands a cold browser its cookie, on either gate's terms.
 
-### On this machine: `/auth/gate?cookie-gate=<token>&next=<url>`
+### On this machine: `/auth/gate?gate-pass=<pass>&next=<url>`
 
 For a loopback `Host`. It is gated like everything else. It sets the cookie for the host the
-browser addressed when the request carries the token, and redirects to `next`: a path on this
-instance, or an absolute `http(s)` URL **only when the token is in the URL itself**. A crafted link
+browser addressed when the request carries a pass (or the token), and redirects to `next`: a path on this
+instance, or an absolute `http(s)` URL **only when the pass or the token is in the URL itself**.
+
+**The pass, not the token, is what a link carries.** A login or OAuth link is answered to whoever asks
+for it, and a page holding only a state key may ask. With the token in it, that page read the token and
+called as the machine (`X-Cookie-Gate`), past every `machine_only` line. The pass is the expiry time
+signed with the token (`cookie_gate.add_gate_pass`): it opens `/auth/gate` and no other path, for one
+minute, and what it is traded for is an `HttpOnly` cookie a page cannot read. A crafted link
 reaches the route without its sender holding the token -- a click from a desktop app passes the
 direct-open rule, a click from a web page carries the browser's `Lax` cookie -- so without the token
 in the URL an absolute `next` falls back to `/`, and the route is no open redirect.
@@ -161,7 +153,7 @@ The absolute form is what makes login and OAuth work in a browser that never ope
 hub, Auth0 and the OAuth providers return the browser to `127.0.0.1:<port>/auth/login_callback` or
 `/auth/oauth/*`, and those returns would be refused without the cookie. So the CLI's login URL, the
 hub code-flow OAuth URL and the LLM chooser are all built through `cloud_urls.wrap_url_auth_gate(url)`, which
-enters through `/auth/gate` first; the provider's return is a top-level GET, so the `Lax` cookie rides
+enters through `/auth/gate` first, with a pass; the provider's return is a top-level GET, so the `Lax` cookie rides
 it.
 
 ### Through a box's public URL: `/auth/gate?ticket=T&next=/`
@@ -205,9 +197,13 @@ top-level GET navigation does, and the hub/provider redirects back into the app 
 
 1. `arm_gate` writes the hub's secret into the box at every launch; `_configure_box` does again on
    login. A local-machine node is not armed at launch. `/auth/login_callback` switches the logged-in
-   identity or re-arms an already-armed box only for a caller that presents the secret as
+   identity, re-arms an already-armed box or sets its `runtime` only for a caller that presents the secret as
    `X-Cookie-Gate` — the same "hub's hop only" rule as `/auth/revoke`, so a door ticket or grant that
    passed the gate cannot drive it; a clean (unarmed, signed-out) box still takes a first login with none.
+   A signed-out machine with a gate signs in only for the hub's hop or for a sign-in it started itself:
+   the callback URL it builds carries a `login_ticket` (an expiry signed with the gate token,
+   `cli/auth/login_ticket.py`), which the hub returns untouched. A link with a valid key and no ticket
+   opens its `next` page and signs nobody in.
 2. Every hub call into a box goes over the box's loopback with `X-Cookie-Gate`.
 3. `service_endpoint/<id>/open` (reached directly, or through `compute_node/<id>/open/<door>`)
    asks the policy whether THIS caller may enter THIS row, then redirects the browser to the door

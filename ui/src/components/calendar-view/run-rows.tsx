@@ -15,8 +15,33 @@ import { useEnded, useRunSource } from './run-words';
 
 export const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
 export const CHIP_FAILED = 'border-destructive bg-destructive/10 text-foreground';
+/** A row of an automation that is off: dimmed as its line on the Automations list is. */
+export const ROW_OFF = 'opacity-70';
+export const isOff = (row: AutomationRun) => row.run.status === 'off';
+/** A day's runs counted: the ones that run (`count`), how many of those failed, and the ones that are off. */
+export function tally(runs: AutomationRun[]): { count: number; failed: number; off: number } {
+  const off = runs.filter(isOff).length;
+  return { count: runs.length - off, failed: runs.filter((r) => r.run.status === 'failed').length, off };
+}
 
-/** How a run ended, as its chip; nothing for one still to come. */
+/** The mark of a meeting going on now, the same in the grid, the lists and on the phone. */
+export function NowChip({ className }: { className?: string }) {
+  const { t } = useLingui();
+  return (
+    <span
+      className={cn(
+        'inline-flex h-4 shrink-0 items-center gap-[3px] rounded-full bg-red-600 px-1.5 text-[9px] font-bold leading-none text-white',
+        className,
+      )}
+      data-testid="calendar-now-chip"
+    >
+      <span className="size-[5px] rounded-full bg-white" aria-hidden />
+      {t`Now`}
+    </span>
+  );
+}
+
+/** How a run ended — or that its automation is off — as its chip; nothing for one still to come. */
 export function RunChip({ run }: { run: AutomationRun['run'] }) {
   const ended = useEnded()(run);
   if (!ended) return null;
@@ -79,7 +104,7 @@ function RunsList({
     <DropdownMenuItem
       key={row.id}
       onSelect={() => onOpen(row)}
-      className={cn(MENU_ROW, row.id === selectedId && 'bg-primary/10')}
+      className={cn(MENU_ROW, row.id === selectedId && 'bg-primary/10', isOff(row) && ROW_OFF)}
       data-testid="calendar-run-row"
       data-entry={row.id}
       data-status={row.run.status}

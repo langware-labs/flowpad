@@ -8,6 +8,9 @@ its web apps are routes of (a route's ``webapp_id`` names this row). Indexing a 
 gives it a ``static`` route on its project's local placement
 (``webapp_placement.place_webapp_locally``); that route is how the app is displayed
 and reached.
+
+An app can also be ONE ``.html`` file (``page`` names it), whatever it is for (``kind``): a row of its own with no
+folder, made when somebody opens the page (``core/webapp/nano.app_at``), never by the indexer and never placed.
 """
 
 from pathlib import Path
@@ -31,6 +34,12 @@ class WebApp(SetupSkippable, Entity):
     #: The app FOLDER on disk, stamped by the indexer. A plain string, not an
     #: FSRef — same shape as ``Dataset.asset_ref``.
     asset_ref: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: A nano-app's ``.html`` file on this machine. Not ``asset_ref``: the row does not own the path, so a page inside
+    #: a skill's folder is still that skill's file, and the path still opens as the page it is.
+    page: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: The folder a server runs from that the person let in, and that is no app's: the row only keeps that yes
+    #: (``core/webapp/page_access``). Not ``asset_ref``: nothing in the folder is this row's, and it is no app to list.
+    served_from: str = APIField(default="", sharing=Sharing.PRIVATE)
     #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE)
     description: Optional[str] = APIField(default=None, description="What the app is, for the asset browser")
@@ -89,9 +98,32 @@ class WebApp(SetupSkippable, Entity):
         so dropping it (``webapp_placement.prune_delivery_rows``) never touches disk."""
         return bool(self.asset_ref)
 
+    @property
+    def is_nano(self) -> bool:
+        """It is one ``.html`` file, not a folder."""
+        return bool(self.page)
+
+    @property
+    def place(self) -> str:
+        """Where what the row stands for is: its one file, its folder, or the folder of a server that was let in."""
+        return self.page or self.asset_ref or self.served_from
+
     def on_disk(self) -> bool:
-        """A file-backed app whose folder is gone is a stale row -- never offered, never set up."""
-        return not self.is_file_backed() or Path(self.asset_ref).is_dir()
+        """An app whose folder (a nano-app: whose file) is gone is a stale row -- never offered, never set up."""
+        place = Path(self.place)
+        return not self.place or (place.is_file() if self.is_nano else place.is_dir())
+
+    async def _fts_upsert(self, type_name: str, record) -> bool:
+        """Search finds installed apps: the row of a page somebody opened or let in is in no list."""
+        return self.is_file_backed() and await super()._fts_upsert(type_name, record)
+
+    @classmethod
+    async def with_folder(cls, project_id: Optional[str], name: str = "") -> "List[WebApp]":
+        """A project's apps whose folder is here (by ``name``: that one's) -- what is set up, started and given ports.
+        A row whose folder is gone is only what the index has not dropped yet; a nano-app never has one."""
+        match = {"project_id": str(project_id or ""), **({"name": name} if name else {})}
+        apps = await cls.get_all({"match": match}) if project_id else []
+        return [app for app in apps if app.is_file_backed() and app.on_disk()]
 
     # ── setup: the Setup tab of the app editor ──────────────────────────────
 
@@ -147,9 +179,14 @@ class WebApp(SetupSkippable, Entity):
     @action.post(action_name="fix")
     async def fix_action(self, display: str = ""):
         """``POST micro_app/<id>/fix`` — a person's Fix it: bring the app up again; the fixer may run again."""
-        from flow_sdk.core.webapp import coordinator  # noqa: PLC0415
+        from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
+        from flow_sdk.core.webapp import coordinator, record  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.webapp_lifecycle_spec import FailureCode  # noqa: PLC0415
 
+        failure = record.read(str(self.id)).failure
+        if failure is not None and failure.code is FailureCode.APPROVAL_NEEDED:
+            await webapp_setup.allow_commands(self)  # the yes to the question the screen put
         rec = await coordinator.bring_up(self, display=display, reason="fix")
         return ApiSuccessResponse(data=rec.model_dump(mode="json"))
 

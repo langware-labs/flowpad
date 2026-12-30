@@ -114,7 +114,7 @@ scripts/instance_ctl.sh kill   dev-1
 ```
 
 An instance launched **from a Flowpad session ends itself** once that session is over and nobody has
-used it for 8 awake hours (no request, open page, terminal or worker). `launch <name>` brings it back
+used it for 8 awake hours (no request or open page, and nothing running in a terminal: an agent at rest does not count). `launch <name>` brings it back
 with its data, which a later `launch` of any instance deletes after 7 days. Pass `--keep` for an
 instance you hand over to someone: it runs until `kill`, like one a person launches.
 
@@ -344,6 +344,12 @@ to record a child executor rather than searching by process name or start time.
 **A toast/notification is shown for one thing: a message arriving in a conversation.** Results, status and next
 steps (a diagnosis finished, a fix is ready, "report it") are messages in the conversation, never a custom
 notification with its own buttons. The message's arrival raises the standard new-message notification — that's it.
+Its buttons and view come from that conversation's app (`show({notification})`, `docs/snippets/conversation-apps.md`);
+Flowpad draws the buttons, and nothing else may put one there.
+
+**The one approved exception (2026-12-29, the owner): a meeting reminder.** A calendar event pops up from 15 minutes
+before it starts and again 1 minute before (`ui/src/components/calendar-view/MeetingReminders.tsx`). Automations
+never remind, and nothing else may use this as a precedent.
 
 **App status is not a notification.** A ready desktop update shows as the top bar's "Update ready" indicator and
 a green dot on the footer's version chip (`ui/src/components/update-ready/`); both open the version popover,

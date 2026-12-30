@@ -48,8 +48,17 @@ export enum OAuthEventType {
 export interface OAuthFlowAsk {
   /** The provider's scope group, as the backend resolved it (`drive`, even when none was asked for). */
   group?: string;
+  /** Account selected at launch or identified by the completed consent. */
+  account?: string;
   /** The screen that started it: an id of its own, carried back untouched. */
   requester?: string;
+}
+
+export interface OAuthConnectOptions extends OAuthFlowAsk {
+  reauthorize?: boolean;
+  source?: string;
+  scopes?: string[];
+  addAccount?: boolean;
 }
 
 /**
@@ -126,6 +135,7 @@ export interface OAuthWaitResult {
   oauth_request_id: string;
   provider: string;
   status: 'pending' | 'success' | 'cancelled' | 'error';
+  account_key?: string | null;
   code?: string | null;
   message?: string | null;
 }
@@ -257,10 +267,10 @@ export class OAuthService {
     provider: string,
     targetEntity?: TypeId,
     sharedEntityVarName?: string,
-    group?: string,
+    { group, account }: OAuthFlowAsk = {},
   ): Promise<{ status: OAuthStatus; attachSuccess: boolean | null }> {
     try {
-      const verification = await this.test(provider, undefined, group);
+      const verification = await this.test(provider, undefined, group, account);
       if (verification.ok !== true) {
         return { status: OAuthStatus.ERROR, attachSuccess: null };
       }
@@ -282,7 +292,7 @@ export class OAuthService {
     }
   }
 
-  public async onOAuthMessage(data: OAuthMessage) {
+  public async onOAuthMessage(data: Pick<OAuthMessage, 'oauth_request_id' | 'status' | 'account_key'>) {
     // Code-entry flows finish through their submitted action response.
     if (this.codeFlowStates.has(data.oauth_request_id)) return;
     const oauthFlow = this.oAuthFlows.get(data.oauth_request_id);
@@ -299,6 +309,7 @@ export class OAuthService {
     this.oAuthFlows.delete(data.oauth_request_id);
 
     const provider = oauthFlow.oAuthRequestInfo.provider;
+    const ask = { ...oauthFlow.ask, account: data.account_key || oauthFlow.ask.account };
     let status = toOAuthStatus(data.status);
     let attachSuccess: boolean | null = null;
 
@@ -310,14 +321,14 @@ export class OAuthService {
         provider,
         oauthFlow.targetEntity,
         oauthFlow.sharedEntityVarName,
-        oauthFlow.ask.group,
+        ask,
       ));
     }
 
     // A denied/failed grant is reported too: consumers spin on "connecting"
     // until the flow says it ended, whichever way it ended.
     this.emitFlowComplete({
-      ...oauthFlow.ask,
+      ...ask,
       provider,
       status,
       oauth_request_id: data.oauth_request_id,
@@ -400,13 +411,7 @@ export class OAuthService {
     provider: string,
     targetEntity?: TypeId,
     sharedEntityVarName?: string,
-    options: OAuthFlowAsk & {
-      reauthorize?: boolean;
-      source?: string;
-      scopes?: string[];
-      account?: string;
-      addAccount?: boolean;
-    } = {},
+    options: OAuthConnectOptions = {},
   ): Promise<OauthFlow | null> {
     try {
       // FlowpadCloud is owned by cloudManager — route there instead of going through
@@ -444,13 +449,14 @@ export class OAuthService {
       // A backend that does not name the group it resolved is taken at what was asked.
       const ask: OAuthFlowAsk = {
         group: typeof raw.group === 'string' ? raw.group : options.group,
+        account: typeof raw.account_key === 'string' && raw.account_key ? raw.account_key : options.account,
         requester: options.requester,
       };
 
       // The backend may have adopted an existing verified hub grant. It has
       // already stored the local token, so there is no browser flow to open.
       if (raw.status === OAuthStatus.SUCCESS) {
-        const result = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName, ask.group);
+        const result = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName, ask);
         this.emitFlowComplete({
           ...ask,
           provider,
@@ -483,7 +489,7 @@ export class OAuthService {
           let status = toOAuthStatus(msg.status);
           let attachSuccess: boolean | null = null;
           if (status === OAuthStatus.SUCCESS) {
-            ({ status, attachSuccess } = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName));
+            ({ status, attachSuccess } = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName, ask));
           }
           this.emitFlowComplete({
             ...ask,
@@ -564,7 +570,7 @@ export class OAuthService {
     action.subpath = [flow.provider, 'callback'];
     action.bodyParameters = { state: flow.state, code: code.trim() };
     await dataManager.callAction(action);
-    const result = await this.verifyAndAttach(flow.provider, flow.targetEntity, flow.sharedEntityVarName);
+    const result = await this.verifyAndAttach(flow.provider, flow.targetEntity, flow.sharedEntityVarName, flow);
     this.completeCodeFlow(flow, result);
     if (result.status !== OAuthStatus.SUCCESS) throw new Error('The provider could not verify the connection.');
   }
@@ -581,6 +587,7 @@ export class OAuthService {
     this.codeFlowStates.delete(flow.state);
     this.emitFlowComplete({
       group: flow.group,
+      account: flow.account,
       requester: flow.requester,
       provider: flow.provider,
       oauth_request_id: flow.state,
@@ -643,10 +650,10 @@ export class OAuthService {
   private async drivePopupCallback(flow: OauthFlow, kind: string): Promise<void> {
     const { oAuthRequestInfo: info, targetEntity } = flow;
     const { provider } = info;
-    const finish = async (status: OAuthStatus) => {
+    const finish = async (status: OAuthStatus, accountKey?: string | null) => {
       // HTTP and WebSocket completion share one claim before verification.
       if (!this.oAuthFlows.has(info.oauth_request_id)) return;
-      await this.onOAuthMessage({ oauth_request_id: info.oauth_request_id, status } as OAuthMessage);
+      await this.onOAuthMessage({ oauth_request_id: info.oauth_request_id, status, account_key: accountKey });
     };
 
     if (kind === 'code') {
@@ -658,7 +665,7 @@ export class OAuthService {
       const result = await this.waitCallback(provider, info.oauth_request_id, targetEntity);
       const status = String(result?.status ?? '');
       if (status === 'success') {
-        await finish(OAuthStatus.SUCCESS);
+        await finish(OAuthStatus.SUCCESS, result?.account_key);
       } else if (status === 'cancelled') {
         await finish(OAuthStatus.CANCELLED);
       } else {
@@ -699,7 +706,11 @@ export class OAuthService {
       const cancelled = await this.cancelFlow(info.provider, info.oauth_request_id, targetEntity);
       if (!this.oAuthFlows.has(info.oauth_request_id)) return;
       const status = cancelled?.status === 'success' ? OAuthStatus.SUCCESS : OAuthStatus.CANCELLED;
-      await this.onOAuthMessage({ oauth_request_id: info.oauth_request_id, status } as OAuthMessage);
+      await this.onOAuthMessage({
+        oauth_request_id: info.oauth_request_id,
+        status,
+        account_key: cancelled?.account_key,
+      });
     };
     const onFocus = () => void check();
     window.addEventListener('focus', onFocus);

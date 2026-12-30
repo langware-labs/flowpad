@@ -82,6 +82,7 @@ if TYPE_CHECKING:
     from flow_sdk.assets.scanning import AssetCandidate
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.flow_json_spec import DependencyState
     from flow_sdk.schema.data_spec.git_share_spec import GitShare
     from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec
@@ -553,6 +554,10 @@ class Project(SetupSkippable, Entity):
         "the app switches language when you enter a project that reads differently. "
         "Shared: travels with the project so a recipient opens it in the same language.",
     )
+    # They travel like `locale`. Only the NAME of the icon: a drawing somebody made is an asset of its own, the
+    # project's icon pack. Written by ``flow_sdk.icons.own.set_icon``.
+    icon: str | None = APIField(default=None, description="The project's own icon: a name or a tag. Unset = the type's.")
+    icon_color: str | None = APIField(default=None, description="The colour of `icon`, one of ``TAB_COLORS``.")
     fs_storage_provider: StorageProvider | None = EntityField(default=StorageProvider.SANDBOX, sharing=Sharing.PRIVATE)
     fs_storage_mount_path: str | None = APIField(
         default=None, description="Full path to the project folder", sharing=Sharing.PRIVATE
@@ -974,8 +979,9 @@ class Project(SetupSkippable, Entity):
         (names it and marks it with its id) — for Flowpad's own browser that page is returned as
         ``url`` for a Flowpad tab instead. A page already open on ``url``'s site is shown, not opened again.
         ``front=False`` starts Flowpad's own browser without taking focus. ``tab``: the ``BrowserTab`` target to show
-        (a channel's own tab), before any other page on the site. ``process_id``: that session's browser, on its own
-        tab when it holds one (``flow browser front``). Refused on a machine nobody is looking at."""
+        (a channel's own tab), before any other page on the site. ``process_id``: that session's browser, on ``url``,
+        else on its own tab (``flow browser front``); the person's own browser needs ``url``. Refused on a machine
+        nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -984,6 +990,13 @@ class Project(SetupSkippable, Entity):
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        if setup:
+            # The setup page opens with a key of its own, and a page's key never mints (`may_mint`).
+            from flow_sdk.core.webapp import page_key  # noqa: PLC0415
+
+            info = get_current_request_info()
+            if info is None or not page_key.may_mint(info.request, app_shell=True):
+                return ApiFailResponse(message="Only Flowpad on this computer may set up a browser.", status_code=403)
         if process_id:
             from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
             from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
@@ -991,7 +1004,11 @@ class Project(SetupSkippable, Entity):
             session = await AgenticProcess.get_by_id(process_id)
             if not (session and (browser := await session.session_browser())):
                 return ApiFailResponse(message="this session has no browser", status_code=400)
-            if held := (await BrowserTab.get_by_id(session.browser_tab) if session.browser_tab else None):
+            if not url and not browser_drivers.owned_by_flowpad(browser):
+                return ApiFailResponse(
+                    message="nothing was shown: Flowpad cannot see the pages open in the user's own browser. "
+                            'Name the page: flow browser front "<address>"', status_code=400)
+            if not url and session.browser_tab and (held := await BrowserTab.get_by_id(session.browser_tab)):
                 url, tab = held.url or "", held.target or ""
         in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
         if url and not url.startswith(("https://", "http://")):
@@ -1048,15 +1065,9 @@ class Project(SetupSkippable, Entity):
 
             sets_it_up = browser_drivers.needs_name(browser)
             browsers.rename_browser(browser, name)
-            selected = browser_choice.selected_browser()
             # The first browser a person sets up is the one they mean: it becomes the selected one.
             # Renaming one that is already set up selects nothing.
-            if selected or not sets_it_up:
-                return selected
-            try:
-                return browser_choice.set_selected_browser(browser)
-            except ValueError:
-                return ""
+            return browser_choice.select_if_none(browser) if sets_it_up else browser_choice.selected_browser()
 
         try:
             selected = await asyncio.to_thread(save)
@@ -1382,12 +1393,7 @@ class Project(SetupSkippable, Entity):
         # agent copied in a minute ago has no row yet, and "this project has no such app" sends
         # ``flow app open`` to the folder-guessing fallback. Index what is on disk before answering.
         await self.index_missing_assets("webapp", {"micro_app"}, lambda _candidate: True, once=False)
-        apps = [
-            app
-            for app in await WebApp.get_all({"match": {"project_id": self.id}})
-            if app.asset_ref and Path(app.asset_ref).is_dir()
-        ]
-        return [app for app in apps if not name or app.name == name]
+        return await WebApp.with_folder(self.id, name)
 
     @action.get(action_name="app-ports")
     async def app_ports_action(self) -> "ApiResponse":
@@ -1400,19 +1406,22 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"ports": rows})
 
     @action.post(action_name="app-stop")
-    async def app_stop_action(self, app: str = "", restart: bool = False, wait: bool = False) -> "ApiResponse":
+    async def app_stop_action(self, app: str = "", restart: bool = False, wait: bool = False,
+                              asked: bool = False) -> "ApiResponse":
         """Stop the app's processes on this machine, whoever started them; ``restart`` brings them up again
         (``app-start``)."""
-        return await self._run_apps(app, stop=True, start=restart, wait=wait)
+        return await self._run_apps(app, stop=True, start=restart, wait=wait, asked=asked)
 
     @action.post(action_name="app-start")
-    async def app_start_action(self, app: str = "", wait: bool = False) -> "ApiResponse":
+    async def app_start_action(self, app: str = "", wait: bool = False, asked: bool = False) -> "ApiResponse":
         """Bring the app up the one way (``core/webapp/coordinator``): warm check → setup when owed → up →
         bounded recovery. Answers each app's load verdict — a running one is followed through ``load-state``,
-        or waited for (``wait``)."""
-        return await self._run_apps(app, stop=False, start=True, wait=wait)
+        or waited for (``wait``). ``asked``: someone at a shell named this app (``flow app open``) — the yes
+        to its own commands on this machine, which an Open alone is not."""
+        return await self._run_apps(app, stop=False, start=True, wait=wait, asked=asked)
 
-    async def _run_apps(self, app: str, *, stop: bool, start: bool, wait: bool = False) -> "ApiResponse":
+    async def _run_apps(self, app: str, *, stop: bool, start: bool, wait: bool = False,
+                        asked: bool = False) -> "ApiResponse":
         from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
         from flow_sdk.core.setup.load import bring_up  # noqa: PLC0415
         from flow_sdk.core.webapp import coordinator  # noqa: PLC0415
@@ -1437,6 +1446,8 @@ class Project(SetupSkippable, Entity):
                     results.append(row)
                     continue
             if start:
+                if asked:
+                    await webapp_setup.allow_commands(one)
                 loaded = await bring_up(self, asset=one, wait=wait)
                 page = next((p for p in await webapp_setup.ports(str(one.id)) if p["process"] == "page"), {})
                 row.update(
@@ -1533,9 +1544,9 @@ class Project(SetupSkippable, Entity):
 
     @action.post(action_name="setup-skip")
     async def setup_skip_action(
-        self, typeid: str = "", scope: str = "local", name: str = "", note: str = ""
+        self, typeid: str = "", scope: str = "local", name: str = "", note: str = "", group: Optional[str] = None
     ) -> "ApiResponse":
-        """`POST /project/<id>/setup-skip {typeid, scope, name?, note?}` — skip a requirement of this project's setup:
+        """`POST /project/<id>/setup-skip {typeid, scope, name?, group?, note?}` — skip a setup requirement:
         ``local`` marks its record on this machine; ``always`` removes its asset from the project and stages
         that in git (a dependency: ``typeid`` is the project's and ``name`` the dependency's). Answers with the
         readiness that follows."""
@@ -1545,7 +1556,7 @@ class Project(SetupSkippable, Entity):
         if not typeid:
             return ApiFailResponse(message="typeid is required", status_code=400)
         try:
-            await skip_requirement(self, typeid, scope=scope, name=name, note=note, by=current_user_id())
+            await skip_requirement(self, typeid, scope=scope, name=name, group=group, note=note, by=current_user_id())
         except SkipRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
@@ -1565,14 +1576,14 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
 
     @action.post(action_name="setup-unskip")
-    async def setup_unskip_action(self, typeid: str = "", name: str = "") -> "ApiResponse":
-        """`POST /project/<id>/setup-unskip {typeid, name?}` — undo a local skip. Answers with the readiness."""
+    async def setup_unskip_action(self, typeid: str = "", name: str = "", group: Optional[str] = None) -> "ApiResponse":
+        """`POST /project/<id>/setup-unskip {typeid, name?, group?}` — undo a local skip and return readiness."""
         from flow_sdk.builtin.project_setup import SkipRefused, readiness_of, unskip_requirement  # noqa: PLC0415
 
         if not typeid:
             return ApiFailResponse(message="typeid is required", status_code=400)
         try:
-            await unskip_requirement(self, typeid, name=name)
+            await unskip_requirement(self, typeid, name=name, group=group)
         except SkipRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
@@ -1835,6 +1846,13 @@ class Project(SetupSkippable, Entity):
             return rid
         return mint_uuid()
 
+    async def inline_credential(self, name: str) -> Optional["CredentialSpec"]:
+        """The inline declaration an installed root supplies for an explicit credential setup."""
+        from flow_sdk.builtin.project_setup import _needs_of_roots  # noqa: PLC0415
+
+        pack = (await _needs_of_roots(self)).packs.get(name)
+        return pack.inline if pack else None
+
     def env_file_path(self, environment: Optional[str] = None) -> "Path | None":
         """This project's env file for ``environment`` (default ``development``: ``.env.local``), or
         ``None`` when the project has no folder on this machine. The one credential values are
@@ -1913,6 +1931,20 @@ class Project(SetupSkippable, Entity):
         )
         owners = [p for p in matches if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
+
+    @classmethod
+    async def any_at_or_under(cls, path: str) -> bool:
+        """Whether ``path`` (canonical) is a project's folder or holds one: one ranged query, never a scan."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        def mount(op: QueryOp, value: str) -> ExpressionNode:
+            return ExpressionNode(op=op, operands=["fs_storage_mount_path", value])
+
+        at = path.rstrip("/")
+        # "0" is the character after "/": everything under the folder sorts between the two.
+        under = ExpressionNode(op=QueryOp.AND, operands=[mount(QueryOp.GE, f"{at}/"), mount(QueryOp.LT, f"{at}0")])
+        match = ExpressionNode(op=QueryOp.OR, operands=[mount(QueryOp.EQ, at), under])
+        return bool(await cls.get_all(QueryFilter(match=match, limit=1)))
 
     async def find_existing_for_create(self) -> "Project | None":
         """A folder is one project: a create for an owned mount resolves to its owner.
@@ -4271,14 +4303,19 @@ class Project(SetupSkippable, Entity):
         return [s.model_dump(mode="json") for s in states]
 
     @action.get(action_name="dependencies")
-    async def dependencies_action(self, asset: str = "", declarers: bool = False) -> "ApiResponse":
+    async def dependencies_action(self, asset: str = "", declarers: bool = False, now: bool = False) -> "ApiResponse":
         """`GET /project/<id>/dependencies` — every declared dependency, and the warnings.
         ``?declarers=1`` adds ``declarers``: every asset whose own flow.json declares
-        dependencies, with all its entries (the walk above lists each dependency once)."""
+        dependencies, with all its entries (the walk above lists each dependency once).
+        ``?now=1``: do not wait for a resolve that is running, answer as things stand; with ``resolving``
+        true, ``dependencies.changed`` says when to ask again. A script wants the last word."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         try:
-            states = await self.dependencies(asset=asset or None)
+            if now and not asset and project_dependencies.turn_taken(str(self.id)):
+                states = await project_dependencies.states_now(self)
+            else:
+                states = await self.dependencies(asset=asset or None)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         warnings = project_dependencies.warnings_for(str(self.id), states)
@@ -4286,7 +4323,7 @@ class Project(SetupSkippable, Entity):
             data={
                 "dependencies": self._states(states),
                 "warnings": self._states(warnings),
-                # True while the resolve opening the project started is still fetching: a
+                # True while a resolve (the one opening the project started, say) is still fetching: a
                 # ``missing`` dependency may be on its way — the caller should not warn yet.
                 "resolving": project_dependencies.is_resolving(str(self.id)),
                 # The context the resolved dependencies give: a background add lands it, and a listing

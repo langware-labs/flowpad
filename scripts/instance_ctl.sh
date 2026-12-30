@@ -415,12 +415,14 @@ EOF
   # ---- 4. launch frontend (vite), detached ----
   # --mode '$name' makes vite loadEnv pick up .env.$name.local with HIGHER
   # precedence than the repo's .env.local, so our VITE_PORT/VITE_API_URL win.
+  # Its live heap is about 400 MB. With no limit node lets the garbage of days pile up to 3 GB before it collects.
+  # Not through npm, which would stay above it.
   log "starting frontend -> $fe_log"
   local fe_pid
   fe_pid=$(spawn_detached "$fe_log" bash -c "
     set -a; source '$ef'; set +a
     cd '$REPO_ROOT/ui'
-    exec npm run dev -- --mode '$name' --port $fe_port
+    exec node --max-old-space-size=768 ./node_modules/vite/bin/vite.js --mode '$name' --port $fe_port
   ")
 
   # ---- 5. record registry ----

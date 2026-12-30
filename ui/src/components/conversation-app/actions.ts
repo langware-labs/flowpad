@@ -12,12 +12,17 @@ export interface ActionContext {
   /** Bring a message into view. */
   showMessage: (id: string) => void;
   navigation: NavigationActions;
+  /** How long (ms) the person has been in this window without a break. Counted for an app that comes
+   *  with Flowpad; 0 in any other. */
+  focusedFor: () => number;
 }
 
 export type Action = (context: ActionContext, args: Record<string, unknown>) => unknown;
 
-/** The value a message is drawn by (its `card.value.json`), or null: it carries none, or it cannot be read here. */
-function cardOf(message: FlowMessage) {
+/** What a message carries as data: on the message itself, else in the file it is drawn by (`card.value.json`). Null: it
+ *  carries none, or it cannot be read here. */
+function valueOf(message: FlowMessage) {
+  if (message.carried) return message.carried;
   const card = message.attachment?.find((a) => a.local_path?.split('/').pop() === CARD_FILE);
   return card ? valueAt(card.local_path!) : null;
 }
@@ -27,7 +32,7 @@ const words = (value: unknown) => (typeof value === 'string' ? value : '');
 /** Read or show what the app was already given. Any app may. */
 const ANY_APP: Record<string, Action> = {
   'message.show': ({ message, showMessage }, args) => showMessage(message(args.message).id ?? ''),
-  'message.value': ({ message }, args) => cardOf(message(args.message)),
+  'message.value': ({ message }, args) => valueOf(message(args.message)),
 };
 
 /** Whether an app may have this done. One rule: what is refused when it is asked for is not drawn as a button either. */

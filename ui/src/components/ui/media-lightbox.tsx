@@ -4,7 +4,7 @@ import { Check, Copy, X } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { isImagePath } from '@sdk';
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 import { notify } from '@src/notifications';
 
 const VIDEO_EXTS = new Set(['mp4', 'mov', 'm4v', 'webm', 'ogv', 'ogg']);
@@ -59,6 +59,22 @@ async function imageAsPng(url: string): Promise<Blob> {
   );
 }
 
+/** Copy the image at `url` to the clipboard, with the "Copied" flash state; a refusal is shown to the user. */
+export function useCopyImage(url: string): { copied: boolean; copyImage: () => Promise<void> } {
+  const { copied, flash } = useCopied();
+  const copyImage = useCallback(async () => {
+    try {
+      // ClipboardItem takes the Promise<Blob>, so write() runs inside the click
+      // gesture while the PNG is still being produced.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageAsPng(url) })]);
+      flash();
+    } catch {
+      notify.error({ title: t`Clipboard not updated`, message: t`The image could not be copied to the clipboard.` });
+    }
+  }, [url, flash]);
+  return { copied, copyImage };
+}
+
 interface MediaLightboxProps {
   url: string;
   /** File name — picks image vs video and labels the dialog. */
@@ -76,7 +92,7 @@ const FRAME_BUTTON =
  * with a transform or overflow clip (a terminal pane, a chat bubble) can't trap it.
  */
 export function MediaLightbox({ url, name, onClose }: MediaLightboxProps) {
-  const { copied, flash } = useCopied();
+  const { copied, copyImage } = useCopyImage(url);
   const isVideo = isVideoPath(name);
 
   useEffect(() => {
@@ -91,17 +107,6 @@ export function MediaLightbox({ url, name, onClose }: MediaLightboxProps) {
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [onClose]);
-
-  const copyImage = useCallback(async () => {
-    try {
-      // ClipboardItem takes the Promise<Blob>, so write() runs inside the click
-      // gesture while the PNG is still being produced.
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageAsPng(url) })]);
-      flash();
-    } catch {
-      notify.error({ title: t`Clipboard not updated`, message: t`The image could not be copied to the clipboard.` });
-    }
-  }, [url, flash]);
 
   return createPortal(
     <div

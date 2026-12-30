@@ -208,16 +208,22 @@ test('5. answer an invitation', async ({ page }) => {
         { email: 'noa@acme.test', displayName: 'Noa Bar', self: true, responseStatus: 'needsAction' },
       ],
     });
-  await setEvents([REVIEW, PLANNING, FOCUS, RETRO, invited('lunch', 'Team lunch', 0), invited('sync', 'Quick sync', 0)]);
-  await open(page);
+  const today = [invited('lunch', 'Team lunch', 0), invited('sync', 'Quick sync', 0)];
+  await setEvents([REVIEW, PLANNING, FOCUS, RETRO, ...today, invited('later', 'Next week', 8)]);
+  await open(page, '/dock/calendar?view=day');
   await page.getByTestId('calendar-refresh').click();
   const counter = page.locator('[data-rail-item=calendar]');
-  await expect(counter).toHaveText('2');
+  await expect(counter).toHaveText('3');
 
   const pending = page.getByTestId('calendar-pending');
-  await expect(pending).toHaveText('2 pending events');
+  await expect(pending).toHaveText('3 pending events');
   await pending.click();
-  await expect(page.getByTestId('calendar-pending-row')).toHaveCount(2);
+  await expect(page.getByTestId('calendar-pending-row')).toHaveText([/Today, .*/, /Today, .*/, /Release planning/]);
+  await page.getByTestId('calendar-pending-row').filter({ hasText: 'Release planning' }).click();
+  const planned = new Date(PLANNING.start.dateTime).toLocaleDateString('en-CA');
+  await expect(page).toHaveURL(new RegExp(`date=${planned}`));
+  await page.getByTestId('calendar-upcoming').click();
+  await pending.click();
   await page.getByTestId('calendar-pending-row').filter({ hasText: 'Team lunch' }).click();
   const card = page.getByTestId('calendar-entry');
   const maybe = card.getByTestId('calendar-invite-tentative');
@@ -225,7 +231,7 @@ test('5. answer an invitation', async ({ page }) => {
   await maybe.click();
   await expect(maybe).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 'Team lunch').getByTestId('calendar-entry-chip')).toHaveText('Maybe');
-  await expect(counter).toHaveText('1');
+  await expect(counter).toHaveText('2');
   await page.getByTestId('calendar-refresh').click();
   await page.reload();
   await expect(maybe).toHaveAttribute('aria-pressed', 'true');
@@ -233,6 +239,9 @@ test('5. answer an invitation', async ({ page }) => {
   await row(page, 'Quick sync').click();
   await card.getByTestId('calendar-invite-declined').click();
   await expect(card.getByTestId('calendar-invite-declined')).toHaveAttribute('aria-pressed', 'true');
+  await expect(counter).toHaveText('1');
+  await setEvents([REVIEW, FOCUS, RETRO]);
+  await page.getByTestId('calendar-refresh').click();
   await expect(counter).toHaveText('');
   await expect(pending).toHaveCount(0);
   await setEvents([REVIEW, PLANNING, FOCUS, RETRO]);

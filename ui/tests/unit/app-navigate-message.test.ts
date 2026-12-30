@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OPEN_EXTERNAL_MESSAGE, externalUrl, openAgentChat, openExternal } from '@sdk/apps/host';
-import { guestAgent, guestExternalUrl, guestNavigation } from '@src/pages/flow-page/app-display-viewer';
+import { guestNavigation } from '@src/navigation/guest-navigation';
+import { guestAgent, guestExternalUrl } from '@src/pages/flow-page/app-display-viewer';
 
 describe('flowpad:navigate', () => {
   it('opens a dock address — another app, on its subject', () => {

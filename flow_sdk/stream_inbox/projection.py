@@ -34,6 +34,7 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -435,7 +436,9 @@ async def project_source_item(
     if existing_fm is None:
         async with _thread_lock():
             existing_fm = await _placed_message(item)
-            if existing_fm is None:
+            # The item was read before the lock, and may have been removed since (mail deleted in its mailbox).
+            removed = existing_fm is None and not await type(item).get_all_rows((), [str(item.id)])
+            if existing_fm is None and not removed:
                 # First placement stays UNDER the lock — the birth is the race.
                 return await _place_message(
                     item,
@@ -454,6 +457,9 @@ async def project_source_item(
                     announce=announce,
                     item_changed=False,
                 )
+        if removed:
+            await _drop_emptied({thread_id}, {conversation_id}, notify=notify)
+            return None
         # Placed already: by the other lane just now, or long ago for a sweep that skipped the first look. Another
         # owner's row stays where it is.
         if _anothers(await _thread_of(existing_fm), owner):
@@ -612,12 +618,17 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     return changed
 
 
-def _room_of(item) -> str:
-    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+def _channel_of(item):
+    """The message channel class ``item`` came in by, or None."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(item, "provider", "") or ""))
-    channel = channel_class(driver.cls if driver is not None else None)
+    return channel_class(driver.cls if driver is not None else None)
+
+
+def _room_of(item) -> str:
+    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+    channel = _channel_of(item)
     return str(channel.room_of(item) or "").strip() if channel is not None else ""
 
 
@@ -748,6 +759,19 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
 
 
+async def _mentions_of(item, source) -> list[str]:
+    """Who a room's message tags, as ``FlowMessage.mentions`` names people: us, or nobody we can name."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    if not _room_of(item):
+        return []
+    body, tag_of = _fold(item.body), _channel_of(item).tag_of
+    if not any(re.search(re.escape(_fold(tag_of(name))) + r"(?!\w)", body) for name in self_addresses(source)):
+        return []
+    local = await User.get_local()
+    return [str(local.id)] if local is not None else []
+
+
 async def _place_message(
     item,
     source,
@@ -786,6 +810,7 @@ async def _place_message(
     # the announcement lands exactly once without either lane knowing who won.
     first_placement = existing_fm is None
     envelope = _envelope_of(item, source)
+    mentions = await _mentions_of(item, source)
     dirty = False
     if existing_fm is not None:
         fm_id = str(existing_fm.id)
@@ -830,6 +855,9 @@ async def _place_message(
             dirty = True
         if existing_fm.rsvp != (rsvp := str(getattr(item, "rsvp", "") or "")):
             existing_fm.rsvp = rsvp
+            dirty = True
+        if mentions and list(existing_fm.mentions or []) != mentions:
+            existing_fm.mentions = mentions
             dirty = True
         # What the message is about is projection-owned too: a row placed before its item named it heals.
         refs = _refs_of(item, source)
@@ -876,6 +904,8 @@ async def _place_message(
         # Born as the provider has it (``stream_inbox.reads``); an existing message keeps its own.
         "is_read": bool(getattr(item, "read", False)),
     }
+    if mentions:
+        payload["mentions"] = mentions
     if refs := _refs_of(item, source):
         payload["shared_context_entities"] = [str(r) for r in refs]
     # A hub message's typed metadata (a ticket event's) rides along, so the row is derived the way the mirror's is.
@@ -1318,9 +1348,7 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     messages never carry ``source_item_id``, so a mixed conversation only ever
     loses its channel half.
     """
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
     from flow_sdk.fs_store.operations.conversation import prune_message_pointers  # noqa: PLC0415
@@ -1329,10 +1357,11 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     ids = [str(i) for i in item_ids if i]
     if not ids:
         return 0
-    doomed = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["source_item_id", ids])),
-        hydrate=False,
-    )
+    async with _thread_lock():  # a first placement under way ends first, so its message is found too
+        doomed = await FlowMessage.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["source_item_id", ids])),
+            hydrate=False,
+        )
     if not doomed:
         return 0
 
@@ -1354,6 +1383,17 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
             await prune_message_pointers(rec, gone, notify=notify)
         except Exception:  # noqa: BLE001
             logger.exception("[stream-inbox] purge: pointer prune failed conv=%s", conv_id)
+    await _drop_emptied(touched_threads, touched_convs, notify=notify)
+    _touch()
+    return len(doomed)
+
+
+async def _drop_emptied(touched_threads: set[str], touched_convs: set[str], *, notify: bool) -> None:
+    """Recount each thread a message left, or delete it when nothing remains, and then its conversation."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     # Grouped, not per-row: a whole-source purge touches hundreds of threads,
     # and 2-3 point queries each turns one purge into a query storm. One IN
@@ -1391,9 +1431,6 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
         conv = await Conversation.get_one({"id": conv_id})
         if conv is not None:
             await conv.destroy()
-
-    _touch()
-    return len(doomed)
 
 
 # ── bus wiring ───────────────────────────────────────────────────────────────

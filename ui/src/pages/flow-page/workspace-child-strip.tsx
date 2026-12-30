@@ -1,4 +1,3 @@
-import { closeFromUI } from '@src/tabs/close-running-tabs';
 import type { ReactNode } from 'react';
 import { tabKey, tabManager, Tab } from '@sdk';
 import { Monitor } from 'lucide-react';
@@ -7,11 +6,11 @@ import { TabStrip, type TabStripItem } from '@src/components/tabs/TabStrip';
 import type { DropGap } from '@src/components/tabs/tab-drag-out';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { useTabCloser } from '@src/tabs/tab-close-request';
 import { tabDock } from '@src/tabs/project-entry';
 import { notify } from '@src/notifications';
 import { useTabStripItems } from '@src/tabs/tab-row-item';
 import { useTabLifecycles, useWorkspaceChildren } from '@src/tabs/use-tab-manager';
+import { useTabStripActions } from '@src/tabs/use-tab-strip-actions';
 import { useLingui } from '@lingui/react/macro';
 
 interface WorkspaceChildStripProps {
@@ -70,18 +69,12 @@ export function WorkspaceChildStrip({ processTab, processDock, trailing }: Works
     [childByKey, navigation],
   );
 
-  const handleClose = useCallback(
-    (key: string) => {
-      const tab = childByKey.get(key);
-      if (!tab) return; // the Display chip is not closable
-      // Closing the active child always returns to the Display (the workspace
-      // home), never to an arbitrary sibling.
-      void closeFromUI([tab], () => {
-        if (key === activeKey) navigation.openDock(processDock);
-      });
-    },
-    [childByKey, activeKey, processDock, navigation],
-  );
+  const isCurrent = useCallback((key: string) => key === activeKey, [activeKey]);
+  // Closing the active child always returns to the Display (the workspace home),
+  // never to an arbitrary sibling.
+  const leave = useCallback(() => navigation.openDock(processDock), [navigation, processDock]);
+  const projectId = processTab?.project_id ?? null;
+  const actions = useTabStripActions({ tabByKey: childByKey, projectId, isCurrent, leave });
 
   // Dropped on the global strip: the tab moves there, and the user goes with it.
   const handleDragOut = useCallback(
@@ -99,9 +92,6 @@ export function WorkspaceChildStrip({ processTab, processDock, trailing }: Works
     },
     [childByKey, navigation, t],
   );
-
-  // Content asking to close the tab it is shown in closes it the same way the X does.
-  useTabCloser(childByKey, handleClose);
 
   return (
     <div className="flex shrink-0 items-stretch border-b border-border bg-muted/20">
@@ -130,10 +120,10 @@ export function WorkspaceChildStrip({ processTab, processDock, trailing }: Works
       </button>
       <div className="min-w-0 flex-1">
         <TabStrip
+          {...actions}
           items={items}
           activeKey={activeKey}
           onSelect={handleSelect}
-          onClose={handleClose}
           onDragOut={handleDragOut}
           hideCloseAllButton
           testId="workspace-child-strip"

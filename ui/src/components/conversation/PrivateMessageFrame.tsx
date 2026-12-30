@@ -12,7 +12,7 @@ import { notify } from '@src/notifications';
 import { draftFiles } from './flow-message-drafts';
 
 /**
- * A private message in the feed: whatever the message draws (`children`), marked as seen by this
+ * A private message in the feed: whatever the message draws (`children`), in a NOTE: box seen by this
  * person only, with Share (send it to everyone, as the last message) and Dismiss. Seeing it reads it.
  * `channel`: the conversation answers on a channel (email, Slack), so sharing sends its text and files there.
  */
@@ -61,8 +61,12 @@ export function PrivateMessageFrame({
     }, t`Could not share the message`);
 
   return (
-    <div className="my-1 rounded-md border border-dashed border-border bg-muted/30 p-2" data-testid="private-message">
+    <div
+      className="my-1 rounded-md border border-amber-600/50 bg-amber-500/15 p-2 dark:border-amber-500/40 dark:bg-amber-500/10"
+      data-testid="private-message"
+    >
       <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="shrink-0 text-sm font-bold text-amber-800 dark:text-amber-300">{t`NOTE:`}</span>
         <EyeOff className="h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">
           {t`Only you can see this`}

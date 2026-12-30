@@ -34,10 +34,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Coroutine, Iterable, Optional
 
 from flow_sdk.assets import flow_json
 from flow_sdk.fs_store.origin.fs_origin import safe_join
@@ -52,7 +52,7 @@ from flow_sdk.schema.data_spec.flow_json_spec import (
     expand_file_target,
     parse_source,
 )
-from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.stream_inbox._locks import keyed_lock_held, keyed_loop_lock, new_registry
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.folder import Folder
@@ -71,6 +71,11 @@ DEP_KEY = "dependency"
 _LOCKS = new_registry()
 #: Two consumers may materialize the same provider at once: its path is the natural key.
 _PROVIDER_LOCKS = new_registry()
+#: Said (target ``project:<id>``) when a project's last fetching resolve ends: what was answered while it ran is
+#: not the last word, read it again.
+CHANGED_TAG = "dependencies.changed"
+#: The fetching resolves running or queued, by project: the background ones and those a request waits for.
+_FETCHING: "Counter[str]" = Counter()
 #: The detached resolve a project's activation started, by project.
 _TASKS: dict[str, "asyncio.Task"] = {}
 
@@ -745,8 +750,7 @@ async def resolve(
     root_str = getattr(project, "fs_storage_mount_path", None)
     if not root_str:
         return []
-    lock = keyed_loop_lock(_LOCKS, str(project.id))
-    async with lock:
+    async with _turn(str(project.id), fetch=fetch):
         await _reread_links(project)
         before = await asyncio.to_thread(package.packages_of, project)
         states = await _resolve(
@@ -845,9 +849,45 @@ async def load_dependency(state: DependencyState, *, approved: bool = False) -> 
 
 
 def is_resolving(project_id: str) -> bool:
-    """A background resolve (the one opening a project starts) is still running."""
-    running = _TASKS.get(str(project_id))
-    return running is not None and not running.done()
+    """A resolve that fetches (the one opening a project starts, or a requested one) is still running."""
+    return str(project_id) in _FETCHING
+
+
+def turn_taken(project_id: str) -> bool:
+    """Whether :func:`resolve` would wait for another one."""
+    return is_resolving(project_id) or keyed_lock_held(_LOCKS, str(project_id))
+
+
+def _fetch_ended(pid: str) -> None:
+    from flow_sdk.tags import emit_tag, target_of  # noqa: PLC0415
+
+    _FETCHING[pid] -= 1
+    if not _FETCHING[pid]:
+        del _FETCHING[pid]
+        emit_tag(CHANGED_TAG, target_of("project", pid))
+
+
+@contextlib.asynccontextmanager
+async def _turn(pid: str, *, fetch: bool):
+    """The project's turn to resolve. A fetching one counts from the moment it queues."""
+    if fetch:
+        _FETCHING[pid] += 1
+    try:
+        async with keyed_loop_lock(_LOCKS, pid):
+            yield
+    finally:
+        if fetch:
+            _fetch_ended(pid)
+
+
+def _start(pid: str, work: "Coroutine[Any, Any, None]", name: str) -> None:
+    """Run ``work`` as the project's background resolve; it counts as one from now until it ends."""
+    from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task  # noqa: PLC0415
+
+    _FETCHING[pid] += 1
+    # Detached: a plain task would hold the activation request for the whole fetch.
+    _TASKS[pid] = task = create_detached_task(work, name=name)
+    add_detached_done_callback(task, lambda _task: _fetch_ended(pid))
 
 
 def schedule_resolve(project: "Project") -> None:
@@ -867,10 +907,7 @@ def schedule_resolve(project: "Project") -> None:
         except Exception:  # noqa: BLE001 — a background resolve reports through states, never raises
             logger.warning("[deps] background resolve failed for %s", pid, exc_info=True)
 
-    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
-
-    # Detached: a plain task would hold the activation request for the whole fetch.
-    _TASKS[pid] = create_detached_task(run(), name=f"deps-resolve:{pid}")
+    _start(pid, run(), f"deps-resolve:{pid}")
 
 
 async def check_updates(project: "Project") -> list[DependencyState]:
@@ -931,9 +968,7 @@ def schedule_add(project: "Project", name: str, *, install: Iterable[str] = ()) 
         except Exception:  # noqa: BLE001 — a background add reports through states, never raises
             logger.warning("[deps] background add of %s failed for %s", name, pid, exc_info=True)
 
-    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
-
-    _TASKS[pid] = create_detached_task(run(), name=f"deps-add:{pid}:{name}")
+    _start(pid, run(), f"deps-add:{pid}:{name}")
 
 
 async def _resolve(
@@ -1426,8 +1461,10 @@ async def inspect_dependencies(
     *,
     asset: Optional[str] = None,
     sources: Iterable[str] = (),
+    local: bool = False,
 ) -> list[DependencyState]:
-    """Inspect the shared walk without fetching, minting folders, indexing or reconciling links."""
+    """Inspect the shared walk without fetching, minting folders, indexing or reconciling links.
+    ``local``: with the packages only this device uses."""
     if not project.fs_storage_mount_path:
         return []
     declarations = None
@@ -1455,10 +1492,19 @@ async def inspect_dependencies(
         update=False,
         index=False,
         read_only=True,
+        local=local,
         asset=asset,
         declarations=declarations,
     )
     return [await describe_dependency(state) for state in states]
+
+
+async def states_now(project: "Project") -> list[DependencyState]:
+    """What :func:`resolve` would answer without fetching, read only, so it need not wait for a resolve that is
+    running: that one holds the project's turn until its last clone and index end."""
+    from flow_sdk.plugins.package import with_plugins  # noqa: PLC0415
+
+    return await with_plugins(project, await inspect_dependencies(project, local=True))
 
 
 async def package_folders(project: "Project") -> list[tuple[str, str]]:

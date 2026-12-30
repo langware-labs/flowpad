@@ -14,6 +14,7 @@ import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
 import { timeSince } from '@src/utils/duration';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { ResumeSessionButton } from '@src/components/workers/ContextWorkerToolbar';
 import type { RunSummary } from './RunRow';
 
 interface ArtifactFile {
@@ -83,14 +84,27 @@ export function RunDetail({ runId, onMachine }: RunDetailProps) {
   );
 }
 
-/** Which run it is and how it went; `children` follow its facts. */
-function RunHeader({ run, workerType, children }: { run: RunSummary; workerType?: string; children?: ReactNode }) {
+/** Which run it is and how it went; `action` sits by its name, `children` follow its facts. */
+function RunHeader({
+  run,
+  workerType,
+  action,
+  children,
+}: {
+  run: RunSummary;
+  workerType?: string;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <header>
-      <h2>
-        <span className={`g b-${run.badge}`}>{run.badge}</span>
-        {run.name || run.id.slice(0, 8)}
-      </h2>
+      <div className="flex items-center gap-3">
+        <h2>
+          <span className={`g b-${run.badge}`}>{run.badge}</span>
+          {run.name || run.id.slice(0, 8)}
+        </h2>
+        {action}
+      </div>
       <div className="meta">
         {run.agent && <span className="chip agent">{run.agent}</span>}
         {workerType && <span className="chip">{workerType}</span>}
@@ -176,7 +190,20 @@ function LocalRunDetail({ runId }: { runId: string }) {
 
   return (
     <div className="run-detail">
-      <RunHeader run={run} workerType={run.worker_type}>
+      <RunHeader
+        run={run}
+        workerType={run.worker_type}
+        action={
+          // No session: it never started, so there is nothing to continue.
+          run.session_id && (
+            <ResumeSessionButton
+              workerType={run.worker_type}
+              onResume={() => void openAgenticProcess(run.id, navigation, true)}
+              testId="run-resume"
+            />
+          )
+        }
+      >
         {/* A run IS its process: the transcript is what it did, live while it runs. */}
         <button
           className="lnk"

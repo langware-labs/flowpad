@@ -1,6 +1,6 @@
 /**
  * Sticky-note colours. Tokens share names with `ENTITY_COLOR_PALETTE`
- * (`@src/lib/color-palette`), but the values are paper tones, not text colours:
+ * (`@sdk/utils/color-palette`), but the values are paper tones, not text colours:
  * `face` is the note's gradient (light → dark), `fold` the crease line and the
  * flap's shadowed edge, `flap` the lit tip of the curled corner.
  */
@@ -40,9 +40,10 @@ export const NOTE_PALETTE: Record<NoteColorToken, NoteColor> = {
   gray: { token: 'gray', face: ['#DADDE3', '#BFC4CC'], fold: '#858C97', flap: '#F0F2F5', ink: '#1f2329' },
 };
 
-/** The swatch tone of a colour — what the picker shows and a coloured glyph is drawn in. */
-export function noteSwatchHex(token: NoteColorToken): string {
-  return NOTE_PALETTE[token].face[1];
+/** The swatch tone of a colour — what the picker shows and a coloured glyph is drawn in; none for no colour, or one this
+ *  version does not know. */
+export function noteSwatchHex(token: string | null | undefined): string | undefined {
+  return NOTE_PALETTE[token as NoteColorToken]?.face[1];
 }
 
 /** The palette entry for a stored token; an unknown or missing one is the default. */

@@ -199,3 +199,16 @@ def test_open_takes_the_names_start_takes(monkeypatch):
 
     assert CliRunner().invoke(process_cmd.process_app, ["open", "hi", "--worker", "nobody"]).exit_code != 0
     assert len(sent) == 2, "a name nobody has opens nothing"
+
+
+def test_process_delete_sends_one_delete_for_that_session():
+    """`flow process delete <id>` is the generic graph DELETE for the session, nothing else."""
+    with (
+        patch.object(process_cmd, "_delete_graph_json", return_value={}) as delete,
+        patch.object(process_cmd, "_discover_port", return_value=8000),
+    ):
+        result = CliRunner().invoke(process_cmd.process_app, ["delete", "2d81ec07-21cd-4dc0-9b42-bbb603321e1a"])
+    assert result.exit_code == 0, result.output
+    method, url = delete.call_args.args[:2]
+    assert method == "DELETE"
+    assert url.endswith("/agentic_process/2d81ec07-21cd-4dc0-9b42-bbb603321e1a")

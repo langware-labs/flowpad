@@ -25,7 +25,17 @@ from pydantic import StringConstraints, field_validator
 
 from flow_sdk.sources.base import positive_int, reads_as
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import (
     AccessDenied,
@@ -74,6 +84,10 @@ class ConnectorProfile:
     send_files: Optional[FileSupport] = None
     #: A thread lives in the mailbox (a Slack channel): a reply goes there, not to the author as a private message.
     threads_in_mailbox: bool = False
+    #: ``ChannelCapabilitiesSpec``'s two, for this connector alone (``AgentSource.capabilities_for``). On a site the
+    #: second is carried out by the run's quiet tab (``one_tab_cdp``): state it only once proven there, live.
+    read_state: ReadState = ReadState.NONE
+    keeps_unread: bool = True
     #: A browser channel's page: where its one tab (``BrowserTab``) is opened, and the site that tab stays on.
     page: str = ""
 
@@ -100,7 +114,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "linkedin": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
         agent="linkedin-reader", subagent="linkedin_analyzer", send_agent="linkedin-poster", send_subagent="linkedin_sender",
-        browser=True, page="https://www.linkedin.com/messaging/",
+        browser=True, page="https://www.linkedin.com/messaging/", keeps_unread=False,
     ),
     # Sends one-to-one text through the signed-in browser, as Telegram does. Files and groups are
     # not addressable on this browser channel (text only, a person is their phone number) — they
@@ -109,11 +123,12 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="whatsapp-reader", subagent="whatsapp_analyzer", send_agent="whatsapp-poster", send_subagent="whatsapp_sender",
         browser=True, account_form="phone", send_files=WHATSAPP_WEB_FILES, page="https://web.whatsapp.com/",
+        read_state=ReadState.ARRIVAL,
     ),
     "telegram": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
-        browser=True, page="https://web.telegram.org/",
+        browser=True, page="https://web.telegram.org/k/", read_state=ReadState.ARRIVAL,
     ),
 }
 
@@ -262,6 +277,17 @@ def browser_of(config: Mapping[str, Any], machine: Optional[MachineBrowsers] = N
     raise BrowserRefused(NOT_SELECTED, code="browser_not_selected")
 
 
+def keeps_unread(config: Mapping[str, Any], browser: str) -> bool:
+    """Whether a read of this connector, in ``browser``, leaves unread what the owner has not read. A tab can be quiet
+    only in a browser of Flowpad's own: in the person's Chrome the chats a read opens become read."""
+    from flow_sdk.core import browser_drivers  # noqa: PLC0415
+
+    profile = profile_of(config)
+    if not (profile.keeps_unread and profile.browser and browser):
+        return profile.keeps_unread
+    return browser_drivers.owned_by_flowpad(browser)
+
+
 class WorkerTransport(Protocol):
     """A harness worker, as the application launches one."""
 
@@ -358,6 +384,8 @@ class AgentSource(MessageSource):
         reactions_out=False,
         reactions_per_actor=0,
         read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=False,
         edits=Seen.NEVER,
         deletes=Seen.NEVER,
         echoes_sends=True,
@@ -382,6 +410,17 @@ class AgentSource(MessageSource):
     def message_for(self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""):
         """The worker is handed the application's arguments as they are: it addresses the connector."""
         return AgentSendData(text=text, subject=subject or None, thread_key=thread_key, to=to, conversation_id=conversation_id), None
+
+    @classmethod
+    def capabilities_for(cls, config: Mapping[str, Any]) -> ChannelCapabilitiesSpec:
+        """The connector's own read state: the class value holds only what is true of all five."""
+        try:
+            browser = browser_of(config)
+        except BrowserRefused:
+            browser = ""  # none is picked yet, so nothing is read
+        return cls.capabilities.model_copy(
+            update={"read_state": profile_of(config).read_state, "keeps_unread": keeps_unread(config, browser)}
+        )
 
     @classmethod
     def outbound_spec_for(cls, config: Mapping[str, Any]) -> Optional[type]:
@@ -578,4 +617,4 @@ class AgentSource(MessageSource):
         raise Unsupported("the agent transport replies into a thread; send to the conversation instead")
 
 
-__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "RUN_ITEMS", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]
+__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "RUN_ITEMS", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "keeps_unread", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]

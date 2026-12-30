@@ -34,7 +34,7 @@ Then press **Connect Google**. The source is always yours (Me), never a project'
 
 * A pass that fails removes nothing: an outage is retried by itself, a refused sign-in waits for you.
 
-* **Yes / No / Maybe** on an invitation sets your answer in Google, for that one occurrence of a repeating meeting.
-  The organizer sees it. Only on your main calendar: on any other, the answer would be somebody else's.
+* **Yes / No / Maybe** on an invitation sets your answer in Google. On a repeating meeting you choose: this event, or
+  all events. The organizer sees it. Only on your main calendar: on any other, the answer would be somebody else's.
 
 * Rooms are not listed among the people.

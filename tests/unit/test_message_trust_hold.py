@@ -11,6 +11,7 @@ from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.builtin.user import User
+from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL
 from flow_sdk.stream_inbox import message_tags as processing
 from flow_sdk.stream_inbox import trust
 from tests.pytest_plugin import async_context
@@ -112,6 +113,40 @@ async def test_trusting_a_conversations_senders_releases_all_of_them_and_no_one_
 
 
 @async_context
+async def test_who_a_conversation_is_held_from_is_named_as_the_user_knows_them(woken, announced):
+    from flow_sdk.app.actions.flow_message_action import conversation_held_senders
+
+    conversation_id, member, stranger = str(mint_uuid()), str(mint_uuid()), str(mint_uuid())
+    await User.upsert_contact(user_id=member, name="Dana", email=f"{member}@acme.test")
+    for sender_id in (member, member, stranger, "github_pr:GadiTunes1"):
+        await arrive(conversation_id, sender_id)
+
+    answer = await conversation_held_senders(await Conversation.get_by_id(conversation_id))
+
+    assert sorted((p["channel"], p["address"], p["name"]) for p in answer.data) == [
+        ("email", f"{member}@acme.test", "Dana"), ("flowpad", stranger, None), ("github_pr", "GadiTunes1", None)]
+
+
+@async_context
+async def test_counting_the_held_senders_keeps_somebody_who_joins_meanwhile(woken, announced):
+    """The count is stamped on the row as it is by then: stamped on a copy read before, it dropped the sender
+    another message had just added, and a reply left that person out."""
+    conversation_id = str(mint_uuid())
+    await arrive(conversation_id, str(mint_uuid()))
+    async with Conversation.held(conversation_id) as row:
+        row._set_projection("untrusted_count", 0, PROJECTION_SENTINEL)
+        await row.save(notify=False)
+        counting = asyncio.create_task(trust.restamp([conversation_id]))
+        await asyncio.sleep(0.1)   # it has read the messages, and waits for the row
+        row.address = ["late@x.test"]
+        await row.save(notify=False)
+    await counting
+
+    row = await Conversation.get_by_id(conversation_id)
+    assert (row.address, row.untrusted_count) == (["late@x.test"], 1)
+
+
+@async_context
 async def test_a_held_notice_that_names_no_sender_is_not_an_untrusted_sender(woken, announced):
     """A channel's own notice ("You are no longer on this pull request") has nobody to trust: it must
     not leave a Trust the user can never clear."""
@@ -153,3 +188,55 @@ async def test_blocking_a_conversations_senders_takes_it_off_the_stream_inbox_un
     await contact.set_trusted(True)
     assert not (await User.get_by_identity(user_id=spammer)).blocked, "trusting lifts the block"
     assert not (await Conversation.get_by_id(elsewhere)).blocked
+
+
+async def test_an_agents_channel_holds_a_sender_the_agent_refuses():
+    """The agent's own gate is asked on arrival: before it, a refused sender's message was classified
+    and ran the tag automations all the same, and only the answer was withheld."""
+    from flow_sdk.builtin.agent import Agent
+    from flow_sdk.fs_store.origin.cloud_origin import CloudOriginLocal
+    from flow_sdk.ingest.testing import make_data_source
+    from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+    from tests.unit._stream_inbox_matrix import double_for
+
+    agent = await Agent(name=f"gate {mint_uuid()[:6]}", worker_type="claude", system_prompt="Be brief.").save()
+    with double_for("whatsapp") as double:
+        source = make_data_source(
+            "whatsapp", name=f"gate {mint_uuid()[:6]}", config=dict(double.config), owner=agent.typeid,
+            **{**dict(double.fields), "status": "active", "allowed_senders": ["972500000001"], "blocked_senders": ["972500000777"]},
+        )
+        await source.save()
+        stamps = {}
+        for address in ("972500000001", "972500000777"):
+            message = FlowMessage(id=mint_uuid(), text="hello", sender=MessageSender.external("whatsapp", address),
+                                  origin_local=CloudOriginLocal(data_source_id=str(source.id)))
+            await processing.enroll(message)
+            stamps[address] = message.message_processing.classification
+    assert stamps == {"972500000001": "pending", "972500000777": trust.BLOCKED}
+
+
+@async_context
+async def test_a_session_id_excuses_only_a_session_approved_on_this_machine(woken):
+    from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession
+    from flow_sdk.cloud_client.hub_bridge import HubWsBridge
+
+    conversation = await Conversation(id=str(mint_uuid()), title="release").save(notify=False)
+    guest, bridge = str(mint_uuid()), HubWsBridge(type("NoHub", (), {"send": lambda *a, **k: None})())
+
+    async def arrives(sender_id, session_id):   # the hub's live create, as the bridge receives it
+        message_id = str(mint_uuid())
+        await bridge._on_data_op({
+            "op": "create", "to_entity": f"flow_message-{message_id}", "from_entity": f"conversation-{conversation.id}",
+            "data": {"id": message_id, "type": "flow_message", "text": "here is the skill you asked for",
+                     "sender_id": sender_id, "remote_worker_session_id": session_id}})
+        await bridge._inbound_persists[message_id]
+        return await FlowMessage.get_by_id(message_id)
+
+    # The sender's own word excuses nothing: an id nobody here opened, a session row their snapshot made.
+    asked = await RemoteWorkerSession(id=str(mint_uuid()), conversation_id=str(conversation.id), guest_user_id=guest).save()
+    assert trust.held(await arrives(guest, str(mint_uuid()))) and trust.held(await arrives(guest, str(asked.id)))
+
+    asked.approved_here = True
+    await asked.save()
+    assert (await arrives(guest, str(asked.id))).message_processing is None, "its guest's line: not held, not classified"
+    assert trust.held(await arrives(str(mint_uuid()), str(asked.id))), "the approval of one person covers no one else"

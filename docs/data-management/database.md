@@ -116,7 +116,7 @@ PRAGMA journal_mode=WAL          # readers concurrent with one writer
 PRAGMA synchronous=NORMAL        # safe with WAL, fsync only on checkpoint
 PRAGMA busy_timeout=15000        # 15s wait on writer-lock contention
 PRAGMA temp_store=MEMORY         # temp tables in RAM
-PRAGMA cache_size=-64000         # 64 MB page cache
+PRAGMA cache_size=-8000          # 8 MB page cache, per connection (ten in a burst)
 PRAGMA mmap_size=268435456       # 256 MB memory-mapped I/O for reads
 PRAGMA foreign_keys=OFF          # FKs enforced at app level, not by SQLite DDL
 ```

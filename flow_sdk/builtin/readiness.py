@@ -32,6 +32,7 @@ from flow_sdk.schema.data_spec.permission_spec import (
     STATUS_VERIFIED,
 )
 from flow_sdk.schema.data_spec.requirement_spec import (
+    REQUIREMENT_CONNECTION,
     REQUIREMENT_CREDENTIAL,
     REQUIREMENT_FUNDING,
     REQUIREMENT_TOOL,
@@ -45,6 +46,7 @@ from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 if TYPE_CHECKING:
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec
 
 logger = logging.getLogger(__name__)
 
@@ -56,23 +58,34 @@ _VAR_REF = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
 
 
 def merge(requirements: list[RequirementSpec]) -> list[RequirementSpec]:
-    """One entry per ``(kind, name, on)``: variables, scopes and users unioned; authored wins over derived."""
+    """A need is optional only when every requester says so. Keep extra optional scopes off the required grant."""
     merged: dict[tuple, RequirementSpec] = {}
     for req in requirements:
-        first = merged.get(req.key)
+        key = (req.key, req.kind == REQUIREMENT_CONNECTION and req.optional)
+        first = merged.get(key)
         if first is None:
-            merged[req.key] = req
+            merged[key] = req
             continue
-        merged[req.key] = first.model_copy(
+        merged[key] = first.model_copy(
             update={
                 "vars": list(dict.fromkeys([*first.vars, *req.vars])),
                 "scopes": list(dict.fromkeys([*first.scopes, *req.scopes])),
                 "used_by": list(dict.fromkeys([*first.used_by, *req.used_by])),
                 "why": first.why or req.why,
                 "derived": first.derived and req.derived,
+                "optional": first.optional and req.optional,
+                "inline": first.inline or req.inline,
             }
         )
-    return list(merged.values())
+    out = []
+    for (identity, suggested), req in merged.items():
+        if suggested and (required := merged.get((identity, False))) is not None:
+            extra = [s for s in req.scopes if s not in required.scopes]
+            if not extra:
+                continue
+            req = req.model_copy(update={"scopes": extra})
+        out.append(req)
+    return out
 
 
 async def project_of(agent: "Agent") -> Any:
@@ -126,7 +139,7 @@ def _in_a_fixed_order(wanted: list[RequirementSpec]) -> list[RequirementSpec]:
             r.model_copy(update={"vars": sorted(r.vars), "scopes": sorted(r.scopes), "used_by": sorted(r.used_by)})
             for r in wanted
         ),
-        key=lambda r: str(r.key),
+        key=lambda r: (r.key, r.optional),
     )
 
 
@@ -141,7 +154,9 @@ async def _naming_their_variables(wanted: list[RequirementSpec], project: Any) -
 
     out = []
     for req in wanted:
-        if req.kind == REQUIREMENT_CREDENTIAL and not req.vars:
+        if req.inline is not None:
+            req = req.model_copy(update={"inline": None})
+        elif req.kind == REQUIREMENT_CREDENTIAL and not req.vars:
             spec = await credential_named(req.name, project)
             req = req.model_copy(update={"vars": spec.stored_var_names() if spec is not None else []})
         out.append(req)
@@ -269,16 +284,13 @@ class NotReady(RuntimeError):
         super().__init__(f"not ready to deploy: {missing} missing")
 
 
-async def _connection_item(req: RequirementSpec, connector: str, scopes: list[str]) -> ReadinessItemSpec:
-    from flow_sdk import connections  # noqa: PLC0415
+def _connection_item(
+    req: RequirementSpec, connector: str, scopes: list[str], rows: list["ConnectionSpec"]
+) -> ReadinessItemSpec:
     from flow_sdk.core.connections.specs import coverage  # noqa: PLC0415
 
-    group = getattr(req, "group", "") or ""
+    group = req.group
     where = f"connection {connector}" + (f" ({group})" if group else "")
-    try:  # the SDK's list: readiness also runs in a CLI or worker process, which asks the backend
-        rows = await connections.list_connections(include_unconnected=True)
-    except Exception:  # noqa: BLE001 — no answer about grants reads as not connected
-        rows = []
     state, missing = coverage(rows, connector, scopes, group)
     if state == "connected":
         return ReadinessItemSpec(
@@ -519,7 +531,7 @@ async def readiness(
     the project's hub store holds of the variables its agent reads, so those count as there."""
     import asyncio  # noqa: PLC0415
 
-    from flow_sdk import permissions  # noqa: PLC0415
+    from flow_sdk import connections, permissions  # noqa: PLC0415
     from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
     from flow_sdk.builtin.credential_store import _runs_on_this_machine  # noqa: PLC0415
     from flow_sdk.builtin.project_secrets import set_names  # noqa: PLC0415
@@ -532,8 +544,8 @@ async def readiness(
     # Asked from another machine: a deployment asked about on its own machine holds what the hub placed there.
     elsewhere = cloud and not _runs_on_this_machine(deployment)
 
-    status = await credentials_status(project, deployment_id)
     wanted = await requirements(agent, project) if agent is not None else []
+    status = await credentials_status(project, deployment_id, inline=[req.inline for req in wanted if req.inline])
     rows = {row.name: row for row in status.credentials}  # user first, then project: the project's own wins
     in_project = await set_names(project) if elsewhere and project is not None and wanted else set()
     rows = _with_project_values(rows, wanted, in_project)
@@ -544,10 +556,18 @@ async def readiness(
         for row in status.credentials
         if row.scope == "project" and row.name not in named and _needed_names(row)
     ]
-    # Asked only when something is granted through a connection: most agents need no hub round trip.
+    # Check all groups against the same snapshot. A CLI worker leases the backend once for this list.
+    checks = [(req, connection_of(req)) for req in wanted]
+    held_connections = []
+    has_grants = any(grant for _, grant in checks)
+    if has_grants:
+        try:
+            held_connections = await connections.list_connections(include_unconnected=True)
+        except Exception:  # noqa: BLE001 — no answer about grants reads as not connected
+            pass
     authorized = (
         {str(a.get("provider")) for a in await deployment.authorizations()}
-        if cloud and any(connection_of(req) or (elsewhere and _connection_way(rows.get(req.name))) for req in wanted)
+        if cloud and (has_grants or (elsewhere and any(_connection_way(rows.get(req.name)) for req in wanted)))
         else set()
     )
     listed = [*status.credentials, *rows.values()]
@@ -592,7 +612,7 @@ async def readiness(
             return ReadinessItemSpec(requirement=req, status=STATUS_DECLARED, where="signed in on this computer")
         return _values_item(req, names, present, f"flow credentials set {row.name} --stdin", use_mine)
 
-    async def item(req: RequirementSpec) -> ReadinessItemSpec:
+    async def item(req: RequirementSpec, grant: Optional[tuple[str, list[str]]]) -> ReadinessItemSpec:
         if req.kind == REQUIREMENT_CREDENTIAL:
             if (row := rows.get(req.name)) is not None:
                 return credential_item(req, row, req.vars)
@@ -603,8 +623,8 @@ async def readiness(
             return _values_item(req, [req.name], present, f"declare a credential with {req.name}", use_mine)
         if req.kind == REQUIREMENT_TOOL:
             return await _tool_item(req, deployment if cloud else None)
-        if grant := connection_of(req):
-            held = await _connection_item(req, *grant)
+        if grant:
+            held = _connection_item(req, *grant, held_connections)
             return authorized_there(held) if cloud else held
         mapping = permissions.mapping(req.name)
         if mapping is not None and mapping.mechanism == MECHANISM_API_KEY and mapping.api_key:
@@ -621,7 +641,7 @@ async def readiness(
         funding = None
     else:
         funding = _funding_item(agent, deployment) if cloud else _local_funding_item(agent, project)
-    asked = [item(req) for req in wanted] + ([funding] if funding is not None else [])
+    asked = [item(req, grant) for req, grant in checks] + ([funding] if funding is not None else [])
     items = [i for i in await asyncio.gather(*asked) if i is not None]
     return ReadinessSpec(
         agent_id=str(agent.id) if agent is not None else "",

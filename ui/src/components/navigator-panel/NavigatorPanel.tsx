@@ -153,13 +153,15 @@ export function NavigatorPanel({
       e.preventDefault();
       const startX = e.clientX;
       const startWidth = width;
+      // In a right-to-left layout the panel is on the right: it grows as the pointer moves left.
+      const sign = getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1;
       setIsResizing(true);
       const prevCursor = document.body.style.cursor;
       const prevUserSelect = document.body.style.userSelect;
       document.body.style.cursor = 'col-resize';
       document.body.style.userSelect = 'none';
       const onMove = (ev: MouseEvent) => {
-        setWidth(Math.max(bounds.min, Math.min(bounds.max, startWidth + (ev.clientX - startX))));
+        setWidth(Math.max(bounds.min, Math.min(bounds.max, startWidth + sign * (ev.clientX - startX))));
       };
       const onUp = () => {
         window.removeEventListener('mousemove', onMove);

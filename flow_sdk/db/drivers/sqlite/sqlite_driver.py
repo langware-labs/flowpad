@@ -1346,7 +1346,7 @@ class SQLiteDBDriver(DBDriver):
         return found
 
     async def list_own_icons(self) -> list[dict[str, str]]:
-        """Every row with an icon of its own (``TypeInfo.icon_field``): ``[{id, type, path, icon, icon_pack}]``."""
+        """Every row with an icon of its own (``TypeInfo.icon_field``): ``[{id, type, path, icon, icon_pack, color}]``."""
         if not self.session_factory:
             return []
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
@@ -1355,14 +1355,16 @@ class SQLiteDBDriver(DBDriver):
         async with self._session_ctx(write=False) as session:
             for info in SchemaRegistry.with_own_icon():
                 icon = f"json_extract(data, '$.{info.icon_field}')"
+                color = f"json_extract(data, '$.{info.icon_color_field}')" if info.icon_color_field else "NULL"
                 sql = (
-                    f"SELECT id, COALESCE(json_extract(data, '$.asset_ref'), json_extract(data, '$.abs_path')), {icon}, "
-                    f"json_extract(data, '$.icon_pack') "
+                    f"SELECT id, COALESCE(NULLIF(json_extract(data, '$.asset_ref'), ''), json_extract(data, '$.page')), {icon}, "
+                    f"json_extract(data, '$.icon_pack'), {color} "
                     f"FROM entities WHERE type = :type AND {icon} <> ''"
                 )
-                for row_id, path, own, pack in (await session.execute(text(sql), {"type": info.type_name})).fetchall():
+                for row_id, path, own, pack, tone in (await session.execute(text(sql), {"type": info.type_name})).fetchall():
                     found.append({
                         "id": row_id, "type": info.type_name, "path": path or "", "icon": own, "icon_pack": pack or "",
+                        "color": tone or "",
                     })
         return found
 
@@ -2222,6 +2224,10 @@ class SQLiteDBDriver(DBDriver):
     async def get_by_id(self, eid: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by ID."""
         return await self.get_by_prop("id", eid, entity_type)
+
+    async def type_of(self, eid: str) -> Optional[str]:
+        async with self._session_ctx(write=False) as session:
+            return (await session.execute(select(EntitySchema.type).where(EntitySchema.id == eid))).scalar_one_or_none()
 
     async def get_by_namespace(self, namespace: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by namespace."""

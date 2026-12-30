@@ -22,6 +22,8 @@ class Parser(Protocol):
     # Whether a few hundred lines are enough to go on in the middle of a file. False
     # for a parser whose lines can amend what any earlier line said.
     resumable: bool = False
+    # Whether the vendor writes its session file anew instead of only adding to it.
+    rewrites_file: bool = False
 
     def feed(self, raw: dict, line_index: int) -> list[TranscriptEntry]:
         """Translate one raw JSONL dict into zero or more entries.

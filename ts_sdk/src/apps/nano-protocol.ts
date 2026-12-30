@@ -7,7 +7,7 @@
  *   host → app   input (answers ready) · event · theme
  */
 
-/** The app tells the host how tall its content is (`{type, height}`); the host sizes the frame. */
+/** The app tells the host how tall its content is (`{type, height}`); a host that fits its frame to the app follows it. */
 export const NANO_SIZE_MESSAGE = 'flowpad:nano-size';
 /** The app asks the host to show it in another slot (`{type, slot}`): in practice, its page. */
 export const NANO_OPEN_MESSAGE = 'flowpad:nano-open';
@@ -31,7 +31,8 @@ export const SKIN_PLEASE_MESSAGE = 'flowpad:skin-please';
 /** Esc was pressed in the page and it did not use it (`{type}`): the script every served page carries says so. */
 export const ESCAPE_MESSAGE = 'flowpad:escape';
 
-export type NanoSlot = 'header' | 'block' | 'panel' | 'page';
+/** The name of a slot, as a file declares it (`data-slot`). `page` is always there; the others are the host's to name. */
+export type NanoSlot = string;
 
 /** The host's look, as a locked app wears it: it can load no stylesheet, so it is handed the values. */
 export interface NanoSkin {
@@ -44,7 +45,8 @@ export interface NanoSkin {
 
 /** Everything a locked app is handed when it opens. */
 export interface NanoOpened {
-  slot: NanoSlot;
+  /** The slot to show, or several (`notification,block`): the first the file declares. */
+  slot: string;
   input: { kind: string; value: Record<string, unknown> } | null;
   saved: unknown;
   skin: NanoSkin;

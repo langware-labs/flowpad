@@ -53,6 +53,7 @@ does not break the reference.
   RELATIVE link only under `source.link_roots()`
   (`entity_model.py:3911`, `agentic_process.py:7265`): the shell's live cwd,
   workdir, project root, mounted dirs. A bare name outside them is a correct 404.
+  A name that is not directly at a root is also searched for inside them (`_find_by_name`).
 
 ## Invariants
 

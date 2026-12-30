@@ -15,10 +15,9 @@ import {
   waitsOn as tabsOf,
 } from '@src/hooks/use-my-vibe-tasks';
 
-const row = (id: string, status: string, unread = 0): VibeTaskRow => ({
+const row = (id: string, status: string): VibeTaskRow => ({
   task: Object.assign(new Task(), { id, status, title: id }),
   conversationId: `c-${id}`,
-  unread,
 });
 
 describe('splitHelpRows', () => {
@@ -29,11 +28,11 @@ describe('splitHelpRows', () => {
     expect(s.incoming).toHaveLength(1);
   });
 
-  it('a request I asked waits on me only when the helper handed it back — an unread chat message is not a turn', () => {
+  it('a request I asked waits on me only when the helper handed it back', () => {
     const mine = [
       row('quiet', TaskStatus.TO_DO),
       row('check-the-fix', TaskStatus.WAITING_REPLY),
-      row('unread', TaskStatus.IN_PROGRESS, 2),
+      row('going', TaskStatus.IN_PROGRESS),
     ];
     const s = splitHelpRows(mine, []);
     expect(s.outgoing.map((r) => r.task.id)).toEqual(['check-the-fix']);
@@ -90,7 +89,7 @@ function waitsOn(fields: Record<string, unknown>): string[] {
   );
   return [ERAN, AMI].filter((me) => {
     const { open, asked, local } = pendingTaskGroups(help, plain, me);
-    const rows = (tasks: Task[]) => vibeTaskRows(tasks, []).rows;
+    const rows = (tasks: Task[]) => vibeTaskRows(tasks, []);
     return tabsOf({ rows: rows(open), incoming: rows(asked), local: rows(local) }).needs.length > 0;
   });
 }

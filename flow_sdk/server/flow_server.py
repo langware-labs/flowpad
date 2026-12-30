@@ -158,11 +158,9 @@ class FlowServer:
         app.include_router(health_router, prefix="/api/v1/health")
         app.include_router(health_router, prefix="/health")
         app.include_router(wiki_router)
-        from .routes.page_access import router as page_access_router
-        from .routes.page_state import router as page_state_router
+        from .routes.pages import router as pages_router
 
-        app.include_router(page_state_router)
-        app.include_router(page_access_router)
+        app.include_router(pages_router)
 
         # 6. User routers (in order added)
         for router, kwargs in self._routers:

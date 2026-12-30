@@ -25,6 +25,7 @@ const SERVE_BASE = 'http://localhost:8000/api/v1/graph/compute_node/@local/fs/se
 
 let revision = 0;
 let shownBeside: string | null = null;
+let tab: string | undefined;
 
 vi.mock('@src/components/agent-layout/agent-layout', () => ({
   useAgentContext: () => ({
@@ -34,6 +35,12 @@ vi.mock('@src/components/agent-layout/agent-layout', () => ({
 }));
 const opened: string[] = [];
 vi.mock('@src/lib/open-external', () => ({ openExternal: (url: string) => opened.push(url) }));
+const docks: string[] = [];
+const navigation = { openDock: (dock: { toUrl(): string }) => docks.push(dock.toUrl()) };
+vi.mock('@src/navigation/useDockNavigation', async (original) => ({
+  ...(await original<object>()),
+  useDockNavigation: () => ({ navigation, currentDock: { tabHash: tab } }),
+}));
 vi.mock('@src/hooks/useFS', () => ({
   useFS: () => ({
     revision: () => revision,
@@ -41,7 +48,9 @@ vi.mock('@src/hooks/useFS', () => ({
   }),
 }));
 
-import { FSRef } from '@sdk';
+import { FSRef, Tab, tabManager } from '@sdk';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { ViewType } from '@src/types/ViewType';
 import { DisplayToolbar } from '@src/components/display-toolbar';
 import { HtmlPreview } from '@src/components/html-preview/HtmlPreview';
 
@@ -54,7 +63,38 @@ describe('HtmlPreview', () => {
     revision = 0;
     shownBeside = null;
     opened.length = 0;
+    docks.length = 0;
+    tab = undefined;
     cleanup();
+  });
+
+  it('keeps the page while a tab that showed it is open, and frees it with the last one', () => {
+    vi.spyOn(tabManager, 'start').mockReturnValue(undefined);
+    const openTabs = (...docks: DockPointer[]) =>
+      tabManager.adoptGlobal(
+        docks.map((dock) => new Tab({ id: crypto.randomUUID(), pointer: dock.toJSON(), visible: true } as never)),
+      );
+    const [a, b] = [1, 2].map(() => new DockPointer(ViewType.SHELL, `shell-${crypto.randomUUID()}`));
+    const frames = () => document.querySelectorAll(`iframe[src*="${FILE.split('/').pop()}?process=tabs"]`).length;
+    shownBeside = 'tabs';
+    openTabs(a, b);
+    tab = a.tabHash;
+    const view = render(<HtmlPreview path={FILE} />);
+    tab = b.tabHash;
+    view.rerender(<HtmlPreview path={FILE} />);
+    view.rerender(<></>);
+    expect(frames()).toBe(1); // parked: both tabs are open
+
+    openTabs(b);
+    expect(frames()).toBe(1);
+
+    view.rerender(<HtmlPreview path={FILE} />);
+    openTabs();
+    expect(frames()).toBe(1); // its last tab closed, the view has not left yet
+    view.rerender(<></>);
+    expect(frames()).toBe(0);
+    tabManager.resetForTests();
+    vi.restoreAllMocks();
   });
 
   it('names the process the page is shown beside, so the served page can reach it', () => {
@@ -180,6 +220,20 @@ describe('HtmlPreview', () => {
     // WhatsApp and Gmail refuse a window the sandboxed frame opens itself, so the host opens
     // its own page's share link — and only a share link (`previewShareUrl`).
     expect(opened).toEqual(['https://wa.me/?text=hi']);
+  });
+
+  it("opens in the app what its own page asks for, and nothing else's", () => {
+    render(<HtmlPreview path={FILE} />);
+    const ask = (address: string, source: MessageEventSource | null) =>
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'flowpad:navigate', address }, source }));
+      });
+
+    ask('/dock/tag/browse/debt', frame().contentWindow);
+    ask('/dock/tag/browse/other', window);
+    ask('https://example.com/dock/tag/browse/debt', frame().contentWindow);
+
+    expect(docks).toEqual(['/dock/tag/browse/debt']);
   });
 
   it('opens the file itself in the system browser', () => {

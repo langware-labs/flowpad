@@ -32,7 +32,17 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Option
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.email import EmailAddressing, addresses
 from flow_sdk.sources.errors import (
@@ -119,6 +129,8 @@ class OutlookSource(EmailAddressing, MessageSource):
         reactions_out=False,
         reactions_per_actor=0,
         read_marking=True,
+        read_state=ReadState.ARRIVAL,
+        keeps_unread=True,
         edits=Seen.NEVER,
         deletes=Seen.POLL,
         echoes_sends=False,

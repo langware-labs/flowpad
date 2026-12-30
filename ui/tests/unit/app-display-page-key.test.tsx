@@ -5,7 +5,7 @@
  * A key an agent opened the app with is the view's own, and the server must know it.
  */
 import { apiClient } from '@sdk';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -100,4 +100,15 @@ it('ignores a key the server does not know', async () => {
 
   await waitFor(() => expect(frames()).toContain(`${APP}?state=${APP_KEY}`));
   expect(frames().some((src) => src.includes('z'.repeat(32)))).toBe(false);
+});
+
+it('never hands the key of one page to the next one its viewer shows', async () => {
+  const { useViewKey } = await import('@src/components/page-allow/use-view-key');
+  const own = (view: string, key: string | null) => ({ view, key });
+  const { result, rerender } = renderHook(({ view, key }) => useViewKey(key, view), { initialProps: own('http://localhost:5099', AGENT_KEY) });
+  await waitFor(() => expect(result.current).toEqual({ key: AGENT_KEY, checking: false }));
+  rerender(own('http://localhost:6000', null));
+  expect(result.current).toEqual({ key: undefined, checking: false });
+  rerender(own('http://localhost:5099', null));
+  expect(result.current.key, 'back on its own page').toBe(AGENT_KEY);
 });

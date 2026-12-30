@@ -20,6 +20,8 @@ import { RuntimeChip } from './RuntimeChip';
 import { TopBarActions } from './TopBarActions';
 import { StalePageIndicator } from './StalePageIndicator';
 import { UpdateReadyIndicator } from './UpdateReadyIndicator';
+import { MeetingReminders } from '@src/components/calendar-view/MeetingReminders';
+import { NowMeetingIndicator } from './NowMeetingIndicator';
 import { ScreenAskForHelp } from '@src/components/help/ScreenAskForHelp';
 import { useEntityBreadcrumbs } from './use-entity-breadcrumbs';
 import { NewWorkspaceDialogHost } from '@src/components/workspace/workspace-switcher';
@@ -77,6 +79,8 @@ const MemoProjectSetupButton = memo(ProjectSetupButton);
 const MemoNewWorkspaceDialogHost = memo(NewWorkspaceDialogHost);
 const MemoStalePageIndicator = memo(StalePageIndicator);
 const MemoUpdateReadyIndicator = memo(UpdateReadyIndicator);
+const MemoNowMeetingIndicator = memo(NowMeetingIndicator);
+const MemoMeetingReminders = memo(MeetingReminders);
 const MemoScreenAskForHelp = memo(ScreenAskForHelp);
 
 const TopBarHistoryControls = memo(function TopBarHistoryControls() {
@@ -167,6 +171,8 @@ const TopBarAddressAndActions = memo(function TopBarAddressAndActions() {
       )}
       <MemoStalePageIndicator />
       <MemoUpdateReadyIndicator />
+      <MemoNowMeetingIndicator />
+      <MemoMeetingReminders />
       <TopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
     </>
   );

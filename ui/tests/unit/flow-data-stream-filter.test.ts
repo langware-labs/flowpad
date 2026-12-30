@@ -1,3 +1,4 @@
+import { ComputeNode } from '@sdk';
 import { describe, it, expect } from 'vitest';
 import { FlowDataStream, SubstreamFilter } from '@sdk/flow_processing/flow-data-stream';
 import { FlowData } from '@sdk/flow_processing/flow-data';
@@ -317,4 +318,15 @@ describe('FlowDataStream substream filtering', () => {
     expect(currentMessageStream.items.length).toBe(6);
     expect(currentMessageStream.items[0].elementType).toBe(FlowElementTypes.USER_MESSAGE);
   });
+});
+
+it('a progress tick reaches its listeners and is not kept', () => {
+  const node = new ComputeNode({ id: '00000000-0000-4000-8000-0000000000cc' });
+  const heard: string[] = [];
+  node.on('flow_data', (data: FlowData) => heard.push(data.elementType));
+  node.handleFlowData(new FlowData(FlowElementTypes.PROGRESS_REPORT, '', { job_name: 'index' }));
+  node.handleFlowData(new FlowData(FlowElementTypes.TEXT, 'Hello', {}));
+
+  expect(heard).toEqual([FlowElementTypes.PROGRESS_REPORT, FlowElementTypes.TEXT]);
+  expect(node.flowDataStream.items.map((item) => item.elementType)).toEqual([FlowElementTypes.TEXT]);
 });

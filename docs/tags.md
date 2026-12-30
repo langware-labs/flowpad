@@ -98,7 +98,7 @@ no second field: `labels` is gone, and the two things it held have their own
   is the lenient door for a name a person typed; `normalize_tag` stays the strict
   gate for a kind and for a `Tag` entity's name.
 - **One write door:** `Entity.set_tags` (`add_tag` / `remove_tag`), reached as
-  `POST|DELETE /graph/<type>/<id>/tags/<name>` and `flow tag add|remove <name> <type-id>`.
+  `POST|DELETE /graph/<type>/<id>/tags/<name>` (`<name>,<name>` adds several in one write) and `flow tag add|remove <name> <type-id>`.
   The action is `tags`, not `tag`: `tag` is an entity type.
 - **Where the tag is kept follows the type.** A type whose file header declares
   `tags` (a doc, a task, a skill) keeps them in that file, so they travel with it.
@@ -201,6 +201,32 @@ One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick
 - **The layers**, each using only the ones below it (`ui/tests/unit/tag-layers.test.ts`): `Tag` in the TS SDK →
   `useTags(project)` → `tags/quick/` → the places above.
 
+### The tag map
+
+`/langit map <subject>` reads a subject's documents and shows the tags that cover them on a screen beside the chat. The
+skill (`langit/scripts/tag_map_ctl.py`) writes one file, a `tags.map` value (`TagMapSpec`: the subject, and per tag its
+name, title, description and documents); the Tag map screen (`ui/src/components/tags/map/`) lays it over the project's
+tags. The tree, the card, the form and the Delete question are the ones the Stream Inbox tags and the tag browser use.
+
+- **A tag the project has** is shown as it is now, with its status and the things it is on. Edit and Delete are the
+  tag interface above, so they change it everywhere. What carries a deleted tag keeps the name.
+- **A new tag** is only in the file: dashed, and marked `new`. The project does not know it. **+**, Edit and Delete
+  change the file at once, so nothing is lost when the agent is asked for a change; it works in the same file.
+- **Approve** saves the tag as `stated`, with the new tags above it, and puts them on their documents. It is the
+  person's click: an agent's own tag calls can write only `proposed`.
+  Approving a group does not approve the tags under it: that is **Approve all** on its card, and on the whole map.
+- **The tag's icon is a toggle**: dashed, a click approves the tag; full, a click takes only that tag back: off its
+  documents, out of the project, and `new` again. A tag the project already had, or one that anything else carries
+  since, has a plain icon.
+- **Delete** a new group, and what is under it stays: its place is then only a name, which no approval saves.
+- **Drag a tag onto another** to move it there with everything under it (the Stream Inbox tags too: one tree,
+  `TagTree.tsx`). A new tag moves in the file. A tag the project has is renamed everywhere, so that asks first.
+- **The file holds what is not saved yet.** A document a tag was put on moves from its `items` to `approved`, which only
+  the undo reads. What is left on a saved tag is what an approval did not reach: the card says so, and Approve again
+  finishes it.
+
+Desktop only, like the tag browser.
+
 ### A tag in the text of a doc
 
 `[[crm.lead]]` or `[[crm.lead|the new customer]]` in a title, a heading or plain text is an ordinary wiki link in
@@ -284,12 +310,13 @@ takes its place, tags a person added stay — and no automation is queued for it
 tag went is cancelled, as on any removal).
 
 **The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
-automation** and the wand, and "You have N automations" when its tags start any (the list opens in place; each says the
-last thing it does). A message with no tags has a small run button: a dry run whose answer is applied at once (`classify`,
+automation** and the wand, and lists the automations its tags start under **Automations** (this message's
+own, not the other messages' of its conversation; each says the last thing it does, and a run that started a
+session shows that session's **Open** button, with **Run again** once it ended). A message with no tags has a small run button: a dry run whose answer is applied at once (`classify`,
 then `apply-classification`),
 for held and sent messages too. The tags are changed right there, or in the row without opening the menu, with [the
 quick edit](#the-quick-edit). Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
-the URL: `message_tags=<message id>:picker[:advanced|:automations]`. An automation page opened from a list
+the URL: `message_tags=<message id>:picker[:advanced]`. An automation page opened from a list
 carries that list as `back`, so Save returns to it with the menu open.
 
 **Automate messages like this.** The Vibe wand in that menu, beside a received message's tags, and in its ⋮
@@ -311,9 +338,20 @@ not `Trigger.fire_once`, which limits the lifetime of a rule. Removing the last
 qualifying tag cancels queued work, not running work. A disabled/deleted rule is
 checked again before execution. A failed automation is recorded and the queue
 continues without automatic retries. Uncertain work after interruption is not
-silently replayed. A person can run a failed or interrupted entry again
+silently replayed. A person can run an entry that ended (done, failed, interrupted or skipped) again
 (`POST flow_message/<id>/rerun-automation` with `{"entry": <id>}`): the same entry goes
 back to queued with a new run id. Nothing else ever re-runs one.
+
+**An automation that starts an agent** (`automations/then.py::starts_agent`) has two more conditions; a quick one (mark
+as read, archive, a script) has neither, and goes first in the message's queue:
+
+- **It waits for the message's project**, because its session belongs to that project: the conversation's own, that of
+  the conversation it is grouped under, the one the message links to, or the one
+  [filing](data-management/stream-inbox-projection.md#filing--a-new-message-gets-its-project-and-its-group) gives it. A
+  rule that has a project of its own does not wait. No project found: the entry is `skipped` and says so; set the
+  project and run it again. The wait holds up only that message, and survives a restart.
+- **The classifier must be sure of the tag** (`message_tags.SURE`, 0.70). An unsure tag still goes on, and the entry is
+  `skipped` with how sure it was. A person's own Classify or tag always runs.
 
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
 rule page writes five step kinds: mark as read (the shipped block `mark-message-read`), archive (the shipped

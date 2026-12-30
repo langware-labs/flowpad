@@ -163,8 +163,10 @@ export function useAutomationWords(): AutomationWords {
     const then = (p: ThenPart): string => {
       const name = p.target_name ?? '';
       switch (p.kind) {
-        case 'run_agent':
-          return name ? t`run ${name}` : t`run an agent`;
+        case 'run_agent': {
+          const skill = p.skill ?? '';
+          return skill ? t`run the ${skill} skill` : name ? t`run ${name}` : t`run an agent`;
+        }
         case 'run_process':
           return name ? t`run process ${name} with prompt` : t`run a process with a prompt`;
         case 'open_wizard':

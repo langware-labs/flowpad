@@ -109,6 +109,12 @@ class Channel(RecordSource):
         cls._take_capabilities(caps)
 
     @classmethod
+    def capabilities_for(cls, config: Mapping[str, Any]) -> CapabilitiesSpec:
+        """What a source with this ``config`` can do. A driver that serves several services states here what differs
+        between them; its class value holds what is true of every one."""
+        return cls.capabilities
+
+    @classmethod
     def _take_capabilities(cls, caps: Any) -> None:
         """Set the class attributes this kind of channel reads off ``capabilities``."""
 
@@ -392,6 +398,11 @@ class MessageChannel(Channel):
         than written to us by its sender; ``""`` — the default — when the conversation is with its other
         side, whose every sender joins its address."""
         return ""
+
+    @classmethod
+    def tag_of(cls, address: str) -> str:
+        """How a message's text tags the account at ``address`` (``room_of``: in a room, what is meant for us)."""
+        return "@" + address.lstrip("@")
 
     @classmethod
     def permalink(cls, external_id: str, thread_key: str = "") -> str:

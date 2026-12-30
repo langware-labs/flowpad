@@ -53,6 +53,13 @@ def _normalize_message_id(value: object) -> str:
 class SourceMessaging:
     """Sending through a source."""
 
+    def _refuse_when_paused(self) -> None:
+        """A paused source sends nothing, as it reads nothing (``poll_refusal``): pausing is a person's decision."""
+        from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
+
+        if self.status == SourceStatus.DISABLED.value:
+            raise RuntimeError(self.poll_refusal())
+
     def reply_spec(self, item, *, body: str, files=(), quote: bool = True) -> MessageSpec:
         """The reply to ``item``, in THIS channel's shape.
 
@@ -91,6 +98,7 @@ class SourceMessaging:
         from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
         from flow_sdk.stream_inbox.projection import conversation_of_sent  # noqa: PLC0415
 
+        self._refuse_when_paused()
         driver = self._driver()
         if driver is None or not driver.sends:
             raise RuntimeError(f"the {self.provider} driver cannot send")
@@ -113,6 +121,7 @@ class SourceMessaging:
         if len(spec.to) != 1:
             raise ValueError(f"exactly one recipient for now, got {len(spec.to)}")
 
+        self._refuse_when_paused()
         driver = DataDriver.loaded(self.provider)
         if driver is None or not driver.sends:
             raise RuntimeError(f"the {self.provider} driver cannot send")
@@ -172,11 +181,17 @@ class SourceMessaging:
         cc: str = "",
         html: str = "",
     ) -> dict:
+        from flow_sdk.builtin.agent_mailbox import on_list  # noqa: PLC0415
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
+        self._refuse_when_paused()
         driver = await DataDriver.find(self.provider or "")
         if driver is None or not driver.sends:
             raise RuntimeError(f"{self.provider} cannot send")
+        # A blocked person is never written to, as they are never called (``agent_serve.call_refusal``).
+        blocked = [a.strip() for a in f"{to},{cc}".split(",") if on_list(self.blocked_senders, a.strip(), self.channel)]
+        if blocked:
+            raise PermissionError(f"{', '.join(blocked)} is blocked on this line")
         if not (text or "").strip():
             if not (html or "").strip():
                 raise ValueError("text is required")

@@ -53,9 +53,9 @@
         ].filter(Boolean);
       }
       function draw() {
-        const about = now.all.filter((m) => m.issue);
+        const about = now.all.filter((m) => m.value?.kind === 'monitoring.issue').map((m) => ({ id: m.id, issue: m.value.value }));
         const issues = about.filter((m) => !m.issue.follow_up)
-          .map((m) => ({ id: m.id, issue: m.issue, status: moved.get(m.id) ?? m.issue.status }));
+          .map((m) => ({ ...m, status: moved.get(m.id) ?? m.issue.status }));
         const active = issues.filter((i) => isActive(i.status)).reverse();
         const over = issues.filter((i) => !isActive(i.status)).reverse();
         document.querySelector('.app').replaceChildren(

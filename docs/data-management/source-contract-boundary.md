@@ -105,6 +105,11 @@ No timestamps: the rule compares states, so duplicate reports, retries and resta
 first driver on it: `\Seen` at fetch, flag changes since the last read through CONDSTORE (the cursor
 carries the mailbox's change counter), and `mark_read_in_gmail` on the source for writing back.
 
+A channel states its side in its capabilities value: `read_state` (`none`, `arrival`: each message says so as it
+arrives, `followed`: later changes come too) and `keeps_unread` — **a pull leaves unread at the provider what the owner
+has not read**. `capabilities_for(config)` answers for one source where a driver serves several services (`agent`).
+The shared suite holds a polling channel that states both to it.
+
 ## Two words that are easy to confuse
 
 - **`origin_kind`** is what a source *type* claims (`slack`, `gmail`); it must be unique across

@@ -166,10 +166,12 @@ export async function stampProject({ task, conversation }: ProjectSubject, proje
  * Remember a project choice for next time: file the conversation (and task)
  * under it, and map the sender's project to it for their next conversation.
  * Best-effort and independent of whatever the choice was made for — a caller
- * starts its work with the project in hand and never waits on this.
+ * starts its work with the project in hand and never waits on this. Resolves to
+ * whether the conversation is now under it (see `savedProjectId`): the task's
+ * project wins, so a task that kept another one means it did not move.
  */
 export async function rememberProject(subject: ProjectSubject, project: Project): Promise<boolean> {
   const landed = await stampProject(subject, project);
   if (landed) await persistRemoteToLocalMapping(subject.conversation?.remote_project_id, project.id);
-  return landed;
+  return landed && (subject.task?.project_id ?? project.id) === project.id;
 }

@@ -29,8 +29,9 @@ import {
 } from '@sdk';
 import { ensureIconStyles } from '@sdk/icons';
 import { isWorking } from '@sdk/process/session-status';
-import { ArrowUp, Check, CircleAlert, Download, Folder, Loader2, Plus, Undo2 } from 'lucide-react';
+import { ArrowUp, Check, CircleAlert, Download, Folder, Loader2, Plus, Tag, Undo2 } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { useVibeTask } from '@src/components/vibe-button/VibeButton';
 import { useChatBeside, useTellChat } from '@src/hooks/use-chat-beside';
 import { errorMessage } from '@src/lib/error-message';
@@ -177,6 +178,8 @@ export function IconBuilderPage() {
   const ideas =
     target?.type === DataSource.type
       ? [t`A briefcase`, t`A paper plane`, t`An open envelope`]
+      : target?.type === 'project' && !tab
+        ? [t`A rocket`, t`A shop front`, t`A briefcase`]
       : tab || !target || target.type === 'agent'
         ? [t`A friendly robot`, t`A life buoy`, t`A speech bubble`]
         : [t`An open book`, t`A stack of cards`, t`A light bulb`];
@@ -260,6 +263,7 @@ export function IconBuilderPage() {
                   {target ? t`It is on ${on}.` : t`You find it in every icon picker.`}
                 </div>
                 {saved.file && <PathLine shown={shownPath(saved.file, places)} />}
+                <NameLine name={saved.icon} />
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="outline" className="text-[13px]" disabled={undo.isPending} onClick={() => undo.mutate(number)} data-testid="icon-undo">
@@ -283,6 +287,7 @@ export function IconBuilderPage() {
             <>
               <h2 className={HEADING}>{t`Already in Flowpad`}</h2>
               <p className="text-[12.5px] text-muted-foreground">{t`Nothing to save.`}</p>
+              <NameLine name={draft.icon} />
               {save.error && <NotSaved error={save.error} />}
               {target && (
                 <SaveButton busy={save.isPending} onClick={() => save.mutate(undefined)}>
@@ -361,6 +366,21 @@ function PathLine({ shown, folder = false }: { shown: string; folder?: boolean }
         <wbr />
         {!folder && <b className="inline-block font-semibold text-foreground">{shown.slice(cut)}</b>}
       </span>
+    </p>
+  );
+}
+
+/** The icon's name, as an icon picker or `flow tab icon` takes it, with a button that copies it. */
+function NameLine({ name }: { name: string }) {
+  const { t } = useLingui();
+  if (!name) return null;
+  return (
+    <p className="mt-0.5 flex items-center gap-2 font-mono text-xs text-muted-foreground" data-testid="icon-name">
+      <Tag className="size-3.5 shrink-0" aria-hidden />
+      <b dir="ltr" className="min-w-0 break-all font-semibold text-foreground">
+        {name}
+      </b>
+      <CopyButton value={name} title={t`Copy icon name`} testId="icon-name-copy" className="shrink-0 rounded p-1 hover:text-foreground" />
     </p>
   );
 }

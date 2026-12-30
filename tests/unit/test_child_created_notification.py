@@ -177,3 +177,19 @@ async def test_child_ops_are_deliverable_not_dropped(records_root, blob_storage)
     for op in ("child_created", "child_updated", "child_deleted"):
         recipients = rt._resolve_recipients(op, "conversation", str(uuid.uuid4()), conns)
         assert recipients == {"conn-1"}, f"{op} resolved to {recipients}, would be dropped"
+
+
+def test_a_message_one_window_watches_still_reaches_the_others():
+    """The notice of an arrival watches its message: the Stream Inbox of another window, and a page that waits there, list the
+    same rows without watching them. Any other type goes to who watches it."""
+    from flow_sdk.app.actions import watch_registry
+    from flow_sdk.core.network import resource_tracker as rt
+
+    conns = {"notice": object(), "other": object()}
+    for type_, heard in (("flow_message", {"notice", "other"}), ("conversation", {"notice", "other"}), ("task", {"notice"})):
+        row = str(uuid.uuid4())
+        watch_registry.add_watch("notice", f"{type_}:{row}")
+        try:
+            assert [rt._resolve_recipients(op, type_, row, conns) for op in ("update", "delete")] == [heard, heard], type_
+        finally:
+            watch_registry.cleanup_connection("notice")

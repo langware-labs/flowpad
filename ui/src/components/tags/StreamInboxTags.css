@@ -47,6 +47,6 @@
   .stream-inbox-tags.tag-browser .tb-brand {flex-wrap:wrap; gap:6px}
   .stream-inbox-tags.tag-browser .stream-inbox-layout {display:flex;flex-direction:column}
   .stream-inbox-tags.tag-browser .stream-inbox-map {min-height:410px}
-  .stream-inbox-tags.tag-browser .stream-inbox-tag-tree {flex:none;height:180px}
+  .stream-inbox-tags.tag-browser .tag-tree {flex:none;height:180px}
   .stream-inbox-tags.tag-browser .stream-inbox-details, .stream-inbox-tags.tag-browser .stream-inbox-try {flex:none;max-height:none;padding:16px}
 }

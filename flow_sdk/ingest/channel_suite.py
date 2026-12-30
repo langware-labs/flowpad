@@ -18,8 +18,8 @@ from typing import Any, AsyncIterator
 
 from flow_sdk.ingest import suite
 from flow_sdk.ingest.suite import Cases, saved
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, Threads
-from flow_sdk.sources.testing.double import CallDouble, ChannelDouble, Failing, Taking
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, ReadState, Threads
+from flow_sdk.sources.testing.double import CallDouble, ChannelDouble, Failing, Reading, Taking
 
 #: Messages in a burst: more than one page on every channel (the largest shipped page is 100). Sized to what the
 #: application really does per message once the StreamInbox projection is on (about 0.2 s to place one in its conversation),
@@ -184,6 +184,16 @@ async def a_late_reply_on_an_old_thread_joins_its_root_once(s: Subject) -> None:
     roots = [r for r in rows if "root" in (r.body or "").split()]
     assert len(replies) == 1 and len(roots) == 1, f"late reply rows: {len(replies)}, root rows: {len(roots)}"
     assert replies[0].thread_key == roots[0].thread_key, "the reply is in its root's thread"
+
+
+@case(lambda c: _polls(c) and c.keeps_unread and c.read_state is not ReadState.NONE)
+async def a_pull_leaves_unread_what_the_owner_has_not_read(s: Subject) -> None:
+    mailbox, marker = s.needs(Reading), _marker()
+    new, old = (s.double.deliver(f"{word} {marker}", sender=s.double.sender)["external_id"] for word in ("new", "old"))
+    mailbox.read(old)
+    rows = await s.drain(2, marker)
+    assert {(r.body or "").split()[0]: r.read for r in rows} == {"new": False, "old": True}, "each arrives as the owner left it"
+    assert mailbox.unread(new) and not mailbox.unread(old), "the pull changed what is read at the provider"
 
 
 @case(_polls)

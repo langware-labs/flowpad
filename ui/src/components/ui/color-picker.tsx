@@ -1,12 +1,12 @@
 import React from 'react';
 import { Check, Ban } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { ENTITY_COLOR_PALETTE } from '@src/lib/color-palette';
+import { ENTITY_COLOR_PALETTE } from '@sdk/utils/color-palette';
 import { cn } from '@src/lib/utils';
 
 /**
  * ColorPicker — generic, reusable swatch grid over the curated
- * contrast-tested palette (`lib/color-palette.ts`). No free hex input by
+ * contrast-tested palette (`@sdk/utils/color-palette`). No free hex input by
  * design: every selectable value is verified (by a vitest) to be readable
  * against both theme backgrounds, so consumers never need runtime contrast
  * logic. Pure selection — zero business logic.

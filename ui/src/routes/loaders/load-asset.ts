@@ -13,9 +13,9 @@
  * resting URL. Best-effort: a miss/parse-failure is non-fatal (the view renders
  * its own missing/error state); never throws into the parent dock loader.
  */
-import { ContextEntitiesEnum, EventBus, Project, TypeId, VFSPath, dataContext, dataManager } from '@sdk';
+import { ContextEntitiesEnum, EventBus, Project, TypeId, VFSPath, WebApp, dataContext, dataManager } from '@sdk';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
-import type { DockPointer } from '@src/navigation/DockPointer';
+import { DockPointer, STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { AssetMode, AssetRoutingMethod, isBrowseListPointer, isFileOnlyEditor } from '@src/navigation/asset-doc-types';
 import { resolveWikiWord } from '@src/components/wiki/resolve-wiki';
 import type { WikiAuthority } from '@src/components/wiki/resolve-wiki';
@@ -120,6 +120,17 @@ export async function assetDocumentById(dock: DockPointer): Promise<DockPointer 
   const entity = await entityAtPath(machine);
   // `/assets/entity` also answers the folder asset a file sits in — that is another document.
   return entity?.asset_ref === machine ? dock.documentById(entity.typeId) : null;
+}
+
+/** A nano-app is its page: an address that names one by its id, as an app or as an asset, is that file's. */
+export async function nanoAppPage(dock: DockPointer): Promise<DockPointer | null> {
+  const id = dock.targetTypeId;
+  if (id?.type !== WebApp.type) return null;
+  const app = (await dataManager.getByTypeId(id).catch(() => null)) as WebApp | null;
+  if (!app?.page) return null;
+  const page = DockPointer.forAssetEditor('file', app.page);
+  const key = dock.options?.[STATE_KEY_PARAM];
+  return key ? page.withOption(STATE_KEY_PARAM, key) : page;
 }
 
 /** Warm the cache by typeid, then push the resolved entity into context. */

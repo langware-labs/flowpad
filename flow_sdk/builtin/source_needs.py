@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, NEED_SETUP, SetupNeedSpec
 
@@ -10,11 +10,16 @@ if TYPE_CHECKING:
     from flow_sdk.sources.errors import SignInRefused
 
 
-def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
+def _sign_in_need(
+    provider: str, title: str, state: str, detail: str = "", why: str = "", *,
+    group: str = "", scopes: Iterable[str] = (),
+) -> SetupNeedSpec:
     """The one shape of "this source needs <title> sign-in" — at create, from Verify and from a setup step alike."""
     return SetupNeedSpec(
         kind=NEED_CONNECTION,
         name=provider,
+        group=group,
+        scopes=list(scopes),
         title=title,
         state=state,
         detail=detail or f"Needs {title} sign-in",
@@ -31,21 +36,7 @@ def refused_need(exc: "SignInRefused") -> SetupNeedSpec:
     if ref is None or not ref.provider:
         return SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
     title = shipped_provider_title(ref.provider) or ref.provider.title()
-    need = _sign_in_need(ref.provider, title, "refused", detail)
-    return need.model_copy(update={"group": ref.group, "scopes": list(exc.missing_scopes)})
-
-
-def _declared_sign_in(driver) -> Optional[SetupNeedSpec]:
-    """The sign-in a driver reads through (its ``auth.connector``), as the need a new source starts with."""
-    manifest = getattr(driver, "manifest", None)
-    connector = manifest.auth.connector if manifest is not None and manifest.auth is not None else ""
-    if not connector:
-        return None
-    from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-    return _sign_in_need(
-        connector, shipped_provider_title(connector) or connector.title(), "unverified", why=_read_why(manifest)
-    )
+    return _sign_in_need(ref.provider, title, "refused", detail, group=ref.group, scopes=exc.missing_scopes)
 
 
 def _read_why(manifest) -> str:
@@ -73,4 +64,4 @@ async def connection_need(
     state = "missing" if code == "missing_token" else (code or "refused")
     title = await _provider_title(provider)
     detail = "" if state == "missing" else str(data.get("detail") or f"{title} did not accept the sign-in")
-    return _sign_in_need(provider, title, state, detail, why)
+    return _sign_in_need(provider, title, state, detail, why, group=group)

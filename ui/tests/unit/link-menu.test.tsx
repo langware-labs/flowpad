@@ -50,6 +50,7 @@ vi.mock('@src/navigation', () => ({
 const { useLinks } = await import('@src/components/links/LinkMenu');
 const { lightboxMediaName } = await import('@src/lib/link-kind');
 const { fetchBrowserProfiles } = await import('@src/lib/browser-profiles');
+const { SeveralFiles } = await import('@src/navigation/NavigationError');
 
 const BROWSERS = [
   {
@@ -182,6 +183,40 @@ describe('click: media previews in place, the rest opens as a tab', () => {
     await waitFor(() => expect(mocks.openLink).toHaveBeenCalledWith('src/app.ts:12', shell));
     expect(shell.resolveDisplayTarget).not.toHaveBeenCalled();
     expect(screen.queryByTestId('media-lightbox')).toBeNull();
+  });
+
+  it('a name several files have lists them, ten first, and opens the picked one at the line the link named', async () => {
+    const files = Array.from({ length: 12 }, (_, i) => ({ path: `/w/d${i}/index.md`, folder: `w/d${i}` }));
+    mocks.openLink.mockRejectedValueOnce(new SeveralFiles(files));
+    render(<ClickHarness link="index.md:3" shell={{}} />);
+
+    expect(await screen.findByText('12 files named index.md')).toBeTruthy();
+    expect(screen.getAllByTestId('file-choice').map((row) => row.textContent)).toEqual(files.slice(0, 10).map((f) => f.folder));
+    fireEvent.click(screen.getByText('More… (2)'));
+    expect(screen.getAllByTestId('file-choice')).toHaveLength(12);
+    expect(screen.queryByTestId('file-choice-more')).toBeNull();
+
+    fireEvent.click(screen.getByText('w/d11'));
+    await waitFor(() => expect(mocks.openLink).toHaveBeenLastCalledWith('/w/d11/index.md:3', {}));
+    expect(screen.queryByTestId('file-choice-menu')).toBeNull();
+  });
+
+  it('an image name several files have asks after one lookup', async () => {
+    const files = ['a', 'b'].map((d) => ({ path: `/w/${d}/shot.png`, folder: `w/${d}` }));
+    const shell = { computeNodeTypeId: {}, resolveDisplayTarget: vi.fn().mockResolvedValue({ kind: 'files', files }) };
+    render(<ClickHarness link="shot.png" shell={shell} />);
+    expect(await screen.findAllByTestId('file-choice')).toHaveLength(2);
+    expect(shell.resolveDisplayTarget).toHaveBeenCalledTimes(1);
+    expect(mocks.openLink).not.toHaveBeenCalled();
+  });
+
+  it('closing the list opens nothing', async () => {
+    const files = ['a', 'b'].map((d) => ({ path: `/w/${d}/x.md`, folder: `w/${d}` }));
+    mocks.openLink.mockRejectedValueOnce(new SeveralFiles(files));
+    render(<ClickHarness link="x.md" shell={{}} />);
+    fireEvent.keyDown(await screen.findByTestId('file-choice-menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('file-choice-menu')).toBeNull());
+    expect(mocks.openLink).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to a tab when the image does not resolve', async () => {

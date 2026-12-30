@@ -19,7 +19,7 @@ from flow_sdk.ingest.driver_runtime import SendStatus
 from flow_sdk.ingest.health import SourceHealth, classify
 from flow_sdk.ingest.testing import position
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.errors import Unsupported
+from flow_sdk.sources.errors import SourceUnavailable, Unsupported
 from flow_sdk.sources.protocols import Messaging
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.values.items import EmailMessageData, MessageItem
@@ -634,3 +634,68 @@ def test_the_transport_takes_what_any_connector_sender_attaches():
 def test_a_connector_with_no_profile_is_refused_when_the_source_is_configured():
     with pytest.raises(ValueError, match="has no profile"):
         AgentSource.Config(connector="fax")
+
+
+# ── what the owner has read, and what a read leaves unread ───────────────────
+
+#: A browser of Flowpad's own; ``BROWSER`` is a profile of the person's Chrome.
+OWN_BROWSER = "canary:chrome_debug-default"
+
+
+async def test_what_the_page_showed_as_unread_arrives_unread(harness):
+    page_batch = asset_module("agent", "page_batch")
+    said = {"conversation": "c-1", "sender": "Dana", "date": "2026-09-01", "time": "10:00"}
+    harness.receipt = {"high_water": "2026-09-01T10:00:00+00:00", "error": None}
+    harness.batch = page_batch.items(
+        [{**said, "text": "seen", "mine": False, "read": True}, {**said, "text": "new", "mine": False, "read": False},
+         {**said, "text": "not said", "mine": False}, {**said, "text": "ours", "mine": True, "read": False}],
+        source="ds-agent", provider="whatsapp", kind="content.message.chat",
+    )
+    receipt = await _fetch()
+    assert {i.data.text: i.data.read for i in receipt["items"]} == {"seen": True, "new": False, "not said": None, "ours": None}
+
+
+@pytest.mark.parametrize(
+    ("connector", "browser", "read_state", "keeps"),
+    [
+        ("whatsapp", OWN_BROWSER, "arrival", True),
+        ("telegram", OWN_BROWSER, "arrival", True),
+        ("linkedin", OWN_BROWSER, "none", False),
+        ("gmail", "", "none", True),
+        ("whatsapp", BROWSER, "arrival", False),  # no page in the person's own Chrome is told anything
+    ],
+)
+def test_each_connector_states_what_its_read_leaves_unread(connector, browser, read_state, keeps):
+    stated = DataDriver.loaded("agent").cls.capabilities_for({"connector": connector, "browser": browser})
+    assert (stated.read_state, stated.keeps_unread) == (read_state, keeps)
+
+
+@pytest.mark.parametrize(("connector", "reading", "quiet"), [("whatsapp", True, True), ("whatsapp", False, False), ("linkedin", True, False)])
+async def test_only_a_reader_that_keeps_messages_unread_gets_a_quiet_tab(monkeypatch, tmp_path, connector, reading, quiet):
+    from flow_sdk.core import agent_browser, browser_tabs
+
+    transport = asset_module("agent", "transport")
+    tab = SimpleNamespace(target="T1", state="ready")
+
+    async def acquire(*_args, **_kwargs):
+        return tab
+
+    monkeypatch.setattr(browser_tabs, "acquire", acquire)
+    monkeypatch.setattr(browser_tabs, "tab_file", lambda proc: tmp_path / "browser_tab")
+    config = {"connector": connector, "browser": OWN_BROWSER}
+    given = functools.partial(transport.give_tab, None, OWN_BROWSER, "11111111-1111-4111-8111-111111111111", "", config, reading=reading)
+    assert await given() == ("T1" if connector == "whatsapp" else "")  # to put back after the run, a send's too
+    assert (tmp_path / "browser_tab").read_text() == "T1" + (agent_browser.QUIET if quiet else "")
+    tab.state = "open"  # the browser did not open it
+    if quiet:
+        with pytest.raises(SourceUnavailable):
+            await given()
+    else:
+        assert await given() == ""
+
+
+async def test_a_run_that_ends_after_its_browser_closed_keeps_its_own_outcome(monkeypatch):
+    from flow_sdk.core import agent_browser
+
+    monkeypatch.setattr(agent_browser, "status", lambda browser: SimpleNamespace(port=None))
+    await asset_module("agent", "transport").put_back(OWN_BROWSER, "T1", {"connector": "whatsapp", "browser": OWN_BROWSER})

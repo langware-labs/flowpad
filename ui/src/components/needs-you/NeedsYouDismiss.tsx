@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { useLingui } from '@lingui/react/macro';
+import { statusFamily, toplog, type AgenticProcess } from '@sdk';
+import { Button } from '@src/components/ui/button';
+import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
+
+/** toplog `needs_you`: every click on a session that needs its person, and its outcome when it fails. */
+export async function traceNeedsYou(process: AgenticProcess, what: string, run: () => Promise<unknown>): Promise<void> {
+  const id = String(process.id).slice(0, 8);
+  toplog.log('needs_you', `click ${what} process=${id} status=${process.status}`);
+  try {
+    await run();
+  } catch (err) {
+    toplog.log('needs_you', `click ${what} failed process=${id} err=${String(err)}`);
+    throw err;
+  }
+}
+
+export type Question = { question?: string; header?: string; options?: { label: string }[] };
+
+/** The session's line on "Needs you": its recap, else the question, the plan's first line, or the failure. */
+export function needsYouLine(p: AgenticProcess): string {
+  if (p.recap?.summary) return p.recap.summary;
+  const pending = p.pending_user_input;
+  if (pending?.tool_name === 'AskUserQuestion') {
+    const q = (pending.input?.questions as Question[] | undefined)?.[0];
+    return q?.question ?? '';
+  }
+  if (pending?.tool_name === 'ExitPlanMode' && typeof pending.input?.plan === 'string')
+    return pending.input.plan.split('\n')[0];
+  // The CLI's own sentence names the failure; on any other status it is an old turn's.
+  return statusFamily(p.status) === 'error' ? (p.worker_status_detail ?? '') : '';
+}
+
+/** Takes a session off "needs you", in its tab's card. It carries the tab's "Needs you" dot; its tooltip is the
+ *  item's line. */
+function DismissButton({ process }: { process: AgenticProcess }) {
+  const { t } = useLingui();
+  const what = needsYouLine(process);
+  return (
+    <Button
+      size="sm"
+      className={`${COMPACT} shrink-0 gap-1.5 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
+      title={what ? t`Dismiss: ${what}` : t`Dismiss: take this off the list`}
+      onClick={() => void traceNeedsYou(process, 'dismiss', () => process.dismiss()).catch(() => undefined)}
+      data-testid="needs-you-dismiss"
+    >
+      <span aria-hidden className="h-2 w-2 rounded-full bg-blue-600 ring-1 ring-white" />
+      {t`Dismiss`}
+    </Button>
+  );
+}
+
+/** "Needs you" in the session's tab card: Dismiss, and the clock that opens the reminder form under it. */
+export function NeedsYouCardActions({ process }: { process: AgenticProcess }) {
+  const [reminding, setReminding] = useState(false);
+  const close = () => setReminding(false);
+  return (
+    <div className="text-xs" data-testid="tab-needs-you-actions">
+      <div className="flex items-center gap-2">
+        <DismissButton process={process} />
+        {!process.hub_route && <RemindButton process={process} onClick={() => setReminding(true)} />}
+      </div>
+      {reminding && <RemindForm process={process} onBack={close} onDone={close} />}
+    </div>
+  );
+}

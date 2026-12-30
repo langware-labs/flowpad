@@ -1,4 +1,5 @@
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import apiClient from '../client';
 import { ActionInfo } from '../models/ActionInfo';
 import type { IEntity, EntityMerge } from '../IEntity';
 import type { WebAudience } from './service-endpoint';
@@ -171,6 +172,21 @@ export interface WebAppSetupState {
   lifecycle: WebAppLifecycle | null;
 }
 
+/** An app that is ONE `.html` file (`flow_sdk/core/webapp/nano.py`), as its page describes itself. */
+export interface NanoAppPage {
+  typeid: string;
+  title: string;
+  icon: string;
+  icon_pack: string;
+}
+
+/** The app Flowpad's own window runs in a conversation, and which conversation. */
+export interface AppPlace {
+  conversation: string;
+  app: string;
+}
+const placeQuery = (place?: AppPlace) => (place ? `?${new URLSearchParams({ ...place })}` : '');
+
 export interface IWebApp extends IEntity {
   name: string;
   description?: string | null;
@@ -184,6 +200,10 @@ export interface IWebApp extends IEntity {
   open_in?: 'flowpad' | 'browser' | null;
   /** The app folder on disk, stamped by the indexer (local only). */
   asset_ref?: string;
+  /** An app that is one `.html` file: that file on this machine. It has no folder, whatever its `kind`. */
+  page?: string;
+  /** The folder a server runs from that the person let in, and that is no app's: the row only keeps that yes. */
+  served_from?: string;
   /** Served subdir inside the app folder. */
   build?: string | null;
   /** How the app is served when placed; empty means the `app` audience. */
@@ -219,6 +239,8 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
   mounts: WebAppMount[];
   report_errors: boolean;
   lifecycle: WebAppLifecycle | null;
+  page: string;
+  served_from: string;
 
   constructor(entity: Partial<IWebApp> | IEntity = {}) {
     super(entity);
@@ -231,6 +253,8 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     this.mounts = app.mounts ?? [];
     this.report_errors = app.report_errors ?? true;
     this.lifecycle = app.lifecycle ?? null;
+    this.page = app.page ?? '';
+    this.served_from = app.served_from ?? '';
   }
 
   /** An app is labelled by its title ("Sales Desk"); `name` is the folder slug. */
@@ -238,9 +262,20 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     return this.title?.trim() || null;
   }
 
+  /** An app to list: not the row of a page somebody opened or let in. */
+  get isInstalled(): boolean {
+    return !this.page && !this.served_from;
+  }
+
   /** The app's folder on disk: its primary occurrence, else the path it was indexed at; '' when unknown. */
   get folder(): string {
     return this.asset_ref || this.asset_occurrences?.[0]?.path || '';
+  }
+
+  /** The app's page on this computer: its one file, or the one its folder serves; '' when it is not here. */
+  get pagePath(): string {
+    const build = this.build && this.build !== '.' ? `${this.build}/` : '';
+    return this.page || (this.folder && `${this.folder}/${build}index.html`);
   }
 
   /** The app's setup folder: error rules, recovery.md and the error log. */
@@ -254,6 +289,29 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     const info = new ActionInfo('setup-rule', WebApp.type, this.typeId.id, 'POST');
     info.bodyParameters = { rule, rule_action: action };
     return (await dataManager.callAction<unknown, WebAppSetupState>(info)) ?? null;
+  }
+
+  /** The nano-app the `.html` file at `path` is; null for any other file. */
+  static nanoAt(path: string): Promise<NanoAppPage | null> {
+    return apiClient.get<NanoAppPage | null>('/nano-app', { params: { path } });
+  }
+
+  /** The state key a message's nano-app is opened with: it names the message, so the app reads what it was opened on
+   *  through it. Only the app shell may ask; the same message answers the same key. */
+  static async messageKey(message: string): Promise<string> {
+    return (await apiClient.post<{ key: string }>('/nano-app/key', { message })).key;
+  }
+
+  /** For a nano-app: what its state key names (a message, or the `app.html` an agent showed) carries for it —
+   *  `input` (a `{spec_kind, …}` value) and `saved` (what the app kept). Both null when the key names neither.
+   *  Flowpad's own window names the `place` of the app it runs instead. */
+  static pageData(place?: AppPlace): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
+    return apiClient.get(`/nano-app/data${placeQuery(place)}`);
+  }
+
+  /** For a nano-app: keep `saved` (plain JSON) on what its state key names, or in `place`. */
+  static async savePageData(saved: unknown, place?: AppPlace): Promise<void> {
+    await apiClient.post(`/nano-app/data${placeQuery(place)}`, { saved });
   }
 
   /** Every app this machine serves now, each with its live connections (`GET micro_app/hosted`). */

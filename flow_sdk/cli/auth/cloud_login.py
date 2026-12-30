@@ -360,7 +360,7 @@ async def _broadcast_oauth_error(message: str) -> None:
 async def clear_cloud_credentials(reason: str | None = None) -> None:
     """Stop the hub WS, clear keyring + user JSON, broadcast LOGGED_OUT + DISCONNECTED.
 
-    Single owner used by ``/api/v1/cloud/logout_callback`` and
+    Single owner used by ``clear_user_data`` (an explicit logout) and
     ``invalidate_hub_login`` (which forwards a non-empty reason).
 
     Credentials ONLY. An EXPLICIT logout wants ``clear_user_data``, which adds

@@ -63,6 +63,13 @@ statements:
       - http_chat, flow_conversation and task_manager drop reply files silently; the Flow relays drop an inbound item with no text.
   - text: An agent ends a conversation with one command, close. The channel declares what ending means there (a call is hung up); where it declares nothing, the conversation is marked ended and a later message reopens it.
     basis: proposed
+  - text: A pull leaves unread at the provider what the account's owner has not read. A channel that cannot says so (keeps_unread), and each channel says whether it tells what the owner has read (read_state - none, as a message arrives, or later changes too).
+    basis: proposed
+    issues:
+      - LinkedIn marks the chats it reads as read; so do WhatsApp Web and Telegram Web in a browser Flowpad does not drive (the person's own Chrome).
+    about:
+      - flow_sdk/sources/capabilities.py
+      - flow_sdk/core/one_tab_cdp.py
 requirements:
   - text: Each of the 21 shipped channels declares a truthful capabilities value.
   - text: A send the capabilities value rules out is refused by the runtime before the driver is called.

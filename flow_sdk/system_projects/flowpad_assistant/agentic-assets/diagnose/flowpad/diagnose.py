@@ -165,6 +165,11 @@ def check_renderer_failures(settings) -> list[DiagnosisFinding]:
         detail += f" Lowest free memory at a freeze: {round(min(free) / 1024)} MB."  # systemMemory is in KB
     if hidden:
         detail += f" {hidden} happened while the page was hidden (window covered)."
+    if swapped := sum(1 for f in hangs if f.mostly_out_of_ram):
+        detail += (
+            f" At {swapped} of them most of the window's memory was out of RAM:"
+            " free memory at that moment does not rule memory out."
+        )
     if doubtful := sum(1 for f in hangs if f.doubtful):
         detail += (
             f" In {doubtful} the person was not using the window and nothing shows that the page was stuck: probably "

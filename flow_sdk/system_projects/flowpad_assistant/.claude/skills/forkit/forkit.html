@@ -33,6 +33,8 @@ ul { list-style: none; margin: 0; padding: 4px; }
 .nf.on { color: #58a6ff; }
 .st { grid-column: 5; grid-row: 1 / 3; border: 1px solid hsl(var(--border)); background: none; color: inherit;
   border-radius: 6px; font-size: 11px; padding: 4px 0; font-weight: 600; cursor: pointer; }
+.st[data-quick] { grid-row: 1; }   /* Start above Done */
+.st + .st { grid-row: 2; }
 .st:hover { background: #2da44e; border-color: #2da44e; color: #fff; }
 .desc { grid-column: 2 / 6; margin: 4px 0 2px; font-size: 12px; line-height: 1.4; color: hsl(var(--muted-foreground)); }
 .dn { opacity: .55; } .dn .t { text-decoration: line-through; }
@@ -91,7 +93,7 @@ import * as sdk from '/sdk/flowpad-sdk.js';
 
 const CFG = window.FORKIT || {};
 const $ = (id) => document.getElementById(id);
-const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), ds: null };
+const state = { rows: [], filter: 'open', sel: null, info: null, busy: new Set(), recent: [], ds: null };
 
 // The first-message template: one per run, kept in this browser. An issue with a prompt of its own ignores it.
 const TEMPLATE = 'Lets review issue #{identifier}, {title}';
@@ -217,10 +219,12 @@ function renderMain() {
   const row = state.rows.find((r) => r.key === state.sel);
   const pid = row?.input.process_id;
   const want = pid ? `/win/shell/agentic_process-${pid}` : null;
-  // One terminal per fork, kept for the page's life: switching issues hides it, never reloads it.
+  // One terminal per fork: switching issues hides it. Each is a whole copy of the app (20-40 MB), so only the
+  // last 4 shown stay; an older one loads again when its issue is picked, with the text not sent yet.
   const live = new Set(state.rows.map((r) => r.input.process_id).filter(Boolean));
+  state.recent = [...new Set([pid, ...state.recent])].filter((p) => live.has(p)).slice(0, 4);
   for (const t of main.querySelectorAll(':scope > .term')) {
-    if (!live.has(t.dataset.pid)) t.remove();
+    if (!state.recent.includes(t.dataset.pid)) t.remove();
     else t.hidden = t.dataset.pid !== pid;
   }
   const view = main.querySelector(':scope > .view');

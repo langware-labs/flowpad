@@ -41,11 +41,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
 
 from flow_sdk._version import __version__
+from flow_sdk.instance_settings.cookie_gate import OFF_SWITCH_ENV
 from flow_sdk.server import gate_trace
 from flow_sdk.utils.networking import is_loopback
 from flow_sdk.utils.serialization import epoch_to_iso_utc
-
-OFF_SWITCH_ENV = "FLOWPAD_COOKIE_GATE"
 
 #: The SECRET itself, from a machine that holds it. Browsers carry ``grants.COOKIE_NAME`` / ``grants.TICKET_PARAM``.
 HEADER_NAME = "x-cookie-gate"
@@ -212,11 +211,19 @@ def forbidden_html(message: Optional[str] = None, facts: Optional[dict[str, str]
 
 
 def from_flowpad_ui(request) -> bool:
-    """Whether a request comes from Flowpad's own UI — a person's click. Not from a worker or the CLI (they present the
-    gate secret as the ``HEADER_NAME`` header; the UI carries the cookie) and not from a web app Flowpad serves (its
-    page lives under a service endpoint, and a page cannot forge the browser's ``Referer``). For actions that must take
-    a person, such as handing a credential's values to someone else."""
+    """Whether a request comes from Flowpad's own UI — a person's click: it holds the app window's own key. Not from a
+    worker or the CLI (they present the gate secret as the ``HEADER_NAME`` header), not from a page that holds a
+    key of its own, and not from a web app Flowpad serves (its page lives under a service endpoint, and a page
+    cannot forge the browser's ``Referer``). For actions that must take a person, such as handing a credential's
+    values to someone else."""
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
+
     if request.headers.get(HEADER_NAME):
         return False
     referer = str(request.headers.get("referer") or "")
-    return "/service_endpoint/" not in referer and "/service/" not in referer
+    if "/service_endpoint/" in referer or "/service/" in referer:
+        return False
+    if not page_key.enforced():  # no keys on this install (a hub box, the gate off): nothing more to tell by
+        return True
+    held = page_key.lookup(page_key.presented_key(request))
+    return held is not None and held.grant == "app"

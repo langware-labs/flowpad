@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, EllipsisVertical, FolderOpen, Loader2 } from 'lucide-react';
-import { Agent, ChannelTransport, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
+import { ArrowLeft, EllipsisVertical } from 'lucide-react';
+import {
+  Agent,
+  ChannelTransport,
+  Conversation,
+  Project,
+  type Task,
+  TypeId,
+  isHelpdeskKind,
+  isPathUnderRoot,
+  isStaffTicket,
+} from '@sdk';
 import { conversationSenderId } from './conversation-category';
-import { useAuth, useCloudStatus, useProject } from '@sdk/react/hooks';
+import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { getHistoryPosition } from '@src/navigation/history-position-store';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -17,6 +27,7 @@ import {
   useEnsureProject,
 } from '@src/components/project-selector/use-ensure-project';
 import { useAllProjects } from '@src/hooks/use-all-projects';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
@@ -40,70 +51,69 @@ import { useConversation } from './useConversation';
 import { useConversationTasks } from './task-it';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
-function conversationHasPrivateProject(conversation: Conversation | null | undefined): boolean {
-  if (!conversation) return false;
-  if (conversation.project_id) return true;
-  return (conversation.privateContextEntities ?? []).some((typeId) => typeId.type === Project.type);
-}
-
-function ConversationSetProjectButton({ conversation, task }: { conversation: Conversation; task?: Task | null }) {
+/** The conversation's project in the header: its chip, or "Set project" while it has none. Both open the picker. */
+function ConversationProjectButton({
+  conversation,
+  task,
+  project,
+}: {
+  conversation: Conversation;
+  task?: Task | null;
+  project: Project | null;
+}) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const { projects, isLoading } = useAllProjects({ enabled: open });
   const projectItems = useMemo(() => projectListToSelectorItems(projects), [projects]);
   const ensureProject = useEnsureProject();
-  const { project: currentProject } = useProject();
+  // A task whose file is in the project's folder belongs to it: another pick is undone when the folder is next indexed.
+  const setByTask = !!task?.asset_ref && isPathUnderRoot(task.asset_ref, project?.fs_storage_mount_path ?? '');
+  const hint = !project
+    ? t`Set conversation project`
+    : setByTask
+      ? t`Project: ${project.displayName} (set by the conversation's task)`
+      : t`Project: ${project.displayName}`;
 
-  const selectedId = useMemo(() => {
-    const currentPath = currentProject?.fs_storage_mount_path || currentProject?.name || '';
-    return currentPath ? canonicalPath(currentPath) : null;
-  }, [currentProject?.fs_storage_mount_path, currentProject?.name]);
-
-  const handleSelect = useCallback(
-    async (id: string) => {
-      const picked = projectItems.find((item) => item.id === id);
-      if (!picked?.path || !conversation.id || saving) return;
-      setSaving(true);
-      try {
-        const project = await ensureProject(picked.path, { select: false });
-        if (!(await rememberProject({ task, conversation }, project))) {
-          throw new Error('Project selection did not persist');
-        }
-        await selectProjectContext(project);
-        notify.success({ title: t`Conversation project set`, message: project.displayName });
-      } catch (err) {
-        console.error('[conversation] set project failed', err);
-        notify.error({ title: t`Failed to set project` });
-      } finally {
-        setSaving(false);
+  const handleSelect = async (id: string) => {
+    const picked = projectItems.find((item) => item.id === id);
+    if (!picked?.path || !conversation.id || saving) return;
+    setSaving(true);
+    try {
+      const next = await ensureProject(picked.path, { select: false });
+      if (!(await rememberProject({ task, conversation }, next))) {
+        throw new Error('Project selection did not persist');
       }
-    },
-    [conversation, ensureProject, projectItems, saving, t, task],
-  );
+      await selectProjectContext(next);
+      notify.success({ title: t`Conversation project set`, message: next.displayName });
+    } catch (err) {
+      console.error('[conversation] set project failed', err);
+      notify.error({ title: t`Failed to set project` });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <>
-      <button
-        type="button"
+      <ProjectIconChip
+        projectId={project?.id}
+        empty={<Trans>Set project</Trans>}
+        busy={saving}
+        chevron={!!project && !setByTask}
         onClick={() => setOpen(true)}
-        disabled={saving}
-        title={t`Set conversation project`}
-        className="inline-flex h-7 items-center gap-1.5 rounded border border-dashed border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
-        <span>
-          <Trans>Set project</Trans>
-        </span>
-      </button>
+        disabled={saving || setByTask}
+        title={hint}
+        data-testid="conversation-project"
+      />
       <ProjectSelectorModal
         open={open}
         onOpenChange={setOpen}
         projects={projectItems}
-        selectedId={selectedId}
+        selectedId={project?.fs_storage_mount_path ? canonicalPath(project.fs_storage_mount_path) : null}
         onSelect={(id) => void handleSelect(id)}
         isLoading={isLoading}
-        title={t`Set project`}
+        title={project ? t`Change project` : t`Set project`}
       />
     </>
   );
@@ -178,7 +188,7 @@ export function ConversationRoute() {
     };
   }, [agentId, conversationId, scopeKey]);
 
-  const { conversation, task, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
+  const { conversation, task, project, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
   const conversationTasks = useConversationTasks(conversationId);
 
   // Stable TypeId for the members stack — useMembers' fetch effect depends on
@@ -314,8 +324,8 @@ export function ConversationRoute() {
       </div>
       <div className="flex justify-center max-md:hidden">
         {/* A local project and a local worker are the desktop's; the hub page offers neither. */}
-        {!hub && conversation && !conversationHasPrivateProject(conversation) && (
-          <ConversationSetProjectButton conversation={conversation} task={task} />
+        {!hub && !mobile && conversation && project !== undefined && (
+          <ConversationProjectButton conversation={conversation} task={task} project={project} />
         )}
       </div>
       {/* A phone has no room for the tools: they sit behind ⋮. Mounted in one place only — each tool fetches. */}

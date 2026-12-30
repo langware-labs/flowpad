@@ -382,7 +382,10 @@ def show_message(
     if as_json:
         _ok({"message_id": mid, **data})
         return
-    lines = [f"Conversation: conversation-{data.get('conversation_id')}", _render_message(data)]
+    lines = [f"Conversation: conversation-{data.get('conversation_id')}"]
+    if data.get("link"):
+        lines.append(f"Link: {data['link']}")
+    lines.append(_render_message(data))
     if data.get("unpacked_dir"):
         lines.append(f"\nBody: {data['unpacked_dir']}")
         lines.extend(f"  {f}" for f in data.get("unpacked_files") or [])

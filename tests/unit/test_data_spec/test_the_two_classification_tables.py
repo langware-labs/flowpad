@@ -118,6 +118,8 @@ def _cross_tab() -> collections.Counter:
     _WHERE.clear()
     for cls in _every_shape():
         for name, field in getattr(cls, "model_fields", {}).items():
+            if field.exclude:
+                continue  # never written, so where it would land says nothing
             annotation = field.rebuild_annotation()
             pair = (field_persistence(annotation).name, placement_of(annotation).name)
             pairs[pair] += 1

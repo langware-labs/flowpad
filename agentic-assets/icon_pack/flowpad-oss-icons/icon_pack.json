@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "kind": "flowpad-oss-icons",
+  "icons": [
+    {
+      "kind": "standing-scarecrow",
+      "asset": "assets/standing-scarecrow.svg",
+      "tintable": true
+    }
+  ]
+}

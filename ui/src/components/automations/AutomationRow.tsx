@@ -29,6 +29,32 @@ export interface AutomationRowProps {
 /** The switch is the person's on every rule but Flowpad's own -- and on Flowpad's own it ships off. */
 export const canSwitch = (a: Pick<AutomationSummary, 'read_only' | 'switchable'>) => a.switchable ?? !a.read_only;
 
+/** An automation's on/off switch, wherever it is offered. Nothing for an ended rule: it cannot run again, and a
+ *  switch there would say it might. */
+export function AutomationSwitch({
+  automation: a,
+  busy,
+  onToggle,
+  testId,
+}: {
+  automation: Pick<AutomationSummary, 'name' | 'enabled' | 'status' | 'read_only' | 'switchable'>;
+  busy?: boolean;
+  onToggle: (enabled: boolean) => void;
+  testId: string;
+}) {
+  const { t } = useLingui();
+  if (ended(a)) return null;
+  return (
+    <Switch
+      checked={a.enabled}
+      disabled={busy || !canSwitch(a)}
+      onCheckedChange={onToggle}
+      aria-label={a.enabled ? t`Turn ${a.name} off` : t`Turn ${a.name} on`}
+      data-testid={testId}
+    />
+  );
+}
+
 export function AutomationRow({ automation: a, onOpen, onToggle, onRunOnce, busy, project }: AutomationRowProps) {
   const { t } = useLingui();
   const sentence = sentenceOf(useAutomationWords(), a.when, a.then, a.classifier);
@@ -40,18 +66,7 @@ export function AutomationRow({ automation: a, onOpen, onToggle, onRunOnce, busy
       title={a.description || a.name}
       on={a.enabled}
       onOpen={onOpen}
-      toggle={
-        // An ended rule cannot run again: a switch there would say it might.
-        ended(a) ? null : (
-          <Switch
-            checked={a.enabled}
-            disabled={busy || !canSwitch(a)}
-            onCheckedChange={onToggle}
-            aria-label={a.enabled ? t`Turn ${a.name} off` : t`Turn ${a.name} on`}
-            data-testid={`automation-toggle-${a.id}`}
-          />
-        )
-      }
+      toggle={<AutomationSwitch automation={a} busy={busy} onToggle={onToggle} testId={`automation-toggle-${a.id}`} />}
       action={
         // The classifier runs on a message arriving; there is nothing to run now.
         a.classifier ? null : <RunNow

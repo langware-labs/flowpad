@@ -23,6 +23,7 @@ import inspect
 import json
 import logging
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Iterator, Optional
@@ -284,8 +285,9 @@ def forget_removed() -> None:
 
 
 async def resolve(name: str) -> "Optional[DataDriver]":
-    """``DataDriver.get``: registered, or an authored folder loaded now from its indexed row. An
-    authored folder whose code changed since it loaded is loaded again; one that was deleted is gone."""
+    """``DataDriver.get``: registered, or an authored folder loaded now from its indexed row — once a
+    person let it run here (``a_person_asked``). An authored folder whose code changed since it loaded
+    is loaded again; one that was deleted is gone."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
     known = DRIVERS.get_or_none(name or "")
@@ -296,7 +298,7 @@ async def resolve(name: str) -> "Optional[DataDriver]":
         return known
     forget_removed()
     known = DRIVERS.get_or_none(name or "")
-    if folder is None:
+    if folder is None or not await _may_run(name, folder):
         return known
     try:
         loaded = load_driver(folder)
@@ -323,6 +325,50 @@ async def _authored_folder(name: str) -> Optional[Path]:
     if folder.is_relative_to(SHIPPED_ROOT):
         return None
     return folder if (folder / MANIFEST_FILE).is_file() else None
+
+
+#: Set while a person's own act (Verify, Install, turning a source on, adding one) reaches the loader.
+_ASKED: ContextVar[bool] = ContextVar("driver_first_run_asked", default=False)
+#: The driver record's own note, on this machine only, of the folder a person let run here.
+RAN_HERE = "ran_here"
+
+
+@contextmanager
+def a_person_asked() -> "Iterator[None]":
+    """A project's own driver may run for the first time inside this block: a person asked for it."""
+    token = _ASKED.set(True)
+    try:
+        yield
+    finally:
+        _ASKED.reset(token)
+
+
+async def _may_run(name: str, folder: Path) -> bool:
+    """Whether the project's driver in ``folder`` may be imported. Importing it runs its author's code
+    inside Flowpad, so its first run here takes a person's act; that yes is kept beside the driver's
+    record, never in the project, and later loads (a restart, a tick) go by it."""
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
+
+    row = await DataDriver.get_one({"name": name})
+    record = FSRecord.load_or_none(DataDriver.get_type(), str(row.id)) if row is not None else None
+    note = record.shadow_dir / "metadata.json" if record is not None else None
+    try:
+        if note is not None and json.loads(note.read_text(encoding="utf-8")).get(RAN_HERE) == str(folder):
+            return True
+    except (OSError, ValueError):
+        pass
+    if _ASKED.get() and record is not None:
+        record.save_metadata_field(RAN_HERE, str(folder))
+    return _ASKED.get()
+
+
+async def waits_for_a_person(name: str) -> bool:
+    """Whether ``name`` is a project's own driver that is not loaded and that nobody let run here yet."""
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    folder = None if DRIVERS.get_or_none(name or "") is not None else await _authored_folder(name)
+    return folder is not None and not await _may_run(name, folder)
 
 
 def load_error_for(name: str) -> str:

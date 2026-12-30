@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -132,29 +133,30 @@ async def test_input_is_not_logged_at_info_and_never_logs_data(caplog):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_list_enriches_with_agentic_process_id():
-    """A session whose shell_id matches an AgenticProcess.pty_pid gets the
-    process id joined in; unmatched sessions are left untouched."""
+async def test_list_enriches_with_agentic_process_id(initialize_test_db):
+    """A session whose shell a process owns gets the process id joined in, off the
+    shell's stored row; the others are left untouched."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.shell import Shell
+
+    process = AgenticProcess(id=str(uuid.uuid4()))
+    owned = Shell(id=str(uuid.uuid4()), name="one", agentic_process_id=process.id)
+    plain = Shell(id=str(uuid.uuid4()), name="two")
+    for row in (process, owned, plain):
+        await row.save(notify=False)
     provider = MagicMock()
     provider.list_pty_sessions = MagicMock(return_value=[
-        {"shell_id": "s1", "name": "one"},
-        {"shell_id": "s2", "name": "two"},
+        {"shell_id": owned.id, "name": "one"},
+        {"shell_id": plain.id, "name": "two"},
     ])
-    node = _Node(provider)
 
-    procs = [SimpleNamespace(pty_pid="s1", id="proc-1"), SimpleNamespace(pty_pid=None, id="proc-x")]
-    from flow_sdk.builtin.agentic_process import AgenticProcess
-
-    with _patch_request_info(_request_info()), patch.object(
-        AgenticProcess, "get_all", AsyncMock(return_value=procs)
-    ):
-        result = await node._list_pty_sessions()
+    with _patch_request_info(_request_info()):
+        result = await _Node(provider)._list_pty_sessions()
 
     assert result.status == "SUCCESS"
-    sessions = result.data["content"]["sessions"]
-    by_id = {s["shell_id"]: s for s in sessions}
-    assert by_id["s1"]["agentic_process_id"] == "proc-1"
-    assert "agentic_process_id" not in by_id["s2"]
+    by_id = {s["shell_id"]: s for s in result.data["content"]["sessions"]}
+    assert by_id[owned.id]["agentic_process_id"] == process.id
+    assert "agentic_process_id" not in by_id[plain.id]
 
 
 @pytest.mark.asyncio

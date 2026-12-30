@@ -23,6 +23,7 @@ from pydantic import (
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core import Entity
+from flow_sdk.core.webapp.nano import APP_FILE
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef, TicketEventRef
@@ -33,7 +34,7 @@ from flow_sdk.schema.data_spec.message_invite_spec import MessageInvite
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender, SenderKind
-from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.schema.data_spec.spec import DataSpec, Tagged
 from flow_sdk.sources.values.items import MessageMarkSpec, UserProfile
 from flow_sdk.tags.envelope import parse_target
 
@@ -41,7 +42,6 @@ from flow_sdk.tags.envelope import parse_target
 ProgressCallback = Callable[[int, int], Awaitable[None]]
 
 if TYPE_CHECKING:
-    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
     from flow_sdk.schema.data_spec.open_link_spec import OpenLinkSpec
 
 logger = logging.getLogger(__name__)
@@ -525,9 +525,7 @@ def derive_session_fields(fm: "FlowMessage") -> None:
     ``remote_worker_session-<id>`` TYPE_ID attachment is the authoritative
     carrier (``data`` and ``prompt_preview`` are hub-known Attachment fields):
     derive the session id from it, and flip ``kind`` to SESSION_EVENT when its
-    ``prompt_preview`` carries the lifecycle-event marker. Idempotent; called
-    from ``materialize_flow_message`` so every arrival path (hub WS, bundle
-    unpack, catch-up sync) is covered.
+    ``prompt_preview`` carries the lifecycle-event marker. Idempotent.
     """
     session_prefix = "remote_worker_session-"
     for a in fm.attachment or []:
@@ -548,11 +546,6 @@ HELP_REQUEST_FILE = "help_request.value.json"
 #: The value a message is drawn by, when it carries one: a ``<kind>`` value its kind's viewer shows in place
 #: of the text (``FlowMessage.card``).
 CARD_FILE = "card.value.json"
-#: The nano-app an app message carries: the conversation draws its ``block`` slot in place of the text, opened
-#: on the ``<kind>.value.json`` beside it (``FlowMessage.app``).
-APP_FILE = "app.html"
-#: What a message's app keeps between visits (``sdk.nano``'s ``app.save``): plain JSON the app owns.
-APP_SAVED_FILE = "app.saved.json"
 
 
 def carrier_attachment(fm: "FlowMessage") -> "Attachment | None":
@@ -661,6 +654,15 @@ def derive_issue_reply(fm: "FlowMessage", payload: dict) -> None:
         fm.issue_reply = issue
         if issue.get("follow_up"):
             fm.is_read = True
+
+
+def derive_from_hub(fm: "FlowMessage", payload: dict) -> None:
+    """Everything a message says in what the hub wrote on it (its attachments, ``payload["metadata"]``), put on its own
+    fields. The one list, for every path a message arrives by."""
+    derive_session_fields(fm)
+    derive_help_request_kind(fm)
+    for derive in (derive_it_reply, derive_issue_reply, derive_guest_message, derive_steer, derive_ticket_event):
+        derive(fm, payload)
 
 
 def _type_id_attachment_present(fm_id: "str | None", data: str) -> bool:
@@ -792,15 +794,6 @@ def app_message_at(path: str) -> Optional[str]:
     return str(typeid) if own and Path(own).resolve() == shown else None
 
 
-def app_state_key(message: str) -> str:
-    """The state key a message's nano-app is opened with: it names the message (typeid), so the app reads
-    what it was opened on through it. One message, one key -- whoever opens it."""
-    from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
-
-    return page_state.mint(PageState(context={"message": message}, title=APP_FILE))
-
-
 def _local_file(storage, data: str) -> Optional[str]:
     """A message file's path on this machine, or None when its bytes are not here."""
     resolved = storage.get_storage_path(data) if data else None
@@ -858,15 +851,15 @@ class FlowMessage(Entity):
     async def set_tags(self, tags: list[str]):
         return await self._change_tags(replace=tags)
 
-    async def add_tag(self, name: str):
+    async def add_tag(self, *names: str):
         from flow_sdk.core.entity.entity_model import _require_tag
 
-        return await self._change_tags(add=[_require_tag(name)])
+        return await self._change_tags(add=[_require_tag(name) for name in names])
 
-    async def remove_tag(self, name: str):
+    async def remove_tag(self, *names: str):
         from flow_sdk.core.entity.entity_model import _require_tag
 
-        return await self._change_tags(remove=[_require_tag(name)])
+        return await self._change_tags(remove=[_require_tag(name) for name in names])
 
     async def replace_tag(self, old: str, new: str):
         from flow_sdk.core.entity.entity_model import _require_tag
@@ -950,6 +943,12 @@ class FlowMessage(Entity):
         sharing=Sharing.PRIVATE,
         description="Sender, recipients, subject and event time of the cached record",
     )
+
+    @classmethod
+    def arrived_from_hub(cls) -> dict:
+        """What only this machine writes. A sender's ``app`` would make their page an app of ours, with a key of its
+        own; their ``value`` would be read by the conversation's app as this machine's word."""
+        return {"app": None, "value": None}
 
     @model_validator(mode="before")
     @classmethod
@@ -1067,6 +1066,9 @@ class FlowMessage(Entity):
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)
+    # What this machine wrote the message about, as a value of any registered kind: its conversation's app reads it
+    # (``AppMessage.value``), so a new app needs no field of its own here. PRIVATE: it never leaves this machine.
+    value: Optional[Tagged[DataSpec]] = APIField(None, sharing=Sharing.PRIVATE)
 
     is_read: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)
     is_archived: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)
@@ -1205,6 +1207,11 @@ class FlowMessage(Entity):
         if delivery_rank(self.delivery_status) < delivery_rank(DeliveryStatus.SENT):
             return True
         return self.body_status in (BodyStatus.UPLOADING, BodyStatus.FAILED)
+
+    @property
+    def origin_url(self) -> str:
+        """Where the message is on its channel (a comment on a pull request, a mail), or ""."""
+        return str(getattr(self.origin, "url", None) or "")
 
     @property
     def written_here(self) -> bool:
@@ -1560,23 +1567,10 @@ class FlowMessage(Entity):
         path = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{name}")
         return json.loads(Path(path).read_text(encoding="utf-8")) if path else None
 
-    def app_data(self) -> "NanoAppData":
-        """What this message's nano-app opens on, read through its state key: the value of the kind its
-        manifest names, and what the app kept (``save_app_data``)."""
-        from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, read_nano_app  # noqa: PLC0415
-
-        page = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{APP_FILE}")
-        app = read_nano_app(Path(page).read_text(encoding="utf-8")) if page else None
-        return NanoAppData(
-            input=self.attached_value(app.input) if app and app.input else None, saved=self._value_file(APP_SAVED_FILE)
-        )
-
-    def save_app_data(self, saved: Any) -> None:
-        """Keep ``saved`` (plain JSON) beside this message's app, for its next visit in any slot."""
-        from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
-
-        path = self._embedded_storage().get_storage_path(f"{FILE_VFS_PREFIX}{APP_SAVED_FILE}")
-        atomic_write(Path(path), json.dumps(saved).encode("utf-8"))
+    def app_page(self) -> Path:
+        """This message's ``app.html``: beside it are the value its nano-app opens on and what the app kept
+        (``read_app_data``, ``save_app_data``)."""
+        return Path(self._embedded_storage().get_storage_path(f"{FILE_VFS_PREFIX}{APP_FILE}"))
 
     def file_names(self) -> list[str]:
         """The names of the files uploaded onto this message (``FILE_VFS_PREFIX`` stripped)."""
@@ -1643,6 +1637,7 @@ class FlowMessage(Entity):
             "reply_to_id": self.reply_to_id,
             "thread_id": self.thread_id,
             "text": self.text or "",
+            "link": self.origin_url,
             "attachments": out_atts,
             "body_downloaded": state["body_downloaded"],
             "unpacked_dir": str(unpacked) if unpacked else None,

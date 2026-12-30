@@ -14,14 +14,14 @@ cd ui && FLOW_INSTANCE=auto-7 VITE_PORT=5007 AUTOMATIONS_SHOTS=/tmp/mark-read-sh
 ```
 
 ## 1. The tag menu starts a rule on its tag
-- Open the read message's conversation (opening one reads it), its tag menu: no "You have …" line yet.
+- Open the read message's conversation (opening one reads it), its tag menu: no **Automations** list yet.
 - **Create new automation** opens `/dock/automations?creating=message&tag=<newsletter>`.
 
 ## 2–4. IF tag THEN Mark as read — nothing else until asked
 - The tag is filled in; THEN has no step; no "and only if", fast test, Try panel or "Post the answer" switch.
 - **+ Condition** shows the sentence and the Try panel; a fresh page hides them again.
 - Add step → Mark as read: one step, no move arrows, still no agent extras. Save → `?trigger=<id>`.
-- The tag menu now says **You have 1 automation**: `newsletter` is a group header with its own **+**, which starts
+- The tag menu now lists it under **Automations**: `newsletter` is a group header with its own **+**, which starts
   another on that tag.
 
 ## 5–7. Run on existing

@@ -23,13 +23,7 @@ from flow_sdk.builtin.conversation import Conversation, conversation_row_lock
 from flow_sdk.builtin.flow_message import (
     FlowMessage,
     FlowMessageKind,
-    derive_guest_message,
-    derive_help_request_kind,
-    derive_issue_reply,
-    derive_it_reply,
-    derive_session_fields,
-    derive_steer,
-    derive_ticket_event,
+    derive_from_hub,
     session_snapshot_from_header,
 )
 from flow_sdk.core.entity.entity_model import remote_reflection
@@ -292,13 +286,7 @@ async def materialize_flow_message(
             fm = FlowMessage.model_validate(merged)
             # Refill live-session fields the hub may have stripped (unknown-
             # field drop) from the authoritative attachment carrier.
-            derive_session_fields(fm)
-            derive_help_request_kind(fm)
-            derive_it_reply(fm, payload)
-            derive_issue_reply(fm, payload)
-            derive_guest_message(fm, payload)
-            derive_steer(fm, payload)
-            derive_ticket_event(fm, payload)
+            derive_from_hub(fm, payload)
             # Pure reflection: preserve the hub's created_by/updated_by/dates
             # verbatim, never the local sync user.
             with remote_reflection():
@@ -318,20 +306,13 @@ async def materialize_flow_message(
             # fabricate it from sender_id/'system', and never let the driver
             # stamp the local request user — the reflection block guarantees the
             # latter.
-            payload = {**payload, "remote": True}
+            payload = {**payload, "remote": True, **FlowMessage.arrived_from_hub()}
         fm = FlowMessage.model_validate(payload)
         if not payload.get("id"):
             fm.id = FlowMessage.allocate_id(payload)
         # Refill live-session fields the hub may have stripped (unknown-field
-        # drop) from the authoritative attachment carrier. Covers every arrival
-        # path — hub WS, bundle unpack, catch-up sync — in this one chokepoint.
-        derive_session_fields(fm)
-        derive_help_request_kind(fm)
-        derive_it_reply(fm, payload)
-        derive_issue_reply(fm, payload)
-        derive_guest_message(fm, payload)
-        derive_steer(fm, payload)
-        derive_ticket_event(fm, payload)
+        # drop) from the authoritative attachment carrier.
+        derive_from_hub(fm, payload)
         if classify_message:
             from flow_sdk.stream_inbox.message_tags import enroll
 

@@ -11,7 +11,8 @@ browser's local time; it becomes UTC here, not in a model's head.
 
 ``observed.json`` is a list of ``{conversation, sender, mine, date: "YYYY-MM-DD", time: "11:55 PM" | "23:55", text}``
 in page order: ``mine`` says whether the signed-in account wrote it, and is never assumed -- our own message
-taken for the contact's is stored twice and read as one to answer. Optional: ``sender_id``, ``title`` (what
+taken for the contact's is stored twice and read as one to answer. Optional: ``read`` (whether the account's owner
+had read somebody else's message when the page showed it), ``sender_id``, ``title`` (what
 the page calls the conversation: a chat's contact -- who our own messages there were written to, kept as
 their recipient, so a chat is found by its contact's name whoever wrote in it),
 ``permalink``, ``reactions`` — ``[{emoji, mine}]`` under the message, each one batch row of kind
@@ -69,6 +70,8 @@ def items(observed: list[dict], *, source: str, provider: str, kind: str, accoun
             "recipients": [_addressed(title, conversation)] if (title := str(row.get("title") or "").strip()) and row["mine"] else [],
             "files": [home for n, path in enumerate(row.get("files") or ()) if (home := _keep(Path(path), media, f"{digest}-{n}"))],
         }
+        if isinstance(row.get("read"), bool) and not row["mine"]:
+            message["read"] = row["read"]
         out.append(message)
         reactor = str(row.get("sender_id") or conversation)
         for reaction in row.get("reactions") or ():

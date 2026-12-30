@@ -171,6 +171,32 @@ def test_a_request_carries_the_freeze_of_yesterday_and_the_log_around_it(tmp_pat
     assert around.lines[1:] == ["Traceback (most recent call last):", "ValueError: taken"]
 
 
+def test_a_freeze_says_what_its_report_holds(tmp_path):
+    """A desktop that records the window's memory in and out of RAM, its terminals and the printing one: the finding
+    says them, and a report without them still makes its line."""
+    now = time.time()
+    folder = tmp_path / "logs" / "main_desktop" / "renderer-failures"
+    folder.mkdir(parents=True)
+    new = _hang(now - 600, 4000000, "visible") | {
+        "url": "/dock/shell/agentic_process-1",
+        "rendererMemory": {"inRamKB": 60 * 1024, "outOfRamKB": 1600 * 1024},
+        "flowpad": {"page": {"terminals": 57, "terminalBufferMB": 1200}},
+        "terminalOutput": {"aaaaaaaa-1": 2048, "bbbbbbbb-2": 512000},
+    }
+    (folder / "new_hang.json").write_text(json.dumps(new))
+    failed = {"rendererMemory": {"error": "no answer"}, "terminalOutput": None, "flowpad": {"page": None}}
+    (folder / "old_hang.json").write_text(json.dumps(_hang(now - 660, 4000000) | failed))
+
+    (finding,) = _diagnose().check_renderer_failures(SimpleNamespace(flow_home=tmp_path))
+
+    said, old, line = finding.detail.splitlines()
+    assert "page holds 60 MB in RAM, 1600 MB out of RAM" in line
+    assert "57 terminals loaded (~1200 MB of buffers)" in line
+    assert "terminal bbbbbbbb printed 500 KB in the minute before" in line
+    assert "At 1 of them most of the window's memory was out of RAM" in said
+    assert "out of RAM" not in old and "terminal" not in old
+
+
 def test_an_exception_is_quoted_not_the_header_of_its_traceback():
     lines = ["Traceback (most recent call last):", '  File "a.py", line 1', "    x()", "ValueError: taken", "INFO ok"]
     assert _diagnose().errors_in([*lines, *lines, "2026 ERROR: boom"]) == ["ValueError: taken", "2026 ERROR: boom"]

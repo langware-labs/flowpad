@@ -3,9 +3,11 @@ a launch from the conversation is: the conversation marks it as its session, the
 The session never rides the message itself — a message's shared context is what ships to the recipients."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.app.actions import notification_action as na
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.conversation import Conversation
@@ -79,6 +81,51 @@ async def test_an_unknown_session_links_nothing(rows):
     _, conv, saved = rows
     await na.link_origin_session(CONV_ID, MSG_ID, "11111111-aaaa-4bbb-9ccc-000000000099", None)
     assert conv.shared_context_entities == [] and saved == []
+
+
+@pytest.fixture
+async def send(owner):
+    """``send(minute, ...)``: a session opens a conversation at that minute and writes its first message."""
+    session, other = [await AgenticProcess(name="s", pty_mode=False, visible=False).save() for _ in range(2)]
+    subject, start = f"Study {mint_uuid()}", datetime.now(timezone.utc) - timedelta(hours=1)
+
+    async def send(minute, *, title=subject, by_other=False, **fields):
+        conv = Conversation(id=mint_uuid(), title=title, created_date=start + timedelta(minutes=minute), **fields)
+        await conv.save(owner)
+        await na.link_origin_session(conv.id, mint_uuid(), (other if by_other else session).id, owner)
+        return conv.id
+
+    return send
+
+
+async def _parent(conversation_id):
+    return (await Conversation.get_by_id(conversation_id)).parent_conversation_id
+
+
+async def test_one_title_sent_by_one_session_is_one_group_under_the_first(send):
+    second, first, third = await send(1), await send(0), await send(2)   # linked out of order, as parallel sends are
+    assert [await _parent(c) for c in (first, second, third)] == [None, first, first]
+    assert (await Conversation.get_by_id(third)).filing.by == "session"
+
+
+async def test_what_was_not_sent_together_stays_apart(send):
+    await send(0)
+    people = {"title": "Dana Levy", "members": [{"name": "Dana Levy", "user_id": mint_uuid()}]}
+    await send(1, **people)
+    apart = [
+        await send(2, title="Another subject"),
+        await send(3, by_other=True),
+        await send(4, **people),   # the title is only who it is with
+        await send(5, message_count=3),   # written into, not opened, by the session
+    ]
+    assert [await _parent(c) for c in apart] == [None] * len(apart)
+
+
+async def test_one_ungrouped_by_hand_is_not_grouped_again_by_the_next_send(send, owner):
+    first, second = await send(0), await send(1)
+    await (await Conversation.get_by_id(second)).set_stream_inbox_parent(None, owner)
+    third = await send(2)
+    assert [await _parent(c) for c in (second, third)] == [None, first]
 
 
 def test_the_cli_names_its_session_only_inside_one(monkeypatch):

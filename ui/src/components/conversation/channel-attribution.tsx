@@ -14,7 +14,7 @@ import { cn } from '@src/lib/utils';
 import { COMPACT } from './CategoryChips';
 import { deskChipLabel } from './conversation-category';
 import { humanizeType } from '@src/utils/humanize';
-import { AUTOMATIONS_CHANNEL, DIAGNOSIS_CHANNEL } from '@src/components/stream-inbox-view/channel-owner';
+import { APP_ACCESS_CHANNEL, AUTOMATIONS_CHANNEL, DIAGNOSIS_CHANNEL } from '@src/components/stream-inbox-view/channel-owner';
 
 /**
  * ONE resolver from a message's channel to its glyph + label, and the compact
@@ -50,6 +50,8 @@ export function channelLabel(kind: string | undefined | null): string {
   return key ? humanizeType(key) : '';
 }
 
+const NO_SOURCES: DataSource[] = [];
+
 /**
  * THE resolution rule from a message's origin to its DataSource — the exact
  * pointer (`origin_local.data_source_id`) first, else the source whose
@@ -74,7 +76,7 @@ export function sourceForOrigin(
 export function useChannelAttribution() {
   const { t } = useLingui();
   const { specFor } = useSourceSpecs();
-  const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const { data: sources = NO_SOURCES } = useEntitiesQuery<DataSource>(sourcesQuery);
   const glyphsOf = useSourceGlyphs();
 
   const attributionFor = useCallback(
@@ -111,6 +113,7 @@ export function useChannelAttribution() {
         // Flowpad's own Diagnosis channel is named in the person's language, like its 🩺 mark.
         (kind === DIAGNOSIS_CHANNEL ? t`Diagnosis` : undefined) ||
         (kind === AUTOMATIONS_CHANNEL ? t`Automations` : undefined) ||
+        (kind === APP_ACCESS_CHANNEL ? t`App access` : undefined) ||
         // A channel no source delivers (the hub's Chat API thread) is named by the conversation's own spec.
         (channelSpec?.name === kind ? channelSpec.title : undefined) ||
         channelLabel(kind);
