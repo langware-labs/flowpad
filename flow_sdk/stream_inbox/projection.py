@@ -436,7 +436,9 @@ async def project_source_item(
     if existing_fm is None:
         async with _thread_lock():
             existing_fm = await _placed_message(item)
-            if existing_fm is None:
+            # The item was read before the lock, and may have been removed since (mail deleted in its mailbox).
+            removed = existing_fm is None and not await type(item).get_all_rows((), [str(item.id)])
+            if existing_fm is None and not removed:
                 # First placement stays UNDER the lock — the birth is the race.
                 return await _place_message(
                     item,
@@ -455,6 +457,9 @@ async def project_source_item(
                     announce=announce,
                     item_changed=False,
                 )
+        if removed:
+            await _drop_emptied({thread_id}, {conversation_id}, notify=notify)
+            return None
         # Placed already: by the other lane just now, or long ago for a sweep that skipped the first look. Another
         # owner's row stays where it is.
         if _anothers(await _thread_of(existing_fm), owner):
@@ -1343,9 +1348,7 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     messages never carry ``source_item_id``, so a mixed conversation only ever
     loses its channel half.
     """
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
     from flow_sdk.fs_store.operations.conversation import prune_message_pointers  # noqa: PLC0415
@@ -1354,10 +1357,11 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     ids = [str(i) for i in item_ids if i]
     if not ids:
         return 0
-    doomed = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["source_item_id", ids])),
-        hydrate=False,
-    )
+    async with _thread_lock():  # a first placement under way ends first, so its message is found too
+        doomed = await FlowMessage.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["source_item_id", ids])),
+            hydrate=False,
+        )
     if not doomed:
         return 0
 
@@ -1379,6 +1383,17 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
             await prune_message_pointers(rec, gone, notify=notify)
         except Exception:  # noqa: BLE001
             logger.exception("[stream-inbox] purge: pointer prune failed conv=%s", conv_id)
+    await _drop_emptied(touched_threads, touched_convs, notify=notify)
+    _touch()
+    return len(doomed)
+
+
+async def _drop_emptied(touched_threads: set[str], touched_convs: set[str], *, notify: bool) -> None:
+    """Recount each thread a message left, or delete it when nothing remains, and then its conversation."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     # Grouped, not per-row: a whole-source purge touches hundreds of threads,
     # and 2-3 point queries each turns one purge into a query storm. One IN
@@ -1416,9 +1431,6 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
         conv = await Conversation.get_one({"id": conv_id})
         if conv is not None:
             await conv.destroy()
-
-    _touch()
-    return len(doomed)
 
 
 # ── bus wiring ───────────────────────────────────────────────────────────────

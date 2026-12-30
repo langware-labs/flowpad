@@ -6,6 +6,7 @@ the stream inbox with blank rows pointing at nothing.
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -31,21 +32,27 @@ async def _projected_pair(tmp_path, monkeypatch):
         config={"connector": "gmail", "harness": "claude"},
     )
     await src.save()
-    item = SourceItem(
-        id=str(uuid.uuid4()),
-        data_source_id=src.id,
-        provider="agent",
-        kind="content.message.email",
-        external_id=f"<{uuid.uuid4().hex[:8]}@x>",
-        name="Q3 planning",
-        body="hello there",
-        author_external_id="bob@example.com",
-        thread_key=f"t-{uuid.uuid4().hex[:8]}",
-    )
-    await item.save(notify=False)
+    item = await _item(src)
     result = await project_source_item(item, source=src, notify=False, announce=False)
     assert result is not None, "precondition: the item must project"
     return src, item, result
+
+
+async def _item(src: DataSource, **fields) -> SourceItem:
+    item = SourceItem(**{
+        "id": str(uuid.uuid4()),
+        "data_source_id": src.id,
+        "provider": "agent",
+        "kind": "content.message.email",
+        "external_id": f"<{uuid.uuid4().hex[:8]}@x>",
+        "name": "Q3 planning",
+        "body": "hello there",
+        "author_external_id": "bob@example.com",
+        "thread_key": f"t-{uuid.uuid4().hex[:8]}",
+        **fields,
+    })
+    await item.save(notify=False)
+    return item
 
 
 @pytest.mark.asyncio
@@ -76,11 +83,29 @@ async def test_reprojection_after_purge_converges_on_fresh_rows(monkeypatch, tmp
     src, item, (fm_id, thread_id) = await _projected_pair(tmp_path, monkeypatch)
     await DataSource.purge_records_of(src.id)
 
-    # The provider still has the mail; the next poll re-ingests and re-projects.
-    await item.save(notify=False)
+    # The provider still has the mail; the next poll re-ingests it as a new record and re-projects.
+    item = await _item(src, external_id=item.external_id, thread_key=item.thread_key)
     result = await project_source_item(item, source=src, notify=False, announce=False)
     assert result is not None
     new_fm_id, new_thread_id = result
     assert new_fm_id != fm_id and new_thread_id != thread_id, "fresh v4 rows"
     rows = await FlowMessage.get_all({"source_item_id": item.id}, hydrate=False)
     assert len(rows) == 1, "and exactly one of them"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("removed", ["before", "meanwhile"])
+async def test_a_message_removed_while_it_is_being_placed_leaves_nothing(monkeypatch, tmp_path, removed):
+    """Every lane reads the item first and places it after: the mailbox can delete it in between."""
+    src, _, (_, kept) = await _projected_pair(tmp_path, monkeypatch)
+    item = await _item(src)
+    if removed == "before":
+        await DataSource.drop_records([item])
+        await project_source_item(item, source=src, notify=False)
+    else:
+        await asyncio.gather(project_source_item(item, source=src, notify=False), DataSource.drop_records([item]))
+
+    assert await FlowMessage.get_all({"source_item_id": item.id}, hydrate=False) == []
+    [thread] = await MessageThread.get_all({"data_source_id": src.id})
+    [conversation] = await Conversation.get_all({"channel_source_id": str(src.id)})
+    assert (thread.id, thread.conversation_id) == (kept, conversation.id), "only the other message's are left"
