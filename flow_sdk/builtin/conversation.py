@@ -225,8 +225,8 @@ class Conversation(ProjectedFields, Entity):
     owner: Optional[TypeId] = APIField(default=None, sharing=Sharing.PRIVATE)
     # Local Stream Inbox grouping only. This never changes containment, membership or sharing.
     parent_conversation_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
-    # How it was placed: the ``message-filing`` agent's answer, or a person grouping it by hand
-    # (``stream_inbox.filing``). Set once; a filed conversation is never filed again by the agent.
+    # How it was placed: the ``message-filing`` agent's answer, a person grouping it by hand, or the session
+    # that sent it with others (``stream_inbox.filing``). Set once; a filed conversation is never filed again by the agent.
     filing: Optional[MessageFilingSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     # The channel this conversation replies through. Every conversation has one: born
     # ``flowpad`` (Flowpad's own chat, `conversation_channel.HOME_CHANNEL`), and adopted by
@@ -417,7 +417,7 @@ class Conversation(ProjectedFields, Entity):
         """Group this conversation under ``parent_id``, move it there, or take it out (None): the one
         writer of ``parent_conversation_id`` after creation. One level: a conversation dropped on a
         child lands under that child's parent, and one that has children of its own cannot be grouped.
-        ``filing`` is the agent's answer; without it a person did this, and the agent leaves it alone."""
+        ``filing`` says who placed it; without it a person did this, and the agent leaves it alone."""
         async with type(self).held(str(self.id)) as stored:
             if stored is None:
                 raise ValueError("Conversation not found")

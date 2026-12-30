@@ -629,8 +629,10 @@ async def link_origin_session(
     way a launch from the conversation does — the conversation learns its session, the session learns the
     message it sent (``SENT_ROLE``: no chip on the message — only a launch from a message starts its own
     session there). Local links only: the session never rides the message, whose shared context is
-    what ships. Best-effort: a stale id or a failed save never undoes the send."""
+    what ships. A conversation it opens joins the others it sent under the same title
+    (``group_sent_together``). Best-effort: a stale id or a failed save never undoes the send."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.stream_inbox.sent_together import group_sent_together  # noqa: PLC0415
 
     try:
         proc = await AgenticProcess.get_one({"id": process_id})
@@ -644,10 +646,10 @@ async def link_origin_session(
         if changed:
             await proc.save(someone_typeid)
         conv = await Conversation.get_one({"id": conversation_id})
-        if conv is not None and conv.add_shared_context_entities(
-            TypeId(f"agentic_process-{process_id}"), data=SESSION_ROLE
-        ):
+        session = TypeId(f"agentic_process-{process_id}")
+        if conv is not None and conv.add_shared_context_entities(session, data=SESSION_ROLE):
             await conv.save(someone_typeid)
+            await group_sent_together(conv, session)
     except Exception as e:  # noqa: BLE001
         logger.warning(
             "[link_origin_session] %s → conversation %s failed (non-fatal): %s",

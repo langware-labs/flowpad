@@ -23,9 +23,9 @@ class MessageFilingSpec(DataSpec):
     duplicate_of: Optional[str] = None
     confidence: Literal["high", "low"] = "low"
     reason: str = ""
-    #: Who placed the conversation: the agent, or a person grouping it by hand. Either way it is
-    #: filed, and the agent never files it again.
-    by: Literal["agent", "person"] = "agent"
+    #: Who placed the conversation: the agent, a person grouping it by hand, or the session that sent it
+    #: with others of the same title. Either way it is filed, and the agent never files it again.
+    by: Literal["agent", "person", "session"] = "agent"
 
     @field_validator("confidence", mode="before")
     @classmethod

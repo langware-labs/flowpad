@@ -637,8 +637,8 @@ Placing a newly arrived message's conversation — ours, not a provider mirror.
 
 * **filing** — a value of the `stream_inbox.filing` schema (`MessageFilingSpec`): the `project`
   the message is about and the earlier conversation it is grouped under (`duplicate_of`), with a
-  `confidence` and a one-line `reason`. Written by the `message-filing` agent, or by a person who
-  groups a conversation by hand (`by`).
+  `confidence` and a one-line `reason`. Written by the `message-filing` agent, by a person who groups a
+  conversation by hand, or for the conversations one session sends under one title (`by`).
 * **group**, for what the inbox shows: a conversation with others under it
   (`parent_conversation_id`). Never "thread" (a `Thread` is a channel's own) and never "bucket".
 * **Not** classification: that picks a message's tag (`stream_inbox.classification`); filing runs after it.

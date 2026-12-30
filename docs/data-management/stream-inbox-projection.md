@@ -232,7 +232,11 @@ no classification, no filing. At most three run at once.
   the conversation has none; the conversation is grouped under the earlier one. The answer is kept
   on `Conversation.filing`, and a conversation that has one is never filed again — so an Ungroup,
   or a group a person made by hand, stays.
-* **One writer for the group**: `Conversation.set_stream_inbox_parent`. The agent, the row's
+* **What one session sent together needs no agent** (`sent_together.group_sent_together`): when a
+  session opens a conversation (`link_origin_session`, before its first message is saved), the
+  conversations it opened this week under the same title are grouped under the first of them. A title
+  that is only the people's names is not a subject, and one already filed or ungrouped by hand stays.
+* **One writer for the group**: `Conversation.set_stream_inbox_parent`. The agent, that rule, the row's
   Ungroup and a drag in the inbox (action `stream-inbox-group`) all go through it. One level: a
   drop on a child lands under its parent, and a conversation with children cannot be grouped. The
   generic update of a conversation still refuses a change of `parent_conversation_id`.

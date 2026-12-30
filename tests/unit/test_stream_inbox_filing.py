@@ -1,24 +1,14 @@
 """Filing a conversation: only a sure answer changes it, once, and a person's own placing stays."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
 from flow_sdk.stream_inbox import filing
 from flow_sdk.stream_inbox.filing import FilingContext, apply, filing_from_reply
-
-
-@pytest.fixture
-def owner(monkeypatch):
-    local = TypeId(f"user-{mint_uuid()}")
-
-    async def default_owner():
-        return local
-
-    monkeypatch.setattr("flow_sdk.stream_inbox.projection.default_owner", default_owner)
-    return str(local)
 
 
 async def _conversation(owner: str, **fields) -> Conversation:
@@ -83,3 +73,10 @@ async def test_grouping_by_hand_moves_ungroups_and_is_never_undone_by_the_agent(
     assert not filing.fileable(await _stored(row))
     await apply(str(row.id), MessageFilingSpec(duplicate_of=str(first.id), confidence="high"), owner)
     assert (await _stored(row)).parent_conversation_id is None
+
+
+async def test_only_a_conversation_that_began_earlier_is_offered_even_on_the_same_day(owner):
+    noon = datetime.now(timezone.utc).replace(hour=12, minute=0)
+    earlier, new, later = [await _conversation(owner, created_date=noon + timedelta(minutes=m)) for m in (-1, 0, 1)]
+    offered = {row["id"] for row in await filing._earlier_conversations(owner, new, noon)}
+    assert str(earlier.id) in offered and str(later.id) not in offered

@@ -471,3 +471,18 @@ def _restore_data_drivers():
     yield
     DRIVERS._items.clear()
     DRIVERS._items.update(saved)
+
+
+@pytest.fixture
+def owner(monkeypatch):
+    """The local user the Stream Inbox belongs to, as the tests' own."""
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.fs_store.type_id import TypeId
+
+    local = TypeId(f"user-{mint_uuid()}")
+
+    async def default_owner():
+        return local
+
+    monkeypatch.setattr("flow_sdk.stream_inbox.projection.default_owner", default_owner)
+    return str(local)

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, NamedTuple, Optional
 
 from flow_sdk.llm_index.sizes import clip_line
 from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
+from flow_sdk.utils.serialization import iso_to_utc
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.conversation import Conversation
@@ -63,16 +64,16 @@ async def _earlier_conversations(owner: str, conversation: "Conversation", now: 
     fields = ["title", "channel", "participants", "address", "started_at", "created_date", "project_id",
               "message_ids", "archived_at"]
     rows = {r["id"]: r for r in await Conversation.get_all_rows(fields, ids)}
-    began = conversation.started_at or conversation.created_date
-    began = began.isoformat() if began else ""
+    began = iso_to_utc(conversation.started_at or conversation.created_date)
     kept = []
     for key in ids:
         row = rows.get(key)
         if row is None:
             continue
-        row["began"] = str(row.get("started_at") or row.get("created_date") or "")
-        if began and row["began"] and row["began"] >= began:
+        row_began = iso_to_utc(row.get("started_at") or row.get("created_date"))
+        if began and row_began and row_began >= began:
             continue
+        row["began"] = row_began.date().isoformat() if row_began else ""
         newest = ConversationRow(row).latest_message_ref()   # the one reader of ``message_ids``
         row["newest"] = str(newest.id) if newest is not None else ""
         kept.append(row)
@@ -88,7 +89,7 @@ def _conversation_line(short: str, row: dict) -> str:
     people = [p.get("name") or p.get("address") or "" for p in _listed(row.get("participants")) if isinstance(p, dict)]
     who = ", ".join(p for p in people if p) or ", ".join(str(a) for a in _listed(row.get("address"))[:4])
     tags = ",".join(str(t).rsplit(".", 1)[-1] for t in row.get("tags") or [])
-    return (f"{short} | {row['began'][:10]} | {row.get('channel') or ''} | {_line(who, 40)} | "
+    return (f"{short} | {row['began']} | {row.get('channel') or ''} | {_line(who, 40)} | "
             f"{_line(row.get('title'), 70)} | {tags} | {_line(row.get('text'), _SNIPPET)}")
 
 
