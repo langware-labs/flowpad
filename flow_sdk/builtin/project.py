@@ -1061,15 +1061,9 @@ class Project(SetupSkippable, Entity):
 
             sets_it_up = browser_drivers.needs_name(browser)
             browsers.rename_browser(browser, name)
-            selected = browser_choice.selected_browser()
             # The first browser a person sets up is the one they mean: it becomes the selected one.
             # Renaming one that is already set up selects nothing.
-            if selected or not sets_it_up:
-                return selected
-            try:
-                return browser_choice.set_selected_browser(browser)
-            except ValueError:
-                return ""
+            return browser_choice.select_if_none(browser) if sets_it_up else browser_choice.selected_browser()
 
         try:
             selected = await asyncio.to_thread(save)

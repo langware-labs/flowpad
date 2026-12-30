@@ -16,6 +16,7 @@ from flow_sdk.server.routes.browser_profiles import router
 
 DEBUG = "canary:chrome_debug-default"
 WORK = "chrome:Profile 2"
+INTERNAL = "chrome:agent-default"
 CLAUDE, CODEX = "claude_code", "codex"
 
 
@@ -89,6 +90,31 @@ def test_a_window_answering_from_its_own_profile_is_verified_and_selected(machin
     assert [one["id"] for one in done["workers"]] == [CLAUDE, CODEX], "the page offers the workers that can be asked"
     # One turn of that worker, on its small model, given that browser.
     assert [(r.worker, r.model, r.browser) for r in machine.turn["asked"]] == [(CLAUDE, "sm", DEBUG)]
+
+
+@pytest.mark.parametrize(("browser", "cookie"), [(DEBUG, DEBUG), (INTERNAL, INTERNAL), (DEBUG, ""), (DEBUG, None)],
+                         ids=["verified", "one that cannot be selected", "opened elsewhere", "never opened"])
+def test_a_check_says_it_ended_only_once_its_result_is_saved(machine, monkeypatch, browser, cookie):
+    """The page stops asking at the first answer that is not "running", so nothing may still be unsaved then."""
+    told = {}  # by what is saved: what the page is told at that moment
+
+    def save(key, value):
+        told[key] = browser_check.status(browser, CLAUDE).verify
+        machine.prefs[key] = value
+
+    monkeypatch.setattr("flow_sdk.preferences.write_instance_pref", save)
+    machine.turn["cookie"] = cookie
+    machine.client.post("/api/v1/browser-setup/check", json={"browser": browser, "worker": CLAUDE})
+    for thread in threading.enumerate():
+        if thread.name == f"browser-check:{browser}":
+            thread.join()
+    assert told and set(told.values()) == {"running"}, told
+    assert browser_check.status(browser, CLAUDE).verify != "running", "a check always ends"
+
+
+def test_a_check_ends_even_when_its_result_cannot_be_saved(machine):
+    machine.prefs["preferences.browser.checks"] = {DEBUG: "damaged"}
+    assert run(machine.client, DEBUG)["verify"] == "ok"
 
 
 def test_a_page_that_opens_elsewhere_is_reported_and_verify_again_clears_it(machine):
