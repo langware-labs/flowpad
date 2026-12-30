@@ -2651,7 +2651,7 @@ async def _unpack_flow_message_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
         return  # already exists — skip without aborting the whole unpack
     _rewrite_file_attachments(fm_data, ctx.tmp_root, fm_id)
     _restore_send_time(fm_data, ctx.tmp_root, fm_id, ctx.hub_updated if fm_id == ctx.top_fm_id else None)
-    inner_fm = FlowMessage.model_validate(fm_data)
+    inner_fm = FlowMessage.model_validate({**fm_data, **FlowMessage.arrived_from_hub()})
     inner_fm.id = fm_id
     await inner_fm.save(ctx.owner_typeid)
 
@@ -3121,7 +3121,7 @@ async def unpack_bundle(
                 raise FlowMessageExistsError([{"type": BuiltinEntityType.FLOW_MESSAGE.value, "id": top_fm_id_check}])
         if not target_conv_id:
             # Bundle has no conversation pointer — fall back to a bare save.
-            top_fm = FlowMessage.model_validate(msg_data)
+            top_fm = FlowMessage.model_validate({**msg_data, **FlowMessage.arrived_from_hub()})
             top_fm.id = top_fm_id
             saved_fm = await top_fm.save(owner_typeid)
             await _notify_staged_attachments(staged_mas)

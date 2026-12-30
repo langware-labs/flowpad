@@ -525,9 +525,7 @@ def derive_session_fields(fm: "FlowMessage") -> None:
     ``remote_worker_session-<id>`` TYPE_ID attachment is the authoritative
     carrier (``data`` and ``prompt_preview`` are hub-known Attachment fields):
     derive the session id from it, and flip ``kind`` to SESSION_EVENT when its
-    ``prompt_preview`` carries the lifecycle-event marker. Idempotent; called
-    from ``materialize_flow_message`` so every arrival path (hub WS, bundle
-    unpack, catch-up sync) is covered.
+    ``prompt_preview`` carries the lifecycle-event marker. Idempotent.
     """
     session_prefix = "remote_worker_session-"
     for a in fm.attachment or []:
@@ -656,6 +654,15 @@ def derive_issue_reply(fm: "FlowMessage", payload: dict) -> None:
         fm.issue_reply = issue
         if issue.get("follow_up"):
             fm.is_read = True
+
+
+def derive_from_hub(fm: "FlowMessage", payload: dict) -> None:
+    """Everything a message says in what the hub wrote on it (its attachments, ``payload["metadata"]``), put on its own
+    fields. The one list, for every path a message arrives by."""
+    derive_session_fields(fm)
+    derive_help_request_kind(fm)
+    for derive in (derive_it_reply, derive_issue_reply, derive_guest_message, derive_steer, derive_ticket_event):
+        derive(fm, payload)
 
 
 def _type_id_attachment_present(fm_id: "str | None", data: str) -> bool:

@@ -24,7 +24,7 @@ from flow_sdk._compat import UTC
 from flow_sdk.actions.action_registry import action
 from flow_sdk.app.helpdesk_resolver import resolve_adopted_helpdesk
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage, FlowMessageKind
+from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage, FlowMessageKind, derive_from_hub
 from flow_sdk.builtin.flow_message_bundle import FlowMessageExistsError
 from flow_sdk.builtin.task import Task
 from flow_sdk.builtin.team import Team
@@ -2206,19 +2206,9 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         if _conv_id:
             payload["parent_type_id"] = f"{Conversation.get_type()}-{_conv_id}"
         fm = FlowMessage.model_validate(payload)
-        # The same derived fields materialize_flow_message fills on every other arrival path: this pull is the
-        # one a reply takes when it lands before the live push (an IT machine answering within a second).
-        from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
-            derive_guest_message,
-            derive_it_reply,
-            derive_steer,
-            derive_ticket_event,
-        )
-
-        derive_it_reply(fm, raw)
-        derive_guest_message(fm, raw)
-        derive_steer(fm, raw)
-        derive_ticket_event(fm, raw)
+        # This pull is the path a reply takes when it lands before the live push (an IT machine answering within a
+        # second), and every message sent while this machine was offline.
+        derive_from_hub(fm, raw)
         await fm.save()
     except Exception as e:  # noqa: BLE001
         logger.warning("[fm-process] bundle-less fm=%s save failed: %s", fm_id[:8], e)
