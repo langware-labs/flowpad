@@ -24,6 +24,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgentOptions
 from flow_sdk.builtin.agentic_process.model_tiers import CLAUDE_MODEL_TIERS
+from flow_sdk.builtin.agentic_process.worker_identity import WORKER_IDENTITY_ENV
 from flow_sdk.config import PLATFORM_WIN32
 from flow_sdk.utils.semver import string2semver
 
@@ -270,6 +271,10 @@ class ClaudeAgentOptions(AgentOptions):
         settings = dict(self.settings_json or {})
         if self.ignore_user_instructions:
             settings["claudeMdExcludes"] = _user_instruction_globs()
+        # A session moved to the background (left arrow) runs under Claude's one supervisor per machine, with the
+        # environment of the session that started it. Its settings move with it, so they say whose worker it is.
+        if identity := {name: self.env_vars[name] for name in WORKER_IDENTITY_ENV if name in self.env_vars}:
+            settings["env"] = {**(settings.get("env") or {}), **identity}
         if settings:
             flags.extend(["--settings", serialize_json_cli_value(settings)])
         if self.disallowed_tools:

@@ -775,7 +775,8 @@ class Shell(Entity):
             pty_handle = self.compute_node.get_pty(self.id)
             if pty_handle is not None and pty_handle.is_alive:
                 return []
-        return await asyncio.to_thread(self._session_worker_procs, session_id, set())
+        named = await asyncio.to_thread(self._session_worker_procs, session_id, set())
+        return [*named, *await self._background_workers()]
 
     def _session_id(self) -> str | None:
         """The worker session this shell last launched (``--session-id``/``--resume``), or None.
@@ -788,6 +789,15 @@ class Shell(Entity):
         """Whether a worker runs this shell's session with no terminal attached (``detached_workers``)."""
         return bool(await self.detached_workers())
 
+    async def _background_workers(self) -> list[psutil.Process]:
+        """Workers the harness moved out of this terminal that still run its session (``background_workers``
+        is optional on a driver)."""
+        from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+
+        owner = await AgenticProcess.get_by_id(self.agentic_process_id) if self.agentic_process_id else None
+        find = getattr(owner.driver, "background_workers", None) if owner and owner.session_id else None
+        return await asyncio.to_thread(find, owner) if find else []
+
     async def terminate_worker(self) -> None:
         """Gracefully kill EVERY worker on this shell's session and wait for full reap.
 
@@ -795,7 +805,8 @@ class Shell(Entity):
         all live processes whose argv carries this session's id — a relaunch
         overwrites ``worker_pid`` (see ``start_pty``), so a still-live previous
         worker can be orphaned with no pid record; its held JSONL session lock
-        would make every subsequent ``claude --resume`` collide and stall.
+        would make every subsequent ``claude --resume`` collide and stall. One the
+        harness moved to the background goes too (``_background_workers``).
 
         SIGTERM the victims and their descendants, wait up to 3s for the kernel
         to reap them, then SIGKILL any survivors and wait again. Returns only
@@ -820,13 +831,14 @@ class Shell(Entity):
         session_id = self._session_id()
         if session_id:
             seen = {p.pid for p in victims}
+            background = await self._background_workers()
 
             # Both the argv sweep and each match's ``children(recursive=True)``
             # walk the full process table; run the whole collection off-loop so
             # it can't stall other requests.
             def _sweep() -> list[psutil.Process]:
                 out: list[psutil.Process] = []
-                for proc in self._session_worker_procs(session_id, seen):
+                for proc in [*self._session_worker_procs(session_id, seen), *background]:
                     out.append(proc)
                     try:
                         out.extend(c for c in proc.children(recursive=True) if c.pid not in seen)

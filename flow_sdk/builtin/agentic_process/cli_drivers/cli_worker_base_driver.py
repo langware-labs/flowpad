@@ -2075,6 +2075,9 @@ class WorkerDriver(Protocol):
     # ``pid`` reports now, for a harness that can move a worker off the id it was
     # launched with. Read via ``getattr``; without it the launch id stands.
 
+    # Optional ``background_workers(process) -> list[psutil.Process]``: the process's workers that
+    # run its session outside its terminal. Ended with the terminal's own.
+
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         """Where this driver's worker writes its JSONL/event log for the
         given process — or None if no session id is yet assigned."""

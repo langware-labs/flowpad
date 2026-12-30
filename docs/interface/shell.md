@@ -66,7 +66,7 @@ membership is the `Tab` entity, see [docs/tab-management.md](../tab-management.m
 | `start(*args, **kwargs)` | Back-compat alias for `start_pty` (prefer `start_pty`) |
 | `stop()` | `terminate_worker()` + kill PTY, keep the entity; `status=idle` |
 | `restart()` | `stop()` then `start_pty()`; preserves workdir/env/tab_order |
-| `terminate_worker()` | SIGTERM worker + descendants, wait ≤3s to reap, SIGKILL survivors. Entity + PTY left alive |
+| `terminate_worker()` | SIGTERM worker + descendants, and a worker Claude moved to the background (left arrow), wait ≤3s to reap, SIGKILL survivors. Entity + PTY left alive |
 
 **PTY I/O**
 

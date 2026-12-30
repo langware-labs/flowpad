@@ -29,6 +29,9 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentO
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.person_tasks import person_task_ids
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
+    get_session_jsonl_path,
+)
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
     load_session_history as _claude_load_session_history,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import (
@@ -58,6 +61,7 @@ from flow_sdk.builtin.agentic_process.process_hooks import (
     build_process_hook_snapshot,
     normalize_process_hook_events,
 )
+from flow_sdk.builtin.agentic_process.worker_identity import MARKER_ENV
 from flow_sdk.builtin.flowpad_runner_wrapper import get_installed_flow_invocation
 from flow_sdk.builtin.hooks.capabilities import PROCESS_EVENTS, settings_file_scopes
 from flow_sdk.builtin.hooks.types import (
@@ -72,6 +76,7 @@ from flow_sdk.builtin.hooks.types import (
 )
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.flowpad_types.vendors import vendor_for
+from flow_sdk.instance_settings import ENV_FLOW_INSTANCE
 from flow_sdk.instance_settings.runtime import get_assigned_compute_node
 from flow_sdk.instances.atomic import read_json
 from flow_sdk.responses.response import ApiFailResponse
@@ -217,6 +222,35 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
             await process.save()
         except Exception:
             logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
+
+
+def _running_worker(path: Path) -> tuple[psutil.Process | None, dict]:
+    """The worker of a ``sessions/<pid>.json`` and what it says there; nothing when it is gone or its pid was reused."""
+    try:
+        worker = psutil.Process(int(path.stem))
+        if path.stat().st_mtime >= worker.create_time():
+            return worker, read_json(path)
+    except (OSError, ValueError, psutil.Error):
+        pass
+    return None, {}
+
+
+def _settings_env(flags: list[str]) -> dict:
+    """The environment in the ``--settings`` of a worker's launch flags."""
+    try:
+        return json.loads(flags[flags.index("--settings") + 1])["env"]
+    except (ValueError, IndexError, KeyError, TypeError):
+        return {}
+
+
+def _holds_conversation(session_id: str) -> bool:
+    """Whether the session's file has a message. One just moved to the background has only its title there
+    until the next message, and Claude cannot resume it: the session it left is still the whole record."""
+    path = get_session_jsonl_path(session_id)
+    if path is None:
+        return False
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        return any('"type":"user"' in line for line in lines)
 
 
 class ClaudeDriver:
@@ -673,19 +707,42 @@ class ClaudeDriver:
         """The session the running worker ``pid`` reports now, from ``<claude home>/sessions/<pid>.json``.
 
         Claude can move a worker to a new session id by itself (a resume under another account, a
-        typed ``/branch``); this file is where it says so. None when the file is missing, unreadable
-        or older than the process (a reused pid).
+        typed ``/branch``); this file is where it says so. The left arrow on an empty prompt moves the
+        conversation to a background session: the file keeps the old id and names that job
+        (``parkedJobId``), whose ``jobs/<job>/state.json`` has the new one, reported once it can be
+        resumed. None when the file is missing, unreadable or older than the process (a reused pid).
         """
         from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-        path = get_instance_settings().claude_home / "sessions" / f"{pid}.json"
-        try:
-            if path.stat().st_mtime < psutil.Process(pid).create_time():
-                return None
-        except (OSError, psutil.Error):
-            return None
-        session_id = read_json(path).get("sessionId")
+        home = get_instance_settings().claude_home
+        _, reported = _running_worker(home / "sessions" / f"{pid}.json")
+        if job := reported.get("parkedJobId"):
+            moved = read_json(home / "jobs" / str(job) / "state.json")
+            if not moved or _holds_conversation(str(moved.get("sessionId"))):
+                reported = moved
+        session_id = reported.get("sessionId")
         return session_id if isinstance(session_id, str) and is_valid_entity_id(session_id) else None
+
+    def background_workers(self, process: "AgenticProcess") -> list[psutil.Process]:
+        """The background workers (left arrow) that run the session of ``process``.
+
+        Claude refuses to resume a session while one runs it. No argv names the session and its
+        environment is the supervisor's: its job says which session it runs, the one it left, and in
+        its launch flags whose it is (``ClaudeAgentOptions._emit_flags``).
+        """
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        settings, found = get_instance_settings(), []
+        for path in (settings.claude_home / "sessions").glob("*.json"):
+            worker, reported = _running_worker(path)
+            if reported.get("kind") != "bg":
+                continue
+            job = read_json(settings.claude_home / "jobs" / str(reported.get("jobId")) / "state.json")
+            env = _settings_env(job.get("respawnFlags") or [])
+            ours = (env.get(MARKER_ENV), env.get(ENV_FLOW_INSTANCE)) == (process.id, settings.instance_name)
+            if ours and process.session_id in (job.get("sessionId"), job.get("movedFromSessionId")):
+                found.append(worker)
+        return found
 
     def transcript_is_final(self, process: "AgenticProcess", path: Path) -> bool:
         """``<session_id>.jsonl`` is the session's only record; a live turn only appends to it."""

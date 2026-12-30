@@ -28,6 +28,18 @@ def test_claude_receives_system_prompt_file_flag():
     assert stdin is None  # claude takes the prompt on argv, not stdin
 
 
+def test_claude_settings_say_whose_worker_it_is():
+    """A session moved to the background keeps its settings but runs with the environment of whichever session
+    started Claude's supervisor: its ``flow`` commands acted as that session (2026-12-30)."""
+    identity = {"FLOWPAD_WORKER": "1", "FLOWPAD_EXECUTION_SCOPE": "[]"}
+    identity |= {"FLOWPAD_WORKER_OF": "p1", "FLOW_INSTANCE": "dev-1"}
+    cmd = ClaudeAgentOptions(settings_json={"theme": "dark"}, env_vars={**identity, "FLOW_WHATSAPP_TOKEN": "secret"})
+
+    argv, _env, _stdin = cmd.to_spawn(instruction="hi")
+
+    assert json.loads(argv[argv.index("--settings") + 1]) == {"theme": "dark", "env": identity}
+
+
 def test_codex_receives_developer_instructions_config():
     cmd = CodexAgentOptions()
     cmd.developer_instructions = SUMMARY

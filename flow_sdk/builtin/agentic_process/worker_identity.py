@@ -39,6 +39,16 @@ logger = logging.getLogger(__name__)
 FIELD = "worker_proc"
 #: Set on every worker (``apply_worker_env``) to its session's process id; its tools inherit it.
 MARKER_ENV = "FLOWPAD_WORKER_OF"
+
+#: What ``apply_worker_env`` stamps to say a process is a Flowpad worker, whose, and of which Flowpad.
+WORKER_IDENTITY_ENV = (
+    WORKER_ENV,
+    MARKER_ENV,
+    ENV_FLOW_INSTANCE,
+    "FLOWPAD_EXECUTION_SCOPE",
+    "FLOWPAD_FLOW",
+    "FLOWPAD_PYTHON",
+)
 #: psutil create_time is a float; two reads of one process agree well inside this.
 _SAME_START = 0.5
 
