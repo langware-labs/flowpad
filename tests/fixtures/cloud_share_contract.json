@@ -53,6 +53,8 @@
       "group_id",
       "helpdesk",
       "hub_published_at",
+      "icon",
+      "icon_color",
       "key",
       "last_active_at",
       "last_edited_at",
