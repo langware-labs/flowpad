@@ -451,7 +451,9 @@ async def test_register_webapp_artifact_attaches_to_project_and_shows(bootstrapp
     # No dist/ in this app yet, so nothing to serve statically.
 
     row = await get_agentic_process(bootstrapped_client, pid)
-    assert row["context_data"]["last_shown"] == data["shown"]
+    shown = row["context_data"]["last_shown"]
+    assert shown.pop("state_key"), "the page opens unasked"
+    assert shown == data["shown"]
 
     listed = await bootstrapped_client.post(f"{base}/webapp-artifacts", json={})
     listed_data = ApiResponse(**listed.json()).data

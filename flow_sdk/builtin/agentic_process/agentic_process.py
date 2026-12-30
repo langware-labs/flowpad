@@ -4269,6 +4269,7 @@ class AgenticProcess(Entity):
         target + ``placement``; the durable copy keeps ``last_shown`` the bare
         target with ``show_placement`` beside it — placement is a fact about NOW.
         Returns the placement, so the caller can say where the target went.
+        A page is shown with its state key, however it came to be shown (``navigate.with_state_key``).
 
         The payload is appended to ``context_data.display_stack`` (the show
         HISTORY, newest last) and mirrored to ``context_data.last_shown`` (the
@@ -4278,6 +4279,9 @@ class AgenticProcess(Entity):
         durable, so replaying a show older than the client would resurrect a tab
         the user deliberately closed.
         """
+        from flow_sdk.core.navigate import with_state_key  # noqa: PLC0415
+
+        payload = with_state_key(payload, self)
         shown_at = datetime.now(timezone.utc).isoformat()
         context = self.context_data if isinstance(self.context_data, dict) else {}
         # Read-modify-write against the freshest stack so concurrent shows don't

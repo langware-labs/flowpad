@@ -351,20 +351,19 @@ async def deliver(
 ) -> NavigateResult:
     """Hand a resolved target to a session's display or a browser tab. ``OK`` when
     delivered, else why not; the target's health is ``probe_target``'s question."""
-    opened = with_state_key(target, process)
     connection = pick_connection(connection_id)
     if isinstance(connection, NavigateResult):
         if process is not None:
-            await process.on_show(opened)  # retain display history, even offline
+            await process.on_show(target)  # retain display history, even offline
         return connection.model_copy(update={"pointer": pointer})
     if process is not None and not _confirms_shows(connection[0]):
-        placement = await process.on_show(opened)
+        placement = await process.on_show(target)
         return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
     if process is not None:
         from flow_sdk.notifications.tab_script import tab_request  # noqa: PLC0415
 
         with tab_request(connection[0]) as (request_id, waiter):
-            placement = await process.on_show(opened, request_id=request_id, receiver=connection[0])
+            placement = await process.on_show(target, request_id=request_id, receiver=connection[0])
             try:
                 # Fail before the CLI's five-second request deadline, including on older UIs.
                 answer = await asyncio.wait_for(waiter, 2)
@@ -380,7 +379,7 @@ async def deliver(
         if not answer["ok"]:
             return NavigateResult.not_yet(answer["error"], verdict="show_failed", pointer=pointer)
         return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
-    await _send_to_tab(connection, opened)
+    await _send_to_tab(connection, with_state_key(target, None))
     return NavigateResult.satisfied(pointer=pointer, connection_id=connection[0], delivered=True)
 
 
