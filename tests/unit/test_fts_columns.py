@@ -186,3 +186,12 @@ async def test_an_or_the_caller_writes_is_an_operator_not_a_word(fts_driver):
     await _insert_entity_and_fts(sf, "p1", "task", name="plumber", title="plumber")
     found = await driver.fts_search("plumber OR zzzz", limit=5)
     assert [e.id for e in found] == ["p1"]
+
+
+@pytest.mark.asyncio
+async def test_punctuation_in_a_query_is_text_not_syntax(fts_driver):
+    driver, sf = fts_driver
+    await _insert_entity_and_fts(sf, "d1", "markdown", name="notes", content="what's the release flow, and don't stop")
+    for query in ("what's the release flow?", "release & flow", '"release flow" don\'t', 'flow" release', "*release relea* *"):
+        assert [e.id for e in await driver.fts_search(query, limit=5)] == ["d1"], query
+    assert await driver.fts_search('"flow release"', limit=5) == [], "a quoted phrase keeps its order"

@@ -7,18 +7,17 @@ This is a read-only discovery action — it never writes to disk, never mutates 
 ## How to search
 
 ```bash
-flow record search "<query>" <time> <limit>
+flow record search "<query>" [<time>] [<limit>] [--type <record_type>]
 ```
 
-All three arguments are required positional.
+Only the query is required.
 
 | Arg | Meaning |
 | --- | --- |
-| `query` | Search text. FTS5 syntax allowed: `task`, `release notes`, `plan AND auth`, `kwa*`. Quote phrases. |
-| `time`  | Window for `modified_at`: `all` / `0` (no filter), `1h`, `6h`, `12h`, `1d`, `7d`, `1w`, `1m`. |
-| `limit` | Max results (>= 1). Pick something the user can read — usually 5–20. |
-
-Defaults to use when the user is vague: `time=all`, `limit=10`.
+| `query` | Search text; every word must match. FTS5 syntax allowed: `task`, `release notes`, `plan AND auth`, `kwa*`. Quote phrases. |
+| `time`  | How far back `modified_at` may be: `all` (default), `1m` (a month), or a number and `h`, `d`, `w` or `y` — `12h`, `90d`, `1y`. |
+| `limit` | Max results (>= 1), default 20. |
+| `--type` | Only this `record_type`, or a comma list: `agent`, `skill`, `task`, `markdown`, `agentic_process` (a session) … |
 
 ## Output
 
@@ -61,12 +60,13 @@ Success — exit 0, single JSON line:
 | `0`  | OK — JSON on stdout. |
 | `2`  | Bad arguments (empty query, unknown `time` value, `limit < 1`). |
 | `5`  | Cannot reach the Flowpad server. |
+| `7`  | The search did not run (`SEARCH_FAILED`) — not the same as nothing found. |
 
 ## Patterns
 
 ### "Find X and open it"
 
-1. `flow record search "<X>" all 5`
+1. `flow record search "<X>" all 5` (add `--type` when the user names one: "the X agent")
 2. If `total == 0`, tell the user nothing matched. Stop.
 3. If `total == 1`, treat it as the answer.
 4. If `total > 1`, pick the best match by name/recency and tell the user *"found N — opening the most recent: <name>"* before opening it.
@@ -74,9 +74,8 @@ Success — exit 0, single JSON line:
 
 ### "What did I work on today / this week?"
 
-`flow record search "" 1d 20` — empty query plus a tight `time` window leans on the browse path (recent rows ordered by `updated_date desc`), filtered to the requested time.
-
-If the user mentions a type (*"any tasks I touched today"*), filter the results yourself by `record_type == "task"` after the call returns. Don't try to pass type filters through this CLI — only `query`, `time`, and `limit` are wired.
+Search needs a word. With none, list each type the user means, newest first, with the call below and
+`filter={"match":{},"order_by":{"updated_date":"desc"},"limit":20}`, then keep the rows inside the time they asked for.
 
 ### Listing entities by an exact field value (e.g. "running processes")
 
@@ -86,11 +85,9 @@ FTS search above is text-only — it can't answer *"list the agentic_processes w
 # Correct — filter is a JSON object, URL-encoded:
 flow record search   # ← preferred whenever a text query suffices; only drop to the API for exact field lists.
 
-# When you genuinely need an exact field list, the graph GET's filter is JSON:
-#   filter={"match":{"status":"running"}}
+# When you genuinely need an exact field list, the graph GET's filter is JSON, with paging inside it:
 curl -sG -H "X-Cookie-Gate: $(flow auth get-cookie-gate)" "http://127.0.0.1:$PORT/api/v1/graph/agentic_process" \
-  --data-urlencode 'limit=10' \
-  --data-urlencode 'filter={"match":{"status":"running"}}'
+  --data-urlencode 'filter={"match":{"status":"running"},"limit":10}'
 ```
 
 | | `filter` value | Result |
