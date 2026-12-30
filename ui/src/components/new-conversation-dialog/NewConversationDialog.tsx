@@ -20,6 +20,7 @@ import { AttachMenu, AssetRefChips } from '@src/components/conversation/AttachMe
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@src/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -467,7 +468,8 @@ export function NewConversationDialog({
                     className="justify-between font-normal"
                     data-testid="new-conversation-project"
                   >
-                    <span className={cn('truncate', !selectedProject && 'text-muted-foreground')}>
+                    <ProjectIcon projectId={projectId} className="me-2" />
+                    <span className={cn('flex-1 truncate text-start', !selectedProject && 'text-muted-foreground')}>
                       {selectedProject?.displayName ?? (isRemote ? t`No project` : t`Select a project`)}
                     </span>
                     <ChevronDown className="h-4 w-4 opacity-50" />
@@ -490,6 +492,7 @@ export function NewConversationDialog({
                           }}
                           className="cursor-pointer"
                         >
+                          <ProjectIcon projectId={p.id} className="me-2" />
                           <span className="truncate">{p.displayName}</span>
                           <Check className={cn('ms-auto h-4 w-4', p.id === projectId ? 'opacity-100' : 'opacity-0')} />
                         </CommandItem>

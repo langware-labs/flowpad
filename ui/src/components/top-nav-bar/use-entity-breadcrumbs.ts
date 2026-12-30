@@ -532,7 +532,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
       out.push({
         key: 'project',
         label: projectLabel ?? project.displayName,
-        Icon: iconForType(Project.type),
+        Icon: thingIcon(Project.type, { id: project.id }),
+        iconFor: project.typeId,
         pointer: !dataContext.caps.localFiles ? home.withPage(PageId.HUB) : home,
         kind: 'project',
       });
@@ -835,7 +836,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // A wiki word that hasn't resolved yet (or resolves to nothing) is
             // still a wiki word, not an unidentified view — the registry has a
             // glyph for exactly that. `iconForType`, so it moves with TypeInfo.
-            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(WebApp.type, { id: nanoApp.typeId.id }) : viewIcon(dock),
+            Icon: isProjectHome ? thingIcon(Project.type, { id: project?.id }) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(WebApp.type, { id: nanoApp.typeId.id }) : viewIcon(dock),
             iconFor: nanoApp?.typeId,
             pointer: null,
             kind: 'current',

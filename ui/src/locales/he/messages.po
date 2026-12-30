@@ -4156,6 +4156,10 @@ msgstr "נדרשת הפעלה מחדש של ה-worker."
 msgid "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
 msgstr "הפעלה מחדש מכבה כל תגית מלבד אלה שפעילות כברירת מחדל. יש להפעיל זאת כדי לשמור על הבחירה שלכם בזמן איתור באג של הפעלה מחדש."
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A rocket"
+msgstr "רקטה"
+
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "A room is the conversation: nobody else to add"
 msgstr ""
@@ -4184,6 +4188,10 @@ msgstr "שרת שמארח מישהו אחר"
 #: src/components/task-receive/use-shared-project-set-up.ts
 msgid "a shared project"
 msgstr "פרויקט משותף"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A shop front"
+msgstr "חזית של חנות"
 
 #: src/components/harness-login/funding-pill.ts
 msgid "A sign-in is in progress"
@@ -7819,6 +7827,10 @@ msgstr "בסריקה"
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
 msgstr ""
+
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Beside its name"
+msgstr "ליד השם"
 
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Betas allowed"

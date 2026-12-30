@@ -24,6 +24,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { notify } from '@src/notifications';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { iconForEntity } from '../EntityChip';
 import { AssetInstallActions } from './AssetInstallActions';
 import { isCloudOnlyProject, ProjectInstallAction } from './ProjectInstallAction';
@@ -207,7 +208,6 @@ interface AssetReviewDialogProps {
  */
 function ProjectReviewDialog({ open, onClose, project }: AssetReviewDialogProps & { project: ProjectReviewRef }) {
   const { t } = useLingui();
-  const Icon = iconForEntity(Project.type);
   const row = project.entityRow ?? null;
   return (
     <Dialog
@@ -241,7 +241,7 @@ function ProjectReviewDialog({ open, onClose, project }: AssetReviewDialogProps 
         />
         <div className="flex flex-col gap-3 border-t border-border pt-3">
           <div className="flex items-center gap-2">
-            <Icon className="h-4 w-4 shrink-0 text-primary" />
+            <ProjectIcon projectId={project.typeId.id} className="h-4 w-4 text-primary" />
             <span className="truncate font-semibold">{row?.name || project.name || t`Project`}</span>
             <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
               {typeWordOf(Project.type)}

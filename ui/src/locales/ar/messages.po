@@ -4156,6 +4156,10 @@ msgstr "يلزم إعادة تشغيل العامل."
 msgid "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
 msgstr "تُوقف إعادة التشغيل كل وسم عدا المفعّلة افتراضيًا. يمكن تفعيل هذا للإبقاء على مجموعتكم أثناء تتبع خطأ متعلق بإعادة التشغيل."
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A rocket"
+msgstr "صاروخ"
+
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "A room is the conversation: nobody else to add"
 msgstr ""
@@ -4184,6 +4188,10 @@ msgstr "خادم تستضيفه جهة أخرى"
 #: src/components/task-receive/use-shared-project-set-up.ts
 msgid "a shared project"
 msgstr "مشروع مشترك"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A shop front"
+msgstr "واجهة متجر"
 
 #: src/components/harness-login/funding-pill.ts
 msgid "A sign-in is in progress"
@@ -7819,6 +7827,10 @@ msgstr "قيد الفحص"
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
 msgstr ""
+
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Beside its name"
+msgstr "بجانب الاسم"
 
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Betas allowed"

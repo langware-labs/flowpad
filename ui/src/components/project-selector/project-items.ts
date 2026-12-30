@@ -15,6 +15,7 @@ export function projectListToSelectorItems(projects: ProjectListItem[]): Project
     .filter((p): p is ProjectListItem & { cwd: string } => !!p.cwd)
     .map((p) => ({
       id: canonicalPath(p.cwd),
+      projectId: p.id,
       name: getProjectDisplayName(p),
       path: p.cwd,
       modifiedAt: p.modified_at ?? null,

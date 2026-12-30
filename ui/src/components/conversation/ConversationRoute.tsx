@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronDown, EllipsisVertical, Loader2 } from 'lucide-react';
+import { ArrowLeft, EllipsisVertical } from 'lucide-react';
 import {
   Agent,
   ChannelTransport,
@@ -27,8 +27,7 @@ import {
   useEnsureProject,
 } from '@src/components/project-selector/use-ensure-project';
 import { useAllProjects } from '@src/hooks/use-all-projects';
-import { cn } from '@src/lib/utils';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
@@ -68,7 +67,6 @@ function ConversationProjectButton({
   const { projects, isLoading } = useAllProjects({ enabled: open });
   const projectItems = useMemo(() => projectListToSelectorItems(projects), [projects]);
   const ensureProject = useEnsureProject();
-  const ProjectIcon = iconForType(Project.type);
   // A task whose file is in the project's folder belongs to it: another pick is undone when the folder is next indexed.
   const setByTask = !!task?.asset_ref && isPathUnderRoot(task.asset_ref, project?.fs_storage_mount_path ?? '');
   const hint = !project
@@ -98,26 +96,16 @@ function ConversationProjectButton({
 
   return (
     <>
-      <button
-        type="button"
+      <ProjectIconChip
+        projectId={project?.id}
+        empty={<Trans>Set project</Trans>}
+        busy={saving}
+        chevron={!!project && !setByTask}
         onClick={() => setOpen(true)}
         disabled={saving || setByTask}
         title={hint}
         data-testid="conversation-project"
-        className={cn(
-          'inline-flex h-7 max-w-52 items-center gap-1.5 rounded border border-border px-2 text-xs font-medium transition-colors enabled:hover:bg-muted enabled:hover:text-foreground disabled:cursor-default',
-          saving && 'opacity-60',
-          project ? 'bg-muted/40 text-foreground' : 'border-dashed text-muted-foreground',
-        )}
-      >
-        {saving ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-        ) : (
-          <ProjectIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        )}
-        <span className="truncate">{project?.displayName ?? <Trans>Set project</Trans>}</span>
-        {project && !setByTask && <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />}
-      </button>
+      />
       <ProjectSelectorModal
         open={open}
         onOpenChange={setOpen}

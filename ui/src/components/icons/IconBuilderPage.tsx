@@ -178,6 +178,8 @@ export function IconBuilderPage() {
   const ideas =
     target?.type === DataSource.type
       ? [t`A briefcase`, t`A paper plane`, t`An open envelope`]
+      : target?.type === 'project' && !tab
+        ? [t`A rocket`, t`A shop front`, t`A briefcase`]
       : tab || !target || target.type === 'agent'
         ? [t`A friendly robot`, t`A life buoy`, t`A speech bubble`]
         : [t`An open book`, t`A stack of cards`, t`A light bulb`];

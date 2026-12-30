@@ -10,8 +10,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ sessions: [] as unknown[] }));
 vi.mock('@src/store/session-queries', () => ({ useNeedsYouSessions: () => h.sessions }));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useNavigationActions: () => ({}) }));
-vi.mock('@src/components/project/ProjectChip', () => ({
-  ProjectChip: ({ projectId }: { projectId?: string }) => (projectId ? <span data-testid="chip">{projectId}</span> : null),
+vi.mock('@src/components/project/ProjectIconChip', () => ({
+  ProjectIconChip: ({ projectId }: { projectId?: string }) =>
+    projectId ? <span data-testid="chip">{projectId}</span> : null,
 }));
 
 import { AgenticProcess, SessionStatus } from '@sdk';

@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Search } from 'lucide-react';
-import type { TypeId } from '@sdk';
 import {
   Breadcrumb,
   BreadcrumbChevron,
@@ -14,7 +13,7 @@ import {
 } from '@src/components/ui/breadcrumb';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
-import { EntityIconPicker, useCanSetIcon } from '@src/components/icons/EntityIconPicker';
+import { PageIcon } from '@src/components/icons/EntityIconPicker';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { ADDRESS_PILL_CLASS } from './address-pill';
@@ -26,16 +25,6 @@ import type { Crumb } from './use-entity-breadcrumbs';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { ProjectLocationButton } from '@src/components/terminal/project-list-menu';
 import { useProjectLocation } from '@src/hooks/use-project-location';
-
-/** The icon of the thing on screen: a button that changes it, where it can be changed. */
-function CrumbIcon({ typeId, children }: { typeId: TypeId; children: React.ReactNode }) {
-  if (!useCanSetIcon(typeId)) return children;
-  return (
-    <EntityIconPicker typeId={typeId} testId="top-nav-crumb-icon" className="-m-0.5 rounded-sm p-0.5 hover:bg-muted">
-      {children}
-    </EntityIconPicker>
-  );
-}
 
 /**
  * The address bar: `Project / …ancestors… / current`.
@@ -110,7 +99,11 @@ export function AddressField({
     const Icon = crumb.Icon;
     const icon = <Icon className="h-4 w-4 shrink-0 opacity-70" />;
     // The icon of the thing on screen is a button of its own, beside what the name does.
-    const ownIcon = crumb.iconFor && <CrumbIcon typeId={crumb.iconFor}>{icon}</CrumbIcon>;
+    const ownIcon = crumb.iconFor && (
+      <PageIcon typeId={crumb.iconFor} testId="top-nav-crumb-icon" className="-m-0.5 rounded-sm p-0.5 hover:bg-muted">
+        {icon}
+      </PageIcon>
+    );
     const body = (
       <>
         {!ownIcon && icon}
@@ -145,7 +138,6 @@ export function AddressField({
                 projectId={project.id}
                 projectPath={projectPath}
                 cloudLinked={project.remote === true}
-                fallback={null}
               />
             )}
             <ProjectCrumbHoverCard>

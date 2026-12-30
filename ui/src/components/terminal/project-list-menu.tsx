@@ -14,7 +14,7 @@ import {
 } from '@sdk';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { CopyButton } from '@src/components/ui/copy-button';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { canonicalPath } from '@src/components/project-selector';
 import { sharedProjectSetUpOf } from '@src/components/task-receive/use-shared-project-set-up';
@@ -119,12 +119,10 @@ export function ProjectLocationButton({
   projectId,
   projectPath,
   cloudLinked,
-  fallback,
 }: {
   projectId: string;
   projectPath: string | null;
   cloudLinked: boolean;
-  fallback: React.ReactNode;
 }) {
   const { t } = useLingui();
   const cloudUrl = cloudLinked ? hubProjectUrl(cloudManager.cloudAppUrl, projectId) : null;
@@ -157,7 +155,7 @@ export function ProjectLocationButton({
       </button>
     );
   }
-  return <span className="shrink-0">{fallback}</span>;
+  return null;
 }
 
 /**
@@ -808,7 +806,6 @@ function SharedProjectRows() {
   const { t } = useLingui();
   const { projects } = useProjects();
   const setPendingProject = useIncomingProjectStore((s) => s.setPendingProject);
-  const ProjectIcon = iconForType(Project.type);
   if (!canSetUpProjects(dataContext.caps)) return null;
   const rows = (projects ?? []).flatMap((project) => {
     const setUp = sharedProjectSetUpOf(project, t`Shared`);
@@ -825,7 +822,7 @@ function SharedProjectRows() {
             className="flex min-w-0 flex-1 items-center gap-2 py-1.5 ps-2 text-left text-sm"
             data-testid={`project-shared-new-${project.id}`}
           >
-            <ProjectIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <ProjectIcon projectId={project.id} />
             <span className="min-w-0 flex-1 truncate">{project.name}</span>
             <span className="shrink-0 rounded border border-sky-500/40 px-1 py-0.5 text-[10px] text-sky-600 dark:text-sky-400">
               <Trans>new</Trans>
@@ -859,7 +856,6 @@ function HubProjectList({ menu }: { menu: ProjectListMenu }) {
   const { projects } = useProjects();
   const { navigation } = useDockNavigation();
   const [shown, setShown] = useState(10);
-  const ProjectIcon = iconForType(Project.type);
   // Most recently updated first: the project worked on last is the one most likely wanted.
   const updatedAt = (p: Project) => new Date(p.updated_date ?? p.created_date ?? 0).getTime() || 0;
   const hubProjects = (projects ?? []).filter((project) => !project.hidden).sort((a, b) => updatedAt(b) - updatedAt(a));
@@ -879,7 +875,7 @@ function HubProjectList({ menu }: { menu: ProjectListMenu }) {
               className="flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
               data-testid={`hub-project-list-row-${project.id}`}
             >
-              <ProjectIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <ProjectIcon projectId={project.id} />
               <span className="min-w-0 flex-1 truncate">{project.displayName}</span>
               <RowTimeAgo at={project.updated_date} testId="hub-project-list-updated" />
             </button>
@@ -940,11 +936,6 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
   // chip never pays for it — Radix mounts this content only while open.
   const treeRows = useMemo(() => buildProjectTreeRows(buckets), [buckets]);
 
-  // Per-type icon from the backend TypeInfo registry (CLAUDE.md: never hardcode
-  // a glyph for an entity type) — the same project icon every other surface shows.
-  // Global is a pseudo-scope (not an entity type), so it uses a plain `Globe` glyph.
-  const ProjectIcon = iconForType(Project.type);
-
   if (!isGlobalScope && treeRows.length === 0) {
     return (
       <div>
@@ -963,8 +954,9 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
       <WorkspacePickerRow />
       <ul className="flex flex-col">
         {isGlobalScope ? (
-          // The Global scope row — violet-accented so it never reads as a
-          // regular project, and always the current scope when shown.
+          // The Global scope row — a pseudo-scope (not an entity type), so a plain
+          // `Globe` glyph, violet-accented so it never reads as a regular project,
+          // and always the current scope when shown.
           <li
             key={GLOBAL_ROW_ID}
             className="group flex w-full items-center gap-2 rounded bg-violet-500/10 pe-1 hover:bg-violet-500/15"
@@ -1006,19 +998,14 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
           const isCurrent = bucket.projectId === currentProjectId;
           const isRecovering = recoveringId === bucket.projectId;
           const isMissing = bucket.state === 'missing';
-          // Live/loading rows lead with the per-type PROJECT icon from the
-          // TypeInfo registry (never a hardcoded glyph); a missing row
-          // swaps in its recover affordance instead.
-          let leadingIcon: React.ReactNode = (
-            <ProjectIcon className={`h-3.5 w-3.5 shrink-0 ${isCurrent ? 'text-primary' : 'text-muted-foreground'}`} />
+          // A row has the project's own icon before its name; a missing one has its recover affordance instead.
+          const nameIcon = !isMissing ? (
+            <ProjectIcon projectId={bucket.projectId} className={isCurrent ? 'text-primary' : undefined} />
+          ) : isRecovering ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+          ) : (
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
           );
-          if (isMissing) {
-            leadingIcon = isRecovering ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            ) : (
-              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-            );
-          }
           const isClosing = closingId === bucket.projectId;
           // The `<li>` is the flex row; `group` lets the X reveal on row hover.
           const rowClass = `group flex w-full items-center gap-2 rounded pe-1 hover:bg-muted ${
@@ -1043,6 +1030,7 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
               onClick={() => void handleSelect(bucket)}
               className={selectClass}
             >
+              {nameIcon}
               <span className="min-w-0 flex-1 truncate">{bucketRowLabel(bucket)}</span>
               {folderMismatch ? (
                 <span
@@ -1076,7 +1064,6 @@ function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
                     projectId={bucket.projectId}
                     projectPath={mountPath}
                     cloudLinked={bucket.project?.remote === true}
-                    fallback={leadingIcon}
                   />
                   {selectButton}
                   {/* Close-all-in-this-project. Emptying the bucket is what removes

@@ -19,7 +19,7 @@
 import { setTabFullScreen } from '@src/tabs/tab-full-screen';
 import { AgenticProcess, Conversation, Project, tabKey, Tab } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { TabStrip } from '@src/components/tabs/TabStrip';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { landAfterClose } from '@src/tabs/project-entry';
@@ -81,9 +81,9 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
   // mapper stays a pure display layer and other strips (e.g. the vibe
   // workspace child strip) don't inherit it. Navigates to the TAB's own
   // project home, URL-first; global (projectless) tabs skip it.
+  const thingIcon = useThingIcon();
   const items = useMemo(() => {
     const openProjectLabel = t`Open Project`;
-    const ProjectIcon = iconForType(Project.type);
     return baseItems.map((base) => {
       // A child URL can highlight its parent. The label and actions belong to the same row.
       const tab = tabByKey.get(base.key);
@@ -96,7 +96,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
         contextMenuItems: [
           {
             label: openProjectLabel,
-            Icon: ProjectIcon,
+            Icon: thingIcon(Project.type, { id: projectId }),
             emphasized: true,
             onSelect: () => navigation.openDock(DockPointer.forProject(projectId)),
           },
@@ -104,7 +104,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
         ],
       };
     });
-  }, [baseItems, tabByKey, navigation, t, needsYouIds]);
+  }, [baseItems, tabByKey, navigation, t, needsYouIds, thingIcon]);
 
   // A tab click navigates URL-first (click → navigate → loader → context). Under
   // load the target route's loader can still be resolving when the user closes

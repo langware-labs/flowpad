@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { Annotation } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Briefcase, Check, FolderPlus, Pencil, Plus, Trash2, User } from 'lucide-react';
+import { Check, FolderPlus, Pencil, Plus, Trash2, User } from 'lucide-react';
 import { BrowseableTree } from '@src/components/browseable-tree/BrowseableTree';
 import { groupRoot } from '@src/components/browseable-tree/adapters/groupRoot';
 import { MakeIconButton } from '@src/components/icons/MakeIconButton';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { useMenuDialogs } from '@src/components/ui/browseable-menu';
 import { useGroupTreeRefresh } from '@src/hooks/useGroupTreeRefresh';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
@@ -236,7 +237,7 @@ function QuickPromptRow({
 
   return (
     <div data-testid="quick-prompt-row" className="flex w-full items-center gap-2">
-      <ScopeIcon project={note.target_type === 'project'} />
+      <ScopeIcon project={note.target_type === 'project'} projectId={note.target_id} />
       <Popover>
         <PopoverTrigger asChild>
           <button
@@ -249,7 +250,7 @@ function QuickPromptRow({
             <NoteIcon note={note} size={22} />
           </button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-auto p-0">
+        <PopoverContent side="top" align="start" className="w-[344px] p-2">
           <IconColorPicker
             icon={icon}
             // The sticky note always has a colour; an icon can go without.
@@ -319,12 +320,11 @@ function QuickPromptRow({
   );
 }
 
-function ScopeIcon({ project }: { project: boolean }) {
+function ScopeIcon({ project, projectId }: { project: boolean; projectId?: string | null }) {
   const { t } = useLingui();
-  const Icon = project ? Briefcase : User;
   return (
     <span className="shrink-0 text-muted-foreground" title={project ? t`This project` : t`Mine — every project`}>
-      <Icon className="h-3 w-3" />
+      {project ? <ProjectIcon projectId={projectId} className="h-3 w-3" /> : <User className="h-3 w-3" />}
     </span>
   );
 }

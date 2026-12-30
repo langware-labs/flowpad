@@ -12,7 +12,7 @@ import type { AutomationSummary } from '@sdk';
 import { AlertTriangle, ChevronDown, ChevronRight, CloudOff, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@src/components/ui/button';
-import { ProjectChip } from '@src/components/project/ProjectChip';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { ScopeFilterBar } from '@src/components/scope-filter/ScopeFilterBar';
 import { useDefaultScopeFilter } from '@src/hooks/use-default-scope-filter';
 import { projectIdInScope } from '@src/lib/scope-filter';
@@ -121,7 +121,7 @@ export function AutomationsList() {
         onOpen={() => open(a)}
         onToggle={(on) => onToggle(a, on)}
         onRunOnce={() => onRunOnce(a)}
-        project={showProject ? <ProjectChip projectId={a.project_id} /> : undefined}
+        project={showProject ? a.project_id && <ProjectIconChip projectId={a.project_id} /> : undefined}
         busy={
           (runOnce.isPending && runOnce.variables?.triggerId === a.id) ||
           (setEnabled.isPending && setEnabled.variables?.triggerId === a.id)

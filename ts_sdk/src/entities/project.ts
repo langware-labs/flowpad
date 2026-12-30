@@ -629,6 +629,8 @@ export class Project extends APIEntity<Project> {
   /** UI language for this project, as a supported locale code (en-US|he|ar);
    *  applied on project load so entering the project switches the app language. */
   locale: string | null = null;
+  /** The colour of its own `icon`, a note colour; null = the colour of the text around it. Written by `setOwnIcon`. */
+  icon_color: string | null = null;
   // ── Collaboration overlay (merged from the former CollaborationSpace) ──
   session_code: string | null = null;
   host_member_id: string | null = null;
@@ -681,6 +683,7 @@ export class Project extends APIEntity<Project> {
     this.version_conflicts = entity.version_conflicts ?? [];
     this.last_mode = (entity.last_mode as string | null | undefined) ?? null;
     this.locale = (entity.locale as string | null | undefined) ?? null;
+    this.icon_color = (entity.icon_color as string | null | undefined) ?? null;
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
     this.host_member_id = (entity.host_member_id as string | null | undefined) ?? null;
     this.presence = (entity.presence as ProjectMember[] | undefined) ?? [];

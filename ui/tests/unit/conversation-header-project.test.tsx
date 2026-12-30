@@ -11,8 +11,8 @@ const h = vi.hoisted(() => ({
   error: vi.fn(),
 }));
 const CONVERSATION_ID = '77e82071-ae2e-4478-b9f0-7bf2e6d96e93';
-const SHOP = { id: 'p-shop', displayName: 'shop-api', fs_storage_mount_path: '/w/shop-api' };
-const WEB = { id: 'p-web', displayName: 'web-store', fs_storage_mount_path: '/w/web-store' };
+const SHOP = { id: '3f2b8c1e-7a4d-4e9b-9c6a-1d2e3f4a5b6c', displayName: 'shop-api', fs_storage_mount_path: '/w/shop-api' };
+const WEB = { id: '5d1c7a90-2b3e-4f6a-8c7d-9e0f1a2b3c4d', displayName: 'web-store', fs_storage_mount_path: '/w/web-store' };
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: {}, currentDock: { viewType: 'conversation', pointer: CONVERSATION_ID } }),
@@ -21,6 +21,11 @@ vi.mock('@src/components/conversation/useConversation', () => ({
   // Signed out, the page is its header under the login overlay: all this needs.
   useConversation: () => ({ conversation: { id: CONVERSATION_ID }, ...h.loaded }),
 }));
+vi.mock('@src/hooks/use-project-name', async (original) => ({
+  ...(await original<object>()),
+  useProject: (id?: string) => [SHOP, WEB].find((p) => p.id === id) ?? null,
+}));
+vi.mock('@src/components/icons/EntityIconPicker', () => ({ canSetIcon: () => false }));
 vi.mock('@src/components/conversation/apply-project-choice', () => ({ rememberProject: h.remember }));
 vi.mock('@src/hooks/use-all-projects', () => ({
   useAllProjects: () => ({ projects: [SHOP, WEB].map((p) => ({ id: p.id, name: p.displayName, cwd: p.fs_storage_mount_path })) }),

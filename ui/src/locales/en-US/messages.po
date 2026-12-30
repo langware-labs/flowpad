@@ -4156,6 +4156,10 @@ msgstr "A restart of the worker is required."
 msgid "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
 msgstr "A restart turns every tag off except the ones on by default. Turn this on to keep your set while chasing a restart bug."
 
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A rocket"
+msgstr "A rocket"
+
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "A room is the conversation: nobody else to add"
 msgstr "A room is the conversation: nobody else to add"
@@ -4184,6 +4188,10 @@ msgstr "a server someone else hosts"
 #: src/components/task-receive/use-shared-project-set-up.ts
 msgid "a shared project"
 msgstr "a shared project"
+
+#: src/components/icons/IconBuilderPage.tsx
+msgid "A shop front"
+msgstr "A shop front"
 
 #: src/components/harness-login/funding-pill.ts
 msgid "A sign-in is in progress"
@@ -7819,6 +7827,10 @@ msgstr "Being scanned"
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Being screened"
 msgstr "Being screened"
+
+#: src/components/icons/IconAtRealSize.tsx
+msgid "Beside its name"
+msgstr "Beside its name"
 
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Betas allowed"

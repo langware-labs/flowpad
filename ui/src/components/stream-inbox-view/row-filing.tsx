@@ -5,7 +5,8 @@ import { t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Conversation, Project, TypeId } from '@sdk';
 import { applyProjectToConversation } from '@src/components/conversation/apply-project-choice';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
 import { useEntity } from '@src/hooks/entity-hooks';
+import { useProject } from '@src/hooks/use-project-name';
 import { useProjects } from '@src/hooks/use-projects';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
@@ -173,6 +175,7 @@ function ProjectChoices({ projectId, choose }: { projectId: string; choose: (pro
         .filter((project) => project.id === projectId || (!project.hidden && !project.scratch))
         .map((project) => (
           <DropdownMenuItem key={project.id} onSelect={() => project.id !== projectId && choose(project)}>
+            <ProjectIcon projectId={project.id} className="me-2 size-4" />
             <span className="min-w-0 flex-1 truncate">{project.displayName}</span>
             {project.id === projectId && <Check aria-hidden className="ms-2 size-4 shrink-0" />}
           </DropdownMenuItem>
@@ -188,9 +191,7 @@ function ProjectChoices({ projectId, choose }: { projectId: string; choose: (pro
 /** The conversation's project on its row; pressing it lists the projects to move it to. */
 export function RowProjectChip({ conversationId, projectId }: { conversationId: string; projectId: string }) {
   const { t } = useLingui();
-  const projectTypeId = useMemo(() => new TypeId(Project.type, projectId), [projectId]);
-  const { data: current } = useEntity<Project>(projectTypeId);
-  const ProjectIcon = iconForType(Project.type);
+  const current = useProject(projectId);
   if (!current) return null;
   const choose = (project: Project | null) =>
     void applyProjectToConversation(conversationId, project).catch((error) =>
@@ -199,16 +200,14 @@ export function RowProjectChip({ conversationId, projectId }: { conversationId: 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
+        <ProjectIconChip
+          projectId={projectId}
+          small
+          className="me-1 max-w-40 align-middle text-muted-foreground"
           title={t`Project: ${current.displayName}`}
           data-testid="stream-inbox-row-project"
-          className="me-1 inline-flex max-w-40 items-center gap-1 rounded border border-border bg-muted/40 px-1 py-px align-middle text-[10px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           onClick={(event) => event.stopPropagation()}
-        >
-          <ProjectIcon aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{current.displayName}</span>
-        </button>
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-72 w-56" onClick={(event) => event.stopPropagation()}>
         <ProjectChoices projectId={projectId} choose={choose} />

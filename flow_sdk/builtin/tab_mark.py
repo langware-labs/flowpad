@@ -19,6 +19,12 @@ if TYPE_CHECKING:
 TAB_COLORS = ("yellow", "pink", "blue", "green", "orange", "violet", "red", "teal", "gray")
 
 
+def check_color(color: str | None) -> None:
+    """Raises ``ValueError`` when ``color`` is none the picker offers."""
+    if color and color not in TAB_COLORS:
+        raise ValueError(f"no color {color!r}: use one of {', '.join(TAB_COLORS)}")
+
+
 def _look(data: dict[str, Any]) -> dict[str, str]:
     return {key: data.get(key) or "" for key in ("icon", "color")}
 
@@ -47,8 +53,7 @@ async def mark_tab(
 async def set_tab_look(entity: "Entity", *, icon: str | None = None, color: str | None = None) -> dict[str, str]:
     """``mark_tab`` for names somebody typed. Answers what the tab has now, so with neither it only reads. Raises
     ``ValueError``, and changes nothing, when there is no such icon or color."""
-    if color and color not in TAB_COLORS:
-        raise ValueError(f"no color {color!r}: use one of {', '.join(TAB_COLORS)}")
+    check_color(color)
     if icon and icon.isascii():  # anything else is an emoji, which is its own drawing
         await icons.sync_indexed()
         found = icons.resolve(icon)

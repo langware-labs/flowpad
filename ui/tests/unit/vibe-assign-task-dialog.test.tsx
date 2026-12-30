@@ -39,6 +39,7 @@ vi.mock('@src/components/image-annotator/annotate-files', () => ({
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: h.openDock, openPage: h.openPage }, currentDock: null }),
   useNavigationActions: () => ({ openDock: h.openDock }),
+  useCurrentDock: () => null,
 }));
 
 import { dataContext, dataManager, RuntimeKind, Task, TaskKind } from '@sdk';

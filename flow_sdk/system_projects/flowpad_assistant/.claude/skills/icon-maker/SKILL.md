@@ -2,9 +2,9 @@
 id: 49a85305-2b6c-4eca-a4ab-7255d381d5c5
 name: icon-maker
 description: Draws an icon for something in Flowpad — a tab, a quick prompt, a tag, an agent, a web app, a skill, a
-  document, a dataset, a message channel — on the Icon Builder page beside the chat, where the person chooses one, sees
+  document, a dataset, a project, a message channel — on the Icon Builder page beside the chat, where the person chooses one, sees
   its real size and saves it. Use when a chat was opened with the "Make an icon" button, or for "make / draw / design an
-  icon for this agent (tab, app, tag, prompt, channel, document)", "give this tab its own icon". NOT for pictures,
+  icon for this agent (tab, app, tag, prompt, channel, document, project)", "give this tab its own icon". NOT for pictures,
   illustrations or logos (image-generation), picking an icon that already exists (the icon picker), or icons inside an app
   being built (web-app-builder).
 ---
@@ -19,7 +19,7 @@ saved, and it saves. **You never ask where to save, and never save unasked.**
 The page already knows when the chat was opened with the "Make an icon" button: go to 2. `flow context display` says what
 it shows: what the icon is for, the icons so far, the chosen one, the place, and what is saved.
 
-In any other chat, say it with your first icons: `--for <TypeId>` (`agent-<id>`, `skill-<id>`, `data_source-<id>`, …), and
+In any other chat, say it with your first icons: `--for <TypeId>` (`agent-<id>`, `skill-<id>`, `project-<id>`, `data_source-<id>`, …), and
 `--tab` too when they asked for the thing's tab. `flow context` names what they look at. That opens the page.
 
 ## 2. A name they know

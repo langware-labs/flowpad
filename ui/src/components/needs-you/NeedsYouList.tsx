@@ -1,7 +1,7 @@
 import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { AlarmClock, ArrowLeft, Check, Maximize2, Pencil, Plus, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { ProjectChip } from '@src/components/project/ProjectChip';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { IconButton } from '@src/components/agent-resources/parts';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
@@ -189,7 +189,7 @@ const Item = memo(function Item({
         data-testid="needs-you-open"
       >
         <span className="flex w-8 shrink-0 items-center justify-center">{item.mark}</span>
-        <ProjectChip projectId={item.projectId} className="h-5 shrink-0 px-1.5" />
+        {item.projectId && <ProjectIconChip projectId={item.projectId} className="h-5 shrink-0" />}
         <span className="min-w-0 flex-1 truncate" title={item.line}>
           <span dir="auto" className="font-medium text-foreground">
             {item.name}

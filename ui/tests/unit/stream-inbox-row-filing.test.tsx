@@ -16,7 +16,8 @@ vi.mock('@src/components/stream-inbox-view/stream-inbox-api', () => ({ groupConv
 vi.mock('@src/components/conversation/apply-project-choice', () => ({ applyProjectToConversation: h.applyProject }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntity: (typeId: { id: string }) => ({ data: h.entities[typeId.id] }) }));
 vi.mock('@src/hooks/use-projects', () => ({ useProjects: () => ({ projects: h.projects }) }));
-vi.mock('@src/components/graph-view/icons/iconRegistry', () => ({ iconForType: () => () => null }));
+vi.mock('@src/hooks/use-project-name', () => ({ useProject: (id: string) => h.entities[id] ?? null }));
+vi.mock('@src/components/icons/EntityIconPicker', () => ({ canSetIcon: () => false }));
 
 const PARENT = '11111111-1111-4111-8111-111111111111';
 const CHILD = '22222222-2222-4222-8222-222222222222';

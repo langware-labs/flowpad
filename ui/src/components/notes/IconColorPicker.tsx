@@ -40,7 +40,6 @@ export function IconColorPicker({
   const ownColors = drawn.kind === 'asset' && !drawn.tintable;
   return (
     <div
-      className="w-[344px] p-2"
       data-testid="icon-color-picker"
       // The first click of a double click picks. Its second click, or a click on what is already picked, must
       // not toggle the pick off: No color and Reset do that.
@@ -74,7 +73,7 @@ export function IconColorPicker({
         onChange={(next) => onChange(next, color)}
         action={action}
         gridClassName={WIDE_ICON_GRID}
-        color={color ? noteSwatchHex(color) : undefined}
+        color={noteSwatchHex(color)}
         unpicked={typeTitle}
       />
       <div className="mt-2 border-t border-border pt-1.5">

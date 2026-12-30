@@ -4,6 +4,7 @@ import type { Project } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { ScopeBar, type ScopeBarOption } from '@src/components/ui/scope-bar';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { FolderOpen, Pencil } from 'lucide-react';
 import { useCallback } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -95,7 +96,7 @@ export function ScopeSelection({
             className="h-7 max-w-[220px] gap-1.5 text-xs"
             title={t`Switch project`}
           >
-            <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+            <ProjectIcon projectId={scope.project?.id} />
             <span className="truncate">{projectLabel ?? t`Select project`}</span>
             <Pencil className="h-3 w-3 shrink-0 text-muted-foreground" />
           </Button>

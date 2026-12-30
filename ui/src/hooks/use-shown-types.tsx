@@ -7,7 +7,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { dataContext, dataManager } from '@sdk';
+import { dataContext, dataManager, isValidEntityId, TypeId } from '@sdk';
 import apiClient from '@sdk/client';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { fieldOf } from '@sdk/FlowSync/query';
@@ -26,6 +26,8 @@ export interface OwnIcon {
   path: string;
   icon: string;
   icon_pack: string;
+  /** The note colour it is drawn in; empty = the colour of the text around it. */
+  color: string;
 }
 
 interface Lists {
@@ -65,16 +67,22 @@ function shownAs(type: string, row: object): string | null {
 /** The field a type's things keep their own icon in; null when they cannot have one. */
 export const iconFieldOf = (type: string): string | null => dataManager?.getTypeInfo?.(type)?.icon_field || null;
 
+/** The field a type's things keep the colour of that icon in; null when it has none of its own. */
+export const iconColorFieldOf = (type: string): string | null =>
+  dataManager?.getTypeInfo?.(type)?.icon_color_field || null;
+
 /** The own icons after one row changed; the same list when nothing about it did. */
 function afterIconChange(rows: OwnIcon[], typeId: { type: string; id: string }, row?: object): OwnIcon[] {
   const was = rows.find((r) => r.id === typeId.id);
   const said = row as Record<string, string | null | undefined> | undefined;
   const icon = said?.[iconFieldOf(typeId.type) ?? ''] || '';
   const icon_pack = said?.icon_pack || '';
+  const color = said?.[iconColorFieldOf(typeId.type) ?? ''] || '';
   const path = said?.asset_ref || said?.page || was?.path || '';
-  if (icon === (was?.icon ?? '') && (!was || (was.icon_pack === icon_pack && was.path === path))) return rows;
+  const same = !was || (was.icon_pack === icon_pack && was.path === path && (was.color || '') === color);
+  if (icon === (was?.icon ?? '') && same) return rows;
   const others = rows.filter((r) => r !== was);
-  return icon ? [...others, { ...typeId, path, icon, icon_pack }] : others;
+  return icon ? [...others, { ...typeId, path, icon, icon_pack, color }] : others;
 }
 
 /** The list after one row changed; the same list when nothing about it did. */
@@ -138,11 +146,20 @@ export function useShownType(): (type: string, at: { id?: string | null; path?: 
   );
 }
 
+/** The hub has no list of own icons: there a thing that is loaded says it itself. */
+function loadedIcon(type?: string, id?: string | null): OwnIcon | null {
+  const field = type && !dataContext.caps.localFiles && iconFieldOf(type);
+  if (!field || !id || !isValidEntityId(id)) return null;
+  const row = dataManager.getByTypeIdFromCache(new TypeId(type, id)) as Record<string, string | null> | null;
+  const icon = row?.[field === 'icon' ? '_icon' : field]; // `icon` itself answers with the type's when it has none
+  return icon ? { id, type, path: '', icon, icon_pack: '', color: row[iconColorFieldOf(type) ?? ''] || '' } : null;
+}
+
 /** Reads the icon a row or a file has of its own; null when it shows its type's. */
-export function useOwnIcon(): (at: { id?: string | null; path?: string | null }) => OwnIcon | null {
+export function useOwnIcon(): (at: { type?: string; id?: string | null; path?: string | null }) => OwnIcon | null {
   const { iconById, iconByPath } = useShownTypes();
   return useCallback(
-    ({ id, path }) => (id && iconById.get(id)) || (path && iconByPath.get(path)) || null,
+    ({ type, id, path }) => (id && iconById.get(id)) || (path && iconByPath.get(path)) || loadedIcon(type, id),
     [iconById, iconByPath],
   );
 }

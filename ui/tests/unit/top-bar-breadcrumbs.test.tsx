@@ -21,6 +21,7 @@ const shown = vi.hoisted(() => new Map<string, string>());
 const own = vi.hoisted(() => new Map<string, { icon: string }>());
 vi.mock('@src/hooks/use-nano-app', () => ({ useNanoApp: () => null }));
 vi.mock('@src/hooks/use-shown-types', () => ({
+  iconColorFieldOf: () => null,
   useShownType:
     () =>
     (type: string, { id }: { id: string }) =>

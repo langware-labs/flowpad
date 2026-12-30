@@ -554,6 +554,10 @@ class Project(SetupSkippable, Entity):
         "the app switches language when you enter a project that reads differently. "
         "Shared: travels with the project so a recipient opens it in the same language.",
     )
+    # They travel like `locale`. Only the NAME of the icon: a drawing somebody made is an asset of its own, the
+    # project's icon pack. Written by ``flow_sdk.icons.own.set_icon``.
+    icon: str | None = APIField(default=None, description="The project's own icon: a name or a tag. Unset = the type's.")
+    icon_color: str | None = APIField(default=None, description="The colour of `icon`, one of ``TAB_COLORS``.")
     fs_storage_provider: StorageProvider | None = EntityField(default=StorageProvider.SANDBOX, sharing=Sharing.PRIVATE)
     fs_storage_mount_path: str | None = APIField(
         default=None, description="Full path to the project folder", sharing=Sharing.PRIVATE

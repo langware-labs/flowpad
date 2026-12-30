@@ -90,6 +90,8 @@ export interface TypeInfo {
   view_of?: { type: string; field: string } | null;
   /** The field a thing of this type keeps an icon of its own in; null when it cannot have one. */
   icon_field?: string | null;
+  /** The field the colour of that icon is in; null when it takes the colour of the text around it. */
+  icon_color_field?: string | null;
   locations: string[];
   /**
    * Placement axis — mirrors `flow_sdk/fs_store/placement.py`. The backend is the

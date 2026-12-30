@@ -10,6 +10,7 @@ import pytest
 import flow_sdk.models.entities  # noqa: F401 -- registers the entity classes
 from flow_sdk.builtin.icon_pack import IconPack
 from flow_sdk.builtin.project import Project
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.config import default_service_config
 from flow_sdk.core import Entity
 from flow_sdk.core.webapp.nano import app_at
@@ -83,7 +84,7 @@ async def _again(type_name: str, entity_id: str) -> Entity:
 
 
 def test_every_type_with_an_icon_of_its_own_is_here():
-    with_files = {t.type_name for t in SchemaRegistry._types.values() if t.icon_field} - {"tag"}
+    with_files = {t.type_name for t in SchemaRegistry._types.values() if t.icon_field} - {"tag", "project"}
     assert with_files == set(FILES)
 
 
@@ -130,7 +131,7 @@ async def test_a_nano_app_says_its_icon_in_its_own_page(tmp_path):
     assert app.icon == row.icon == saved.icon and app.icon_pack == row.icon_pack != ""
     assert app.id == row.id, "from now on the file says which app it is"
     assert [own for own in await get_db_driver().list_own_icons() if own["id"] == row.id] == [
-        {"id": row.id, "type": "micro_app", "path": row.page, "icon": saved.icon, "icon_pack": app.icon_pack}
+        {"id": row.id, "type": "micro_app", "path": row.page, "icon": saved.icon, "icon_pack": app.icon_pack, "color": ""}
     ]
     await set_icon(row, None)
     assert page.read_text() == (
@@ -151,3 +152,64 @@ async def test_a_shipped_thing_and_a_broken_file_are_refused_in_words(tmp_path):
     with pytest.raises(ValueError, match="comes with Flowpad"):
         await set_icon(entity, "Rocket")
     assert main.read_text() == before
+
+
+@pytest.fixture
+async def project(tmp_path) -> Project:
+    return await Project(name=tmp_path.name, fs_storage_mount_path=str(tmp_path)).save()
+
+
+async def _look(project: Project) -> tuple[str, str]:
+    row = await Project.get_by_id(project.id)
+    return row.icon or "", row.icon_color or ""
+
+
+@pytest.mark.asyncio
+async def test_a_project_says_the_name_and_the_colour_of_its_icon(project):
+    await set_icon(project, "Rocket", color="blue")
+    assert await _look(project) == ("Rocket", "blue")
+    [row] = [own for own in await get_db_driver().list_own_icons() if own["id"] == project.id]
+    assert (row["type"], row["icon"], row["color"]) == ("project", "Rocket", "blue")
+    kept = SchemaRegistry.get("project").meta_model.model_validate(project.model_dump())
+    assert (kept.icon, kept.icon_color) == ("Rocket", "blue"), "a rebuilt database would lose it"
+
+    saved = await save_icon(project, SVG, "leaf")  # drawn: an asset of the project, which keeps only its name
+    assert saved.to == "project" and Path(saved.file).is_file()
+    assert await _look(project) == (saved.icon, "blue"), "a new icon keeps the colour"
+
+    with pytest.raises(ValueError, match="no color 'mauve'"):
+        await set_icon(project, "Rocket", color="mauve")
+    await set_icon(project, None)
+    assert await _look(project) == ("", "")
+
+
+@pytest.mark.asyncio
+async def test_the_icon_of_a_shared_project_goes_to_the_hub_first(project, monkeypatch):
+    sent: list[tuple] = []
+
+    async def hub(method, type_name, entity_id, payload=None, **_):
+        sent.append((method, type_name, entity_id, payload))
+        if payload["icon"] == "Lock":
+            raise HubError(403, "Missing request info(Action is not permitted)")
+
+    monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", hub)
+    monkeypatch.setattr("flow_sdk.cli.auth.hub_login.is_logged_in", lambda: True)
+    monkeypatch.setattr("flow_sdk.instance_settings.privacy_mode.is_local_mode", lambda: False)
+    await set_icon(project, "Star")
+    assert not sent, "a project nobody shares stays here"
+
+    project.remote = True
+    await set_icon(project, "Rocket", color="red")
+    look = {"icon": "Rocket", "icon_color": "red"}
+    assert sent == [("PUT", "project", project.id, look)]
+    assert look.items() <= project._hub_body().items() and Project.accepted_from_hub(look) == look
+    with pytest.raises(ValueError, match="You can see this project, but not change it"):
+        await set_icon(project, "Lock")
+    assert await _look(project) == ("Rocket", "red")
+
+
+@pytest.mark.asyncio
+async def test_a_shipped_project_keeps_its_icon(project):
+    project.system = True
+    with pytest.raises(ValueError, match="comes with Flowpad"):
+        await set_icon(project, "Rocket")

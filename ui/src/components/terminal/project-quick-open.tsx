@@ -1,4 +1,4 @@
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { matchesProjectQuery, tildePath } from '@src/components/open-project-component/open-project-component';
 import { useProjectListSource } from '@src/components/open-project-component/use-project-list-source';
 import { useProjectOpener } from '@src/components/open-project-component/use-open-project';
@@ -89,7 +89,6 @@ function QuickOpenResults({ menu, q }: { menu: ProjectListMenu; q: string }) {
   const { ensureProjectAndSetContext, openExistingProject } = useProjectOpener();
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const ProjectIcon = iconForType(Project.type);
 
   const matches = useMemo(() => {
     if (hub) return rankProjects(listed, q);
@@ -134,7 +133,7 @@ function QuickOpenResults({ menu, q }: { menu: ProjectListMenu; q: string }) {
             {openingId === project.id ? (
               <Loader2 className="!size-3.5 animate-spin text-muted-foreground" />
             ) : (
-              <ProjectIcon className="!size-3.5 text-muted-foreground" />
+              <ProjectIcon projectId={project.id} className="!size-3.5" />
             )}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate">{projectName(project)}</span>

@@ -64,10 +64,11 @@ async def get_icon_places(self: Entity) -> ApiResponse:
 
 @action.post(action_name="icon-set", types="all")
 async def post_icon_set(self: Entity) -> ApiResponse:
-    """Make an icon that exists this entity's own. Body: ``{icon}``; empty = its type's icon again."""
+    """Make an icon that exists this entity's own. Body: ``{icon, color?}``; no icon = its type's again, and no
+    ``color`` = the one it has."""
     body = await get_current_request_info().get_post_data() or {}
     try:
-        await set_icon(self, str(body.get("icon") or "") or None)
+        await set_icon(self, str(body.get("icon") or "") or None, color=body.get("color"))
     except (ValueError, OSError) as exc:
         return _refused(exc)
     return ApiSuccessResponse(data=None)

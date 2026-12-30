@@ -50,8 +50,11 @@ import {
   type NoteTarget,
 } from '@src/hooks/use-entity-notes';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
-import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { dataManager } from '@sdk';
+import { useOwnIcon } from '@src/hooks/use-shown-types';
+import { isCustomIconName } from '@src/lib/lucide-by-name';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
 import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { IconColorPicker } from '@src/components/notes/IconColorPicker';
@@ -281,6 +284,8 @@ export const TabStrip: React.FC<TabStripProps> = ({
   testId = 'terminal-tab-bar',
 }) => {
   const { t } = useLingui();
+  const thingIcon = useThingIcon();
+  const ownIcon = useOwnIcon();
   // One ordered list (backend-owned) — projectless tabs are inline, no section.
   const allVisibleItems = items;
   // `item.tooltip` is the Advanced/Dev body of a tab's tip; `item.card` shows in every mode.
@@ -985,20 +990,22 @@ export const TabStrip: React.FC<TabStripProps> = ({
             side="bottom"
             align="start"
             sideOffset={8}
-            className="w-auto p-0"
+            className="w-[344px] p-2"
           >
             <IconColorPicker
               icon={iconPickerIcon?.icon ?? null}
               color={iconPickerIcon?.color ?? null}
-              typeIcon={React.createElement(iconForType(iconPickerTarget.typeId.type), {
+              typeIcon={React.createElement(thingIcon(iconPickerTarget.typeId.type, { id: iconPickerTarget.typeId.id }), {
                 className: 'h-3.5 w-3.5 shrink-0',
               })}
               typeTitle={labelForType(iconPickerTarget.typeId.type)}
               action={<MakeIconButton typeId={iconPickerTarget.typeId} tab onOpen={() => setIconPickerKey(null)} />}
               onChange={(icon, color) => {
-                // A colour picked before any icon colours the type's own one.
-                const own = icon ?? (dataManager?.iconForType?.(iconPickerTarget.typeId.type) || 'FileText');
-                void setTabIcon(iconPickerTarget, { icon: own, color }, iconPickerMark);
+                // A colour picked before any icon colours the one the tab has: its thing's own, else its type's.
+                const { type, id } = iconPickerTarget.typeId;
+                const own = ownIcon({ type, id })?.icon;
+                const now = isCustomIconName(own) ? own : dataManager?.iconForType?.(type);
+                void setTabIcon(iconPickerTarget, { icon: icon ?? (now || 'FileText'), color }, iconPickerMark);
               }}
               onReset={() => void setTabIcon(iconPickerTarget, null, iconPickerMark)}
             />

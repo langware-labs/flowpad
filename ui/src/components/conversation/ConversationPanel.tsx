@@ -33,7 +33,7 @@ import { ParticipantsLine } from './ParticipantsLine';
 import { TicketHeaderChips } from './TicketHeaderChips';
 import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
-import { ProjectChip } from '@src/components/project/ProjectChip';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { TicketPage } from './TicketPage';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ConversationTasksButton } from './ConversationTasksButton';
@@ -411,7 +411,7 @@ export function ConversationPanel({
                 onShowMessage={selectOneMessage}
               />
               <ConversationMarkChips marks={convEntity?.marks} />
-              <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
+              {convEntity?.project_id && <ProjectIconChip projectId={convEntity.project_id} className="me-auto" />}
               {convEntity?.isChannel ? (
                 <ChannelParticipants conversation={convEntity} />
               ) : (

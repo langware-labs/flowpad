@@ -547,7 +547,10 @@ export function AssetsBrowsePage() {
       {!isEditorMode && (
         <div className="flex h-[52px] flex-shrink-0 items-center gap-1 border-b px-3" data-testid="assets-page-header">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <BookOpen className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+            {/* The project's home has the project's own icon, beside its name. */}
+            {!(isProjectHomeMode && projectEntity) && (
+              <BookOpen className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+            )}
             <div className="min-w-0">
               <div className="truncate text-sm font-medium">
                 {/* A dependency folder gets its own name as the pane title; the
