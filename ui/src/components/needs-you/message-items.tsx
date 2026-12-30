@@ -98,7 +98,7 @@ export function useMessageItems(
         await putAway();
       };
       return [
-        { label: t`Accept`, main: true, run: give('accept') },
+        { label: t`Accept`, run: give('accept') },
         { label: t`Decline`, run: give('decline') },
       ];
     };

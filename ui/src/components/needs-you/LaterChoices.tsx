@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
-import { COMPACT, localInput, reminderChoices, TimeChoices } from './NeedsYouRemind';
+import { localInput, reminderChoices, TimeChoices } from './NeedsYouRemind';
+import { ToneButton } from './ToneButton';
 
 /** "Later" on an item: the times to come back at, one press each, or instead of them a time of one's own. */
 export function LaterChoices({ busy, onPick }: { busy: boolean; onPick: (at: Date) => void }) {
@@ -14,16 +14,14 @@ export function LaterChoices({ busy, onPick }: { busy: boolean; onPick: (at: Dat
     return (
       <>
         <TimeChoices choices={choices} busy={busy} onPick={onPick} testId="later-choice" />
-        <Button
-          variant="outline"
-          size="sm"
-          className={COMPACT}
+        <ToneButton
+          tone="plain"
           disabled={busy}
           onClick={() => setOwn(localInput(choices[2].at))}
           data-testid="later-pick"
         >
           {t`Pick a time…`}
-        </Button>
+        </ToneButton>
       </>
     );
   }
@@ -43,15 +41,9 @@ export function LaterChoices({ busy, onPick }: { busy: boolean; onPick: (at: Dat
         onChange={(e) => setOwn(e.target.value)}
         data-testid="later-pick-input"
       />
-      <Button
-        type="submit"
-        size="sm"
-        className={COMPACT}
-        disabled={busy || !at || at <= new Date()}
-        data-testid="later-pick-set"
-      >
+      <ToneButton tone="action" type="submit" disabled={busy || !at || at <= new Date()} data-testid="later-pick-set">
         {t`Set`}
-      </Button>
+      </ToneButton>
     </form>
   );
 }

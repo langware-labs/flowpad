@@ -71,9 +71,7 @@ export function useEventItems(marks: Marks) {
         line: others ? t`On now with ${others}: ${left} minutes left.` : t`On now: ${left} minutes left.`,
         when: t`until ${time(entry.end)}`,
         answers: [
-          ...(link
-            ? [{ label: t`Join`, title: link, main: true, run: () => Promise.resolve(openExternal(link)) }]
-            : []),
+          ...(link ? [{ label: t`Join`, title: link, run: () => Promise.resolve(openExternal(link)) }] : []),
           ...(waits ? answersTo(waits) : []),
         ],
         dismiss: async () => {

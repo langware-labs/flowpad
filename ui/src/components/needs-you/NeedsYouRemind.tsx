@@ -2,12 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlarmClock, ArrowLeft } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AgenticProcess } from '@sdk';
-import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
-import { cn } from '@src/lib/utils';
-
-/** The lists' small button size. */
-export const COMPACT = 'h-6 px-2';
+import { ToneButton } from './ToneButton';
 
 /**
  * "Remind me" on a session, in its tab's card: the clock beside Dismiss, and the form it opens. The session leaves
@@ -81,18 +77,16 @@ export function TimeChoices({
 }) {
   const label = useChoiceLabel();
   return choices.map((choice) => (
-    <Button
+    <ToneButton
       key={choice.key}
-      type="button"
-      variant="outline"
-      size="sm"
-      className={cn(COMPACT, chosen === choice.key && 'border-primary bg-primary/10 text-primary')}
+      tone="plain"
+      className={chosen === choice.key ? 'border-blue-600 text-blue-600' : undefined}
       disabled={busy}
       onClick={() => onPick(choice.at)}
       data-testid={`${testId}-${choice.key}`}
     >
       {label(choice)}
-    </Button>
+    </ToneButton>
   ));
 }
 
@@ -100,32 +94,18 @@ export function TimeChoices({
 export function RemindButton({ process, onClick }: { process: AgenticProcess; onClick: () => void }) {
   const { t } = useLingui();
   const fmt = useClock();
-  if (process.reminder_at) {
-    const when = fmt.dayTime.format(new Date(process.reminder_at));
-    return (
-      <button
-        type="button"
-        className="-me-1 flex h-6 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary hover:bg-accent"
-        title={t`Reminder at ${when}: edit or remove`}
-        onClick={onClick}
-        data-testid="needs-you-remind-set"
-      >
-        <AlarmClock className="h-3.5 w-3.5" />
-        {when}
-      </button>
-    );
-  }
+  const when = process.reminder_at && fmt.dayTime.format(new Date(process.reminder_at));
   return (
-    <button
-      type="button"
-      className="-me-1 shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-      title={t`Remind me: off the list now, back at the time you pick`}
-      aria-label={t`Remind me`}
+    <ToneButton
+      tone="plain"
+      title={when ? t`Reminder at ${when}: edit or remove` : t`Remind me: off the list now, back at the time you pick`}
+      aria-label={when ? undefined : t`Remind me`}
       onClick={onClick}
-      data-testid="needs-you-remind"
+      data-testid={when ? 'needs-you-remind-set' : 'needs-you-remind'}
     >
-      <AlarmClock className="h-3.5 w-3.5" />
-    </button>
+      <AlarmClock />
+      {when}
+    </ToneButton>
   );
 }
 
@@ -198,16 +178,9 @@ export function RemindForm({
             data-testid="remind-pick-input"
           />
         ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={COMPACT}
-            onClick={() => setPicking(true)}
-            data-testid="remind-pick"
-          >
+          <ToneButton tone="plain" onClick={() => setPicking(true)} data-testid="remind-pick">
             {t`Pick a time…`}
-          </Button>
+          </ToneButton>
         )}
       </div>
       <form
@@ -225,29 +198,26 @@ export function RemindForm({
           data-testid="remind-prompt"
         />
         {editing && (
-          <Button
+          <ToneButton
+            tone="plain"
             type="button"
-            variant="outline"
-            size="sm"
-            className={COMPACT}
             disabled={busy}
             title={t`Cancel this reminder`}
             onClick={() => void run(() => process.cancelReminder())}
             data-testid="remind-remove"
           >
             {t`Remove reminder`}
-          </Button>
+          </ToneButton>
         )}
-        <Button
+        <ToneButton
+          tone="action"
           type="submit"
-          size="sm"
-          className={COMPACT}
           disabled={busy || !at}
           title={editing ? t`Keep the reminder with these changes` : t`Dismiss it now; it comes back at this time`}
           data-testid={editing ? 'remind-save' : 'remind-set'}
         >
           {editing ? t`Save` : t`Remind me`}
-        </Button>
+        </ToneButton>
         <button
           type="button"
           className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"

@@ -1,16 +1,15 @@
 import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { AlarmClock, ArrowLeft, Check, Maximize2, Pencil, Plus, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Check, Maximize2, Pencil, Plus } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { IconButton } from '@src/components/agent-resources/parts';
-import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
-import type { NeedsYouAnswer, NeedsYouItem, NeedsYouKind } from './item';
+import type { NeedsYouItem, NeedsYouKind } from './item';
 import { LaterChoices } from './LaterChoices';
-import { COMPACT } from './NeedsYouRemind';
+import { ToneButton } from './ToneButton';
 
 /** What stands under an item: its answers, or what one of them asked for. */
 type Mode = 'answers' | 'reply' | 'later';
@@ -164,9 +163,6 @@ const Item = memo(function Item({
     }
   };
   const { reply, later, dismiss } = item;
-  const write = { label: t`Reply`, title: t`Write a reply` };
-  // With nothing else to answer, writing is the answer.
-  const answers: NeedsYouAnswer[] = reply && item.answers.length === 0 ? [write] : item.answers;
 
   return (
     <div
@@ -209,43 +205,55 @@ const Item = memo(function Item({
         <div className="flex h-8 items-center gap-2 pb-2 ps-10" data-testid="needs-you-toolbar">
           {mode === 'answers' ? (
             <>
-              {answers.map((answer) => (
-                <AnswerButton
+              {item.answers.map((answer) => (
+                <ToneButton
                   key={answer.label}
-                  answer={answer}
-                  busy={busy}
-                  onPress={() => (answer.run ? void run(answer.run) : onMode('reply'))}
-                />
+                  tone="action"
+                  className="min-w-12"
+                  title={answer.title ?? answer.label}
+                  disabled={busy}
+                  onClick={() => (answer.run ? void run(answer.run) : onMode('reply'))}
+                  data-testid="needs-you-answer"
+                >
+                  <span className="truncate">{answer.label}</span>
+                </ToneButton>
               ))}
-              {reply && item.answers.length > 0 && (
-                <Quiet
-                  icon={Pencil}
-                  {...write}
+              {reply && (
+                <ToneButton
+                  tone="plain"
+                  title={t`Write a reply`}
                   disabled={busy}
                   onClick={() => onMode('reply')}
-                  testId="needs-you-reply"
-                />
+                  data-testid="needs-you-reply"
+                >
+                  <Pencil />
+                  {t`Reply`}
+                </ToneButton>
               )}
               <span className="ms-auto" />
               {later && (
-                <Quiet
-                  icon={AlarmClock}
-                  label={t`Later`}
+                <ToneButton
+                  tone="plain"
                   title={t`Remind me: off the list now, back at the time you pick`}
                   disabled={busy}
                   onClick={() => onMode('later')}
-                  testId="needs-you-later"
-                />
+                  data-testid="needs-you-later"
+                >
+                  <AlarmClock />
+                  {t`Later`}
+                </ToneButton>
               )}
               {dismiss && (
-                <Quiet
-                  icon={Check}
-                  label={t`Dismiss`}
+                <ToneButton
+                  tone="dismiss"
                   title={t`Dismiss: take this off the list`}
                   disabled={busy}
                   onClick={() => void run(dismiss)}
-                  testId="needs-you-dismiss"
-                />
+                  data-testid="needs-you-dismiss"
+                >
+                  <Check />
+                  {t`Dismiss`}
+                </ToneButton>
               )}
             </>
           ) : (
@@ -278,56 +286,6 @@ const Item = memo(function Item({
   );
 });
 
-function AnswerButton({ answer, busy, onPress }: { answer: NeedsYouAnswer; busy: boolean; onPress: () => void }) {
-  return (
-    <Button
-      variant={answer.main ? 'default' : 'outline'}
-      size="sm"
-      className={cn(COMPACT, 'min-w-12 shrink')}
-      title={answer.title ?? answer.label}
-      disabled={busy}
-      onClick={onPress}
-      data-testid="needs-you-answer"
-    >
-      <span className="truncate">{answer.label}</span>
-    </Button>
-  );
-}
-
-/** Later, Dismiss, and Reply beside other answers: there, and not in the way. */
-function Quiet({
-  icon: Icon,
-  label,
-  title,
-  disabled,
-  onClick,
-  testId,
-}: {
-  icon: LucideIcon;
-  label: string;
-  title: string;
-  disabled: boolean;
-  onClick: () => void;
-  testId: string;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground',
-        disabled && 'opacity-50',
-      )}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      data-testid={testId}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      {label}
-    </button>
-  );
-}
-
 function ReplyBox({ busy, onSend }: { busy: boolean; onSend: (text: string) => void }) {
   const { t } = useLingui();
   const [text, setText] = useState('');
@@ -348,15 +306,9 @@ function ReplyBox({ busy, onSend }: { busy: boolean; onSend: (text: string) => v
         onChange={(e) => setText(e.target.value)}
         data-testid="needs-you-reply-input"
       />
-      <Button
-        type="submit"
-        size="sm"
-        className={COMPACT}
-        disabled={busy || !text.trim()}
-        data-testid="needs-you-reply-send"
-      >
+      <ToneButton tone="action" type="submit" disabled={busy || !text.trim()} data-testid="needs-you-reply-send">
         {t`Send`}
-      </Button>
+      </ToneButton>
     </form>
   );
 }

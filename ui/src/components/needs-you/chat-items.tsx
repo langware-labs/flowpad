@@ -71,7 +71,6 @@ export function useChatItems(now: Date): NeedsYouItem[] {
         answers.push({
           label: t`Approve`,
           title: t`Approve the plan: the agent starts carrying it out`,
-          main: true,
           run: send(APPROVE_PLAN_PROMPT),
         });
       } else if (status === 'error.turn.refused') {
@@ -79,13 +78,11 @@ export function useChatItems(now: Date): NeedsYouItem[] {
         answers.push({
           label: t`Rephrase`,
           title: t`The model declined this request: write it another way`,
-          main: true,
         });
       } else if (isTurnError(status) || isInterrupted(status)) {
         answers.push({
           label: isInterrupted(status) ? t`Continue` : t`Retry`,
           title: isInterrupted(status) ? t`Tell the agent to pick up where it stopped` : t`Send the turn again`,
-          main: true,
           run: send('Continue.'),
         });
         // The recap judged a timed-out turn really stuck: a fresh worker is the way out.
@@ -100,14 +97,12 @@ export function useChatItems(now: Date): NeedsYouItem[] {
         answers.push({
           label: t`Restart`,
           title: t`Start the session again; its conversation is kept`,
-          main: true,
           run: restart,
         });
       } else if (isSessionError(status)) {
         answers.push({
           label: t`Fix`,
           title: t`Open the session to fix what stops it from starting`,
-          main: true,
           run: () => Promise.resolve(open()),
         });
       }
