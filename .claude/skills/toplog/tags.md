@@ -135,7 +135,7 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 
 ### filing
 - **Traces:** a newly arrived message's conversation being filed (its project, and the earlier conversation it is grouped under), backend only: `toplog: [filing] …`.
-  - `filing scheduled message= conversation= running=`, `filing skip conversation=` (already filed, a child, a parent, or not in the person's own Stream Inbox), `filed conversation= ms= confidence= project= under=`, `filing none conversation= why=` (not signed in to Claude, nothing to file under, or an answer that is not a filing).
+  - `filing scheduled message= conversation= running=`, `filing skip conversation=` (already filed, a child, a parent, or not the person's own Stream Inbox), `filed conversation= ms= confidence= project= under=`, `filing none conversation= why=` (not signed in to Claude, nothing to file under, or an answer that is not a filing).
 - **Where:** `flow_sdk/stream_inbox/filing_trigger.py`.
 - **Use for:** a message that was not grouped or got no project: no `scheduled` line means its classification did not succeed (the classifier is off, or failed); `skip` and `none` say why; `filed … under=None` with `confidence=low` means the agent was not sure.
 - **Verified:** on a throwaway instance, 2026-12-29.

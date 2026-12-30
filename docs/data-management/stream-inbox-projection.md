@@ -243,7 +243,7 @@ no classification, no filing. At most three run at once, two minutes each.
   conversations it opened this week under the same title are grouped under the first of them. A title
   that is only the people's names is not a subject, and one already filed or ungrouped by hand stays.
 * **One writer for the group**: `Conversation.set_stream_inbox_parent`. The agent, that rule, the row's
-  Ungroup and a drag in the list (action `stream-inbox-group`) all go through it. One level: a
+  Ungroup and a drag in the Stream Inbox (action `stream-inbox-group`) all go through it. One level: a
   drop on a child lands under its parent, and a conversation with children cannot be grouped. The
   generic update of a conversation still refuses a change of `parent_conversation_id`.
 

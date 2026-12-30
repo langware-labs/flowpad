@@ -15,6 +15,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from flow_sdk.instance_settings import cookie_gate
 from flow_sdk.models.bootstrap_models import RuntimeKind
 from flow_sdk.server.routes import auth as auth_route
 
@@ -30,6 +31,7 @@ def client():
     every optional branch would fire with a ``Query`` object in hand. Going
     through the router is also what exercises the ``flowpad-api-key`` alias.
     """
+    cookie_gate.clear_cookie_gate()  # an armed machine answers its own way, and an earlier test may have armed it
     app = FastAPI()
     app.include_router(auth_route.router)
     return TestClient(app)

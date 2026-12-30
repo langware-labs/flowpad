@@ -54,6 +54,27 @@ async def test_a_sure_answer_files_once_and_an_unsure_one_changes_nothing(owner)
     assert kept.duplicate_of == str(earlier.id) and stored.filing.by == "agent"
 
 
+async def test_the_projects_a_message_can_be_about_are_the_ones_in_use_or_shared(tmp_path):
+    now = datetime.now(timezone.utc)
+    ago = lambda days: int((now - timedelta(days=days)).timestamp() * 1000)  # noqa: E731
+    two = [{"email": "a@x.test"}, {"email": "b@x.test", "status": "approved"}]
+
+    async def project(name: str, **fields) -> str:
+        (tmp_path / name).mkdir()
+        saved = await Project(name=unique_project_name(name), fs_storage_mount_path=str(tmp_path / name), **fields).save()
+        return str(saved.id)
+
+    recent, today = await project("recent", last_active_at=ago(3)), await project("today", last_active_at=ago(0))
+    shared, asked = await project("shared", last_active_at=ago(90), members=two), await project("asked", last_active_at=ago(91))
+    used = await project("used", last_active_at=ago(92))
+    left_out = [await project("old", last_active_at=ago(90)), await project("scratch", last_active_at=ago(0), scratch=True)]
+    invited = await project("invited", last_active_at=ago(90), members=[two[0], {"email": "c@x.test", "status": "pending"}])
+
+    found = [str(p.id) for p in await filing._current_projects({used}, now)]
+    assert [one for one in found if one in (recent, today, shared, used)] == [today, recent, shared, used]
+    assert not {asked, invited, *left_out} & set(found)
+
+
 async def test_a_persons_project_is_kept_and_a_child_target_resolves_to_its_parent(owner):
     parent = await _conversation(owner)
     child = await _conversation(owner, parent_conversation_id=str(parent.id))

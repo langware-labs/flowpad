@@ -29,8 +29,8 @@ _DATA_OP_WIRE_SEQUENCE = count(1)
 # for these: a client told "this was shown" must already hold the row that says so.
 _UNSENT_UPDATES: dict[str, set[asyncio.Task]] = {}
 
-# Rows every window lists and counts (the Stream Inbox, "Needs you", a page that waits) without watching each one.
-# A window that opens one must not be the only one that hears of it.
+# Rows every window lists and counts (the Stream Inbox, "Needs you", a page that waits) without watching each one. A window
+# that opens one must not be the only one that hears of it.
 _LISTED_EVERYWHERE = frozenset({"conversation", "flow_message"})
 
 

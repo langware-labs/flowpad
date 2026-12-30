@@ -152,6 +152,9 @@ async def test_tab_target_remote_is_not_persisted():
 async def test_history_lists_last_used_tabs_newest_first_closed_ones_included():
     from flow_sdk.builtin.tab import _http_history
 
+    for left in await Tab.get_all():  # the tests share one database, and the history is every tab's
+        await left.delete()
+
     def row(name, **fields):
         return Tab(id=str(uuid.uuid4()), pointer=f'{{"viewType":"settings","pointer":"{name}"}}', name=name, **fields)
 
