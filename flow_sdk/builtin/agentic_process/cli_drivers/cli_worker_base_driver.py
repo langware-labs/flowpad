@@ -2075,6 +2075,9 @@ class WorkerDriver(Protocol):
     # ``pid`` reports now, for a harness that can move a worker off the id it was
     # launched with. Read via ``getattr``; without it the launch id stands.
 
+    # Optional ``continued_session_id(process) -> str | None``: the session the harness moved the
+    # conversation to while no worker was followed there. Adopted before a launch resumes.
+
     # Optional ``background_workers(process) -> list[psutil.Process]``: the process's workers that
     # run its session outside its terminal. Ended with the terminal's own.
 
