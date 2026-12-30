@@ -82,7 +82,7 @@ function formatDateTime(date: Date | string | undefined | null): string {
   });
 }
 
-const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+export const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="flex items-baseline gap-2">
     <span className="w-14 shrink-0 text-[10px] text-muted-foreground">{label}</span>
     <span className="text-[10px] text-foreground">{value}</span>

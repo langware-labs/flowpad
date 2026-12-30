@@ -45948,6 +45948,14 @@ msgstr "View transcript"
 msgid "View trigger log"
 msgstr "View trigger log"
 
+#: src/pages/flow-page/doc-times.tsx
+msgid "Viewed"
+msgstr "Viewed"
+
+#: src/pages/flow-page/doc-times.tsx
+msgid "Viewed {ago}"
+msgstr "Viewed {ago}"
+
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "Viewers"
 msgstr "Viewers"

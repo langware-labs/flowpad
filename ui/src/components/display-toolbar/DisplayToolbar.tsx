@@ -12,9 +12,8 @@ interface DisplayToolbarProps {
   /** Right-aligned "open in a new tab" action (entities/files — in-app dock
    *  navigation). Takes precedence over `externalUrl`. */
   onOpenInTab?: () => void;
-  /** Per-type toolbar content (left), e.g. the webapp port/health strip.
-   *  Omit for types with no bespoke toolbar. */
-  perType?: ReactNode;
+  /** Left side of the strip: what is worth knowing about the shown item (a document's times). */
+  infoSlot?: ReactNode;
   /** Generic annotate action for the active display content area. */
   onAnnotate?: (target: HTMLElement) => void;
   /** Right-aligned control rendered NEXT TO the open-in-window icon — the
@@ -40,15 +39,14 @@ interface DisplayToolbarProps {
 }
 
 /**
- * Chrome over the vibe display: a toolbar strip (per-type on the left, the
+ * Chrome over the vibe display: a toolbar strip (`infoSlot` on the left, the
  * generic toolbar right-aligned) above the shown viewer. Dumb — it knows only
- * the resolved `externalUrl` and the caller-supplied `perType` node; the
- * kind→{externalUrl, perType} mapping lives in `display-descriptors`.
+ * the resolved `externalUrl` and the slots its caller fills.
  */
 export function DisplayToolbar({
   externalUrl,
   onOpenInTab,
-  perType,
+  infoSlot,
   onAnnotate,
   historySlot,
   hideStrip = false,
@@ -81,7 +79,7 @@ export function DisplayToolbar({
           `[hidden]{display:none}` in the cascade, so that never hid anything. */}
       {showStrip && (
         <div className={STRIP}>
-          <div className="flex items-center gap-2">{perType}</div>
+          <div className="flex min-w-0 items-center gap-2">{infoSlot}</div>
           <div className="ms-auto">{fullScreenButton}</div>
           <div ref={setViewerActions} className="flex items-center gap-1" />
           {generic}

@@ -274,6 +274,13 @@ the workspace-local view of the children, so the component stays dumb —
 `parent_tab_id` is minted by the opener context at the tab chokepoint. Closing the
 Vibe tab closes its children (backend `Tab.close` cascade).
 
+### A document's times (`doc-times.tsx`)
+
+The left of the display's strip says when the shown document was updated and last viewed; hovering
+gives the exact times and when it was created. "Viewed" is the view before this one. It is kept per
+file path in the browser (`use-last-viewed.ts`), not read from the tab: the display's row is
+re-pointed at each new file, and landing on a tab overwrites its `last_active_at`.
+
 ### Display precedence
 
 The URL is the first tier now, so most of the old ladder is gone:

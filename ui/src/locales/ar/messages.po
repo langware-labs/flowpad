@@ -45948,6 +45948,14 @@ msgstr "عرض النص الكامل"
 msgid "View trigger log"
 msgstr "عرض سجل المحفزات"
 
+#: src/pages/flow-page/doc-times.tsx
+msgid "Viewed"
+msgstr "آخر عرض"
+
+#: src/pages/flow-page/doc-times.tsx
+msgid "Viewed {ago}"
+msgstr "عُرض {ago}"
+
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "Viewers"
 msgstr "العارضات"

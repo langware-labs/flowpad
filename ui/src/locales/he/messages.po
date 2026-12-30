@@ -45948,6 +45948,14 @@ msgstr "הציגו תמלול"
 msgid "View trigger log"
 msgstr "הציגו רישום טריגר"
 
+#: src/pages/flow-page/doc-times.tsx
+msgid "Viewed"
+msgstr "נצפה"
+
+#: src/pages/flow-page/doc-times.tsx
+msgid "Viewed {ago}"
+msgstr "נצפה {ago}"
+
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "Viewers"
 msgstr "מציגים"
