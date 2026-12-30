@@ -83,7 +83,7 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
           align="start"
           sideOffset={6}
           collisionPadding={{ top, bottom: 8, left: 8, right: 8 }}
-          className="flex w-auto flex-col border-2 border-muted-foreground/60 p-0"
+          className="flex w-auto max-w-[var(--radix-popover-content-available-width)] flex-col border-2 border-muted-foreground/60 p-0"
           onMouseEnter={hold}
           // One being written in stays; a press outside closes it.
           onMouseLeave={(e) => !e.currentTarget.querySelector('[data-writing]') && leave()}

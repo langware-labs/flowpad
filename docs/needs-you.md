@@ -60,15 +60,15 @@ itself. The server runs a few at a time (`flow_sdk/tasks/recap.py`).
 | File | What it is |
 |---|---|
 | `item.ts` | `NeedsYouItem`: a mark, a name, a line, a time, the answers. All that the list knows |
-| `NeedsYouList.tsx` | the list: its title and count, one line per item; a press opens the thing, resting on it shows its answers at the end of that line |
+| `NeedsYouList.tsx` | the list: its title and count, one line per item |
 | `chat-items`, `message-items`, `event-items`, `task-items` | each kind as such items |
 | `ToneButton.tsx` | the buttons, one size: blue answers, green dismisses, white is the rest (Reply, Later) |
 | `use-needs-you.tsx` | `NeedsYouProvider` reads the four once for the app; `useNeedsYou()` is what every counter and list reads |
 | `NeedsYouRailItem.tsx` | a rail icon with its list: hover shows it, a click on the open page pins it |
 
-**Pointing at the list never moves a line.** Everything an item can show (its answers, a reply, the times of Later) takes
-the end of its own line, so what is under the pointer stays there. The answers wait until the pointer rests on the line
-(0.3 s), so a quick press always opens the thing; the keyboard has them at once. Three answers show, the rest are under
-More. `ui/tests/browser_render/needs-you-rows.spec.ts` measures it.
+**Pointing at the list never moves a line.** An item's answers, a reply and the times of Later take the end of its own
+line, so what is under the pointer stays there (`ui/tests/browser_render/needs-you-rows.spec.ts` measures it). They wait
+until the pointer rests on the line, so a quick press always opens the thing; the keyboard has them at once. Only an
+answer that failed adds a line, to say why.
 
 A new kind of thing is a new `*-items` file and a line in the provider.

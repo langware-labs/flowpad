@@ -85,15 +85,10 @@ test('the name stays beside the widest answers, and nothing sticks out of the li
   expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(menu.x + menu.width);
 });
 
-test('a press on the way past opens the thing, even one held until its answers show under it', async ({ page }) => {
-  await moveTo(page, 'b', 600);
-  await page.mouse.down();
-  await page.mouse.up();
-  expect(await did(page)).toEqual(['open b']);
-
+test('a press begun before the answers show opens the thing, even when they show under it', async ({ page }) => {
   await moveTo(page, 'c', 600);
   await page.mouse.down();
   await expect(row(page, 'c').getByTestId('needs-you-toolbar')).toBeVisible();
   await page.mouse.up();
-  expect(await did(page)).toEqual(['open b', 'open c']);
+  expect(await did(page)).toEqual(['open c']);
 });

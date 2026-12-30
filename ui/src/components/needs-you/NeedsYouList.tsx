@@ -1,5 +1,5 @@
 import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { AlarmClock, ArrowLeft, Check, Ellipsis, Maximize2, Pencil, Plus } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Check, Ellipsis, type LucideIcon, Maximize2, Pencil, Plus } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { IconButton } from '@src/components/agent-resources/parts';
@@ -94,7 +94,7 @@ export function NeedsYouList({
     <div
       ref={list}
       tabIndex={-1}
-      className="flex min-h-0 w-[min(760px,calc(100vw-5rem))] max-w-full flex-col outline-none"
+      className="flex min-h-0 w-[760px] max-w-full flex-col outline-none"
       data-testid="needs-you-menu"
       data-kind={kind}
       // What shows the list keeps it open meanwhile.
@@ -134,8 +134,8 @@ export function NeedsYouList({
 
 /**
  * One line: its mark, its project, its name, what it is about, and when. Pressing it opens the thing. Pointed at
- * (`mode`), its answers and Later / Dismiss take the end of that same line: whatever it shows, an item keeps its
- * height, so pointing never moves a line. Kept (`memo`): a list may have hundreds, and a move changes two.
+ * (`mode`), its answers and Later / Dismiss take the end of that same line, so pointing never moves a line. Kept
+ * (`memo`): a list may have hundreds, and a move changes two.
  */
 const Item = memo(function Item({
   item,
@@ -152,10 +152,8 @@ const Item = memo(function Item({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { key, reply, later, dismiss } = item;
-  const onPoint = () => setActive((now) => (isHeld(now) || now?.key === key ? now : { key, mode: 'pointed' }));
-  // The keyboard passes over nothing by accident: no wait.
-  const onFocus = () =>
-    setActive((now) => (isHeld(now) || (now?.key === key && now.mode === 'answers') ? now : { key, mode: 'answers' }));
+  const show = (next: 'pointed' | 'answers') =>
+    setActive((now) => (isHeld(now) || (now?.key === key && now.mode !== 'pointed') ? now : { key, mode: next }));
   const onMode = (next: Mode) => setActive((now) => (now?.key === key ? { key, mode: next } : now));
   const back = () => onMode('answers');
   const onOpen = () => {
@@ -189,12 +187,33 @@ const Item = memo(function Item({
       <span className="truncate">{answer.label}</span>
     </ToneButton>
   );
+  const iconButton = (
+    testId: string,
+    Icon: LucideIcon,
+    label: string,
+    title: string,
+    onClick: () => void,
+    tone: 'plain' | 'dismiss' = 'plain',
+  ) => (
+    <ToneButton
+      tone={tone}
+      className="w-6 px-0"
+      title={title}
+      aria-label={label}
+      disabled={busy}
+      onClick={onClick}
+      data-testid={testId}
+    >
+      <Icon />
+    </ToneButton>
+  );
 
   return (
     <div
       className={cn('border-b border-border/40 px-3 text-sm', mode && 'bg-muted/40')}
-      onMouseEnter={onPoint}
-      onFocus={onFocus}
+      onMouseEnter={() => show('pointed')}
+      // The keyboard passes over nothing by accident: no wait.
+      onFocus={() => show('answers')}
       data-testid="needs-you-item"
       data-key={key}
     >
@@ -240,58 +259,26 @@ const Item = memo(function Item({
             {mode === 'answers' ? (
               <>
                 {item.answers.slice(0, MAX_ANSWERS).map(answerButton)}
-                {item.answers.length > MAX_ANSWERS && (
-                  <ToneButton
-                    tone="plain"
-                    className="w-6 px-0"
-                    title={t`More`}
-                    aria-label={t`More`}
-                    disabled={busy}
-                    onClick={() => onMode('more')}
-                    data-testid="needs-you-more"
-                  >
-                    <Ellipsis />
-                  </ToneButton>
-                )}
-                {reply && (
-                  <ToneButton
-                    tone="plain"
-                    className="w-6 px-0"
-                    title={t`Write a reply`}
-                    aria-label={t`Reply`}
-                    disabled={busy}
-                    onClick={() => onMode('reply')}
-                    data-testid="needs-you-reply"
-                  >
-                    <Pencil />
-                  </ToneButton>
-                )}
-                {later && (
-                  <ToneButton
-                    tone="plain"
-                    className="w-6 px-0"
-                    title={t`Remind me: off the list now, back at the time you pick`}
-                    aria-label={t`Later`}
-                    disabled={busy}
-                    onClick={() => onMode('later')}
-                    data-testid="needs-you-later"
-                  >
-                    <AlarmClock />
-                  </ToneButton>
-                )}
-                {dismiss && (
-                  <ToneButton
-                    tone="dismiss"
-                    className="w-6 px-0"
-                    title={t`Dismiss: take this off the list`}
-                    aria-label={t`Dismiss`}
-                    disabled={busy}
-                    onClick={() => void run(dismiss)}
-                    data-testid="needs-you-dismiss"
-                  >
-                    <Check />
-                  </ToneButton>
-                )}
+                {item.answers.length > MAX_ANSWERS &&
+                  iconButton('needs-you-more', Ellipsis, t`More`, t`More`, () => onMode('more'))}
+                {reply && iconButton('needs-you-reply', Pencil, t`Reply`, t`Write a reply`, () => onMode('reply'))}
+                {later &&
+                  iconButton(
+                    'needs-you-later',
+                    AlarmClock,
+                    t`Later`,
+                    t`Remind me: off the list now, back at the time you pick`,
+                    () => onMode('later'),
+                  )}
+                {dismiss &&
+                  iconButton(
+                    'needs-you-dismiss',
+                    Check,
+                    t`Dismiss`,
+                    t`Dismiss: take this off the list`,
+                    () => void run(dismiss),
+                    'dismiss',
+                  )}
               </>
             ) : (
               <>

@@ -3,7 +3,7 @@
  * pointed at has its answers. Then what a session is on it: the actions its status allows and its recap's suggestions.
  */
 import '@testing-library/jest-dom/vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,11 +36,8 @@ const list = (items: NeedsYouItem[], onLeave = vi.fn()) => (
   <NeedsYouList kind="messages" icon={null} items={items} onLeave={onLeave} onExpand={vi.fn()} />
 );
 const rows = () => screen.getAllByTestId('needs-you-item');
-/** Rests the pointer on an item until its answers show. */
-const point = async (index = 0) => {
-  await userEvent.hover(rows()[index]);
-  await within(rows()[index]).findByTestId('needs-you-toolbar');
-};
+/** Shows an item's answers, as the keyboard does: with no wait. */
+const point = (index = 0) => act(() => within(rows()[index]).getByTestId('needs-you-open').focus());
 /** The items whose answers show. */
 const pointed = () =>
   rows()
@@ -56,7 +53,9 @@ describe('the list', () => {
     expect(rows()).toHaveLength(3);
     expect(pointed()).toEqual([]);
 
-    await point(1);
+    await userEvent.hover(rows()[1]);
+    expect(pointed()).toEqual([]);
+    await screen.findByTestId('needs-you-toolbar');
     expect(pointed()).toEqual(['b']);
     expect(within(rows()[1]).getByTestId('chip')).toHaveTextContent('p-b');
 
@@ -75,7 +74,7 @@ describe('the list', () => {
       list([item('a', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] }), item('b')]),
     );
 
-    await point();
+    point();
     await userEvent.click(screen.getByTestId('needs-you-reply'));
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
     await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it{Enter}');
@@ -93,7 +92,7 @@ describe('the list', () => {
   it('shows three answers, and the rest under More', async () => {
     const run = vi.fn(() => Promise.resolve());
     render(list([item('a', { answers: ['1', '2', '3', '4', '5'].map((label) => ({ label, run })) })]));
-    await point();
+    point();
     expect(answers()).toEqual(['1', '2', '3']);
     await userEvent.click(screen.getByTestId('needs-you-more'));
     expect(answers()).toEqual(['4', '5']);
@@ -149,7 +148,7 @@ describe('a session on it', () => {
     h.sessions = [done];
     render(<Chats />);
     expect(screen.getByTestId('needs-you-line')).toHaveTextContent(RECAP.summary);
-    await point();
+    point();
     await userEvent.click(screen.getByRole('button', { name: 'Commit the fix' }));
     expect(calls).toEqual(['dismiss', 'Commit the change on the current branch.']);
   });
@@ -175,17 +174,17 @@ describe('a session on it', () => {
       },
       ['Staging', 'Local'],
     ],
-  ])('offers what its status allows: %s', async (_what, over, offered) => {
+  ])('offers what its status allows: %s', (_what, over, offered) => {
     h.sessions = [session(over)];
     render(<Chats />);
-    await point();
+    point();
     expect(answers()).toEqual(offered);
   });
 
   it('a refused turn is written another way, never sent again as it is', async () => {
     h.sessions = [session({ status: 'error.turn.refused' })];
     render(<Chats />);
-    await point();
+    point();
     await userEvent.click(screen.getByRole('button', { name: 'Rephrase' }));
     expect(screen.getByTestId('needs-you-reply-input')).toHaveFocus();
   });
