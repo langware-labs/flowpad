@@ -26,8 +26,7 @@ export interface NeedsYouItem {
   line: string;
   /** When, on the right: "2h ago", "Today 3:00 PM". */
   when: string;
-  /** What the name does, on hover. */
-  openTitle: string;
+  /** Opens the thing itself. */
   open: () => void;
   answers: NeedsYouAnswer[];
   /** Answer in one's own words; none where words are no answer. */

@@ -19403,10 +19403,6 @@ msgstr "Go to stream inbox"
 msgid "Go to the quoted message"
 msgstr "Go to the quoted message"
 
-#: src/components/needs-you/chat-items.tsx
-msgid "Go to this session"
-msgstr "Go to this session"
-
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Go up"
 msgstr "Go up"
@@ -29735,7 +29731,6 @@ msgstr "Open Spec Session"
 #~ msgid "Open stream inbox"
 #~ msgstr "Open stream inbox"
 
-#: src/components/needs-you/message-items.tsx
 #: src/components/needs-you/NeedsYouList.tsx
 msgid "Open Stream Inbox"
 msgstr "Open Stream Inbox"
@@ -30004,20 +29999,12 @@ msgstr "Open the worker session already started for this spec/plan in this conve
 msgid "Open this agent's transcript"
 msgstr "Open this agent's transcript"
 
-#: src/components/needs-you/message-items.tsx
-msgid "Open this conversation"
-msgstr "Open this conversation"
-
 #~ msgid "Open this deployment's workspace in a new tab"
 #~ msgstr "Open this deployment's workspace in a new tab"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Open this endpoint on the hub"
 msgstr "Open this endpoint on the hub"
-
-#: src/components/needs-you/event-items.tsx
-msgid "Open this event"
-msgstr "Open this event"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Open this file in its editor"
@@ -30042,10 +30029,6 @@ msgstr "Open this plan from its session to update it"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Open this tag"
 msgstr "Open this tag"
-
-#: src/components/needs-you/task-items.tsx
-msgid "Open this task"
-msgstr "Open this task"
 
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Open to all"

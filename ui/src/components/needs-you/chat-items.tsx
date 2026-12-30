@@ -133,7 +133,6 @@ export function useChatItems(now: Date): NeedsYouItem[] {
         name: process.displayName || process.name || '',
         line: needsYouLine(process) || look.label,
         when: formatTimeAgoShort(process.updated_date),
-        openTitle: t`Go to this session`,
         open,
         answers,
         reply: leaveWith,

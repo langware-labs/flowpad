@@ -19403,10 +19403,6 @@ msgstr "الانتقال إلى صندوق التدفق الوارد"
 msgid "Go to the quoted message"
 msgstr "الانتقال إلى الرسالة المقتبسة"
 
-#: src/components/needs-you/chat-items.tsx
-msgid "Go to this session"
-msgstr "الانتقال إلى هذه الجلسة"
-
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Go up"
 msgstr "للأعلى"
@@ -29735,7 +29731,6 @@ msgstr "فتح جلسة المواصفات"
 #~ msgid "Open stream inbox"
 #~ msgstr "فتح صندوق وارد التدفق"
 
-#: src/components/needs-you/message-items.tsx
 #: src/components/needs-you/NeedsYouList.tsx
 msgid "Open Stream Inbox"
 msgstr "فتح صندوق التدفق الوارد"
@@ -30004,20 +29999,12 @@ msgstr "فتح جلسة العمل المبدوءة بالفعل لهذه الم
 msgid "Open this agent's transcript"
 msgstr "فتح سجل حوار هذا الوكيل"
 
-#: src/components/needs-you/message-items.tsx
-msgid "Open this conversation"
-msgstr "فتح هذه المحادثة"
-
 #~ msgid "Open this deployment's workspace in a new tab"
 #~ msgstr "فتح مساحة عمل هذا النشر في علامة تبويب جديدة"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Open this endpoint on the hub"
 msgstr "افتحوا نقطة النهاية هذه في Hub"
-
-#: src/components/needs-you/event-items.tsx
-msgid "Open this event"
-msgstr "فتح هذا الحدث"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Open this file in its editor"
@@ -30042,10 +30029,6 @@ msgstr "يجب فتح هذه الخطة من جلستها لتحديثها."
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Open this tag"
 msgstr "فتح هذا الوسم"
-
-#: src/components/needs-you/task-items.tsx
-msgid "Open this task"
-msgstr "فتح هذه المهمة"
 
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Open to all"

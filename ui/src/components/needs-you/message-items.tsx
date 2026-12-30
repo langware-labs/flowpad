@@ -126,7 +126,6 @@ export function useMessageItems(
           name: room ? t`${who} in ${room}` : who,
           line: invite ? inviteLine(invite) : markdownToPlain(labelLinks(message.text || attachmentSummary(message))),
           when: formatTimeAgoShort(message.occurredAt),
-          openTitle: t`Open this conversation`,
           open: () => navigation.openDock(DockPointer.forConversation(conv.id)),
           answers: invite ? answersTo(invite, off.dismiss) : [],
           reply: invite
@@ -153,7 +152,6 @@ export function useMessageItems(
           name: invite.senderName || t`Someone`,
           line: inviteLine(invite),
           when: formatTimeAgoShort(invite.sentAt),
-          openTitle: t`Open Stream Inbox`,
           open: () => navigation.openDock(DockPointer.forStreamInbox()),
           answers: answersTo(invite, off.dismiss),
           ...off,

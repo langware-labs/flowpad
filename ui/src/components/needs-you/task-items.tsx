@@ -141,7 +141,6 @@ export function useTaskItems(marks: Marks, now: Date) {
         name: task.title || t`Untitled request`,
         line: task.recap?.recap.summary || [from, statusLabel(task.status)].filter(Boolean).join(' · '),
         when: formatTimeAgoShort(task.updated_date),
-        openTitle: t`Open this task`,
         open: () => navigation.openDock(DockPointer.forTasks(task.id)),
         answers: answersTo(waits),
         reply: conversationId ? (text) => say(conversationId, text) : undefined,

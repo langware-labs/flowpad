@@ -85,7 +85,8 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
           collisionPadding={{ top, bottom: 8, left: 8, right: 8 }}
           className="flex w-auto flex-col border-2 border-muted-foreground/60 p-0"
           onMouseEnter={hold}
-          onMouseLeave={leave}
+          // One being written in stays; a press outside closes it.
+          onMouseLeave={(e) => !e.currentTarget.querySelector('[data-writing]') && leave()}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <NeedsYouList

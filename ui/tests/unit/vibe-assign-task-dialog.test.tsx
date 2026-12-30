@@ -174,7 +174,7 @@ describe('AskForHelpButton — the current task button', () => {
     expect(list).toHaveTextContent('shared with me');
     expect(list).toHaveTextContent('fixed, says the helper');
 
-    fireEvent.click(screen.getByTestId('needs-you-open'));
+    fireEvent.click(screen.getAllByTestId('needs-you-open')[0]);
     expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`task-${asked.id}`);
 
     fireEvent.click(screen.getByTestId('vibe-assign-task'));
