@@ -20,7 +20,7 @@
  * same import, and `nano.start()` there answers the same app, handed everything by its host.
  */
 import { sdkConfig } from '../config/index';
-import { FlowMessage } from '../entities/flow-message';
+import { WebApp } from '../entities/micro-app';
 import { initSdk } from '../main';
 import { askForAccess } from './page-access';
 import { stateKey } from './page-key';
@@ -51,14 +51,14 @@ async function start(): Promise<NanoApp> {
   asBareFile();
   await initSdk({ setupWorkspace: false });
   // What the key names carries the value and what the app kept: a message, or the `app.html` an agent showed.
-  const data = await FlowMessage.appData();
+  const data = await WebApp.pageData();
   const read = data.input ? readValue(data.input) : null;
   postToHost({ type: NANO_READY_MESSAGE });
   return nanoApp({
     slot,
     input: read && { kind: read.kind, value: read.value as Record<string, unknown> },
     saved: data.saved,
-    save: (saved) => FlowMessage.saveAppData(saved),
+    save: (saved) => WebApp.savePageData(saved),
   });
 }
 

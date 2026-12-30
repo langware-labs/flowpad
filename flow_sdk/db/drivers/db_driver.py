@@ -329,6 +329,10 @@ class DBDriver(Generic[RecordType]):
     async def get_by_id(self, eid: str, entity_type: str) -> Optional[RecordType]:
         return await self.get_by_prop("id", eid, entity_type)
 
+    async def type_of(self, eid: str) -> Optional[str]:
+        """The type of the row with this id, whatever it is; None when no row has it."""
+        raise NotImplementedError("type_of is not implemented")
+
     async def get_by_namespace(self, namespace: str, entity_type: str) -> Optional[RecordType]:
         return await self.get_by_prop("namespace", namespace, entity_type)
 

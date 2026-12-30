@@ -2,7 +2,8 @@
 
 The file alone is the app, so it can be sent, copied and embedded; it lives anywhere (no asset family,
 nothing to index). It reaches Flowpad only through the browser SDK (``sdk.nano.start()``,
-``ts_sdk/src/apps/nano.ts``). What makes an ordinary page a nano-app is the manifest it carries::
+``ts_sdk/src/apps/nano.ts``). On this machine it is a ``WebApp`` row (``app_at``), made when somebody opens it.
+What makes an ordinary page a nano-app is the manifest it carries::
 
     <script type="application/json" id="nano-app">{"name": "review", "title": "Review", "input": "crm.lead"}</script>
     <template data-slot="header">{{status}} · {{summary}}</template>
@@ -20,6 +21,7 @@ value it opens on (``<input kind>.value.json``) and what it keeps (``app.saved.j
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from functools import lru_cache
@@ -27,9 +29,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
+from flow_sdk.api.api_types.identifier import adopt_entity_id, mint_uuid
+from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, NanoAppSpec
 
 if TYPE_CHECKING:
+    from flow_sdk.builtin.faas.micro_app import WebApp
     from flow_sdk.schema.data_spec.page_state_spec import PageState
 
 #: A nano-app that opens on something, as it lies in its folder; the value beside it is ``<input kind>.value.json``.
@@ -42,6 +47,8 @@ _MANIFEST = re.compile(
     rf"""(<script\b[^>]*\bid\s*=\s*["']?{MANIFEST_ID}["']?[^>]*>)(.*?)(</script\s*>)""", re.IGNORECASE | re.DOTALL
 )
 _FIELD = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
+#: One page opened many times at once is one row: finding it and making it is one step.
+_MAKING = asyncio.Lock()
 
 
 class _Reader(HTMLParser):
@@ -100,7 +107,7 @@ def read_nano_app(html: str) -> Optional[NanoAppSpec]:
     # Field by field: a key the manifest carries that this schema does not model is dropped, not refused.
     return NanoAppSpec(
         name=said["name"], slots=slots, input=said.get("input") or None,
-        **{key: str(said.get(key) or "") for key in ("title", "icon", "icon_pack", "description")},
+        **{key: str(said.get(key) or "") for key in ("id", "title", "icon", "icon_pack", "description")},
     )
 
 
@@ -112,6 +119,59 @@ def nano_app_at(page: Path) -> Optional[NanoAppSpec]:
         return read_nano_app(page.read_text(encoding="utf-8"))
     except ValueError:  # not text, or a manifest with a mistake
         return None
+
+
+async def app_at(path: str | Path) -> Optional[tuple["WebApp", NanoAppSpec]]:
+    """The app the page at ``path`` is, made when there is none yet, and what the page says of itself; None for a page
+    with no manifest."""
+    page = Path(canonical_posix_path(path))
+    said = await asyncio.to_thread(nano_app_at, page)
+    return (await row_of(page, said), said) if said is not None else None
+
+
+async def row_of(page: Path, said: Optional[NanoAppSpec]) -> "WebApp":
+    """The row of the page at ``page`` (a canonical path) that says ``said`` of itself.
+
+    A valid ``id`` in the file names it, so every copy of the file is one app: its row stays with the first copy that
+    is still there, and moves here when that one is gone. A page with no id is found by its path. The file is only
+    read: opening a page never writes to it. The row has no ``scope``, which keeps it out of the asset lists."""
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+    from flow_sdk.builtin.faas.webapp_spec import NANO_KIND  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.fs_store.indexer.roots import owning_project_id  # noqa: PLC0415
+
+    here = str(page)
+    async with _MAKING:
+        at_path = await WebApp.get_all({"match": {"kind": NANO_KIND, "page": here}})
+        named = adopt_entity_id(said.id) if said is not None else None
+        # An id is one row's across every type: a page that says the id of something else does not become it.
+        if named and await get_db_driver().type_of(named) not in (None, WebApp.get_type()):
+            named = None
+        app = await WebApp.get_by_id(named) if named else None
+        if app is not None and not app.is_nano:
+            app = named = None
+        if app is None and not named and at_path:
+            app = at_path[0]
+        for row in at_path:
+            if app is None or row.id != app.id:  # what this path was before its file said an id
+                await row.delete()
+        if app is not None and app.page != here and app.on_disk():
+            return app
+        app = app or WebApp(id=named or mint_uuid(), name=page.name, kind=NANO_KIND)
+        now = {
+            "page": here,
+            "name": said.name if said else page.name,
+            "title": said.title if said else "",
+            "description": said.description if said else "",
+            "icon": said.icon if said else "",
+            "icon_pack": said.icon_pack if said else "",
+            "project_id": await owning_project_id(page),
+        }
+        if any((getattr(app, key) or None) != (value or None) for key, value in now.items()):
+            for key, value in now.items():
+                setattr(app, key, value)
+            await app.save()
+        return app
 
 
 def read_app_data(page: Path) -> NanoAppData:

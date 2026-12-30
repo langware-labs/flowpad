@@ -1395,12 +1395,7 @@ class Project(SetupSkippable, Entity):
         # agent copied in a minute ago has no row yet, and "this project has no such app" sends
         # ``flow app open`` to the folder-guessing fallback. Index what is on disk before answering.
         await self.index_missing_assets("webapp", {"micro_app"}, lambda _candidate: True, once=False)
-        apps = [
-            app
-            for app in await WebApp.get_all({"match": {"project_id": self.id}})
-            if app.asset_ref and Path(app.asset_ref).is_dir()
-        ]
-        return [app for app in apps if not name or app.name == name]
+        return await WebApp.with_folder(self.id, name)
 
     @action.get(action_name="app-ports")
     async def app_ports_action(self) -> "ApiResponse":

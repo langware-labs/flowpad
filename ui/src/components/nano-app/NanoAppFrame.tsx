@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlowMessage, fsManager } from '@sdk';
+import { fsManager, WebApp } from '@sdk';
 import { withStateKey } from '@sdk/apps/page-key';
 import { dockPointerForLocalFile } from '@src/components/conversation/attachment-url';
 import { STATE_KEY_PARAM } from '@src/navigation/DockPointer';
@@ -13,7 +13,7 @@ const keys = new Map<string, Promise<string>>();
 function appKeyOf(messageId: string): Promise<string> {
   let asked = keys.get(messageId);
   if (!asked) {
-    asked = FlowMessage.appKey(messageId);
+    asked = WebApp.messageKey(messageId);
     keys.set(messageId, asked);
     asked.catch(() => keys.delete(messageId));
   }
@@ -24,7 +24,7 @@ function appKeyOf(messageId: string): Promise<string> {
  * A nano-app (one `.html` file, `ts_sdk/src/apps/nano.ts`) a message of THIS computer carries, shown in place: its
  * `block` slot. When the app asks for its page the file opens in a tab — the host navigates, the app never does.
  *
- * The app is handed ONE thing: the state key of the message that carries it (`FlowMessage.appKey`). The key
+ * The app is handed ONE thing: the state key of the message that carries it (`WebApp.messageKey`). The key
  * names the message, and the app reads what it was opened on through it — so the frame loads once the key is
  * here, and the page tab is opened with the same key. `path` is the app file's machine path on this computer.
  */

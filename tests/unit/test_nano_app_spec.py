@@ -1,11 +1,22 @@
 """A nano-app is one ``.html`` file: its manifest and slots are read from the file, its header is text."""
+import asyncio
 import json
 from pathlib import Path
 
 import pytest
 
-from flow_sdk.core.webapp.nano import read_nano_app, render_header
+import flow_sdk.models.entities  # noqa: F401 -- registers the entity classes
+from flow_sdk.api.api_types.identifier import is_valid_entity_id, mint_uuid
+from flow_sdk.builtin.faas.micro_app import WebApp
+from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
+from flow_sdk.builtin.skill import Skill
+from flow_sdk.builtin.webapp_placement import prune_delivery_rows
+from flow_sdk.core.display_target import resolve_display_target
+from flow_sdk.core.webapp.nano import app_at, read_nano_app, render_header
+from flow_sdk.db import get_db_driver
+from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec
+from flow_sdk.server.search_filters import ScopeFilter, apply_scope_filter
 
 APP = """<!doctype html><html><head>
 <script type="application/json" id="nano-app">{"name": "review", "title": "Review", "input": "crm.lead", "vendor": 1}</script>
@@ -77,3 +88,69 @@ async def test_an_app_an_agent_shows_opens_on_the_value_beside_it(tmp_path):
     page.write_text(APP.replace("crm.lead", "../crm.lead"), encoding="utf-8")
     with pytest.raises(ValueError):
         read_app_data(page)
+
+
+# ── which app a page is ──────────────────────────────────────────────────
+
+
+def _page(at, name="usage", **manifest):
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.write_text(f'<script type="application/json" id="nano-app">{json.dumps({"name": name, **manifest})}</script>')
+    return at
+
+
+@pytest.mark.asyncio
+async def test_one_page_is_one_app_however_often_and_at_once_it_is_opened(tmp_path):
+    page, before = _page(tmp_path / "a.html", title="Usage"), (tmp_path / "a.html").read_bytes()
+    apps = {(await opened)[0].id for opened in asyncio.as_completed([app_at(page) for _ in range(20)])}
+    [app] = await WebApp.get_all({"match": {"kind": NANO_KIND, "page": canonical_posix_path(page)}})
+    assert (apps, app.title, app.asset_ref) == ({app.id}, "Usage", "")
+    assert page.read_bytes() == before, "opening a page never writes to it"
+    assert (await resolve_display_target(path=str(page)))["kind"] == "vfs", "the path still opens the page"
+    assert (await resolve_display_target(typeid=str(app.typeid)))["path"] == app.page, "and so does the app's id"
+    assert await prune_delivery_rows() == 0 and await WebApp.get_by_id(app.id), "it is not a row left from before"
+
+
+@pytest.mark.asyncio
+async def test_a_page_somebody_opened_is_in_no_list_of_apps(tmp_path):
+    everything = ScopeFilter(user=True, projects=())
+    counted = get_db_driver().count_entities_by_type
+    before = await counted("micro_app", everything)
+    app, _ = await app_at(_page(tmp_path / "a.html"))
+    assert apply_scope_filter([app], everything) == [] and await counted("micro_app", everything) == before
+
+
+@pytest.mark.asyncio
+async def test_a_row_goes_once_its_page_is_gone(tmp_path):
+    (kept, _), (gone, _) = await app_at(_page(tmp_path / "kept.html")), await app_at(_page(tmp_path / "gone.html"))
+    (tmp_path / "gone.html").unlink()
+    assert await prune_delivery_rows() >= 1
+    assert await WebApp.get_by_id(kept.id) and not await WebApp.get_by_id(gone.id)
+
+
+@pytest.mark.asyncio
+async def test_copies_that_say_one_id_are_one_app_and_it_follows_the_file(tmp_path):
+    said = mint_uuid()
+    copies = [_page(tmp_path / str(n) / "app.html", id=said) for n in range(3)]
+    assert {(await app_at(copy))[0].id for copy in copies} == {said}
+    assert (await WebApp.get_by_id(said)).page == canonical_posix_path(copies[0]), "the first copy is the one it names"
+    copies[0].unlink()
+    assert (await app_at(copies[1]))[0].page == canonical_posix_path(copies[1])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("said", ["not-an-id", "01890a5d-ac96-774b-bcce-b302099a8057"])  # a word, a v7
+async def test_an_id_that_is_no_entity_id_names_nothing(tmp_path, said):
+    app, _ = await app_at(_page(tmp_path / "a.html", id=said))
+    assert app.id != said and is_valid_entity_id(app.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("owner", [WebApp, Skill])
+async def test_a_page_never_takes_over_something_else_by_saying_its_id(tmp_path, owner):
+    (tmp_path / "site").mkdir()
+    where = {"asset_ref": str(tmp_path / "site")} if owner is WebApp else {}
+    owned = await owner(name="site", **where).save()
+    app, _ = await app_at(_page(tmp_path / "a.html", id=str(owned.id)))
+    assert app.id != owned.id and (await owner.get_by_id(owned.id)).name == "site"
+

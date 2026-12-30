@@ -1,4 +1,5 @@
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import apiClient from '../client';
 import { ActionInfo } from '../models/ActionInfo';
 import type { IEntity, EntityMerge } from '../IEntity';
 import type { WebAudience } from './service-endpoint';
@@ -171,6 +172,17 @@ export interface WebAppSetupState {
   lifecycle: WebAppLifecycle | null;
 }
 
+/** An app that is ONE `.html` file (`flow_sdk/core/webapp/nano.py`), as its page describes itself. */
+export interface NanoAppPage {
+  typeid: string;
+  title: string;
+  icon: string;
+  icon_pack: string;
+}
+
+/** The kind of an app that is one page. */
+export const NANO_APP_KIND = 'application.web.nano';
+
 export interface IWebApp extends IEntity {
   name: string;
   description?: string | null;
@@ -184,6 +196,8 @@ export interface IWebApp extends IEntity {
   open_in?: 'flowpad' | 'browser' | null;
   /** The app folder on disk, stamped by the indexer (local only). */
   asset_ref?: string;
+  /** A nano-app's `.html` file on this machine; it has no folder. */
+  page?: string;
   /** Served subdir inside the app folder. */
   build?: string | null;
   /** How the app is served when placed; empty means the `app` audience. */
@@ -219,6 +233,7 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
   mounts: WebAppMount[];
   report_errors: boolean;
   lifecycle: WebAppLifecycle | null;
+  page: string;
 
   constructor(entity: Partial<IWebApp> | IEntity = {}) {
     super(entity);
@@ -231,6 +246,7 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     this.mounts = app.mounts ?? [];
     this.report_errors = app.report_errors ?? true;
     this.lifecycle = app.lifecycle ?? null;
+    this.page = app.page ?? '';
   }
 
   /** An app is labelled by its title ("Sales Desk"); `name` is the folder slug. */
@@ -254,6 +270,28 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     const info = new ActionInfo('setup-rule', WebApp.type, this.typeId.id, 'POST');
     info.bodyParameters = { rule, rule_action: action };
     return (await dataManager.callAction<unknown, WebAppSetupState>(info)) ?? null;
+  }
+
+  /** The nano-app the `.html` file at `path` is; null for any other file. */
+  static nanoAt(path: string): Promise<NanoAppPage | null> {
+    return apiClient.get<NanoAppPage | null>('/nano-app', { params: { path } });
+  }
+
+  /** The state key a message's nano-app is opened with: it names the message, so the app reads what it was opened on
+   *  through it. Only the app shell may ask; the same message answers the same key. */
+  static async messageKey(message: string): Promise<string> {
+    return (await apiClient.post<{ key: string }>('/nano-app/key', { message })).key;
+  }
+
+  /** For a nano-app: what its state key names (a message, or the `app.html` an agent showed) carries for it —
+   *  `input` (a `{spec_kind, …}` value) and `saved` (what the app kept). Both null when the key names neither. */
+  static pageData(): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
+    return apiClient.get('/nano-app/data');
+  }
+
+  /** For a nano-app: keep `saved` (plain JSON) on what its state key names. */
+  static async savePageData(saved: unknown): Promise<void> {
+    await apiClient.post('/nano-app/data', { saved });
   }
 
   /** Every app this machine serves now, each with its live connections (`GET micro_app/hosted`). */

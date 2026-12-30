@@ -1124,7 +1124,7 @@ async def _running_here(
     ]
     from flow_sdk.core.webapp import readiness, record  # noqa: PLC0415
 
-    apps = [app for app in await WebApp.get_all({"match": {"project_id": str(project.id)}}) if app.asset_ref]
+    apps = await WebApp.with_folder(str(project.id))
     # The app's record says whether it is up here (``core/webapp/readiness.quick``: its pids and health, no
     # process table) — the one rule, as cheap as the credential check beside it.
     records = [record.read(str(app.id), str(project.id)) for app in apps]

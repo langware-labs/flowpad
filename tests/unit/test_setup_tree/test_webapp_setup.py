@@ -776,22 +776,24 @@ async def test_a_port_held_by_something_that_cannot_be_named_is_the_app_by_its_h
 
 
 @pytest.mark.asyncio
-async def test_an_app_whose_folder_is_gone_reserves_no_port(app, tmp_path, monkeypatch):
-    """Its row outlives its folder until the index drops it; a ghost must not block a live app."""
+async def test_only_an_app_whose_folder_is_here_is_set_up_or_reserves_a_port(tmp_path):
+    """A row outlives its folder until the index drops it, and a nano-app never had one: neither may block a live app."""
     import shutil
 
+    from flow_sdk.api.api_types.identifier import mint_uuid
     from flow_sdk.builtin.faas.micro_app import WebApp
+    from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
 
-    live = app.make(ports={"port": _free()})
-    ghost = app.make(id="a2", at=tmp_path / "ghost", ports={"port": _free()})
+    project, page = mint_uuid(), tmp_path / "page.html"
+    page.write_text("x")
+    for name, where in (("live", {"asset_ref": str(tmp_path / "live")}), ("ghost", {"asset_ref": str(tmp_path / "ghost")}),
+                        ("nano", {"page": str(page), "kind": NANO_KIND})):
+        (tmp_path / name).mkdir()
+        await WebApp(name=name, project_id=project, **where).save()
     shutil.rmtree(tmp_path / "ghost")
 
-    async def rows(_query=None):
-        return [live, ghost]
-
-    monkeypatch.setattr(WebApp, "get_all", rows)
-    assert [row.id for row in await webapp_setup._project_apps("p1")] == [live.id]
-    assert await webapp_setup._project_apps(None) == []
+    assert [row.name for row in await WebApp.with_folder(project)] == ["live"]
+    assert [row.name for row in await WebApp.with_folder(project, "nano")] == await WebApp.with_folder(None) == []
 
 
 @pytest.mark.asyncio

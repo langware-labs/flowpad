@@ -17,6 +17,8 @@ class NanoAppSpec(DataSpec):
     spec_kind: ClassVar[str] = "nano_app"
 
     name: str
+    #: The ``WebApp`` it is, wherever a copy of the file lies. A name and never a proof: anybody can write one.
+    id: str = ""
     title: str = ""
     #: A lucide icon name or an emoji, as the icon picker stores it.
     icon: str = ""

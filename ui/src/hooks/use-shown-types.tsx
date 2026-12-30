@@ -71,7 +71,7 @@ function afterIconChange(rows: OwnIcon[], typeId: { type: string; id: string }, 
   const said = row as Record<string, string | null | undefined> | undefined;
   const icon = said?.[iconFieldOf(typeId.type) ?? ''] || '';
   const icon_pack = said?.icon_pack || '';
-  const path = said?.asset_ref || said?.abs_path || was?.path || '';
+  const path = said?.asset_ref || said?.page || was?.path || '';
   if (icon === (was?.icon ?? '') && (!was || (was.icon_pack === icon_pack && was.path === path))) return rows;
   const others = rows.filter((r) => r !== was);
   return icon ? [...others, { ...typeId, path, icon, icon_pack }] : others;

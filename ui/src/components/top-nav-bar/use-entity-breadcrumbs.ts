@@ -11,7 +11,6 @@ import {
   DataDriver,
   DataSource,
   dataManager,
-  FILE_TYPE,
   Organization,
   PageId,
   Project,
@@ -20,6 +19,7 @@ import {
   User,
   TypeId,
   ViewType,
+  WebApp,
   Wiki,
   WikiEntry,
   WorldViewProjection,
@@ -835,7 +835,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // A wiki word that hasn't resolved yet (or resolves to nothing) is
             // still a wiki word, not an unidentified view — the registry has a
             // glyph for exactly that. `iconForType`, so it moves with TypeInfo.
-            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(FILE_TYPE, { id: nanoApp.typeId.id }) : viewIcon(dock),
+            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(WebApp.type, { id: nanoApp.typeId.id }) : viewIcon(dock),
             iconFor: nanoApp?.typeId,
             pointer: null,
             kind: 'current',

@@ -8,6 +8,9 @@ its web apps are routes of (a route's ``webapp_id`` names this row). Indexing a 
 gives it a ``static`` route on its project's local placement
 (``webapp_placement.place_webapp_locally``); that route is how the app is displayed
 and reached.
+
+An app can also be ONE ``.html`` file (``kind`` is ``NANO_KIND``, ``page`` names the file): a row of its own with no
+folder, made when somebody opens the page (``core/webapp/nano.app_at``), never by the indexer and never placed.
 """
 
 from pathlib import Path
@@ -17,6 +20,7 @@ from typing import ClassVar, List, Literal, Optional
 from pydantic import computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Sharing
+from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
@@ -31,6 +35,9 @@ class WebApp(SetupSkippable, Entity):
     #: The app FOLDER on disk, stamped by the indexer. A plain string, not an
     #: FSRef — same shape as ``Dataset.asset_ref``.
     asset_ref: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: A nano-app's ``.html`` file on this machine. Not ``asset_ref``: the row does not own the path, so a page inside
+    #: a skill's folder is still that skill's file, and the path still opens as the page it is.
+    page: str = APIField(default="", sharing=Sharing.PRIVATE)
     #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE)
     description: Optional[str] = APIField(default=None, description="What the app is, for the asset browser")
@@ -89,9 +96,23 @@ class WebApp(SetupSkippable, Entity):
         so dropping it (``webapp_placement.prune_delivery_rows``) never touches disk."""
         return bool(self.asset_ref)
 
+    @property
+    def is_nano(self) -> bool:
+        return self.kind == NANO_KIND
+
     def on_disk(self) -> bool:
-        """A file-backed app whose folder is gone is a stale row -- never offered, never set up."""
+        """An app whose folder (a nano-app: whose file) is gone is a stale row -- never offered, never set up."""
+        if self.is_nano:
+            return Path(self.page).is_file()
         return not self.is_file_backed() or Path(self.asset_ref).is_dir()
+
+    @classmethod
+    async def with_folder(cls, project_id: Optional[str], name: str = "") -> "List[WebApp]":
+        """A project's apps whose folder is here (by ``name``: that one's) -- what is set up, started and given ports.
+        A row whose folder is gone is only what the index has not dropped yet; a nano-app never has one."""
+        match = {"project_id": str(project_id or ""), **({"name": name} if name else {})}
+        apps = await cls.get_all({"match": match}) if project_id else []
+        return [app for app in apps if app.is_file_backed() and app.on_disk()]
 
     # ── setup: the Setup tab of the app editor ──────────────────────────────
 

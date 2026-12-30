@@ -1036,13 +1036,23 @@ async def prune_delivery_rows() -> int:
     endpoint, written when the app is registered, so such a row is served by
     nothing and names nothing a definition carries. It has no folder, so the
     delete is the row alone.
+
+    A nano-app has no folder either; its row goes, with what this machine kept
+    of it, once its page is gone.
     """
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
     from flow_sdk.core import QueryFilter  # noqa: PLC0415
+    from flow_sdk.core.webapp import record  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import source_unreachable  # noqa: PLC0415
 
-    stale = [app for app in await WebApp.get_all(QueryFilter.by_type(WebApp.get_type())) if not app.asset_ref]
+    def stands(app) -> bool:
+        return bool(app.asset_ref) or (app.is_nano and (app.on_disk() or source_unreachable(app.page)))
+
+    rows = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
+    stale = [app for app in rows if not stands(app)]
     for app in stale:
         await app.delete()
+        record.forget(str(app.id))
     return len(stale)
 
 

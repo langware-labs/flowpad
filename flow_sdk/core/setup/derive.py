@@ -336,10 +336,7 @@ class ProjectTree:
     async def _webapps(self) -> list:
         from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
 
-        apps = await WebApp.get_all({"match": {"project_id": self.pid}})
-        # A row whose folder is gone (an app removed, an old install's path) has nothing to set up here:
-        # left in, each one failed forever and nothing could clear it.
-        return [app for app in apps if app.is_file_backed() and app.on_disk()]
+        return await WebApp.with_folder(self.pid)
 
     def _webapp_node(self, app) -> str:
         node_id = str(app.typeid)

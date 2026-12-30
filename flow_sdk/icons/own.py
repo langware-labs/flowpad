@@ -35,7 +35,8 @@ def icon_field(entity: "Entity") -> str:
     info = SchemaRegistry.get(entity.get_type())
     if info is None or not info.icon_field:
         raise ValueError(f"a {entity.get_type()} has no icon of its own; its tab does")
-    if owner := _SHIPPED.get(getattr(entity, "scope", None) or ""):
+    scope = getattr(entity, "scope", None) or entity._scope_from_path(getattr(entity, "page", ""))
+    if owner := _SHIPPED.get(scope or ""):
         raise ValueError(f"it comes with {owner}, so its icon cannot change; its tab's can")
     return info.icon_field
 
@@ -44,7 +45,6 @@ async def set_icon(entity: "Entity", icon: Optional[str], *, pack: str = "") -> 
     """Make ``icon`` the entity's own icon, in its file when it has one; without ``icon`` it shows its type's again.
     ``pack`` is the pack of an icon that is not here (its typeid); an icon that is here says its own."""
     from flow_sdk.assets.document import DocumentPatch, update_document  # noqa: PLC0415
-    from flow_sdk.builtin.file import nano_app_file  # noqa: PLC0415
     from flow_sdk.core.webapp import nano  # noqa: PLC0415
     from flow_sdk.fs_store.reindex import reparse_entity  # noqa: PLC0415
 
@@ -52,9 +52,9 @@ async def set_icon(entity: "Entity", icon: Optional[str], *, pack: str = "") -> 
     await icons.sync_indexed()
     here = icons.pack_id(icon) if icon else ""
     said = {field: icon or "", PACK_FIELD: f"{FAMILY}-{here}" if here else pack}
-    if entity.get_type() == "file":
-        await asyncio.to_thread(nano.write_manifest, Path(entity.abs_path), said)
-        await nano_app_file(entity.abs_path)
+    if page := getattr(entity, "page", ""):  # a nano-app: its page says it, and from now on which app it is
+        await asyncio.to_thread(nano.write_manifest, Path(page), {"id": entity.id, **said})
+        await nano.app_at(page)
         return
     if getattr(entity, "asset_ref", None):  # its file says it
         main = entity.type_info.body_path_for(Path(str(entity.asset_ref)).resolve())

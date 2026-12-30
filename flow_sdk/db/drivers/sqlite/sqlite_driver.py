@@ -1356,7 +1356,7 @@ class SQLiteDBDriver(DBDriver):
             for info in SchemaRegistry.with_own_icon():
                 icon = f"json_extract(data, '$.{info.icon_field}')"
                 sql = (
-                    f"SELECT id, COALESCE(json_extract(data, '$.asset_ref'), json_extract(data, '$.abs_path')), {icon}, "
+                    f"SELECT id, COALESCE(NULLIF(json_extract(data, '$.asset_ref'), ''), json_extract(data, '$.page')), {icon}, "
                     f"json_extract(data, '$.icon_pack') "
                     f"FROM entities WHERE type = :type AND {icon} <> ''"
                 )
@@ -2222,6 +2222,10 @@ class SQLiteDBDriver(DBDriver):
     async def get_by_id(self, eid: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by ID."""
         return await self.get_by_prop("id", eid, entity_type)
+
+    async def type_of(self, eid: str) -> Optional[str]:
+        async with self._session_ctx(write=False) as session:
+            return (await session.execute(select(EntitySchema.type).where(EntitySchema.id == eid))).scalar_one_or_none()
 
     async def get_by_namespace(self, namespace: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by namespace."""

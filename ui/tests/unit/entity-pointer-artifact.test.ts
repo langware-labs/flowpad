@@ -19,3 +19,15 @@ describe('where an artifact opens', () => {
     expect(buildDockPointer({ type: 'artifact', id: ID }, undefined)?.viewType).toBe(ViewType.WORLDVIEW);
   });
 });
+
+describe('where a web app opens', () => {
+  const app = { type: 'micro_app', id: ID };
+  it('an app that is one page opens as that page', () => {
+    const page = '/w/proj/usage.html';
+    expect(buildDockPointer({ ...app, page }, undefined)).toEqual(DockPointer.forAssetEditor('file', page));
+  });
+
+  it('an app with a folder opens in its editor', () => {
+    expect(buildDockPointer({ ...app, asset_ref: '/w/proj/site' }, undefined)?.pointer).toContain(`micro_app-${ID}`);
+  });
+});

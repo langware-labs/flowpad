@@ -114,6 +114,8 @@ async def resolve_display_target(
             # entity target, and `editorForType('shell')` is undefined — the
             # display would silently fall back to the empty preview.
             return shell_target(entity)
+        if entity.get_type() == "micro_app" and entity.is_nano:
+            return await resolve_display_target(path=entity.page)  # it is its page, wherever that is shown
         if entity.get_type() == "micro_app":
             # An app is not an editable document either: it is RUN. Routed to the
             # app dock so `flow show typeid micro_app-<id>` and a click on the

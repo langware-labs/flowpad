@@ -42,7 +42,7 @@ def _same_question(scope: Scope) -> tuple | None:
     if all(name != _CALLER for name, _ in scope["headers"]):
         return None
     said = frozenset((k, v) for k, v in scope["headers"] if k not in _WHO_ASKS and not k.startswith(b"sec-ch-"))
-    # The page's key as the gate accepted it: it can come in the Referer, and ``app-data`` answers by it.
+    # The page's key as the gate accepted it: it can come in the Referer, and ``nano-app/data`` answers by it.
     # The count last: after a change the same words are another question.
     return scope["path"], scope["query_string"], said, scope.get("state", {}).get("page_state_key"), change_count()
 

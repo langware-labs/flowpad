@@ -5,7 +5,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FlowMessage, fsManager } from '@sdk';
+import { fsManager, WebApp } from '@sdk';
 import { NANO_OPEN_MESSAGE, NANO_SIZE_MESSAGE, nano } from '@sdk/apps/nano';
 import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
 import { NANO_BLOCK_MAX_HEIGHT } from '@src/components/nano-app/NanoFrame';
@@ -24,7 +24,7 @@ describe('nano.start() inside the file', () => {
     document.body.innerHTML = FILE;
     vi.stubGlobal('ResizeObserver', class { observe() {} });
     vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage: post } as unknown as Window);
-    vi.spyOn(FlowMessage, 'appData').mockResolvedValue({ input: null, saved: null });
+    vi.spyOn(WebApp, 'pageData').mockResolvedValue({ input: null, saved: null });
     window.history.replaceState(null, '', '/app.html?state=opened-with-a-key');
   });
   afterEach(() => {
@@ -56,8 +56,8 @@ describe('nano.start() inside the file', () => {
   });
 
   it('opens on what the message its key names carries, and keeps what it saves there', async () => {
-    vi.spyOn(FlowMessage, 'appData').mockResolvedValue({ input: { spec_kind: 'crm.lead', name: 'Ada' }, saved: { rejected: ['a'] } });
-    const keep = vi.spyOn(FlowMessage, 'saveAppData').mockResolvedValue();
+    vi.spyOn(WebApp, 'pageData').mockResolvedValue({ input: { spec_kind: 'crm.lead', name: 'Ada' }, saved: { rejected: ['a'] } });
+    const keep = vi.spyOn(WebApp, 'savePageData').mockResolvedValue();
         const app = await nano.start();
     expect(app.input).toEqual({ kind: 'crm.lead', value: { name: 'Ada' } });
     expect(app.saved).toEqual({ rejected: ['a'] });
@@ -69,7 +69,7 @@ describe('nano.start() inside the file', () => {
     window.history.replaceState(null, '', '/app.html');
     await expect(nano.start()).rejects.toThrow('state key');
     expect(document.querySelector('[data-testid="flowpad-page-error"]')).not.toBeNull();
-    expect(FlowMessage.appData).not.toHaveBeenCalled();
+    expect(WebApp.pageData).not.toHaveBeenCalled();
   });
 });
 
@@ -79,7 +79,7 @@ describe('NanoAppFrame around the file', () => {
     act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: source as MessageEventSource })));
   beforeEach(() => {
     vi.spyOn(fsManager, 'getServeUrl').mockReturnValue('http://backend/fs/serve/app.html');
-    vi.spyOn(FlowMessage, 'appKey').mockResolvedValue(KEY);
+    vi.spyOn(WebApp, 'messageKey').mockResolvedValue(KEY);
     nav.openDock.mockClear();
   });
   afterEach(() => vi.restoreAllMocks());
@@ -88,7 +88,7 @@ describe('NanoAppFrame around the file', () => {
     render(<NanoAppFrame path="/tmp/app.html" messageId="m1" />);
     const frame = screen.getByTestId<HTMLIFrameElement>('nano-app-frame');
     await waitFor(() => expect(frame.src).toContain(`state=${KEY}`));
-    expect(FlowMessage.appKey).toHaveBeenCalledWith('m1');
+    expect(WebApp.messageKey).toHaveBeenCalledWith('m1');
     expect(frame.src).toContain('slot=block');
     say(frame.contentWindow, { type: NANO_SIZE_MESSAGE, height: 120 });
     expect(frame.style.height).toBe('120px');

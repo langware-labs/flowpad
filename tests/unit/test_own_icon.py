@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 
 import flow_sdk.models.entities  # noqa: F401 -- registers the entity classes
-from flow_sdk.builtin.file import nano_app_file
 from flow_sdk.builtin.icon_pack import IconPack
 from flow_sdk.builtin.project import Project
 from flow_sdk.config import default_service_config
 from flow_sdk.core import Entity
+from flow_sdk.core.webapp.nano import app_at
 from flow_sdk.db import get_db_driver
 from flow_sdk.fs_store.resolve import index_one, resolve_asset
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
@@ -83,7 +83,7 @@ async def _again(type_name: str, entity_id: str) -> Entity:
 
 
 def test_every_type_with_an_icon_of_its_own_is_here():
-    with_files = {t.type_name for t in SchemaRegistry._types.values() if t.icon_field} - {"tag", "file"}
+    with_files = {t.type_name for t in SchemaRegistry._types.values() if t.icon_field} - {"tag"}
     assert with_files == set(FILES)
 
 
@@ -121,19 +121,22 @@ async def test_a_nano_app_says_its_icon_in_its_own_page(tmp_path):
     page = tmp_path / "review.html"
     page.write_text('<title>R</title>\n<script type="application/json" id="nano-app">{"name": "r", "mine": "</b>"}</script>\n<p>x</p>'.replace("</b>", "<\\/b>"))
     (tmp_path / "plain.html").write_text("<p>no manifest</p>")
-    assert await nano_app_file(tmp_path / "plain.html") is None
+    assert await app_at(tmp_path / "plain.html") is None
 
-    file, _ = await nano_app_file(page)
-    assert file.project_id == project.id
-    saved = await save_icon(file, SVG, "leaf")
-    file, app = await nano_app_file(page)
-    assert app.icon == file.icon == saved.icon and app.icon_pack == file.icon_pack != ""
-    assert [row for row in await get_db_driver().list_own_icons() if row["id"] == file.id] == [
-        {"id": file.id, "type": "file", "path": file.abs_path, "icon": saved.icon, "icon_pack": app.icon_pack}
+    row, _ = await app_at(page)
+    assert (row.type, row.project_id, row.asset_ref) == ("micro_app", project.id, "")
+    saved = await save_icon(row, SVG, "leaf")
+    row, app = await app_at(page)
+    assert app.icon == row.icon == saved.icon and app.icon_pack == row.icon_pack != ""
+    assert app.id == row.id, "from now on the file says which app it is"
+    assert [own for own in await get_db_driver().list_own_icons() if own["id"] == row.id] == [
+        {"id": row.id, "type": "micro_app", "path": row.page, "icon": saved.icon, "icon_pack": app.icon_pack}
     ]
-    await set_icon(file, None)
-    assert page.read_text() == '<title>R</title>\n<script type="application/json" id="nano-app">{"name": "r", "mine": "<\\/b>"}</script>\n<p>x</p>'
-    assert not (await nano_app_file(page))[0].icon
+    await set_icon(row, None)
+    assert page.read_text() == (
+        '<title>R</title>\n<script type="application/json" id="nano-app">{"name": "r", "mine": "<\\/b>", "id": "%s"}</script>\n<p>x</p>' % row.id
+    )
+    assert not (await app_at(page))[0].icon
 
 
 @pytest.mark.asyncio

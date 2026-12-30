@@ -398,9 +398,8 @@ class Artifact(Entity):
         folder = str(getattr(self, "path", "") or "").rstrip("/")
         if not folder or not project_id:
             return None
-        apps = await WebApp.get_all({"match": {"project_id": str(project_id)}})
-        app = next((a for a in apps if a.asset_ref and (a.asset_ref.rstrip("/") == folder
-                                                       or a.asset_ref.startswith(folder + "/"))), None)
+        apps = await WebApp.with_folder(str(project_id))
+        app = next((a for a in apps if f"{a.asset_ref.rstrip('/')}/".startswith(folder + "/")), None)
         project = await Project.get_by_id(str(project_id)) if app is not None else None
         if project is None:
             return None

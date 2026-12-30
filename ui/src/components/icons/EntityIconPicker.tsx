@@ -2,7 +2,6 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import {
   dataContext,
-  FILE_TYPE,
   MessageAttachment,
   QueryRequest,
   setOwnIcon,
@@ -29,10 +28,8 @@ const SHIPPED = ['system', 'plugin'];
 export function useCanSetIcon(typeId: TypeId | null | undefined): boolean {
   const readOnly = useAssetReadOnly();
   const possible = !!typeId && dataContext.caps.localFiles && !readOnly && !!iconFieldOf(typeId.type);
-  const isPage = typeId?.type === FILE_TYPE; // a nano-app is a file: nothing else is known about it
-  const { data: entity } = useEntity<AnyEntity>(possible && !isPage ? typeId : null);
+  const { data: entity } = useEntity<AnyEntity>(possible ? typeId : null);
   if (!possible) return false;
-  if (isPage) return true;
   const at = entity as { scope?: string | null; asset_ref?: string | null; remote?: boolean } | null;
   // One that is only on the hub has no file here to say it.
   return !!at && !SHIPPED.includes(at.scope ?? '') && (!!at.asset_ref || !at.remote);

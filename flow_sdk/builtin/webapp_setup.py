@@ -218,7 +218,7 @@ async def app_named(name_or_id: str, project_id: str = ""):
         found = None
     if found is not None:
         return found
-    rows = [row for row in await WebApp.get_all({"name": bare}) if row.asset_ref and Path(row.asset_ref).is_dir()]
+    rows = [row for row in await WebApp.get_all({"name": bare}) if row.is_file_backed() and row.on_disk()]
     if project_id:
         rows = [row for row in rows if str(row.project_id) == str(project_id)]
     # Several apps by that name and nothing to tell them apart: none — never the first one found anywhere.
@@ -453,18 +453,12 @@ def _declared(serving) -> Optional[app_ports.Declared]:
     return app_ports.Declared(port.port, port.required) if port is not None else None
 
 
-async def _project_apps(project_id) -> list:
-    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
-
-    apps = await WebApp.get_all({"match": {"project_id": project_id}}) if project_id else []
-    # An app whose folder is gone declares nothing: its row is only what the index has not dropped yet.
-    return [app for app in apps if app.asset_ref and Path(app.asset_ref).is_dir()]
-
-
 async def _other_apps(app) -> list:
     """The other web apps of this app's project — their declared ports are not this app's to take.
     A port an app of ANOTHER project declares is not reserved ahead; it is met live, as any holder is."""
-    return [other for other in await _project_apps(app.project_id) if str(other.id) != str(app.id)]
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    return [other for other in await WebApp.with_folder(app.project_id) if str(other.id) != str(app.id)]
 
 
 #: ``(who declares it, its process name, what it declares)`` for every declaring process of an app.
@@ -532,8 +526,10 @@ async def where(app, serving) -> app_ports.PortAnswer:
 
 async def app_declaring(port: int, project_id):
     """The web app of ``project_id`` one of whose processes declares ``port``, or None."""
-    for app in await _project_apps(project_id):
-        if app.asset_ref and any(declared.port == port for _who, _name, declared in _declared_by(app)):
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    for app in await WebApp.with_folder(project_id):
+        if any(declared.port == port for _who, _name, declared in _declared_by(app)):
             return app
     return None
 
