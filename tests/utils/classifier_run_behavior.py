@@ -11,14 +11,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import sys
 from pathlib import Path
 
 from flow_sdk.stream_inbox.classification import review_app
 
 CTL = review_app().parent / "scripts" / "stream_inbox_ctl.py"
-_RECEIPT = re.compile(r"exactly this path:\s*\n\s*(\S[^\n]*)")
 
 
 def _conversations(found) -> list[str]:
@@ -42,7 +40,7 @@ async def run_ctl(turn, script: Path, *args: str, env: dict[str, str] | None = N
 
 
 async def classifier_run(turn) -> str:
-    receipt = _RECEIPT.search(turn.prompt)
+    receipt = turn.result_path
     if receipt is None or "stream-inbox-classifier" not in turn.prompt:
         return f"Mock reply: {turn.prompt}"
 
@@ -64,10 +62,10 @@ async def classifier_run(turn) -> str:
                      "action": "keep" if read["before"] == proposed else "change" if read["before"] else "apply"})
     value = {"root": root, "conversations": rows, "tree_changes": [
         {"op": "added", "tag": new, "meaning": "Asks for a product demo", "reason": "No tag fits a demo request.", "asked_by": 1}]}
-    proposal = turn.write(Path(receipt.group(1).strip()).with_name("proposal.json"), json.dumps(value))
+    proposal = turn.write(receipt.with_name("proposal.json"), json.dumps(value))
     await ctl("check", str(proposal))
     await ctl("validate", str(proposal))
     ref = (await ctl("submit", str(proposal)))["ref"]
-    turn.write(receipt.group(1).strip(), json.dumps({
+    turn.write(receipt, json.dumps({
         "status": "done", "summary": f"Classified {len(rows)} conversations.", "data": {"value": {"ref": ref, "conversations": len(rows)}}}))
     return f"{len(rows)} conversations, 1 tree change: added {new}."

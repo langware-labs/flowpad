@@ -749,8 +749,10 @@ async def _start_fsop_watcher() -> None:
         from flow_sdk.builtin.tag_triggers import start_tag_triggers
 
         await start_tag_triggers()
+        from flow_sdk.stream_inbox import filing_trigger
         from flow_sdk.stream_inbox.message_tags import reconcile as reconcile_message_processing
 
+        filing_trigger.start()   # first: an automation the restart picks up waits for its message's project
         await reconcile_message_processing()
         # Arm graph-level flow subscriptions (flow-events phase 5).
         from flow_sdk.graph_workflow_manager import get_graph_workflow_manager
@@ -802,9 +804,6 @@ async def _start_transcript_streamer() -> None:
         from flow_sdk.builtin.agentic_process import recap_trigger
 
         await recap_trigger.start()
-        from flow_sdk.stream_inbox import filing_trigger
-
-        filing_trigger.start()
         print("  Transcript streamer: started")
     except Exception:
         logging.getLogger(__name__).exception("Transcript streamer: failed to start")

@@ -1,9 +1,10 @@
 """When a message is tagged, its conversation is filed: a project, and the earlier conversation it belongs under.
 
 ``note`` is called from the one place a message's classification settles. It only schedules: the
-agent takes seconds, and neither the tag write nor the message's automations wait for it. Modelled
-on the session recap's trigger (``builtin/agentic_process/recap_trigger``), whose launch rules it
-shares: the small model on Claude's own sign-in, a folder outside every project, nothing left behind.
+agent takes seconds, and the tag write does not wait for it. An automation that starts an agent does
+(``project_for``): its session belongs to the project. Modelled on the session recap's trigger
+(``builtin/agentic_process/recap_trigger``), whose launch rules it shares: the small model on Claude's
+own sign-in, a folder outside every project, nothing left behind.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ _log = logging.getLogger(__name__)
 
 #: Filing agents running at once: a burst of mail queues, it does not fan out.
 MAX_RUNS = 3
+#: One reply from the small model. An automation can be waiting for it.
+TIMEOUT_SECONDS = 120.0
 
 #: conversation id -> its run. One run per conversation, however many of its messages are tagged meanwhile.
 _RUNS: dict[str, asyncio.Task] = {}
@@ -44,12 +47,27 @@ async def stop() -> None:
     await asyncio.gather(*runs, return_exceptions=True)
 
 
-def note(message_id: str, conversation_id: str | None) -> None:
+def note(message) -> None:
     """A message's classification succeeded: file its conversation, unless a run for it is already on."""
+    conversation_id = message.conversation_id
     if _slots is None or not conversation_id or conversation_id in _RUNS:
         return
-    toplog.log("filing", "filing scheduled message=%s conversation=%s running=%d", message_id, conversation_id, len(_RUNS))
-    _RUNS[conversation_id] = create_detached_task(_run(message_id, conversation_id), name=f"filing-{conversation_id[:8]}")
+    toplog.log("filing", "filing scheduled message=%s conversation=%s running=%d", message.id, conversation_id, len(_RUNS))
+    _RUNS[conversation_id] = create_detached_task(_run(message), name=f"filing-{conversation_id[:8]}")
+
+
+async def project_for(message) -> str | None:
+    """The project of the message's conversation, once it is known: the one it has, the one it links to, or the
+    one filing gives it (a run under way is joined, else started). "" when none can be found; None when filing
+    is not running (the server is stopping), so nobody can say yet."""
+    from flow_sdk.stream_inbox.filing import file_by_link, project_of  # noqa: PLC0415
+
+    if project := await file_by_link(message):
+        return project
+    note(message)
+    if run := _RUNS.get(message.conversation_id):
+        await asyncio.wait({run})
+    return await project_of(str(message.conversation_id or "")) or (None if _slots is None else "")
 
 
 async def _ask(message, conversation, owner: str):
@@ -79,6 +97,7 @@ async def _ask(message, conversation, owner: str):
             prompt=context.prompt,
             name="Message filing",
             workdir=workdir,
+            timeout_seconds=TIMEOUT_SECONDS,
             on_status=lambda progress: executors.add(progress.executor) if progress.executor else None,
             # Never the prompt: it carries other people's words.
             remember_prompt=False,
@@ -96,24 +115,23 @@ async def _ask(message, conversation, owner: str):
             await forget_agent(executor)
 
 
-async def _run(message_id: str, conversation_id: str) -> None:
+async def _run(message) -> None:
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-    from flow_sdk.stream_inbox.filing import apply, fileable  # noqa: PLC0415
-    from flow_sdk.stream_inbox.projection import default_owner, owner_of  # noqa: PLC0415
+    from flow_sdk.stream_inbox.filing import apply, file_by_link, fileable, in_own_stream_inbox  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
-    slots, t0 = _slots, time.monotonic()
+    slots, t0, conversation_id = _slots, time.monotonic(), message.conversation_id
     try:
         if slots is None:
             return
+        await file_by_link(message)
         async with slots:
             message, conversation, owner = await asyncio.gather(
-                FlowMessage.get_by_id(message_id), Conversation.get_by_id(conversation_id), default_owner())
-            # Only the person's own inbox is grouped (an agent's inbox is its own), and a conversation
-            # that is already a parent stays one: a group has one level.
+                FlowMessage.get_by_id(message.id), Conversation.get_by_id(conversation_id), default_owner())
+            # A conversation that is already a parent stays one: a group has one level.
             if (
-                message is None or owner is None or not fileable(conversation) or conversation.system
-                or await owner_of(conversation, local_owner=owner) != owner
+                message is None or not fileable(conversation) or not await in_own_stream_inbox(conversation, owner)
                 or await Conversation.get_one({"parent_conversation_id": conversation_id}) is not None
             ):
                 toplog.log("filing", "filing skip conversation=%s", conversation_id)

@@ -1,19 +1,24 @@
 """Filing a newly arrived message: its project, and the earlier conversation on the same matter.
 
-Three plain steps around one small-model call (``filing_trigger`` makes the call): build what the
-``message-filing`` agent reads — the message, the person's conversations of the last week, their
-current projects — read its answer, and apply it. Only a ``high`` confidence answer changes
-anything, a project a conversation already has is never replaced, and a conversation is filed once.
+A message that links to one repository that is a project here is about that project: ``file_by_link``
+says so with no model. Everything else is three plain steps around one small-model call
+(``filing_trigger`` makes the call): build what the ``message-filing`` agent reads — the message, the
+person's conversations of the last week, their current projects — read its answer, and apply it. Only
+a ``high`` confidence answer changes anything, a project a conversation already has is never
+replaced, and a conversation is filed once.
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, NamedTuple, Optional
+from urllib.parse import urlsplit
 
 from flow_sdk.llm_index.sizes import clip_line
 from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
+from flow_sdk.utils.loop_locks import SharedReads, keyed_loop_lock, new_registry
 from flow_sdk.utils.serialization import iso_to_utc
 
 if TYPE_CHECKING:
@@ -28,6 +33,98 @@ PROJECT_ACTIVE = timedelta(days=30)
 MAX_CONVERSATIONS = 150
 _SNIPPET = 90
 _MESSAGE_CHARS = 2000
+_LINK = re.compile(r"https?://[^\s<>\"'()\[\]]+")
+_linking = new_registry()
+_reading = SharedReads()
+
+
+async def project_of(conversation_id: str) -> str:
+    """The project a conversation is filed under, its own or that of the one it is grouped under; "" for none."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+    conversation = await Conversation.get_by_id(conversation_id) if conversation_id else None
+    if conversation is not None and not conversation.project_id and conversation.parent_conversation_id:
+        conversation = await Conversation.get_by_id(conversation.parent_conversation_id)
+    return str(getattr(conversation, "project_id", None) or "")
+
+
+async def in_own_stream_inbox(conversation: Optional["Conversation"], owner) -> bool:
+    """Whether the conversation is in the person's own Stream Inbox: an agent's is its own."""
+    from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
+
+    return (conversation is not None and owner is not None and not conversation.system
+            and await owner_of(conversation, local_owner=owner) == owner)
+
+
+def _page(url: str) -> str:
+    """A web address as compared: host and path, with no credentials, query or ``.git``."""
+    parts = urlsplit(url)
+    return f"{parts.netloc.rpartition('@')[2]}{parts.path}".casefold().rstrip("/").removesuffix(".git")
+
+
+def _repository_page(remote: str) -> str:
+    """The web page of a repository, from the address its checkout was cloned from; "" when it has none."""
+    from flow_sdk.utils.git_identity import git_origin_clone_url, parse_git_origin_url  # noqa: PLC0415
+
+    if remote.startswith(("https://", "http://")):
+        return _page(remote)
+    parsed = parse_git_origin_url(remote)
+    return _page(git_origin_clone_url(*parsed)) if parsed and parsed[0] != "file" else ""
+
+
+async def _checkouts() -> list[tuple[str, str]]:
+    """Each project here that is a checkout, as its repository's page and its id, the one used last first."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.config import is_hidden_project  # noqa: PLC0415
+    from flow_sdk.utils.git import checkout_origin  # noqa: PLC0415
+
+    rows = await Project.get_all_rows(["fs_storage_mount_path", "last_active_at", "scratch", "system"])
+    rows.sort(key=lambda row: row["last_active_at"] or 0, reverse=True)
+
+    def read() -> list[tuple[str, str]]:
+        return [
+            (page, str(row["id"])) for row in rows
+            if not row["scratch"] and (page := _repository_page(checkout_origin(row["fs_storage_mount_path"] or "")))
+            and not is_hidden_project(row["fs_storage_mount_path"], bool(row["system"]))
+        ]
+
+    return await asyncio.to_thread(read)
+
+
+async def linked_project(message: "FlowMessage") -> str:
+    """The one project here whose repository the message links to, by its own address or in its text; "" when
+    it links to none, or to several. Of two checkouts of one repository, the one used last."""
+    links = {_page(link.rstrip(".,;:!?")) for link in _LINK.findall(f"{message.origin_url} {message.text or ''}")}
+    links = {link for link in links if link.count("/") > 1}   # a repository is at least host/owner/name
+    if not links:
+        return ""
+    found: dict[str, str] = {}
+    for page, project in await _reading.get("checkouts", _checkouts):
+        if any(f"{link}/".startswith(f"{page}/") for link in links):
+            found.setdefault(page, project)
+    return next(iter(found.values())) if len(found) == 1 else ""
+
+
+async def file_by_link(message: "FlowMessage") -> str:
+    """Put the message's conversation in the project it links to, when it has none. Returns the project it is
+    in now, "" for none. The earlier conversation it belongs under stays the filing agent's question."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
+
+    conversation_id = str(message.conversation_id or "")
+    async with keyed_loop_lock(_linking, conversation_id):   # its messages arrive together: one looks, the rest read
+        if project := await project_of(conversation_id):
+            return project
+        if not (project := await linked_project(message)):
+            return ""
+        owner = await default_owner()
+        async with Conversation.held(conversation_id) as stored:
+            if not await in_own_stream_inbox(stored, owner):
+                return ""
+            if not stored.project_id:
+                stored.project_id = project
+                await stored.save(str(owner))
+            return str(stored.project_id)
 
 
 class FilingContext(NamedTuple):
@@ -123,12 +220,12 @@ def _project_line(short: str, project, git: str) -> str:
 async def build_context(message: "FlowMessage", conversation: "Conversation", owner: str) -> FilingContext:
     """Everything the agent reads, in one prompt: there is nothing for it to open."""
     from flow_sdk.stream_inbox.message_tags import message_context  # noqa: PLC0415
-    from flow_sdk.utils.git import git_remote_url  # noqa: PLC0415
+    from flow_sdk.utils.git import checkout_origin  # noqa: PLC0415
 
     now = datetime.now(timezone.utc)
     rows = await _earlier_conversations(owner, conversation, now)
     projects = await _current_projects({str(r["project_id"]) for r in rows if r.get("project_id")}, now)
-    gits = await asyncio.gather(*(asyncio.to_thread(git_remote_url, p.fs_storage_mount_path or "") for p in projects))
+    gits = await asyncio.to_thread(lambda: [checkout_origin(p.fs_storage_mount_path or "") for p in projects])
     state = (await message_context(message)).message
     project_ids = {f"P{i + 1}": str(p.id) for i, p in enumerate(projects)}
     conversation_ids = {f"C{i + 1}": str(r["id"]) for i, r in enumerate(rows)}
@@ -139,7 +236,8 @@ async def build_context(message: "FlowMessage", conversation: "Conversation", ow
         + "\n</projects>\n\n<conversations>\nid | started | channel | people | title | tags | latest line\n"
         + "\n".join(_conversation_line(short, r) for short, r in zip(conversation_ids, rows))
         + "\n</conversations>\n\n<message>\n"
-        f"channel: {state.channel}\nfrom: {state.sender}\nsubject: {state.subject or conversation.title or ''}\n"
+        f"channel: {state.channel}\nlink: {message.origin_url or '-'}\nfrom: {state.sender}\n"
+        f"subject: {state.subject or conversation.title or ''}\n"
         f"tags: {', '.join(message.tags or []) or '-'}\ntext:\n{_line(state.text, _MESSAGE_CHARS)}\n</message>\n\n"
         'Answer with the JSON object only: {"project": "P… or null", "duplicate_of": "C… or null", '
         '"confidence": "high|low", "reason": "..."}'

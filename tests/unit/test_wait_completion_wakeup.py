@@ -4,7 +4,8 @@ import time
 import pytest
 
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess, register_prompt_task
+from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess, build_run_result, register_prompt_task
+from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 from tests.utils.session_status import set_status
 
 
@@ -34,3 +35,19 @@ async def test_cancelling_wait_preserves_worker_task():
     assert not task.cancelled()
     gate.set()
     await task
+
+
+@pytest.mark.asyncio
+async def test_a_killed_worker_ends_the_wait_and_is_no_success(monkeypatch):
+    """Its transcript stays mid-turn for good, so only the row says that the turn is over."""
+    process = AgenticProcess(worker_type='claude_code', pty_mode=False)
+    monkeypatch.setattr(AgenticProcess, '_discover_status_from_transcript', lambda _self: WorkerStatus.WORKING)
+
+    async def killed():
+        await asyncio.sleep(0)
+        set_status(process, ss.interrupted(ss.CUT_BY_PROCESS))
+
+    register_prompt_task(str(process.id), asyncio.create_task(killed()))
+    await asyncio.wait_for(process.wait(), 1)
+    result = await build_run_result(process)
+    assert not result.ok and 'interrupted' in result.detail

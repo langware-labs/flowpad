@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import json
-import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +15,7 @@ from flow_sdk.cloud_client import auth_state
 from flow_sdk.core.compute import it_session
 from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 from flow_sdk.server.routes import it_session as route
+from tests.utils.mock_worker import result_path_in
 
 SECRET = "gate-secret-for-the-hub"
 _STUDENT = {"id": "1", "type": "user", "typeid": "user-1", "email": "student@example.com"}
@@ -42,10 +42,6 @@ def box(tmp_path, monkeypatch):
     return SimpleNamespace(settings=settings, login=login, project=tmp_path / "project")
 
 
-def _receipt_path(prompt: str) -> Path:
-    return Path(re.search(r"exactly this path:\s+(\S+)", prompt).group(1))
-
-
 def _launch(box, receipt, launched, *, hold: asyncio.Event | None = None):
     """The process-launch edge: a real AgenticProcess row, a records folder and a transcript, like a run makes."""
 
@@ -60,7 +56,7 @@ def _launch(box, receipt, launched, *, hold: asyncio.Event | None = None):
         if hold is not None:
             await hold.wait()
         if receipt is not None:
-            _receipt_path(kwargs["prompt"]).write_text(json.dumps(receipt))
+            result_path_in(kwargs["prompt"]).write_text(json.dumps(receipt))
         return PromptResult.satisfied("ran", text="the agent's reply", executor=executor)
 
     return launch

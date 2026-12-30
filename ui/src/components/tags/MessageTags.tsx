@@ -246,7 +246,7 @@ const FAILED = ['failed', 'interrupted'];
 const PENDING = ['queued', 'running'];
 const NO_TAGS: string[] = [];
 /** The statuses a run can be started again from in the tag menu (`run_again`, Python side). */
-const ENDED = ['succeeded', ...FAILED];
+const ENDED = ['succeeded', 'skipped', ...FAILED];
 
 /** An entry that has run has a run to open; queued, cancelled and skipped ones do not. */
 const hasRun = (entry: Pick<AutomationRow, 'run_id' | 'status'>) =>
@@ -535,6 +535,7 @@ export function AutomationRunList({
     queued: t`Scheduled`,
     running: t`Running`,
     failed: t`Failed`,
+    skipped: t`Skipped`,
   };
   // D1: a row opens its run; one that has not run yet opens the automation.
   const open = (entry: AutomationRow) =>
@@ -581,10 +582,13 @@ export function AutomationRunList({
             >
               <Zap className="size-3 shrink-0 text-primary" />
               <span
-                className="line-clamp-2 min-w-0 flex-1 first-letter:uppercase"
+                className="min-w-0 flex-1"
                 title={ago ? `${name}\n${t`Started by the ${entry.tag} tag · ${ago}`}` : name}
               >
-                {does || name}
+                <span className="line-clamp-2 first-letter:uppercase">{does || name}</span>
+                {entry.status === 'skipped' && entry.error && (
+                  <span className="block text-[11px] text-muted-foreground">{entry.error}</span>
+                )}
               </span>
             </button>
             {entry.status === 'not_run' && onRun && (
@@ -919,7 +923,7 @@ function MessageTagStrip({ message }: { message: FlowMessage }) {
                       {entry.error}
                     </p>
                   )}
-                  {entry.tag && FAILED.includes(entry.status) && (
+                  {entry.tag && ['skipped', ...FAILED].includes(entry.status) && (
                     <button
                       type="button"
                       className="me-3 mt-1 underline"

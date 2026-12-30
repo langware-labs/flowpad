@@ -45,7 +45,7 @@ async def _seed():
 
 
 async def test_the_page_runs_in_order_as_one_session(initialize_test_db, decision_double, mock_driver, tmp_path, monkeypatch):
-    driver = mock_driver(lambda turn: "Drafted the reply in the conversation.")
+    driver = mock_driver(lambda turn: turn.report() or "Drafted the reply in the conversation.")
     monkeypatch.chdir(tmp_path)
     item = await _seed()
     ns = await run_page("stream-inbox-automations.md", {"item": item}, until="## 9.")

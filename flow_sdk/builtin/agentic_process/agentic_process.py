@@ -110,6 +110,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     USER_INPUT_TOOLS,
     StatusDetail,
     WorkerStatus,
+    is_running,
     is_turn_over,
     running_background_tasks,
     wakes_the_agent,
@@ -867,6 +868,8 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
     status_enum = proc.fetch_worker_status()
     if status_enum is None:
         status_enum = WorkerStatus.ERROR if ss.family(proc.status) == "error" else WorkerStatus.IDLE
+    if is_running(status_enum) and ss.is_interrupted(proc.status):
+        status_enum = WorkerStatus.INTERRUPTED  # killed mid-turn: its transcript never says so
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
@@ -3368,7 +3371,9 @@ class AgenticProcess(Entity):
                     on_status(worker_status)
                 except Exception:  # noqa: BLE001
                     logger.debug("wait() status observer failed", exc_info=True)
-            if is_turn_over(worker_status) and not is_turn_busy(self, worker_status):
+            # A worker that was killed leaves its transcript mid-turn for good: the row says how it ended.
+            over = is_turn_over(worker_status) or ss.is_interrupted(self.status)
+            if over and not is_turn_busy(self, worker_status):
                 return
             if ss.is_session_error(self.status):
                 return

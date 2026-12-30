@@ -41,6 +41,12 @@ pytestmark = [
 SHIPPED_OPS = Path(flow_sdk.__file__).parent / "system_projects/flowpad_assistant/agentic-assets/compute_op"
 
 
+def _drafts(turn) -> str:
+    """The agent's turn: it says the work was done, and its answer is what a person reads."""
+    turn.report("Wrote a draft.")
+    return "Drafted."
+
+
 async def _source() -> DataSource:
     source = DataSource(
         provider="agent",
@@ -144,7 +150,7 @@ async def test_caught_runs_the_wizard_with_the_message_as_the_agents_input(
     def behavior(turn):
         seen["files"] = turn.listdir(turn.input_dir)
         seen["body"] = "".join(turn.read(turn.input_dir / f) for f in seen["files"])
-        return "Drafted."
+        return _drafts(turn)
 
     driver = mock_driver(behavior)
     source, agent = await _source(), await _agent()
@@ -180,7 +186,7 @@ async def test_caught_runs_the_wizard_with_the_message_as_the_agents_input(
 
 
 async def test_caught_works_in_the_project_the_conversation_is_filed_under(initialize_test_db, decision_double, mock_driver):
-    mock_driver(lambda turn: "Drafted.")
+    mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await _rule(source, agent)
     item, fm = await _message(source, "I see two charges of $49 on my card, please refund one.")
@@ -210,7 +216,7 @@ async def test_a_prompt_then_archive_posts_the_answer_and_the_conversation_stays
         return ComputeOp(name=name, asset_ref=str(SHIPPED_OPS / name))
 
     monkeypatch.setattr(ComputeOp, "by_name", classmethod(shipped))
-    mock_driver(lambda turn: "Drafted.")
+    mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await _rule(source, agent)
     rule.then = {
@@ -246,7 +252,7 @@ async def test_a_rule_that_reports_to_automations_posts_in_its_own_conversation(
 ):
     from flow_sdk.builtin.conversation import Conversation
 
-    mock_driver(lambda turn: "Drafted.")
+    mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await _rule(source, agent)
     rule.report_to = "automations"
@@ -314,7 +320,7 @@ async def test_the_storm_guard_sits_before_the_gate(initialize_test_db, decision
 
 
 async def test_run_once_on_a_message_is_a_test_run(initialize_test_db, decision_double, mock_driver):
-    mock_driver(lambda turn: "Drafted.")
+    mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await _rule(source, agent, enabled=False)
     _, fm = await _message(source, "Please refund the duplicate charge.")
@@ -354,7 +360,7 @@ async def test_decide_on_and_the_try_list_record_nothing(initialize_test_db, dec
 
 async def test_a_teammates_flowpad_message_is_asked_about(initialize_test_db, decision_double, mock_driver):
     """A person-sender is "own" only when it is us: a teammate in a Flowpad conversation is caught."""
-    mock_driver(lambda turn: "Drafted.")
+    mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await _rule(source, agent)
     item, fm = await _message(source, "Charged twice, refund please.", sent_by=str(uuid.uuid4()))
@@ -374,7 +380,7 @@ async def test_a_flowpad_conversation_message_fires_an_any_channel_rule(
     """The hub bridge's announcement (``emit_conversation_message_tag``) reaches a rule on any channel."""
     from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag
 
-    mock_driver(lambda turn: "Drafted.")
+    mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await Trigger.on_message(
         catch="asks for a refund or disputes a charge", sources=[], agent=agent, prompt="Draft the reply."

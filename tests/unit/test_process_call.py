@@ -1,8 +1,6 @@
 """A call on a message (``process_call_spec``) and its run (``core/compute/process_call``)."""
 
 import json
-import re
-from pathlib import Path
 
 import pytest
 
@@ -15,17 +13,14 @@ from flow_sdk.schema.data_spec.process_call_spec import (
     process_call_in,
 )
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, PromptResult, ReturnedValue
-
-
-def _receipt_path(prompt: str) -> Path:
-    return Path(re.search(r"exactly this path:\s+(\S+)", prompt).group(1))
+from tests.utils.mock_worker import result_path_in
 
 
 def _fake_launch(receipt, calls):
     async def launch(**kwargs):
         calls.append(kwargs)
         if receipt is not None:
-            _receipt_path(kwargs["prompt"]).write_text(json.dumps(receipt))
+            result_path_in(kwargs["prompt"]).write_text(json.dumps(receipt))
         return PromptResult.satisfied("ran", text="the agent's whole reply", executor="agentic_process-x")
 
     return launch

@@ -211,7 +211,7 @@ async def then(input: PreparedAutomation, *, context) -> ReturnedValue:
         subject = for_target(input.subject_target)
         inputs[input.scope_key] = input.state
         if subject is not None:
-            about = {"workdir": await subject.workdir(input.state), "brief": subject.brief(input.state)}
+            about = {"project_id": await subject.project_id(input.state), "brief": subject.brief(input.state)}
             launch = subject.launch_context(input.state)
             verdict = input.verdict
             inputs[LAUNCH_KEY] = launch.model_copy(

@@ -1198,6 +1198,11 @@ class FlowMessage(Entity):
         return self.body_status in (BodyStatus.UPLOADING, BodyStatus.FAILED)
 
     @property
+    def origin_url(self) -> str:
+        """Where the message is on its channel (a comment on a pull request, a mail), or ""."""
+        return str(getattr(self.origin, "url", None) or "")
+
+    @property
     def written_here(self) -> bool:
         """A message this machine wrote — sent, or composed signed out to send later."""
         return bool(self.outbound or self.delivery_status == DeliveryStatus.PENDING_SEND.value)
@@ -1621,6 +1626,7 @@ class FlowMessage(Entity):
             "reply_to_id": self.reply_to_id,
             "thread_id": self.thread_id,
             "text": self.text or "",
+            "link": self.origin_url,
             "attachments": out_atts,
             "body_downloaded": state["body_downloaded"],
             "unpacked_dir": str(unpacked) if unpacked else None,

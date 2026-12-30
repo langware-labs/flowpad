@@ -93,7 +93,9 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   fire's scope: the subject's state under its key (`MESSAGE`), the `LaunchContext` the agent step
   stamps (the session keyed to the conversation, the message as a chip, what the rule decided
   under `context_data["automation"]`), the envelope under `EVENT`. The state is in scope only
-  when a gate caught one: a `then` with no gate runs its agent with no input. A rule with a
+  when a gate caught one: a `then` with no gate runs its agent with no input. An agent's session belongs to
+  the project of what the fire is about (`DecisionSubject.project_id`: a message's conversation's), else to the
+  rule's, the first that has a folder on this machine, and runs in that project's folder with its packages. A rule with a
   `then` runs that instead of `actions`. A `run_script` (in `then` or in the legacy `actions`) may
   be PROJECT-RELATIVE (`agentic-assets/trigger/<name>/run.sh`): it resolves under the rule's
   project folder, so a rule checked into a project runs the same on every clone; an absolute path
@@ -101,6 +103,9 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   or it fires for every dataset write on the machine: `"tag": {"on": "dataset.rows.changed", "scope": ["kind:--acme--.crm.task"]}` — the event's scope carries the row kind, which is the same on every
   clone. (`"target": "dataset:<id>"` — the row's `tag_target` — also works, but a dataset's id is one
   machine's, so it cannot be checked in.)
+- **An agent says whether it did the work.** An agent that declares no `output` is asked for a result file
+  (`launch_with_outcome`, `core/compute/process_call.py`): "could not", or no file, is a failed run with the agent's own
+  sentence, and so is an agent that was killed. Its final message is still what is posted.
 - **A script that fails is a failed run.** In `then` a failing step is the run's `error`; in the legacy
   `actions` an answer that did not reach its goal (a non-zero exit, a script stopped at its budget, a
   script that is not on disk) is too — `errors` on the row and `trigger.failed` on the bus. A place

@@ -10,8 +10,7 @@ Flowpad conversation is a person too — only OUR user ids are "own".
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar
 
 from flow_sdk.automations.decision_subjects import NotCaught
 from flow_sdk.schema.data_spec.compute_op_spec import LaunchContext
@@ -59,14 +58,11 @@ class MessageSubject:
             target_typeid_str=f"conversation-{state.conversation_id}" if state.conversation_id else "",
         )
 
-    async def workdir(self, state: MessageState) -> Optional[Path]:
-        """The project folder the message's conversation is filed under, when it has one here."""
-        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
-        from flow_sdk.builtin.remote_worker_session import project_folder  # noqa: PLC0415
+    async def project_id(self, state: MessageState) -> str:
+        """The project the message's conversation is filed under, or ""."""
+        from flow_sdk.stream_inbox.filing import project_of  # noqa: PLC0415
 
-        conversation = await Conversation.get_by_id(state.conversation_id) if state.conversation_id else None
-        folder = await project_folder(getattr(conversation, "project_id", None))
-        return Path(folder) if folder else None
+        return await project_of(state.conversation_id)
 
     def brief(self, state: MessageState) -> str:
         """Which message started the run and how to read it, with the read commands a manual start from

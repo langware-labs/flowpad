@@ -1,14 +1,19 @@
 """Filing a conversation: only a sure answer changes it, once, and a person's own placing stays."""
 
+import subprocess
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.conversation import Conversation
+from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.project import Project
 from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
+from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.stream_inbox import filing
 from flow_sdk.stream_inbox.filing import FilingContext, apply, filing_from_reply
+from tests.unit._project_names import unique_project_name
 
 
 async def _conversation(owner: str, **fields) -> Conversation:
@@ -80,3 +85,31 @@ async def test_only_a_conversation_that_began_earlier_is_offered_even_on_the_sam
     earlier, new, later = [await _conversation(owner, created_date=noon + timedelta(minutes=m)) for m in (-1, 0, 1)]
     offered = {row["id"] for row in await filing._earlier_conversations(owner, new, noon)}
     assert str(earlier.id) in offered and str(later.id) not in offered
+
+
+async def test_a_message_that_links_to_one_repository_is_in_its_project(owner, tmp_path):
+    host = f"git.{mint_uuid()[:8]}.test"
+    names = {}   # look-alike names, and one repository checked out twice
+    for name, remote, used in (("app", f"https://{host}/acme/app.git", 1), ("app-hub", f"git@{host}:acme/app-hub.git", 1),
+                               ("old", f"https://{host}/acme/site", 1), ("new", f"https://token@{host}/acme/site.git", 2)):
+        subprocess.run(["git", "init", "-q", tmp_path / name], check=True)
+        subprocess.run(["git", "-C", tmp_path / name, "config", "remote.origin.url", remote], check=True)
+        project = Project(name=unique_project_name(name), fs_storage_mount_path=str(tmp_path / name), last_active_at=used)
+        await project.save()
+        names[str(project.id)] = name
+
+    for text, url, expected in (
+        (f"please look at https://{host}/acme/app/pull/7.", "", "app"),
+        ("", f"https://{host}/acme/app/pull/7#comment-1", "app"),   # the channel's own address, nothing in the text
+        (f"(https://{host}/Acme/App-Hub/pull/7)", "", "app-hub"),
+        (f"https://{host}/acme/site", "", "new"),                   # of two checkouts, the one used last
+        (f"https://{host}/acme/app/pull/7 and https://{host}/acme/app-hub/pull/9", "", ""),
+        (f"https://{host}/acme/application and https://{host}/acme", "", ""),
+        ("no link", "", ""),
+    ):
+        conversation = await _conversation(owner)
+        message = FlowMessage(text=text, conversation_id=str(conversation.id),
+                              origin=CloudOrigin(kind="chan", namespace="a", key=mint_uuid(), url=url) if url else None)
+        assert names.get(await filing.file_by_link(message), "") == expected, text or url
+        stored = await _stored(conversation)
+        assert names.get(stored.project_id, "") == expected and stored.filing is None   # grouping: still the agent's to say

@@ -219,10 +219,16 @@ When a message's classification succeeds (`message_tags.process_message`), `fili
 schedules one run of the `message-filing` agent for its conversation: the small model on Claude's own
 sign-in, one JSON reply, no tool, in the instance's runs folder, deleted afterwards — the session
 recap's launch rules (`builtin/agentic_process/recap_trigger`). It follows the classifier's switch:
-no classification, no filing. At most three run at once.
+no classification, no filing. At most three run at once, two minutes each.
 
+* **A link says it with no agent** (`filing.file_by_link`, before the run): a message that links to a page of
+  ONE repository checked out in a project here (its own address on the channel, or a link in its text) is in that
+  project. Two checkouts: the one used last. Two repositories, or none: the agent's question. The run still
+  follows, for the group.
+* **An automation that starts an agent waits for the project** (`filing_trigger.project_for`), see
+  [message automations](../tags.md#incoming-message-classification-and-automations).
 * **What it reads** (`filing.build_context`, plain parsing): the message as the classifier sees it
-  (`message_context`), the personal Stream Inbox's conversations of the last week that began
+  (`message_context`) and its address on the channel, the personal Stream Inbox's conversations of the last week that began
   earlier (the scope of `StreamInboxQuery`, newest 150, never a child), and the current projects
   (worked in during the last 30 days, shared, or already holding one of those conversations) with
   their members and git address.

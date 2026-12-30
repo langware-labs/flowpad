@@ -338,9 +338,20 @@ not `Trigger.fire_once`, which limits the lifetime of a rule. Removing the last
 qualifying tag cancels queued work, not running work. A disabled/deleted rule is
 checked again before execution. A failed automation is recorded and the queue
 continues without automatic retries. Uncertain work after interruption is not
-silently replayed. A person can run a failed or interrupted entry again
+silently replayed. A person can run an entry that ended (done, failed, interrupted or skipped) again
 (`POST flow_message/<id>/rerun-automation` with `{"entry": <id>}`): the same entry goes
 back to queued with a new run id. Nothing else ever re-runs one.
+
+**An automation that starts an agent** (`automations/then.py::starts_agent`) has two more conditions; a quick one (mark
+as read, archive, a script) has neither, and goes first in the message's queue:
+
+- **It waits for the message's project**, because its session belongs to that project: the conversation's own, that of
+  the conversation it is grouped under, the one the message links to, or the one
+  [filing](data-management/stream-inbox-projection.md#filing--a-new-message-gets-its-project-and-its-group) gives it. A
+  rule that has a project of its own does not wait. No project found: the entry is `skipped` and says so; set the
+  project and run it again. The wait holds up only that message, and survives a restart.
+- **The classifier must be sure of the tag** (`message_tags.SURE`, 0.70). An unsure tag still goes on, and the entry is
+  `skipped` with how sure it was. A person's own Classify or tag always runs.
 
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
 rule page writes five step kinds: mark as read (the shipped block `mark-message-read`), archive (the shipped
