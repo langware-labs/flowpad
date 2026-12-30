@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   automations: {} as Record<string, unknown>,
   setEnabled: vi.fn(),
   runOnce: vi.fn(),
+  cancel: vi.fn(),
   remove: vi.fn(),
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({
@@ -33,6 +34,7 @@ vi.mock('@src/hooks/automations/useAutomations', () => ({
   useAutomation: (id: string) => ({ automation: state.automations[id] ?? state.automation, isLoading: false, error: null }),
   useSetAutomationEnabled: () => ({ mutate: state.setEnabled, isPending: false }),
   useRunOnce: () => ({ mutate: state.runOnce, isPending: false }),
+  useCancelAutomation: () => ({ mutate: state.cancel, isPending: false }),
   useDeleteAutomation: () => ({ mutateAsync: state.remove }),
 }));
 
@@ -211,7 +213,7 @@ describe('ProcessSourceChips', () => {
     expect(row(4).textContent).toBe('Reply to "Sorry"On reply · Done · 1/1');
   });
 
-  it('pauses, resumes and deletes from the row: pause on a live repeating one only, and the row never opens', async () => {
+  it('pauses, resumes, cancels and deletes from the row, and the row never opens', async () => {
     const every = { kind: 'schedule', text: '', schedule: { preset: 'every', expr: '30m', interval_seconds: 1800 } };
     const automation = (n: number, more: object) => ({ id: trig(n).id, name: `Check ${n}`, enabled: true, when: every, ...more });
     state.rows[String(trig(1))] = { name: 'Check 1', counter: 31 };
@@ -237,8 +239,20 @@ describe('ProcessSourceChips', () => {
     fireEvent.click(screen.getByTitle('Resume'));
     expect(state.setEnabled.mock.calls[1][0]).toEqual({ triggerId: trig(1).id, enabled: true });
 
-    expect(screen.getAllByTestId(/^callback-delete-/)).toHaveLength(3);
-    fireEvent.click(screen.getByTestId(`callback-delete-${trig(3).id}`));
+    // A live one: the first click arms the bin (leaving it disarms), the second cancels in the open list.
+    const bin = (n: number) => screen.getByTestId(`callback-delete-${trig(n).id}`);
+    expect([bin(1).title, bin(2).title, bin(3).title]).toEqual(['Cancel', 'Cancel', 'Delete']);
+    fireEvent.click(bin(2));
+    expect(bin(2).title).toBe('Confirm: Cancel');
+    fireEvent.blur(bin(2));
+    fireEvent.click(bin(2));
+    expect(state.cancel).not.toHaveBeenCalled();
+    fireEvent.click(bin(2));
+    expect(state.cancel.mock.calls[0][0]).toBe(trig(2).id);
+    expect(screen.queryByTestId('delete-asset-modal')).toBeNull();
+
+    // An ended one is deleted for real, once the dialog confirms.
+    fireEvent.click(bin(3));
     expect(state.remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('delete-asset-modal-confirm'));
     expect(state.remove).toHaveBeenCalledWith(trig(3).id);

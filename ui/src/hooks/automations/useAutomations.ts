@@ -248,6 +248,15 @@ export function useSaveAutomation() {
   });
 }
 
+/** Ends it now; it stays listed, as cancelled. */
+export function useCancelAutomation() {
+  const invalidate = useInvalidateAutomations();
+  return useMutation<void, Error, string>({
+    mutationFn: (triggerId) => Trigger.cancel(triggerId),
+    onSettled: () => void invalidate(),
+  });
+}
+
 export function useDeleteAutomation() {
   const invalidate = useInvalidateAutomations();
   return useMutation<void, Error, string>({

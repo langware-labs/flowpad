@@ -6,7 +6,7 @@ import {
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from 'react';
-import { ArrowRight, Clock, Forward, GitFork, Pause, Play, Repeat, Reply, Trash2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, Clock, Forward, GitFork, Pause, Play, Repeat, Reply, Trash2, type LucideIcon } from 'lucide-react';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
@@ -378,7 +378,7 @@ function useCallbackStanding(rule: CallbackRule | undefined): { ended: string; t
 
 /** One of a session's several callbacks: its kind's icon, its name, then how often it runs, how it stands and
  *  when it runs next ("Every 10 min · 2/6 · next 23:58") — an ended one dimmed. Beside it: pause or resume a
- *  repeating one, delete any. */
+ *  repeating one, and the bin — two clicks cancel a live one in place, an ended one is deleted once confirmed. */
 function CallbackRow({ tid }: { tid: TypeId }) {
   const { t } = useLingui();
   const open = useOpenLink();
@@ -388,7 +388,7 @@ function CallbackRow({ tid }: { tid: TypeId }) {
   const { ended, text } = useCallbackStanding(rule);
   // The schedule and the next run come with the automations list; until it is read the row says what it can.
   const { automation } = useAutomation(String(tid.id));
-  const { switching, setOn, askDelete } = useAutomationControls();
+  const { switching, setOn, cancelling, cancel, askDelete } = useAutomationControls();
   if (notFound) return <ContextEntityChip typeId={tid} />;
   const schedule = automation?.when?.schedule;
   const kind = callbackKind(rule, schedule);
@@ -439,8 +439,10 @@ function CallbackRow({ tid }: { tid: TypeId }) {
       {automation && !automation.read_only && (
         <RowAction
           icon={Trash2}
-          label={t`Delete`}
-          onSelect={() => askDelete(automation)}
+          label={ended ? t`Delete` : t`Cancel`}
+          twoClicks={!ended}
+          disabled={cancelling}
+          onSelect={() => (ended ? askDelete(automation) : cancel(automation))}
           data-testid={`callback-delete-${tid.id}`}
         />
       )}
@@ -448,18 +450,36 @@ function CallbackRow({ tid }: { tid: TypeId }) {
   );
 }
 
-/** A row's own action, as a menu item beside it: the keyboard reaches it, and it never opens the row. */
+/** A row's own action, as a menu item beside it: the keyboard reaches it, and it never opens the row.
+ *  `twoClicks`: the first arms it (the icon turns into a check), the second runs it, and the list stays open;
+ *  leaving it disarms. */
 function RowAction({
-  icon: Icon,
+  icon,
   label,
+  twoClicks = false,
+  onSelect,
   ...props
-}: { icon: LucideIcon; label: string } & ComponentPropsWithoutRef<typeof DropdownMenuItem>) {
+}: { icon: LucideIcon; label: string; twoClicks?: boolean } & ComponentPropsWithoutRef<typeof DropdownMenuItem>) {
+  const { t } = useLingui();
+  const [armed, setArmed] = useState(false);
+  const Icon = armed ? Check : icon;
+  const said = armed ? t`Confirm: ${label}` : label;
   return (
     <DropdownMenuItem
-      title={label}
-      aria-label={label}
+      title={said}
+      aria-label={said}
       {...props}
-      className="size-6 shrink-0 cursor-pointer justify-center rounded-md p-0 text-muted-foreground [&>svg]:size-3"
+      onSelect={(e) => {
+        if (twoClicks) e.preventDefault();
+        const arming = twoClicks && !armed;
+        setArmed(arming);
+        if (!arming) onSelect?.(e);
+      }}
+      onBlur={() => setArmed(false)} // the pointer leaving a menu item takes the focus with it
+      className={cn(
+        'size-6 shrink-0 cursor-pointer justify-center rounded-md p-0 text-muted-foreground [&>svg]:size-3',
+        armed && 'bg-destructive/10 text-destructive focus:bg-destructive/20 focus:text-destructive',
+      )}
     >
       <Icon aria-hidden />
     </DropdownMenuItem>

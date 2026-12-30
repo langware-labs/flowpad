@@ -698,6 +698,11 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return data?.changed ?? 0;
   }
 
+  /** End an automation now (status `cancelled`): it never runs again; the row and its runs stay. */
+  static async cancel(triggerId: string): Promise<void> {
+    await dataManager.callAction(byId(new ActionInfo('cancel', Trigger.type, triggerId, 'POST' as HttpMethod)));
+  }
+
   /** Delete an automation; the backend disarms it first. */
   static async remove(triggerId: string): Promise<void> {
     const action = byId(new ActionInfo('delete', Trigger.type, triggerId, 'DELETE' as HttpMethod));

@@ -8536,6 +8536,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/task-receive/IncomingTaskDialog.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/interactive-terminal/SurfaceSwitchWaitNotice.tsx
@@ -10646,6 +10647,10 @@ msgstr "Confirm with passkey"
 msgid "Confirm: {0}"
 msgstr "Confirm: {0}"
 
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Confirm: {label}"
+msgstr "Confirm: {label}"
+
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "Confirm: Delete"
 msgstr "Confirm: Delete"
@@ -11503,6 +11508,10 @@ msgstr "Could not attach {name}"
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 msgid "could not be added"
 msgstr "could not be added"
+
+#: src/components/automations/use-automation-controls.ts
+msgid "Could not cancel it"
+msgstr "Could not cancel it"
 
 #. placeholder {0}: a.name
 #. placeholder {0}: members[0].parent_name || parent

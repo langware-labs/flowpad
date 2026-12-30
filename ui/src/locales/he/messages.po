@@ -8536,6 +8536,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/task-receive/IncomingTaskDialog.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/terminal/interactive-terminal/SurfaceSwitchWaitNotice.tsx
@@ -10646,6 +10647,10 @@ msgstr "אישור באמצעות passkey"
 msgid "Confirm: {0}"
 msgstr "אישור: {0}"
 
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Confirm: {label}"
+msgstr "אישור: {label}"
+
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "Confirm: Delete"
 msgstr "אישור: מחיקה"
@@ -11503,6 +11508,10 @@ msgstr "לא ניתן היה לצרף את {name}"
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 msgid "could not be added"
 msgstr "לא ניתן היה להוסיף"
+
+#: src/components/automations/use-automation-controls.ts
+msgid "Could not cancel it"
+msgstr "לא ניתן לבטל"
 
 #. placeholder {0}: a.name
 #. placeholder {0}: members[0].parent_name || parent
