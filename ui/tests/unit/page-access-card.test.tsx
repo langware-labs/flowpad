@@ -92,3 +92,13 @@ it('goes away when nobody answered in time: the server sends nothing about that'
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(card()).toBeNull();
 });
+
+it('hears what changed before the window was connected, once it is', async () => {
+  held = [asks()];
+  await told();
+  render(<PageAccessCard url="http://localhost:5099/" />);
+  expect(card()).not.toBeNull();
+  held = [];
+  await act(async () => void ConnectionManager.getInstance().emit('on_open'));
+  expect(card()).toBeNull();
+});

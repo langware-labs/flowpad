@@ -1,14 +1,13 @@
 import { FlowMessage } from '@sdk';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { pageAccess, type PageAccessRequest } from '@sdk/apps/page-access';
-import { onReconnected } from '@sdk/tags/on-news';
 import { connectionManager } from '@sdk/websocket';
 import { useSyncExternalStore } from 'react';
 
 /**
  * The pages waiting for an answer, as the server has them now (`page_access.pages`). Read when the first page that can
- * ask is shown, and again only when a page's message says something changed or the connection is back: showing a page
- * again asks the server for nothing.
+ * ask is shown, and again only when a page's message says something changed or the connection opens (the first time too:
+ * a change before that was told to nobody here): showing a page again asks the server for nothing.
  */
 let waiting: PageAccessRequest[] = [];
 let begun = false;
@@ -50,7 +49,7 @@ function subscribe(changed: () => void) {
     subscribeToEntityOps(FlowMessage.type, (_id, _op, row) => {
       if ((row as Partial<FlowMessage> | undefined)?.page_access) void read();
     });
-    onReconnected(connectionManager, () => void read());
+    connectionManager.on('on_open', () => void read());
     void read();
   }
   listeners.add(changed);
